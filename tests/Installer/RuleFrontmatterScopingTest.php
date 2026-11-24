@@ -606,10 +606,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the deferral boundary is the cap round of `review.max-iterations`, not a fixed round 3 (issue #225).
         // Re-baselined: the pre-existing problems of a mixed assignment follow `rules/compound-engineering/general.md` *The assignment is the scope*.
         // Re-baselined: the prompt audit of 2026-11-18 rewrote migration-relative phrasing ("no longer", "used to") as present-tense statements.
-        // Re-baselined: the dedicated test commit applies on top of `rules/git/general.md` *Commit granularity*,
-        // which follows the acceptance criteria.
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/refactoring/general.md' => '535eb92bce0db82fdf2eb1f93e11e58601df6bf7473ac782ab5b92f4f8a0669a',
+        'rules/refactoring/general.md' => 'ba512e64e6d746b51c0f7f1d65cc559bc9515c4c6512756ff6933766ae3dcf39',
         // Re-baselined: the file gained `## A JIRA comment is written for a non-technical
         // reader` — the banned-content list, its two exceptions, the 3 000-character cap, and
         // the sentence naming the pull-request comment as where the technical evidence moves
