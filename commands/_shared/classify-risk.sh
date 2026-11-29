@@ -1173,7 +1173,11 @@ merge_scope() {
   actual_scan="$(merge_scope_scan <<<"$actual_diff")"
   supplied_paths="$(awk 'index($0, "F|") == 1 { print substr($0, 3) }' <<<"$scan" | LC_ALL=C sort -u)"
   actual_paths="$(awk 'index($0, "F|") == 1 { print substr($0, 3) }' <<<"$actual_scan" | LC_ALL=C sort -u)"
-  if [[ "$supplied_paths" != "$actual_paths" ]] || grep -q '^X|' <<<"$scan" || grep -q '^X|' <<<"$actual_scan"; then
+  # The supplied patch is evidence only when it is the pinned patch. Path equality
+  # alone lets a same-path partial patch pass, so the whole text is compared too.
+  # Index lines are skipped: their abbreviation length differs between repositories.
+  if [[ "$supplied_paths" != "$actual_paths" ]] || grep -q '^X|' <<<"$scan" || grep -q '^X|' <<<"$actual_scan" ||
+    [[ "$(awk '!/^index /' <<<"$diff_text")" != "$(awk '!/^index /' <<<"$actual_diff")" ]]; then
     printf 'merge-scope=conservative\nmerge-scope-reason=diff-does-not-match-base-head\nmerge-scope-full-application-review=yes\n'; return 0
   fi
   while IFS= read -r line; do
@@ -1842,7 +1846,7 @@ TEXT
   # A static-analysis baseline/configuration and a constrained dependency update
   # are not application code. The scope remains focused, and the merge grade can
   # be low only after the normal verification inputs are green.
-  local scope_repo scope_base scope_head scope_diff scope_incompatible scope_incompatible_head scope_script_head scope_mixed scope_mixed_head
+  local scope_repo scope_base scope_head scope_diff scope_diff_text scope_incompatible scope_incompatible_head scope_script_head scope_mixed scope_mixed_head
   scope_repo="$tmp/scope-repo"
   mkdir -p "$scope_repo/build/phpstan"
   git -C "$scope_repo" init -q
@@ -1860,7 +1864,8 @@ TEXT
   git -C "$scope_repo" add -A
   git -C "$scope_repo" -c user.name=t -c user.email=t@t commit -q -m tooling
   scope_head="$(git -C "$scope_repo" rev-parse HEAD)"
-  scope_diff="$(git -C "$scope_repo" diff --no-color --no-ext-diff --no-textconv --text "$scope_base" "$scope_head" | writediff)"
+  scope_diff_text="$(git -C "$scope_repo" diff --no-color --no-ext-diff --no-textconv --text "$scope_base" "$scope_head")"
+  scope_diff="$(printf '%s\n' "$scope_diff_text" | writediff)"
   cd "$scope_repo"
   expect_line 'tooling scope avoids application review' 'merge-scope-full-application-review=no' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
@@ -1921,8 +1926,10 @@ TEXT
   git add composer.json
   git -c user.name=t -c user.email=t@t commit -q -m script
   scope_script_head="$(git rev-parse HEAD)"
-  expect_line 'a supplied diff cannot hide composer scripts from its head' 'merge-scope-reason=composer-structure-unverified' \
+  expect_line 'a supplied diff cannot hide composer scripts from its head' 'merge-scope-reason=diff-does-not-match-base-head' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_script_head"
+  expect_line 'a composer script change is never focused' 'merge-scope-reason=composer-structure-unverified' \
+    --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_script_head" | writediff)" --base "$scope_base" --head "$scope_script_head"
   mkdir -p app
   printf '<?php return 1;\n' >app/Runtime.php
   git add app/Runtime.php
@@ -1933,6 +1940,10 @@ TEXT
     --merge-scope --diff "$scope_mixed" --base "$scope_base" --head "$scope_mixed_head"
   expect_line 'a supplied diff cannot hide a runtime file from its head' 'merge-scope-reason=diff-does-not-match-base-head' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_mixed_head"
+  expect_line 'a same-path partial patch is not the pinned patch' 'merge-scope-reason=diff-does-not-match-base-head' \
+    --merge-scope --diff "$(printf '%s\n' "$scope_diff_text" | sed '$d' | writediff)" --base "$scope_base" --head "$scope_head"
+  expect_line 'the pinned patch with full index lines stays focused' 'merge-scope=focused-tooling' \
+    --merge-scope --diff "$(git diff --full-index --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_head" | writediff)" --base "$scope_base" --head "$scope_head"
   expect_line 'a partial composer hunk is never focused' 'merge-scope-reason=base-head-unavailable' \
     --merge-scope --diff "$(newfile 'composer.json' '{"require":{"vendor/tool":"^9.9"}}' | writediff)"
   expect_line 'a mode-only tooling diff is never focused' 'merge-scope=conservative' \
