@@ -5,12 +5,15 @@
 #
 # Usage:
 #   person-match.sh propose --pr <PR-URL> --jira-key <KEY>
+#   person-match.sh propose-github --repo <owner/repo> --login <GitHub login>
 #   person-match.sh record --proposal <ID>
 #   person-match.sh lookup --pr <PR-URL> --jira-key <KEY>
 #   person-match.sh forget --pr <PR-URL> --jira-key <KEY>
+#   person-match.sh forget-github --repo <owner/repo> --login <GitHub login>
 #
 # Only the top-level session runs it. When that session is the orchestrating root session, it runs lookup only
-# (the command workflow, *JIRA author account*). No subagent's Bash boundary grants it.
+# (the command workflow, *JIRA author account*); every other subcommand runs outside that role, on the
+# operator's own chat message. No subagent's Bash boundary grants it.
 #
 # Scope, derived here and never taken from an argument:
 #   - the repository: the pull request must belong to the current checkout
@@ -36,10 +39,21 @@
 #   proposal is the only output that names the e-mail.
 #   Without a candidate it prints what is missing (exit 6).
 #
+# propose-github:
+#   Proposes a GitHub account as a human owner of the current repository, for the owner proof of a
+#   known point that a GitHub issue reports (rules/code-review/review-process.md *Known points*).
+#   It needs no JIRA project. It reads the numeric GitHub user ID (`gh api users/<login>`), which must
+#   belong to an account of type User (never a bot, an app, or an organization), and requires the account
+#   to be a collaborator of the repository (`gh api repos/<o>/<r>/collaborators/<login>` answers 204).
+#   The permission endpoint is no proof: GitHub answers `read` for every account on a public repository.
+#   The repository must be the current checkout (exit 4). It writes nothing
+#   to a tracker. With a candidate it prints the proposal (exit 0) and writes a pending proposal that
+#   expires after one hour. Without one it prints what is missing (exit 6).
+#
 # record --proposal <ID>:
 #   Stores the pending proposal as a confirmed match, only when it has not expired and its
-#   repository and JIRA site are the current ones. Run it only after the operator confirmed the
-#   proposal in the chat of the top-level session.
+#   repository (and, for a JIRA proposal, its JIRA site) are the current ones. Run it only after the
+#   operator confirmed the proposal in the chat of the top-level session.
 #
 # lookup:
 #   Prints `account_id=<JIRA account ID>` of the confirmed match for the current scope and the
@@ -49,8 +63,14 @@
 # forget:
 #   Removes the confirmed match of the current scope and pull-request author.
 #
+# forget-github --repo <owner/repo> --login <login>:
+#   Removes the confirmed GitHub owner of that repository (the entry with no JIRA site) for the numeric
+#   user ID of that login, under the lock. A JIRA match of the same account stays; `forget` removes it.
+#   Exit 6 when no such confirmation exists.
+#
 # The store: ${XDG_STATE_HOME:-$HOME/.local/state}/ai-olympus/person-matches.json, one file per
-# user, outside every git work tree, mode 0600 in a 0700 directory. It holds IDs, the login and the
+# user, outside every git work tree, mode 0600 in a 0700 directory (skills/_shared/person-match-store.sh
+# owns the location and the guards). It holds IDs, the login and the
 # display name at confirmation, the evidence kinds, and the time; never an e-mail. The helper
 # refuses a store, a pending proposal, or a directory that is a symbolic link, is not owned by the
 # user, or sits inside a git work tree. No message prints the path.
@@ -58,14 +78,14 @@
 # three paths are the only writes outside the git toplevel (rules/compound-engineering/orchestration.md
 # *Bash capability boundary*): person-matches.json, person-match-pending/, and person-matches.lock.
 #
-# Audit trail: record and forget append their own line through `commands/_shared/audit-trail.sh
+# Audit trail: record, forget, and forget-github append their own line through `commands/_shared/audit-trail.sh
 # record` (AUDIT_TRAIL_FILE, AUDIT_TRAIL_ROLE). The target names the pull-request author, never an
 # e-mail.
 #
 # Exit codes:
-#   0  done (propose: a proposal; lookup: a match)
+#   0  done (propose and propose-github: a proposal; lookup: a match)
 #   1  usage / argument error
-#   2  missing required tool (acli, gh, jq, git)
+#   2  missing required tool (gh, jq, git; acli for every subcommand except propose-github, forget-github, and a GitHub record)
 #   3  a read failed (the pull request, the GitHub account, the repository, the commits, a JIRA
 #      search, the JIRA site, or the store)
 #   4  the pull request does not belong to the current repository
@@ -84,9 +104,11 @@ ACCOUNT_RE='^[A-Za-z0-9:_-]{1,128}$'
 usage() {
   cat >&2 <<'EOF'
 Usage: person-match.sh propose --pr <PR-URL> --jira-key <KEY>
+       person-match.sh propose-github --repo <owner/repo> --login <GitHub login>
        person-match.sh record --proposal <ID>
        person-match.sh lookup --pr <PR-URL> --jira-key <KEY>
        person-match.sh forget --pr <PR-URL> --jira-key <KEY>
+       person-match.sh forget-github --repo <owner/repo> --login <GitHub login>
 EOF
 }
 
@@ -100,33 +122,45 @@ SUBCOMMAND="${1:-}"
 PR_URL=""
 KEY=""
 PROPOSAL=""
+REPO_ARG=""
+LOGIN_ARG=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pr) PR_URL="${2:-}"; shift 2 || { usage; exit 1; } ;;
     --jira-key) KEY="${2:-}"; shift 2 || { usage; exit 1; } ;;
     --proposal) PROPOSAL="${2:-}"; shift 2 || { usage; exit 1; } ;;
+    --repo) REPO_ARG="${2:-}"; shift 2 || { usage; exit 1; } ;;
+    --login) LOGIN_ARG="${2:-}"; shift 2 || { usage; exit 1; } ;;
     *) usage; exit 1 ;;
   esac
 done
 
 case "$SUBCOMMAND" in
   propose | lookup | forget)
-    if [[ -n "$PROPOSAL" || ! "$KEY" =~ ^[A-Z][A-Z0-9_]+-[0-9]+$ \
+    if [[ -n "$PROPOSAL$REPO_ARG$LOGIN_ARG" || ! "$KEY" =~ ^[A-Z][A-Z0-9_]+-[0-9]+$ \
       || ! "$PR_URL" =~ ^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([0-9]+)$ ]]; then
       usage
       exit 1
     fi
     NWO="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
     ;;
+  propose-github | forget-github)
+    [[ -z "$PR_URL$KEY$PROPOSAL" && "$REPO_ARG" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$LOGIN_ARG" =~ ^[A-Za-z0-9-]{1,39}$ ]] \
+      || { usage; exit 1; }
+    NWO="$REPO_ARG"
+    ;;
   record)
-    [[ -z "$PR_URL" && -z "$KEY" && "$PROPOSAL" =~ ^[0-9a-f]{12}$ ]] || { usage; exit 1; }
+    [[ -z "$PR_URL$KEY$REPO_ARG$LOGIN_ARG" && "$PROPOSAL" =~ ^[0-9a-f]{12}$ ]] || { usage; exit 1; }
     ;;
   *) usage; exit 1 ;;
 esac
 
-for bin in acli gh jq git; do
+for bin in gh jq git; do
   command -v "$bin" >/dev/null 2>&1 || fail 2 "required tool not found: $bin"
 done
+if [[ "$SUBCOMMAND" != propose-github && "$SUBCOMMAND" != forget-github && "$SUBCOMMAND" != record ]]; then
+  command -v acli >/dev/null 2>&1 || fail 2 "required tool not found: acli"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_DIR="$SCRIPT_DIR/../../_shared"
@@ -138,37 +172,19 @@ source "$SCRIPT_DIR/jira-write-guards.sh"
 
 # --- The store: per user, outside every git work tree, owned by the user, never a link. ---
 
-owner_uid() {
-  stat -c %u "$1" 2>/dev/null || stat -f %u "$1"
-}
-
-inside_work_tree() {
-  local probe="$1"
-  while [[ ! -e "$probe" ]]; do
-    probe="$(dirname "$probe")"
-  done
-  [[ -d "$probe" ]] || probe="$(dirname "$probe")"
-  probe="$(cd "$probe" && pwd -P)"
-  [[ "$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CEILING_DIRECTORIES git -C "$probe" rev-parse --is-inside-work-tree 2>/dev/null || true)" == true \
-    || "$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CEILING_DIRECTORIES git -C "$probe" rev-parse --is-inside-git-dir 2>/dev/null || true)" == true ]]
-}
+# shellcheck source=../../_shared/person-match-store.sh
+source "$SHARED_DIR/person-match-store.sh"
 
 safe_path() {
-  local path="$1"
-  [[ ! -L "$path" ]] || fail 5 "the match store is a symbolic link — refused."
-  if [[ -e "$path" && "$(owner_uid "$path")" != "$(id -u)" ]]; then
-    fail 5 "the match store is not owned by the current user — refused."
-  fi
+  local problem
+  problem="$(person_match_path_problem "$1")" || fail 5 "$problem"
 }
 
-STATE_BASE="${XDG_STATE_HOME:-}"
-[[ -n "$STATE_BASE" ]] || STATE_BASE="${HOME:-}/.local/state"
-[[ "$STATE_BASE" == /* ]] || fail 5 "the user state directory is not an absolute path — refused."
-STATE_DIR="$STATE_BASE/ai-olympus"
+STATE_DIR="$(person_match_state_dir)" || fail 5 "the user state directory is not an absolute path — refused."
 STORE="$STATE_DIR/person-matches.json"
 PENDING_DIR="$STATE_DIR/person-match-pending"
 
-if inside_work_tree "$STATE_DIR"; then
+if person_match_inside_work_tree "$STATE_DIR"; then
   fail 5 "the match store would sit inside a git work tree — refused."
 fi
 safe_path "$STATE_DIR"
@@ -178,7 +194,7 @@ safe_path "$STORE"
 chmod 700 "$STATE_DIR" "$PENDING_DIR"
 safe_path "$STATE_DIR"
 safe_path "$PENDING_DIR"
-if inside_work_tree "$STATE_DIR"; then
+if person_match_inside_work_tree "$STATE_DIR"; then
   fail 5 "the match store sits inside a git work tree — refused."
 fi
 
@@ -224,6 +240,7 @@ done
 
 current_site() {
   local site
+  command -v acli >/dev/null 2>&1 || fail 2 "required tool not found: acli"
   site="$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" site | tr '[:upper:]' '[:lower:]')"
   site="${site#https://}"
   site="${site%%/*}"
@@ -246,8 +263,9 @@ if [[ "$SUBCOMMAND" == record ]]; then
   PENDING_JSON="$(jq -c . "$PENDING" 2>/dev/null)" || fail 6 "the pending proposal $PROPOSAL cannot be read. Run propose again."
   SCOPE_REPO="$(jq -r '.scope.repository // empty' <<<"$PENDING_JSON")"
   [[ "$SCOPE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 6 "the pending proposal $PROPOSAL is not valid. Run propose again."
-  if [[ "$(repository_id "$SCOPE_REPO")" != "$(jq -r '.scope.repository_id' <<<"$PENDING_JSON")" \
-    || "$(current_site)" != "$(jq -r '.scope.site' <<<"$PENDING_JSON")" ]]; then
+  PENDING_SITE="$(jq -r '.scope.site // empty' <<<"$PENDING_JSON")"
+  if [[ "$(repository_id "$SCOPE_REPO")" != "$(jq -r '.scope.repository_id' <<<"$PENDING_JSON")" ]] \
+    || [[ -n "$PENDING_SITE" && "$(current_site)" != "$PENDING_SITE" ]]; then
     fail 6 "the pending proposal $PROPOSAL belongs to another repository or JIRA site — nothing recorded."
   fi
   take_lock
@@ -258,8 +276,63 @@ if [[ "$SUBCOMMAND" == record ]]; then
   write_private "$STORE" "$STORE_NEW"
   rm -f "$PENDING"
   LOGIN="$(jq -r '.github.login' <<<"$PENDING_JSON")"
+  if [[ -z "$PENDING_SITE" ]]; then
+    audit "person-match record: the confirmed GitHub owner $LOGIN ($SCOPE_REPO)" 0
+    echo "recorded: GitHub $LOGIN is a confirmed owner for $SCOPE_REPO"
+    exit 0
+  fi
   audit "person-match record: the confirmed match of the pull-request author $LOGIN ($(jq -r '.scope.repository + " / " + .scope.project' <<<"$PENDING_JSON"))" 0
   echo "recorded: GitHub $LOGIN ↔ JIRA account $(jq -r '.jira.account_id' <<<"$PENDING_JSON") for $(jq -r '.scope.repository + " / " + .scope.site + " / " + .scope.project' <<<"$PENDING_JSON")"
+  exit 0
+fi
+
+if [[ "$SUBCOMMAND" == propose-github ]]; then
+  REPO_ID="$(repository_id "$NWO")"
+  if github_login_is_bot "$LOGIN_ARG"; then
+    fail 6 "the account is a bot or an app — nothing matched."
+  fi
+  USER_JSON="$(gh api "users/$LOGIN_ARG" 2>/dev/null)" || fail 3 "the GitHub account could not be read."
+  GITHUB_ID="$(jq -r '.id // empty' <<<"$USER_JSON" 2>/dev/null || true)"
+  [[ "$GITHUB_ID" =~ ^[0-9]+$ ]] || fail 3 "the GitHub user ID of the account could not be read."
+  [[ "$(jq -r '.type // empty' <<<"$USER_JSON" 2>/dev/null || true)" == User ]] \
+    || fail 6 "the account is not a GitHub User account — nothing matched."
+  # The permission endpoint answers `read` for every account on a public repository, so only the collaborator
+  # endpoint (204 for a collaborator, 404 for anyone else) shows an account that belongs to the repository.
+  gh api "repos/$NWO/collaborators/$LOGIN_ARG" >/dev/null 2>&1 \
+    || fail 6 "the account is not a collaborator of $NWO — nothing matched."
+  PROPOSAL="$(printf '%s|%s|%s|%s' "$REPO_ID" "$NWO" "$GITHUB_ID" "$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')" \
+    | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
+  PENDING_JSON="$(jq -cn --arg id "$PROPOSAL" --argjson created "$(date +%s)" --arg rid "$REPO_ID" --arg repo "$NWO" \
+    --arg gid "$GITHUB_ID" --arg login "$LOGIN_ARG" '{
+      proposal: $id, created_epoch: $created, scope: {repository_id: $rid, repository: $repo},
+      github: {id: $gid, login: $login}, jira: null,
+      evidence: ["operator-confirmation", "github-user-id", "repository-collaborator"]}')"
+  write_private "$PENDING_DIR/$PROPOSAL.json" "$PENDING_JSON"
+  cat <<PROPOSAL_TEXT
+Proposed match $PROPOSAL for $NWO as a GitHub owner — expires in $((PENDING_TTL / 60)) minutes.
+
+- GitHub login \`$LOGIN_ARG\` — the account named in the request.
+- GitHub user ID $GITHUB_ID — looked up: the GitHub account of that login, of type User. The match key is this ID.
+- Repository membership — looked up: GitHub lists the account as a collaborator of $NWO.
+
+Nothing is recorded yet. Confirm this account as a human owner of $NWO in the chat to record it.
+PROPOSAL_TEXT
+  exit 0
+fi
+
+if [[ "$SUBCOMMAND" == forget-github ]]; then
+  REPO_ID="$(repository_id "$NWO")"
+  GITHUB_ID="$(gh api "users/$LOGIN_ARG" 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true)"
+  [[ "$GITHUB_ID" =~ ^[0-9]+$ ]] || fail 3 "the GitHub user ID of the account could not be read."
+  GITHUB_SCOPE="$(jq -cn --arg rid "$REPO_ID" --arg repo "$NWO" '{repository_id: $rid, repository: $repo}')"
+  take_lock
+  read_store
+  jq -e --argjson scope "$GITHUB_SCOPE" --arg gid "$GITHUB_ID" 'any(.matches[]; .scope == $scope and .github.id == $gid)' <<<"$STORE_JSON" >/dev/null \
+    || fail 6 "no confirmed GitHub owner $LOGIN_ARG for $NWO."
+  write_private "$STORE" "$(jq -c --argjson scope "$GITHUB_SCOPE" --arg gid "$GITHUB_ID" \
+    '.matches |= [.[] | select((.scope == $scope and .github.id == $gid) | not)]' <<<"$STORE_JSON")"
+  audit "person-match forget-github: the confirmed GitHub owner $LOGIN_ARG ($NWO)" 0
+  echo "forgotten: GitHub $LOGIN_ARG is no longer a confirmed owner for $NWO"
   exit 0
 fi
 

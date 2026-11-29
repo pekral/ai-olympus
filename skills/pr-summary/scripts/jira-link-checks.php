@@ -146,6 +146,7 @@ final readonly class JiraSummaryTask
 
     /**
      * @param list<string> $pullRequests
+     * @param list<string> $trackedFixes
      */
     public function __construct(
         public string $author,
@@ -153,6 +154,7 @@ final readonly class JiraSummaryTask
         public array $pullRequests,
         public string $jiraIssue,
         public string $revision,
+        public array $trackedFixes,
     ) {
     }
 
@@ -160,6 +162,10 @@ final readonly class JiraSummaryTask
     {
         if ($href === $this->jiraIssue) {
             return false;
+        }
+
+        if (jiraSummaryAllowsTrackedFix($href, $this->repository, $this->trackedFixes)) {
+            return true;
         }
 
         if (preg_match(JIRA_SUMMARY_PULL_REQUEST_LINK, $href, $pullRequest) === 1) {
