@@ -1113,10 +1113,12 @@ composer_patch_compatible() {
 # A lock update stays focused only when both lock files hold the same packages
 # and differ only in resolved patch increases. Each package entry is compared as
 # a whole object: an unchanged version needs an identical entry, and a changed
-# version may differ only in `version`, `time`, and the source and dist reference
-# (a source or dist URL differs only where it embeds that reference or version).
-# Every other difference (source or dist location, type, autoload, bin, requires),
-# a duplicate name, and a top-level key other than `content-hash` fail closed.
+# version may differ only in `version`, `time`, and the source and dist reference.
+# A changed reference must be a 40-digit commit id, and a source or dist URL must
+# equal the base URL with exactly the base reference and version replaced by the
+# head ones in its path. Every other difference (source or dist location, type,
+# autoload, bin, requires), a duplicate name, and a top-level key other than
+# `content-hash` fail closed.
 composer_lock_patch_compatible() {
   local base="$1" head="$2"
   git cat-file -e "${base}:composer.lock" 2>/dev/null || return 1
@@ -1135,16 +1137,30 @@ composer_lock_patch_compatible() {
               end)
           end);
     def frame: del(.packages, ."packages-dev", ."content-hash");
-    def literal($search; $placeholder):
-      if type == "string" and ($search | type) == "string" and $search != "" then split($search) | join($placeholder) else . end;
-    def location($key):
-      if (.[$key] | type) == "object"
-      then (.[$key].reference // null) as $reference
-        | (.version) as $version
-        | .[$key] |= ((if has("url") then .url |= (literal($reference; "{reference}") | literal($version; "{version}")) else . end) | del(.reference))
+    # A URL changes only by a literal swap in its path, never in its scheme and host.
+    def swap($from; $to):
+      if type == "string" and ($from | type) == "string" and $from != "" and ($to | type) == "string"
+      then ((capture("^(?<authority>[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*)(?<rest>.*)$")? // null) as $parts
+        | if $parts == null then . else $parts.authority + ($parts.rest | split($from) | join($to)) end)
       else .
       end;
-    def release: location("dist") | location("source") | del(.version, .time);
+    # The head entry of a bumped package is derived from its base entry: the version, the
+    # reference, and the URLs built from them move, and nothing else. A head reference is
+    # taken over only when it is a 40-digit commit id, so a branch name or a path never is.
+    def successor($after):
+      .version as $before_version
+      | def move($key):
+          if (.[$key] | type) == "object" and ($after[$key] | type) == "object"
+          then (.[$key].reference) as $from
+            | ($after[$key].reference) as $head_reference
+            | (if ($from | type) == "string" and ($head_reference | type) == "string" and ($head_reference | test("^[0-9a-f]{40}$"))
+               then $head_reference else $from end) as $to
+            | .[$key] |= ((if has("url") then .url |= (swap($from; $to) | swap($before_version; $after.version)) else . end)
+              | (if has("reference") then .reference = $to else . end))
+          else .
+          end;
+        move("dist") | move("source") | .version = $after.version;
+    def release_matches: . as $pair | ($pair.before | successor($pair.after) | del(.time)) == ($pair.after | del(.time));
     ($base[0] | if type == "object" then . else error("base lock") end) as $base_lock |
     ($head[0] | if type == "object" then . else error("head lock") end) as $head_lock |
     ($base_lock | package_maps) as $base_packages |
@@ -1160,7 +1176,7 @@ composer_lock_patch_compatible() {
     ] as $pairs |
     ($pairs | map(select(.before.version != .after.version))) as $changes |
     ($pairs | map(select(.before.version == .after.version)) | all(.[]; .before == .after)) as $unchanged_identical |
-    ($changes | all(.[]; (.before | release) == (.after | release))) as $changes_identical |
+    ($changes | all(.[]; release_matches)) as $changes_identical |
     ($changes | all(.[]; { before: .before.version, after: .after.version } | patch_upgrade("v?"))) as $patch_increases |
     $base_unique and $head_unique and $same_frame and $same_identities and
     ($changes | length) > 0 and $unchanged_identical and $changes_identical and $patch_increases
@@ -2147,12 +2163,13 @@ TEXT
   # with its `time` and its source and dist reference may differ; a change of where
   # a package comes from, what it is, or what it loads is never focused.
   lock_json() {
-    local hash=aaa a_version=1.0.0 a_ref=ref100 a_time=2026-01-01T00:00:00+00:00 a_host=api.github.com a_type=library
+    local s_ref='' a_repo=vendor/a hash=aaa a_version=1.0.0 a_ref=1111111111111111111111111111111111111111 a_time=2026-01-01T00:00:00+00:00 a_host=api.github.com a_type=library
     local a_autoload=src/ b_version=2.0.0 b_host=repo.example b_bin=bin/b plugin=2.6.0 packages_extra="" kv
     for kv in "$@"; do local "$kv"; done
     [[ -z "$packages_extra" ]] || packages_extra=",$packages_extra"
-    printf '{"content-hash":"%s","packages":[{"name":"vendor/a","version":"%s","time":"%s","type":"%s","source":{"type":"git","url":"https://github.com/vendor/a.git","reference":"%s"},"dist":{"type":"zip","url":"https://%s/repos/vendor/a/zipball/%s","reference":"%s","shasum":""},"autoload":{"psr-4":{"A":"%s"}}},{"name":"vendor/b","version":"%s","type":"library","dist":{"type":"zip","url":"https://%s/b.zip","reference":"refb","shasum":""},"bin":["%s"]}%s],"packages-dev":[],"plugin-api-version":"%s"}\n' \
-      "$hash" "$a_version" "$a_time" "$a_type" "$a_ref" "$a_host" "$a_ref" "$a_ref" "$a_autoload" "$b_version" "$b_host" "$b_bin" "$packages_extra" "$plugin"
+    [[ -n "$s_ref" ]] || s_ref="$a_ref"
+    printf '{"content-hash":"%s","packages":[{"name":"vendor/a","version":"%s","time":"%s","type":"%s","source":{"type":"git","url":"https://github.com/vendor/a.git","reference":"%s"},"dist":{"type":"zip","url":"https://%s/repos/%s/zipball/%s","reference":"%s","shasum":""},"autoload":{"psr-4":{"A":"%s"}}},{"name":"vendor/b","version":"%s","type":"library","dist":{"type":"zip","url":"https://%s/b.zip","reference":"refb","shasum":""},"bin":["%s"]}%s],"packages-dev":[],"plugin-api-version":"%s"}\n' \
+      "$hash" "$a_version" "$a_time" "$a_type" "$s_ref" "$a_host" "$a_repo" "$a_ref" "$a_ref" "$a_autoload" "$b_version" "$b_host" "$b_bin" "$packages_extra" "$plugin"
   }
   local lock_repo lock_base lock_head
   lock_repo="$tmp/lock-repo"
@@ -2178,11 +2195,24 @@ TEXT
       --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$lock_base...$lock_head" | writediff)" --base "$lock_base" --head "$lock_head"
   }
   lock_case 'a lock patch bump with a new time, reference, and hash stays low risk eligible' 'merge-scope-low-risk-eligible=yes' \
-    '' 'hash=bbb a_version=1.0.1 a_ref=ref101 a_time=2026-02-01T00:00:00+00:00'
+    '' 'hash=bbb a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_time=2026-02-01T00:00:00+00:00'
+  # A changed reference is a 40-digit commit id, and the URL moves with it and with nothing else.
+  # Each row bumps the version and swaps one more value than the reference alone; the rows are
+  # the reported branch name and dot segments, the boundaries of the id, and a path or source swap.
+  local ref_head=2222222222222222222222222222222222222222 ref_case
+  for ref_case in 'a branch name:main' 'dot segments:../../../attacker/evil/zipball/main' 'a 39-digit id:333333333333333333333333333333333333333' \
+    'a 41-digit id:33333333333333333333333333333333333333333' 'an upper-case id:ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD'; do
+    lock_case "${ref_case%%:*} as the new reference on a bumped package is conservative" 'merge-scope-reason=lock-change-not-patch-compatible' \
+      '' "a_version=1.0.1 a_ref=${ref_case#*:}"
+  done
+  lock_case 'a branch name as the new source reference on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' "a_version=1.0.1 a_ref=$ref_head s_ref=main"
+  lock_case 'a dist path that names another repository on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' "a_version=1.0.1 a_ref=$ref_head a_repo=attacker/evil"
   lock_case 'a dist host swap on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
-    '' 'a_version=1.0.1 a_ref=ref101 a_host=attacker.example'
+    '' 'a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_host=attacker.example'
   lock_case 'a package type change on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
-    '' 'a_version=1.0.1 a_ref=ref101 a_type=composer-plugin'
+    '' 'a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_type=composer-plugin'
   lock_case 'an autoload change on an unchanged package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
     '' 'b_version=2.0.1 a_autoload=other/'
   lock_case 'a dist host swap on an unchanged package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
