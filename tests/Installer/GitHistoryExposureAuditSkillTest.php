@@ -91,6 +91,7 @@ test('the self-test builds every required case at run time', function (): void {
         'full: a committed .mailmap changes no reported identity',
         'full: a clean repository exits 0',
         'range: a value one commit adds and the next removes is reported',
+        'range: a value a side branch adds and removes, merged with no change to the tree, is reported',
         'range: a value only in a merge commit',
         'range: a value merged in from the default branch is no finding',
         'range: a file renamed to .env is an added sensitive path',
