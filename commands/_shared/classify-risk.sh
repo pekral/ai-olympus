@@ -191,9 +191,12 @@
 #   checks. It only avoids an application-code review when no application code changed.
 #   `focused-tooling` accepts only composer metadata and PHPStan configuration or
 #   baseline files. A changed composer.json is compared at --base and --head; only
-#   existing string constraints in require / require-dev may differ. Missing trees,
-#   malformed or binary entries, mode changes, symlinks, unknown paths, and every
-#   other composer field change are conservative. Scope is evidence, never a flag.
+#   existing string constraints in require / require-dev may differ, and each change
+#   must be a patch-level caret upgrade. A changed composer.lock must keep its package
+#   identities and change versions by patch increases only. Missing trees, malformed
+#   or binary entries, mode changes, symlinks, unknown paths, a major, wildcard, or
+#   development-source constraint, a non-patch lock change, and every other composer
+#   field change are conservative. Scope is evidence, never a flag.
 #
 # Low-risk merge (@skills/merge-github-pr/SKILL.md *Merge path*)
 #   The merge path is selected here. low-risk-merge=yes is the only verdict that
@@ -1074,10 +1077,10 @@ composer_constraint_scope() {
   ' 2>/dev/null
 }
 
-# The lowest merge-risk category is deliberately narrower than a generic
-# constraint edit. It accepts only a patch-level caret upgrade of an already
-# required package, which keeps a major jump, a wildcard, and a dev source on
-# the focused-but-not-low route.
+# A focused scope is deliberately narrower than a generic constraint edit. It
+# accepts only a patch-level caret upgrade of an already required package. A
+# major jump, a wildcard, and a dev source take the conservative scope, because
+# the focused review reads no application code that could break on them.
 composer_patch_compatible() {
   local base="$1" head="$2" base_json head_json base_deps head_deps
   composer_constraints_only "$base" "$head" || return 1
@@ -1097,9 +1100,9 @@ composer_patch_compatible() {
   ' >/dev/null
 }
 
-# A lock-only update is eligible for the lowest grade only when both package
-# graphs retain their identities and every resolved version change is a patch
-# increase. Composer constraints alone do not prove the resolved graph.
+# A lock update stays focused only when both package graphs retain their
+# identities and every resolved version change is a patch increase. Composer
+# constraints alone do not prove the resolved graph.
 composer_lock_patch_compatible() {
   local base="$1" head="$2"
   git cat-file -e "${base}:composer.lock" 2>/dev/null || return 1
@@ -1199,6 +1202,15 @@ merge_scope() {
   if [[ "$composer_changed" -eq 1 ]] && ! composer_constraints_only "$comparison_base" "$head_arg"; then
     printf 'merge-scope=conservative\nmerge-scope-reason=composer-structure-unverified\nmerge-scope-full-application-review=yes\n'; return 0
   fi
+  # The focused review reads no application code, so it cannot judge whether a
+  # major, wildcard, or development-source change breaks the code that uses the
+  # package. Only a patch-level change of an existing package stays focused.
+  if [[ "$composer_changed" -eq 1 ]] && ! composer_patch_compatible "$comparison_base" "$head_arg"; then
+    printf 'merge-scope=conservative\nmerge-scope-reason=composer-constraint-not-patch-compatible\nmerge-scope-full-application-review=yes\n'; return 0
+  fi
+  if [[ "$lock_changed" -eq 1 ]] && ! composer_lock_patch_compatible "$comparison_base" "$head_arg"; then
+    printf 'merge-scope=conservative\nmerge-scope-reason=lock-change-not-patch-compatible\nmerge-scope-full-application-review=yes\n'; return 0
+  fi
   if [[ "${#classification_args[@]}" -gt 0 ]]; then
     classification="$(classify --files - --ignore-assignment "${classification_args[@]}" <<<"$actual_paths")" || return 1
   else
@@ -1223,7 +1235,7 @@ merge_scope() {
   fi
   [[ "$lock_changed" -eq 0 ]] || printf 'merge-scope-check=lock-and-supply-chain-integrity\n'
   [[ "$config_executable" -eq 0 ]] || printf 'merge-scope-check=static-analysis-executable-configuration-security\n'
-  if [[ "$lock_changed" -eq 1 ]] && composer_lock_patch_compatible "$comparison_base" "$head_arg" && { [[ "$composer_changed" -eq 0 ]] || composer_patch_compatible "$comparison_base" "$head_arg"; }; then
+  if [[ "$lock_changed" -eq 1 ]]; then
     printf 'merge-scope-low-risk-eligible=yes\n'
   else
     printf 'merge-scope-low-risk-eligible=no\n'
@@ -1886,21 +1898,21 @@ TEXT
   git -c user.name=t -c user.email=t commit -q -m locked-minor
   scope_incompatible_head="$(git rev-parse HEAD)"
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
-  expect_line 'a resolved minor lock upgrade is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  expect_line 'a resolved minor lock upgrade takes the conservative scope' 'merge-scope-reason=lock-change-not-patch-compatible' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
   printf '{"packages":[{"name":"vendor/replaced","version":"1.0.1"}],"packages-dev":[]}\n' >composer.lock
   git add composer.lock
   git -c user.name=t -c user.email=t commit -q -m replaced-lock
   scope_incompatible_head="$(git rev-parse HEAD)"
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
-  expect_line 'a replaced lock package is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  expect_line 'a replaced lock package takes the conservative scope' 'merge-scope-reason=lock-change-not-patch-compatible' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
   printf '{"require":{"vendor/tool":"^2.0.0"},"scripts":{}}\n' >composer.json
   git add composer.json
   git -c user.name=t -c user.email=t@t commit -q -m incompatible
   scope_incompatible_head="$(git rev-parse HEAD)"
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
-  expect_line 'an incompatible dependency upgrade stays focused but not low' 'merge-scope-low-risk-eligible=no' \
+  expect_line 'an incompatible dependency upgrade takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
   expect_line 'an incompatible dependency upgrade is not low merge risk' 'merge-risk=medium' \
     --merge-risk --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head" --ignore-assignment --coverage ok --gate green
@@ -1913,7 +1925,7 @@ TEXT
   git -c user.name=t -c user.email=t@t commit -q -m development-constraint
   scope_incompatible_head="$(git rev-parse HEAD)"
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
-  expect_line 'a development constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  expect_line 'a development constraint takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
   printf '{"require":{"vendor/replaced":"^1.0.1"},"scripts":{}}\n' >composer.json
   git add composer.json
@@ -2014,13 +2026,13 @@ TEXT
     '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
   composer_case 'a development patch-level caret upgrade is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
     '"vendor/tool":"^1.0.0"' '"vendor/dev":"^1.0.1"' 1.0.0 1.0.1
-  composer_case 'a major constraint jump is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  composer_case 'a major constraint jump takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     '"vendor/tool":"^2.0.0"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
-  composer_case 'a shortened constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  composer_case 'a shortened constraint takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     '"vendor/tool":"^1.0"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
-  composer_case 'a development source constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  composer_case 'a development source constraint takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     '"vendor/tool":"dev-main"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
-  composer_case 'a wildcard constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+  composer_case 'a wildcard constraint takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     '"vendor/tool":"1.0.*"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
   composer_case 'a runtime package replaced at the same count is conservative' 'merge-scope-reason=composer-structure-unverified' \
     '"vendor/other":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
