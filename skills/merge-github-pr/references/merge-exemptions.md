@@ -8,7 +8,7 @@ Every call of `classify-risk.sh` in this skill runs the trusted copy, never the 
 
 The same trusted copy derives the **merge scope before any review dispatch**. Fetch the PR head by its full object id into the untouched clone with no destination ref, as item 6 permits.
 
-With the verified base tip and `headRefOid` available, make the canonical effective patch with `git diff --no-color --no-ext-diff --no-textconv --text --submodule=short --ignore-submodules=none <base tip>...<headRefOid>` and pipe it to `classify-risk.sh --merge-scope --diff - --base <base tip> --head <headRefOid>`. The output records the resolved base, exact head, and canonical diff fingerprint; dispatch and the focused record must match all three.
+With the verified base tip and `headRefOid` available, make the canonical effective patch with `git diff --no-color --no-ext-diff --no-textconv --text --submodule=short --ignore-submodules=none <base tip>...<headRefOid>` and pipe it to `classify-risk.sh --merge-scope --diff - --base <base tip> --head <headRefOid>`. The output records the resolved base, exact head, and canonical diff fingerprint as `merge-scope-base=`, `merge-scope-head=`, and `merge-scope-fingerprint=`; dispatch and the focused record must match all three.
 
 The helper resolves the merge base itself for structural comparisons. Do not check out the PR head, read a working-tree helper, use a two-dot range, or accept a patch supplied by the PR body. A missing object, a mismatched patch, or an incomplete scope output is conservative and selects the full review route.
 

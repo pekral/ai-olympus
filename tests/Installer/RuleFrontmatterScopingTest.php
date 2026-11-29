@@ -501,7 +501,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // #712 changes the JIRA review shape and screenshot boundaries.
         // #712: a JIRA summary is machine output by its marker, and the retired byline stays recognised when read.
-        'rules/code-review/general.md' => '795508641ef83b21c40957e36805fe67312a1134c62f7a40cf1091f1e520a79c',
+        // Re-baselined: the merge risk command takes the exact base and head, so a focused tooling scope fails closed (#676).
+        'rules/code-review/general.md' => '00ca4c2b138dc4a7fbb437b9c60702dc8edf9a5c746d669e71d850bcfa751fa5',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
