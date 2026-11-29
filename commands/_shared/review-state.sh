@@ -1350,22 +1350,23 @@ reverify_known() {
 # (status M, the same regular mode on both sides, so an added file, a type change, a mode change, and a binary change
 # fail). A line in an added or changed range counts, and so do the two lines around a deletion. A diff that cannot be
 # computed fails too: the reach is then not bounded. The git calls use the hardening of `whole_git`, so no attribute
-# of the checkout selects a program.
+# of the checkout selects a program. Every pathspec is anchored at the repository top
+# (`:(top,literal)`), so the answer never depends on the working directory of the caller.
 pr_diff_reach() {
   local base="$1" head="$2" file="$3" line="$4" out raw rec mode lines hunk start count seen=0 old_mode new_mode status
   local hunk_re='^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@'
   [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
   [[ -n "$file" && "$file" != . && "$line" =~ ^[1-9][0-9]*$ ]] || return 1
-  IFS= read -r -d '' rec < <(whole_git ls-tree --full-tree -z "$head" -- ":(literal)$file" 2>/dev/null) || true
+  IFS= read -r -d '' rec < <(whole_git ls-tree --full-tree -z "$head" -- ":(top,literal)$file" 2>/dev/null) || true
   mode="${rec%% *}"
   [[ "${rec%%$'\t'*}" =~ ^(100644|100755)\ blob\ [0-9a-f]+$ && "${rec#*$'\t'}" == "$file" ]] || return 1
   lines="$(whole_git cat-file blob "$head:$file" 2>/dev/null | awk 'END { print NR }')"
   [[ "$lines" =~ ^[0-9]+$ && "$line" -le "$lines" ]] || return 1
-  raw="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --raw "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
+  raw="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --raw "$base..$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
   [[ -n "$raw" ]] || return 0
   read -r old_mode new_mode _ _ status _ <<<"$raw"
   [[ "$raw" != *$'\n'* && "$old_mode" == ":$mode" && "$new_mode" == "$mode" && "$status" == M ]] || return 1
-  out="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --unified=0 "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
+  out="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --unified=0 "$base..$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
   while IFS= read -r hunk; do
     [[ "$hunk" =~ $hunk_re ]] || continue
     seen=1
@@ -1680,12 +1681,14 @@ EOF
     fi
   }
 
-  # run_case <label> <expected-exit> -- <args...>   (runs in the project repository; output in $tmp/out, $tmp/err)
+  # run_case <label> <expected-exit> -- <args...>   (runs in the project repository, or in $case_dir when it is set;
+  # output in $tmp/out, $tmp/err)
+  local case_dir=''
   run_case() {
     local label="$1" expected="$2" rc=0
     shift 3
     set +e
-    (cd "$repo" && known_action "$@") >"$tmp/out" 2>"$tmp/err"
+    (cd "${case_dir:-$repo}" && known_action "$@") >"$tmp/out" 2>"$tmp/err"
     rc=$?
     set -e
     if [[ "$rc" -eq "$expected" ]]; then
@@ -2090,6 +2093,39 @@ EOF
     cp "$repo/$SURF_REG" "$tmp/provenance-before"
     run_case "a pre-existing security finding on $reach_label of the pull request diff is no known point" 4 -- known --state "$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'x'
     check "the finding on $reach_label of the pull request diff stays blocking and the state unchanged" "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
+  done
+  # The reach never depends on the working directory: from a subdirectory of the repository, with an absolute state
+  # path, a changed line and an added file stay outside the known points and the state stays as it was.
+  local reach_dir
+  for reach_dir in app app/Http; do
+    for reach_where in 'app/Http/Orders.php:10' 'app/Http/Exports.php:3'; do
+      rm -f "$repo/$SURF_REG"
+      (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
+      report "$tmp/n0t.md" 1 "$(finding Moderate 'Raw query' "$reach_where" "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
+      (cd "$repo" && "$script" record --state "$SURF_REG" --input "$tmp/n0t.md" >/dev/null)
+      reg_id="$(jq -r '.findings[0].finding_id' "$repo/$SURF_REG")"
+      cp "$repo/$SURF_REG" "$tmp/provenance-before"
+      case_dir="$repo/$reach_dir"
+      run_case "a pre-existing security finding on ${reach_where##*/} is no known point when known runs from $reach_dir" 4 -- known --state "$repo/$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'x'
+      case_dir=''
+      check "the finding on ${reach_where##*/} stays blocking and the state unchanged when known runs from $reach_dir" "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
+    done
+  done
+  # The history check of a tracked old gap reads the diff of the pull request from the repository root too: a scanner
+  # stub marks the point that it is reached, so a changed file is refused before the scanner from any directory.
+  local hist_skills="$tmp/hist-skills" hist_finding hist_witness='0000000000000000000000000000000000000000' hist_dir hist_path
+  mkdir -p "$hist_skills/git-history-exposure-audit/scripts"
+  printf '#!/usr/bin/env bash\ntouch "%s/history-scanner-ran"\nexit 1\n' "$tmp" >"$hist_skills/git-history-exposure-audit/scripts/history-scan.sh"
+  chmod +x "$hist_skills/git-history-exposure-audit/scripts/history-scan.sh"
+  for hist_dir in . app app/Http; do
+    for hist_path in 'app/Http/Orders.php:no' 'app/Http/OrdersLink.php:yes'; do
+      hist_finding="$(jq -cn --arg p "${hist_path%%:*}" --arg w "$hist_witness" \
+        '{severity: "medium", evidence: ("history-baseline: " + $w + " rule-x path " + $p), cause_key: "whole-project-rule-x", file: $p}')"
+      rm -f "$tmp/history-scanner-ran"
+      (cd "$repo/$hist_dir" && WHOLE_PROOF_SKILLS="$hist_skills" TMP="$tmp" whole_history_evidence "$PR_BASE" "$FIXED_KNOWN_HEAD" "$hist_finding") >/dev/null 2>&1 || true
+      check "the history check of ${hist_path%%:*} reaches the scanner: ${hist_path##*:}, run from $hist_dir" \
+        "$([[ "$([[ -e "$tmp/history-scanner-ran" ]] && echo yes || echo no)" == "${hist_path##*:}" ]] && echo 0 || echo 1)"
+    done
   done
   rm -f "$repo/$SURF_REG"
   (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
