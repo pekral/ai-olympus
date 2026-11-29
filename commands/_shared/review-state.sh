@@ -1346,14 +1346,18 @@ reverify_known() {
 # pr_diff_reach <base> <head> <file> <line> — succeeds only when the finding lies outside the pull request's own diff.
 # The provenance label of a report is relative to the delta of its round, so the script decides the reach itself from
 # `git diff <base>..<head>`, where the base is the pull request base that the loader reports. A line in an added or
-# changed range counts, and so do the two lines around a deletion. A file with no line, an unknown file, a binary or
-# mode change, and a diff that cannot be computed all fail: the reach is then not bounded.
+# changed range counts, and so do the two lines around a deletion. A file with no line, a file that is not the exact
+# repository-relative path of a blob of the head (an absolute path, a basename, another case, a missing file, a
+# directory, a submodule), a binary or mode change, and a diff that cannot be computed all fail: the reach is then not
+# bounded. The git calls use the hardening of `whole_git`, so no attribute of the checkout selects a program.
 pr_diff_reach() {
-  local base="$1" head="$2" file="$3" line="$4" out hunk start count seen=0
+  local base="$1" head="$2" file="$3" line="$4" out hunk start count seen=0 listed=''
   local hunk_re='^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@'
   [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
   [[ -n "$file" && "$file" != . ]] || return 1
-  out="$(git diff --no-renames --no-color --unified=0 "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
+  IFS= read -r -d '' listed < <(whole_git ls-tree --full-tree --name-only -z "$head" -- ":(literal)$file" 2>/dev/null) || true
+  [[ "$listed" == "$file" && "$(whole_git cat-file -t "$head:$file" 2>/dev/null)" == blob ]] || return 1
+  out="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --unified=0 "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
   [[ -n "$out" ]] || return 0
   [[ "$line" =~ ^[0-9]+$ ]] || return 1
   while IFS= read -r hunk; do
@@ -2051,10 +2055,14 @@ EOF
   run_case 'a security finding carried as pre-existing from a regression is no known point' 4 -- known --state "$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'x'
   check 'the refused carried regression stays blocking and the state unchanged' "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
   local reach_label reach_where
-  for reach_label in 'a changed line' 'an added file' 'a file with no line'; do
+  for reach_label in 'a changed line' 'an added file' 'a file with no line' 'an absolute path' 'a basename' 'a path of another case' 'a file the head lacks'; do
     case "$reach_label" in
     'a changed line') reach_where='app/Http/Orders.php:10' ;;
     'an added file') reach_where='app/Http/Exports.php:3' ;;
+    'an absolute path') reach_where='/Users/dev/wt/agent-cr-x/app/Http/Orders.php:10' ;;
+    'a basename') reach_where='Orders.php:10' ;;
+    'a path of another case') reach_where='app/http/orders.php:10' ;;
+    'a file the head lacks') reach_where='app/Http/Missing.php:3' ;;
     *) reach_where='app/Http/Orders.php' ;;
     esac
     rm -f "$repo/$SURF_REG"
