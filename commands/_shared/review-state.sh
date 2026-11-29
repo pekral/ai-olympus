@@ -1345,21 +1345,29 @@ reverify_known() {
 
 # pr_diff_reach <base> <head> <file> <line> — succeeds only when the finding lies outside the pull request's own diff.
 # The provenance label of a report is relative to the delta of its round, so the script decides the reach itself from
-# `git diff <base>..<head>`, where the base is the pull request base that the loader reports. A line in an added or
-# changed range counts, and so do the two lines around a deletion. A file with no line, a file that is not the exact
-# repository-relative path of a blob of the head (an absolute path, a basename, another case, a missing file, a
-# directory, a submodule), a binary or mode change, and a diff that cannot be computed all fail: the reach is then not
-# bounded. The git calls use the hardening of `whole_git`, so no attribute of the checkout selects a program.
+# `git diff <base>..<head>`, where the base is the pull request base that the loader reports. An allow-list decides:
+# the location is the exact repository-relative path of a regular file of the head (mode 100644 or 100755, so a symbolic
+# link, a gitlink, a directory, an absolute path, a basename, another case, and a missing file fail), its line lies
+# within the lines of that head blob, and the pull request either leaves the file alone or only modifies it in place
+# (status M, the same regular mode on both sides, so an added file, a type change, a mode change, and a binary change
+# fail). A line in an added or changed range counts, and so do the two lines around a deletion. A diff that cannot be
+# computed fails too: the reach is then not bounded. The git calls use the hardening of `whole_git`, so no attribute
+# of the checkout selects a program.
 pr_diff_reach() {
-  local base="$1" head="$2" file="$3" line="$4" out hunk start count seen=0 listed=''
+  local base="$1" head="$2" file="$3" line="$4" out raw rec mode lines hunk start count seen=0 old_mode new_mode status
   local hunk_re='^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@'
   [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
-  [[ -n "$file" && "$file" != . ]] || return 1
-  IFS= read -r -d '' listed < <(whole_git ls-tree --full-tree --name-only -z "$head" -- ":(literal)$file" 2>/dev/null) || true
-  [[ "$listed" == "$file" && "$(whole_git cat-file -t "$head:$file" 2>/dev/null)" == blob ]] || return 1
+  [[ -n "$file" && "$file" != . && "$line" =~ ^[1-9][0-9]*$ ]] || return 1
+  IFS= read -r -d '' rec < <(whole_git ls-tree --full-tree -z "$head" -- ":(literal)$file" 2>/dev/null) || true
+  mode="${rec%% *}"
+  [[ "${rec%%$'\t'*}" =~ ^(100644|100755)\ blob\ [0-9a-f]+$ && "${rec#*$'\t'}" == "$file" ]] || return 1
+  lines="$(whole_git cat-file blob "$head:$file" 2>/dev/null | awk 'END { print NR }')"
+  [[ "$lines" =~ ^[0-9]+$ && "$line" -le "$lines" ]] || return 1
+  raw="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --raw "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
+  [[ -n "$raw" ]] || return 0
+  read -r old_mode new_mode _ _ status _ <<<"$raw"
+  [[ "$raw" != *$'\n'* && "$old_mode" == ":$mode" && "$new_mode" == "$mode" && "$status" == M ]] || return 1
   out="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --unified=0 "$base..$head" -- ":(literal)$file" 2>/dev/null)" || return 1
-  [[ -n "$out" ]] || return 0
-  [[ "$line" =~ ^[0-9]+$ ]] || return 1
   while IFS= read -r hunk; do
     [[ "$hunk" =~ $hunk_re ]] || continue
     seen=1
@@ -1906,16 +1914,20 @@ EOF
   # like #12). #15 is a trusted, open issue that the task does not link. JIRA task ACME-1 links ACME-2 and
   # names ACME-3, whose reporter is not the operator account. ACME-9 is trusted and open, and ACME-1 does not link it.
   # The pull request has real commits, so `known` can compute the diff of the pull request against its base: the base
-  # holds app/Http/Orders.php (60 lines); the head changes its line 10 and adds app/Http/Exports.php (5 lines).
+  # holds app/Http/Orders.php (60 lines) with two symbolic links, a file link and a directory link; the head changes the
+  # line 10 of Orders.php, adds app/Http/Exports.php (5 lines), and adds one more link to Orders.php.
   local PR_BASE FIXED_KNOWN_HEAD
   mkdir -p "$repo/app/Http"
   seq 1 60 | sed 's/^/line /' >"$repo/app/Http/Orders.php"
-  git -C "$repo" add app/Http/Orders.php
+  ln -s Orders.php "$repo/app/Http/OrdersLink.php"
+  ln -s Http "$repo/app/HttpLink"
+  git -C "$repo" add app/Http/Orders.php app/Http/OrdersLink.php app/HttpLink
   git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request base'
   PR_BASE="$(git -C "$repo" rev-parse HEAD)"
   awk 'NR == 10 { print "line ten, changed by the pull request"; next } { print }' "$repo/app/Http/Orders.php" >"$repo/app/Http/Orders.php.new"
   mv "$repo/app/Http/Orders.php.new" "$repo/app/Http/Orders.php"
   seq 1 5 | sed 's/^/export /' >"$repo/app/Http/Exports.php"
+  ln -s Orders.php "$repo/app/Http/AddedLink.php"
   git -C "$repo" add app/Http
   git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request head'
   FIXED_KNOWN_HEAD="$(git -C "$repo" rev-parse HEAD)"
@@ -2055,10 +2067,17 @@ EOF
   run_case 'a security finding carried as pre-existing from a regression is no known point' 4 -- known --state "$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'x'
   check 'the refused carried regression stays blocking and the state unchanged' "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
   local reach_label reach_where
-  for reach_label in 'a changed line' 'an added file' 'a file with no line' 'an absolute path' 'a basename' 'a path of another case' 'a file the head lacks'; do
+  for reach_label in 'a changed line' 'an added file' 'a line beyond the end of an added file' 'a line beyond the end of a changed file' \
+    'a symbolic link to a changed file' 'a symbolic link that the pull request adds' 'a file behind a directory symbolic link' \
+    'a file with no line' 'an absolute path' 'a basename' 'a path of another case' 'a file the head lacks'; do
     case "$reach_label" in
     'a changed line') reach_where='app/Http/Orders.php:10' ;;
     'an added file') reach_where='app/Http/Exports.php:3' ;;
+    'a line beyond the end of an added file') reach_where='app/Http/Exports.php:500' ;;
+    'a line beyond the end of a changed file') reach_where='app/Http/Orders.php:500' ;;
+    'a symbolic link to a changed file') reach_where='app/Http/OrdersLink.php:10' ;;
+    'a symbolic link that the pull request adds') reach_where='app/Http/AddedLink.php:10' ;;
+    'a file behind a directory symbolic link') reach_where='app/HttpLink/Orders.php:10' ;;
     'an absolute path') reach_where='/Users/dev/wt/agent-cr-x/app/Http/Orders.php:10' ;;
     'a basename') reach_where='Orders.php:10' ;;
     'a path of another case') reach_where='app/http/orders.php:10' ;;
@@ -2505,6 +2524,9 @@ EOF
   printf '\n2. **Security point** — **Linked issue:** %s\n' "$known_issue" >>"$tmp/known-record.md"
   run_case 'a hand-added decision with the same URL is refused' 4 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD" --record "$tmp/known-record.md"
   unset FIXED_KNOWN_HEAD PR_BASE
+  # The links stand only for the reach rows. A later section scans the whole tree of its own base and head.
+  git -C "$repo" rm -q app/Http/OrdersLink.php app/Http/AddedLink.php app/HttpLink
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'remove the link fixtures'
 
   # --- the cap and the threshold: default branch only, range-checked ---------------------------------------
   manifest '{ "review": { "max-iterations": 2, "blocking-threshold": "medium" } }'
