@@ -205,14 +205,15 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
         ->toContain('1. **New in this review** — `regression — introduced in this revision` and `pre-existing — untouched by this revision`.')
         ->toContain(
             '2. **Already reported in an earlier review** — `pre-existing — carried from round N`. '
-                . 'Render it under its own heading, and only when it has a finding.',
+                . 'On GitHub and Bugsnag render it under its own heading, and only when it has a finding.',
         )
         ->toContain('It adds no round number, no provenance value, no severity label, and no count.')
         ->toContain('The sentence never quotes or paraphrases the answering comment, and it names no account with a mention')
         ->toContain('The caller passes the `github_allowed` value that `commands/_shared/review-carry-forward.sh answer` printed with each answer.')
         ->toContain('On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words');
-    expect(reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md'))
-        ->toContain('h3. Already reported in an earlier review');
+    $jiraTemplate = reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md');
+    expect($jiraTemplate)->toContain('Never write a heading for the points of an earlier review.');
+    expect($jiraTemplate)->not->toContain('h3. Already reported in an earlier review');
     expect(reviewCarryForwardSource('rules/code-review/general.md'))
         ->toContain('The non-technical tracker comment groups its findings by provenance, per `@skills/pr-summary/SKILL.md` *Review-only run*.');
     expect(reviewCarryForwardSource('skills/code-review-github/references/cr-wrapper-contract.md'))

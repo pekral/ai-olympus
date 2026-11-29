@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types = 1);
+
+use Symfony\Component\Process\Process;
+use Tests\Support\ReportCheckRun;
+
+const APPROVED_SHAPE_MARKER = 'cr-comment:actor=0123456789abcdef';
+
+function approvedShapeCommit(): string
+{
+    return str_repeat('a', 40);
+}
+
+/**
+ * The structure of the template the owner approved, as a Czech Wiki Markup source in the converter syntax, with
+ * invented content: the criteria and findings sections, the test scenarios of five paragraphs, and the marker block.
+ */
+function approvedShapeSource(): string
+{
+    return implode("\n", [
+        'Za mě je to skoro hotové, ale zatím to nejde nasadit. '
+            . 'Sloučení blokuje jeden bod z kontroly kódu níž: export objednávek zahrne i smazané objednávky.',
+        '',
+        ...approvedShapeCriteria(),
+        ...approvedShapeFindings(),
+        ...approvedShapeScenarios(),
+        '{expand:Co se změnilo a co to ovlivní}',
+        '* Export objednávek dřív zahrnoval i smazané objednávky, teď je vynechá.',
+        '{expand}',
+        '{expand:Technická značka pro AI agenty}',
+        '{agent-marker}',
+        '{expand}',
+        '',
+    ]);
+}
+
+/**
+ * @return list<string>
+ */
+function approvedShapeCriteria(): array
+{
+    return [
+        '{expand:✅ Akceptační kritéria}',
+        'Prošel jsem si změnu znovu na stejné verzi a pustil kontrolu kvality i pokrytí testy na změněném kódu, obojí prošlo.',
+        'Všechna kritéria kód splňuje. Jednu odchylku od kritéria 2 schválila Jana 24. 11.',
+        '{expand}',
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function approvedShapeFindings(): array
+{
+    return [
+        '{expand:⚠️ Nálezy z kontroly kódu}',
+        'Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/o/r/pull/7/files]',
+        'Nový problém jsem nenašel, pořád platí tenhle bod z minulé kontroly:',
+        '* *(bug):* Blokuje sloučení: export zahrne i smazané objednávky. Oprava: export je musí vynechat. '
+            . 'Smazaná objednávka pak v souboru nebude. '
+            . '[Zobrazit v kódu →|https://github.com/o/r/blob/' . approvedShapeCommit() . '/src/Export/OrderExport.php#L117]',
+        '{expand}',
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function approvedShapeScenarios(): array
+{
+    return [
+        '{expand:⚠️ Testovací scénáře}',
+        'Pro testera a pro agenta interaktivního testování. Potřeba je účet s několika objednávkami, z nichž jedna je smazaná. '
+            . 'U každého scénáře je výsledek interaktivního testu.',
+        '# *⚠️ Export vynechá smazané objednávky.*',
+        '  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.',
+        '  *Kroky:* Otevřít seznam objednávek a spustit export.',
+        '  *Očekávaný výsledek:* Soubor obsahuje jen aktivní objednávku.',
+        '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
+        '# *✅ Export aktivních objednávek se stáhne.*',
+        '  *Předpoklad:* Účet s jednou aktivní objednávkou.',
+        '  *Kroky:* Spustit export ze seznamu objednávek.',
+        '  *Očekávaný výsledek:* Stáhne se soubor s jednou objednávkou.',
+        '  *Výsledek testu:* prošlo, soubor se stáhl a obsahoval jednu objednávku.',
+        '{expand}',
+    ];
+}
+
+function approvedShapeCheck(string $source): Process
+{
+    return ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--criteria',
+        'present',
+        '--repository',
+        'o/r',
+        '--pull-request',
+        '7',
+        '--jira-issue',
+        'https://jira.example.test/browse/TEST-1',
+        '--revision',
+        approvedShapeCommit(),
+    );
+}
+
+/**
+ * @return array{content: list<array<string, mixed>>}
+ */
+function approvedShapeAdf(string $source): array
+{
+    $packageDir = dirname(__DIR__, 3);
+    $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
+    $process->setInput($source);
+    $process->mustRun();
+
+    /** @var array{content: list<array<string, mixed>>} $adf */
+    $adf = json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
+
+    return $adf;
+}
+
+/**
+ * @param array<string, mixed> $node
+ * @return list<array<string, mixed>>
+ */
+function approvedShapeChildren(array $node): array
+{
+    /** @var list<array<string, mixed>> $children */
+    $children = $node['content'] ?? [];
+
+    return $children;
+}
+
+/**
+ * @param array{content: list<array<string, mixed>>} $adf
+ * @return array<string, array<string, mixed>>
+ */
+function approvedShapeExpands(array $adf): array
+{
+    $expands = [];
+
+    foreach ($adf['content'] as $node) {
+        if ($node['type'] === 'expand') {
+            /** @var array{title: string} $attributes */
+            $attributes = $node['attrs'];
+            $expands[$attributes['title']] = $node;
+        }
+    }
+
+    return $expands;
+}
+
+/**
+ * The slot replacement `upsert-comment.sh` does for a summary: the italic marker line stands in for the slot line.
+ */
+function approvedShapeMarked(string $source): string
+{
+    return str_replace("\n{agent-marker}\n", "\n_" . APPROVED_SHAPE_MARKER . "_\n", $source);
+}
+
+test('the approved comment structure passes the check', function (): void {
+    $process = approvedShapeCheck(approvedShapeSource());
+
+    expect($process->getOutput())->toBe('')
+        ->and($process->getExitCode())->toBe(0);
+});
+
+test('the approved structure converts to the opening paragraph and five collapsed sections with their titles', function (): void {
+    $adf = approvedShapeAdf(approvedShapeMarked(approvedShapeSource()));
+
+    expect(array_column($adf['content'], 'type'))->toBe(['paragraph', 'expand', 'expand', 'expand', 'expand', 'expand'])
+        ->and(array_keys(approvedShapeExpands($adf)))->toBe([
+            '✅ Akceptační kritéria',
+            '⚠️ Nálezy z kontroly kódu',
+            '⚠️ Testovací scénáře',
+            'Co se změnilo a co to ovlivní',
+            'Technická značka pro AI agenty',
+        ]);
+});
+
+test('the criteria are prose and the findings open with the whole-change link', function (): void {
+    $expands = approvedShapeExpands(approvedShapeAdf(approvedShapeSource()));
+    $criteria = approvedShapeChildren($expands['✅ Akceptační kritéria']);
+    $findings = approvedShapeChildren($expands['⚠️ Nálezy z kontroly kódu']);
+    $opening = approvedShapeChildren($findings[0]);
+
+    expect(array_column($criteria, 'type'))->toBe(['paragraph', 'paragraph'])
+        ->and(array_column($findings, 'type'))->toBe(['paragraph', 'paragraph', 'bulletList'])
+        ->and($opening[1])->toBe([
+            'type' => 'text',
+            'text' => 'kód v pull requestu',
+            'marks' => [['type' => 'link', 'attrs' => ['href' => 'https://github.com/o/r/pull/7/files']]],
+        ]);
+});
+
+test('every scenario converts to a list item of five paragraphs with a bold title and bold labels', function (): void {
+    $expands = approvedShapeExpands(approvedShapeAdf(approvedShapeSource()));
+    $scenarios = approvedShapeChildren($expands['⚠️ Testovací scénáře']);
+    $items = approvedShapeChildren($scenarios[1]);
+    $strong = [['type' => 'strong']];
+    $labels = ['Předpoklad:', 'Kroky:', 'Očekávaný výsledek:', 'Výsledek testu:'];
+
+    expect(array_column($scenarios, 'type'))->toBe(['paragraph', 'orderedList'])
+        ->and($scenarios[1]['type'])->toBe('orderedList')
+        ->and($items)->toHaveCount(2);
+
+    foreach ($items as $item) {
+        $paragraphs = approvedShapeChildren($item);
+
+        expect(array_column($paragraphs, 'type'))->toBe(array_fill(0, 5, 'paragraph'));
+
+        $title = approvedShapeChildren($paragraphs[0]);
+
+        expect($title)->toHaveCount(1)->and($title[0]['marks'])->toBe($strong);
+
+        foreach ($labels as $position => $label) {
+            $parts = approvedShapeChildren($paragraphs[$position + 1]);
+
+            expect($parts[0])->toBe(['type' => 'text', 'text' => $label, 'marks' => $strong])
+                ->and($parts[1])->not->toHaveKey('marks');
+        }
+    }
+
+    $first = approvedShapeChildren(approvedShapeChildren($items[0])[0]);
+    $second = approvedShapeChildren(approvedShapeChildren($items[1])[0]);
+
+    expect($first[0]['text'])->toStartWith('⚠️ ')->and($second[0]['text'])->toStartWith('✅ ');
+});
+
+test('the marker paragraph follows the slot replacement and the slot never reaches the document', function (): void {
+    $adf = approvedShapeAdf(approvedShapeMarked(approvedShapeSource()));
+    $marker = approvedShapeChildren(approvedShapeExpands($adf)['Technická značka pro AI agenty']);
+
+    expect($marker)->toHaveCount(1)
+        ->and(approvedShapeChildren($marker[0]))->toBe([['type' => 'text', 'text' => APPROVED_SHAPE_MARKER, 'marks' => [['type' => 'em']]]])
+        ->and(json_encode($adf, JSON_THROW_ON_ERROR))->not->toContain('agent-marker');
+});
+
+test('a line indented by exactly two spaces after a list item line is one more paragraph of that item', function (string $marker): void {
+    $adf = approvedShapeAdf(implode("\n", [$marker . ' První', '  Druhý odstavec', '  *Třetí* odstavec', $marker . ' Další položka', '']));
+    $items = approvedShapeChildren($adf['content'][0]);
+
+    expect($adf['content'])->toHaveCount(1)
+        ->and(approvedShapeChildren($items[0]))->toHaveCount(3)
+        ->and(approvedShapeChildren($items[1]))->toHaveCount(1)
+        ->and(approvedShapeChildren(approvedShapeChildren($items[0])[2])[0])->toBe(
+            ['type' => 'text', 'text' => 'Třetí', 'marks' => [['type' => 'strong']]],
+        );
+})->with(['a numbered list' => ['#'], 'a bullet list' => ['*']]);
+
+test('an indented line that does not follow a list item line keeps its old conversion', function (string $source, array $types): void {
+    expect(array_column(approvedShapeAdf($source)['content'], 'type'))->toBe($types);
+})->with([
+    'a tab of indent' => ["# Položka\n\tOdsazený řádek\n", ['orderedList', 'paragraph']],
+    'no list above' => ["Odstavec\n  Odsazený řádek\n", ['paragraph', 'paragraph']],
+    'three spaces of indent' => ["# Položka\n   Odsazený řádek\n", ['orderedList', 'paragraph']],
+]);

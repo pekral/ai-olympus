@@ -185,7 +185,7 @@ test('the wrapper self-test asserts the scenario', function (string $label): voi
 test('the wrapper treats only the value true as a private repository and fails closed to public', function (): void {
     $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
 
-    expect($script)->toContain('gh repo view "$NWO" --json isPrivate --jq .isPrivate')
+    expect($script)->toContain('gh repo view "https://github.com/$NWO" --json isPrivate --jq .isPrivate')
         ->and($script)->toContain('if [[ "$private_value" == "true" ]]; then')
         ->and($script)->toContain('[.[] | select(.withhold) | .finding_id] as $withheld_ids')
         ->and($script)->toContain('| map(.withhold = (.finding_id | IN($withheld_ids[])))')
@@ -464,7 +464,7 @@ test('both GitHub wrappers resolve the target and the actor through one shared h
         $source = inlineReviewSource($wrapper);
 
         expect($source)->toContain('_shared/github-target.sh"')
-            ->and($source)->toContain('github_actor_resolve || exit 3')
+            ->and($source)->toMatch('/github_actor_resolve (""|github\.com) \|\| exit 3/')
             ->and($source)->toContain('github_target_resolve')
             ->and($source)->not->toContain('for attempt in 1 2 3; do')
             ->and($source)->not->toContain('resolve_repo_from_git');

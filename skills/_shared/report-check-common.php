@@ -5,12 +5,33 @@ declare(strict_types = 1);
 const REPORT_CHECK_DEVELOPER_TOKEN = '\{\{|\{code|(?<![0-9A-Za-z])(?=[0-9a-f]*[a-f])[0-9a-f]{10,40}(?![0-9A-Za-z])';
 
 /**
+ * A JIRA code-review summary is known by its shape, never by a byline: a criteria section, a findings section,
+ * and a technical marker block that ends the comment with the marker slot or an already written marker.
+ */
+function jiraReviewSummaryShape(string $source): bool
+{
+    $lines = reportCheckLines($source);
+    $tail = array_slice($lines, -3);
+    $marker = count($tail) === 3
+        && preg_match('/^\{expand:(?:Technical marker for AI agents|Technická značka pro AI agenty)\}$/u', $tail[0]) === 1
+        && preg_match('/^(?:\{agent-marker\}|_[a-z][a-z0-9-]*:actor=\S+_)$/u', $tail[1]) === 1
+        && $tail[2] === '{expand}';
+    $section = static fn (string $titles): bool => preg_grep('/^\{expand:(?:✅|⚠️) (?:' . $titles . ')\}$/u', $lines) !== [];
+
+    return $marker
+        && $section('Acceptance criteria|Akceptační kritéria')
+        && $section('Findings from the code review|Nálezy z kontroly kódu');
+}
+
+/**
  * @return list<string>
  */
 function reportCheckLines(string $source): array
 {
+    $lines = preg_split('/\R/u', $source);
+
     return array_values(array_filter(
-        preg_split('/\R/u', $source) ?: [],
+        $lines === false ? [] : $lines,
         static fn (string $line): bool => trim($line) !== '',
     ));
 }
