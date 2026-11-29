@@ -37,7 +37,7 @@ The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.cr
 
 Derive the verdict from the step-1 JSON:
 
-- **Scope first.** Follow `references/merge-exemptions.md`; focused scope waives no gate.
+- **Scope first.** Follow `references/merge-exemptions.md`. A code-review record that declares `Review scope: focused dependency/configuration/security` meets the converged-review gate below only when the trusted `--merge-scope` of that file, re-run on the exact head, prints `merge-scope=focused-tooling` and a `merge-scope-fingerprint=` equal to the record's `Reviewed diff fingerprint:`. Any other result, or a failed re-run, treats the record as absent and requires the normal converged review. Focused scope waives no other gate.
 
 - **Converged code review on the final diff (hard gate, two exemptions: `FAST`-tier PRs and dependency-only PRs; the low-risk path replaces it)** — a code review must have run on the effective PR diff being merged and report **no errors**: **0 Critical, and no undeferred Moderate**.
   Verify it: read the newest trusted code-review report with the trusted copy of `skills/_shared/cr-header.sh --report <loader-file>` (`references/trusted-record-parser.md`) — the hidden record of the newest trusted pull-request review that `@skills/code-review-github/SKILL.md` / `@skills/process-code-review/SKILL.md` posted, or a legacy `cr-comment` comment when that is newer (`skills/_shared/review-trust.jq` `newest_trusted_report`) — read its verdict against the three tests below, and confirm it reflects the current effective PR diff.
