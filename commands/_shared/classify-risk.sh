@@ -1166,6 +1166,42 @@ composer_lock_patch_compatible() {
   ' >/dev/null
 }
 
+# A PHPStan baseline is a normal NEON configuration file: `includes:`, `services:`,
+# and `parameters.bootstrapFiles` in it are as executable as in phpstan.neon. So the
+# file name decides nothing. A baseline is data only when the head file holds one
+# top-level `parameters:` key, whose only key is `ignoreErrors` (the entries below
+# it are the ignored errors). Every other line, a mixed indentation, a carriage
+# return, and an unreadable file answer no.
+baseline_data_only() {
+  local head="$1" path="$2"
+  git -c core.hooksPath=/dev/null -c core.fsmonitor=false show "${head}:${path}" 2>/dev/null | awk '
+    index($0, "\r") { bad = 1 }
+    $0 ~ /^[ \t]*$/ || $0 ~ /^[ \t]*#/ { next }
+    {
+      match($0, /^[ \t]*/)
+      indent = RLENGTH
+      lead = substr($0, 1, indent)
+      text = substr($0, indent + 1)
+      if (lead ~ / / && lead ~ /\t/) { bad = 1 }
+      if (indent > 0) {
+        kind = (lead ~ /\t/) ? "tab" : "space"
+        if (unit == "") { unit = kind } else if (unit != kind) { bad = 1 }
+      }
+      if (indent == 0) {
+        if (text != "parameters:") { bad = 1 }
+        opened = 1
+        child = -1
+        next
+      }
+      if (!opened) { bad = 1 }
+      if (child < 0) { child = indent }
+      if (indent < child) { bad = 1 }
+      if (indent == child && text != "ignoreErrors:" && text != "ignoreErrors: []") { bad = 1 }
+    }
+    END { exit (bad || !opened) ? 1 : 0 }
+  '
+}
+
 merge_scope() {
   local diff_arg="" base_arg="" head_arg="" comparison_base="" diff_text actual_diff scan actual_scan actual_paths supplied_paths line path reason="" composer_changed=0 lock_changed=0 config_executable=0 fingerprint classification forced floor override
   local -a classification_args=()
@@ -1212,7 +1248,7 @@ merge_scope() {
       case "$path" in
       composer.json) composer_changed=1 ;;
       composer.lock) lock_changed=1 ;;
-      build/phpstan/*baseline*.neon|build/phpstan/*baseline*.neon.dist) : ;;
+      build/phpstan/*baseline*.neon|build/phpstan/*baseline*.neon.dist) baseline_data_only "$head_arg" "$path" || config_executable=1 ;;
       build/phpstan/*.neon|build/phpstan/*.neon.dist) config_executable=1 ;;
       *) [[ -n "$reason" ]] || reason="outside-static-analysis-tooling|$path" ;;
       esac
@@ -1997,6 +2033,45 @@ TEXT
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
   expect_line 'a binary tooling configuration takes the conservative scope' 'merge-scope-reason=pinned-entry-not-regular-text' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
+  cd "$tmp"
+
+  # A baseline is exempt from the executable-configuration check by its content, never
+  # by its name: only a file that holds `parameters` with `ignoreErrors` alone is data.
+  local baseline_repo baseline_base baseline_head
+  baseline_repo="$tmp/baseline-repo"
+  mkdir -p "$baseline_repo/build/phpstan"
+  git -C "$baseline_repo" init -q
+  printf 'parameters:\n    ignoreErrors: []\n' >"$baseline_repo/build/phpstan/phpstan-baseline.neon"
+  git -C "$baseline_repo" add -A
+  git -C "$baseline_repo" -c user.name=t -c user.email=t@t commit -q -m base
+  baseline_base="$(git -C "$baseline_repo" rev-parse HEAD)"
+  cd "$baseline_repo"
+  baseline_case() {
+    local label="$1" expectation="$2" content="$3"
+    git checkout -q "$baseline_base"
+    printf '%b' "$content" >build/phpstan/phpstan-baseline.neon
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -q -m case
+    baseline_head="$(git rev-parse HEAD)"
+    "$expectation" "$label" 'merge-scope-check=static-analysis-executable-configuration-security' \
+      --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$baseline_base...$baseline_head" | writediff)" --base "$baseline_base" --head "$baseline_head"
+  }
+  baseline_case 'an ignoreErrors-only baseline needs no executable check' expect_no_line \
+    'parameters:\n    ignoreErrors:\n        - message: rule\n          count: 1\n'
+  baseline_case 'a tab-indented generated baseline needs no executable check' expect_no_line \
+    'parameters:\n\tignoreErrors:\n\t\t-\n\t\t\tmessage: rule\n\t\t\tcount: 1\n\t\t\tpath: ../../src/A.php\n'
+  baseline_case 'a baseline that adds a service gets the executable check' expect_line \
+    'services:\n    - class: Vendor\\Rule\nparameters:\n    ignoreErrors: []\n'
+  baseline_case 'a baseline that includes another file gets the executable check' expect_line \
+    'includes:\n    - other.neon\nparameters:\n    ignoreErrors: []\n'
+  baseline_case 'a baseline that adds a bootstrap file gets the executable check' expect_line \
+    'parameters:\n    ignoreErrors: []\n    bootstrapFiles:\n        - hook.php\n'
+  baseline_case 'a baseline in flow syntax gets the executable check' expect_line \
+    'parameters: {ignoreErrors: [], bootstrapFiles: [hook.php]}\n'
+  baseline_case 'a baseline with a second parameter at the same level gets the executable check' expect_line \
+    'parameters:\n    ignoreErrors:\n        - message: rule\n    scanFiles:\n        - hook.php\n'
+  baseline_case 'a baseline that mixes tabs and spaces gets the executable check' expect_line \
+    'parameters:\n\t    ignoreErrors: []\n'
   cd "$tmp"
 
   local pipe_repo pipe_base pipe_head pipe_diff
