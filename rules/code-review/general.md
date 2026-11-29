@@ -551,7 +551,7 @@ The answers come from `@skills/security-review/SKILL.md` *Change Security Assess
 
 **Merge risk — one triage grade for a person who reads many pull requests.** Every review comment carries a `Merge risk:` header line directly under `Security assessment:`, converged or not, and on every tier:
 
-`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <tier> (<signal names>) · verification: <ok | poor> (<failed inputs>) · rollback: <cheap | costly> (<rollback signals with their files>)`
+`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <tier> (<signal names>) · verification: <ok | poor> (<failed inputs>) · rollback: <cheap | costly> (<rollback signals with their files>) · error detection: <ok | poor | not checked> (<file:line>) · up to <short SHA>`
 
 1. **A script computes the grade, never the reviewer.** Run `commands/_shared/classify-risk.sh --merge-risk --diff <git diff base..head> --base <base> --head <head> --coverage <ok|gap> --gate <green|not-green> --assignment <file>` whenever the exact commits are available.
    `<file>` holds the assignment text: the issue body and its acceptance criteria, or the user's own words for a task with no tracker. Without `--assignment` the script always adds `unclear-acceptance-criteria`. A local uncommitted diff has no exact head, so omits both structural flags and remains conservative. Add `--interactive <met|gap>` when a `raphael` walkthrough ran. Render `merge-risk`, `tier` with its `signal=` names, `verification` with its `verification-signal=` lines, and `rollback` with its `rollback-signal=` lines exactly as the script printed them. The script header owns the rule and the signals.
