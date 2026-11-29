@@ -1100,9 +1100,13 @@ composer_patch_compatible() {
   ' >/dev/null
 }
 
-# A lock update stays focused only when both package graphs retain their
-# identities and every resolved version change is a patch increase. Composer
-# constraints alone do not prove the resolved graph.
+# A lock update stays focused only when both lock files hold the same packages
+# and differ only in resolved patch increases. Each package entry is compared as
+# a whole object: an unchanged version needs an identical entry, and a changed
+# version may differ only in `version`, `time`, and the source and dist reference
+# (a source or dist URL differs only where it embeds that reference or version).
+# Every other difference (source or dist location, type, autoload, bin, requires),
+# a duplicate name, and a top-level key other than `content-hash` fail closed.
 composer_lock_patch_compatible() {
   local base="$1" head="$2"
   git cat-file -e "${base}:composer.lock" 2>/dev/null || return 1
@@ -1116,32 +1120,49 @@ composer_lock_patch_compatible() {
           if type != "array" then error("package group") else
             reduce .[] as $package ({};
               if ($package | type) == "object" and ($package.name | type) == "string" and ($package.version | type) == "string"
-              then .[$package.name] = $package.version
+              then (if has($package.name) then error("duplicate package") else .[$package.name] = $package end)
               else error("package entry")
               end)
           end);
+    def frame: del(.packages, ."packages-dev", ."content-hash");
     def patch:
       if test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$")
       then capture("^v?(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)$")
       else null
       end;
-    ($base[0] | if type == "object" then . else error("base lock") end | package_maps) as $base_packages |
-    ($head[0] | if type == "object" then . else error("head lock") end | package_maps) as $head_packages |
+    def literal($search; $placeholder):
+      if type == "string" and ($search | type) == "string" and $search != "" then split($search) | join($placeholder) else . end;
+    def location($key):
+      if (.[$key] | type) == "object"
+      then (.[$key].reference // null) as $reference
+        | (.version) as $version
+        | .[$key] |= ((if has("url") then .url |= (literal($reference; "{reference}") | literal($version; "{version}")) else . end) | del(.reference))
+      else .
+      end;
+    def release: location("dist") | location("source") | del(.version, .time);
+    ($base[0] | if type == "object" then . else error("base lock") end) as $base_lock |
+    ($head[0] | if type == "object" then . else error("head lock") end) as $head_lock |
+    ($base_lock | package_maps) as $base_packages |
+    ($head_lock | package_maps) as $head_packages |
+    (([$base_packages[][] | .name] | length) == ([$base_packages[][] | .name] | unique | length)) as $base_unique |
+    (([$head_packages[][] | .name] | length) == ([$head_packages[][] | .name] | unique | length)) as $head_unique |
+    (($base_lock | frame) == ($head_lock | frame)) as $same_frame |
     all(range(0; 2); . as $group |
-      ($base_packages[$group] | keys_unsorted) == ($head_packages[$group] | keys_unsorted)) as $same_identities |
+      ($base_packages[$group] | keys) == ($head_packages[$group] | keys)) as $same_identities |
     [range(0; 2) as $group |
-      ($base_packages[$group] | keys_unsorted[]) as $name |
-      select($base_packages[$group][$name] != $head_packages[$group][$name]) |
+      ($base_packages[$group] | keys[]) as $name |
       { before: $base_packages[$group][$name], after: $head_packages[$group][$name] }
-    ] as $changes |
-    $same_identities and
-    ($changes | length > 0) and
-    all($changes[];
-      (.before | patch) as $before | (.after | patch) as $after |
+    ] as $pairs |
+    ($pairs | map(select(.before.version != .after.version))) as $changes |
+    ($pairs | map(select(.before.version == .after.version)) | all(.[]; .before == .after)) as $unchanged_identical |
+    ($changes | all(.[]; (.before | release) == (.after | release))) as $changes_identical |
+    ($changes | all(.[];
+      (.before.version | patch) as $before | (.after.version | patch) as $after |
       $before != null and $after != null and
       $before.major == $after.major and $before.minor == $after.minor and
-      (($after.patch | tonumber) > ($before.patch | tonumber))
-    )
+      (($after.patch | tonumber) > ($before.patch | tonumber)))) as $patch_increases |
+    $base_unique and $head_unique and $same_frame and $same_identities and
+    ($changes | length) > 0 and $unchanged_identical and $changes_identical and $patch_increases
   ' >/dev/null
 }
 
@@ -2040,6 +2061,59 @@ TEXT
     '"vendor/tool":"^1.0.0"' '"vendor/other":"^1.0.1"' 1.0.0 1.0.1
   composer_case 'a forced project path keeps the conservative scope' 'merge-scope-reason=classification-constraint-' \
     '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0 build/phpstan/auth.neon
+  cd "$tmp"
+
+  # A lock entry is compared as a whole object. Only a patch increase of `version`
+  # with its `time` and its source and dist reference may differ; a change of where
+  # a package comes from, what it is, or what it loads is never focused.
+  lock_json() {
+    local hash=aaa a_version=1.0.0 a_ref=ref100 a_time=2026-01-01T00:00:00+00:00 a_host=api.github.com a_type=library
+    local a_autoload=src/ b_version=2.0.0 b_host=repo.example b_bin=bin/b plugin=2.6.0 packages_extra="" kv
+    for kv in "$@"; do local "$kv"; done
+    [[ -z "$packages_extra" ]] || packages_extra=",$packages_extra"
+    printf '{"content-hash":"%s","packages":[{"name":"vendor/a","version":"%s","time":"%s","type":"%s","source":{"type":"git","url":"https://github.com/vendor/a.git","reference":"%s"},"dist":{"type":"zip","url":"https://%s/repos/vendor/a/zipball/%s","reference":"%s","shasum":""},"autoload":{"psr-4":{"A":"%s"}}},{"name":"vendor/b","version":"%s","type":"library","dist":{"type":"zip","url":"https://%s/b.zip","reference":"refb","shasum":""},"bin":["%s"]}%s],"packages-dev":[],"plugin-api-version":"%s"}\n' \
+      "$hash" "$a_version" "$a_time" "$a_type" "$a_ref" "$a_host" "$a_ref" "$a_ref" "$a_autoload" "$b_version" "$b_host" "$b_bin" "$packages_extra" "$plugin"
+  }
+  local lock_repo lock_base lock_head
+  lock_repo="$tmp/lock-repo"
+  mkdir -p "$lock_repo"
+  git -C "$lock_repo" init -q
+  printf '{"require":{"vendor/a":"^1.0.0"}}\n' >"$lock_repo/composer.json"
+  cd "$lock_repo"
+  lock_case() {
+    local label="$1" needle="$2" base_args="$3" head_args="$4"
+    git checkout -q --orphan "case-$RANDOM$RANDOM"
+    git rm -rqf --cached . >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    lock_json $base_args >composer.lock
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -q -m base
+    lock_base="$(git rev-parse HEAD)"
+    # shellcheck disable=SC2086
+    lock_json $head_args >composer.lock
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -q -m head
+    lock_head="$(git rev-parse HEAD)"
+    expect_line "$label" "$needle" \
+      --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$lock_base...$lock_head" | writediff)" --base "$lock_base" --head "$lock_head"
+  }
+  lock_case 'a lock patch bump with a new time, reference, and hash stays low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+    '' 'hash=bbb a_version=1.0.1 a_ref=ref101 a_time=2026-02-01T00:00:00+00:00'
+  lock_case 'a dist host swap on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'a_version=1.0.1 a_ref=ref101 a_host=attacker.example'
+  lock_case 'a package type change on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'a_version=1.0.1 a_ref=ref101 a_type=composer-plugin'
+  lock_case 'an autoload change on an unchanged package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'b_version=2.0.1 a_autoload=other/'
+  lock_case 'a dist host swap on an unchanged package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'b_version=2.0.1 a_host=attacker.example'
+  lock_case 'a bin change on a bumped package is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'b_version=2.0.1 b_bin=bin/other'
+  lock_case 'a top-level lock key change is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    '' 'b_version=2.0.1 plugin=2.7.0'
+  lock_case 'a duplicate package name is conservative' 'merge-scope-reason=lock-change-not-patch-compatible' \
+    'packages_extra={"name":"vendor/c","version":"1.0.0"},{"name":"vendor/c","version":"1.0.0"}' \
+    'b_version=2.0.1 packages_extra={"name":"vendor/c","version":"1.0.0"},{"name":"vendor/c","version":"1.0.0"}'
   cd "$tmp"
 
   local large_lock_repo large_lock_base large_lock_head large_lock_diff
