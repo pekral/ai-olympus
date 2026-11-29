@@ -1343,15 +1343,17 @@ reverify_known() {
 
 # pr_diff_reach <base> <head> <file> <line> — succeeds only when the finding lies outside the pull request's own diff.
 # The provenance label of a report is relative to the delta of its round, so the script decides the reach itself from
-# `git diff <base>..<head>`, where the base is the pull request base that the loader reports. An allow-list decides:
+# the tree difference `<base>..<head>`, where the base is the pull request base that the loader reports. An allow-list decides:
 # the location is the exact repository-relative path of a regular file of the head (mode 100644 or 100755, so a symbolic
 # link, a gitlink, a directory, an absolute path, a basename, another case, and a missing file fail), its line lies
 # within the lines of that head blob, and the pull request either leaves the file alone or only modifies it in place
 # (status M, the same regular mode on both sides, so an added file, a type change, a mode change, and a binary change
 # fail). A line in an added or changed range counts, and so do the two lines around a deletion. A diff that cannot be
-# computed fails too: the reach is then not bounded. The git calls use the hardening of `whole_git`, so no attribute
-# of the checkout selects a program. Every pathspec is anchored at the repository top
-# (`:(top,literal)`), so the answer never depends on the working directory of the caller.
+# computed fails too: the reach is then not bounded. The answer depends on neither the caller nor the checkout. Every git
+# call runs through `whole_git`, which hardens it and passes only an allow-listed environment, so no variable of the caller
+# (a configuration override, a pathspec mode) changes it. The difference comes from the plumbing `git diff-tree`, which reads
+# no `diff.*` presentation setting (`diff.relative` among them), and every pathspec is anchored at the repository top
+# (`:(top,literal)`), so the working directory of the caller does not select the paths either.
 pr_diff_reach() {
   local base="$1" head="$2" file="$3" line="$4" out raw rec mode lines hunk start count seen=0 old_mode new_mode status
   local hunk_re='^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@'
@@ -1362,11 +1364,11 @@ pr_diff_reach() {
   [[ "${rec%%$'\t'*}" =~ ^(100644|100755)\ blob\ [0-9a-f]+$ && "${rec#*$'\t'}" == "$file" ]] || return 1
   lines="$(whole_git cat-file blob "$head:$file" 2>/dev/null | awk 'END { print NR }')"
   [[ "$lines" =~ ^[0-9]+$ && "$line" -le "$lines" ]] || return 1
-  raw="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --raw "$base..$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
+  raw="$(whole_git diff-tree -r --no-renames --no-ext-diff --no-textconv --no-color --raw "$base" "$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
   [[ -n "$raw" ]] || return 0
   read -r old_mode new_mode _ _ status _ <<<"$raw"
   [[ "$raw" != *$'\n'* && "$old_mode" == ":$mode" && "$new_mode" == "$mode" && "$status" == M ]] || return 1
-  out="$(whole_git diff --no-ext-diff --no-textconv --no-renames --no-color --unified=0 "$base..$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
+  out="$(whole_git diff-tree -r --no-renames --no-ext-diff --no-textconv --no-color -p --unified=0 "$base" "$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
   while IFS= read -r hunk; do
     [[ "$hunk" =~ $hunk_re ]] || continue
     seen=1
@@ -2111,6 +2113,41 @@ EOF
       check "the finding on ${reach_where##*/} stays blocking and the state unchanged when known runs from $reach_dir" "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
     done
   done
+  # Nothing the caller carries changes the reach either: a local `diff.relative` setting, a configuration override in the
+  # environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`), and `GIT_LITERAL_PATHSPECS` all leave a changed line and an
+  # added file outside the known points, from a directory that the pull request does not touch and from one it does.
+  mkdir -p "$repo/lib"
+  local reach_env
+  reach_env_set() {
+    case "$1" in
+    'a local diff.relative setting') git -C "$repo" config diff.relative true ;;
+    'GIT_CONFIG_COUNT') export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true ;;
+    'GIT_CONFIG_PARAMETERS') export GIT_CONFIG_PARAMETERS="'diff.relative=true'" ;;
+    *) export GIT_LITERAL_PATHSPECS=1 ;;
+    esac
+  }
+  reach_env_clear() {
+    git -C "$repo" config --unset diff.relative 2>/dev/null || true
+    unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_PARAMETERS GIT_LITERAL_PATHSPECS
+  }
+  for reach_env in 'a local diff.relative setting' 'GIT_CONFIG_COUNT' 'GIT_CONFIG_PARAMETERS' 'GIT_LITERAL_PATHSPECS'; do
+    for reach_dir in lib app/Http; do
+      for reach_where in 'app/Http/Orders.php:10' 'app/Http/Exports.php:3'; do
+        rm -f "$repo/$SURF_REG"
+        (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
+        report "$tmp/n0t.md" 1 "$(finding Moderate 'Raw query' "$reach_where" "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
+        (cd "$repo" && "$script" record --state "$SURF_REG" --input "$tmp/n0t.md" >/dev/null)
+        reg_id="$(jq -r '.findings[0].finding_id' "$repo/$SURF_REG")"
+        cp "$repo/$SURF_REG" "$tmp/provenance-before"
+        case_dir="$repo/$reach_dir"
+        reach_env_set "$reach_env"
+        run_case "a pre-existing security finding on ${reach_where##*/} is no known point under $reach_env from $reach_dir" 4 -- known --state "$repo/$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'x'
+        reach_env_clear
+        case_dir=''
+        check "the finding on ${reach_where##*/} stays blocking and the state unchanged under $reach_env from $reach_dir" "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
+      done
+    done
+  done
   # The history check of a tracked old gap reads the diff of the pull request from the repository root too: a scanner
   # stub marks the point that it is reached, so a changed file is refused before the scanner from any directory.
   local hist_skills="$tmp/hist-skills" hist_finding hist_witness='0000000000000000000000000000000000000000' hist_dir hist_path
@@ -2125,6 +2162,20 @@ EOF
       (cd "$repo/$hist_dir" && WHOLE_PROOF_SKILLS="$hist_skills" TMP="$tmp" whole_history_evidence "$PR_BASE" "$FIXED_KNOWN_HEAD" "$hist_finding") >/dev/null 2>&1 || true
       check "the history check of ${hist_path%%:*} reaches the scanner: ${hist_path##*:}, run from $hist_dir" \
         "$([[ "$([[ -e "$tmp/history-scanner-ran" ]] && echo yes || echo no)" == "${hist_path##*:}" ]] && echo 0 || echo 1)"
+    done
+  done
+  for reach_env in 'a local diff.relative setting' 'GIT_CONFIG_COUNT' 'GIT_CONFIG_PARAMETERS' 'GIT_LITERAL_PATHSPECS'; do
+    for hist_dir in lib app/Http; do
+      for hist_path in 'app/Http/Orders.php:no' 'app/Http/OrdersLink.php:yes'; do
+        hist_finding="$(jq -cn --arg p "${hist_path%%:*}" --arg w "$hist_witness" \
+          '{severity: "medium", evidence: ("history-baseline: " + $w + " rule-x path " + $p), cause_key: "whole-project-rule-x", file: $p}')"
+        rm -f "$tmp/history-scanner-ran"
+        reach_env_set "$reach_env"
+        (cd "$repo/$hist_dir" && WHOLE_PROOF_SKILLS="$hist_skills" TMP="$tmp" whole_history_evidence "$PR_BASE" "$FIXED_KNOWN_HEAD" "$hist_finding") >/dev/null 2>&1 || true
+        reach_env_clear
+        check "the history check of ${hist_path%%:*} reaches the scanner: ${hist_path##*:}, under $reach_env from $hist_dir" \
+          "$([[ "$([[ -e "$tmp/history-scanner-ran" ]] && echo yes || echo no)" == "${hist_path##*:}" ]] && echo 0 || echo 1)"
+      done
     done
   done
   rm -f "$repo/$SURF_REG"
