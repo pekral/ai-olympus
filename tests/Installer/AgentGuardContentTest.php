@@ -135,7 +135,8 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->not->toContain('hooks are read at session start');
 
     expect(agentGuardPackageFile('SECURITY.md'))->toContain(
-        'a command piped into `sh` or an interpreter that reads it from standard input, and an option before a subcommand (`git -C . push`, `gh pr -R o/r merge`)',
+        'a command piped into `sh` or an interpreter that reads it from standard input, '
+        . 'and an option before a subcommand (`git -C . push`, `gh pr -R o/r merge`)',
     );
 
     $residuals = [

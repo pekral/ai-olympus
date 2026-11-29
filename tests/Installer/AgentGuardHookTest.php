@@ -1147,10 +1147,9 @@ test('a command with no decision carries no permission field and keeps the rewri
             agentGuardHookInput('leonardo', ['command' => 'git status'], $mode),
             ['CLAUDE_PROJECT_DIR' => $root],
         )->getOutput();
-        $specific = json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR)['hookSpecificOutput'];
 
-        expect(array_keys($specific))->toBe(['hookEventName', 'updatedInput'])
-            ->and($specific['updatedInput']['command'])->toStartWith(agentGuardExecPrefix('leonardo', $root));
+        expect($output)->not->toContain('permissionDecision')
+            ->and(AgentGuardDecision::fromHookOutput($output)->command())->toStartWith(agentGuardExecPrefix('leonardo', $root));
     } finally {
         AgentGuardRun::remove($root);
     }
