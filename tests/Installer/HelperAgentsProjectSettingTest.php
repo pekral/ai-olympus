@@ -303,7 +303,8 @@ test(
     ],
     'the trusted check' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'The paths the verifier checks are `skills/_shared/resolve-project-switch.sh skills/_shared/resolve-command-helper.sh commands/_shared/read-manifest.sh`: the script and every file it sources or runs.',
+        'The paths the verifier checks are `skills/_shared/resolve-project-switch.sh skills/_shared/resolve-command-helper.sh'
+        . ' commands/_shared/read-manifest.sh`: the script and every file it sources or runs.',
     ],
     'the trusted command' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
