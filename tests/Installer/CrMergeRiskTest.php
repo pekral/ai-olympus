@@ -136,10 +136,10 @@ function mergeScopeRun(array $command, string $directory, ?string $input = null)
 }
 
 test('the merge scope proof is printed by the classifier, matches the pinned objects, and is named by every focused dispatch consumer', function (): void {
-    $directory = sys_get_temp_dir() . '/' . uniqid('merge-scope-', true);
+    $directory = sys_get_temp_dir() . '/' . uniqid('merge-scope-', more_entropy: true);
     $filesystem = new Filesystem();
     $git = static fn (string ...$arguments): string => mergeScopeRun(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...$arguments], $directory);
-    $classify = static fn (string $diff, string $base, string $head): array => (array) array_reduce(
+    $classify = static fn (string $diff, string $base, string $head): array => array_reduce(
         explode("\n", mergeScopeRun(
             ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-risk.sh', '--merge-scope', '--diff', '-', '--base', $base, '--head', $head],
             $directory,
@@ -164,8 +164,26 @@ test('the merge scope proof is printed by the classifier, matches the pinned obj
         file_put_contents($directory . '/build/phpstan/baseline.neon', "parameters:\n    ignoreErrors:\n        - message: rule\n");
         $git('commit', '-q', '-am', 'baseline');
         $head = $git('rev-parse', 'HEAD');
-        $patch = $git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--submodule=short', '--ignore-submodules=none', $base . '...' . $head) . "\n";
-        $fingerprint = mergeScopeRun(['bash', '-c', 'git diff --binary --full-index --no-color --no-ext-diff --no-renames "$0...$1" | git patch-id --verbatim | cut -d" " -f1', $base, $head], $directory);
+        $patch = $git(
+            'diff',
+            '--no-color',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--text',
+            '--submodule=short',
+            '--ignore-submodules=none',
+            $base . '...' . $head,
+        ) . "\n";
+        $fingerprint = mergeScopeRun(
+            [
+                'bash',
+                '-c',
+                'git diff --binary --full-index --no-color --no-ext-diff --no-renames "$0...$1" | git patch-id --verbatim | cut -d" " -f1',
+                $base,
+                $head,
+            ],
+            $directory,
+        );
 
         $scope = $classify($patch, $base, $head);
 
@@ -186,7 +204,9 @@ test('the merge scope proof is printed by the classifier, matches the pinned obj
         $filesystem->remove($directory);
     }
 
-    foreach (['agents/leonardo.md', 'commands/_shared/orchestration/merge-request.inc', 'skills/merge-github-pr/references/merge-exemptions.md'] as $consumer) {
+    $consumers = ['agents/leonardo.md', 'commands/_shared/orchestration/merge-request.inc', 'skills/merge-github-pr/references/merge-exemptions.md'];
+
+    foreach ($consumers as $consumer) {
         foreach (['merge-scope-base=', 'merge-scope-head=', 'merge-scope-fingerprint='] as $field) {
             expect(mergeRiskSource($consumer))->toContain($field);
         }
