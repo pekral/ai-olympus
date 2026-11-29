@@ -489,7 +489,7 @@ test('every roster agent points at the Untrusted Content Boundary rule instead o
     expect($agentFiles)->not->toBeEmpty();
 
     foreach ($agentFiles as $agentFile) {
-        $content = (string) file_get_contents($agentFile);
+        $content = installedRoleInstructions(basename($agentFile, '.md'));
 
         if (!str_contains($content, '@rules/security/general.md')) {
             $missing[] = basename($agentFile);

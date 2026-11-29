@@ -280,7 +280,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: comment removal is bounded to the lines the change writes (`rules/compound-engineering/general.md` *The assignment is the scope*).
         // Re-baselined: a data transformation moved out of an Enum goes to a Data Builder even when it is simple and has one caller.
         // Re-baselined: every coverage run goes through `run-gate.sh --exclusive` (issue #409).
-        'rules/php/core-standards.md' => 'fd25f66dc4df4d40ac86b25db17ce55014b29fded61254ce9a1448bff1f3e87e',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/php/core-standards.md' => '7626ae5482e436c6071fd1afc0d3f345f457f94c63486c512278ef34910b9c89',
         // Re-baselined: `## Query Analysis` gained the connection and blast-radius statement a
         // review of a changed query makes, and the per-row exception is justified in the PR
         // description instead of a code comment. Nothing else in the file moved.
@@ -497,7 +498,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a project that switched interactive testing off gets the one switched-off sentence in the review (issue #666).
         // Re-baselined: floor item 1 of *Conflict resolution* points at its one exception, the switched-off walkthrough (issue #666).
         // Re-baselined: a review that the session wrote itself because the project forbids helper agents says so in its header (issue #667).
-        'rules/code-review/general.md' => '381f4ceabaafd0890c77ea12373ef536b430212f4fe0a5b97bb5b89377eb7e69',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/code-review/general.md' => 'f7b0947f0ff0dadc066c88cfded5aac4e38528a139a4df2bc28d8193402f862a',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -525,7 +527,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: *Data Handling* requires test data to be inserted in one batch whenever possible and names the cases where a batch fails.
         // Re-baselined: *Flaky Test Prevention* keeps a date test correct across a daylight saving transition and names the manifest zone as the winner over the application config zone.
         // Re-baselined: the affected tests run through `run-gate.sh --exclusive` (issue #409).
-        'rules/code-testing/general.md' => '420a5ef4858d14ff65437479f9c7bac2b845c12ee628c9c1bae2bd9149f4e0ba',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/code-testing/general.md' => '6650c2ef5f08eb5b85e52dad0d712cb9dbe7c688cbc6d5815e3cf2fcbfb6bd2c',
         // Re-baselined: the JIRA publisher now updates the comment it already owns. It appends the
         // visible marker line `_cr-comment:actor=<acli-email>_`, converts the source to ADF, and
         // applies that ADF to the existing marker-carrying comment, creating one only when none
@@ -581,7 +584,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the sentence on the duties of every transition helper takes singular verbs (issue #688, review round 1).
         // Re-baselined: *Issue Description Format* points an assignment to the JIRA shape and a rewrite to
         // `update-description.sh`, never a raw `acli jira workitem edit` (issue #713).
-        'rules/jira/general.md' => 'b556a29d4f0f2fa351631e1b5d2dabb2458e26f3d81a0e81c86293a856cd9e96',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/jira/general.md' => 'ad5e885199ab8302f3b3da7c1f2b529c4e2b6dbf8d0876d3b1c1a4d894f15919',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history
@@ -600,7 +604,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the prompt audit of 2026-11-18 rewrote migration-relative phrasing ("no longer", "used to") as present-tense statements.
         // Re-baselined: the dedicated test commit applies on top of `rules/git/general.md` *Commit granularity*,
         // which follows the acceptance criteria.
-        'rules/refactoring/general.md' => '2e729edb014da8f6511add4bb37512b302282f941691a3a1e0ed651d2915fd04',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/refactoring/general.md' => '535eb92bce0db82fdf2eb1f93e11e58601df6bf7473ac782ab5b92f4f8a0669a',
         // Re-baselined: the file gained `## A JIRA comment is written for a non-technical
         // reader` — the banned-content list, its two exceptions, the 3 000-character cap, and
         // the sentence naming the pull-request comment as where the technical evidence moves
@@ -629,7 +634,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a JIRA comment has no status line, renders *Acceptance criteria* only for explicit criteria,
         // and writes *What changed* and *Impact after deployment* as a TL;DR each.
         // Re-baselined: the prose of a tracker report goes through `unslop` before the publish.
-        'rules/reports/general.md' => '5f4d9fab82d4e826fc86b3ecbcc6a22cf8db93f6dd0d77979c24d155e491d505',
+        // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        'rules/reports/general.md' => 'aa363f20fc0f7668c5eee51987a884b51a3ddcf8ff273c38db95bfd7eaeb75ea',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {

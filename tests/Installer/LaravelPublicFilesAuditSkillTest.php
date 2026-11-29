@@ -101,7 +101,7 @@ test('the scan shares the sensitive-file table of git-history-exposure-audit (is
 });
 
 test('splinter runs the review mode and the code review classifies the other modes as not run (issue #580)', function (): void {
-    $section = explode('## Skills deliberately not run', packageSource('skills/code-review/references/specialized-reviews.md'))[1] ?? '';
+    $section = explode('## Skills deliberately not run', packageSource('commands/_shared/orchestration/specialized-reviews.inc'))[1] ?? '';
     $splinter = packageSource('agents/splinter.md');
 
     expect($splinter)

@@ -39,7 +39,7 @@
 #   The KEY on stdout. `action=assigned|noop` on stderr.
 #
 # Audit trail:
-#   The assignment appends its own line through `skills/_shared/audit-trail.sh record`, with the
+#   The assignment appends its own line through `commands/_shared/audit-trail.sh record`, with the
 #   real exit status of acli. The ledger comes from AUDIT_TRAIL_FILE and AUDIT_TRAIL_ROLE.
 #
 # Exit codes:
@@ -89,6 +89,9 @@ if [[ ! "$KEY" =~ ^[A-Z][A-Z0-9_]+-[0-9]+$ || -z "$AUTHOR" ]] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../_shared/resolve-command-helper.sh
+source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 
@@ -142,7 +145,7 @@ elif [[ "$CONFIRMED" == true ]]; then
   fi
   ASSIGN_RC=0
   acli jira workitem assign --key "$KEY" --assignee "$ACCOUNT_ID" --yes --json >/dev/null 2>&1 || ASSIGN_RC=$?
-  bash "$SCRIPT_DIR/../../_shared/audit-trail.sh" record --target "jira assign $KEY to the confirmed match of the pull-request author" --status "$ASSIGN_RC" || true
+  bash "$AUDIT_TRAIL" record --target "jira assign $KEY to the confirmed match of the pull-request author" --status "$ASSIGN_RC" || true
   if [[ "$ASSIGN_RC" -ne 0 ]]; then
     echo "$PROG: acli could not assign $KEY to the confirmed match of the pull-request author (exit $ASSIGN_RC)." >&2
     exit 3
@@ -169,7 +172,7 @@ fi
 
 ASSIGN_RC=0
 acli jira workitem assign --key "$KEY" --assignee "$ASSIGNEE" --yes --json >/dev/null 2>&1 || ASSIGN_RC=$?
-bash "$SCRIPT_DIR/../../_shared/audit-trail.sh" record --target "jira assign $KEY to the pull-request author" --status "$ASSIGN_RC" || true
+bash "$AUDIT_TRAIL" record --target "jira assign $KEY to the pull-request author" --status "$ASSIGN_RC" || true
 if [[ "$ASSIGN_RC" -ne 0 ]]; then
   echo "$PROG: acli could not assign $KEY to the pull-request author (exit $ASSIGN_RC)." >&2
   exit 3

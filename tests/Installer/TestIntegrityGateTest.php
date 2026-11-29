@@ -41,10 +41,10 @@ test('the regression prover proves every acceptance scenario of the proof in its
 
 test('the prover and the record reader are part of the shell self-tests and the lock repair', function (): void {
     expect(packageSource('composer.json'))->toContain(
-        'skills/_shared/verify-installed-copy.sh skills/_shared/test-integrity.sh skills/_shared/gate-lock.sh',
+        'skills/_shared/verify-installed-copy.sh skills/_shared/test-integrity.sh commands/_shared/gate-lock.sh',
     )
-        ->and(packageSource('skills/_shared/gate-lock.sh'))->toContain('"$wrapper" == test-integrity.sh ]] || return 1')
-        ->and(packageSource('skills/_shared/gate-lock.sh'))->toContain(
+        ->and(packageSource('commands/_shared/gate-lock.sh'))->toContain('"$wrapper" == test-integrity.sh ]] || return 1')
+        ->and(packageSource('commands/_shared/gate-lock.sh'))->toContain(
             'check \'a stale heartbeat of test-integrity.sh reads as a stuck wrapper of this package\'',
         )
         ->and(packageSource('rules/compound-engineering/concurrency.md'))
@@ -103,7 +103,7 @@ test('leonardo verifies the proof only from the trusted copy and never runs the 
 });
 
 test('both Codex agents name the prover among their helpers', function (string $path): void {
-    expect(packageSource($path))->toContain('`record-metrics.sh`, `test-integrity.sh`) live below `.agents/skills/_shared/`');
+    expect(packageSource($path))->toContain('`test-integrity.sh` lives below `.agents/skills/_shared/`.');
 })->with([
     'donatello' => ['codex/agents/donatello.toml'],
     'leonardo' => ['codex/agents/leonardo.toml'],
@@ -189,10 +189,10 @@ test('the scan reads the one test definition of the classifier from the trusted 
         ->and($script)->toContain('never documentation')
         ->and($script)->toContain('\'scan: a stop before the verdict exits 7\'')
         ->and(packageSource('skills/_shared/domain-vocabulary.sh'))->toContain('(^|/)test[^/]*\.txt$|(^|/)conftest\.py$')
-        ->and(packageSource('skills/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
-        ->and(str_contains(packageSource('skills/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
+        ->and(packageSource('commands/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
+        ->and(str_contains(packageSource('commands/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
         ->and(packageSource('skills/test-audit/references/test-integrity.md'))
-        ->toContain('`skills/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`');
+        ->toContain('`commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`');
 });
 
 test('a merge without a review takes the full path when the trusted scan lists a weakened test', function (string $path, string $pin): void {

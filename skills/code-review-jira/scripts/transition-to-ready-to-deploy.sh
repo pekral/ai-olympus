@@ -45,7 +45,7 @@
 #
 # Audit trail:
 #   The transition appends its own line to the run's `.audit` file at the moment it happens,
-#   through `skills/_shared/audit-trail.sh record`. The ledger comes from AUDIT_TRAIL_FILE and
+#   through `commands/_shared/audit-trail.sh record`. The ledger comes from AUDIT_TRAIL_FILE and
 #   AUDIT_TRAIL_ROLE; a missing ledger prints a hint on stderr and changes nothing else.
 #
 # Exit codes:
@@ -83,6 +83,9 @@ INPUT="$1"
 TARGET="${2:-${JIRA_READY_TO_DEPLOY_STATUS:-Ready to Deploy}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../_shared/resolve-command-helper.sh
+source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 
@@ -147,7 +150,7 @@ fi
 TRANSITION_RC=0
 TRANSITION_ERR="$(acli jira workitem transition --key "$KEY" --status "$TARGET" --yes 2>&1 >/dev/null)" || TRANSITION_RC=$?
 # The audit line is written at the moment of the write, with the real exit status of `acli`.
-bash "$SCRIPT_DIR/../../_shared/audit-trail.sh" record --target "jira transition $KEY to $TARGET" --status "$TRANSITION_RC" || true
+bash "$AUDIT_TRAIL" record --target "jira transition $KEY to $TARGET" --status "$TRANSITION_RC" || true
 
 if [[ "$TRANSITION_RC" -eq 0 ]]; then
   if ! NEW_JSON="$("$SCRIPT_DIR/load-issue.sh" "$KEY" 2>/dev/null)"; then

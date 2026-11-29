@@ -108,7 +108,7 @@ test('an open decision keeps the caller shape and the TL;DR rule covers code-rev
     $jiraShape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
 
     expect($jiraShape)->toContain(
-        '- An open decision that `verify-merge-readiness` or `april` passes keeps the question-and-recommendation shape its caller defines',
+        '- An open decision supplied for the readiness report keeps the question-and-recommendation shape its caller defines',
     );
     expect($skill)
         ->toContain('7. **The rule covers the findings of a code review only.**')

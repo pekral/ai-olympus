@@ -10,7 +10,7 @@ test('the interactive-testing skill exercises a backend API change through a saf
             'removes an HTTP route, a controller action, request validation, a response shape, or a status code.',
         )
         ->toContain(
-            '`agents/raphael.md` step 4 *API surface → a real HTTP client against the running instance* defines',
+            '`the command workflow` step 4 *API surface → a real HTTP client against the running instance* defines',
         )
         ->toContain('When no page calls the endpoint, the HTTP requests are the whole walkthrough')
         ->toContain('If no interactive browser tool is available, a scenario that reaches a page is `Blocked`; name the remediation')

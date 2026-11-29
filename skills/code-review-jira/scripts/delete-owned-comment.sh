@@ -62,7 +62,7 @@
 #
 # Audit trail:
 #   The write appends its own line to the run's `.audit` file at the moment it
-#   happens, through `skills/_shared/audit-trail.sh record`: an `external-write`
+#   happens, through `commands/_shared/audit-trail.sh record`: an `external-write`
 #   line, or a `note` line for a failed attempt, both with the acting role and
 #   the real exit status of the write. The ledger comes from AUDIT_TRAIL_FILE
 #   and AUDIT_TRAIL_ROLE; a missing ledger prints a hint on stderr and never
@@ -142,6 +142,8 @@ for bin in acli jq php; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=jira-actor.sh
 source "$SCRIPT_DIR/jira-actor.sh"
 
@@ -266,7 +268,7 @@ fi
 # The audit line is written at the moment of the delete, with the real exit status of `acli`.
 DELETE_RC=0
 acli jira workitem comment delete --key "$KEY" --id "$COMMENT_ID" >/dev/null 2>&1 || DELETE_RC=$?
-bash "$SCRIPT_DIR/../../_shared/audit-trail.sh" record --target "jira comment $COMMENT_ID delete on $KEY" --status "$DELETE_RC" || true
+bash "$AUDIT_TRAIL" record --target "jira comment $COMMENT_ID delete on $KEY" --status "$DELETE_RC" || true
 if [[ "$DELETE_RC" -ne 0 ]]; then
   printf '%s\n' "$PROG: acli comment delete failed on $KEY comment $COMMENT_ID" >&2
   exit 3

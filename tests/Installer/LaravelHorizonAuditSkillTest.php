@@ -22,7 +22,7 @@ test('laravel-horizon-audit ships as a layout A skill that other skills can invo
 });
 
 test('laravel-horizon-audit is classified as a skill the code review does not run', function (): void {
-    $section = explode('## Skills deliberately not run', packageSource('skills/code-review/references/specialized-reviews.md'))[1] ?? '';
+    $section = explode('## Skills deliberately not run', packageSource('commands/_shared/orchestration/specialized-reviews.inc'))[1] ?? '';
 
     expect(deliberatelyNotRunGroups($section)[3] ?? [])->toContain('laravel-horizon-audit');
 });

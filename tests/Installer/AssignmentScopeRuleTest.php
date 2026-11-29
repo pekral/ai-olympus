@@ -101,11 +101,21 @@ test('the one pre-existing fix that remains is a security vulnerability in its o
         1,
     )
         ->and(
-            substr_count($files['skills/process-code-review/SKILL.md'], 'list every pre-existing security fix under a `## Pre-existing fixes` heading'),
+            substr_count(
+                $files['skills/process-code-review/SKILL.md'],
+                'list every pre-existing security fix under a `## Pre-existing fixes` heading',
+            ),
         )->toBe(
             1,
         )
-        ->and(substr_count($files['skills/process-code-review/SKILL.md'], 'only when **Pre-fix phase** landed a security fix'))->toBe(1);
+        ->and(
+            substr_count(
+                $files['commands/_shared/orchestration/process-code-review.inc'],
+                'only when **Pre-fix phase** landed a security fix',
+            ),
+        )->toBe(
+            1,
+        );
 });
 
 test('the Assignment Conformance Gate flags a non-security change outside the assignment once', function (): void {

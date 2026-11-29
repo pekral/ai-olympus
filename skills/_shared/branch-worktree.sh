@@ -309,38 +309,38 @@ self_test() {
   head_branch="$(git -C "$repo" rev-parse branch)"
   run() { (cd "$repo" && "$SELF" "$@"); }
 
-  out="$(run open --path .claude/worktrees/agent-cr-gh-1-leonardo --head "$head_branch" 2>/dev/null)"
+  out="$(run open --path .claude/worktrees/agent-cr-gh-1-review --head "$head_branch" 2>/dev/null)"
   rc=$?
   check 'open creates the worktree detached at the head' \
-    "$([[ $rc -eq 0 && "$out" == "worktree=.claude/worktrees/agent-cr-gh-1-leonardo head=$head_branch" && "$(git -C "$repo/.claude/worktrees/agent-cr-gh-1-leonardo" rev-parse HEAD)" == "$head_branch" ]] && echo yes || echo no)"
+    "$([[ $rc -eq 0 && "$out" == "worktree=.claude/worktrees/agent-cr-gh-1-review head=$head_branch" && "$(git -C "$repo/.claude/worktrees/agent-cr-gh-1-review" rev-parse HEAD)" == "$head_branch" ]] && echo yes || echo no)"
   check 'open fills the new worktree with the files of the head and leaves it clean' \
-    "$([[ "$(cat "$repo/.claude/worktrees/agent-cr-gh-1-leonardo/file.txt")" == branch && -z "$(run git --path .claude/worktrees/agent-cr-gh-1-leonardo -- status --porcelain 2>/dev/null)" ]] && echo yes || echo no)"
+    "$([[ "$(cat "$repo/.claude/worktrees/agent-cr-gh-1-review/file.txt")" == branch && -z "$(run git --path .claude/worktrees/agent-cr-gh-1-review -- status --porcelain 2>/dev/null)" ]] && echo yes || echo no)"
   check 'open leaves the main tree on its branch and its files unchanged' \
     "$([[ "$(git -C "$repo" -c core.hooksPath=/dev/null symbolic-ref --short HEAD)" == main && "$(cat "$repo/file.txt")" == main && ! -e "$repo/monitor.sh" ]] && echo yes || echo no)"
   check 'creating the worktree runs no hook and no file-system monitor of the branch' \
     "$([[ ! -e "$proof" ]] && echo yes || echo no)"
 
-  run open --path .claude/worktrees/agent-cr-gh-1-leonardo --head "$head_main" >/dev/null 2>&1
+  run open --path .claude/worktrees/agent-cr-gh-1-review --head "$head_main" >/dev/null 2>&1
   rc=$?
   check 'open moves an existing worktree to another head' \
-    "$([[ $rc -eq 0 && "$(git -C "$repo/.claude/worktrees/agent-cr-gh-1-leonardo" rev-parse HEAD)" == "$head_main" ]] && echo yes || echo no)"
-  run open --path .claude/worktrees/agent-cr-gh-1-leonardo --head "$head_branch" >/dev/null 2>&1
+    "$([[ $rc -eq 0 && "$(git -C "$repo/.claude/worktrees/agent-cr-gh-1-review" rev-parse HEAD)" == "$head_main" ]] && echo yes || echo no)"
+  run open --path .claude/worktrees/agent-cr-gh-1-review --head "$head_branch" >/dev/null 2>&1
   check 'moving the worktree runs no hook of the branch' "$([[ ! -e "$proof" ]] && echo yes || echo no)"
-  run git --path .claude/worktrees/agent-cr-gh-1-leonardo -- status --porcelain >/dev/null 2>&1
+  run git --path .claude/worktrees/agent-cr-gh-1-review -- status --porcelain >/dev/null 2>&1
   rc=$?
   check 'a read through the script runs no file-system monitor of the branch' \
     "$([[ $rc -eq 0 && ! -e "$proof" ]] && echo yes || echo no)"
-  git -C "$repo/.claude/worktrees/agent-cr-gh-1-leonardo" checkout -q --detach "$head_main" >/dev/null 2>&1
-  git -C "$repo/.claude/worktrees/agent-cr-gh-1-leonardo" checkout -q --detach "$head_branch" >/dev/null 2>&1
+  git -C "$repo/.claude/worktrees/agent-cr-gh-1-review" checkout -q --detach "$head_main" >/dev/null 2>&1
+  git -C "$repo/.claude/worktrees/agent-cr-gh-1-review" checkout -q --detach "$head_branch" >/dev/null 2>&1
   check 'the fixture is sound: a plain git checkout in the worktree runs the hook of the branch' \
     "$([[ -e "$proof" ]] && grep -q hook "$proof" && echo yes || echo no)"
   rm -f "$proof"
 
-  printf 'changed\n' >"$repo/.claude/worktrees/agent-cr-gh-1-leonardo/file.txt"
-  run open --path .claude/worktrees/agent-cr-gh-1-leonardo --head "$head_main" >/dev/null 2>&1
+  printf 'changed\n' >"$repo/.claude/worktrees/agent-cr-gh-1-review/file.txt"
+  run open --path .claude/worktrees/agent-cr-gh-1-review --head "$head_main" >/dev/null 2>&1
   rc=$?
   check 'open refuses a worktree with a change to a tracked file and keeps the change' \
-    "$([[ $rc -eq 3 && "$(cat "$repo/.claude/worktrees/agent-cr-gh-1-leonardo/file.txt")" == changed ]] && echo yes || echo no)"
+    "$([[ $rc -eq 3 && "$(cat "$repo/.claude/worktrees/agent-cr-gh-1-review/file.txt")" == changed ]] && echo yes || echo no)"
 
   mkdir -p "$repo/.claude/worktrees/agent-plain"
   run open --path .claude/worktrees/agent-plain --head "$head_branch" >/dev/null 2>&1
@@ -360,13 +360,13 @@ self_test() {
   check 'a path with a parent component is a usage error' "$([[ $? -eq 1 ]] && echo yes || echo no)"
   run open --path .claude/worktrees/agent-x --head main >/dev/null 2>&1
   check 'a head that is not a full SHA is a usage error' "$([[ $? -eq 1 ]] && echo yes || echo no)"
-  run git --path .claude/worktrees/agent-cr-gh-1-leonardo -- -c core.hooksPath=.githooks status >/dev/null 2>&1
+  run git --path .claude/worktrees/agent-cr-gh-1-review -- -c core.hooksPath=.githooks status >/dev/null 2>&1
   check 'git refuses an option in place of the subcommand' "$([[ $? -eq 1 ]] && echo yes || echo no)"
 
-  local wt=.claude/worktrees/agent-test-gh-1-raphael
+  local wt=.claude/worktrees/agent-test-gh-1-tester
   rm -f "$proof"
   run open --path "$wt" --head "$head_branch" >/dev/null 2>&1
-  git -C "$repo" worktree lock --reason "pid 4242 agent raphael slug gh-1" "$wt" >/dev/null 2>&1
+  git -C "$repo" worktree lock --reason "pid 4242 agent tester slug gh-1" "$wt" >/dev/null 2>&1
   run remove --path "$wt" --lock-pid 1 >/dev/null 2>&1
   rc=$?
   check 'remove refuses a lock that names another pid and keeps the worktree' "$([[ $rc -eq 3 && -d "$repo/$wt" ]] && echo yes || echo no)"
@@ -419,7 +419,7 @@ self_test() {
 # that reads it selects a driver from it for every command, and only GIT_ATTR_NOSYSTEM stops that. A shim in front of
 # git records the value that each git command of the script gets, with a caller that asks for the system file.
 self_test_system_attributes() {
-  local tmp="$1" repo="$2" head_main="$3" head_branch="$4" real log wt=.claude/worktrees/agent-cr-gh-4-leonardo
+  local tmp="$1" repo="$2" head_main="$3" head_branch="$4" real log wt=.claude/worktrees/agent-cr-gh-4-review
   real="$(command -v git)"
   log="$tmp/nosystem.log"
   mkdir -p "$tmp/shim"
@@ -478,7 +478,7 @@ self_test_programs() {
   tmp="$(mktemp -d)" || return 1
   prog="$tmp/prog"
   proof="$tmp/proof"
-  wt=.claude/worktrees/agent-cr-gh-2-leonardo
+  wt=.claude/worktrees/agent-cr-gh-2-review
   git help -c 2>/dev/null | grep -qx 'hook\.<friendly-name>\.command' && hooks=yes
 
   check() {
@@ -700,8 +700,8 @@ self_test_external_diff() {
 # main tree does not see it. The script reads the configuration in the worktree too, and a global `diff.external`,
 # which a diff tool documents, refuses nothing.
 self_test_worktree_only_config() {
-  local tmp="$1" prog="$2" wt="$3" head_main="$4" head_signed="$5" hooks="$6" failed=0 rc listed other=.claude/worktrees/agent-cr-gh-5-leonardo
-  local created=.claude/worktrees/agent-cr-gh-6-leonardo control=.claude/worktrees/agent-cr-gh-7-leonardo
+  local tmp="$1" prog="$2" wt="$3" head_main="$4" head_signed="$5" hooks="$6" failed=0 rc listed other=.claude/worktrees/agent-cr-gh-5-review
+  local created=.claude/worktrees/agent-cr-gh-6-review control=.claude/worktrees/agent-cr-gh-7-review
   local proof="$tmp/proof" include="$tmp/worktree.cfg"
   check() {
     if [[ "$2" != "yes" ]]; then
@@ -784,7 +784,7 @@ self_test_worktree_only_config() {
 
 # A partial clone fetches a missing object on demand, and that fetch runs the upload-pack program of the configuration.
 self_test_lazy_fetch() {
-  local tmp="$1" origin="$1/origin" clone="$1/clone" proof="$1/lazy-proof" wt=.claude/worktrees/agent-cr-gh-3-leonardo
+  local tmp="$1" origin="$1/origin" clone="$1/clone" proof="$1/lazy-proof" wt=.claude/worktrees/agent-cr-gh-3-review
   local with_tool secret failed=0
   (
     git init -q -b main "$origin" && cd "$origin" || exit 1

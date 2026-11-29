@@ -189,7 +189,7 @@ test('one offset-paging call has one owner across the review, the database repor
     $owners = [
         'rules/code-review/core-analysis.md' => 'The offset paging of a `chunk()` / `lazy()` walk stays with the Bulk data walk above, '
             . 'so that call gets one finding.',
-        'skills/code-review/references/specialized-reviews.md' => 'rows examined (except the offset paging of a `chunk()` / `lazy()` walk, '
+        'commands/_shared/orchestration/specialized-reviews.inc' => 'rows examined (except the offset paging of a `chunk()` / `lazy()` walk, '
             . 'which the Bulk Data walk owns)',
         'skills/mysql-problem-solver/SKILL.md' => 'The report raises no item for the offset paging of a `chunk()` / `lazy()` walk, '
             . 'which the review reports as a finding (`@rules/code-review/general.md` *Bulk Data & Batch Processing (issue #223)*), '

@@ -2,7 +2,7 @@
 
 Step 4 of `../SKILL.md` reads this file when the driver reports no confirmed match for a JIRA issue. `@rules/compound-engineering/tracker.md` *Find a person's tracker account within the current project* owns the evidence, the scope, the confirmation, and the store. This file owns the procedure only.
 
-- **Top-level session only.** A subagent, a nested `krang` included, runs none of these steps. It returns the open match to its caller as an open decision, and the JIRA issue stays unassigned.
+- **Top-level session only.** A subagent, a nested orchestrating session included, runs none of these steps. It returns the open match to its caller as an open decision, and the JIRA issue stays unassigned.
 - **The e-mail stays in the chat.** The proposal is the only output that shows the e-mail. Never copy it to the shared brief, the audit trail, a handoff, a tracker, a commit, or a pull-request body.
 
 ## Steps

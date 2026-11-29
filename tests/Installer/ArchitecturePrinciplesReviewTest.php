@@ -105,7 +105,7 @@ test('a race, replay, or retry on a security surface is a security finding that 
         ->and($section)->toContain(
             'A race, a replay, or a retry on an S3 surface is a security finding. '
             . 'An untraced one goes under *Needs verification* and blocks '
-            . '(`@skills/process-code-review/references/review-state.md` *Evidence and blocking*). '
+            . '(`commands/_shared/orchestration/review-review-state.inc` *Evidence and blocking*). '
             . 'This entry raises only a failure or an interleaving it traced.',
         );
 });

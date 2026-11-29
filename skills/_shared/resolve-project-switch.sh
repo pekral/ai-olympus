@@ -6,9 +6,9 @@
 #
 #   key                  state on   state off   owner of the rule
 #   interactive-testing  on         off         skills/interactive-testing/SKILL.md *Project setting*
-#   helper-agents        allowed    forbidden   skills/_shared/orchestration/helper-agents.md
+#   helper-agents        allowed    forbidden   the helper-agents protocol of the command workflow
 #
-# The setting is read from the default branch through skills/_shared/read-manifest.sh, never from the working
+# The setting is read from the default branch through commands/_shared/read-manifest.sh, never from the working
 # tree, so a pull request under review cannot change its own switch until it is merged. Only the JSON boolean
 # `false` switches a key off. Every other value, and every manifest that cannot be read, keeps the key on.
 #
@@ -32,6 +32,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=resolve-command-helper.sh
+. "$HERE/resolve-command-helper.sh"
 SELF="$HERE/$(basename "${BASH_SOURCE[0]}")"
 
 usage() {
@@ -134,11 +136,16 @@ esac
 
 case "${1:-}" in
 "")
-  manifest="$("$HERE/read-manifest.sh" 2>/dev/null)"
-  status=$?
+  if READER="$(resolve_command_helper read-manifest.sh)"; then
+    manifest="$("$READER" 2>/dev/null)"
+    status=$?
+  else
+    READER=''
+    status=127
+  fi
   if [[ "$status" -ne 0 ]]; then
     # Name the report of the reader on stderr, and keep the default.
-    "$HERE/read-manifest.sh" >/dev/null || true
+    [[ -z "$READER" ]] || "$READER" >/dev/null || true
     read -r on _ <<<"$(states_of_key "$key")"
     printf '%s=%s\nsource=unreadable\n' "$key" "$on"
   else

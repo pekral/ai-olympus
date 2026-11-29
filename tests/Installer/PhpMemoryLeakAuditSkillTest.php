@@ -45,7 +45,8 @@ test('the lens judges only code that an asynchronous entry point reaches (issue 
     expect($skill)
         ->toContain('Out of scope: an HTTP request, a controller, middleware, a synchronous service, and a one-off CLI command.')
         ->and($skill)->toContain('A shared service is in scope only when an asynchronous entry point reaches it')
-        ->and($skill)->toContain('**Only `leonardo` runs this skill, and only inside its code review**')
+        ->and($skill)->toContain('**Only the code reviewer runs this skill, and only inside its code review**')
+        ->and(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))->toContain('and only `leonardo` runs it.**')
         ->and($skill)->toContain('No path leaves the line out of scope: report nothing for it.')
         ->and(packageSection($checks, "\n## Entry points\n", "\n## Worker lifecycle\n"))->toContain('A class that implements `ShouldQueue`');
 
@@ -59,7 +60,7 @@ test('the lens judges only code that an asynchronous entry point reaches (issue 
 });
 
 test('a diff only reaches the lens through a trigger that stays silent on a synchronous diff (issue #668)', function (): void {
-    $reference = packageSource('skills/code-review/references/specialized-reviews.md');
+    $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
     $conditional = explode('- Run conditionally:', explode("\n## Skills deliberately not run\n", $reference)[0])[1] ?? '';
     $alwaysRun = explode('- Run conditionally:', $reference)[0];
 
@@ -77,7 +78,7 @@ test('a diff only reaches the lens through a trigger that stays silent on a sync
 
 test('the lens divides the dimensions of a job with the bulk-data walk and the latency lens (issue #668)', function (): void {
     $gating = packageSection(
-        packageSource('skills/code-review/references/specialized-reviews.md'),
+        packageSource('commands/_shared/orchestration/specialized-reviews.inc'),
         '**Gating — one finding per violation, never two.** Four owners read lines near these.',
         "\n    - **Public crawl or indexing surface",
     );
@@ -118,7 +119,7 @@ test('the lens output carries the fields of the review template and defines none
         ->and($output)->not->toContain('Evidence status')
         ->and($skill)->not->toContain('`static analysis only`')
         ->and($skill)->not->toContain('`confirmed by measurement`')
-        ->and(packageSource('skills/code-review/references/specialized-reviews.md'))
+        ->and(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))
         ->toContain('opens its `Impact` with `Risk:`, with `Evidence: logic-trace`');
 });
 
@@ -131,6 +132,6 @@ test('the worker recycle check reads only the worker setting the diff adds or ch
         ->and($ml5)->toContain('every other line of the same file is left alone')
         ->and($ml5)->not->toContain('Only a changed file that starts or configures a worker is read')
         ->and(strtolower(packageSource('skills/php-memory-leak-audit/SKILL.md')))->toContain($sentence)
-        ->and(strtolower(packageSource('skills/code-review/references/specialized-reviews.md')))->toContain($sentence)
+        ->and(strtolower(packageSource('commands/_shared/orchestration/specialized-reviews.inc')))->toContain($sentence)
         ->and(packageSource('skills/php-memory-leak-audit/SKILL.md'))->not->toContain('worker flags only in a file the diff changes');
 });

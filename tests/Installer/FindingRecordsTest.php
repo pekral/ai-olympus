@@ -5,7 +5,7 @@ declare(strict_types = 1);
 // Structured review findings (issue #186, phase 1 of #185).
 //
 // Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the behavioural proof
-// lives in the script's own `--self-test` (the precedent is `skills/_shared/check-handoff.sh`). The
+// lives in the script's own `--self-test` (the precedent is `commands/_shared/check-handoff.sh`). The
 // pins below fix the contract that self-test enforces, the wiring that makes it run in the build,
 // and the promise that the existing review output and the review loop stay as they were.
 
@@ -89,7 +89,12 @@ test('the contract is written once, in the code-review skill, and lists the reco
         ->toContain('The contract adds no review format.')
         ->toContain('`skills/_shared/extract-findings.sh` is the only implementation.')
         ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
-        ->toContain('The reviewer (`leonardo`) stays read-only and writes no record.')
+        ->toContain('Reading the two reports never changes their contents or writes a record.')
+        ->and(packageSource('commands/_shared/orchestration/feedback-loop.inc'))->toContain(
+            'The reviewer (`leonardo`) stays read-only and writes no record.',
+        )
+        ->and(packageSource('agents/leonardo.md'))->toMatch('/^disallowedTools: Write, Edit$/m')
+        ->and($reference)
         ->toContain('Every key is required, and no other key is allowed.')
         ->toContain('| `schema` | `1`. A change to any rule in this file bumps it. |')
         ->toContain('| `id` | `f-` and 16 hex digits. The hash of the repository, the pull request number, and the `fingerprint`. |')
@@ -169,9 +174,6 @@ test('the review output and the review loop name no extractor, and no agent need
     }
 
     // Codex resolves any bare `skills/<path>` script through the adapter, so the helper needs no binding.
-    expect((string) file_get_contents($packageDir . '/codex/agents/donatello.toml'))
-        ->toContain(
-            'A bare `skills/<path>` reference to a shipped script (for example `skills/_shared/classify-risk.sh`) '
-            . 'means the matching file below `.agents/skills/<path>`',
-        );
+    $definition = packageSource('codex/agents/donatello.toml');
+    expect(codexPackageHelper($definition, 'skills/_shared/extract-findings.sh'))->toBe('.agents/skills/_shared/extract-findings.sh');
 });

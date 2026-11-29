@@ -46,7 +46,7 @@
 #   - GitHub assignee: the pull-request author, added through `--add-assignee`; an existing
 #     assignee is never removed, and a bot author gets no write.
 #   - JIRA: transition-to-ready-to-deploy.sh, then assign-to-pr-author.sh, one key per call.
-#   Every GitHub write runs through `skills/_shared/audit-trail.sh run --` and is followed by a
+#   Every GitHub write runs through `commands/_shared/audit-trail.sh run --` and is followed by a
 #   loader re-read. A write the re-read does not show is reported as not done. A failed write never
 #   rolls back another one. This script merges nothing, deploys nothing, promotes no Draft, sets no
 #   resolution, and writes nothing to Bugsnag.
@@ -111,7 +111,9 @@ done
 SKILLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GH_LOADER="$SKILLS_DIR/code-review-github/scripts/load-issue.sh"
 JIRA_DIR="$SKILLS_DIR/code-review-jira/scripts"
-AUDIT="$SKILLS_DIR/_shared/audit-trail.sh"
+# shellcheck source=../../_shared/resolve-command-helper.sh
+source "$SKILLS_DIR/_shared/resolve-command-helper.sh" || exit 3
+AUDIT="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=../../code-review-jira/scripts/jira-write-guards.sh
 source "$JIRA_DIR/jira-write-guards.sh"
 

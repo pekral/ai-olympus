@@ -17,12 +17,13 @@ test('no review or walkthrough text switches the main tree to the head of a pull
         ->and($text)->not->toContain('Checking out the relevant branch');
 })->with([
     'agents/casey.md',
-    'agents/krang.md',
     'agents/leonardo.md',
     'agents/raphael.md',
     'agents/splinter.md',
-    'skills/_shared/orchestration/batch-preparation.md',
-    'skills/_shared/orchestration/review-only-mode.md',
+    'commands/_shared/krang-workflow.inc',
+    'commands/_shared/orchestration/batch-preparation.inc',
+    'commands/_shared/orchestration/review-only-mode.inc',
+    'commands/_shared/orchestration/test-assignment.inc',
     'skills/api-review/SKILL.md',
     'skills/code-review/SKILL.md',
     'skills/code-review/references/branch-checkout-gate.md',
@@ -63,11 +64,11 @@ test('every review or test worktree is checked and removed only through the work
         'Remove a review, test, or gate worktree only with `skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>`',
         'then run `git worktree remove <path>`',
     ],
-    'krang cleanup' => ['agents/krang.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
+    'krang cleanup' => ['commands/_shared/krang-workflow.inc', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
     'leonardo standalone' => ['agents/leonardo.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
     'raphael grant' => ['agents/raphael.md', '`skills/_shared/branch-worktree.sh remove` on `.claude/worktrees/agent-test-<slug>-raphael` only'],
     'splinter grant' => ['agents/splinter.md', '`skills/_shared/branch-worktree.sh remove` on your own review worktree only'],
-    'stale sweep' => ['skills/_shared/orchestration/stale-run-recovery.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
+    'stale sweep' => ['commands/_shared/orchestration/stale-run-recovery.inc', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
     'walkthrough' => ['skills/interactive-testing/SKILL.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
 ]);
 

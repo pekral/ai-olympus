@@ -71,10 +71,10 @@ test('the skill ships with both voices and the selection order', function (): vo
     expect($skill)->toContain("name: agent-voice\n")
         ->and($skill)->toContain('### `relaxed` (default)')
         ->and($skill)->toContain('### `technical`')
-        ->and($skill)->toContain('When the shared brief has a `## Voice` field, or the dispatch prompt names a voice, use that voice.')
+        ->and($skill)->toContain('Use the voice supplied in the task input or the shared brief’s `## Voice` field.')
         ->and($skill)->toContain('Otherwise, when the user instructed a voice in this session, use that voice.')
         ->and($skill)->toContain('The instruction overrides the manifest')
-        ->and($skill)->toContain('as `## Voice` in the shared brief and names it in every dispatch prompt')
+        ->and(agentVoiceSource('commands/_shared/krang-workflow.inc'))->toContain('Record `## Voice` in the brief and name it in every dispatch prompt.')
         ->and($skill)->toContain('skills/agent-voice/scripts/resolve-voice.sh')
         ->and($skill)->toContain('`@rules/writing/general.md`')
         ->and($skill)->toContain('*Verified statements only* unchanged in every voice');
@@ -97,7 +97,7 @@ test('commit messages, pull request titles, handoffs, and machine-parsed text st
     $writing = agentVoiceSource('rules/writing/general.md');
 
     expect($skill)->toContain('A commit message, a pull request title and description, and a branch name.')
-        ->and($skill)->toContain('A handoff, a shared brief, or a dispatch prompt addressed to another agent.')
+        ->and($skill)->toContain('A handoff, a shared brief, or a machine-readable work assignment.')
         ->and($skill)->toContain('Any text a script parses')
         ->and($writing)->toContain('`@skills/agent-voice/SKILL.md`')
         ->and($writing)->toContain('a handoff, a commit message, a pull request title and description, a branch name, and any text a script parses')
@@ -113,7 +113,7 @@ test('every Claude agent and every Codex agent points to the skill and none rest
         ->and($codex)->toHaveCount(9);
 
     foreach ($claude as $path) {
-        $content = (string) file_get_contents($path);
+        $content = installedRoleInstructions(basename($path, '.md'));
 
         expect($content)->toContain('`@skills/agent-voice/SKILL.md`')
             ->and($content)->not->toContain('Talk like a calm colleague')
@@ -132,10 +132,10 @@ test('every skill that publishes a human-read tracker comment applies the voice'
     $publishers = [
         'skills/pr-summary/SKILL.md',
         'skills/analyze-support-issue/SKILL.md',
-        'skills/auto-interactive-testing/SKILL.md',
+        'commands/_shared/orchestration/auto-interactive-testing.inc',
         'skills/test-assignment/SKILL.md',
-        'skills/verify-merge-readiness/SKILL.md',
-        'skills/process-code-review/references/answering-reviewer-questions.md',
+        'commands/_shared/orchestration/verify-merge-readiness.inc',
+        'commands/_shared/orchestration/review-answering-reviewer-questions.inc',
         'skills/code-review/SKILL.md',
         'skills/resolve-issue/SKILL.md',
         'skills/tester-cookbook/SKILL.md',
@@ -143,8 +143,8 @@ test('every skill that publishes a human-read tracker comment applies the voice'
         'skills/github-issue-triage/references/pending-analysis.md',
         'skills/github-issue-triage/references/backlog-sweep.md',
         'skills/analyze-problem/SKILL.md',
-        'skills/_shared/orchestration/proposal-review.md',
-        'skills/code-review/references/feedback-loop.md',
+        'commands/_shared/orchestration/proposal-review.inc',
+        'commands/_shared/orchestration/feedback-loop.inc',
     ];
 
     foreach ($publishers as $path) {
@@ -200,14 +200,14 @@ test('no line still hands the prose of a human-read tracker comment to the writi
 });
 
 test('the voice reaches a dispatched agent through the brief and the resolver sits in a Bash boundary', function (): void {
-    $krang = agentVoiceSource('agents/krang.md');
+    $krang = agentVoiceSource('commands/_shared/krang-workflow.inc');
 
     expect($krang)->toContain('## Voice             <relaxed/technical>')
         ->and($krang)->toContain('Record `## Voice` in the brief and name it in every dispatch prompt.')
         ->and($krang)->toContain('`skills/agent-voice/scripts/resolve-voice.sh` (the voice name; reads the manifest, writes nothing)');
 
     foreach (agentVoiceGlob('agents/*.md') as $path) {
-        expect((string) file_get_contents($path))->toContain('skills/agent-voice/scripts/resolve-voice.sh');
+        expect(installedRoleInstructions(basename($path, '.md')))->toContain('skills/agent-voice/scripts/resolve-voice.sh');
     }
 });
 
@@ -288,16 +288,16 @@ test('the waiting rule is stated once and every other file points to it', functi
         ->and(agentVoiceFilesContaining('čeká na tvoje rozhodnutí'))->toBe($owner);
 
     foreach ([
-        'agents/krang.md',
-        'skills/process-code-review/references/review-state.md',
-        'skills/process-code-review/references/round-three-deferral.md',
-        'skills/_shared/orchestration/merge-request.md',
+        'commands/_shared/krang-workflow.inc',
+        'commands/_shared/orchestration/review-review-state.inc',
+        'commands/_shared/orchestration/review-round-three-deferral.inc',
+        'commands/_shared/orchestration/merge-request.inc',
         'docs/agents.md',
     ] as $path) {
         expect(agentVoiceSource($path))->toContain(AGENT_VOICE_WAITING_POINTER);
     }
 
-    expect(agentVoiceSource('skills/process-code-review/SKILL.md'))
+    expect(agentVoiceSource('commands/_shared/orchestration/process-code-review.inc'))
         ->toContain('and tell the caller it waits for the user\'s decision (`@skills/agent-voice/SKILL.md`).')
         ->toContain('convergence status (`counts`, any `escalation_reason`, worded per `@skills/agent-voice/SKILL.md`)');
 });
@@ -305,13 +305,15 @@ test('the waiting rule is stated once and every other file points to it', functi
 test('no human-facing wording says the review loop escalated and the state identifier stays', function (): void {
     expect(agentVoiceFilesContaining('eskalov'))->toBe([dirname(__DIR__, 2) . '/skills/agent-voice/SKILL.md']);
 
-    expect(agentVoiceSource('agents/krang.md'))->not->toContain('**stop and escalate** to the user')
-        ->and(agentVoiceSource('agents/krang.md'))->toContain('**stop and tell the user the work waits for their decision**')
-        ->and(agentVoiceSource('agents/krang.md'))->toContain(
+    expect(agentVoiceSource('commands/_shared/krang-workflow.inc'))->not->toContain('**stop and escalate** to the user')
+        ->and(agentVoiceSource('commands/_shared/krang-workflow.inc'))->toContain('**stop and tell the user the work waits for their decision**')
+        ->and(agentVoiceSource('commands/_shared/krang-workflow.inc'))->toContain(
             '(a fix, a settled finding, or the operator\'s answer in the chat that allows one more review round)',
         )
-        ->and(agentVoiceSource('skills/process-code-review/references/round-three-deferral.md'))->not->toContain('escalate to the user')
-        ->and(agentVoiceSource('skills/process-code-review/references/review-state.md'))->not->toContain('| Report the escalation.')
-        ->and(agentVoiceSource('skills/_shared/review-state.sh'))->toContain('"continue", "converged", "deferral-required", "security-round", "escalated"')
-        ->and(agentVoiceSource('skills/process-code-review/references/review-state.md'))->toContain('| `escalated` |');
+        ->and(agentVoiceSource('commands/_shared/orchestration/review-round-three-deferral.inc'))->not->toContain('escalate to the user')
+        ->and(agentVoiceSource('commands/_shared/orchestration/review-review-state.inc'))->not->toContain('| Report the escalation.')
+        ->and(agentVoiceSource('commands/_shared/review-state.sh'))->toContain(
+            '"continue", "converged", "deferral-required", "security-round", "escalated"',
+        )
+        ->and(agentVoiceSource('commands/_shared/orchestration/review-review-state.inc'))->toContain('| `escalated` |');
 });

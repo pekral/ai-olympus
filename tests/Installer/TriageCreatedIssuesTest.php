@@ -64,7 +64,7 @@ test('every path that creates a GitHub issue points to the one owner and triages
         'skills/create-issues-from-text/SKILL.md',
         'skills/do-it/SKILL.md',
         'skills/resolve-issue/references/deferred-follow-up.md',
-        'skills/process-code-review/references/round-three-deferral.md',
+        'commands/_shared/orchestration/review-round-three-deferral.inc',
         'skills/github-release-roadmap/references/github-cli-workflow.md',
         'skills/github-issue-triage/SKILL.md',
         'agents/leonardo.md',
@@ -81,23 +81,25 @@ test('every path that creates a GitHub issue points to the one owner and triages
         ->toContain('A withheld item has no issue and is not triaged');
     expect(triageCreatedIssuesSource('skills/resolve-issue/references/deferred-follow-up.md'))
         ->toContain('a failed triage never fails the filing');
-    expect(triageCreatedIssuesSource('skills/process-code-review/references/round-three-deferral.md'))
+    expect(triageCreatedIssuesSource('commands/_shared/orchestration/review-round-three-deferral.inc'))
         ->toContain('A failed triage never reverts a deferral that landed');
 });
 
 test('do-it records the triage that create-issues-from-text reported and never triages a second time', function (): void {
     $skill = triageCreatedIssuesSource('skills/do-it/SKILL.md');
+    $protocol = triageCreatedIssuesSource('commands/_shared/orchestration/do-it.inc');
 
     expect($skill)->toContain('Record the triage result that `@skills/create-issues-from-text/SKILL.md` reported for each issue that step 2 created.')
         ->and($skill)->toContain('so this step runs no second triage.')
         ->and($skill)->toContain('A failed triage never makes the item `Blocked`: the item continues, and the report names the untriaged issue.')
         ->and($skill)->not->toContain('The run applies no priority label and runs no labelling script.')
-        ->and($skill)->toContain('A created issue also shows its triage labels, or `untriaged` with the reason');
+        ->and($protocol)->not->toContain('The run applies no priority label and runs no labelling script.')
+        ->and($protocol)->toContain('A created issue also shows its triage labels, or `untriaged` with the reason');
 });
 
 test('the agents that write the triage labels name the audited script write and the created-issue limit', function (): void {
     foreach (['krang', 'leonardo', 'donatello'] as $agent) {
-        $source = triageCreatedIssuesSource('agents/' . $agent . '.md');
+        $source = (string) preg_replace('/\s+/', ' ', installedRoleInstructions($agent));
         $call = 'AUDIT_TRAIL_ROLE=' . $agent . ' skills/github-issue-triage/scripts/assign-priorities.sh --issue <number>`, never without `--issue`';
 
         expect($source)->toContain('the triage write of `@rules/compound-engineering/tracker.md` *Triage every GitHub issue an agent creates')

@@ -26,7 +26,7 @@ test('the merge skill files an interactive-testing follow-up issue only for a fr
 });
 
 test('the frontend surface the follow-up step reuses still exists under its name', function (): void {
-    $surface = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/code-review/references/specialized-reviews.md');
+    $surface = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/orchestration/specialized-reviews.inc');
 
     expect($surface)->toContain('**Frontend surface detected in the diff');
 });
