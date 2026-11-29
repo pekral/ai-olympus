@@ -8,6 +8,11 @@ final readonly class AgentGuardDecision
 {
 
     /**
+     * The decision of a hook output with no `permissionDecision`: the harness applies its own permission rules.
+     */
+    public const NONE = 'none';
+
+    /**
      * @param array<string, mixed>|null $updatedInput
      */
     public function __construct(public string $permissionDecision, public ?array $updatedInput)
@@ -19,9 +24,10 @@ final readonly class AgentGuardDecision
         $decoded = json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR);
         $specific = is_array($decoded) ? $decoded['hookSpecificOutput'] ?? null : null;
         assert(is_array($specific));
-        $decision = $specific['permissionDecision'] ?? null;
+        $decision = $specific['permissionDecision'] ?? self::NONE;
         $updatedInput = $specific['updatedInput'] ?? null;
         assert(is_string($decision));
+        assert($decision !== self::NONE || ! array_key_exists('permissionDecisionReason', $specific));
 
         return new self(
             permissionDecision: $decision,

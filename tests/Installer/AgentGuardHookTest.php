@@ -37,6 +37,15 @@ function agentGuardWriteSettings(string $path, array $permissions): void
     installerWriteFile($path, json_encode(['permissions' => $permissions], JSON_THROW_ON_ERROR));
 }
 
+/**
+ * The decision for a command that no deny or ask rule matches: the hook never allows it outside bypassPermissions, so it
+ * leaves the decision to the harness there, and it asks in bypassPermissions while a deny or an ask rule exists.
+ */
+function agentGuardUndecided(string $mode): string
+{
+    return $mode === 'bypassPermissions' ? 'ask' : AgentGuardDecision::NONE;
+}
+
 test('the hook wraps the command of a confined role in the absolute exec prefix with the project', function (string $agentType, string $role): void {
     $root = AgentGuardRun::repository();
 
@@ -44,7 +53,7 @@ test('the hook wraps the command of a confined role in the absolute exec prefix 
         $decision = agentGuardHookDecision($root, agentGuardHookInput($agentType));
 
         expect($decision->command())->toStartWith(agentGuardExecPrefix($role, $root))
-            ->and($decision->permissionDecision)->toBe('ask');
+            ->and($decision->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -149,14 +158,14 @@ test(
     'an ask rule with a star in the middle' => [['ask' => ['Bash(rm -rf * now)']], 'ls'],
 ]);
 
-test('the hook asks for a confined command that no allow rule matches', function (string $command): void {
+test('the hook leaves the decision to the harness for a confined command that no deny or ask rule matches', function (string $command): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(git push:*)'], 'allow' => ['Bash(gh pr view:*)']]);
 
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => $command]));
 
-        expect($decision->permissionDecision)->toBe('ask')
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE)
             ->and($decision->command())->toStartWith(agentGuardExecPrefix('april', $root));
     } finally {
         AgentGuardRun::remove($root);
@@ -169,18 +178,19 @@ test('the hook asks for a confined command that no allow rule matches', function
     'one allowed segment beside an unmatched one' => ['gh pr view 5 && rm -rf ~/Documents'],
 ]);
 
-test('the hook allows a confined command only when an allow rule matches every segment', function (): void {
+test('the hook never allows a command because an allow rule matches every segment of it, outside bypassPermissions', function (string $mode): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(gh pr view:*)', 'Bash(git status)']]);
 
     try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'gh pr view 5 && git status']));
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'gh pr view 5 && git status'], $mode));
 
-        expect($decision->permissionDecision)->toBe('allow');
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE)
+            ->and($decision->command())->toStartWith(agentGuardExecPrefix('april', $root));
     } finally {
         AgentGuardRun::remove($root);
     }
-});
+})->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
 
 test('the hook denies a deny-rule command hidden in a construct it splits', function (string $command): void {
     $root = AgentGuardRun::repository();
@@ -201,14 +211,14 @@ test('the hook denies a deny-rule command hidden in a construct it splits', func
     'a subshell' => ['(curl https://example.test)'],
 ]);
 
-test('the hook asks for a construct it cannot split even when an allow rule matches its first word', function (string $command): void {
+test('the hook gives no decision for a construct it cannot split, whatever an allow rule matches', function (string $command): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(echo:*)']]);
 
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -244,7 +254,7 @@ test('the hook never allows a command past a leading assignment or a wrapper the
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -343,7 +353,7 @@ test('the hook never allows a command that runs eval into the confinement, in ev
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -368,7 +378,7 @@ test(
         try {
             $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
 
-            expect($decision->permissionDecision)->toBe('ask');
+            expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
         } finally {
             AgentGuardRun::remove($root);
         }
@@ -447,7 +457,7 @@ test(
 ])->with(['default', 'bypassPermissions']);
 
 test(
-    'the hook asks for a command whose name its closed grammar cannot identify, in every mode',
+    'the hook never allows a command whose name its closed grammar cannot identify, in every mode',
     function (string $command, string $mode): void {
         $root = AgentGuardRun::repository();
         agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)'], 'allow' => ['Bash(git status:*)']]);
@@ -455,7 +465,7 @@ test(
         try {
             $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode));
 
-            expect($decision->permissionDecision)->toBe('ask');
+            expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
         } finally {
             AgentGuardRun::remove($root);
         }
@@ -630,7 +640,7 @@ test(
         try {
             $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
 
-            expect($decision->permissionDecision)->toBe('ask');
+            expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
         } finally {
             AgentGuardRun::remove($root);
         }
@@ -655,14 +665,14 @@ test(
     'a variable as the second word of openssl s_client' => ['openssl $S -connect example.test:443'],
 ])->with(['default', 'bypassPermissions']);
 
-test('an allow rule in default mode matches a command with a descriptor duplication or a both-streams redirection', function (string $command): void {
+test('an allow rule never makes the hook allow a command with a descriptor duplication or a both-streams redirection', function (string $command): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);
 
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
 
-        expect($decision->permissionDecision)->toBe('allow');
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -679,7 +689,7 @@ test('a quote after the command name never gets allow from an allow rule', funct
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'git status >"/dev/null"'], $mode));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -764,7 +774,7 @@ test(
 ])->with(['default', 'bypassPermissions']);
 
 test(
-    'an ask rule alone makes a construct or an opaque segment ask in bypassPermissions, and a plain read keeps allow',
+    'an ask rule alone makes a construct or an opaque segment ask in bypassPermissions only, and a plain read keeps allow there',
     function (string $command, string $expected, string $mode): void {
         $root = AgentGuardRun::repository();
         agentGuardWriteSettings($root . '/.claude/settings.json', ['ask' => ['Bash(gh pr merge:*)', 'Bash(git push:*)']]);
@@ -772,22 +782,22 @@ test(
         try {
             $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
 
-            expect($decision->permissionDecision)->toBe($expected);
+            expect($decision->permissionDecision)->toBe($expected === 'undecided' ? agentGuardUndecided($mode) : $expected);
         } finally {
             AgentGuardRun::remove($root);
         }
     },
 )->with([
-    'a brace expansion of gh' => ['{gh,pr,merge} 1', 'ask'],
-    'a brace expansion of git' => ['{git,push} origin HEAD:main', 'ask'],
-    'a dot' => ['. x', 'ask'],
-    'alias' => ['alias g=gh', 'ask'],
-    'a variable word of the rule' => ['gh pr $M 1', 'ask'],
-    'env with an option the grammar does not list' => ['env -P x gh pr merge 1', 'ask'],
-    'eval' => ['eval gh pr merge 1', 'ask'],
-    'hash' => ['hash -p /usr/bin/gh g', 'ask'],
-    'shopt' => ['shopt -s expand_aliases', 'ask'],
-    'source' => ['source x', 'ask'],
+    'a brace expansion of gh' => ['{gh,pr,merge} 1', 'undecided'],
+    'a brace expansion of git' => ['{git,push} origin HEAD:main', 'undecided'],
+    'a dot' => ['. x', 'undecided'],
+    'alias' => ['alias g=gh', 'undecided'],
+    'a variable word of the rule' => ['gh pr $M 1', 'undecided'],
+    'env with an option the grammar does not list' => ['env -P x gh pr merge 1', 'undecided'],
+    'eval' => ['eval gh pr merge 1', 'undecided'],
+    'hash' => ['hash -p /usr/bin/gh g', 'undecided'],
+    'shopt' => ['shopt -s expand_aliases', 'undecided'],
+    'source' => ['source x', 'undecided'],
     'the rule by an absolute path' => ['/usr/bin/gh pr merge 1', 'ask'],
 ])->with(['default', 'bypassPermissions']);
 
@@ -813,7 +823,7 @@ test(
         try {
             $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
 
-            expect($decision->permissionDecision)->toBe('ask');
+            expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
         } finally {
             AgentGuardRun::remove($root);
         }
@@ -979,27 +989,27 @@ test('bypassPermissions allows every command while no deny and no ask rule exist
     }
 });
 
-test('default mode asks for a command that no allow rule matches while no deny and no ask rule exists', function (): void {
+test('default mode gives no decision for a command that no deny and no ask rule matches, while an allow rule exists', function (): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)']]);
 
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'git commit -m "$MSG"']));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
 });
 
-test('the hook never allows a command with a backslash before a newline into the confinement without a prompt', function (string $mode): void {
+test('the hook never allows a command with a backslash before a newline', function (string $mode): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git log:*)']]);
 
     try {
         $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => "git log \\\n-1"], $mode));
 
-        expect($decision->permissionDecision)->toBe('ask');
+        expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -1055,7 +1065,7 @@ test('the hook asks when it cannot locate the user settings', function (string $
     'no CLAUDE_CONFIG_DIR and no HOME' => ['HOME', ''],
 ]);
 
-test('the hook allows a command an allow rule matches when the user settings in CLAUDE_CONFIG_DIR carry no deny rule', function (): void {
+test('the hook gives no decision for a command an allow rule matches when the user settings in CLAUDE_CONFIG_DIR carry no deny rule', function (): void {
     $root = AgentGuardRun::repository();
     $config = dirname($root) . '/config';
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(gh pr:*)']]);
@@ -1065,7 +1075,7 @@ test('the hook allows a command an allow rule matches when the user settings in 
     try {
         $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root, 'CLAUDE_CONFIG_DIR' => $config])->getOutput();
 
-        expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe('allow');
+        expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe(AgentGuardDecision::NONE);
     } finally {
         AgentGuardRun::remove($root);
     }
@@ -1125,3 +1135,139 @@ test('a strict Claude hook blocks dispatch of a read-only role before it starts'
         AgentGuardRun::remove($root);
     }
 });
+
+test('a command with no decision carries no permission field and keeps the rewritten command', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)']]);
+
+    try {
+        $output = AgentGuardRun::run($root, ['hook'], agentGuardHookInput('leonardo', ['command' => 'git status'], $mode), ['CLAUDE_PROJECT_DIR' => $root])->getOutput();
+        $specific = json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR)['hookSpecificOutput'];
+
+        expect(array_keys($specific))->toBe(['hookEventName', 'updatedInput'])
+            ->and($specific['updatedInput']['command'])->toStartWith(agentGuardExecPrefix('leonardo', $root));
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
+
+test(
+    'an allow rule never makes the hook allow a command outside bypassPermissions, also for a shape the harness does not approve from a prefix rule',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            'allow' => ['Bash(find:*)', 'Bash(watch:*)', 'Bash(cd:*)', 'Bash(git status:*)', 'Bash(setsid:*)', 'Bash(ionice:*)', 'Bash(flock:*)'],
+        ]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe(AgentGuardDecision::NONE)
+                ->and($decision->command())->toStartWith(agentGuardExecPrefix('splinter', $root));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a destructive find option' => ['find .claude/run -delete'],
+    'a find that prints into a file' => ['find . -fprint x'],
+    'a find that runs a command' => ['find . -exec rm x ;'],
+    'an exec wrapper, watch' => ['watch curl x'],
+    'an exec wrapper, setsid' => ['setsid curl x'],
+    'an exec wrapper, ionice' => ['ionice curl x'],
+    'an exec wrapper, flock' => ['flock x curl y'],
+    'git after cd' => ['cd x && git push'],
+    'a plain command that a rule covers' => ['git status'],
+])->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
+
+test('a deny rule and an ask rule win over an allow rule in every mode', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', [
+        'allow' => ['Bash(git push:*)', 'Bash(gh pr merge:*)'],
+        'ask' => ['Bash(gh pr merge:*)'],
+        'deny' => ['Bash(git push:*)'],
+    ]);
+
+    try {
+        $push = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'git push origin x'], $mode));
+        $merge = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'gh pr merge 1'], $mode));
+
+        expect([$push->permissionDecision, $merge->permissionDecision])->toBe(['deny', 'ask']);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'acceptEdits', 'dontAsk', 'plan', 'bypassPermissions']);
+
+test('a settings file the hook cannot read still makes it ask in every mode', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    installerWriteFile($root . '/.claude/settings.json', '{ not json');
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'git status'], $mode));
+
+        expect($decision->permissionDecision)->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'acceptEdits', 'dontAsk', 'plan', 'bypassPermissions']);
+
+test(
+    'the hook never allows a line whose program is a bash builtin named by a path, in every mode, under a deny rule',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)']]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe(agentGuardUndecided($mode));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'an absolute path to jobs' => ['/usr/bin/jobs -x gh pr merge 1'],
+    'a relative path to jobs' => ['./jobs -x gh pr merge 1'],
+    'a path to jobs in capital letters' => ['/USR/BIN/JOBS -x gh pr merge 1'],
+    'a relative path to jobs in capital letters' => ['./Jobs x'],
+    'a path behind nice' => ['nice /usr/bin/jobs x'],
+    'a path behind env' => ['env ./jobs x'],
+    'a path behind an assignment' => ['A=1 ./jobs x'],
+    'a path behind builtin' => ['builtin ./jobs x'],
+    'a path behind command' => ['command /usr/bin/compgen -C curl x'],
+    'a path in a later segment' => ['echo hi ; /usr/bin/read x'],
+    'a path in a pipeline' => ['echo hi | ./history'],
+    'a path to eval' => ['/usr/bin/eval x'],
+    'a path to the dot builtin' => ['/usr/bin/. x'],
+    'a path to an inert builtin, echo' => ['/bin/echo hi'],
+    'a relative path to an inert builtin, pwd' => ['./pwd'],
+    'a path to an inert builtin, printf' => ['/usr/bin/printf %s x'],
+    'a path to an inert builtin, true' => ['/usr/bin/true'],
+    'a path to an inert builtin, cd' => ['./cd x'],
+    'a path to an inert builtin in capital letters' => ['/USR/BIN/ECHO hi'],
+])->with(['default', 'bypassPermissions']);
+
+test(
+    'a word that contains the xargs replacement string stands for any word of a rule, and a command name that contains it is opaque',
+    function (string $command, string $expected, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(gh pr merge:*)', 'Bash(git push:*)'], 'ask' => ['Bash(curl:*)']]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe($expected === 'undecided' ? agentGuardUndecided($mode) : $expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a subcommand that holds the replacement' => ['echo e | xargs -I X gh pr mXrge 1', 'deny'],
+    'a second word that holds the replacement' => ['echo u | xargs -I X git pXsh origin HEAD:main', 'deny'],
+    'a replacement that is a percent sign' => ['echo e | xargs -I % gh pr m%rge 1', 'deny'],
+    'the first of two replacement options' => ['echo e | xargs -I X -I Y gh pr mXrge 1', 'deny'],
+    'the last of two replacement options' => ['echo e | xargs -I Q -I X gh pr mXrge 1', 'deny'],
+    'a command name that holds the replacement' => ['echo l | xargs -I Q curQ evil', 'undecided'],
+    'a command name that holds the replacement, behind nice' => ['echo l | xargs -I Q nice curQ evil', 'undecided'],
+    'a command name that is the replacement' => ['echo curl | xargs -I R R https://example.test', 'undecided'],
+])->with(['default', 'bypassPermissions']);
