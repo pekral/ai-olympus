@@ -2178,6 +2178,51 @@ EOF
       done
     done
   done
+  # The history proof reads the answer of the real scanner, so a scan that left a part of the content unread proves nothing,
+  # and nothing of the caller's environment changes what the scanner reads. Each pull request below keeps the file of the old
+  # gap as it was or carries a new value of the same class; a refused row must stay refused, the other must be accepted.
+  # The fixture addresses are composed at run time, so no address of a private range ever stands in this file or its history.
+  local hfx="$tmp/hist-fixture" hfx_base hfx_head hfx_finding hfx_env hfx_want hfx_label hfx_got
+  local hfx_old="10.$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20))"
+  local hfx_new="172.$((RANDOM % 16 + 16)).$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20))"
+  hfx_git() { git -C "$hfx" -c user.name=t -c user.email=t@t "$@"; }
+  hfx_row() {
+    hfx_label="$1" hfx_want="$2" hfx_env="$3"
+    rm -rf "$hfx"
+    mkdir -p "$hfx/cfg"
+    git -C "$hfx" init -q
+    printf 'host %s\n' "$hfx_old" >"$hfx/cfg/ip.txt"
+    hfx_git add cfg && hfx_git commit -q -m 'old gap'
+    hfx_base="$(git -C "$hfx" rev-parse HEAD)"
+    case "$hfx_label" in
+    *'a binary blob'*)
+      printf '\0host %s\n' "$hfx_new" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'binary step'
+      printf 'host %s\n' "$hfx_old" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'restore'
+      ;;
+    *'a new value'*)
+      printf 'host %s\nhost %s\n' "$hfx_old" "$hfx_new" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'new value'
+      printf 'host %s\n' "$hfx_old" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'restore'
+      ;;
+    *) printf 'x\n' >"$hfx/other.txt" && hfx_git add other.txt && hfx_git commit -q -m 'unrelated' ;;
+    esac
+    hfx_head="$(git -C "$hfx" rev-parse HEAD)"
+    [[ "$hfx_env" != 'local core.bigFileThreshold' ]] || git -C "$hfx" config core.bigFileThreshold 20
+    hfx_finding="$(jq -cn --arg w "$hfx_base" '{severity: "medium", evidence: ("history-baseline: " + $w + " private-ipv4 line cfg/ip.txt"),
+      cause_key: "whole-project-private-ipv4", file: "cfg/ip.txt"}')"
+    hfx_got="$( (
+      [[ "$hfx_env" != 'GIT_CONFIG_PARAMETERS' ]] || export GIT_CONFIG_PARAMETERS="'core.bigfilethreshold=20'"
+      cd "$hfx" && WHOLE_PROOF_SKILLS="$SKILL_ROOT" TMP="$tmp" whole_history_evidence "$hfx_base" "$hfx_head" "$hfx_finding" 2>/dev/null
+    ) || true)"
+    check "the history proof of $hfx_label is $hfx_want" \
+      "$([[ "$hfx_want" == accepted && "$hfx_got" =~ ^[a-f0-9]{64}$ || "$hfx_want" == refused && -z "$hfx_got" ]] && echo 0 || echo 1)"
+  }
+  hfx_row 'a pull request that does not touch the old gap' accepted ''
+  hfx_row 'a pull request that does not touch the old gap, under GIT_CONFIG_PARAMETERS' accepted 'GIT_CONFIG_PARAMETERS'
+  hfx_row 'a pull request that adds a new value and restores the file' refused ''
+  hfx_row 'a pull request that adds a new value and restores the file, under GIT_CONFIG_PARAMETERS' refused 'GIT_CONFIG_PARAMETERS'
+  hfx_row 'a pull request that adds a new value and restores the file, under a local core.bigFileThreshold' refused 'local core.bigFileThreshold'
+  hfx_row 'a pull request with a binary blob in an intermediate commit' refused ''
+  rm -rf "$hfx"
   rm -f "$repo/$SURF_REG"
   (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
   report "$tmp/n0s.md" 1 "$(finding Moderate 'Raw query' 'app/Http/Orders.php:11' "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
