@@ -23,7 +23,7 @@ test('the casey report is advisory and never gates convergence or the merge (iss
         ->and($reference)->toContain('Every part reports **critical** problems only')
         ->and($reference)->toContain('in the `mysql-report` marker namespace. It is not a `cr-comment`')
         ->and($reference)->toContain(
-            'the convergence gate (`@skills/process-code-review/SKILL.md` *Review loop* step 4), or the merge gate of `merge-github-pr`',
+            'the convergence gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4), or the merge gate of `merge-github-pr`',
         )
         ->and($casey)->toContain('**You advise; you never gate.**')
         ->and($casey)->toContain('upsert-comment.sh <PR-URL> - mysql-report');

@@ -1,6 +1,6 @@
 # Cap-round deferral boundary
 
-Referenced from `skills/process-code-review/SKILL.md` *Review loop* step 6. Extracted to keep the skill body under the skill-check token limit; the procedure is the skill's, stated once here.
+Referenced from `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 6. Extracted to keep the skill body under the skill-check token limit; the procedure is the skill's, stated once here.
 
 The cap round — the round equal to `review.max-iterations`, round 3 by default (`commands/_shared/orchestration/review-review-state.inc` *Configuration*) — is the loop's last review. It is a **deferral boundary**, not a failure line: what remains is triaged without an operator question, rather than iterating once more. Only a security finding gets more rounds, at most two, which fix only the security findings and are reviewed at full depth (`commands/_shared/orchestration/review-review-state.inc` *The cap round decides automatically*). The point is a review that converges in a bounded number of rounds without lowering the bar of anything that merges — every outcome below is either a fix, a recorded tracker item, or a hard stop.
 

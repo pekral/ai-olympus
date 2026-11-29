@@ -212,3 +212,81 @@ test(
             ->and(onDemandUnresolvedCitations('rules/code-review/general.md'))->toBe([]);
     },
 );
+
+/**
+ * The files issue #678 moved orchestration into, and the skills and the agent it left as stubs. A citation of one of
+ * them names a section that the move may have taken elsewhere.
+ *
+ * @return array<int, string>
+ */
+function onDemandMovedCitationTargets(): array
+{
+    $isCommandInclude = static fn (string $path): bool => preg_match('#^commands/_shared/.+\.inc$#', $path) === 1;
+    $includes = array_keys(array_filter(onDemandInstructionCorpus(), $isCommandInclude, ARRAY_FILTER_USE_KEY));
+
+    return [
+        ...$includes,
+        'agents/krang.md',
+        'skills/auto-interactive-testing/SKILL.md',
+        'skills/code-review/references/feedback-loop.md',
+        'skills/code-review/references/learning-promotion.md',
+        'skills/code-review/references/prevention-proposal.md',
+        'skills/code-review/references/specialized-reviews.md',
+        'skills/deliver-page-redesign/SKILL.md',
+        'skills/do-it/SKILL.md',
+        'skills/do-it/references/progress-report.md',
+        'skills/do-it/references/queue-brief.md',
+        'skills/github-issue-triage/references/pending-analysis.md',
+        'skills/mysql-problem-solver/references/tinker-explain.md',
+        'skills/process-code-review/SKILL.md',
+        'skills/process-code-review/references/ready-to-merge-signal.md',
+        'skills/process-code-review/references/review-loop-scope.md',
+        'skills/process-code-review/references/review-state.md',
+        'skills/process-code-review/references/round-three-deferral.md',
+        'skills/resolve-issue/references/safeguard-implementation.md',
+        'skills/security-audit/SKILL.md',
+        'skills/security-audit/references/roles-and-lifecycle.md',
+        'skills/simplification-audit/SKILL.md',
+        'skills/verify-merge-readiness/SKILL.md',
+    ];
+}
+
+/**
+ * The citations `` `<target>` *<section>* `` and `*<section>* of `<target>`` across the instruction corpus whose section
+ * the target file carries only as a citation of its own, never as a heading, a label, or a named rule.
+ *
+ * @return array<int, string>
+ */
+function onDemandUnresolvedMovedCitations(string $target): array
+{
+    $text = packageSource($target);
+    $path = preg_quote($target, '#');
+    $unresolved = [];
+
+    foreach (onDemandInstructionCorpus() as $file => $contents) {
+        preg_match_all('#`@?' . $path . '`\s+\*([^*\n]+)\*#', $contents, $after);
+        preg_match_all('#(?<!\*)\*([^*\n]+)\*(?:\s+step\s+\S+)?\s+of\s+`@?' . $path . '`#', $contents, $before);
+
+        foreach ([...$after[1], ...$before[1]] as $section) {
+            $quoted = preg_quote($section, '#');
+            $owned = (string) preg_replace(
+                ['#`\s+\*' . $quoted . '\*(?!\*)#', '#(?<!\*)\*' . $quoted . '\*(?:\s+step\s+\S+)?\s+(?:below|above|of\s+`)#'],
+                '',
+                $text,
+            );
+
+            if (!str_contains($owned, $section)) {
+                $unresolved[] = $file . ' → ' . $target . ' *' . $section . '*';
+            }
+        }
+    }
+
+    return array_values(array_unique($unresolved));
+}
+
+test('every section a file cites in a moved command include or a stubbed skill resolves in that file (issue #678)', function (): void {
+    $unresolved = array_merge(...array_map(onDemandUnresolvedMovedCitations(...), onDemandMovedCitationTargets()));
+
+    expect(onDemandMovedCitationTargets())->toContain('commands/_shared/orchestration/process-code-review.inc')
+        ->and($unresolved)->toBe([]);
+});

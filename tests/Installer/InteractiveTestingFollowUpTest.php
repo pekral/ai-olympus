@@ -12,7 +12,7 @@ test('the merge skill files an interactive-testing follow-up issue only for a fr
 
     expect($reference)->toContain('Create that issue only when the merged diff changes the front-end UI.')
         ->toContain('`interactive-testing: skipped, no front-end UI change`')
-        ->toContain('`@skills/code-review/references/specialized-reviews.md` *Frontend surface detected in the diff*')
+        ->toContain('`the command workflow` *Frontend surface detected in the diff*')
         ->toContain('tests (`tests/**`, a browser test included)')
         ->toContain('**A file on both lists is not a front-end UI change,**')
         ->toContain('**Read the file list from `files[]`** of the `skills/code-review-github/scripts/load-issue.sh` document')

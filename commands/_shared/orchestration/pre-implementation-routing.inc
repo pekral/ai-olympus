@@ -13,7 +13,7 @@ Pass `--redesign` to the planner and **dispatch `michelangelo` through the Task 
 
 **This branch is not gated on the tier** — a page needs a redesign because of what the task asks for, never because of how risky the change is — and it composes with the security branch above rather than replacing it: a `CRITICAL` redesign gets the security analysis first, then the redesign, then the implementation. When `michelangelo` is not registered, note *"michelangelo is not registered — no redesign specification is produced"* and stop with the remediation rather than letting `donatello` invent a layout: the whole point of the stage is that somebody designed the page before it was built.
 
-**An approved redesign is never replayed.** When the task carries a redesign proposal the user already approved (`@skills/deliver-page-redesign/SKILL.md` *Get the design approved*), do not pass `--redesign` and do not dispatch `michelangelo`: hand the approved proposal to `donatello` as the specification (`@rules/compound-engineering/orchestration.md` *An approved redesign is never replayed*).
+**An approved redesign is never replayed.** When the task carries a redesign proposal the user already approved (`commands/_shared/orchestration/deliver-page-redesign.inc` *Get the design approved*), do not pass `--redesign` and do not dispatch `michelangelo`: hand the approved proposal to `donatello` as the specification (`@rules/compound-engineering/orchestration.md` *An approved redesign is never replayed*).
 
 **A redesign the user asked for without any implementation ask is analysis-only** and was already routed in step 3 — `michelangelo` is that branch's second specialist, beside `leonardo`. Its deliverable is the proposal itself, and the run stops there.
 

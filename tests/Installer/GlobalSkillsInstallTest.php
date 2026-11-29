@@ -89,6 +89,43 @@ test('install --prune-global removes this package\'s skills from home and keeps 
     });
 });
 
+test('install --prune-global removes only the unchanged package copies of the global command support', function (): void {
+    $package = dirname(__DIR__, 2) . '/commands/_shared';
+    $seed = static function (string $home) use ($package): void {
+        $support = $home . '/.claude/ai-olympus-commands/_shared';
+        installerWriteFile($home . '/.claude/skills/foreign-skill/SKILL.md', 'another source');
+        installerWriteFile($support . '/skill-entry.inc', (string) file_get_contents($package . '/skill-entry.inc'));
+        installerWriteFile($support . '/audit-trail.sh', 'a local edit');
+        installerWriteFile($support . '/local-note.txt', 'not from the package');
+        symlink($package . '/read-manifest.sh', $support . '/read-manifest.sh');
+    };
+
+    globalSkillsRunInstall(['--prune-global'], $seed, function (array $result): void {
+        $support = $result['home'] . '/.claude/ai-olympus-commands/_shared';
+
+        expect(file_exists($support . '/skill-entry.inc'))->toBeFalse()
+            ->and(is_link($support . '/read-manifest.sh'))->toBeFalse()
+            ->and((string) file_get_contents($support . '/audit-trail.sh'))->toBe('a local edit')
+            ->and(is_file($support . '/local-note.txt'))->toBeTrue()
+            ->and($result['exitCode'])->toBe(0);
+    });
+});
+
+test('install --prune-global leaves a home command directory without the package entry file untouched', function (): void {
+    $seed = static function (string $home): void {
+        installerWriteFile($home . '/.agents/skills/foreign-skill/SKILL.md', 'another Codex source');
+        installerWriteFile(
+            $home . '/.agents/ai-olympus-commands/_shared/audit-trail.sh',
+            (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/audit-trail.sh'),
+        );
+    };
+
+    globalSkillsRunInstall(['--prune-global'], $seed, function (array $result): void {
+        expect(is_file($result['home'] . '/.agents/ai-olympus-commands/_shared/audit-trail.sh'))->toBeTrue()
+            ->and($result['exitCode'])->toBe(0);
+    });
+});
+
 test('install --prune-global reports when the home skills directory holds nothing to remove', function (): void {
     globalSkillsRunInstall(['--prune-global'], seedHome: null, assert: function (array $result): void {
         expect($result['output'])->toContain('No skills from this package were left');

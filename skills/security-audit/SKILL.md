@@ -87,3 +87,13 @@ Return the path of the run directory, the profile and budget (total, spent per s
 ## Done when
 
 The result identifies its input revision, coverage unit and evidence. Every candidate has a supported verdict, every gap has a reason, and the audited project is unchanged.
+
+---
+
+## References
+- `references/profiles-and-budget.md` — the three profiles, the budget unit and reserves, and the accounting rules.
+- `references/roles-and-lifecycle.md` — the coverage units, the security inputs, the hunting areas, the AI and agent threat model, the action binding, the finding lifecycle, severity, and the fingerprint.
+- `references/incremental-audit.md` — the base run, the impact of a change, the reuse and invalidation rules, and their limits.
+- `schemas/findings.schema.json`, `schemas/coverage.schema.json`, `schemas/metadata.schema.json` — the artefact contracts.
+- `templates/REPORT.md` — the report shape.
+- `scripts/audit-artifacts.sh` — the budget calculation, the working-tree snapshot, the fingerprint, the digest of a security path, the impact of a change since a base run, the inventory check, and the deterministic artefact validation (`--self-test` proves it).

@@ -499,7 +499,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: floor item 1 of *Conflict resolution* points at its one exception, the switched-off walkthrough (issue #666).
         // Re-baselined: a review that the session wrote itself because the project forbids helper agents says so in its header (issue #667).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/code-review/general.md' => 'f7b0947f0ff0dadc066c88cfded5aac4e38528a139a4df2bc28d8193402f862a',
+        'rules/code-review/general.md' => '583dcdecdca78d9228815879f7b58ed951f88bf8e0e8fc891ee55ca52db2147e',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

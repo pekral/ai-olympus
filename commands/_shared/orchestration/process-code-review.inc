@@ -63,6 +63,8 @@ If the rebase changed `composer.lock`, run `commands/_shared/run-gate.sh --exclu
 
 Give each fixing pass the findings and `@skills/process-code-review/SKILL.md`. Its reproducer, pre-fix, fix and testing steps return the evidence for the next round.
 
+If a fixing pass returns a **CR-skill finding** with missing Faulty Example, Expected Behavior, or Test Hint, request a CR rerun (**Review loop** step 2) rather than guessing. Suggested Fix may legitimately be `n/a` per the CR rules. **Free-form reviewer threads are exempt from the reproducer requirement:** do **not** request a CR rerun for them and do **not** block.
+
 ### Review loop (mandatory — convergence gate)
 
 This is a **blocking loop**. Do not advance to **Finalization**, **PR update**, or **Completion** until the loop converges. The final report (technical and non-technical) is published only **once**, after convergence.

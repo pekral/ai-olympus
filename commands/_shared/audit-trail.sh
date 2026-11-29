@@ -1482,14 +1482,6 @@ main() {
   --self-test) self_test ;;
   append) shift; cmd_append "$@" ;;
   record) shift; cmd_record "$@" ;;
-  record-if-configured)
-    shift
-    if [[ -z "${AUDIT_TRAIL_FILE:-}" || -z "${AUDIT_TRAIL_ROLE:-}" ]]; then
-      echo "$PROG: AUDIT_TRAIL_FILE and AUDIT_TRAIL_ROLE are not both set; no audit line written" >&2
-      return 0
-    fi
-    cmd_record "$@"
-    ;;
   run) shift; cmd_run "$@" ;;
   verify) shift; cmd_verify "$@" ;;
   *) usage; return 1 ;;

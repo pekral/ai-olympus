@@ -38,7 +38,7 @@
 # `.codex/run`, and `.codex/worktrees`; the git hooks directory; and every local git setting except the `branch.*`
 # entries a checkout writes. --user adds the user-level files below the home directory: `.claude/CLAUDE.md`,
 # `.claude/settings.json`, `.claude/settings.local.json`, `.claude/rules`, `.claude/agents`, `.claude/skills`,
-# `.claude/commands`, `.claude/hooks`, `.claude/output-styles`, `.codex/config.toml`, `.codex/AGENTS.md`,
+# `.claude/commands`, `.claude/ai-olympus-commands`, `.claude/hooks`, `.claude/output-styles`, `.codex/config.toml`, `.codex/AGENTS.md`,
 # `.codex/AGENTS.override.md`, `.codex/prompts`, `.codex/agents`, `.agents`, and `.gitconfig`, and the user git
 # configuration `${XDG_CONFIG_HOME:-$HOME/.config}/git/config`. A symbolic link counts by its target path and by the
 # content of its target. The output names no file and no value, so a settings file is hashed and never shown. The
@@ -233,7 +233,7 @@ config_hash() {
   if [[ "$with_user" == 1 ]]; then
     [[ -n "${HOME:-}" && -d "$HOME" ]] || hash_fails "the home directory is not available"
     for path in .claude/CLAUDE.md .claude/settings.json .claude/settings.local.json .claude/rules .claude/agents \
-      .claude/skills .claude/commands .claude/hooks .claude/output-styles .codex/config.toml .codex/AGENTS.md \
+      .claude/skills .claude/commands .claude/ai-olympus-commands .claude/hooks .claude/output-styles .codex/config.toml .codex/AGENTS.md \
       .codex/AGENTS.override.md .codex/prompts .codex/agents .agents .gitconfig; do
       [[ -e "$HOME/$path" || -L "$HOME/$path" ]] && paths+=("$HOME/$path")
     done
@@ -503,6 +503,10 @@ self_test() {
   mkdir -p "$home/.config/git"
   printf '[core]\n\thooksPath = %s\n' "$tmp/hooks" >"$home/.config/git/config"
   check 'with --user a git setting in the XDG git configuration changes the hash' "$([[ "$(user_hash)" != "$first" ]] && echo yes || echo no)"
+  first="$(user_hash)"
+  mkdir -p "$home/.claude/ai-olympus-commands/_shared"
+  printf 'workflow\n' >"$home/.claude/ai-olympus-commands/_shared/krang-workflow.inc"
+  check 'with --user a write to the global command support changes the hash' "$([[ "$(user_hash)" != "$first" ]] && echo yes || echo no)"
   mkdir -p "$home/dotfiles"
   printf '{}\n' >"$home/dotfiles/settings.json"
   ln -s ../dotfiles/settings.json "$home/.claude/settings.json"

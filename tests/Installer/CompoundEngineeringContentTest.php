@@ -1407,7 +1407,7 @@ test('compound-engineering rule requires every agent-opened PR to link back to i
 
     // Both PR-opening paths, named, so neither can be silently exempt.
     expect($rule)->toContain('**Every path that opens a pull request carries this obligation.**');
-    expect($rule)->toContain('`@skills/resolve-issue/SKILL.md` and the Finalization step of `@skills/process-code-review/SKILL.md`');
+    expect($rule)->toContain('`@skills/resolve-issue/SKILL.md` and the Finalization step of `commands/_shared/orchestration/process-code-review.inc`');
 
     // Apply-then-verify, the same discipline the phase writes above already use.
     expect($rule)->toContain('**Both directions are verified.**');
@@ -1841,8 +1841,7 @@ function upsertCommentNamespacesInDocs(): array
     $found = [];
 
     foreach (packageTextFiles() as $path => $content) {
-        $isScopedMarkdown = ((str_starts_with($path, 'skills/') || str_starts_with($path, 'agents/')) && str_ends_with($path, '.md'))
-            || (str_starts_with($path, 'commands/') && (str_ends_with($path, '.md') || str_ends_with($path, '.inc')));
+        $isScopedMarkdown = preg_match('#^(?:(?:skills|agents)/.*\.md|commands/.*\.(?:md|inc))$#', $path) === 1;
         $matchCount = preg_match_all('/upsert-comment\.sh\s+\S+\s+-\s+([a-z][a-z0-9-]*)/', $content, $matches);
 
         if (!$isScopedMarkdown || $matchCount === false || $matchCount === 0) {

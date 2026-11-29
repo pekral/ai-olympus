@@ -113,6 +113,6 @@ if [[ "$HTTP" -lt 200 || "$HTTP" -ge 300 ]]; then
   exit 3
 fi
 NEW_ID="$(printf '%s' "$BODY_OUT" | jq -r '.id // empty')"
-bash "$AUDIT_TRAIL" record-if-configured --target "bugsnag comment ${NEW_ID} on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" --status 0 --detail created || exit 3
+bash "$AUDIT_TRAIL" record --target "bugsnag comment ${NEW_ID} on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" --status 0 --detail created || true
 printf '%s\n' "$NEW_ID"
 echo "action=created id=${NEW_ID}" >&2

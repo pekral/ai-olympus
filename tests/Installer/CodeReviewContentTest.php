@@ -1340,6 +1340,15 @@ test('process-code-review skips Excluded per assignment entries as non-actionabl
     expect($content)->toContain('do **not** add these entries to the checklist, do not extract a reproducer for them');
 });
 
+test('process-code-review requests a CR rerun for a CR-skill finding without its reproducer fields', function (): void {
+    $content = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/orchestration/process-code-review.inc');
+
+    $rerun = 'missing Faulty Example, Expected Behavior, or Test Hint, request a CR rerun (**Review loop** step 2) rather than guessing.';
+
+    expect(substr_count($content, $rerun))->toBe(1);
+    expect(substr_count($content, 'do **not** request a CR rerun for them and do **not** block.'))->toBe(1);
+});
+
 test('full-tree grep finds no orphaned or duplicated Excluded per assignment / Exclusion Gate references (issue #17)', function (): void {
     $expectedFiles = [
         'rules/code-review/general.md',
@@ -1518,7 +1527,8 @@ test('rule defines the Two-Part CR Output — Technical & Functional Review cont
     expect($rule)->toContain('**`## Functional Review`**');
     expect($rule)->toContain('All stated assignment requirements are satisfied.');
     expect($rule)->toContain(
-        'never its count in the `Counts:` header line nor in the convergence gate in `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4',
+        'never its count in the `Counts:` header line nor in the convergence gate in '
+        . '`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4',
     );
     expect($rule)->toContain('the terse Summary-line token coexists with the new prose');
     expect($rule)->toContain(
