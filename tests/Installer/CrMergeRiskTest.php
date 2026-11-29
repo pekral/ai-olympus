@@ -138,7 +138,10 @@ function mergeScopeRun(array $command, string $directory, ?string $input = null)
 test('the merge scope proof is printed by the classifier, matches the pinned objects, and is named by every focused dispatch consumer', function (): void {
     $directory = sys_get_temp_dir() . '/' . uniqid('merge-scope-', more_entropy: true);
     $filesystem = new Filesystem();
-    $git = static fn (string ...$arguments): string => mergeScopeRun(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...$arguments], $directory);
+    $git = static fn (string ...$arguments): string => mergeScopeRun(
+        ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...array_values($arguments)],
+        $directory,
+    );
     $classify = static fn (string $diff, string $base, string $head): array => array_reduce(
         explode("\n", mergeScopeRun(
             ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-risk.sh', '--merge-scope', '--diff', '-', '--base', $base, '--head', $head],
