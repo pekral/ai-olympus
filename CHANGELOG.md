@@ -39,7 +39,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 - ✨ **Added**: each project switches interactive testing on or off with the manifest key `interactive-testing` in `extra.ai-olympus` (#666). The default is `true`, and the installer writes nothing. `false` stops every agent from running interactive testing, and every report that would carry its result says that interactive testing is switched off for this project; the code review, the security review, the tests, and CI stay. `skills/_shared/resolve-interactive-testing.sh` reads the key from the default branch, so a pull request cannot switch off its own testing. A value that is not a JSON boolean counts as `true`, and the report says so. The security floor names `interactive-testing: false` as its one exception to the ban on switching off a security check: the runtime security checks of the walkthrough stop with it, and every other check stays.
 
-- 📖 **Changed**: the claim procedure of the `resolve-issue` skill moves to `references/claim-issue.md`, unchanged. The skill body keeps the decision and drops from 4974 to 4522 whitespace tokens, under the 5000 limit.
+- 📖 **Changed**: the claim procedure of the `resolve-issue` skill moves to `references/claim-issue.md`, unchanged. The skill body keeps the decision and stays under the 5000 whitespace-token limit.
 
 - 📖 **Changed**: the `x-brand-writing` skill may keep one full post in the host style record as an approved tone reference, when the user explicitly asks for it. A later draft takes its voice only and verifies its facts against current evidence. Every other full draft stays out of the record.
 
