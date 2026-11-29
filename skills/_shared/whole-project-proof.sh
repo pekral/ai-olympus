@@ -90,7 +90,7 @@ whole_history_evidence() {
     [[ "$loc" == - && "$(jq -r .file <<<"$finding")" == . ]] || return 1
   else
     [[ "$loc" == "$(jq -r .file <<<"$finding")" && "$loc" != *'\x'* && "$loc" != . ]] || return 1
-    whole_git diff --quiet --no-ext-diff --no-textconv "$base" "$head" -- ":(literal)$loc" || return 1
+    whole_git diff --quiet --no-ext-diff --no-textconv "$base" "$head" -- ":(top,literal)$loc" || return 1
   fi
   scanner="$WHOLE_PROOF_SKILLS/git-history-exposure-audit/scripts/history-scan.sh"
   "$scanner" baseline --base "$base" --witness "$witness" >"$TMP/history-base" || rc=$?
