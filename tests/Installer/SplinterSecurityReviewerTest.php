@@ -7,6 +7,25 @@ declare(strict_types = 1);
 // `krang` and `leonardo` wire it into the round and the convergence gate, its consent rows, and the
 // reuse of the retired orchestrator name.
 
+test(
+    'the Raised by values that keep a finding out of screenshots and deferral are the independent security view and nothing else (issue #712)',
+    function (): void {
+        $helper = packageSource('commands/_shared/security-view.sh');
+    
+        expect($helper)->toMatch('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m');
+        preg_match('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m', $helper, $pattern);
+        $security = '/' . $pattern[1] . '/';
+    
+        expect($pattern[1])->toBe('splinter|both')
+            ->and(preg_match($security, 'splinter'))->toBe(1)
+            ->and(preg_match($security, '`both`'))->toBe(1)
+            ->and(preg_match($security, 'leonardo'))->toBe(0)
+            ->and(packageSource('skills/_shared/extract-findings.sh'))
+            ->toContain('"level", "raised by"] | index([$k])')
+            ->toContain('security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view))');
+    },
+);
+
 test('splinter ships on both platforms as a read-only security reviewer with its own tier (issue #379)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $claude = (string) file_get_contents($packageDir . '/agents/splinter.md');

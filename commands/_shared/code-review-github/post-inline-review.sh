@@ -2078,6 +2078,25 @@ REPORT
   GH_PRIVATE_VALUE=true POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_priv]"
   check 'a finding flagged do_not_file_publicly gets no screenshot on a private repository either' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
 
+  # the independent security view never gets a screenshot, whatever its capture shows: the finding carries it in
+  # `raised_by`, or the review record of the finding carries it in `Raised by`
+  printf '[%s]' "$(shot_entry "$shot_id" bug head)" >"$shot_manifest"
+  local view_by shot_view_record="$tmp/shot-view-review.md"
+  for view_by in splinter both; do
+    POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg by "$view_by" '. + {raised_by: $by}' <<<"$f_shot_a")]"
+    check "a finding raised by the independent security view ($view_by) publishes text only although its capture is approved" \
+      "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && jq -e '.body | contains("Cannot save form")' "$tmp/review.json" >/dev/null && echo yes || echo no)"
+  done
+  POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c '. + {raised_by: "leonardo"}' <<<"$f_shot_a")]"
+  check 'a finding raised by the other view keeps its approved screenshot' \
+    "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 1 ]] && echo yes || echo no)"
+  awk '/^- \*\*Impact:\*\*/ && !done { print "- **Raised by:** both"; done = 1 } { print }' "$shot_record" >"$shot_view_record"
+  check 'the review record of the finding raised by the security view keeps the identity of the finding' \
+    "$([[ "$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_view_record" | jq -er 'select(.security == true) | .finding_id')" == "$shot_id" ]] && echo yes || echo no)"
+  POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_view_record" run_post "[$f_shot_a]"
+  check 'a finding whose review record names the security view publishes text only although its capture is approved' \
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && echo yes || echo no)"
+
   printf '[%s]' "$(jq -c '.masking = "verified"' <<<"$(shot_entry "$shot_id" bug head)")" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_a]"
   check 'a masked screenshot leaves the finding text only, and the review is published' \
