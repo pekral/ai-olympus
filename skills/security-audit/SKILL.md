@@ -56,6 +56,7 @@ How this differs from its neighbours:
 4. **Result.** A `confirmed` or `needs_validation` finding on a line the diff changes becomes a security finding of the review. A finding outside the changed lines goes to the review's *Security findings outside the assignment*, marked not for public filing, and never into the published comment.
 5. **Severity.** The mapping of `@skills/security-review/SKILL.md` applies: `critical` → Critical; `high`, `medium`, and `low` → Moderate. An `unrated` `needs_validation` finding is Moderate, and its `validation_needed` step is the test hint. Every mapped finding blocks convergence.
 6. **Run directory.** Each review round writes one run directory under `.claude/run/security-audit/` and keeps it on purpose: the next round may use it as its base run (`references/incremental-audit.md`). The directory is git-ignored scratch space.
+   A review in a worktree writes nothing in that worktree. Its run directories live under `.claude/run/security-audit/<slug>-<role>/` of the checkout that holds the shared brief, and every `scripts/audit-artifacts.sh` call names the worktree with `--tree <path>` (the *Review worktree* section of the reviewer agent definition).
 
 
 ## Run directory
