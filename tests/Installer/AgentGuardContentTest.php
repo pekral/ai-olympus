@@ -245,14 +245,14 @@ test('the boundary rule gives the review worktrees to the top-level session that
     $rule = agentGuardPackageFile('rules/compound-engineering/orchestration.md');
     $boundary = installerDocsSection(agentGuardPackageFile('commands/_shared/krang-workflow.inc'), '## Bash boundary');
     $paths = '`.claude/worktrees/agent-cr-<slug>-leonardo` and `.claude/worktrees/agent-cr-<slug>-splinter`';
+    $prepared = 'when the dispatch names a prepared worktree (`commands/_shared/krang-workflow.inc` *Bash boundary*); '
+        . '`leonardo` and `splinter` then write no file in it.';
+    $own = 'When the dispatch names none, `leonardo` and `splinter` each create, lock, move, and remove only their own '
+        . 'review worktree of that path (`agents/leonardo.md` *Review worktree*, `agents/splinter.md`); neither writes a file in it.';
 
     expect($rule)->toContain('for the session that holds the `krang` role only when it is the top-level session, the review worktrees ' . $paths)
-        ->and($rule)->toContain(
-            'when the dispatch names a prepared worktree (`commands/_shared/krang-workflow.inc` *Bash boundary*); `leonardo` and `splinter` then write no file in it.',
-        )
-        ->and($rule)->toContain(
-            'When the dispatch names none, `leonardo` and `splinter` each create, lock, move, and remove only their own review worktree of that path (`agents/leonardo.md` *Review worktree*, `agents/splinter.md`); neither writes a file in it.',
-        )
+        ->and($rule)->toContain($prepared)
+        ->and($rule)->toContain($own)
         ->and($rule)->not->toContain('for `leonardo` and `splinter` only, a review worktree')
         ->and($boundary)->toContain('only for ' . $paths);
 });
