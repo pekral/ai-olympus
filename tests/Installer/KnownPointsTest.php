@@ -375,7 +375,9 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->not->toContain('--security-origin')
         ->toContain('test("^[^a-z0-9]*exploit-path")');
     expect(packageSource('skills/code-review/references/finding-records.md'))
-        ->toContain('when its `Raised by` value names the independent security view (`security_lens` of `commands/_shared/security-view.sh`), when its evidence is an `exploit-path`')
+        ->toContain(
+            'when its `Raised by` value names the independent security view (`security_lens` of `commands/_shared/security-view.sh`), when its evidence is an `exploit-path`',
+        )
         ->toContain('Every key is required except `reports`, and no other key is allowed.');
 });
 
