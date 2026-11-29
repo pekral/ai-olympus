@@ -58,6 +58,16 @@ source "$HERE/cr-header.sh"
 MAX_INPUT_BYTES=1048576
 MAX_DEFERRALS=200
 
+# The `Raised by` values that name the independent security view are spelled by the command that owns the roster,
+# so the pattern comes from its helper. Without that helper every non-empty value counts as a security view: a
+# false positive keeps a finding blocking, a false negative would let it be dismissed.
+SECURITY_VIEW_RE='.'
+# shellcheck source=resolve-command-helper.sh
+if source "$HERE/resolve-command-helper.sh" && security_view_helper="$(resolve_command_helper security-view.sh)"; then
+  # shellcheck source=../../commands/_shared/security-view.sh
+  source "$security_view_helper"
+fi
+
 usage() {
   cat >&2 <<'EOF'
 Usage: extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] [--store <file>]
@@ -299,6 +309,7 @@ def subsystem_of($text):
         ] | join("; ")),
         finding: {
           severity: $v.severity,
+          security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view)),
           category: (if $parts != null then ($parts[0] | sub("\\.md$"; "") | ascii_downcase)
                      elif $v.section | test("^Functional Review"; "i") then "assignment" else "unclassified" end),
           cause_key: (if $parts != null and ($parts | length) > 1 then ($parts[1] | slug)
@@ -370,7 +381,7 @@ EOF
 JQ_ROUND=''
 IFS= read -r -d '' JQ_ROUND <<'EOF' || true
 def is_security($f):
-  ($f.category | test("^(rules/security/|skills/(security-review|laravel-authorization-review)(/|$))"))
+  $f.security_lens or ($f.category | test("^(rules/security/|skills/(security-review|laravel-authorization-review)(/|$))"))
   or ([$f.category, $f.cause_key, $f.file, $f.title] | join(" ") | ascii_downcase
       | test("auth|login|passw|session|cookie|token|csrf|xss|inject|secret|credential|crypt|signature|permission|polic|privilege|idor|ssrf|open.?redirect|upload|traversal|payment|billing|pii|rate.?limit|brute|security|sanitiz|escap|deserializ|mass.?assign|\\bcsp\\b|\\bcors\\b|\\btls\\b|certificat"));
 
@@ -498,7 +509,7 @@ read_report() {
     '[["status", $a, $sa], ["counts", $b, $sb], ["reviewed revision", $c, $sc], ["last updated", $d, $sd]]
      | map(select(.[2] == 1) | {(.[0]): .[1]}) | add // {}')"
 
-  if ! jq -R -s -c -L "$HERE" --argjson maxDefer "$MAX_DEFERRALS" --argjson head "$header_json" "$JQ_COMMON"$'\n'"$JQ_PARSE" "$tmp/report" >"$tmp/parsed.json" 2>"$tmp/jq.err"; then
+  if ! jq -R -s -c -L "$HERE" --arg security_view "$SECURITY_VIEW_RE" --argjson maxDefer "$MAX_DEFERRALS" --argjson head "$header_json" "$JQ_COMMON"$'\n'"$JQ_PARSE" "$tmp/report" >"$tmp/parsed.json" 2>"$tmp/jq.err"; then
     fail_input "the review report could not be read: $(safe_display "$(head -n 1 "$tmp/jq.err")")"
   fi
 

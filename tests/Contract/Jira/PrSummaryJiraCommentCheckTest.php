@@ -41,7 +41,7 @@ function jiraSummaryRevision(): string
 
 function jiraSummaryUsage(): string
 {
-    return 'Usage: check-jira-comment.php --criteria <unmet|none> [--author <account-id|none>] --repository <owner/name>';
+    return 'Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] --repository <owner/name>';
 }
 
 function jiraSummaryString(mixed $value): string
@@ -109,33 +109,53 @@ function jiraSummaryWithoutCriteria(array $replace = []): string
     $source = implode("\n", [
         jiraSummaryVerdict(),
         '',
-        '{expand:Nálezy z kontroly kódu}',
-        'Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/acme/app/pull/27625/files]',
+        '{expand:✅ Akceptační kritéria}',
+        'Zadání nemá výslovná kritéria, tak jsem změnu zkontroloval podle jeho popisu.',
+        '{expand}',
+        '{expand:⚠️ Nálezy z kontroly kódu}',
+        jiraSummaryWholeChangeLine(27_625),
         '',
         '* *(bug):* Blokuje sloučení: synchronizace zařazená starou verzí po nasazení selže. '
             . 'Oprava: nová verze ji musí umět dokončit. ' . jiraSummaryCodeLink(),
         '',
-        'h3. Už nahlášené v dřívější kontrole',
+        'Z minulé kontroly pořád platí tenhle bod:',
         '',
         '* *(bug):* Objednávka bez zákazníka selže. Autor odpověděl 10. 11. 2026 v komentáři [ACME-1|https://example.atlassian.net/browse/ACME-1]. '
-            . '[Zobrazit v kódu →|https://github.com/acme/app/pull/27600]',
+            . '[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccR4]',
         '{expand}',
         '',
+        '{expand:⚠️ Testovací scénáře}',
+        ...jiraSummaryScenarios(),
+        '{expand}',
         '{expand:Co se změnilo a co to ovlivní}',
         jiraSummaryChangesLine(),
         '* Připojení obchodu a synchronizace objednávek i kontaktů zůstávají beze změny.',
         '{expand}',
-        '',
-        '[PR #27625|https://github.com/acme/app/pull/27625] · [ACME-6720|https://example.atlassian.net/browse/ACME-6720]',
-        '',
-        '----',
-        '',
-        '_Tento komentář je generovaný automaticky. Je psaný pro vlastníka ticketu, ne pro vývojáře._',
-        '',
         jiraSummaryMarkerBlock(),
+        '',
     ]);
 
     return str_replace(array_keys($replace), array_values($replace), $source);
+}
+
+function jiraSummaryWholeChangeLine(int $pullRequest): string
+{
+    return 'Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/acme/app/pull/' . $pullRequest . '/files]';
+}
+
+/**
+ * @return list<string>
+ */
+function jiraSummaryScenarios(): array
+{
+    return [
+        'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
+        '# *⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*',
+        '  *Předpoklad:* Účet s napojeným obchodem a jednou novou objednávkou.',
+        '  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.',
+        '  *Očekávaný výsledek:* Nová objednávka je v seznamu právě jednou.',
+        '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
+    ];
 }
 
 function jiraSummaryCodeLink(): string
@@ -156,32 +176,37 @@ function jiraSummaryMarkerBlock(): string
 function jiraSummaryVerdict(): string
 {
     return 'Za mě je to skoro hotové, ale zatím to nejde nasadit. '
-        . 'Sloučení blokuje jeden bod z kontroly kódu níž: synchronizace po nasazení selže. Nic není sloučené ani nasazené.';
+        . 'Sloučení blokuje jeden bod z kontroly kódu níž: synchronizace po nasazení selže.';
 }
 
 function jiraSummaryWithCriteria(): string
 {
-    return implode("\n", [
-        jiraSummaryVerdict(),
-        '',
-        '{expand:Akceptační kritéria}',
-        '* Hromadné odeslání nad 500 příjemců není ověřené. Kdo může takové odeslání spustit?',
-        '{expand}',
-        '',
-        str_replace(jiraSummaryVerdict() . "\n\n", '', jiraSummaryWithoutCriteria()),
-    ]);
+    return str_replace(
+        "{expand:✅ Akceptační kritéria}\nZadání nemá výslovná kritéria, tak jsem změnu zkontroloval podle jeho popisu.",
+        "{expand:⚠️ Akceptační kritéria}\nProšel jsem změnu na stejné verzi a pustil kontroly, všechny prošly.\n"
+            . '* Hromadné odeslání nad 500 příjemců není ověřené. Kdo může takové odeslání spustit?',
+        jiraSummaryWithoutCriteria(),
+    );
+}
+
+function jiraSummaryTwoPullRequestsCriteria(): string
+{
+    return "{expand:⚠️ Akceptační kritéria}\nProšel jsem obě části na stejných verzích.\n* Hromadné odeslání vyžaduje opravu.\n{expand}";
 }
 
 function jiraSummaryForTwoPullRequests(): string
 {
     $group = static fn (int $number): string => implode("\n", [
-        'h2. [PR #' . $number . '|https://github.com/acme/app/pull/' . $number . '] — Synchronizace',
+        'h3. PR #' . $number . ' — Synchronizuje nové objednávky a plní kritérium 1',
         '',
-        '{expand:Nálezy z kontroly kódu}',
-        'Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/acme/app/pull/' . $number . '/files]',
+        '{expand:✅ Nálezy z kontroly kódu}',
+        jiraSummaryWholeChangeLine($number),
         'Kontrola nenašla žádný bod k vyřešení.',
         '{expand}',
         '',
+        '{expand:⚠️ Testovací scénáře}',
+        ...jiraSummaryScenarios(),
+        '{expand}',
         '{expand:Co se změnilo a co to ovlivní}',
         '* Synchronizace obchodu nově zpracuje jen nové objednávky.',
         '{expand}',
@@ -190,14 +215,57 @@ function jiraSummaryForTwoPullRequests(): string
 
     return implode("\n\n", [
         jiraSummaryVerdict(),
-        "{expand:Akceptační kritéria}\n* Hromadné odeslání vyžaduje opravu.\n{expand}",
+        jiraSummaryTwoPullRequestsCriteria(),
         $group(11),
         $group(12),
-        '[PR #11|https://github.com/acme/app/pull/11] · [PR #12|https://github.com/acme/app/pull/12]',
-        "----\n\n_Tento komentář je generovaný automaticky._",
         jiraSummaryMarkerBlock(),
     ]);
 }
+
+test('a grouped summary cannot hide a blocker behind a green findings title', function (): void {
+    $source = str_replace('{expand:⚠️ Nálezy z kontroly kódu}', '{expand:✅ Nálezy z kontroly kódu}', jiraSummaryWithCriteria());
+    $process = runJiraSummaryCheck($source, 'present');
+
+    expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('warning title for an open finding');
+});
+
+test('a general pull request link is refused inside the impact summary', function (string $suffix): void {
+    $source = jiraSummaryWithoutCriteria([jiraSummaryChangesLine() => '* [Celá změna|https://github.com/acme/app/pull/27625' . $suffix . ']']);
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('violation: links:');
+})->with(['', '/files']);
+
+test('an explicitly nonblocking question uses the pending title', function (): void {
+    $source = str_replace(
+        ['{expand:⚠️ Nálezy z kontroly kódu}', '* *(bug):* '],
+        ['{expand:⚠️ Nálezy z kontroly kódu}', '* *(bug):* ⚠️ '],
+        jiraSummaryWithoutCriteria(),
+    );
+
+    expect(runJiraSummaryCheck($source, 'none')->getExitCode())->toBe(0);
+});
+
+test('the full visible group heading allows 255 Unicode characters in plain text', function (string $suffix, int $expected): void {
+    $prefix = 'PR #11 — ';
+    $heading = $prefix . str_repeat('ř', 255 - mb_strlen($prefix)) . $suffix;
+    $source = str_replace($prefix . 'Synchronizuje nové objednávky a plní kritérium 1', $heading, jiraSummaryForTwoPullRequests());
+
+    expect(runJiraSummaryCheck($source, 'present')->getExitCode())->toBe($expected);
+})->with([['', 0], ['ě', 2], ['{{název}}', 2]]);
+
+test('a shared blocker reaches its group without duplicating the finding', function (): void {
+    $source = str_replace('h3. PR #11', "{expand:⚠️ Nálezy z kontroly kódu}\n* *(bug):* PR #11 a PR #12 sdílejí chybu. "
+        . jiraSummaryCodeLink() . "\nPR #12 — {{Synchronizace}} čeká na samostatnou kontrolu.\n{expand}\nh3. PR #11", jiraSummaryForTwoPullRequests());
+    $source = str_replace('{expand:✅ Nálezy z kontroly kódu}', '{expand:⚠️ Nálezy z kontroly kódu}', $source);
+
+    expect(runJiraSummaryCheck($source, 'present')->getExitCode())->toBe(0)
+        ->and(
+            runJiraSummaryCheck(str_replace('PR #12 — {{Synchronizace}} čeká', 'PR #999 — {{Synchronizace}} čeká', $source), 'present')->getExitCode(),
+        )->toBe(
+            2,
+        );
+});
 
 test('a JIRA summary in the shape of the template passes the check', function (string $source, string $criteria): void {
     $process = runJiraSummaryCheck($source, $criteria);
@@ -206,17 +274,32 @@ test('a JIRA summary in the shape of the template passes the check', function (s
         ->and($process->getExitCode())->toBe(0);
 })->with([
     'all criteria met or no criteria stated' => [jiraSummaryWithoutCriteria(), 'none'],
+    'an open criterion' => [jiraSummaryWithCriteria(), 'present'],
     'a stack with a shared point above the groups' => [
         str_replace(
-            "{expand:Akceptační kritéria}\n* Hromadné odeslání vyžaduje opravu.\n{expand}",
-            "{expand:Nálezy z kontroly kódu}\n* *(bug):* Obě části synchronizace (PR #11 a PR #12) po nasazení selžou.\n{expand}",
-            jiraSummaryForTwoPullRequests(),
+            jiraSummaryTwoPullRequestsCriteria(),
+            "{expand:⚠️ Akceptační kritéria}\nProšel jsem obě části.\n* Objednávka selže.\n{expand}\n"
+                . "{expand:⚠️ Nálezy z kontroly kódu}\n* *(bug):* Obě části synchronizace (PR #11 a PR #12) po nasazení selžou.\n{expand}",
+            str_replace('{expand:✅ Nálezy', '{expand:⚠️ Nálezy', jiraSummaryForTwoPullRequests()),
         ),
-        'none',
+        'present',
     ],
-    'two pull requests' => [jiraSummaryForTwoPullRequests(), 'unmet'],
-    'unmet criteria' => [jiraSummaryWithCriteria(), 'unmet'],
+    'two pull requests' => [jiraSummaryForTwoPullRequests(), 'present'],
 ]);
+
+test('technical screenshot slots never render in a JIRA summary', function (): void {
+    $source = jiraSummaryWithoutCriteria();
+    $withSlots = (string) preg_replace(
+        '/^(\* \*\(bug\):\*.*)$/m',
+        "$1\n{screenshot:f-0123456789abcdef:base}\n{screenshot:f-0123456789abcdef:head}",
+        $source,
+        1,
+    );
+    $process = runJiraSummaryCheck($withSlots, 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain('technical template content');
+});
 
 test('a summary that passes the check converts to ADF with no wiki markup left', function (): void {
     $packageDir = dirname(__DIR__, 3);
@@ -235,7 +318,7 @@ test('a summary that passes the check converts to ADF with no wiki markup left',
 });
 
 test('the acceptance criteria carry no call to the author of the changes', function (string $source): void {
-    $process = runJiraSummaryCheck($source, 'unmet');
+    $process = runJiraSummaryCheck($source, 'present');
 
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: criteria: the block calls on nobody: ' . jiraSummaryAuthorCall());
@@ -377,7 +460,7 @@ test('every link and mention the converter publishes from a passing source belon
 
     expect($process->getOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0)
-        ->and($targets)->toHaveCount(7)
+        ->and($targets)->toHaveCount(5)
         ->and(preg_grep($allowed, $targets, PREG_GREP_INVERT))->toBe([]);
 });
 
@@ -388,7 +471,11 @@ function jiraSummaryBlobLink(string $repository = 'acme/app', string $path = 'sr
 
 test('a finding outside the pull request may link its file and line at the reviewed commit of the task repository', function (): void {
     $source = jiraSummaryWithoutCriteria(
-        ['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600]' => '[Zobrazit v kódu →|' . jiraSummaryBlobLink() . ']'],
+        ['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-' . str_repeat(
+            'c',
+            64,
+        ) . 'R4]' => '[Zobrazit v kódu →|' . jiraSummaryBlobLink() . ']',
+        ],
     );
 
     $process = runJiraSummaryCheck($source, 'none');
@@ -414,7 +501,6 @@ test('every code link the link builder prints passes the link check', function (
 })->with([
     'a line at the reviewed commit' => ['src/Sync/Order Sync.php', '42', str_repeat('0123456789', 4)],
     'a line in the changes' => ['src/Sync/Order Sync.php', '42'],
-    'the whole change' => [],
 ]);
 
 test(
@@ -493,7 +579,7 @@ test(
     ],
     'a link without https' => [jiraSummaryCodeLink(), '[Zobrazit v kódu →|http://other.example/a]', 'http://other.example/a'],
     'an issue of another JIRA site' => [
-        '[ACME-6720|https://example.atlassian.net/browse/ACME-6720]',
+        '[ACME-1|https://example.atlassian.net/browse/ACME-1]',
         '[ACME-6720|https://example.net/browse/ACME-6720]',
         'https://example.net/browse/ACME-6720',
     ],
@@ -506,7 +592,9 @@ test(
 
 test('a file link at a commit other than the reviewed one is refused', function (string $revision): void {
     $href = jiraSummaryBlobLink(revision: $revision);
-    $source = jiraSummaryWithoutCriteria(['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600]' => '[Zobrazit v kódu →|' . $href . ']']);
+    $source = jiraSummaryWithoutCriteria(
+        ['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-' . str_repeat('c', 64) . 'R4]' => '[Zobrazit v kódu →|' . $href . ']'],
+    );
 
     $process = runJiraSummaryCheck($source, 'none');
 
@@ -524,7 +612,11 @@ test('a file link at a commit other than the reviewed one is refused', function 
 
 test('a file link is refused when the check names no reviewed commit', function (): void {
     $source = jiraSummaryWithoutCriteria(
-        ['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600]' => '[Zobrazit v kódu →|' . jiraSummaryBlobLink() . ']'],
+        ['[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-' . str_repeat(
+            'c',
+            64,
+        ) . 'R4]' => '[Zobrazit v kódu →|' . jiraSummaryBlobLink() . ']',
+        ],
     );
 
     $process = ReportCheckRun::over(
@@ -571,16 +663,42 @@ test('a code link that does not end its finding is refused', function (string $l
     'a line in the changes' => [jiraSummaryCodeLink()],
 ]);
 
-test('a findings block without the line that links the whole change is refused', function (): void {
-    $process = runJiraSummaryCheck(
-        jiraSummaryWithoutCriteria(["Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/acme/app/pull/27625/files]\n" => '']),
-        'none',
-    );
+test(
+    'the findings block opens with the whole-change line and no other line links the whole change',
+    function (string $search, string $replacement, string $violation): void {
+        $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([$search => $replacement]), 'none');
+    
+        expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('violation: links: ' . $violation);
+    },
+)->with([
+    'another label' => [
+        '[kód v pull requestu|',
+        '[Celá změna|',
+        'the findings block opens with one line that links the whole change of the pull request',
+    ],
+    'a second whole-change link' => [
+        '* *(bug):* Blokuje',
+        "[Celá změna|https://github.com/acme/app/pull/27625/files]\n* *(bug):* Blokuje",
+        'the whole-change link only opens a findings block: [Celá změna|https://github.com/acme/app/pull/27625/files]',
+    ],
+    'the line is a bullet' => [
+        jiraSummaryWholeChangeLine(27_625),
+        '* ' . jiraSummaryWholeChangeLine(27_625),
+        'the findings block opens with one line that links the whole change of the pull request',
+    ],
+    'the line is missing' => [
+        jiraSummaryWholeChangeLine(27_625) . "\n",
+        '',
+        'the findings block opens with one line that links the whole change of the pull request',
+    ],
+]);
+
+test('the whole-change line of a group links the pull request of that group', function (): void {
+    $source = str_replace(jiraSummaryWholeChangeLine(12), jiraSummaryWholeChangeLine(11), jiraSummaryForTwoPullRequests());
+    $process = runJiraSummaryCheck($source, 'present');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain(
-            'violation: links: the findings block opens with one line that links the whole change of the pull request',
-        );
+        ->and($process->getOutput())->toContain('violation: links: the whole-change link of a group points to the pull request of that group');
 });
 
 test('a mention the converter publishes for another account is refused', function (string $author): void {
@@ -599,7 +717,10 @@ test('a comment must open with exactly one deploy-verdict paragraph', function (
     $process = runJiraSummaryCheck($source, 'none');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: verdict: the comment must open with one deploy-verdict paragraph above the first section');
+        ->and($process->getOutput())->toMatch(
+            '/violation: verdict: (?:the comment must open with one deploy-verdict paragraph above the first section'
+                . '|open with the deploy verdict alone, the byline is retired)/',
+        );
 })->with([
     'a bullet in place of the verdict' => [str_replace(jiraSummaryVerdict(), '* Nejde nasadit.', jiraSummaryWithoutCriteria())],
     'a second paragraph that retells what the review ran' => [
@@ -610,24 +731,29 @@ test('a comment must open with exactly one deploy-verdict paragraph', function (
         ),
     ],
     'no verdict above the first section' => [str_replace(jiraSummaryVerdict() . "\n\n", '', jiraSummaryWithoutCriteria())],
+    'the retired byline' => [str_replace(jiraSummaryVerdict(), 'AI Olympus · ' . jiraSummaryVerdict(), jiraSummaryWithoutCriteria())],
 ]);
 
-test('the criteria section must match whether any requirement still needs action', function (string $source, string $criteria, string $violation): void {
-    $process = runJiraSummaryCheck($source, $criteria);
+test('the title exposes the most urgent status for manual review', function (string $search, string $replacement, string $violation): void {
+    $source = str_replace($search, $replacement, jiraSummaryWithCriteria());
+    $process = runJiraSummaryCheck($source, 'present');
 
-    expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: sections: ' . $violation);
+    expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('violation: sections: ' . $violation);
 })->with([
-    'criteria section in a grouped comment when no requirement needs action' => [
-        jiraSummaryForTwoPullRequests(),
-        'none',
-        '1 issue-level blocks, expected 0',
+    'a green criteria title above an open criterion' => [
+        '{expand:⚠️ Akceptační kritéria}',
+        '{expand:✅ Akceptační kritéria}',
+        'the criteria title must show a warning for an open criterion and a check mark otherwise',
     ],
-    'criteria section when no requirement needs action' => [jiraSummaryWithCriteria(), 'none', '3 collapsed blocks, expected 2 without a criteria section'],
-    'missing criteria section for an unmet requirement' => [
-        jiraSummaryWithoutCriteria(),
-        'unmet',
-        '2 collapsed blocks, expected 3 with a criteria section',
+    'a green scenarios title above a pending scenario' => [
+        '{expand:⚠️ Testovací scénáře}',
+        '{expand:✅ Testovací scénáře}',
+        'the title must show the most urgent item status',
+    ],
+    'a warning criteria title with no open criterion' => [
+        "\n* Hromadné odeslání nad 500 příjemců není ověřené. Kdo může takové odeslání spustit?",
+        '',
+        'the criteria title must show a warning for an open criterion and a check mark otherwise',
     ],
 ]);
 
@@ -647,11 +773,15 @@ test(
     ],
     'a TL;DR label' => ['{expand:Co se změnilo a co to ovlivní}', '{expand:TL;DR}', 'the final section carries no TL;DR label: TL;DR'],
     'over 600 characters' => [jiraSummaryChangesLine(), '* ' . str_repeat('ž', 600), '682 characters, the limit is 600'],
-    'the label written with a space' => ['{expand:Co se změnilo a co to ovlivní}', '{expand:Shrnutí (tl dr)}', 'the final section carries no TL;DR label'],
+    'the label written with a space' => [
+        '{expand:Co se změnilo a co to ovlivní}', '{expand:Shrnutí (tl dr)}', 'the final section carries no TL;DR label',
+    ],
 ]);
 
 test('a section outside a collapsed block is refused', function (): void {
-    $source = jiraSummaryWithoutCriteria(['{expand:Co se změnilo a co to ovlivní}' => "h2. Co se změnilo\n\n{expand:Co může změna ovlivnit po nasazení}"]);
+    $source = jiraSummaryWithoutCriteria(
+        ['{expand:Co se změnilo a co to ovlivní}' => "h2. Co se změnilo\n\n{expand:Co může změna ovlivnit po nasazení}"],
+    );
     $process = runJiraSummaryCheck($source, 'none');
 
     expect($process->getExitCode())->toBe(2)
@@ -714,7 +844,7 @@ test('a summary whose visible text is over 3 000 characters fails the check', fu
     $process = runJiraSummaryCheck($source, 'none');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toMatch('/violation: length: 3\d{3} characters, the limit is 3000/');
+        ->and($process->getOutput())->toMatch('/violation: length: \d{4} characters, the limit is 3000/');
 });
 
 test('the 3 000-character cap counts the label of a code link, never its address', function (): void {
@@ -732,30 +862,15 @@ test('the 3 000-character cap counts the label of a code link, never its address
         ->and($process->getExitCode())->toBe(0);
 });
 
-test('a summary without the footer fails the check', function (): void {
-    $process = runJiraSummaryCheck(
-        jiraSummaryWithoutCriteria(
-            ["\n----\n\n_Tento komentář je generovaný automaticky. Je psaný pro vlastníka ticketu, ne pro vývojáře._\n\n" . jiraSummaryMarkerBlock() => ''],
-        ),
-        'none',
-    );
+test('technical footers and duplicate navigation are refused even after the last block', function (string $footer): void {
+    $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria() . "\n" . $footer, 'none');
 
-    expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: footer: a ---- line followed by the italic footer line is missing');
-});
-
-test('the agent marker must sit alone in the last collapsed block', function (string $search, string $replacement): void {
-    $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([$search => $replacement]), 'none');
-
-    expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain(
-            'violation: marker: the comment must end with one collapsed block that holds only the {agent-marker} line',
-        );
+    expect($process->getExitCode())->toBe(2);
 })->with([
-    'a marker slot in plain view' => [jiraSummaryMarkerBlock(), '{agent-marker}'],
-    'a second slot in a section' => ['* *(bug):* Blokuje sloučení:', "{agent-marker}\n* *(bug):* Blokuje sloučení:"],
-    'no marker block' => ["\n\n" . jiraSummaryMarkerBlock(), ''],
-    'text beside the slot' => ["{agent-marker}\n{expand}", "{agent-marker}\nPro agenty.\n{expand}"],
+    'automatic footer' => ["----\n_Tento komentář je generovaný automaticky._"],
+    'issue self-link' => ['[ACME-6720|https://example.atlassian.net/browse/ACME-6720]'],
+    'standalone pull request' => ['[PR #27625|https://github.com/acme/app/pull/27625]'],
+    'technical marker' => [jiraSummaryMarkerBlock()],
 ]);
 
 test('the check refuses a wrong call and a missing source file', function (string $arguments, string $error): void {
@@ -817,6 +932,143 @@ test('the summary check and the support comment check read a developer token the
     'commit hash' => ['* Oprava je v commitu a3f9c2d41b.', 'developer token: a3f9c2d41b'],
     'inline code' => ['* Hodnota {{price_vat}} je špatně.', 'developer token: {{'],
 ]);
+
+test('the criteria block is prose with a bullet for each open criterion', function (string $search, string $replacement, string $violation): void {
+    $process = runJiraSummaryCheck(str_replace($search, $replacement, jiraSummaryWithCriteria()), 'present');
+
+    expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('violation: criteria: ' . $violation);
+})->with([
+    'a bullet in place of the opening paragraph' => [
+        'Prošel jsem změnu na stejné verzi a pustil kontroly, všechny prošly.',
+        '* Prošel jsem změnu na stejné verzi.',
+        'open with a paragraph about what the review checked and ran, and the overall verdict',
+    ],
+    'a numbered list of every criterion' => [
+        '* Hromadné odeslání nad 500 příjemců není ověřené.',
+        '# ⚠️ Hromadné odeslání nad 500 příjemců není ověřené.',
+        'write prose and one bullet for each open criterion, never a numbered list of every criterion',
+    ],
+]);
+
+test('a criteria block with no stated criteria is one sentence without a bullet', function (string $search, string $replacement): void {
+    $source = str_replace($search, $replacement, jiraSummaryWithoutCriteria());
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain('violation: criteria: when the assignment states no criteria, one sentence says so');
+})->with([
+    'a bullet' => ['podle jeho popisu.', "podle jeho popisu.\n* Něco chybí."],
+    'a second paragraph' => ['podle jeho popisu.', "podle jeho popisu.\nVšechno prošlo."],
+]);
+
+test('an open criterion passes only when the check is told that criteria were stated', function (): void {
+    expect(runJiraSummaryCheck(jiraSummaryWithCriteria(), 'present')->getExitCode())->toBe(0)
+        ->and(runJiraSummaryCheck(jiraSummaryWithCriteria(), 'none')->getExitCode())->toBe(2);
+});
+
+test('every scenario is a numbered item of five paragraphs with its labels in order', function (string $search, string $replacement): void {
+    $source = str_replace($search, $replacement, jiraSummaryWithoutCriteria());
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain('violation: sections: ');
+})->with([
+    'a label that is not bold' => ['  *Předpoklad:* Účet', '  Předpoklad: Účet'],
+    'a missing paragraph' => ["  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.\n", ''],
+    'a paragraph that is not indented' => ["\n  *Kroky:*", "\n*Kroky:*"],
+    'a title that is not bold' => [
+        '# *⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*',
+        '# ⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.',
+    ],
+    'a title with no icon' => ['# *⚠️ Nové', '# *Nové'],
+    'labels out of order' => ['  *Kroky:*', '  *Očekávaný výsledek:*'],
+    'no introduction' => [jiraSummaryScenarios()[0] . "\n", ''],
+    'no scenario' => [implode("\n", array_slice(jiraSummaryScenarios(), 1)) . "\n", ''],
+]);
+
+test('a passed scenario is green and the title keeps the most urgent status of the list', function (string $title, int $exit): void {
+    $passed = implode("\n", [
+        '# *✅ Export obsahuje jen aktivní objednávky.*',
+        '  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.',
+        '  *Kroky:* Spusťte export.',
+        '  *Očekávaný výsledek:* Soubor obsahuje jednu objednávku.',
+        '  *Výsledek testu:* prošlo, soubor měl jednu objednávku.',
+    ]);
+    $source = str_replace("\n{expand}\n{expand:Co se změnilo", "\n" . $passed . "\n{expand}\n{expand:Co se změnilo", jiraSummaryWithoutCriteria());
+    $source = str_replace('{expand:⚠️ Testovací scénáře}', '{expand:' . $title . ' Testovací scénáře}', $source);
+
+    expect(runJiraSummaryCheck($source, 'none')->getExitCode())->toBe($exit);
+})->with([['⚠️', 0], ['✅', 2]]);
+
+test('the comment ends with the technical marker block that holds only the slot', function (string $search, string $replacement, string $violation): void {
+    $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([$search => $replacement]), 'none');
+
+    expect($process->getExitCode())->toBe(2)->and($process->getOutput())->toContain('violation: ' . $violation);
+})->with([
+    'a marker already written in the slot' => [
+        "{agent-marker}\n{expand}",
+        "_cr-comment:actor=0123456789abcdef_\n{expand}",
+        'marker: the last block holds only the slot {agent-marker} and ends the comment',
+    ],
+    'a marker block with more than the slot' => [
+        "{agent-marker}\n{expand}",
+        "{agent-marker}\nPoznámka.\n{expand}",
+        'marker: the last block holds only the slot {agent-marker} and ends the comment',
+    ],
+    'a slot in a visible section' => [
+        '* Připojení obchodu',
+        "{agent-marker}\n* Připojení obchodu",
+        'content: technical template content in a visible section',
+    ],
+    'a written marker in a visible section' => [
+        '* Připojení obchodu',
+        "_cr-comment:actor=0123456789abcdef_\n* Připojení obchodu",
+        'content: technical template content in a visible section',
+    ],
+    'no marker block' => [jiraSummaryMarkerBlock(), '', 'marker: end the comment with the technical marker block'],
+    'two marker blocks' => [
+        '{expand:Co se změnilo a co to ovlivní}',
+        jiraSummaryMarkerBlock() . "\n{expand:Co se změnilo a co to ovlivní}",
+        'marker: the comment carries one technical marker block',
+    ],
+]);
+
+test('the points of an earlier review follow a sentence and never a heading', function (): void {
+    $source = str_replace('Z minulé kontroly pořád platí tenhle bod:', 'h3. Už nahlášené v dřívější kontrole', jiraSummaryWithoutCriteria());
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain(
+            'violation: findings: introduce the points of an earlier review with a sentence, never a heading: h3. Už nahlášené v dřívější kontrole',
+        );
+});
+
+test('a round with no new problem says so and lists the earlier points after one sentence', function (): void {
+    $source = str_replace(
+        '* *(bug):* Blokuje sloučení: synchronizace zařazená starou verzí po nasazení selže. Oprava: nová verze ji musí umět dokončit. '
+            . jiraSummaryCodeLink() . "\n\nZ minulé kontroly pořád platí tenhle bod:\n",
+        "Nový problém jsem nenašel, pořád platí tenhle bod z minulé kontroly:\n",
+        jiraSummaryWithoutCriteria(),
+    );
+
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($source)->toContain('Nový problém jsem nenašel')->and($source)->not->toContain('Blokuje sloučení')
+        ->and($process->getOutput())->toBe('')
+        ->and($process->getExitCode())->toBe(0);
+});
+
+test('a criteria value that no longer exists is refused', function (): void {
+    $process = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        jiraSummaryWithoutCriteria(),
+        '--criteria',
+        'unmet',
+        ...jiraSummaryTaskArguments(),
+    );
+
+    expect($process->getExitCode())->toBe(1)->and($process->getErrorOutput())->toContain(jiraSummaryUsage());
+});
 
 test('the skill and the template pass the reviewed commit to the check before every JIRA publish', function (): void {
     $skill = packageSource('skills/pr-summary/SKILL.md');

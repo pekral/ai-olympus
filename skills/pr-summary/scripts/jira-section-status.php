@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types = 1);
+
+/**
+ * @param list<string> $lines
+ * @return list<string>
+ */
+function jiraSummaryTitleViolations(array $lines): array
+{
+    $layout = jiraSummaryLayout($lines);
+    $shared = $layout['groups'] > 0 ? jiraSummaryGroupBlocks($layout['blocks'], 0)[1] ?? null : null;
+    $headings = array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1);
+    $numbers = array_values(array_map(static fn (string $heading): string => explode(' ', $heading)[2], $headings));
+    $violations = [];
+
+    for ($group = 0; $group <= $layout['groups']; $group++) {
+        $blocks = jiraSummaryGroupBlocks($layout['blocks'], $group);
+        $number = $numbers[$group - 1] ?? '';
+        $sharedBlocker = $shared !== null && str_starts_with($shared['title'], '⚠️ ') && $number !== ''
+            && preg_match('/\bPR ' . preg_quote($number, '/') . '(?![0-9])/u', implode(' ', $shared['body'])) === 1;
+        $sections = jiraSummarySectionTitles($group, $layout['groups'], count($blocks));
+
+        foreach ($sections as $index => $section) {
+            $violations = [...$violations, ...jiraSummarySectionViolations($section, $blocks[$index] ?? null, $sharedBlocker)];
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * @return list<string>
+ */
+function jiraSummarySectionTitles(int $group, int $groups, int $count): array
+{
+    $sections = $group === 0 ? ['Acceptance criteria|Akceptační kritéria'] : [];
+
+    if ($group !== 0 || $groups === 0 || $count > 1) {
+        $sections[] = 'Findings from the code review|Nálezy z kontroly kódu';
+    }
+
+    if ($group !== 0 || $groups === 0) {
+        $sections[] = 'Test scenarios|Testovací scénáře';
+        $sections[] = 'What changed and what it affects|Co se změnilo a co to ovlivní';
+    }
+
+    return $sections;
+}
+
+/**
+ * @param array{title:string, body:list<string>, group:int}|null $block
+ * @return list<string>
+ */
+function jiraSummarySectionViolations(string $section, ?array $block, bool $sharedBlocker): array
+{
+    $changes = str_starts_with($section, 'What changed');
+    $prefix = $changes ? '' : JIRA_SUMMARY_STATUS . ' ';
+
+    if ($block === null || preg_match("/^{$prefix}(?:{$section})$/uD", $block['title']) !== 1 || $block['body'] === []) {
+        return ['sections: expected a populated section with the prescribed title: ' . $section];
+    }
+
+    $icon = explode(' ', $block['title'], 2)[0];
+
+    return match (true) {
+        $changes => [],
+        str_starts_with($section, 'Findings') => jiraSummaryFindingsStatus($block['body'], $icon, $sharedBlocker),
+        str_starts_with($section, 'Acceptance') => jiraSummaryCriteriaStatus($block['body'], $icon),
+        default => jiraSummaryScenarioViolations($block['body'], $icon),
+    };
+}
+
+/**
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryFindingsStatus(array $body, string $icon, bool $sharedBlocker): array
+{
+    $actionable = array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line) === 1);
+
+    if (($actionable !== [] || $sharedBlocker) && $icon !== '⚠️') {
+        return ['findings: show a warning title for an open finding or shared blocker'];
+    }
+
+    return [];
+}
+
+/**
+ * The criteria title shows a warning when the block holds a bullet, that is an open criterion.
+ *
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryCriteriaStatus(array $body, string $icon): array
+{
+    $open = array_filter($body, static fn (string $line): bool => preg_match('/^\* \S/u', $line) === 1);
+    $expected = $open === [] ? '✅' : '⚠️';
+
+    return $icon === $expected ? [] : ['sections: the criteria title must show a warning for an open criterion and a check mark otherwise'];
+}
+
+/**
+ * Checks the introduction and the numbered scenarios: each item is a bold title with its status icon
+ * followed by four paragraphs, the prerequisite, the steps, the expected result and the test result.
+ *
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryScenarioViolations(array $body, string $icon): array
+{
+    $introduction = [];
+    $items = [];
+
+    foreach ($body as $line) {
+        if (preg_match('/^# /u', $line) === 1) {
+            $items[] = [$line];
+        } elseif ($items === []) {
+            $introduction[] = $line;
+        } else {
+            $items[count($items) - 1][] = $line;
+        }
+    }
+
+    $malformed = array_filter($items, jiraSummaryScenarioItemIsMalformed(...));
+
+    return [
+        ...jiraSummaryScenarioOpeningViolations($introduction, $items),
+        ...array_map(
+            static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon, '
+                . 'then the paragraphs Prerequisite, Steps, Expected result and Test result: ' . $item[0],
+            array_values($malformed),
+        ),
+        ...jiraSummaryScenarioIconViolations($items, $icon),
+    ];
+}
+
+/**
+ * @param list<string> $introduction
+ * @param list<non-empty-list<string>> $items
+ * @return list<string>
+ */
+function jiraSummaryScenarioOpeningViolations(array $introduction, array $items): array
+{
+    $violations = [];
+
+    if (count($introduction) !== 1 || preg_match('/^(?:\* |- |  )/u', $introduction[0]) === 1) {
+        $violations[] = 'sections: open the scenarios with one introduction paragraph above the numbered list';
+    }
+
+    return $items === [] ? [...$violations, 'sections: list the scenarios as a numbered list'] : $violations;
+}
+
+/**
+ * @param list<non-empty-list<string>> $items
+ * @return list<string>
+ */
+function jiraSummaryScenarioIconViolations(array $items, string $icon): array
+{
+    $icons = array_map(
+        static fn (array $item): ?string => preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1 ? $title[1] : null,
+        $items,
+    );
+    $known = array_filter($icons, is_string(...));
+    $expected = match (true) {
+        in_array('⚠️', $known, true), !in_array('✅', $known, true) => '⚠️',
+        default => '✅',
+    };
+
+    return $icon === $expected ? [] : ['sections: the title must show the most urgent item status'];
+}
+
+/**
+ * @param non-empty-list<string> $item
+ */
+function jiraSummaryScenarioItemIsMalformed(array $item): bool
+{
+    $paragraphs = array_slice($item, 1);
+
+    if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0]) !== 1 || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
+        return true;
+    }
+
+    foreach (JIRA_SUMMARY_SCENARIO_LABELS as $position => $names) {
+        if (preg_match('/^  \*(?:' . implode('|', $names) . '):\* \S/u', $paragraphs[$position]) !== 1) {
+            return true;
+        }
+    }
+
+    return false;
+}

@@ -499,7 +499,9 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: floor item 1 of *Conflict resolution* points at its one exception, the switched-off walkthrough (issue #666).
         // Re-baselined: a review that the session wrote itself because the project forbids helper agents says so in its header (issue #667).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/code-review/general.md' => '583dcdecdca78d9228815879f7b58ed951f88bf8e0e8fc891ee55ca52db2147e',
+        // #712 changes the JIRA review shape and screenshot boundaries.
+        // #712: a JIRA summary is machine output by its marker, and the retired byline stays recognised when read.
+        'rules/code-review/general.md' => '795508641ef83b21c40957e36805fe67312a1134c62f7a40cf1091f1e520a79c',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -582,10 +584,12 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a third sanctioned transition, to the ready-to-deploy status on the operator's own word,
         // through `transition-to-ready-to-deploy.sh`, with its deny list and the re-read of the resolution (issue #688).
         // Re-baselined: the sentence on the duties of every transition helper takes singular verbs (issue #688, review round 1).
+        // Re-baselined: the original run binds screenshot publication and operator edits to the public API (#712).
         // Re-baselined: *Issue Description Format* points an assignment to the JIRA shape and a rewrite to
         // `update-description.sh`, never a raw `acli jira workitem edit` (issue #713).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/jira/general.md' => 'ad5e885199ab8302f3b3da7c1f2b529c4e2b6dbf8d0876d3b1c1a4d894f15919',
+        // Re-baselined: a CR summary is known by its shape and its final marker block, not by a byline (#712).
+        'rules/jira/general.md' => '94e1d8c375e2fc25b8bdec4b9d9f0fa9e72a83cc18682e7e88a82eb5674a0356',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history
@@ -635,7 +639,9 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // and writes *What changed* and *Impact after deployment* as a TL;DR each.
         // Re-baselined: the prose of a tracker report goes through `unslop` before the publish.
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/reports/general.md' => 'aa363f20fc0f7668c5eee51987a884b51a3ddcf8ff273c38db95bfd7eaeb75ea',
+        // #712 changes the JIRA review shape and screenshot boundaries.
+        // Re-baselined: exception 2 keeps the line under the findings heading that links the whole change (#712 review round 1).
+        'rules/reports/general.md' => 'e729d3ca7f68550b222ab041184a811744c52a0c2f131b54bf7a3c9a5f70d195',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {

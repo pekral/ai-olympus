@@ -65,7 +65,9 @@ function reviewLayoutGhStub(): string
     return <<<'STUB'
         #!/usr/bin/env bash
         set -euo pipefail
-        case "$*" in
+        args="$*"
+        args="${args/#api --hostname github.com /api }"
+        case "$args" in
           "api user --jq .login") echo bot ;;
           "repo view "*) echo true ;;
           "api graphql "*) echo "gh stub: the publisher reads no review thread" >&2; exit 1 ;;

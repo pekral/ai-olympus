@@ -3,58 +3,55 @@
 declare(strict_types = 1);
 
 require __DIR__ . '/../../_shared/report-check-common.php';
+require __DIR__ . '/jira-section-status.php';
+require __DIR__ . '/jira-link-checks.php';
 
 const JIRA_SUMMARY_MAX_CHARACTERS = 3_000;
 
 const JIRA_SUMMARY_MAX_CHANGES_CHARACTERS = 600;
 
-const JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA = 2;
+const JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA = 3;
 
-const JIRA_SUMMARY_GROUP_HEADING = '/^h2\. \[PR #\d+\|/u';
+const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
+
+const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \*(✅|⚠️) [^*]+\*$/u';
+
+const JIRA_SUMMARY_SCENARIO_LABELS = [
+    ['Prerequisite', 'Předpoklad'],
+    ['Steps', 'Kroky'],
+    ['Expected result', 'Očekávaný výsledek'],
+    ['Test result', 'Výsledek testu'],
+];
+
+const JIRA_SUMMARY_GROUP_HEADING = '/^h3\. PR #(?<number>[1-9][0-9]*) — (?=\S)[^{}\p{C}]+$/uD';
 
 const JIRA_SUMMARY_BLOCK_OPEN = '/^\{expand:(?<title>[^{}]+)\}$/u';
 
 const JIRA_SUMMARY_BLOCK_CLOSE = '{expand}';
 
-const JIRA_SUMMARY_MARKER_SLOT = '{agent-marker}';
-
-const JIRA_SUMMARY_LINKS_LINE = '/^\[[^|\]]+\|[^\]]+\](?: · \[[^|\]]+\|[^\]]+\])*$/u';
+const JIRA_SUMMARY_STATUS = '(?:✅|⚠️)';
 
 const JIRA_SUMMARY_FINDING_TYPE = '/^\* \*\((?<type>security|bug|tests|refactor|performance|documentation)\):\* \S/u';
 
 const JIRA_SUMMARY_TYPE_ORDER = ['security', 'bug', 'tests', 'refactor', 'performance', 'documentation'];
 
-const JIRA_SUMMARY_LINK = '/\[(?<label>[^|\]]+)\|(?<url>[^\]]+)\]/u';
-
-const JIRA_SUMMARY_PULL_REQUEST_LINK = '#^https://github\.com/(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<number>[1-9][0-9]*)'
-    . '(?:/files(?:\#diff-[0-9a-f]{64}R[1-9][0-9]*)?)?$#D';
-
-const JIRA_SUMMARY_FILE_LINK = '#^https://github\.com/(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/blob/(?<commit>[0-9a-f]{40}|[0-9a-f]{64})/'
-    . '(?<path>[A-Za-z0-9._~%-]+(?:/[A-Za-z0-9._~%-]+)*)\#L[1-9][0-9]*$#D';
-
-const JIRA_SUMMARY_ISSUE_LINK = '#^https://(?<host>[a-z0-9]+(?:[.-][a-z0-9]+)*)/browse/[A-Z][A-Z0-9_]+-[1-9][0-9]*$#D';
-
 const JIRA_SUMMARY_LINK_VIOLATION = 'links: a link points into a pull request of the task or to an issue of its JIRA site: ';
 
 const JIRA_SUMMARY_CONVERTER = __DIR__ . '/../../code-review-jira/scripts/wiki-markup-to-adf.php';
-
-const JIRA_SUMMARY_WHOLE_CHANGE_LINK = '#\|https://github\.com/[^\]]+/pull/[1-9][0-9]*/files\]#u';
-
-const JIRA_SUMMARY_CODE_LINK = '~/blob/|\#diff-~';
 
 const JIRA_SUMMARY_MENTION = '[~accountid:';
 
 const JIRA_SUMMARY_MENTIONED_TYPES = ['refactor', 'tests'];
 
-const JIRA_SUMMARY_MARKDOWN = '/^(?:#{1,6}\s|>|-\s)|\*\*[^\s*]|`|\]\(/u';
+const JIRA_SUMMARY_MARKDOWN = '/^(?:#{2,6}\s|>|-\s)|\*\*[^\s*]|`|\]\(/u';
 
 const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 
-const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <unmet|none> [--author <account-id|none>] --repository <owner/name>\n"
+const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] --repository <owner/name>\n"
     . "       --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
     . "  Checks the Wiki Markup source of a pr-summary JIRA comment before it is published.\n"
-    . "  --criteria unmet   an explicit requirement still needs a change or an answer\n"
-    . "  --criteria none    no requirement needs action, so the comment has no criteria section\n"
+    . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
+    . "  --criteria none    the issue states no requirements; the criteria block is one sentence that says so\n"
     . "  --author <id>      the JIRA account ID of the author of the changes; every (refactor) and (tests) finding mentions it\n"
     . "  --author none      no JIRA account matches the author, so no line mentions anyone (the default)\n"
     . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
@@ -74,10 +71,6 @@ function jiraSummaryLayout(array $lines): array
     $state = ['blocks' => [], 'groups' => 0, 'open' => null, 'stray' => [], 'violations' => []];
 
     foreach (array_slice($lines, 1) as $line) {
-        if ($line === '----') {
-            break;
-        }
-
         $state = $state['open'] === null ? jiraSummaryLineOutsideBlock($state, $line) : jiraSummaryLineInsideBlock($state, $line);
     }
 
@@ -98,7 +91,7 @@ function jiraSummaryLineOutsideBlock(array $state, string $line): array
         $state['open'] = ['body' => [], 'group' => $state['groups'], 'title' => trim($match['title'])];
     } elseif (preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1) {
         $state['groups']++;
-    } elseif (preg_match(JIRA_SUMMARY_LINKS_LINE, $line) !== 1) {
+    } else {
         $state['stray'][] = $line;
     }
 
@@ -193,122 +186,6 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
 }
 
 /**
- * @param array{title: string, group: int, body: list<string>} $block
- */
-function jiraSummaryOpensWithWholeChange(array $block): bool
-{
-    $opening = $block['body'][0] ?? '';
-
-    return !str_starts_with($opening, '* ') && preg_match(JIRA_SUMMARY_WHOLE_CHANGE_LINK, $opening) === 1;
-}
-
-function jiraSummaryMisplacesCodeLink(string $line): bool
-{
-    preg_match_all(JIRA_SUMMARY_LINK, $line, $links, PREG_SET_ORDER);
-
-    foreach ($links as $index => $link) {
-        $last = $index === count($links) - 1 && str_ends_with($line, $link[0]);
-
-        if (preg_match(JIRA_SUMMARY_CODE_LINK, $link['url']) === 1 && (!str_starts_with($line, '* ') || !$last)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-/**
- * @param list<string> $lines
- * @param list<array{title: string, group: int, body: list<string>}> $findings
- * @return list<string>
- */
-function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings): array
-{
-    $remaining = jiraSummaryBodyLines($findings);
-    $violations = [];
-
-    foreach ($lines as $line) {
-        $finding = array_search($line, $remaining, strict: true);
-
-        if ($finding !== false) {
-            unset($remaining[$finding]);
-        } elseif (preg_match(JIRA_SUMMARY_CODE_LINK, $line) === 1) {
-            $violations[] = 'links: a code link stands only at the end of a finding: ' . $line;
-        }
-    }
-
-    return $violations;
-}
-
-/**
- * @param list<array{title: string, group: int, body: list<string>}> $blocks
- * @return list<string>
- */
-function jiraSummaryFindingLinkViolations(array $blocks, bool $grouped): array
-{
-    $unopened = array_filter(
-        $blocks,
-        static fn (array $block): bool => !($grouped && $block['group'] === 0) && !jiraSummaryOpensWithWholeChange($block),
-    );
-    $misplaced = array_filter(jiraSummaryBodyLines($blocks), jiraSummaryMisplacesCodeLink(...));
-
-    return [
-        ...array_map(
-            static fn (): string => 'links: the findings block opens with one line that links the whole change of the pull request',
-            array_values($unopened),
-        ),
-        ...array_map(static fn (string $line): string => 'links: a code link ends a finding: ' . $line, array_values($misplaced)),
-    ];
-}
-
-final readonly class JiraSummaryTask
-{
-
-    /**
-     * @param list<string> $pullRequests
-     */
-    public function __construct(
-        public string $author,
-        public string $repository,
-        public array $pullRequests,
-        public string $jiraHost,
-        public string $revision,
-    ) {
-    }
-
-    public function allowsLink(string $href): bool
-    {
-        if (preg_match(JIRA_SUMMARY_PULL_REQUEST_LINK, $href, $pullRequest) === 1) {
-            return strcasecmp($pullRequest['repository'], $this->repository) === 0
-                && in_array($pullRequest['number'], $this->pullRequests, strict: true);
-        }
-
-        if (preg_match(JIRA_SUMMARY_FILE_LINK, $href, $file) === 1) {
-            return strcasecmp($file['repository'], $this->repository) === 0
-                && $this->revision !== ''
-                && $file['commit'] === $this->revision
-                && $this->isCanonicalPath($file['path']);
-        }
-
-        return preg_match(JIRA_SUMMARY_ISSUE_LINK, $href, $issue) === 1 && $issue['host'] === $this->jiraHost;
-    }
-
-    private function isCanonicalPath(string $path): bool
-    {
-        foreach (explode('/', $path) as $segment) {
-            $decoded = rawurldecode($segment);
-
-            if (in_array($decoded, ['.', '..'], strict: true) || str_contains($decoded, '/') || rawurlencode($decoded) !== $segment) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-}
-
-/**
  * @return array<mixed>|null
  */
 function jiraSummaryAdf(string $source): ?array
@@ -383,6 +260,15 @@ function jiraSummaryAdfNodeViolations(array $node, JiraSummaryTask $task): array
         $violations[] = 'mention: every mention is the author of the changes: ' . jiraSummaryJson($mention);
     }
 
+    if (($node['type'] ?? null) === 'heading' && (jiraSummaryAdfAttributes($node)['level'] ?? null) === 3) {
+        $content = jiraSummaryAdfChildren($node);
+        $plain = ['type' => 'text', 'text' => $content[0]['text'] ?? ''];
+
+        if ($content !== [$plain]) {
+            $violations[] = 'groups: write the pull request summary as plain text';
+        }
+    }
+
     return $violations;
 }
 
@@ -432,21 +318,37 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task): 
  * @param array{title: string, group: int, body: list<string>}|null $block
  * @return list<string>
  */
-function jiraSummaryCriteriaViolations(?array $block): array
+function jiraSummaryCriteriaViolations(?array $block, string $criteria): array
 {
-    $calls = array_filter($block['body'] ?? [], static fn (string $line): bool => str_contains($line, JIRA_SUMMARY_MENTION));
+    $body = $block['body'] ?? [];
+    $calls = array_filter($body, static fn (string $line): bool => str_contains($line, JIRA_SUMMARY_MENTION));
+    $numbered = array_filter($body, static fn (string $line): bool => preg_match('/^# /u', $line) === 1);
+    $bullets = array_filter($body, static fn (string $line): bool => preg_match('/^\* \S/u', $line) === 1);
+    $violations = array_map(static fn (string $line): string => 'criteria: the block calls on nobody: ' . $line, array_values($calls));
 
-    return array_map(static fn (string $line): string => 'criteria: the block calls on nobody: ' . $line, array_values($calls));
+    if ($numbered !== []) {
+        $violations[] = 'criteria: write prose and one bullet for each open criterion, never a numbered list of every criterion';
+    }
+
+    if ($body !== [] && preg_match('/^(?:\* |# )/u', $body[0]) === 1) {
+        $violations[] = 'criteria: open with a paragraph about what the review checked and ran, and the overall verdict';
+    }
+
+    if ($criteria === 'none' && ($bullets !== [] || count($body) !== 1)) {
+        $violations[] = 'criteria: when the assignment states no criteria, one sentence says so';
+    }
+
+    return $violations;
 }
 
 /**
  * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
  * @return list<array{title: string, group: int, body: list<string>}>
  */
-function jiraSummaryFindingsBlocks(array $layout, bool $criteriaUnmet): array
+function jiraSummaryFindingsBlocks(array $layout): array
 {
     if ($layout['groups'] === 0) {
-        return array_slice(jiraSummaryGroupBlocks($layout['blocks'], 0), (int) $criteriaUnmet, 1);
+        return array_slice(jiraSummaryGroupBlocks($layout['blocks'], 0), 1, 1);
     }
 
     $findings = [];
@@ -455,8 +357,7 @@ function jiraSummaryFindingsBlocks(array $layout, bool $criteriaUnmet): array
         $findings = [...$findings, ...array_slice(jiraSummaryGroupBlocks($layout['blocks'], $group), 0, 1)];
     }
 
-    $title = $findings[0]['title'] ?? null;
-    $shared = array_filter(jiraSummaryGroupBlocks($layout['blocks'], 0), static fn (array $block): bool => $block['title'] === $title);
+    $shared = array_slice(jiraSummaryGroupBlocks($layout['blocks'], 0), 1);
 
     return [...$shared, ...$findings];
 }
@@ -483,10 +384,11 @@ function jiraSummaryBlockTypeViolations(array $body): array
 {
     $violations = [];
     $previous = null;
-    $lines = array_filter($body, static fn (string $line): bool => str_starts_with($line, 'h3. ') || str_starts_with($line, '* '));
 
-    foreach ($lines as $line) {
+    foreach ($body as $line) {
         if (str_starts_with($line, 'h3. ')) {
+            $violations[] = 'findings: introduce the points of an earlier review with a sentence, never a heading: ' . $line;
+        } elseif (!str_starts_with($line, '* ')) {
             $previous = null;
         } elseif (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) !== 1) {
             $violations[] = 'findings: a finding must open with its change type, for example *(bug):*: ' . $line;
@@ -521,23 +423,18 @@ function jiraSummaryGroupBlocks(array $blocks, int $group): array
  * @param list<array{title: string, group: int, body: list<string>}> $issueBlocks
  * @return list<string>
  */
-function jiraSummarySingleShapeViolations(array $issueBlocks, bool $criteriaUnmet): array
+function jiraSummarySingleShapeViolations(array $issueBlocks, string $criteria): array
 {
-    $expected = JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA + ($criteriaUnmet ? 1 : 0);
+    $expected = JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA + 1;
     $violations = [];
 
     if (count($issueBlocks) !== $expected) {
-        $violations[] = sprintf(
-            'sections: %d collapsed blocks, expected %d %s a criteria section',
-            count($issueBlocks),
-            $expected,
-            $criteriaUnmet ? 'with' : 'without',
-        );
+        $violations[] = sprintf('sections: %d collapsed blocks, expected %d with a criteria section', count($issueBlocks), $expected);
     }
 
     return [
         ...$violations,
-        ...jiraSummaryCriteriaViolations($criteriaUnmet ? $issueBlocks[0] ?? null : null),
+        ...jiraSummaryCriteriaViolations($issueBlocks[0] ?? null, $criteria),
         ...jiraSummaryChangesViolations($issueBlocks),
     ];
 }
@@ -546,16 +443,14 @@ function jiraSummarySingleShapeViolations(array $issueBlocks, bool $criteriaUnme
  * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
  * @return list<string>
  */
-function jiraSummaryGroupedShapeViolations(array $layout, bool $criteriaUnmet): array
+function jiraSummaryGroupedShapeViolations(array $layout, string $criteria): array
 {
     $issueBlocks = jiraSummaryGroupBlocks($layout['blocks'], 0);
-    $findingsTitle = jiraSummaryGroupBlocks($layout['blocks'], 1)[0]['title'] ?? '';
-    $criteriaBlocks = array_values(array_filter($issueBlocks, static fn (array $block): bool => $block['title'] !== $findingsTitle));
-    $expected = (int) $criteriaUnmet;
-    $violations = jiraSummaryCriteriaViolations($criteriaUnmet ? $criteriaBlocks[0] ?? null : null);
+    $criteriaBlocks = array_slice($issueBlocks, 0, 1);
+    $violations = jiraSummaryCriteriaViolations($criteriaBlocks[0] ?? null, $criteria);
 
-    if (count($criteriaBlocks) !== $expected || count($issueBlocks) - count($criteriaBlocks) > 1) {
-        $violations[] = sprintf('sections: %d issue-level blocks, expected %d', count($criteriaBlocks), $expected);
+    if (count($criteriaBlocks) !== 1 || count($issueBlocks) - count($criteriaBlocks) > 1) {
+        $violations[] = sprintf('sections: %d issue-level blocks, expected 1', count($issueBlocks));
     }
 
     for ($group = 1; $group <= $layout['groups']; $group++) {
@@ -580,29 +475,56 @@ function jiraSummaryGroupedShapeViolations(array $layout, bool $criteriaUnmet): 
  * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
  * @return list<string>
  */
-function jiraSummaryShapeViolations(array $layout, bool $criteriaUnmet): array
+function jiraSummaryShapeViolations(array $layout, string $criteria): array
 {
     return [
         ...$layout['violations'],
         ...array_map(static fn (string $line): string => 'sections: text outside a collapsed block: ' . $line, $layout['stray']),
         ...($layout['groups'] === 0
-            ? jiraSummarySingleShapeViolations(jiraSummaryGroupBlocks($layout['blocks'], 0), $criteriaUnmet)
-            : jiraSummaryGroupedShapeViolations($layout, $criteriaUnmet)),
+            ? jiraSummarySingleShapeViolations(jiraSummaryGroupBlocks($layout['blocks'], 0), $criteria)
+            : jiraSummaryGroupedShapeViolations($layout, $criteria)),
     ];
+}
+
+/**
+ * @param list<string> $shared
+ */
+function jiraSummarySharedPartReason(string $line, array $shared, JiraSummaryTask $task): string
+{
+    $pattern = '/^PR #([1-9][0-9]*) — \{\{[^{}\p{C}]+\}\} (?<reason>[^{}]+)$/uD';
+
+    if (in_array($line, $shared, true) && preg_match($pattern, $line, $part) === 1 && in_array($part[1], $task->pullRequests, true)) {
+        return $part['reason'];
+    }
+
+    return $line;
 }
 
 /**
  * @param list<string> $lines
  * @return list<string>
  */
-function jiraSummaryTextViolations(array $lines): array
+function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task): array
 {
     $violations = [];
+
+    $layout = jiraSummaryLayout($lines);
+    $shared = $layout['groups'] > 0 ? jiraSummaryGroupBlocks($layout['blocks'], 0)[1]['body'] ?? [] : [];
 
     foreach ($lines as $line) {
         if ($line !== '----') {
             $violations = [...$violations, ...reportCheckMarkdownViolations($line, JIRA_SUMMARY_MARKDOWN)];
         }
+
+        if (preg_match('/\{(?:agent-marker|screenshot:)|:actor=|<!--|=== END OF COMMENT BODY/u', $line) === 1) {
+            $violations[] = 'content: technical template content in a visible section';
+        }
+
+        if (preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1) {
+            $violations = [...$violations, ...reportCheckLengthViolations(substr($line, strlen('h3. ')), 255)];
+        }
+
+        $line = jiraSummarySharedPartReason($line, $shared, $task);
 
         $withoutLinks = (string) preg_replace('/\[~accountid:[^\]]+\]|\[[^|\]]+\|[^\]]+\]/u', '', $line);
         $violations = [...$violations, ...reportCheckDeveloperTokenViolations($withoutLinks, JIRA_SUMMARY_DEVELOPER_TOKEN)];
@@ -620,8 +542,13 @@ function jiraSummaryVerdictViolations(array $lines): array
     $opening = $lines[0] ?? '';
     $next = $lines[1] ?? '';
     $sectionFollows = preg_match(JIRA_SUMMARY_BLOCK_OPEN, $next) === 1 || preg_match(JIRA_SUMMARY_GROUP_HEADING, $next) === 1;
+    $paragraph = $opening !== '' && preg_match('/^(?:\{|h[1-6]\.\s|[*#-]\s|----)/u', $opening) !== 1;
 
-    if (preg_match('/^(?:[*#-] |----$|\{|h[1-6]\. )/u', $opening) !== 1 && $sectionFollows) {
+    if (str_starts_with($opening, JIRA_SUMMARY_RETIRED_BYLINE)) {
+        return ['verdict: open with the deploy verdict alone, the byline is retired'];
+    }
+
+    if ($paragraph && $sectionFollows) {
         return [];
     }
 
@@ -629,57 +556,36 @@ function jiraSummaryVerdictViolations(array $lines): array
 }
 
 /**
- * @param list<string> $lines
  * @return list<string>
  */
-function jiraSummaryFooterViolations(array $lines): array
+function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria): array
 {
-    $rule = array_search('----', $lines, true);
-
-    if ($rule !== false && preg_match('/^_.+_$/u', $lines[$rule + 1] ?? '') === 1) {
-        return [];
-    }
-
-    return ['footer: a ---- line followed by the italic footer line is missing'];
-}
-
-/**
- * @param list<string> $lines
- * @return list<string>
- */
-function jiraSummaryMarkerViolations(array $lines): array
-{
-    $rule = array_search('----', $lines, true);
-    $tail = $rule === false ? [] : array_slice($lines, $rule + 2);
-    $alone = count(array_keys($lines, JIRA_SUMMARY_MARKER_SLOT, true)) === 1;
-
-    if ($alone && $tail === [$tail[0] ?? '', JIRA_SUMMARY_MARKER_SLOT, JIRA_SUMMARY_BLOCK_CLOSE] && preg_match(JIRA_SUMMARY_BLOCK_OPEN, $tail[0]) === 1) {
-        return [];
-    }
-
-    return ['marker: the comment must end with one collapsed block that holds only the ' . JIRA_SUMMARY_MARKER_SLOT . ' line'];
-}
-
-/**
- * @return list<string>
- */
-function jiraSummaryViolations(string $source, bool $criteriaUnmet, JiraSummaryTask $task): array
-{
-    $lines = reportCheckLines($source);
+    $marker = jiraSummaryMarkerSplit(reportCheckLines($source));
+    $lines = $marker['visible'];
+    $visible = implode("\n", $lines) . "\n";
     $layout = jiraSummaryLayout($lines);
-    $findings = jiraSummaryFindingsBlocks($layout, $criteriaUnmet);
+    $findings = jiraSummaryFindingsBlocks($layout);
+    $numbers = array_values(array_map(
+        static fn (string $heading): string => ltrim(explode(' ', $heading)[2], '#'),
+        array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1),
+    ));
 
     return [
-        ...jiraSummaryPublishedViolations($source, $task),
+        ...$marker['violations'],
+        ...(preg_match('/🤖|❌|ℹ/u', $source) === 1 ? ['content: use the current summary icons'] : []),
+        ...jiraSummaryPublishedViolations($visible, $task),
         ...jiraSummaryVerdictViolations($lines),
-        ...jiraSummaryFooterViolations($lines),
-        ...jiraSummaryMarkerViolations($lines),
-        ...jiraSummaryShapeViolations($layout, $criteriaUnmet),
+        ...jiraSummaryTitleViolations($lines),
+        ...array_values(array_map(static fn (string $line): string => 'groups: a heading names an unrelated pull request: ' . $line,
+            array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line, $match) === 1
+                && !in_array($match['number'], $task->pullRequests, true)))),
+
+        ...jiraSummaryShapeViolations($layout, $criteria),
         ...jiraSummaryFindingsViolations($findings),
-        ...jiraSummaryFindingLinkViolations($findings, $layout['groups'] > 0),
+        ...jiraSummaryFindingLinkViolations($findings, $lines, $layout['groups'] > 0, $numbers),
         ...jiraSummaryStrayCodeLinkViolations($lines, $findings),
         ...jiraSummaryMentionViolations($findings, $lines, $task->author),
-        ...jiraSummaryTextViolations($lines),
+        ...jiraSummaryTextViolations($lines, $task),
     ];
 }
 
@@ -715,7 +621,7 @@ function jiraSummaryCall(array $arguments): ?array
     $parsed = jiraSummaryOptions($arguments);
     $options = $parsed['options'];
     $valid = count($parsed['rest']) === 1
-        && in_array($options['--criteria'], ['unmet', 'none'], true)
+        && in_array($options['--criteria'], ['present', 'none'], true)
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
         && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
@@ -729,7 +635,13 @@ function jiraSummaryCall(array $arguments): ?array
     return [
         'criteria' => $options['--criteria'],
         'source' => $parsed['rest'][0],
-        'task' => new JiraSummaryTask($options['--author'], $options['--repository'], $parsed['pullRequests'], $issue['host'], $options['--revision']),
+        'task' => new JiraSummaryTask(
+            $options['--author'],
+            $options['--repository'],
+            $parsed['pullRequests'],
+            $options['--jira-issue'],
+            $options['--revision'],
+        ),
     ];
 }
 
@@ -740,4 +652,4 @@ if ($call === null) {
     exit(1);
 }
 
-reportCheckFinish(jiraSummaryViolations(reportCheckReadSource('check-jira-comment.php', $call['source']), $call['criteria'] === 'unmet', $call['task']));
+reportCheckFinish(jiraSummaryViolations(reportCheckReadSource('check-jira-comment.php', $call['source']), $call['task'], $call['criteria']));

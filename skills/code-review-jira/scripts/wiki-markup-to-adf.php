@@ -6,6 +6,9 @@ declare(strict_types = 1);
 /**
  * Convert the JIRA Wiki Markup subset used by AI Olympus reports into ADF.
  *
+ * One extension: a line indented by exactly two spaces directly after a list item line (or after another such
+ * line) is a further paragraph of that list item, so one item can carry several paragraphs.
+ *
  * @return list<array<string, mixed>>
  */
 function jiraWikiInlineNodes(string $text): array
@@ -182,13 +185,22 @@ function jiraWikiBlockNodes(array $lines, bool $allowExpand): array
             $items = [];
 
             do {
-                $items[] = [
-                    'type' => 'listItem',
-                    'content' => [[
+                $paragraphs = [[
+                    'type' => 'paragraph',
+                    'content' => jiraWikiInlineNodes($listItem[2]),
+                ]];
+
+                // A line indented by exactly two spaces right after a list item line, or after another such
+                // line, is one more paragraph of that item. Wiki Markup has no syntax for it.
+                while ($index + 1 < $lineCount && preg_match('/^  (\S.*)$/u', $lines[$index + 1], $extra) === 1) {
+                    $paragraphs[] = [
                         'type' => 'paragraph',
-                        'content' => jiraWikiInlineNodes($listItem[2]),
-                    ]],
-                ];
+                        'content' => jiraWikiInlineNodes($extra[1]),
+                    ];
+                    $index++;
+                }
+
+                $items[] = ['type' => 'listItem', 'content' => $paragraphs];
                 $nextIndex = $index + 1;
 
                 if ($nextIndex >= $lineCount
