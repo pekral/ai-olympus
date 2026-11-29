@@ -230,7 +230,7 @@ def unq: trim | sub("^`+"; "") | sub("`+$"; "") | trim;
 def close: (if .cur != null then .items += [.cur] | .cur = null else . end) | .field = null;
 def fieldkey($n):
   ($n | ascii_downcase | gsub("\\s+"; " ") | trim) as $k
-  | if ["location", "rule", "provenance", "impact", "faulty example", "test hint", "suggested fix", "deferred", "evidence", "level"] | index([$k]) then $k
+  | if ["location", "rule", "provenance", "impact", "faulty example", "test hint", "suggested fix", "deferred", "evidence", "level", "raised by"] | index([$k]) then $k
     elif $k == "expected behavior" or $k == "expected behaviour" then "expected behavior"
     else "_ignored" end;
 def addline($l):
@@ -1123,6 +1123,31 @@ self_test() {
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Session token is logged' 'src/Foo/Bar.php:1' "$STRUCT" 'logic-trace — x'; } >"$tmp/q7.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q7.md" >"$tmp/q7.out"
   check 'round: a finding that names a security surface is security-relevant' "$(jq -e '.security == true' "$tmp/q7.out" >/dev/null && echo 0 || echo 1)"
+
+  # The independent security view is named by `Raised by`. The names come from the command-owned helper, so this
+  # file spells none of them: the first and the last value of the pattern stand for the two names of the view.
+  # A finding of a non-security rule and title is security-relevant only through that field.
+  local view_one="${SECURITY_VIEW_RE%%|*}" view_both="${SECURITY_VIEW_RE##*|}" other_view='ordinary-reviewer'
+  raised_by_round() {
+    { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Copied step' 'src/Foo/Bar.php:30' "$STRUCT" 'logic-trace — the step is copied' \
+      | awk -v by="$2" '/^- \*\*Impact:\*\*/ { print "- **Raised by:** " by } { print }'; } >"$tmp/$1.md"
+  }
+  check 'round: the security view helper names a real pattern and not the fail-closed fallback' \
+    "$([[ "$SECURITY_VIEW_RE" != '.' && -n "$view_one" && -n "$view_both" && ! "$other_view" =~ $SECURITY_VIEW_RE ]] && echo 0 || echo 1)"
+  raised_by_round q11 "$view_one"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/q11.md" >"$tmp/q11.out"
+  check 'round: a finding raised by the security view is security-relevant although its rule and title are not' "$(jq -e '.security == true' "$tmp/q11.out" >/dev/null && echo 0 || echo 1)"
+  raised_by_round q12 "$view_both"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/q12.md" >"$tmp/q12.out"
+  check 'round: a finding raised by both views is security-relevant although its rule and title are not' "$(jq -e '.security == true' "$tmp/q12.out" >/dev/null && echo 0 || echo 1)"
+  raised_by_round q13 "$other_view"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q13.out"
+  check 'round: a finding raised by another reviewer is not security-relevant' "$(jq -e '.security == false' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"
+  # Without the command tree the helper is unavailable: every non-empty value counts as the security view.
+  mkdir -p "$tmp/no-commands/skills"
+  cp -R "$HERE" "$tmp/no-commands/skills/_shared"
+  "$tmp/no-commands/skills/_shared/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q14.out"
+  check 'round: a finding raised by another reviewer is security-relevant when the security view helper is unavailable' "$(jq -e '.security == true' "$tmp/q14.out" >/dev/null && echo 0 || echo 1)"
 
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Critical 'Raw query' 'app/Http/Orders.php:42' "$SEC" 'exploit-path — run $(touch '"$tmp"'/pwned-ev); `rm -rf /` | sh && echo ok > x'; } >"$tmp/q8.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q8.md" >"$tmp/q8.out"

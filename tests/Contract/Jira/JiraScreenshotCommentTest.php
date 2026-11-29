@@ -487,6 +487,61 @@ PY;
         ->and($process->getExitCode())->toBe(0);
 });
 
+test('a finding the review marks as a security finding never gets a screenshot, even with an approved capture', function (): void {
+    $dir = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
+    $fixture = <<<'PY'
+import importlib.util
+import json
+import tempfile
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('prepare', 'jira_review_selection.py')
+prepare = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(prepare)
+pr, head = 'https://github.com/example/project/pull/7', 'a' * 40
+binding = {'site': 'example.atlassian.net', 'key': 'TEST-1', 'account': 'qa'}
+entry = dict(finding_id='token', finding_type='bug', state='head', file='token.png', observed='Uložení selhalo.', observed_review='The save failed.')
+capture = dict(entry, do_not_file_publicly=False, step='Save', viewport='desktop', verdict='failed', kind='ui', own_pixels=True, secret_free=True,
+               regression=False, visually_verified=True, revision=head, sha256='1' * 64, prefix={'cs': 'HEAD', 'en': 'HEAD'})
+records = [dict(finding_id='token', revision=head, status='new', security=True, file='orders.php', line=2)]
+qa = dict(jira_source='https://example.atlassian.net/browse/TEST-1', target=pr, reviewed_head=head, captures=[capture], approved=[capture], refused=[])
+report = '## Interactive testing\n| Save | desktop | Failed | error |\n'
+def read(*args):
+    if args[0] == 'bash' and 'evidence' in args: return json.dumps(qa)
+    if args[0] == 'bash' and 'manifest' in args: return json.dumps({'accepted': [entry]})
+    if args[:2] == ('gh', 'api'): return 'release'
+    return ''
+
+with tempfile.TemporaryDirectory() as work, ExitStack() as patching:
+    def mock(name, **options):
+        return patching.enter_context(patch.object(prepare, name, **options))
+    mock('run_cli', side_effect=read)
+    mock('accepted_records', return_value=(records, report))
+    item = mock('finding_item', return_value={'content': [{'content': [{'text': 'Token is logged'}]}]})
+    mock('canonical_png', return_value=b'crop')
+    asset = mock('reviewed_asset')
+    try:
+        prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64,
+                          source=(pr, head, 'example/project', '7', {'body': ''}))
+        raise AssertionError('a screenshot was selected for a security finding')
+    except prepare.Unconfirmed as reason:
+        assert 'no matching verified capture' in str(reason)
+    assert item.call_count == 0 and asset.call_count == 0
+
+    records[0]['security'] = False
+    pairs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64,
+                              source=(pr, head, 'example/project', '7', {'body': ''}))[-1]
+    assert [p[0] for p in pairs] == ['token'] and asset.call_count == 1
+PY;
+    $process = new Process(['python3', '-B', '-c', $fixture], $dir);
+    $process->run();
+
+    expect($process->getErrorOutput())->toContain('Jira media: a finding lacks a unique verified capture')
+        ->and($process->getExitCode())->toBe(0);
+});
+
 test('attachment credential files reject exposed permissions and symbolic links before reading', function (): void {
     $dir = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
     $fixture = <<<'PY'
