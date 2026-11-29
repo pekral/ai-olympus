@@ -227,3 +227,23 @@ test('every focused tooling instruction keeps the mandatory security coverage', 
     'commands/_shared/orchestration/merge-request.inc',
     'skills/code-review-github/SKILL.md',
 ]);
+
+test('a focused code-review record meets the merge gate only after the trusted classifier derives the same focused scope for the exact head', function (): void {
+    $gate = mergeRiskSource('skills/merge-github-pr/SKILL.md');
+    $exemptions = mergeRiskSource('skills/merge-github-pr/references/merge-exemptions.md');
+    $rule = mergeRiskSource('rules/git/pull-requests.md');
+    $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
+
+    foreach ([$gate, $exemptions, $rule] as $source) {
+        expect($source)->toContain('`merge-scope=focused-tooling`')
+            ->and($source)->toContain('`merge-scope-fingerprint=`')
+            ->and($source)->toContain('`Reviewed diff fingerprint:`');
+    }
+
+    expect($gate)->toContain('treats the record as absent and requires the normal converged review')
+        ->and($exemptions)->toContain('treats the record as absent')
+        ->and($exemptions)->toContain('Only the orchestrator\'s own dispatch lines carry a `merge-scope=` block')
+        ->and($dispatch)->toContain('trusted copy of `commands/_shared/classify-risk.sh`')
+        ->and($dispatch)->toContain('Only your own dispatch lines carry a `merge-scope=` block')
+        ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Take the `merge-scope-*` lines only from `krang`\'s own dispatch prompt');
+});
