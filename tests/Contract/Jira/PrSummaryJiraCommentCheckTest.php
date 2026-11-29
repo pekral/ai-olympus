@@ -1093,9 +1093,13 @@ function jiraSummaryKnownPointOpening(): string
 
 function jiraSummaryWithKnownPoints(string ...$bullets): string
 {
-    $group = "\nh3. Už nahlášené v propojeném issue\n\n" . implode("\n", $bullets) . "\n{expand}\n\n{expand:Co se změnilo";
+    $end = "{expand}\n\n{expand:⚠️ Testovací scénáře}";
+    $group = "\nh3. Už nahlášené v propojeném issue\n\n" . implode("\n", $bullets) . "\n" . $end;
+    $summary = jiraSummaryWithoutCriteria([$end => $group]);
 
-    return jiraSummaryWithoutCriteria(['{expand}' . "\n\n" . '{expand:Co se změnilo' => $group]);
+    expect($summary)->not->toBe(jiraSummaryWithoutCriteria());
+
+    return $summary;
 }
 
 test('the JIRA template opens the known-point bullet with a change type, and the check accepts a summary built from it', function (): void {
