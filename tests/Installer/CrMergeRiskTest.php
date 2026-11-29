@@ -2,6 +2,9 @@
 
 declare(strict_types = 1);
 
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
+
 function mergeRiskSource(string $relativePath): string
 {
     return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
@@ -119,3 +122,85 @@ test('no merge risk label is defined anywhere in the package', function (string 
 
     expect($labelled)->toBe([]);
 })->with(['rules', 'skills', 'agents', 'commands', 'codex']);
+
+/**
+ * @param list<string> $command
+ */
+function mergeScopeRun(array $command, string $directory, ?string $input = null): string
+{
+    $process = new Process($command, $directory);
+    $process->setInput($input);
+    $process->mustRun();
+
+    return trim($process->getOutput());
+}
+
+test('the merge scope proof is printed by the classifier, matches the pinned objects, and is named by every focused dispatch consumer', function (): void {
+    $directory = sys_get_temp_dir() . '/' . uniqid('merge-scope-', true);
+    $filesystem = new Filesystem();
+    $git = static fn (string ...$arguments): string => mergeScopeRun(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...$arguments], $directory);
+    $classify = static fn (string $diff, string $base, string $head): array => (array) array_reduce(
+        explode("\n", mergeScopeRun(
+            ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-risk.sh', '--merge-scope', '--diff', '-', '--base', $base, '--head', $head],
+            $directory,
+            $diff,
+        )),
+        static function (array $carry, string $line): array {
+            [$key, $value] = array_pad(explode('=', $line, 2), 2, '');
+            $carry[$key] = $value;
+
+            return $carry;
+        },
+        [],
+    );
+
+    try {
+        $filesystem->mkdir($directory . '/build/phpstan');
+        $git('init', '-q');
+        file_put_contents($directory . '/build/phpstan/baseline.neon', "parameters:\n    ignoreErrors: []\n");
+        $git('add', '-A');
+        $git('commit', '-q', '-m', 'base');
+        $base = $git('rev-parse', 'HEAD');
+        file_put_contents($directory . '/build/phpstan/baseline.neon', "parameters:\n    ignoreErrors:\n        - message: rule\n");
+        $git('commit', '-q', '-am', 'baseline');
+        $head = $git('rev-parse', 'HEAD');
+        $patch = $git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--submodule=short', '--ignore-submodules=none', $base . '...' . $head) . "\n";
+        $fingerprint = mergeScopeRun(['bash', '-c', 'git diff --binary --full-index --no-color --no-ext-diff --no-renames "$0...$1" | git patch-id --verbatim | cut -d" " -f1', $base, $head], $directory);
+
+        $scope = $classify($patch, $base, $head);
+
+        expect($scope['merge-scope'])->toBe('focused-tooling')
+            ->and($scope['merge-scope-base'])->toBe($base)
+            ->and($scope['merge-scope-head'])->toBe($head)
+            ->and($scope['merge-scope-fingerprint'])->toBe($fingerprint);
+
+        file_put_contents($directory . '/build/phpstan/baseline.neon', "parameters:\n    ignoreErrors:\n        - message: another\n");
+        $git('commit', '-q', '-am', 'moved head');
+        $movedHead = $git('rev-parse', 'HEAD');
+        $moved = $classify($patch, $base, $movedHead);
+
+        expect($moved['merge-scope'])->toBe('conservative')
+            ->and($moved['merge-scope-reason'])->toBe('diff-does-not-match-base-head')
+            ->and($moved)->not->toHaveKey('merge-scope-fingerprint');
+    } finally {
+        $filesystem->remove($directory);
+    }
+
+    foreach (['agents/leonardo.md', 'commands/_shared/orchestration/merge-request.inc', 'skills/merge-github-pr/references/merge-exemptions.md'] as $consumer) {
+        foreach (['merge-scope-base=', 'merge-scope-head=', 'merge-scope-fingerprint='] as $field) {
+            expect(mergeRiskSource($consumer))->toContain($field);
+        }
+    }
+});
+
+test('every focused tooling instruction keeps the mandatory security coverage', function (string $path): void {
+    $instruction = mergeRiskSource($path);
+
+    expect($instruction)->toContain('`security-review`')
+        ->and($instruction)->toContain('`security-audit`')
+        ->and($instruction)->toContain('`splinter`');
+})->with([
+    'agents/leonardo.md',
+    'commands/_shared/orchestration/merge-request.inc',
+    'skills/code-review-github/SKILL.md',
+]);
