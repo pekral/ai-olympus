@@ -214,10 +214,12 @@ test('the guard states what the tracked run-directory check catches and which he
     $script = agentGuardPackageFile('commands/_shared/agent-guard.sh');
 
     expect($guard)->toContain('The check runs at the start of each `exec` and catches an entry that a ref or the index tracks at that moment.')
-        ->and($guard)->toContain('A head that reaches the object store after the last `exec` of a role is not caught')
+        ->and($guard)->toContain('A head that no ref and no index names at the start of the last `exec` of a role is not caught, however it reached the object store')
+        ->and($guard)->toContain('a ref created later, a fetch by object id, or `FETCH_HEAD` alone, which names no ref')
         ->and($guard)->toContain('the next `exec` refuses to start only after that step')
         ->and($guard)->toContain('compared without case and compared through the filesystem')
-        ->and($script)->toContain('It does not catch a head that reaches')
+        ->and($script)->toContain('It does not catch a head that no ref and no index')
+        ->and($script)->toContain('or `FETCH_HEAD` alone')
         ->and($script)->not->toContain('never meets a repository a role built');
 });
 

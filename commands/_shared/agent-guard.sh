@@ -43,9 +43,10 @@
 #                           name is refused when it is the same directory as the run directory (`-ef`), as HFS+ makes a name
 #                           with an ignorable code point such as U+200C. The same name on APFS or on a case-sensitive filesystem
 #                           is another directory and is not refused. The check runs at the start of each `exec` and sees only
-#                           what the refs and the index hold at that moment. It does not catch a head that reaches
-#                           the object store after the last `exec` of a role: an unconfined git step that checks that head out
-#                           before the next `exec` can meet a repository the role built below a run directory.
+#                           what the refs and the index hold at that moment. It does not catch a head that no ref and no index
+#                           names at the start of the last `exec` of a role, however it reached the object store (a ref created
+#                           later, a fetch by object id, or `FETCH_HEAD` alone): an unconfined git step that checks that head
+#                           out before the next `exec` can meet a repository the role built below a run directory.
 #     casey                 `storage/logs/**` (Laravel writes its log there while tinker runs)
 #
 # Strict mode
