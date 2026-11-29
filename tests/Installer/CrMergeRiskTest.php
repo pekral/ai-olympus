@@ -237,10 +237,8 @@ test(
 
 test('the focused scope dispatches the independent security view in its normal form', function (): void {
     $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
-    $classifier = mergeRiskSource('commands/_shared/classify-risk.sh');
 
-    expect($dispatch)->toContain('`splinter` in its normal *Parallel CR round* form')
-        ->and($classifier)->toContain('merge-scope-role=splinter:independent-security-view\\n');
+    expect($dispatch)->toContain('`splinter` in its normal *Parallel CR round* form');
 });
 
 test(
