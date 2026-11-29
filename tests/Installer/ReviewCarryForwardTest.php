@@ -335,7 +335,7 @@ test('both parsers share the block and fence functions, the mode comes from the 
     expect($parser)->not->toContain('CR_CANON_LINES');
     expect($script)->not->toContain('names_mode');
     expect($script)
-        ->toContain('[[ "$label" != \'Mode\' ]] || reason \'narrowed review\'')
+        ->toContain('[[ "$label" != \'Mode\' && "$label" != \'Focused scope\' ]] || reason \'narrowed review\'')
         ->toContain('[[ "$CR_HEADER_CRITICAL_HEADINGS" -eq 0 || "$critical" != 0 ]] || reason \'header invalid\'')
         ->toContain('\'block: a Mode line between --- and the first section heading marks a narrowed review\'')
         ->toContain('\'block: a second Counts line between --- and the first section heading runs the round\'')
@@ -387,7 +387,7 @@ test('the body check runs, its 38 label and four shape cases exist, and the head
         expect(substr_count($script, 'body_label_case \'' . $case))->toBe(1);
     }
 
-    expect(substr_count($script, "\n  body_label_case '"))->toBe(38);
+    expect(substr_count($script, "\n  body_label_case '"))->toBe(39);
     expect($script)
         ->toContain('shape_case \'body: a decision label in the heading that ends the block runs the round\'')
         ->toContain('shape_case \'body: a decision label inside a fence after the block changes nothing\'')

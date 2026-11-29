@@ -502,7 +502,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // #712 changes the JIRA review shape and screenshot boundaries.
         // #712: a JIRA summary is machine output by its marker, and the retired byline stays recognised when read.
         // Re-baselined: the merge risk command takes the exact base and head, so a focused tooling scope fails closed (#676).
-        'rules/code-review/general.md' => '5e3af53a3f2165e9bc559795f076d3db65066d7f1974254a46a51cfa4d5b809f',
+        // Re-baselined: a focused tooling review carries the `Focused scope:` header line that the merge gate reads (#676).
+        'rules/code-review/general.md' => '8c46b9aff2b42d3770604e03da854563f1da22f8e21f8b601e28d1f15af03474',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

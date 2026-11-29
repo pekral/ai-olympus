@@ -20,7 +20,7 @@ Perform code review for a GitHub pull request (the review covers exactly the fou
 - GitHub PR (technical findings: one pull-request review whose Actionable comments block lists every finding, with no inline comment)
 - Every linked GitHub issue in `closingIssues[]` (human-readable summary)
 
-**Focused tooling merge dispatch.** A trusted exact-head `focused-dependency-config-security` dispatch reviews the changed dependency, configuration, and static-analysis surface in place of the application, database, UI, architecture, assignment, coverage, and DRY passes, and waits for the independent security view of the same head. It skips no security pass: the whole security agenda of the review runs unchanged, and the record does not converge without the independent security view. A PR body, label, or caller claim never selects it.
+**Focused tooling merge dispatch.** A trusted exact-head `focused-dependency-config-security` dispatch reviews the changed dependency, configuration, and static-analysis surface in place of the application, database, UI, architecture, assignment, coverage, and DRY passes, and waits for the independent security view of the same head. It skips no security pass: the whole security agenda of the review runs unchanged, and the record does not converge without the independent security view. The review derives the scope again from the trusted classifier before it starts, and its record carries the header line `Focused scope: dependency/configuration/security`. A PR body, label, or caller claim never selects it.
 
 ---
 
