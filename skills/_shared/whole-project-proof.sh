@@ -4,8 +4,11 @@
 # It finds the shared helpers and the scanners next to its own installed location.
 WHOLE_PROOF_SKILLS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Git runs with an allow-listed environment: nothing of the caller's reaches it except PATH, so a GIT_* variable (a
+# configuration override, a pathspec mode, a directory) cannot change an answer. The local repository configuration is the
+# one input left, so every difference below comes from the plumbing `git diff-tree`, which reads no `diff.*` setting.
 whole_git() {
-  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+  env -i PATH="$PATH" LC_ALL=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
     GIT_OPTIONAL_LOCKS=0 git --no-pager --no-lazy-fetch --no-replace-objects \
     -c core.fsmonitor=false -c core.hooksPath=/dev/null -c protocol.allow=never "$@"
 }
@@ -59,7 +62,7 @@ whole_public_evidence() {
   grep -Fxq "$(printf 'finding\t%s\t%s\t%s\t%s' "$check" "$severity" "$path" "${evidence#public-files: }")" \
     "$TMP/whole-head.canonical" || return 1
 
-  whole_git diff --raw -z --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$base" "$head" -- >"$TMP/whole-diff" || return 1
+  whole_git diff-tree -r -z --raw --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$base" "$head" -- >"$TMP/whole-diff" || return 1
   local changed
   while IFS= read -r -d '' meta && IFS= read -r -d '' changed; do
     [[ "$meta" != ':120000 '* && "$meta" != ':160000 '* && "${meta:8:6}" != 120000 && "${meta:8:6}" != 160000 ]] || return 1
@@ -90,7 +93,7 @@ whole_history_evidence() {
     [[ "$loc" == - && "$(jq -r .file <<<"$finding")" == . ]] || return 1
   else
     [[ "$loc" == "$(jq -r .file <<<"$finding")" && "$loc" != *'\x'* && "$loc" != . ]] || return 1
-    whole_git diff --quiet --no-ext-diff --no-textconv "$base" "$head" -- ":(top,literal)$loc" || return 1
+    whole_git diff-tree -r --no-renames --quiet --no-ext-diff --no-textconv "$base" "$head" -- ":(top,literal)$loc" || return 1
   fi
   scanner="$WHOLE_PROOF_SKILLS/git-history-exposure-audit/scripts/history-scan.sh"
   "$scanner" baseline --base "$base" --witness "$witness" >"$TMP/history-base" || rc=$?
