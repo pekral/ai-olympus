@@ -13,7 +13,7 @@
 #
 # Usage
 #   extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] [--store <file>]
-#   extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->] [--security-origin <ERE>]
+#   extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->]
 #   extract-findings.sh --header [--input <file|->]
 #   extract-findings.sh --validate <file>
 #   extract-findings.sh --self-test
@@ -26,8 +26,6 @@
 #              Without --store the extracted records are printed to standard output, one per line.
 #   --header   read the report and write nothing. Print its `Reviewed revision` and its `Last updated` time
 #              in UTC, from the same parse the extraction uses. A report the parse refuses is refused.
-#   --security-origin  with --round: an extended regular expression. A finding whose `Raised by` value matches it is
-#              security-relevant. The caller names the origin of the security view; without it no origin counts.
 #   --round    read one round report of the review loop and print one review-loop record (schema 2) per
 #              finding identity. It writes nothing; commands/_shared/review-state.sh keeps the loop state.
 #   --validate check every line of a record file against the schema of its records and refuse a repeated
@@ -73,7 +71,7 @@ fi
 usage() {
   cat >&2 <<'EOF'
 Usage: extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] [--store <file>]
-       extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->] [--security-origin <ERE>]
+       extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->]
        extract-findings.sh --header [--input <file|->]
        extract-findings.sh --validate <file>
        extract-findings.sh --self-test
@@ -334,7 +332,6 @@ def subsystem_of($text):
           file: ($at.path | sub("^(\\./)+"; "") | .[0:300] | if . == "" then "." else . end),
           line: ($at.line | if . == null then null else (tonumber | if . > 0 then . else null end) end),
           evidence: ($v.fields.evidence // "" | body),
-          raised_by: ($v.fields["raised by"] // "" | body | if . == null then "" else ascii_downcase end),
           provenance: ($v.fields.provenance // "" | body | if . == null then null else ascii_downcase | unq
                        | if test("^regression") then "regression" elif test("^pre-existing") then "pre-existing" else null end end),
           # The whole text of the Rule and Suggested fix fields, so a security rule counts wherever it stands in them.
@@ -389,7 +386,7 @@ EOF
 
 # Round mode: build the review-loop records (schema 2) from the parsed findings and the identities computed
 # outside jq. A finding is security-relevant (the S1-S3 carve-out) when its Rule or Suggested fix field cites a
-# security rule or a security lens anywhere, when the caller's `--security-origin` matches the `Raised by` value, when its
+# security rule or a security lens anywhere, when its `Raised by` value names the security view (`security_lens`), when its
 # evidence is an exploit path, or when its rule, location, or title names a security surface. The match is broad on
 # purpose: a false positive keeps a finding blocking and shows a known point only as its link, a false negative would
 # let it be dismissed, deferred, or described in a known point.
@@ -399,7 +396,6 @@ def is_security($f):
   $f.security_lens
   or ($f.category | test("^(rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)(/|$))"))
   or ($f.rule_text | test("rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)/"; "i"))
-  or ($origin != "" and ($f.raised_by | test($origin)))
   or ($f.evidence // "" | ascii_downcase | test("^[^a-z0-9]*exploit-path"))
   or ([$f.category, $f.cause_key, $f.file, $f.title] | join(" ") | ascii_downcase
       | test("auth|login|passw|session|cookie|token|csrf|xss|inject|secret|credential|crypt|signature|permission|polic|privilege|idor|ssrf|open.?redirect|upload|traversal|payment|billing|pii|rate.?limit|brute|security|sanitiz|escap|deserializ|mass.?assign|\\bcsp\\b|\\bcors\\b|\\btls\\b|certificat"));
@@ -657,13 +653,12 @@ cmd_extract() {
 
 # cmd_round — print the review-loop records (schema 2) of one round report, one per finding identity.
 cmd_round() {
-  local repo='' pr='' input='-' origin=''
+  local repo='' pr='' input='-'
   while [[ $# -gt 0 ]]; do
     case "$1" in
     --repo) [[ $# -ge 2 ]] || die_usage '--repo needs a value'; repo="$2"; shift 2 ;;
     --pr) [[ $# -ge 2 ]] || die_usage '--pr needs a value'; pr="$2"; shift 2 ;;
     --input) [[ $# -ge 2 ]] || die_usage '--input needs a value'; input="$2"; shift 2 ;;
-    --security-origin) [[ $# -ge 2 ]] || die_usage '--security-origin needs a value'; origin="$2"; shift 2 ;;
     *) die_usage "unknown argument: $(safe_display "$1")" ;;
     esac
   done
@@ -703,7 +698,7 @@ cmd_round() {
   ids="$(jq -R -s -c 'split("\n") | map(select(. != ""))' "$tmp/ids")"
 
   jq -c -L "$HERE" --arg repo "$repo" --argjson pr "$pr" --arg rev "$(jq -r '.revision' "$tmp/parsed.json")" \
-    --arg time "$(jq -r '.time' "$tmp/parsed.json")" --argjson ids "$ids" --arg origin "$origin" \
+    --arg time "$(jq -r '.time' "$tmp/parsed.json")" --argjson ids "$ids" \
     "$JQ_COMMON"$'\n'"$JQ_ROUND" "$tmp/parsed.json" >"$tmp/round.json"
 
   local problems
@@ -1149,16 +1144,9 @@ self_test() {
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Session token is logged' 'src/Foo/Bar.php:1' "$STRUCT" 'logic-trace — x'; } >"$tmp/q7.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q7.md" >"$tmp/q7.out"
   check 'round: a finding that names a security surface is security-relevant' "$(jq -e '.security == true' "$tmp/q7.out" >/dev/null && echo 0 || echo 1)"
-  # S1 and an exploit path: the origin of the security view, an exploit-path evidence, and every security lens make a
-  # finding security-relevant, whatever words its rule and title carry.
-  raised() { printf '%s\n' "$2" | awk -v o="$1" '/^- \*\*Provenance:\*\*/ { print "- **Raised by:** " o } { print }'; }
-  local MERGE="@rules/git/pull-requests.md#merging" HIST="@skills/git-history-exposure-audit/SKILL.md" probe
-  for probe in 'view-b:true' 'both:true' 'view-a:false'; do
-    { head_of "$SHA1" 2026-10-01T10:00:00Z; raised "${probe%%:*}" "$(finding Moderate 'Merge gate reads a stale head' 'skills/foo/SKILL.md:3' "$MERGE" 'rule-violation — the head is read once')"; } >"$tmp/q10.md"
-    "$script" --round --repo acme/shop --pr 7 --security-origin 'view-b|\bboth\b' --input "$tmp/q10.md" >"$tmp/q10.out"
-    check "round: a finding raised by ${probe%%:*} with no security word has security ${probe#*:}" "$(jq -e --argjson s "${probe#*:}" '.security == $s' "$tmp/q10.out" >/dev/null && echo 0 || echo 1)"
-  done
-  check 'round: without --security-origin no origin makes a finding security-relevant' "$({ { head_of "$SHA1" 2026-10-01T10:00:00Z; raised both "$(finding Moderate 'Merge gate reads a stale head' 'skills/foo/SKILL.md:3' "$MERGE" 'rule-violation — the head is read once')"; } >"$tmp/q10b.md"; "$script" --round --repo acme/shop --pr 7 --input "$tmp/q10b.md" | jq -e '.security == false' >/dev/null; } && echo 0 || echo 1)"
+  # S1 and an exploit path: an exploit-path evidence and every security lens make a finding security-relevant,
+  # whatever words its rule and title carry. The security view itself is `security_lens` (security-view.sh).
+  local HIST="@skills/git-history-exposure-audit/SKILL.md"
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Copied step' 'src/Foo/Exp.php:3' "$STRUCT" 'exploit-path — the step runs twice'; } >"$tmp/q11.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q11.md" >"$tmp/q11.out"
   check 'round: a finding whose evidence is an exploit path is security-relevant' "$(jq -e '.security == true' "$tmp/q11.out" >/dev/null && echo 0 || echo 1)"

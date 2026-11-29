@@ -149,8 +149,6 @@ SKILL_ROOT="$(command_skill_root)" || exit 3
 . "$SKILL_ROOT/_shared/review-owner-proof.sh"
 # shellcheck source=../../skills/_shared/whole-project-proof.sh
 . "$SKILL_ROOT/_shared/whole-project-proof.sh"
-# The `Raised by` values of a report that mark the independent security view; the skills name no review role.
-SECURITY_ORIGIN='splinter|\bboth\b'
 LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 JIRA_LOADER="$SKILL_ROOT/code-review-jira/scripts/load-issue.sh"
 
@@ -740,7 +738,7 @@ cmd_record() {
   fi
   "$SKILL_ROOT/_shared/extract-findings.sh" --header --input "$input" >"$TMP/header.json" \
     || fail 3 "the round report could not be read; nothing was recorded"
-  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --security-origin "$SECURITY_ORIGIN" --input "$input" >"$TMP/round.jsonl" \
+  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
     || fail 3 "the round report could not be read; nothing was recorded"
 
   if [[ "$(jq -r '.revision' "$TMP/state.json")" != "$(jq -r '.revision' "$TMP/header.json")" ]]; then
@@ -806,7 +804,7 @@ cmd_late() {
   fi
   "$SKILL_ROOT/_shared/extract-findings.sh" --header --input "$input" >"$TMP/header.json" \
     || fail 3 "the round report could not be read; nothing was recorded"
-  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --security-origin "$SECURITY_ORIGIN" --input "$input" >"$TMP/round.jsonl" \
+  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
     || fail 3 "the round report could not be read; nothing was recorded"
 
   # A late view belongs to the last recorded round only: the report names that round's revision and carries a
