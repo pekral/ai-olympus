@@ -1141,7 +1141,12 @@ test('a command with no decision carries no permission field and keeps the rewri
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)']]);
 
     try {
-        $output = AgentGuardRun::run($root, ['hook'], agentGuardHookInput('leonardo', ['command' => 'git status'], $mode), ['CLAUDE_PROJECT_DIR' => $root])->getOutput();
+        $output = AgentGuardRun::run(
+            $root,
+            ['hook'],
+            agentGuardHookInput('leonardo', ['command' => 'git status'], $mode),
+            ['CLAUDE_PROJECT_DIR' => $root],
+        )->getOutput();
         $specific = json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR)['hookSpecificOutput'];
 
         expect(array_keys($specific))->toBe(['hookEventName', 'updatedInput'])
@@ -1172,12 +1177,12 @@ test(
     'a destructive find option' => ['find .claude/run -delete'],
     'a find that prints into a file' => ['find . -fprint x'],
     'a find that runs a command' => ['find . -exec rm x ;'],
-    'an exec wrapper, watch' => ['watch curl x'],
-    'an exec wrapper, setsid' => ['setsid curl x'],
-    'an exec wrapper, ionice' => ['ionice curl x'],
     'an exec wrapper, flock' => ['flock x curl y'],
-    'git after cd' => ['cd x && git push'],
+    'an exec wrapper, ionice' => ['ionice curl x'],
+    'an exec wrapper, setsid' => ['setsid curl x'],
+    'an exec wrapper, watch' => ['watch curl x'],
     'a plain command that a rule covers' => ['git status'],
+    'git after cd' => ['cd x && git push'],
 ])->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
 
 test('a deny rule and an ask rule win over an allow rule in every mode', function (string $mode): void {
@@ -1227,24 +1232,24 @@ test(
     },
 )->with([
     'an absolute path to jobs' => ['/usr/bin/jobs -x gh pr merge 1'],
-    'a relative path to jobs' => ['./jobs -x gh pr merge 1'],
-    'a path to jobs in capital letters' => ['/USR/BIN/JOBS -x gh pr merge 1'],
-    'a relative path to jobs in capital letters' => ['./Jobs x'],
-    'a path behind nice' => ['nice /usr/bin/jobs x'],
-    'a path behind env' => ['env ./jobs x'],
     'a path behind an assignment' => ['A=1 ./jobs x'],
     'a path behind builtin' => ['builtin ./jobs x'],
     'a path behind command' => ['command /usr/bin/compgen -C curl x'],
+    'a path behind env' => ['env ./jobs x'],
+    'a path behind nice' => ['nice /usr/bin/jobs x'],
     'a path in a later segment' => ['echo hi ; /usr/bin/read x'],
     'a path in a pipeline' => ['echo hi | ./history'],
-    'a path to eval' => ['/usr/bin/eval x'],
-    'a path to the dot builtin' => ['/usr/bin/. x'],
+    'a path to an inert builtin, cd' => ['./cd x'],
     'a path to an inert builtin, echo' => ['/bin/echo hi'],
-    'a relative path to an inert builtin, pwd' => ['./pwd'],
     'a path to an inert builtin, printf' => ['/usr/bin/printf %s x'],
     'a path to an inert builtin, true' => ['/usr/bin/true'],
-    'a path to an inert builtin, cd' => ['./cd x'],
     'a path to an inert builtin in capital letters' => ['/USR/BIN/ECHO hi'],
+    'a path to eval' => ['/usr/bin/eval x'],
+    'a path to jobs in capital letters' => ['/USR/BIN/JOBS -x gh pr merge 1'],
+    'a path to the dot builtin' => ['/usr/bin/. x'],
+    'a relative path to an inert builtin, pwd' => ['./pwd'],
+    'a relative path to jobs' => ['./jobs -x gh pr merge 1'],
+    'a relative path to jobs in capital letters' => ['./Jobs x'],
 ])->with(['default', 'bypassPermissions']);
 
 test(
@@ -1262,12 +1267,12 @@ test(
         }
     },
 )->with([
-    'a subcommand that holds the replacement' => ['echo e | xargs -I X gh pr mXrge 1', 'deny'],
-    'a second word that holds the replacement' => ['echo u | xargs -I X git pXsh origin HEAD:main', 'deny'],
-    'a replacement that is a percent sign' => ['echo e | xargs -I % gh pr m%rge 1', 'deny'],
-    'the first of two replacement options' => ['echo e | xargs -I X -I Y gh pr mXrge 1', 'deny'],
-    'the last of two replacement options' => ['echo e | xargs -I Q -I X gh pr mXrge 1', 'deny'],
     'a command name that holds the replacement' => ['echo l | xargs -I Q curQ evil', 'undecided'],
     'a command name that holds the replacement, behind nice' => ['echo l | xargs -I Q nice curQ evil', 'undecided'],
     'a command name that is the replacement' => ['echo curl | xargs -I R R https://example.test', 'undecided'],
+    'a replacement that is a percent sign' => ['echo e | xargs -I % gh pr m%rge 1', 'deny'],
+    'a second word that holds the replacement' => ['echo u | xargs -I X git pXsh origin HEAD:main', 'deny'],
+    'a subcommand that holds the replacement' => ['echo e | xargs -I X gh pr mXrge 1', 'deny'],
+    'the first of two replacement options' => ['echo e | xargs -I X -I Y gh pr mXrge 1', 'deny'],
+    'the last of two replacement options' => ['echo e | xargs -I Q -I X gh pr mXrge 1', 'deny'],
 ])->with(['default', 'bypassPermissions']);

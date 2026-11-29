@@ -120,7 +120,9 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('Run `vendor/bin/ai-olympus install --no-agent-guard`.')
         ->and($guard)->toContain('**The hook never allows a command only because no deny rule matched it.**')
         ->and($guard)->toContain('**The hook returns `allow` only in `bypassPermissions`, and there only for an inert command line.**')
-        ->and($guard)->toContain('the hook returns `deny`, `ask`, or no decision, and the harness applies its own permission rules, its allow rules included')
+        ->and($guard)->toContain(
+            'the hook returns `deny`, `ask`, or no decision, and the harness applies its own permission rules, its allow rules included',
+        )
         ->and($guard)->toContain('**The cost:** outside `bypassPermissions` the hook approves no command.')
         ->and($guard)->toContain('a builtin named by a path, such as `/usr/bin/jobs` or `./jobs`, or in another case, is a builtin construct')
         ->and($guard)->toContain('a word that is, or contains, the `-I` replacement string stands for any one word of the rule')

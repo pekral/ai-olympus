@@ -27,7 +27,7 @@ final readonly class AgentGuardDecision
         $decision = $specific['permissionDecision'] ?? self::NONE;
         $updatedInput = $specific['updatedInput'] ?? null;
         assert(is_string($decision));
-        assert($decision !== self::NONE || ! array_key_exists('permissionDecisionReason', $specific));
+        assert($decision !== self::NONE || !array_key_exists('permissionDecisionReason', $specific));
 
         return new self(
             permissionDecision: $decision,
