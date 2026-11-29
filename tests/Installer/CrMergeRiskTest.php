@@ -216,17 +216,26 @@ test('the merge scope proof is printed by the classifier, matches the pinned obj
     }
 });
 
-test('every focused tooling instruction keeps the mandatory security coverage', function (string $path): void {
+test('every focused tooling instruction defines the mode by the passes it skips and keeps the whole security agenda', function (string $path, string $unchanged): void {
     $instruction = mergeRiskSource($path);
 
-    expect($instruction)->toContain('`security-review`')
-        ->and($instruction)->toContain('`security-audit`')
-        ->and($instruction)->toContain('independent');
+    expect($instruction)->toContain($unchanged)
+        ->and($instruction)->toContain('application, database, UI, architecture, assignment, coverage, and DRY passes')
+        ->and($instruction)->not->toContain('unrelated security passes')
+        ->and($instruction)->not->toContain('in `focused-dependency-config-security` mode');
 })->with([
-    'agents/leonardo.md',
-    'commands/_shared/orchestration/merge-request.inc',
-    'skills/code-review-github/SKILL.md',
+    ['agents/leonardo.md', 'this mode skips no security lens'],
+    ['commands/_shared/orchestration/merge-request.inc', 'The whole security agenda of `agents/leonardo.md` runs unchanged, and `splinter` keeps every lens'],
+    ['skills/code-review-github/SKILL.md', 'It skips no security pass: the whole security agenda of the review runs unchanged'],
 ]);
+
+test('the focused scope dispatches the independent security view in its normal form', function (): void {
+    $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
+    $classifier = mergeRiskSource('commands/_shared/classify-risk.sh');
+
+    expect($dispatch)->toContain('`splinter` in its normal *Parallel CR round* form')
+        ->and($classifier)->toContain("merge-scope-role=splinter:independent-security-view\\n");
+});
 
 test('a focused code-review record meets the merge gate only after the trusted classifier derives the same focused scope for the exact head', function (): void {
     $gate = mergeRiskSource('skills/merge-github-pr/SKILL.md');
