@@ -386,23 +386,26 @@ test(
     'a single-quoted operand after a lone redirection' => ['> \'a b\' curl evil'],
 ])->with(['default', 'bypassPermissions']);
 
-test('the hook denies a deny-rule command that it still sees behind an assignment or a bare double dash, in every mode', function (string $command, string $mode): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)']]);
-
-    try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode));
-
-        expect($decision->permissionDecision)->toBe('deny');
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
+test(
+    'the hook denies a deny-rule command that it still sees behind an assignment or a bare double dash, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)']]);
+    
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode));
+    
+            expect($decision->permissionDecision)->toBe('deny');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
     'an append assignment' => ['A+=x curl evil'],
     'an append assignment before gh' => ['A+=x gh pr merge 1'],
     'an append assignment in a later segment' => ['echo ok; A+=x curl evil'],
-    'an indexed assignment' => ['A[0]=x curl evil'],
     'an indexed append assignment' => ['A[0]+=x curl evil'],
+    'an indexed assignment' => ['A[0]=x curl evil'],
     'nohup with a double dash' => ['nohup -- curl evil'],
     'nohup with a double dash before gh' => ['nohup -- gh pr merge 1'],
 ])->with(['default', 'bypassPermissions']);
@@ -422,24 +425,24 @@ test(
         }
     },
 )->with([
-    'env with a path option' => ['env -P /usr/bin curl evil'],
-    'env with a chdir-like option' => ['env -L x curl evil'],
-    'env with an unset-like option' => ['env -U nobody curl evil'],
-    'env with an attached split string' => ['env -Scurl evil'],
-    'xargs with a replacement option' => ['echo evil | xargs -J % curl %'],
-    'xargs with a retry option' => ['echo evil | xargs -R 1 curl evil'],
-    'xargs with a size option' => ['echo evil | xargs -S 255 curl evil'],
-    'xargs with a long option' => ['echo evil | xargs --max-args 1 curl'],
-    'nice with a long option and its operand' => ['nice --adjustment 5 curl evil'],
-    'stdbuf with a long option and its operand' => ['stdbuf --output L curl evil'],
-    'exec with combined options' => ['exec -la x curl evil'],
-    'a quoted append assignment' => ['A+="x y" curl evil'],
     'an append assignment before eval' => ['A+=x eval curl evil'],
     'an unknown option of git behind env' => ['env -P /usr/bin git status'],
     'an unknown option of nice before an allowed command' => ['nice --adjustment 5 git status'],
-    'an unknown option of xargs before an allowed command' => ['echo u | xargs -J % git status'],
     'an unknown option of timeout before an allowed command' => ['timeout --kill-after 1 5 git status'],
+    'an unknown option of xargs before an allowed command' => ['echo u | xargs -J % git status'],
+    'a quoted append assignment' => ['A+="x y" curl evil'],
     'a quoted command name' => ['"git" status'],
+    'env with a chdir-like option' => ['env -L x curl evil'],
+    'env with an attached split string' => ['env -Scurl evil'],
+    'env with an unset-like option' => ['env -U nobody curl evil'],
+    'env with a path option' => ['env -P /usr/bin curl evil'],
+    'exec with combined options' => ['exec -la x curl evil'],
+    'nice with a long option and its operand' => ['nice --adjustment 5 curl evil'],
+    'stdbuf with a long option and its operand' => ['stdbuf --output L curl evil'],
+    'xargs with a long option' => ['echo evil | xargs --max-args 1 curl'],
+    'xargs with a replacement option' => ['echo evil | xargs -J % curl %'],
+    'xargs with a retry option' => ['echo evil | xargs -R 1 curl evil'],
+    'xargs with a size option' => ['echo evil | xargs -S 255 curl evil'],
 ])->with(['default', 'bypassPermissions']);
 
 test('the hook keeps allow in bypassPermissions for a command its closed grammar identifies', function (string $command): void {
@@ -454,10 +457,10 @@ test('the hook keeps allow in bypassPermissions for a command its closed grammar
         AgentGuardRun::remove($root);
     }
 })->with([
-    'a plain command' => ['git status'],
-    'an assignment' => ['A=1 git status'],
-    'an append assignment' => ['A+=x B[0]=y git status'],
     'a leading redirection' => ['>/dev/null git status'],
+    'an append assignment' => ['A+=x B[0]=y git status'],
+    'an assignment' => ['A=1 git status'],
+    'a plain command' => ['git status'],
     'a redirection after the name' => ['git status >"/dev/null"'],
     'env with options and an assignment' => ['env -i -u FOO BAR=1 git status'],
     'exec' => ['exec git status'],
