@@ -1125,12 +1125,13 @@ composer_lock_patch_compatible() {
     ($base[0] | if type == "object" then . else error("base lock") end | package_maps) as $base_packages |
     ($head[0] | if type == "object" then . else error("head lock") end | package_maps) as $head_packages |
     all(range(0; 2); . as $group |
-      ($base_packages[$group] | keys_unsorted) == ($head_packages[$group] | keys_unsorted)) and
+      ($base_packages[$group] | keys_unsorted) == ($head_packages[$group] | keys_unsorted)) as $same_identities |
     [range(0; 2) as $group |
       ($base_packages[$group] | keys_unsorted[]) as $name |
       select($base_packages[$group][$name] != $head_packages[$group][$name]) |
       { before: $base_packages[$group][$name], after: $head_packages[$group][$name] }
     ] as $changes |
+    $same_identities and
     ($changes | length > 0) and
     all($changes[];
       (.before | patch) as $before | (.after | patch) as $after |
