@@ -118,6 +118,8 @@
 #     <TAB>tags=<names|->...<TAB>occurrences=<n><TAB>location
 #   outbound-request: github.com <what>               one line per network read (full only)
 #   suppressed: <n> / skipped-placeholder: <n>        counters
+#   commits: <n>                                      the commits the added-lines pass read (a git scan only); a proof of an
+#                                                     unchanged state compares it with the commits of its range
 #   not-verified: <surface> - <reason and the step that settles it>
 #   summary: findings=<n> status=<clean|findings|failed>
 #
@@ -354,8 +356,9 @@ substr($0, 1, 1) == ":" {
 # git log -p --cc output of a content pass -> L and N records.
 # shellcheck disable=SC2016  # an awk or jq program: its $ belongs to the program, not to the shell
 AWK_CONTENT='
-BEGIN { FS = "\t"; MC = "\001C\t"; state = 0 }
+BEGIN { FS = "\t"; MC = "\001C\t"; state = 0; if (count_commits) print "N\tcommits\t0" }
 index($0, MC) == 1 {
+  if (count_commits) print "N\tcommits\t1"
   c = $2
   np = split($3, pp, " ")
   if (np < 1) np = 1
@@ -794,6 +797,7 @@ END {
   print "C\tskipped-placeholder\t" (PLACEHOLDER + 0)
   print "C\tbinary\t" (COUNTER["binary"] + 0)
   print "C\tmissing\t" (COUNTER["missing"] + 0)
+  if ("commits" in COUNTER) print "C\tcommits\t" COUNTER["commits"]
   print "Z"
 }
 '
@@ -846,6 +850,7 @@ emit_report() {
       case "$name" in
       suppressed) printf 'suppressed: %s (default-branch allow-list history-exposure.allow)\n' "$count" ;;
       skipped-placeholder) printf 'skipped-placeholder: %s\n' "$count" ;;
+      commits) printf 'commits: %s\n' "$count" ;;
       binary) [[ "$count" == 0 ]] || printf 'not-verified: %s binary blobs - their content was not scanned; the owner checks each binary file the history carries\n' "$count" ;;
       missing)
         if [[ "$count" != 0 ]]; then
@@ -926,8 +931,9 @@ produce_git() {
   status=("${PIPESTATUS[@]}")
   [[ "${status[1]}" == 0 && "${status[2]}" == 0 ]] || printf 'E\tcommit messages and added paths\tgit log failed; run the scan again\n'
 
-  printf '%s' "$revs" | git_ro log "${LOG_OPTS[@]}" ${limit[@]+"${limit[@]}"} --format='%x01C%x09%H%x09%P' -p --cc --unified=0 "${DIFF_OPTS[@]}" \
-    -- . "${SENS_PATHSPECS[@]}" 2>/dev/null | awk "$AWK_CONTENT" 2>/dev/null
+  # --sparse keeps a commit that changes no path of the pathspec in the walk, so the count of the pass is the count of the range.
+  printf '%s' "$revs" | git_ro log "${LOG_OPTS[@]}" ${limit[@]+"${limit[@]}"} --sparse --format='%x01C%x09%H%x09%P' -p --cc --unified=0 "${DIFF_OPTS[@]}" \
+    -- . "${SENS_PATHSPECS[@]}" 2>/dev/null | awk -v count_commits=1 "$AWK_CONTENT" 2>/dev/null
   status=("${PIPESTATUS[@]}")
   [[ "${status[1]}" == 0 && "${status[2]}" == 0 ]] || printf 'E\tadded lines\tgit log failed; run the scan again\n'
 
@@ -1680,6 +1686,9 @@ st_range_cases() {
   st_res=0
   [[ $ST_RC == 5 ]] || st_res=1
   st_ok "$st_res" 'range: a complete scan with findings exits 5'
+  st_res=0
+  [[ "$ST_OUT" == *$'\ncommits: '"$(git -C "$repo" rev-list --count "$ST_BASE..$ST_HEAD")"$'\n'* ]] || st_res=1
+  st_ok "$st_res" 'range: the scan prints the number of commits of its range, merges with no tree change included'
   st_check 'range: a value one commit adds and the next removes is reported' st_line $'credential\taws-access-key-id\tline' 'added.txt'
   st_check 'range: a value a side branch adds and removes, merged with no change to the tree, is reported' st_line $'credential\taws-access-key-id\tline' 'side.txt'
   st_check 'range: an allow-list entry the branch adds to its own manifest suppresses nothing' st_line $'aws-access-key-id\tline' 'added.txt'
