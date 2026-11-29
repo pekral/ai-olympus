@@ -239,6 +239,17 @@ test('the krang Bash boundary grants the review worktree preparation only to the
         ->and(agentGuardPackageFile('codex/agents/krang.toml'))->toContain('`gate-lock.sh`, `agent-guard.sh`, `pack-context.sh`');
 });
 
+test('the boundary rule gives the review worktrees to the top-level session that holds the krang role, as its Bash boundary does', function (): void {
+    $rule = agentGuardPackageFile('rules/compound-engineering/orchestration.md');
+    $boundary = installerDocsSection(agentGuardPackageFile('commands/_shared/krang-workflow.inc'), '## Bash boundary');
+    $paths = '`.claude/worktrees/agent-cr-<slug>-leonardo` and `.claude/worktrees/agent-cr-<slug>-splinter`';
+
+    expect($rule)->toContain('for the session that holds the `krang` role only when it is the top-level session, the review worktrees ' . $paths)
+        ->and($rule)->toContain('`leonardo` and `splinter` write no file in them.')
+        ->and($rule)->not->toContain('for `leonardo` and `splinter` only, a review worktree')
+        ->and($boundary)->toContain('only for ' . $paths);
+});
+
 test('SECURITY.md names the settings sources the hook reads and the ones it does not', function (): void {
     $guard = installerDocsSection(agentGuardPackageFile('SECURITY.md'), '## Runtime agent guard');
 
