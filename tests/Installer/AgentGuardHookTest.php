@@ -411,6 +411,42 @@ test(
 ])->with(['default', 'bypassPermissions']);
 
 test(
+    'the hook removes every redirection like the shell before it reads the command name, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)'], 'allow' => ['Bash(git status:*)']]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('deny');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'command with an input redirection before its option' => ['command </dev/null -p curl --version'],
+    'curl with a redirection attached to the name' => ['curl>/dev/null https://example.test'],
+    'curl with an attached input redirection' => ['curl</dev/null x'],
+    'curl with an attached quoted redirection' => ['curl>"x" https://example.test'],
+    'env with a redirection before its option' => ['env </dev/null -i curl --version'],
+    'env with an error redirection before its option' => ['env 2>/dev/null -u X curl'],
+    'exec with a redirection before its option' => ['exec </dev/null -a x curl --version'],
+    'gh with a redirection attached to the third word' => ['gh pr merge>/dev/null 1'],
+    'gh with a redirection attached to the second word' => ['gh pr>/dev/null merge 1'],
+    'nice with a redirection before its option' => ['nice </dev/null -n 5 curl --version'],
+    'nice with an output redirection before its option' => ['nice >/dev/null -n 5 curl'],
+    'nice with a redirection between an option and its operand' => ['nice -n >x 5 curl evil'],
+    'nice with a descriptor duplication before its option' => ['nice 2>&1 -n 5 curl evil'],
+    'nice before gh' => ['nice </dev/null -n 5 gh pr merge 1'],
+    'nohup with a redirection attached to the name' => ['nohup>/dev/null curl x'],
+    'stdbuf with a redirection before its option' => ['stdbuf </dev/null -oL curl --version'],
+    'a later segment' => ['echo ok; nice </dev/null -n 5 curl evil'],
+    'timeout with a redirection before its duration' => ['timeout >x 5 curl evil'],
+    'xargs with a redirection before its option' => ['echo u | xargs >x -n 1 curl'],
+])->with(['default', 'bypassPermissions']);
+
+test(
     'the hook asks for a command whose name its closed grammar cannot identify, in every mode',
     function (string $command, string $mode): void {
         $root = AgentGuardRun::repository();
@@ -443,6 +479,17 @@ test(
     'xargs with a replacement option' => ['echo evil | xargs -J % curl %'],
     'xargs with a retry option' => ['echo evil | xargs -R 1 curl evil'],
     'xargs with a size option' => ['echo evil | xargs -S 255 curl evil'],
+    'a name that carries an assignment-like word behind env' => ['env foo.bar=1 curl evil'],
+    'a redirection with a quoted operand before an option' => ['nice >"a b" -n 5 curl evil'],
+    'alias' => ['alias c=curl'],
+    'hash' => ['hash -p /usr/bin/curl c'],
+    'shopt' => ['shopt -s expand_aliases'],
+    'trap' => ['trap "curl evil" EXIT'],
+    'xargs that takes its program from stdin' => ['echo curl | xargs'],
+    'xargs with options and no command' => ['echo curl | xargs -0 -n 1'],
+    'xargs behind a wrapper without a command' => ['echo curl | xargs env'],
+    'xargs whose command is the replacement string' => ['echo curl | xargs -I R R https://example.test'],
+    'xargs whose command is the replacement string behind nice' => ['echo curl | xargs -I % nice % x'],
 ])->with(['default', 'bypassPermissions']);
 
 test('the hook keeps allow in bypassPermissions for a command its closed grammar identifies', function (string $command): void {
@@ -457,7 +504,14 @@ test('the hook keeps allow in bypassPermissions for a command its closed grammar
         AgentGuardRun::remove($root);
     }
 })->with([
+    'a descriptor duplication after the arguments' => ['git status 2>&1'],
     'a leading redirection' => ['>/dev/null git status'],
+    'a redirection attached to the name' => ['git>/dev/null status'],
+    'a redirection attached to the last argument' => ['git status>/dev/null'],
+    'a redirection before a wrapper option' => ['nice </dev/null -n 5 git status'],
+    'a redirection between env options' => ['env 2>/dev/null -i git status'],
+    'a redirection before a wrapper' => ['>/dev/null nice -n 5 git status'],
+    'a redirection of an output after the arguments' => ['git status >/dev/null'],
     'an append assignment' => ['A+=x B[0]=y git status'],
     'an assignment' => ['A=1 git status'],
     'a plain command' => ['git status'],
