@@ -117,6 +117,10 @@
           {
             "path": "skills/code-review-jira/scripts/upload-attachment.sh",
             "rule": "error-tracker-url"
+          },
+          {
+            "path": "tests/Contract/Jira/JiraScreenshotCommentTest.php",
+            "rule": "error-tracker-url"
           }
         ]
       },
