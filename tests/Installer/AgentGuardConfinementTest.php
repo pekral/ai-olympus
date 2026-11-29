@@ -731,6 +731,126 @@ test(
     'an index entry below .codex/RUN' => ['.codex/RUN', '.codex/run'],
 ]);
 
+function agentGuardTrackGitlink(string $root, string $kind, string $tracked): void
+{
+    $head = AgentGuardRun::head($root);
+
+    if ($kind === 'index') {
+        AgentGuardRun::git($root, 'update-index', '--add', '--cacheinfo', '160000,' . $head . ',' . $tracked . '/evil');
+
+        return;
+    }
+
+    AgentGuardRun::git($root, 'checkout', '-q', '-b', 'scratch-gitlink');
+    AgentGuardRun::git($root, 'update-index', '--add', '--cacheinfo', '160000,' . $head . ',' . $tracked . '/evil');
+    AgentGuardRun::git($root, 'commit', '-q', '-m', 'gitlink below the run directory');
+    AgentGuardRun::git($root, 'update-ref', 'refs/pull/1/head', 'HEAD');
+    AgentGuardRun::git($root, 'checkout', '-q', 'master');
+    AgentGuardRun::git($root, 'branch', '-q', '-D', 'scratch-gitlink');
+}
+
+function agentGuardRefusesRunDirectory(string $root, string $run): bool
+{
+    if (!is_dir($root . '/' . $run)) {
+        mkdir($root . '/' . $run, 0777, recursive: true);
+    }
+
+    $process = AgentGuardRun::exec($root, 'april', 'echo built > ' . $run . '/built');
+
+    return $process->getExitCode() === 5
+        && str_contains($process->getErrorOutput(), 'Blocked: unsafe writable directory')
+        && !file_exists($root . '/' . $run . '/built');
+}
+
+test(
+    'exec refuses a run directory below a name that the filesystem treats as the same directory, with an ignorable code point',
+    function (string $kind, string $tracked, string $aliasPath, string $aliasTarget, string $run): void {
+        $root = AgentGuardRun::repository();
+        agentGuardTrackGitlink($root, $kind, $tracked);
+        symlink($aliasTarget, $root . '/' . $aliasPath);
+
+        try {
+            expect(agentGuardRefusesRunDirectory($root, $run))->toBeTrue();
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a ref below .c<U+200C>laude/run' => ['ref', ".c\u{200C}laude/run", ".c\u{200C}laude", '.claude', '.claude/run'],
+    'an index entry below .c<U+200C>laude/run' => ['index', ".c\u{200C}laude/run", ".c\u{200C}laude", '.claude', '.claude/run'],
+    'a ref below .co<U+FEFF>dex/run' => ['ref', ".co\u{FEFF}dex/run", ".co\u{FEFF}dex", '.codex', '.codex/run'],
+    'an index entry below .claude/ru<U+200C>n' => ['index', ".claude/ru\u{200C}n", ".claude/ru\u{200C}n", 'run', '.claude/run'],
+    'a ref below .claude/ru<U+200E>n' => ['ref', ".claude/ru\u{200E}n", ".claude/ru\u{200E}n", 'run', '.claude/run'],
+]);
+
+test(
+    'exec keeps a run directory writable when a tracked name with an ignorable code point is another directory on this filesystem',
+    function (string $kind): void {
+        $root = AgentGuardRun::repository();
+        agentGuardTrackGitlink($root, $kind, ".c\u{200C}laude/run");
+
+        try {
+            $process = AgentGuardRun::exec($root, 'april', 'echo built > .claude/run/built');
+
+            expect($process->getErrorOutput())->not->toContain('Blocked: unsafe writable directory')
+                ->and(file_exists($root . '/.claude/run/built'))->toBeTrue();
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with(['ref', 'index'])->skip(agentGuardSkipWithoutConfinement(), AGENT_GUARD_UNAVAILABLE);
+
+test(
+    'review-head refuses a link below a name that the filesystem treats as .claude or .codex, and only there',
+    function (string $path, ?string $aliasPath, string $aliasTarget, int $exit): void {
+        $root = AgentGuardRun::repository();
+        AgentGuardRun::git($root, 'update-index', '--add', '--cacheinfo', '160000,' . AgentGuardRun::head($root) . ',' . $path);
+        AgentGuardRun::git($root, 'commit', '-q', '-m', 'link');
+        mkdir($root . '/.codex');
+
+        if ($aliasPath !== null) {
+            symlink($aliasTarget, $root . '/' . $aliasPath);
+        }
+
+        try {
+            $process = AgentGuardRun::run($root, ['review-head', AgentGuardRun::head($root)]);
+
+            expect($process->getExitCode())->toBe($exit)
+                ->and($process->getOutput())->toContain($exit === 0 ? 'review-head=ok' : 'review-head=refused reason=link-below-agent-config');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a gitlink below .c<U+200C>laude on a filesystem that aliases it' => [".c\u{200C}laude/run/x", ".c\u{200C}laude", '.claude', 3],
+    'a gitlink below .co<U+FEFF>dex on a filesystem that aliases it' => [".co\u{FEFF}dex/x", ".co\u{FEFF}dex", '.codex', 3],
+    'a gitlink below .c<U+200C>laude on a filesystem that does not alias it' => [".c\u{200C}laude/run/x", null, '', 0],
+    'a gitlink below a name that is not agent configuration' => ["vendor\u{200C}/x", null, '', 0],
+]);
+
+test(
+    'on an HFS+ volume exec refuses a run directory that a ref or the index tracks with an ignorable code point',
+    function (string $kind): void {
+        $parent = (string) realpath(sys_get_temp_dir()) . '/ai-olympus-hfs-' . bin2hex(random_bytes(6));
+        $mount = $parent . '/mount';
+        mkdir($mount, 0777, recursive: true);
+        $image = $parent . '/volume.dmg';
+        (new Process(['hdiutil', 'create', '-quiet', '-size', '20m', '-fs', 'HFS+', '-volname', 'guardfs', $image]))->mustRun();
+        (new Process(['hdiutil', 'attach', '-quiet', '-nobrowse', '-mountpoint', $mount, $image]))->mustRun();
+
+        try {
+            $root = AgentGuardRun::repository(parent: (string) realpath($mount));
+            agentGuardTrackGitlink($root, $kind, ".c\u{200C}laude/run");
+
+            expect(is_dir($root . "/.c\u{200C}laude"))->toBeTrue()
+                ->and(agentGuardRefusesRunDirectory($root, '.claude/run'))->toBeTrue();
+        } finally {
+            (new Process(['hdiutil', 'detach', '-quiet', '-force', $mount]))->run();
+            installerRemoveDirectory($parent);
+        }
+    },
+)->with(['ref', 'index'])->skip(PHP_OS_FAMILY !== 'Darwin' || !is_executable('/usr/bin/hdiutil'), 'this test needs macOS and hdiutil');
+
 test('Casey can write a Laravel log with the tracked placeholder protected', function (): void {
     $root = AgentGuardRun::repository();
     mkdir($root . '/storage/logs', 0777, recursive: true);

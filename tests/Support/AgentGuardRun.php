@@ -21,9 +21,9 @@ final class AgentGuardRun
     /**
      * @param array<array-key, mixed> $defaultBranchManifest
      */
-    public static function repository(array $defaultBranchManifest = []): string
+    public static function repository(array $defaultBranchManifest = [], ?string $parent = null): string
     {
-        $base = (string) realpath(sys_get_temp_dir()) . '/ai-olympus-guard-' . bin2hex(random_bytes(6));
+        $base = ($parent ?? (string) realpath(sys_get_temp_dir())) . '/ai-olympus-guard-' . bin2hex(random_bytes(6));
         mkdir($base . '/home', 0777, recursive: true);
         $root = $base . '/project';
         $composer = $defaultBranchManifest === []

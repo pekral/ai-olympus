@@ -39,8 +39,11 @@
 #                           directory, a directory on PATH, a shell startup file, or the git configuration. On macOS a
 #                           confined command creates no symbolic link anywhere.
 #                           `exec` refuses to start when the index, or the tree at the tip of any ref, tracks a path at or below
-#                           `.claude/run` or `.codex/run` (compared without case). The check runs at the start of each `exec`
-#                           and sees only what the refs and the index hold at that moment. It does not catch a head that reaches
+#                           `.claude/run` or `.codex/run`, compared without case and compared through the filesystem: a tracked
+#                           name is refused when it is the same directory as the run directory (`-ef`), as HFS+ makes a name
+#                           with an ignorable code point such as U+200C. The same name on APFS or on a case-sensitive filesystem
+#                           is another directory and is not refused. The check runs at the start of each `exec` and sees only
+#                           what the refs and the index hold at that moment. It does not catch a head that reaches
 #                           the object store after the last `exec` of a role: an unconfined git step that checks that head out
 #                           before the next `exec` can meet a repository the role built below a run directory.
 #     casey                 `storage/logs/**` (Laravel writes its log there while tinker runs)
@@ -84,7 +87,8 @@
 #
 # Review head
 #   Run by the unconfined session before it creates or moves a review worktree. Exit 0 when the tree of <commit>
-#   carries no symbolic link and no gitlink at `.claude` or `.codex` or below them (compared without case); otherwise
+#   carries no symbolic link and no gitlink at `.claude` or `.codex` or below them (compared without case, and under a
+#   first component that is the same directory as `.claude` or `.codex` on the filesystem); otherwise
 #   exit 3 with `review-head=refused reason=link-below-agent-config path=<path>` on stdout.
 #
 # Probe
@@ -502,20 +506,66 @@ within() {
   [[ "$1" == "$2" || "$1" == "$2/"* ]]
 }
 
+# Prints one `<tree> <empty tree>` pair per distinct tree at the tip of a ref. Exit 1 when no ref holds a tree, 2 when git
+# cannot answer.
+ref_tree_pairs() {
+  local trees pairs empty ref
+  trees="$(git_safe -C "$ROOT" for-each-ref --format='%(objectname)')" || return 2
+  [[ -n "$trees" ]] || return 1
+  empty="$(git_safe hash-object -t tree --stdin </dev/null)" || return 2
+  trees="$(while IFS= read -r ref; do printf '%s^{tree}\n' "$ref"; done <<<"$trees" | git_safe -C "$ROOT" cat-file --batch-check='%(objectname) %(objecttype)' 2>/dev/null)" || return 2
+  pairs="$(sed -n "s|^\([0-9a-f]*\) tree\$|$empty \1|p" <<<"$trees" | sort -u)"
+  [[ -n "$pairs" ]] || return 1
+  printf '%s\n' "$pairs"
+}
+
 # Succeeds when the tree of any ref of the project holds an entry at or below the given path, compared without case. A
 # confined role may write the run directories, so a tracked path below one of them could turn a directory the role
 # builds into a repository that an unconfined git reads. The refs hold a pull-request head before a checkout puts it in
-# the working tree, and a case-insensitive filesystem makes `.Claude/run` the same directory as `.claude/run`.
+# the working tree, and a case-insensitive filesystem makes `.Claude/run` the same directory as `.claude/run`. Also
+# succeeds when git cannot answer.
 ref_tracks_path() {
-  local trees pairs empty ref
-  trees="$(git_safe -C "$ROOT" for-each-ref --format='%(objectname)')" || return 0
-  [[ -n "$trees" ]] || return 1
-  empty="$(git_safe hash-object -t tree --stdin </dev/null)" || return 0
-  trees="$(while IFS= read -r ref; do printf '%s^{tree}\n' "$ref"; done <<<"$trees" | git_safe -C "$ROOT" cat-file --batch-check='%(objectname) %(objecttype)' 2>/dev/null)" || return 0
-  pairs="$(sed -n "s|^\([0-9a-f]*\) tree\$|$empty \1|p" <<<"$trees" | sort -u)"
-  [[ -n "$pairs" ]] || return 1
+  local pairs trees
+  pairs="$(ref_tree_pairs)"
+  case $? in 0) ;; 1) return 1 ;; *) return 0 ;; esac
   trees="$(git_safe -C "$ROOT" diff-tree --stdin -r --raw -- ":(icase)$1" <<<"$pairs")" || return 0
   grep -q '^:' <<<"$trees"
+}
+
+# Reads paths, one per line, and succeeds when the first two components of one of them name the same file as the
+# project path given as the argument. The filesystem decides, so a name that a case-insensitive or a normalizing
+# filesystem maps onto that path (HFS+ ignores the code points U+200C to U+200F, U+202A to U+202E, U+206A to U+206F,
+# and U+FEFF) is the same file, and the same name on APFS or on a case-sensitive filesystem is not.
+paths_alias_of() {
+  local prefix
+  while IFS= read -r prefix; do
+    [[ "$ROOT/$prefix" -ef "$ROOT/$1" ]] && return 0
+  done < <(LC_ALL=C sed -n 's|^\([^/][^/]*/[^/][^/]*\)\(/.*\)\{0,1\}$|\1|p' | LC_ALL=C sort -u)
+  return 1
+}
+
+# Succeeds when the index tracks a path at or below a name that the filesystem treats as the given project path, or
+# when git cannot answer.
+index_tracks_alias() {
+  local listing
+  listing="$(git_safe -C "$ROOT" ls-files -z | tr '\0' '\n')" || return 0
+  paths_alias_of "$1" <<<"$listing"
+}
+
+# Succeeds when the tree of any ref holds a path at or below a name that the filesystem treats as the given project path
+# (`.claude/run` or `.codex/run`), or when git cannot answer. It reads the top-level names of each tree first, and the
+# entries below only for a name that is the same file as the first component of the path.
+ref_tracks_alias() {
+  local config_dir="${1%%/*}" pairs names name listing
+  pairs="$(ref_tree_pairs)"
+  case $? in 0) ;; 1) return 1 ;; *) return 0 ;; esac
+  names="$(git_safe -C "$ROOT" diff-tree --stdin --no-commit-id --name-only -z <<<"$pairs" | tr '\0' '\n' | LC_ALL=C sort -u)" || return 0
+  while IFS= read -r name; do
+    [[ -n "$name" && "$ROOT/$name" -ef "$ROOT/$config_dir" ]] || continue
+    listing="$(git_safe -C "$ROOT" diff-tree --stdin -r --no-commit-id --name-only -z -- ":(literal)$name" <<<"$pairs" | tr '\0' '\n')" || return 0
+    paths_alias_of "$1" <<<"$listing" && return 0
+  done <<<"$names"
+  return 1
 }
 
 # Exceptions may not intersect Git metadata or any registered worktree. The three named project
@@ -544,6 +594,8 @@ safe_writable_dir() {
       else
         listing="$(git_safe -C "$ROOT" ls-files -- ":(icase)${dir#"$ROOT/"}")" || return 1
         ! ref_tracks_path "${dir#"$ROOT/"}" || return 1
+        ! index_tracks_alias "${dir#"$ROOT/"}" || return 1
+        ! ref_tracks_alias "${dir#"$ROOT/"}" || return 1
       fi
       if [[ "$dir" == "$ROOT/storage/logs" && "$listing" == 'storage/logs/.gitignore' ]]; then
         [[ -f "$dir/.gitignore" && ! -L "$dir/.gitignore" ]] || return 1
@@ -700,13 +752,15 @@ run_exec() {
 # --- review head ------------------------------------------------------------------------------------------------
 
 check_review_entries() {
-  local entry mode path lower tab=$'\t'
+  local entry mode path lower first tab=$'\t'
   while IFS= read -r -d '' entry; do
     mode="${entry%% *}"
     [[ "$mode" == "120000" || "$mode" == "160000" ]] || continue
     path="${entry#*"$tab"}"
     lower="$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')"
-    if [[ "$lower" == ".claude" || "$lower" == ".codex" || "$lower" == .claude/* || "$lower" == .codex/* ]]; then
+    first="${path%%/*}"
+    if [[ "$lower" == ".claude" || "$lower" == ".codex" || "$lower" == .claude/* || "$lower" == .codex/* \
+      || "$ROOT/$first" -ef "$ROOT/.claude" || "$ROOT/$first" -ef "$ROOT/.codex" ]]; then
       printf 'review-head=refused reason=link-below-agent-config path=%q\n' "$path"
       return 3
     fi
@@ -717,6 +771,7 @@ run_review_head() {
   local commit="${1:-}" status
   [[ $# -eq 1 && "$commit" =~ ^[0-9a-f]{7,64}$ ]] || { usage; return 64; }
   git_safe rev-parse --verify --quiet "$commit^{commit}" >/dev/null || { echo "$PROG: not a commit: $commit" >&2; return 64; }
+  resolve_project || { echo 'review-head=refused reason=unreadable-tree'; return 3; }
   git_safe ls-tree -r -z --full-tree "$commit" | check_review_entries
   status=$?
   case "$status" in

@@ -216,6 +216,7 @@ test('the guard states what the tracked run-directory check catches and which he
     expect($guard)->toContain('The check runs at the start of each `exec` and catches an entry that a ref or the index tracks at that moment.')
         ->and($guard)->toContain('A head that reaches the object store after the last `exec` of a role is not caught')
         ->and($guard)->toContain('the next `exec` refuses to start only after that step')
+        ->and($guard)->toContain('compared without case and compared through the filesystem')
         ->and($script)->toContain('It does not catch a head that reaches')
         ->and($script)->not->toContain('never meets a repository a role built');
 });
