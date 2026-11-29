@@ -62,23 +62,38 @@
 #   A role outside the confined set is unchanged unless it is dispatching a confined role. For a confined role the
 #   hook permits the known read tools, gates delegation, denies other tool names, and wraps Bash. The harness
 #   checks the permission rules against the rewritten Bash command, not
-#   the original one, so the hook checks the original command against the Bash `deny` and `ask` rules of the
+#   the original one, so the hook checks the original command against the Bash `deny`, `ask`, and `allow` rules of the
 #   project `.claude/settings.json` and `.claude/settings.local.json`, the user `settings.json` (in `CLAUDE_CONFIG_DIR`
 #   when it is set, otherwise in `~/.claude`), and the two `managed-settings.json` files. Every decision except `deny` carries
 #   `updatedInput` with every field of the tool input kept and `command` replaced by
 #   `/bin/bash '<abs>/agent-guard.sh' exec <role> --project '<project>' -- '<original command>'`.
 #   Supported rule shapes are `Bash`, `Bash(x)`, `Bash(x *)`, and `Bash(x:*)`.
+#   A jq call of the hook that fails (a refused fork under load, for example) is never read as an empty role or an empty
+#   decision: the hook exits 2 and the harness blocks the call, because an empty role would leave the call unconfined.
 #   The decision, in this order:
 #     1. A deny match is `deny`, in every mode, for every command.
 #     2. An unreadable settings file, a user file that cannot be located, a rule shape this check does not support, and
 #        an ask match are `ask`.
-#     3. `allow` only in `bypassPermissions`, and there only for an INERT line (below) or while no deny and no ask rule
-#        exists. Every other command in `bypassPermissions` is `ask`. In every other mode (`default`, `acceptEdits`,
-#        `dontAsk`, `plan`) the hook never returns `allow`: it returns no decision, which is an output with `updatedInput`
-#        and no `permissionDecision`, and the harness applies its own permission rules, its allow rules included. The
-#        hook reads no allow rule, so it runs no second allow engine that could drift from the harness. No shape of the
-#        shell grammar can widen the `bypassPermissions` decision, because the hook does not model the grammar to allow a
-#        command: it allows only a line in which the shell has nothing to expand, split, rewrite, or redirect.
+#     3. `allow` in `bypassPermissions`, and there only for an INERT line (below) or while no deny and no ask rule exists.
+#        Every other command in `bypassPermissions` is `ask`. In every other mode (`default`, `acceptEdits`, `dontAsk`,
+#        `plan`) `allow` is possible only for a READ-ONLY line (below). Every other command there gets no decision, which
+#        is an output with `updatedInput` and no `permissionDecision`, and the harness applies its own permission rules
+#        and prompts. The wrapped command no allow rule of the session can match, so a confined role would otherwise ask for
+#        every command. No shape of the shell grammar can widen either decision, because the hook does not model the
+#        grammar to allow a command: it allows only a line in which the shell has nothing to expand, split, rewrite, or
+#        redirect.
+#   Read-only line. Outside `bypassPermissions` the hook returns `allow` only when all of these hold: (a) the line is inert
+#   (below); (b) the program of every segment is on the CLOSED, READ-ONLY list of DECIDE_JQ, by its bare name, after only the
+#   wrappers the harness strips for a prefix rule (`timeout time nice nohup stdbuf`): `git status|log|diff|show|rev-parse|
+#   ls-files|ls-tree|cat-file|merge-base`, `git branch --list`, `git remote -v`, `gh pr view|list|checks|diff`, `gh issue
+#   view|list`, `gh repo view`, `gh api` only with an explicit GET and no `-f`, `-F`, `--field`, `--raw-field`, or `--input`,
+#   `find` without an action option (`-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls`), and `ls cat head tail
+#   wc grep jq diff stat cut tr echo printf pwd true false test type`, with no option before a `git` or `gh` subcommand and,
+#   after it, only operands, short-option clusters, and the long options the list names; (c) a settings `allow` rule matches
+#   every segment as the harness would: `Bash`, `Bash(x)` as the whole segment, and `Bash(x:*)` or `Bash(x *)` as its prefix,
+#   in the case as written. Nothing else gets `allow`: `cd`, an assignment, `env`, `xargs`, `exec`, `watch`, `setsid`, `ionice`,
+#   `flock`, a path, an interpreter, `sort`, `uniq`, `rg`, `file` (an option or an operand of each writes a file or runs a
+#   program), and every program the list does not name. The list is closed and read-only: no rule of the project extends it.
 #   Inert line. The whole command is one positive character class `[A-Za-z0-9_./:@%+,=-]` and single spaces (no leading
 #   or trailing space, no tab, no newline). The separators are the standalone tokens `|`, `||`, `&&`, and `;`. The
 #   redirections are the standalone tokens `2>&1`, `>/dev/null`, `2>/dev/null`, and `&>/dev/null`. Anything else makes
@@ -91,8 +106,8 @@
 #   `./jobs`, in any case) is a builtin construct, because the system ships scripts that call `builtin <name> "$@"`, so
 #   the hook cuts the path off before it looks the name up, and a path to an inert builtin never gets `allow` either.
 #   Modes. In `bypassPermissions` an inert line gets `allow`; while no deny and no ask rule exists nothing needs
-#   protecting, so every command gets `allow` then. A command is split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a
-#   newline, `(`, `)`, `{`, `}`, and a backtick. The `&` of a redirection operator is no separator, because the hook first
+#   protecting, so every command gets `allow` then. In every other mode only a read-only line gets `allow`. A command is
+#   split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick. The `&` of a redirection operator is no separator, because the hook first
 #   rewrites every such operator to its plain form (see below).
 #   The accepted cost: in `bypassPermissions` with a deny or ask rule, a confined role asks for every command with a
 #   quote, a variable, a glob, a tilde, or another redirection (`git commit -m "$MSG"`, `gh pr view *.md`,
@@ -278,8 +293,8 @@ settings_files() {
   printf '%s\n' '/Library/Application Support/ClaudeCode/managed-settings.json' '/etc/claude-code/managed-settings.json'
 }
 
-# Prints a JSON object {"deny": [...], "ask": [...], "unreadable": bool} of the Bash deny and ask rules of every
-# settings file. The hook reads no allow rule: it never returns `allow` outside bypassPermissions.
+# Prints a JSON object {"deny": [...], "ask": [...], "allow": [...], "unreadable": bool} of the Bash rules of every
+# settings file. Outside bypassPermissions the hook uses an allow rule only for a read-only line of the closed list below.
 collect_rules() {
   local project="$1" file unreadable=false
   local -a docs=()
@@ -294,17 +309,19 @@ collect_rules() {
     docs+=("$file")
   done < <(settings_files "$project")
   if [[ "${#docs[@]}" -eq 0 ]]; then
-    jq -cn --argjson u "$unreadable" '{deny: [], ask: [], unreadable: $u}'
+    jq -cn --argjson u "$unreadable" '{deny: [], ask: [], allow: [], unreadable: $u}'
     return 0
   fi
   jq -cs --argjson u "$unreadable" '
     def bash_rules($key): [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end
       | select(type == "string") | select(. == "Bash" or startswith("Bash(")) ];
-    {deny: bash_rules("deny"), ask: bash_rules("ask"), unreadable: $u}' "${docs[@]}"
+    {deny: bash_rules("deny"), ask: bash_rules("ask"), allow: bash_rules("allow"), unreadable: $u}' "${docs[@]}"
 }
 
 # The jq program that decides deny / ask / allow / none for one command against the collected rules. `none` is no
-# decision: the harness then applies its own permission rules.
+# decision: the harness then applies its own permission rules. Outside bypassPermissions `allow` is possible only for a
+# line that is inert, whose every segment runs a program of the CLOSED, READ-ONLY list below, and that a settings allow
+# rule matches.
 # shellcheck disable=SC2016
 DECIDE_JQ='
 def keywords: ["if", "then", "elif", "else", "fi", "do", "done", "while", "until", "!"];
@@ -421,6 +438,63 @@ def opaque_segment: [splits(separators)] | any(segment_words | length > 0 and (i
 def inert_word: test("\\A[A-Za-z0-9_./:@%+,=-]+\\z");
 def inert_token: inert_word or IN("|", "||", "&&", ";", "2>&1", ">/dev/null", "2>/dev/null", "&>/dev/null");
 def inert: split(" ") | all(.[]; inert_token);
+# The closed, read-only allow-list. A program that is not on it never gets `allow` outside bypassPermissions, whatever an
+# allow rule says: the harness then decides. The list never grows by a deny-list of options. A program takes `allow` only
+# by its bare name, and only after the wrappers the harness itself strips for a prefix rule (`timeout time nice nohup
+# stdbuf`): a leading assignment, `env`, `xargs`, `exec`, `watch`, `setsid`, `ionice`, `flock`, or a path never counts.
+def harness_wrappers: ["timeout", "time", "nice", "nohup", "stdbuf"];
+def free_read_programs: ["ls", "cat", "head", "tail", "wc", "grep", "jq", "diff", "stat", "cut", "tr",
+  "echo", "printf", "pwd", "true", "false", "test", "type"];
+# `find` is read-only without an action. These are all the actions of GNU and BSD find that delete, write, or run a command.
+def find_actions: ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"];
+def git_subcommands: ["status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "merge-base"];
+# After the subcommand a word is an operand, a cluster of short options, or one of these long options. A long option that is
+# not listed (`--output`, `--ext-diff`, `--textconv`, `--no-index`, an abbreviation of any of them) is never allowed.
+def git_long_options: ["--", "--stat", "--shortstat", "--numstat", "--summary", "--name-only", "--name-status", "--oneline",
+  "--no-color", "--cached", "--staged", "--porcelain", "--short", "--branch", "--abbrev-ref", "--show-toplevel", "--git-dir",
+  "--is-inside-work-tree", "--verify", "--graph", "--decorate", "--all", "--no-merges", "--merges", "--first-parent", "--list"];
+def git_option_ok: test("^[^-]") or test("^-[A-Za-z0-9]+$") or IN(git_long_options[])
+  or test("^--(format|pretty|abbrev|max-count|since|until|author|grep|diff-filter)=");
+def gh_options: ["--json", "--jq", "-q", "--repo", "-R", "--state", "-s", "--limit", "-L", "--comments", "-c", "--name-only",
+  "--patch", "--author", "--label", "--search", "--base", "--head", "--required", "--no-color"];
+def gh_api_options: ["--paginate", "--slurp", "--jq", "-q", "-H", "--header", "-i", "--include", "--silent", "--cache",
+  "-X", "--method"];
+# `gh api` only with an explicit GET and with no field, raw field, or input option.
+def gh_api_ok:
+  . as $r
+  | ([range(0; length) | select($r[.] | IN("-X", "--method")) | ($r[. + 1] // "")]
+     + [$r[] | select(test("^(-XGET|--method=GET)$")) | "GET"]) as $methods
+  | all($r[]; test("^[^-]") or IN(gh_api_options[]) or test("^(-XGET|--method=GET)$"))
+    and ($methods | length) > 0 and all($methods[]; . == "GET");
+def gh_read_only:
+  (.[0] // "") as $a | (.[1] // "") as $b
+  | if $a == "api" then (.[1:] | gh_api_ok)
+    elif ($a == "pr" and ($b | IN("view", "list", "checks", "diff"))) or ($a == "issue" and ($b | IN("view", "list")))
+      or ($a == "repo" and $b == "view") then (.[2:] | all(.[]; test("^[^-]") or IN(gh_options[])))
+    else false end;
+def git_read_only:
+  (.[0] // "") as $s | .[1:] as $a
+  | if ($s | IN(git_subcommands[])) then ($a | all(.[]; git_option_ok))
+    elif $s == "branch" then ($a | length > 0 and .[0] == "--list" and (.[1:] | all(.[]; test("^[^-]"))))
+    elif $s == "remote" then $a == ["-v"]
+    else false end;
+# The words of one program that is read-only, in the closed sense above.
+def read_only:
+  .[0] as $p | .[1:] as $r
+  | if ($p | IN(free_read_programs[])) then true
+    elif $p == "find" then ($r | all(.[]; IN(find_actions[]) | not))
+    elif $p == "git" then ($r | git_read_only)
+    elif $p == "gh" then ($r | gh_read_only)
+    else false end;
+# The program of a segment of an inert line (`null` when it is opaque or runs behind a wrapper the harness does not strip).
+def program:
+  chain as $c
+  | if ($c | last) == null then null
+    elif ($c[:-1] | all(.[]; .[0] | IN(harness_wrappers[]))) then $c[-1]
+    else null end;
+# The segments of an inert line, as words: the separators and the redirection tokens are standalone tokens of it.
+def inert_segments: split(" ") | map(select(IN("2>&1", ">/dev/null", "2>/dev/null", "&>/dev/null") | not))
+  | reduce .[] as $t ([[]]; if ($t | IN("|", "||", "&&", ";")) then . + [[]] else .[-1] += [$t] end);
 def unsupported_construct: test("[(){}`]") or test("(^|[;&|\n][ \t]*)!") or
   ([splits("\\|\\||&&|\\|&|[;|&\n]")] | map(norm | .[0] // "") | any(. as $w | (keywords + unsplittable) | index($w)));
 def parse_rule:
@@ -454,21 +528,26 @@ def matches($seg): if .kind == "all" then true
 | (($rforms | map(segments(xviews)) | add) + ($rforms | map(dequote | segments(xviews)) | add)) as $xsegs
 | (.rules.deny | map(parse_rule | lowercase_rule)) as $deny
 | (.rules.ask | map(parse_rule | lowercase_rule)) as $ask
+| (.rules.allow | map(parse_rule)) as $allow
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_builtin)) as $construct
 | (any($rforms[]; opaque_segment)) as $opaque
 | ($raw | inert) as $inert
 | ($inert and ($construct | not) and ($opaque | not)) as $plain
+| (if $plain then ($raw | inert_segments | map(if length == 0 then null else program end)) else [null] end) as $programs
+| ($programs | all(.[]; . != null and read_only)) as $reads
+| (if $reads then ($programs | map(join(" "))) else [] end) as $program_lines
 | if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "deny"
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "ask"
-  elif .mode != "bypassPermissions" then "none"
+  elif .mode != "bypassPermissions" then
+    (if $reads and all($program_lines[]; . as $s | any($allow[]; matches($s))) then "allow" else "none" end)
   elif (($deny + $ask) | length) == 0 or $plain then "allow"
   else "ask" end'
 
-# The decision for one command: deny, ask, allow (only in bypassPermissions), or none.
+# The decision for one command: deny, ask, allow, or none.
 decide_command() {
   local command="$1" project="$2" mode="${3:-}" rules
-  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"unreadable":true}'
+  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"allow":[],"unreadable":true}'
   jq -rn --arg command "$command" --arg mode "$mode" --argjson rules "$rules" \
     "{command: \$command, mode: \$mode, rules: \$rules} | $DECIDE_JQ"
 }
@@ -483,8 +562,8 @@ hook_state() {
   local input="$1" session agent parent="${PCOMMON:-$COMMON}/ai-olympus"
   BLOCK_SESSION=""
   BLOCK_STATE=""
-  session="$(jq -r '.session_id // ""' <<<"$input")"
-  agent="$(jq -r '.agent_id // .agent_type // ""' <<<"$input")"
+  session="$(jq -r '.session_id // ""' <<<"$input")" || return 1
+  agent="$(jq -r '.agent_id // .agent_type // ""' <<<"$input")" || return 1
   [[ -n "${PCOMMON:-$COMMON}" && ! -L "$parent" ]] || return 1
   [[ "$session" =~ ^[a-zA-Z0-9_-]{1,128}$ ]] || return 0
   BLOCK_SESSION="$parent/agent-guard-$session"
@@ -503,7 +582,7 @@ hook_deny() {
 }
 
 run_hook() {
-  local input role tool target command project mode decision wrapped policy path
+  local input event agent_type subagent role tool target command project mode decision wrapped policy path
   input="$(cat)"
 
   if ! have_jq; then
@@ -515,7 +594,8 @@ run_hook() {
     return $?
   fi
 
-  if [[ "$(jq -r '.hook_event_name // ""' <<<"$input")" == 'SessionEnd' ]]; then
+  event="$(jq -r '.hook_event_name // ""' <<<"$input")" || { hook_fail 'jq could not read the hook input'; return $?; }
+  if [[ "$event" == 'SessionEnd' ]]; then
     resolve_project "${CLAUDE_PROJECT_DIR:-}" || return 0
     hook_state "$input" || return 0
     if [[ -n "$BLOCK_SESSION" && -d "$BLOCK_SESSION" ]]; then
@@ -527,11 +607,17 @@ run_hook() {
     return 0
   fi
 
-  tool="$(jq -r '.tool_name // ""' <<<"$input")"
-  role="$(normalize_role "$(jq -r '.agent_type // "" | if type == "string" then . else "" end' <<<"$input")")"
+  # A failed jq read is never read as "no role": an empty role would leave the call unconfined and print no decision.
+  tool="$(jq -r '.tool_name // ""' <<<"$input")" || { hook_fail 'jq could not read the hook input'; return $?; }
+  agent_type="$(jq -r '.agent_type // "" | if type == "string" then . else "" end' <<<"$input")" \
+    || { hook_fail 'jq could not read the hook input'; return $?; }
+  role="$(normalize_role "$agent_type")"
   target=""
   case "$tool" in
-    Agent | Task) target="$(normalize_role "$(jq -r '.tool_input.subagent_type // ""' <<<"$input")")" ;;
+    Agent | Task)
+      subagent="$(jq -r '.tool_input.subagent_type // ""' <<<"$input")" || { hook_fail 'jq could not read the hook input'; return $?; }
+      target="$(normalize_role "$subagent")"
+      ;;
   esac
   if ! is_confined_role "$role" && ! is_confined_role "$target"; then
     return 0
@@ -566,8 +652,9 @@ run_hook() {
     return $?
   fi
 
-  command="$(printf '%s' "$input" | jq -r '.tool_input.command')"
-  mode="$(printf '%s' "$input" | jq -r '.permission_mode // "" | if type == "string" then . else "" end')"
+  command="$(printf '%s' "$input" | jq -r '.tool_input.command')" || { hook_fail 'jq could not read the command'; return $?; }
+  mode="$(printf '%s' "$input" | jq -r '.permission_mode // "" | if type == "string" then . else "" end')" \
+    || { hook_fail 'jq could not read the permission mode'; return $?; }
   project="$ROOT"
   decision="$(decide_command "$command" "$project" "$mode")" || decision="ask"
 
@@ -586,7 +673,7 @@ run_hook() {
     --arg reason "$GUARD_PREFIX routes this command through the Bash guard for $role" \
     '{hookSpecificOutput: ({hookEventName: "PreToolUse"}
       + (if $decision == "none" then {} else {permissionDecision: $decision, permissionDecisionReason: $reason} end)
-      + {updatedInput: (.tool_input + {command: $wrapped})})}'
+      + {updatedInput: (.tool_input + {command: $wrapped})})}' || hook_fail 'jq could not write the decision'
 }
 
 # POSIX single-quote escaping: the value becomes one shell word and no part of it is expanded.
@@ -1060,6 +1147,41 @@ self_test() {
   check 'the quoted command is the original command' \
     test "$(sh -c "printf '%s' $(shell_quote "a'b \$HOME \"c\"")")" == "a'b \$HOME \"c\""
 
+  # A jq call that fails is never read as "no role" or "no decision": the hook prints a decision, or it exits 2 and the harness
+  # blocks the call. Each jq call of the hook fails once in turn, for a confined role in both a read-only and a bypass call.
+  mkdir -p "$tmp/jqstub"
+  printf '#!/bin/sh\nexit 0\n' >"$tmp/jqstub/jq"
+  chmod +x "$tmp/jqstub/jq"
+  hook_with_failing_jq() {
+    local input
+    input="$(hook_input leonardo 'git status' "$2")"
+    (
+      cd "$tmp/jqstub" || exit 9
+      printf 0 >"$tmp/jqcount"
+      FAIL_JQ_CALL="$1"
+      jq() {
+        local n
+        n=$(($(cat "$tmp/jqcount") + 1))
+        printf '%s' "$n" >"$tmp/jqcount"
+        [[ "$n" == "$FAIL_JQ_CALL" ]] && return 5
+        command jq "$@"
+      }
+      printf '%s' "$input" | CLAUDE_PROJECT_DIR="$repo" HOME="$tmp" run_hook 2>/dev/null
+      printf '\nexit=%s' "$?"
+    )
+  }
+  local mode_name jq_call jq_calls
+  for mode_name in default bypassPermissions; do
+    hook_with_failing_jq 0 "$mode_name" >/dev/null
+    jq_calls="$(cat "$tmp/jqcount")"
+    check "the hook makes jq calls that the failure test can reach ($mode_name)" test "$jq_calls" -gt 5
+    for jq_call in $(seq 1 "$jq_calls"); do
+      out="$(hook_with_failing_jq "$jq_call" "$mode_name")"
+      check "a failing jq call number $jq_call never leaves the hook with no decision and exit 0 ($mode_name)" \
+        test "$([[ "$out" == *'"hookSpecificOutput"'* || "$out" == *'exit=2' ]] && echo closed)" == closed
+    done
+  done
+
   # The commands that one jq run decides: each plain read with one special character inserted at every position. The
   # decision of the whole program must never be allow for any of them (the line is no longer inert).
   mutated_allows() {
@@ -1086,8 +1208,12 @@ self_test() {
   check 'an ask rule never allows' test "$(decide_command 'gh pr merge 1' "$tmp")" == ask
   check 'a command no rule matches gets no decision' test "$(decide_command 'curlish --version' "$tmp")" == none
   for mode in default acceptEdits dontAsk plan ''; do
-    for command in 'git status --short && ls' 'git status' 'ls' 'git status; rm -rf x' '(git status)' 'GIT_PAGER=x git status'; do
-      check "a command that an allow rule covers never gets allow from the hook: $command (${mode:-no mode})" \
+    for command in 'git status --short && ls' 'git status' 'ls'; do
+      check "a read-only line that an allow rule covers gets allow outside bypassPermissions: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp" "$mode")" == allow
+    done
+    for command in 'git status; rm -rf x' '(git status)' 'GIT_PAGER=x git status' 'git status && cat x' 'git status && rm x'; do
+      check "a line that is not read-only, or that an allow rule does not cover, gets no decision: $command (${mode:-no mode})" \
         test "$(decide_command "$command" "$tmp" "$mode")" == none
     done
   done
@@ -1206,9 +1332,12 @@ self_test() {
         test "$(decide_command "$command" "$tmp/multi" "$mode")" == "$(undecided "$mode")"
     done
   done
-  for command in 'git status 2>&1' 'git status &>/dev/null' 'git status &>/dev/null && git status 2>&1' 'git status >"/dev/null"' \
-    $'git status \\\n--short'; do
-    check "a command that an allow rule covers gets no decision from the hook, whatever its redirection: $command" \
+  for command in 'git status 2>&1' 'git status &>/dev/null' 'git status &>/dev/null && git status 2>&1'; do
+    check "an allow rule matches a read-only line with a standalone redirection token: $command" \
+      test "$(decide_command "$command" "$tmp/multi")" == allow
+  done
+  for command in 'git status >"/dev/null"' $'git status \\\n--short'; do
+    check "a command with another redirection or a line continuation gets no decision from the hook: $command" \
       test "$(decide_command "$command" "$tmp/multi")" == none
   done
   # The shapes of the review rounds 4 to 9 are never allowed: tilde, history expansion, an escaped redirection operator
@@ -1337,7 +1466,7 @@ self_test() {
   printf '{"permissions":{"allow":["Bash(find:*)","Bash(watch:*)","Bash(cd:*)","Bash(git status:*)"]}}' \
     >"$tmp/r11allow/.claude/settings.json"
   for command in 'find .claude/run -delete' 'find . -fprint x' 'find . -exec rm x ;' 'watch curl x' 'setsid curl x' 'ionice curl x' \
-    'flock x curl y' 'cd x && git push' 'cd x && git status' 'git status'; do
+    'flock x curl y' 'cd x && git push' 'cd x && git status'; do
     for mode in default acceptEdits dontAsk plan; do
       check "an allow rule never makes the hook allow in $mode: $command" \
         test "$(decide_command "$command" "$tmp/r11allow" "$mode")" == none
@@ -1349,6 +1478,70 @@ self_test() {
     check "a deny rule wins over an allow rule in $mode" test "$(decide_command 'git push origin x' "$tmp/r11allow" "$mode")" == deny
     check "an ask rule wins over an allow rule in $mode" test "$(decide_command 'gh pr merge 1' "$tmp/r11allow" "$mode")" == ask
   done
+  # The read-only allow-list outside bypassPermissions: a line gets `allow` only when it is inert, every segment runs a program of
+  # the closed list (after the wrappers the harness strips), and an allow rule matches the segment. Everything else gets no
+  # decision. The allow rules here name every program, so only the list itself decides.
+  mkdir -p "$tmp/r12/.claude" "$tmp/r12none/.claude" "$tmp/r12narrow/.claude"
+  printf '{"permissions":{"allow":["Bash(git:*)","Bash(gh:*)","Bash(ls:*)","Bash(cat:*)","Bash(head:*)","Bash(tail:*)","Bash(wc:*)","Bash(grep:*)","Bash(jq:*)","Bash(diff:*)","Bash(stat:*)","Bash(cut:*)","Bash(tr:*)","Bash(find:*)","Bash(echo:*)","Bash(printf:*)","Bash(pwd:*)","Bash(true:*)","Bash(false:*)","Bash(test:*)","Bash(type:*)","Bash(cd:*)","Bash(watch:*)","Bash(setsid:*)","Bash(ionice:*)","Bash(flock:*)","Bash(env:*)","Bash(xargs:*)","Bash(sort:*)","Bash(uniq:*)","Bash(rg:*)","Bash(file:*)","Bash(curl:*)","Bash(rm:*)","Bash(exec:*)","Bash(command:*)","Bash(builtin:*)","Bash(bash:*)"]}}' \
+    >"$tmp/r12/.claude/settings.json"
+  printf '{"permissions":{"allow":["Bash(git status)","Bash(git log:*)","Bash(ls *)"]}}' >"$tmp/r12narrow/.claude/settings.json"
+  for command in 'git status' 'git log --oneline -n 5' 'git diff --stat main...HEAD' 'git show --name-only abc123' 'git rev-parse --abbrev-ref HEAD' \
+    'git ls-files' 'git ls-tree -r HEAD' 'git cat-file -p HEAD:file' 'git merge-base main HEAD' 'git branch --list' 'git branch --list feat/x' \
+    'git remote -v' 'git log --format=%h -n5' 'gh pr view 7' 'gh pr list --state open --json number,title' 'gh pr checks 7' 'gh pr diff 7' \
+    'gh issue view 695' 'gh issue list --limit 5' 'gh repo view' 'gh pr view 7 --repo o/r' 'gh api repos/o/r/pulls/7 -X GET' \
+    'gh api repos/o/r/pulls --method GET' 'gh api repos/o/r/pulls --method=GET' 'gh api repos/o/r -XGET --paginate' 'ls -la' 'cat a' \
+    'head -n 5 a' 'tail -n 5 a' 'wc -l a' 'grep -rn foo .' 'jq .a x.json' 'diff a b' 'stat a' 'cut -d, -f1 a' 'tr a b' 'find . -name x.php' \
+    'find . -type f' 'echo hi' 'printf %s x' 'pwd' 'true' 'false' 'test -f a' 'type git' 'git log --oneline | head -n 3' \
+    'git status 2>&1 | grep x' 'timeout 5 git status' 'nice -n 5 ls' 'time ls' 'ls >/dev/null && git status 2>/dev/null' 'ls ; pwd'; do
+    for mode in default acceptEdits dontAsk plan ''; do
+      check "a read-only line that its allow rules cover gets allow outside bypassPermissions: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp/r12" "$mode")" == allow
+    done
+  done
+  for command in 'git -C . status' 'git -c core.pager=x status' 'git push origin x' 'git commit' 'git branch -D x' 'git branch --list -D x' 'git branch x' \
+    'git branch' 'git remote' 'git remote add x y' 'git remote -v x' 'git diff --output=x' 'git diff --output x' 'git log --output=x' 'git show --output=x' \
+    'git log --outp=x' 'git diff --no-index a b' 'git diff --ext-diff' 'git show --textconv x' 'git cat-file --textconv x' 'git cat-file --filters x' \
+    'git config --list' 'git status --porcelain=v2 --exec-path=x' 'git' 'git --version' 'gh pr merge 1' 'gh pr view 1 --web' 'gh pr checks 1 --watch' \
+    'gh -R o/r pr view 1' 'gh pr -R o/r view 1' 'gh api repos/o/r' 'gh api repos/o/r -X POST' 'gh api repos/o/r --method=POST' 'gh api repos/o/r -XPOST' \
+    'gh api repos/o/r -X GET -f a=b' 'gh api repos/o/r -X GET -F a=b' 'gh api repos/o/r -X GET --field a=b' 'gh api repos/o/r -X GET --raw-field a=b' \
+    'gh api repos/o/r -X GET --input x' 'gh api repos/o/r -X GET -X POST' 'gh api repos/o/r --method GET --method DELETE' 'gh api repos/o/r -XGET --hostname h' \
+    'gh api graphql -X GET -f query=x' 'gh issue create' 'gh repo clone o/r' 'gh pr view 1 --json x --web' 'gh' 'gh api' \
+    'find . -delete' 'find .claude/run -delete' 'find . -exec rm x ;' 'find . -execdir rm x ;' 'find . -ok rm x ;' 'find . -okdir rm x ;' 'find . -fprint x' \
+    'find . -fprint0 x' 'find . -fprintf x y' 'find . -fls x' 'watch curl x' 'watch ls' 'setsid ls' 'ionice ls' 'flock x ls' 'cd x && git status' 'cd x' \
+    'env ls' 'echo x | xargs ls' 'A=1 ls' '/bin/ls' './ls' '/usr/bin/git status' 'LS' 'sort a' 'uniq a' 'rg x' 'file x' 'curl x' 'rm x' 'exec ls' 'command ls' \
+    'builtin echo x' 'bash x' 'echo a ; rm x' 'ls &&' 'ls ;' '; ls' 'ls | | ls' 'timeout 5 watch ls' 'nice -n 5 curl x' 'time curl x'; do
+    for mode in default acceptEdits dontAsk plan ''; do
+      check "a line that is not on the closed read-only list gets no decision, whatever an allow rule says: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+    done
+  done
+  # shellcheck disable=SC2016
+  for command in 'git status "x"' 'ls $HOME' 'echo hi > x' 'ls *' 'echo $(ls)' 'ls `pwd`' 'ls ~' $'ls\npwd' $'ls\tx' 'ls # x' 'echo a >>x' 'ls <x'; do
+    for mode in default dontAsk; do
+      check "a line that is not inert gets no decision: $command ($mode)" test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+    done
+  done
+  for command in 'git status' 'git status -s' 'git log' 'git status && git log' 'ls' 'ls -la'; do
+    check "a read-only line that no allow rule matches gets no decision: $command" test "$(decide_command "$command" "$tmp/r12none")" == none
+  done
+  check 'a prefix rule matches a segment after the wrappers the harness strips' \
+    test "$(decide_command 'timeout 5 git log --oneline' "$tmp/r12narrow" default)" == allow
+  check 'an exact rule matches only the whole segment' test "$(decide_command 'git status' "$tmp/r12narrow" default)" == allow
+  check 'an exact rule does not match a longer segment' test "$(decide_command 'git status -s' "$tmp/r12narrow" default)" == none
+  check 'every segment needs a matching rule' test "$(decide_command 'git log && ls -la' "$tmp/r12narrow" default)" == allow
+  check 'a segment no rule matches takes the whole line out of allow' test "$(decide_command 'git log && cat x' "$tmp/r12narrow" default)" == none
+  printf '{"permissions":{"allow":["Bash(git sta*)","Bash(git status*)"]}}' >"$tmp/r12none/.claude/settings.json"
+  check 'an allow rule shape the hook does not support matches nothing' test "$(decide_command 'git status' "$tmp/r12none" default)" == none
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/r12none/.claude/settings.json"
+  check 'a bare Bash allow rule matches a read-only line' test "$(decide_command 'git status' "$tmp/r12none" default)" == allow
+  check 'a bare Bash allow rule never lifts a line that is not read-only' test "$(decide_command 'git push origin x' "$tmp/r12none" default)" == none
+  printf '{"permissions":{"allow":["Bash(git status:*)","Bash(ls:*)"],"ask":["Bash(ls:*)"],"deny":["Bash(git status:*)"]}}' >"$tmp/r12none/.claude/settings.json"
+  for mode in default acceptEdits dontAsk plan bypassPermissions; do
+    check "a deny rule wins over a read-only allow in $mode" test "$(decide_command 'git status' "$tmp/r12none" "$mode")" == deny
+    check "an ask rule wins over a read-only allow in $mode" test "$(decide_command 'ls' "$tmp/r12none" "$mode")" == ask
+  done
+  check 'bypassPermissions keeps its decision for a line that is not read-only' \
+    test "$(decide_command 'rm x' "$tmp/r12" bypassPermissions)" == allow
   # A builtin named by a path, in any case, is a builtin construct: the system ships scripts that call `builtin <name> "$@"`.
   # An inert builtin is inert only by its bare name, so a path to it never gets allow either.
   local upper
