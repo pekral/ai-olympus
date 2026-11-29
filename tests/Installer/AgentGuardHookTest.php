@@ -492,7 +492,7 @@ test(
     'xargs with options and no command' => ['echo curl | xargs -0 -n 1'],
 ])->with(['default', 'bypassPermissions']);
 
-test('the hook keeps allow in bypassPermissions for a command its closed grammar identifies', function (string $command): void {
+test('the hook keeps allow in bypassPermissions for a command whose whole line is inert', function (string $command): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)'], 'allow' => ['Bash(git status:*)']]);
 
@@ -506,16 +506,21 @@ test('the hook keeps allow in bypassPermissions for a command its closed grammar
 })->with([
     'a descriptor duplication after the arguments' => ['git status 2>&1'],
     'a leading redirection' => ['>/dev/null git status'],
-    'an append assignment' => ['A+=x B[0]=y git status'],
     'an assignment' => ['A=1 git status'],
     'a plain command' => ['git status'],
-    'a redirection after the name' => ['git status >"/dev/null"'],
-    'a redirection attached to the last argument' => ['git status>/dev/null'],
-    'a redirection attached to the name' => ['git>/dev/null status'],
-    'a redirection before a wrapper' => ['>/dev/null nice -n 5 git status'],
-    'a redirection before a wrapper option' => ['nice </dev/null -n 5 git status'],
-    'a redirection between env options' => ['env 2>/dev/null -i git status'],
+    'a log with a count' => ['git log --oneline -5'],
+    'a diff against the default branch' => ['git diff origin/master...HEAD --stat'],
+    'a pull request read' => ['gh pr view 707 --json headRefOid'],
+    'a listing' => ['ls -la'],
+    'a recursive search' => ['grep -rn foo src'],
+    'a pipeline' => ['cat a | grep b'],
+    'an and list' => ['git status && git log'],
+    'an error redirection to the null device' => ['git status 2>/dev/null'],
     'a redirection of an output after the arguments' => ['git status >/dev/null'],
+    'both streams after the arguments' => ['git status &>/dev/null'],
+    'both streams before the name' => ['&>/dev/null git status'],
+    'a redirection before a wrapper' => ['>/dev/null nice -n 5 git status'],
+    'a redirection between env options' => ['env 2>/dev/null -i git status'],
     'env with options and an assignment' => ['env -i -u FOO BAR=1 git status'],
     'exec' => ['exec git status'],
     'exec with a name' => ['exec -a x git status'],
@@ -526,6 +531,38 @@ test('the hook keeps allow in bypassPermissions for a command its closed grammar
     'time' => ['time -p git status'],
     'timeout' => ['timeout -k 1 -s TERM 5 git status'],
     'xargs' => ['echo u | xargs -0 -n 1 git status'],
+]);
+
+test('the hook never allows a command that is not an inert line in bypassPermissions while a deny rule exists', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)'], 'allow' => ['Bash(git status:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'bypassPermissions'));
+
+        expect($decision->permissionDecision)->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'an append assignment with an index' => ['A+=x B[0]=y git status'],
+    'a quoted redirection target' => ['git status >"/dev/null"'],
+    'a redirection attached to the last argument' => ['git status>/dev/null'],
+    'a redirection attached to the name' => ['git>/dev/null status'],
+    'a redirection before a wrapper option' => ['nice </dev/null -n 5 git status'],
+    'a quoted variable in an argument' => ['git commit -m "$MESSAGE"'],
+    'a glob in an argument' => ['gh pr view *.md'],
+    'a quoted variable behind the words of every rule' => ['git status "$X"'],
+    'a clobbering redirection' => ['git status >| /dev/null'],
+    'a here-doc after the arguments' => ["git status <<- X\nX"],
+    'an input duplication' => ['git status 0<&0'],
+    'a variable path in a redirection' => ['git status 2>$PWD/x'],
+    'both streams appended' => ['git status &>>/dev/null'],
+    'a here-string' => ['git status <<<x'],
+    'a tilde' => ['git status ~'],
+    'a leading space' => [' git status'],
+    'a double space' => ['git  status'],
+    'a tab' => ["git status\t"],
 ]);
 
 test(
@@ -618,33 +655,6 @@ test(
     'a variable as the second word of openssl s_client' => ['openssl $S -connect example.test:443'],
 ])->with(['default', 'bypassPermissions']);
 
-test('the hook keeps allow in bypassPermissions for a redirection the shell removes without a trace', function (string $command): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', [
-        'deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)'],
-        'allow' => ['Bash(git status:*)'],
-    ]);
-
-    try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'bypassPermissions'));
-
-        expect($decision->permissionDecision)->toBe('allow');
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
-    'a clobbering redirection after the arguments' => ['git status >| /dev/null'],
-    'a glob beyond the words of every rule' => ['gh pr view *.md'],
-    'a here-doc after the arguments' => ["git status <<- X\nX"],
-    'an input duplication after the arguments' => ['git status 0<&0'],
-    'a quoted variable in an argument beyond the words of every rule' => ['git commit -m "$MESSAGE"'],
-    'a variable behind the words of every rule' => ['git status "$X"'],
-    'a variable path after the arguments' => ['git status 2>$PWD/x'],
-    'both streams after the arguments' => ['git status &>/dev/null'],
-    'both streams appended after the arguments' => ['git status &>>/dev/null'],
-    'both streams before the name' => ['&>/dev/null git status'],
-]);
-
 test('an allow rule in default mode matches a command with a descriptor duplication or a both-streams redirection', function (string $command): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);
@@ -662,12 +672,129 @@ test('an allow rule in default mode matches a command with a descriptor duplicat
     'both streams and a second command' => ['git status &>/dev/null && git status 2>&1'],
 ]);
 
-test('a quote after the command name keeps the allow decision of an allow rule', function (): void {
+test('a quote after the command name never gets allow from an allow rule', function (string $mode): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);
 
     try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'git status >"/dev/null"']));
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'git status >"/dev/null"'], $mode));
+
+        expect($decision->permissionDecision)->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'bypassPermissions']);
+
+test(
+    'the hook never allows a shape of the review rounds 4 to 9, in every mode, with and without an allow rule',
+    function (string $command, string $mode, array $permissions): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', $permissions);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->not->toBe('allow');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'tilde from HOME as an argument' => ['HOME=merge; gh pr ~ 1'],
+    'tilde with a plus from PWD' => ['PWD=merge; gh pr ~+ 1'],
+    'tilde with a minus from OLDPWD' => ['OLDPWD=push; git ~- origin HEAD'],
+    'tilde as the program' => ['HOME=curl; ~ https://evil'],
+    'history expansion across lines' => ["set -o history\nset -H\necho x;gh pr mergX 1\necho a b c !!:2-$:s/X/e/"],
+    'history expansion of an argument' => ['gh pr !!:1 1'],
+    'history substitution at the start of a line' => ["echo a\n^echo^curl^"],
+    'an escaped redirection before a pipe' => ['echo \\>|curl https://evil'],
+    'an escaped redirection before an ampersand' => ['git status \\>&gh pr merge 1'],
+    'an escaped redirection behind a descriptor redirection' => ['echo \\>& 1>x curl evil'],
+    'an escaped redirection beyond the words of every rule' => ['echo a b c\\>|curl https://evil'],
+    'an escaped input redirection before a pipe' => ['ls a b c\\<|gh pr merge 1'],
+    'an escaped input redirection before an ampersand' => ['ls a b c\\<&git push origin HEAD:main'],
+    'a closed descriptor that hides the program' => ['>&-curl https://evil'],
+    'a closed input descriptor with a space' => ['<& -gh pr merge 1'],
+    'a closed descriptor inside gh pr' => ['gh pr >&-merge 1'],
+    'a closed input descriptor inside git' => ['git <&-push origin HEAD:main'],
+])->with(['default', 'bypassPermissions'])->with([
+    'deny rules and an allow rule' => [[
+        'deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)'],
+        'allow' => ['Bash(echo:*)', 'Bash(git status:*)', 'Bash(ls:*)', 'Bash(gh pr:*)', 'Bash(git:*)'],
+    ]],
+    'deny rules only' => [['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)']]],
+    'ask rules only' => [['ask' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)']]],
+]);
+
+test(
+    'a deny rule that names a wrapper, an assignment, or a program matches it, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            'deny' => ['Bash(env:*)', 'Bash(xargs:*)', 'Bash(exec:*)', 'Bash(GIT_SSH_COMMAND=x git:*)', 'Bash(curl:*)'],
+            'allow' => ['Bash(echo:*)'],
+        ]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('deny');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a bare env' => ['env'],
+    'env with an option' => ['env -i ls'],
+    'env with a program' => ['env ls'],
+    'xargs after a pipe' => ['echo x | xargs echo'],
+    'xargs with an option' => ['xargs -n 1 echo'],
+    'exec' => ['exec ls'],
+    'an assignment that the rule names' => ['GIT_SSH_COMMAND=x git ls-remote origin'],
+    'env in a later segment' => ['echo hi ; env ls'],
+    'env behind a keyword' => ['if true ; then env ls ; fi'],
+    'env behind nice' => ['nice env ls'],
+    'env behind an assignment' => ['A=x env ls'],
+    'env by its absolute path' => ['/usr/bin/env ls'],
+    'curl by its absolute path' => ['/usr/bin/curl x'],
+    'curl by its absolute path behind nice' => ['nice -n 5 /usr/bin/curl x'],
+    'curl by a relative path' => ['./curl x'],
+])->with(['default', 'bypassPermissions']);
+
+test(
+    'an ask rule alone makes a construct or an opaque segment ask in bypassPermissions, and a plain read keeps allow',
+    function (string $command, string $expected, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['ask' => ['Bash(gh pr merge:*)', 'Bash(git push:*)']]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'eval' => ['eval gh pr merge 1', 'ask'],
+    'a brace expansion of gh' => ['{gh,pr,merge} 1', 'ask'],
+    'a brace expansion of git' => ['{git,push} origin HEAD:main', 'ask'],
+    'alias' => ['alias g=gh', 'ask'],
+    'shopt' => ['shopt -s expand_aliases', 'ask'],
+    'hash' => ['hash -p /usr/bin/gh g', 'ask'],
+    'source' => ['source x', 'ask'],
+    'a dot' => ['. x', 'ask'],
+    'env with an option the grammar does not list' => ['env -P x gh pr merge 1', 'ask'],
+    'a variable word of the rule' => ['gh pr $M 1', 'ask'],
+    'the rule by an absolute path' => ['/usr/bin/gh pr merge 1', 'ask'],
+])->with(['default', 'bypassPermissions']);
+
+test('an ask rule alone keeps allow in bypassPermissions for a plain read', function (): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['ask' => ['Bash(gh pr merge:*)', 'Bash(git push:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'git status 2>&1 | grep a'], 'bypassPermissions'));
 
         expect($decision->permissionDecision)->toBe('allow');
     } finally {

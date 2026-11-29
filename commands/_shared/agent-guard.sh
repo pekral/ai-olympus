@@ -64,46 +64,55 @@
 #   checks the permission rules against the rewritten Bash command, not
 #   the original one, so the hook checks the original command against the Bash `deny`, `ask`, and `allow` rules of the
 #   project `.claude/settings.json` and `.claude/settings.local.json`, the user `settings.json` (in `CLAUDE_CONFIG_DIR`
-#   when it is set, otherwise in `~/.claude`), and the two `managed-settings.json` files. A deny match is `deny`. The
-#   hook returns `allow` only when every segment of the command matches an allow rule, or when `permission_mode` is
-#   `bypassPermissions`; every other case is `ask`: an ask match, an unreadable settings file, a user file that cannot
-#   be located, a rule shape this check does not support, and a construct it cannot split (a subshell, a command
-#   substitution, a backtick, a leading `!`, a shell keyword, `eval`, `trap`, `alias`, `shopt`, `hash`). `ask` and
-#   `allow` carry `updatedInput` with every field of the tool input kept and `command` replaced by
+#   when it is set, otherwise in `~/.claude`), and the two `managed-settings.json` files. `ask` and `allow` carry
+#   `updatedInput` with every field of the tool input kept and `command` replaced by
 #   `/bin/bash '<abs>/agent-guard.sh' exec <role> --project '<project>' -- '<original command>'`.
-#   Supported rule shapes are `Bash`, `Bash(x)`, `Bash(x *)`, and `Bash(x:*)`. A command is split at `&&`, `||`,
-#   `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick; the `&` of a redirection operator is no
-#   separator, because the hook first rewrites every such operator (see below). The hook does not parse quotes or comments, so it
-#   cannot tell which backslash-newline the shell joins (an escaped backslash and a comment do not continue a line).
-#   It matches a deny or ask rule against the segments of the command as written and of the command with every
-#   backslash-newline removed. A command that holds a backslash directly before a newline never gets `allow` from an allow
-#   rule, and in `bypassPermissions` it asks while a deny or ask rule exists and none matched. An allow rule is matched
-#   after only the wrappers the session itself strips (`timeout time nice nohup stdbuf`), so a leading `NAME=value` word
-#   or another wrapper never gets `allow` from a rule.
-#   The hook splits words at whitespace and does not parse quotes, and a wrapper takes options it does not model. It
-#   first rewrites every redirection operator to its plain form before it splits the command into segments (`&>` and
-#   `&>>` to `>` and `>>`, `<<-` to `<<`, `>&`, `<&`, and `>|` to `>` and `<`), then removes every redirection from the
-#   words of a segment, as the shell does, wherever it stands: a redirection word with its operand (`>/dev/null`, `2>&1`,
-#   `</dev/null`, `<<<x`, `<<- EOF`) and a redirection attached to a word, which it splits at the first `<` or `>`
-#   (`curl>/dev/null` is `curl`, `gh pr merge<$X 1` is `gh pr merge 1`). An operand that is certainly one word (no
-#   quote that the word leaves open, no backslash, no `$[`, `${`, or `$(`) is removed with the redirection. An operand
-#   that can span whitespace leaves a marker that is opaque. One closed grammar (`identify` in DECIDE_JQ) then runs on the words
-#   that remain and returns the command name with the words behind it. A deny or ask rule is matched against those
-#   words, and against the same words with the quotes and backslashes removed, on the command as written and with every
-#   backslash-newline removed. Before the name the grammar accepts: an assignment whose value holds no quote, backslash,
-#   `$`, backtick, `<`, or `>`; a bare `--`; a shell keyword; and the wrappers `timeout time nice nohup stdbuf xargs env
-#   exec command builtin noglob` followed only by the options of their closed lists (`eat`). Every wrapper accepts `--`.
-#   The command name starts with no `-` and holds no quote, backslash, `$`, backtick, glob character, `<`, `>`, or `=`.
-#   Any other word is opaque (`env -P x curl`, `xargs -J % curl`, `nice --adjustment 5 curl`, `exec -la x curl`,
-#   `A="x y" curl`, `>"a b" curl`, `env foo.bar=1 curl`), and so is an `xargs` with no command word and an
-#   `xargs -I <w>` whose command name is `<w>`. An opaque segment never gets `allow` from an allow rule, and in `bypassPermissions` it
-#   asks while a deny or ask rule exists and none matched. In `bypassPermissions` a segment also asks in that case when one
-#   of the first N words of its command (the name and the words behind it), where N is the longest word count of a deny or
-#   ask rule, holds a quote, a backslash, `$`, a backtick, a glob character, `<`, `>`, or `&`: a rule can match only those
-#   words, and the hook cannot prove that such a word is the literal text the rule names (`gh pr $M 1`, `gh pr m?rge 1`).
-#   A word behind the N-th word never causes that ask. A deny or ask match still wins over that. `trap`, `alias`,
-#   `shopt`, and `hash` count as `eval`. In `bypassPermissions` a command whose name is a variable or a glob asks when a
-#   deny rule exists.
+#   Supported rule shapes are `Bash`, `Bash(x)`, `Bash(x *)`, and `Bash(x:*)`.
+#   The decision, in this order:
+#     1. A deny match is `deny`, in every mode, for every command.
+#     2. An unreadable settings file, a user file that cannot be located, a rule shape this check does not support, and
+#        an ask match are `ask`.
+#     3. `allow` only for an INERT line (below). Every other command is `ask`. No shape of the shell grammar can widen
+#        that decision, because the hook does not model the grammar to allow a command: it allows only a line in which
+#        the shell has nothing to expand, split, rewrite, or redirect.
+#   Inert line. The whole command is one positive character class `[A-Za-z0-9_./:@%+,=-]` and single spaces (no leading
+#   or trailing space, no tab, no newline). The separators are the standalone tokens `|`, `||`, `&&`, and `;`. The
+#   redirections are the standalone tokens `2>&1`, `>/dev/null`, `2>/dev/null`, and `&>/dev/null`. Anything else makes
+#   the line not inert: a quote, a backslash, `$`, a backtick, `~`, `!`, `^`, a glob or brace character, a parenthesis,
+#   `#`, `<`, any other `>` or `&` form, a here-document, a tab, a newline. A line that is not inert never gets `allow`.
+#   Besides that, an inert line gets `allow` only when it runs no construct the hook cannot split (a shell keyword such
+#   as `if` or `for`, a leading `!`, or one of `eval`, `trap`, `alias`, `shopt`, `hash`, `source`, `.`, which run or
+#   define a command from text the hook does not read) and has no opaque segment (below).
+#   Modes. In `bypassPermissions` an inert line gets `allow`; while no deny and no ask rule exists nothing needs
+#   protecting, so every command gets `allow` then. In every other mode an inert line gets `allow` only when an allow
+#   rule matches every segment. A command is split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a newline, `(`, `)`,
+#   `{`, `}`, and a backtick. The `&` of a redirection operator is no separator, because the hook first rewrites every such
+#   operator to its plain form (see below). An allow rule is matched after only the wrappers the session itself strips
+#   (`timeout time nice nohup stdbuf`), so a leading `NAME=value` word or another wrapper never gets `allow` from a rule.
+#   The accepted cost: in `bypassPermissions` with a deny or ask rule, a confined role asks for every command with a
+#   quote, a variable, a glob, a tilde, or another redirection (`git commit -m "$MSG"`, `gh pr view *.md`,
+#   `git status >"/dev/null"`). A confined role is a read-only reviewer or orchestrator, so ask is the safe direction.
+#   Deny and ask matching. The hook splits at whitespace and does not parse quotes, and a wrapper takes options it does not
+#   model. It first rewrites every redirection operator to its plain form before it splits the command into segments
+#   (`&>` and `&>>` to `>` and `>>`, `<<-` to `<<`, `>&`, `<&`, and `>|` to `>` and `<`), then removes every redirection
+#   from the words of a segment, as the shell does, wherever it stands: a redirection word with its operand
+#   (`>/dev/null`, `2>&1`, `</dev/null`, `<<<x`, `<<- EOF`) and a redirection attached to a word, which it splits at the
+#   first `<` or `>` (`curl>/dev/null` is `curl`, `gh pr merge<$X 1` is `gh pr merge 1`). An operand that is certainly one
+#   word is removed with the redirection. An operand that can span whitespace leaves a marker that is opaque. One closed
+#   grammar (`chain` in DECIDE_JQ) then walks the words that remain. A deny or ask rule is matched against every view
+#   of a segment: the words as written, and the words that remain after each step of the grammar, so a rule that names a
+#   wrapper (`env`, `xargs`, `exec`), an assignment (`GIT_SSH_COMMAND=x git`), or the program matches its own step. Each
+#   view is also matched with the first word reduced to its last path component (`/usr/bin/curl` is `curl`), and a
+#   wrapper is recognised by that component too. Every view is also matched with the quotes and backslashes removed, on
+#   the command as written and with every backslash-newline removed. The grammar accepts, before the command name: an
+#   assignment whose value holds no quote, backslash, `$`, backtick, `<`, or `>`; a bare `--`; a shell keyword; and the
+#   wrappers `timeout time nice nohup stdbuf xargs env exec command builtin noglob` followed only by the options of their
+#   closed lists (`eat`). Every wrapper accepts `--`. The command name starts with no `-` and holds no quote, backslash,
+#   `$`, backtick, glob character, `<`, `>`, or `=`. Any other word is opaque (`env -P x curl`, `xargs -J % curl`,
+#   `nice --adjustment 5 curl`, `exec -la x curl`, `env foo.bar=1 curl`), and so is an `xargs` with no command word and an
+#   `xargs -I <w>` whose command name is `<w>`. In `bypassPermissions` with a deny or ask rule, and in every other mode for
+#   an allow rule, an opaque segment never gets `allow`. The opaque and wrapper check runs when a deny or an ask rule
+#   exists.
 #
 # Review head
 #   Run by the unconfined session before it creates or moves a review worktree. Exit 0 when the tree of <commit>
@@ -330,51 +339,63 @@ def eat($o):
 def duration: "^[0-9]+([.][0-9]+)?[smhd]?$";
 def int_operand: "^-?[0-9]+$";
 def buffer_mode: "(L|[0-9]+([KMGTPEZY]B?)?)";
-def identify:
-  if . == null or length == 0 then .
-  elif (.[0] == redir_sentinel) then null
-  elif (.[0] | assignment_word) then .[1:] | identify
-  elif .[0] == "--" then .[1:] | identify
-  elif (.[0] as $t | keywords | index($t)) then .[1:] | identify
-  elif wrapper("timeout") then
-    (.[1:] | eat({dd: true, flags: ["--preserve-status", "--foreground", "-v", "--verbose"], attached: [],
-      valued: {"-k": duration, "-s": "^[A-Za-z0-9]+$"}})
-      | if . == null or length == 0 or (.[0] | test(duration) | not) then null else .[1:] | identify end)
-  elif wrapper("time") then .[1:] | eat({dd: true, flags: ["-p"], valued: {}, attached: []}) | identify
-  elif wrapper("nice") then
-    .[1:] | eat({dd: true, flags: [], valued: {"-n": int_operand}, attached: ["^-n-?[0-9]+$", "^--adjustment=-?[0-9]+$"]}) | identify
-  elif wrapper("nohup") then .[1:] | eat({dd: true, flags: [], valued: {}, attached: []}) | identify
-  elif wrapper("stdbuf") then
-    .[1:] | eat({dd: true, flags: [], valued: {"-i": ("^" + buffer_mode + "$"), "-o": ("^" + buffer_mode + "$"), "-e": ("^" + buffer_mode + "$")},
-      attached: ["^-[ioe]" + buffer_mode + "$", "^--(input|output|error)=" + buffer_mode + "$"]}) | identify
-  elif wrapper("xargs") then
-    (.[1:]) as $args
-    | ($args | eat({dd: true, flags: ["-0", "-r", "-t", "-x", "-o", "--null", "--no-run-if-empty", "--verbose"], attached: [],
-        valued: {"-n": int_operand, "-L": int_operand, "-P": int_operand, "-s": int_operand, "-I": "^[A-Za-z0-9_%@.-]+$"}})) as $rest
-    | if $rest == null then null
-      else ($rest | identify) as $id
-        | if $id == null or ($id | length) == 0 then null
-          else ($args[: (($args | length) - ($rest | length))] | index("-I")) as $i
-            | if $i != null and $args[$i + 1] == $id[0] then null else $id end
-          end
-      end
-  elif wrapper("env") then
-    .[1:] | eat({dd: true, flags: ["-i", "--ignore-environment"], attached: [],
-      valued: {"-u": "^[A-Za-z_][A-Za-z0-9_]*$", "-C": "^[A-Za-z0-9_./-]+$"}}) | identify
-  elif wrapper("exec") then
-    .[1:] | eat({dd: true, flags: ["-c", "-l"], attached: [], valued: {"-a": "^[A-Za-z0-9_./-]+$"}}) | identify
-  elif wrapper("command") then .[1:] | eat({dd: true, flags: ["-p"], valued: {}, attached: []}) | identify
-  elif (.[0] as $t | ["builtin", "noglob"] | index($t)) then .[1:] | eat({dd: true, flags: [], valued: {}, attached: []}) | identify
-  elif (.[0] | name_word) then .
-  else null end;
-def deny_view: norm | unredir | map(select(. != redir_sentinel)) | (identify // .);
-def segments(f): [splits(separators)] | map(f | join(" ")) | map(select(length > 0));
-def eval_like: ["eval", "trap", "alias", "shopt", "hash"];
-def runs_eval: [splits(separators)] | map(norm | unredir | identify | .[0] // "") | any(. as $n | eval_like | any(. == $n));
-def literal_word: test("^[^\"\\\\\u0027$`*?\\[<>&\u0001]+$");
-def unidentified_in($window): [splits(separators)] | any(norm | unredir | length > 0
-  and (identify as $id | $id == null or any(. == redir_sentinel) or ($id[:$window] | any(literal_word | not))));
-def opaque_name: split(" ")[0] | test("[$*?\\[]");
+# The views of one segment for a deny or ask rule: the words, and the words that remain after each step of the closed
+# grammar (an assignment, a bare `--`, a keyword, or a wrapper with the options of its closed list). A rule that names a
+# wrapper or an assignment then matches its own step, and a rule that names the program matches the last one. A chain
+# that ends in null is opaque: a word the grammar cannot classify. A wrapper and a program also match by the last
+# component of a path (`/usr/bin/env`).
+def chain:
+  def wrapper($w): (.[0] | sub("^.*/(?=.)"; "")) == $w;
+  def nxt:
+    if (.[0] == redir_sentinel) then null
+    elif (.[0] | assignment_word) then .[1:]
+    elif .[0] == "--" then .[1:]
+    elif (.[0] as $t | keywords | index($t)) then .[1:]
+    elif wrapper("timeout") then
+      (.[1:] | eat({dd: true, flags: ["--preserve-status", "--foreground", "-v", "--verbose"], attached: [],
+        valued: {"-k": duration, "-s": "^[A-Za-z0-9]+$"}})
+        | if . == null or length == 0 or (.[0] | test(duration) | not) then null else .[1:] end)
+    elif wrapper("time") then .[1:] | eat({dd: true, flags: ["-p"], valued: {}, attached: []})
+    elif wrapper("nice") then
+      .[1:] | eat({dd: true, flags: [], valued: {"-n": int_operand}, attached: ["^-n-?[0-9]+$", "^--adjustment=-?[0-9]+$"]})
+    elif wrapper("nohup") then .[1:] | eat({dd: true, flags: [], valued: {}, attached: []})
+    elif wrapper("stdbuf") then
+      .[1:] | eat({dd: true, flags: [], valued: {"-i": ("^" + buffer_mode + "$"), "-o": ("^" + buffer_mode + "$"), "-e": ("^" + buffer_mode + "$")},
+        attached: ["^-[ioe]" + buffer_mode + "$", "^--(input|output|error)=" + buffer_mode + "$"]})
+    elif wrapper("xargs") then
+      (.[1:]) as $args
+      | ($args | eat({dd: true, flags: ["-0", "-r", "-t", "-x", "-o", "--null", "--no-run-if-empty", "--verbose"], attached: [],
+          valued: {"-n": int_operand, "-L": int_operand, "-P": int_operand, "-s": int_operand, "-I": "^[A-Za-z0-9_%@.-]+$"}})) as $rest
+      | if $rest == null then null
+        else ($rest | chain | last) as $id
+          | if $id == null or ($id | length) == 0 then null
+            else ($args[: (($args | length) - ($rest | length))] | index("-I")) as $i
+              | if $i != null and $args[$i + 1] == $id[0] then null else $rest end
+            end
+        end
+    elif wrapper("env") then
+      .[1:] | eat({dd: true, flags: ["-i", "--ignore-environment"], attached: [],
+        valued: {"-u": "^[A-Za-z_][A-Za-z0-9_]*$", "-C": "^[A-Za-z0-9_./-]+$"}})
+    elif wrapper("exec") then
+      .[1:] | eat({dd: true, flags: ["-c", "-l"], attached: [], valued: {"-a": "^[A-Za-z0-9_./-]+$"}})
+    elif wrapper("command") then .[1:] | eat({dd: true, flags: ["-p"], valued: {}, attached: []})
+    elif (.[0] as $t | ["builtin", "noglob"] | index(($t | sub("^.*/(?=.)"; "")))) then
+      .[1:] | eat({dd: true, flags: [], valued: {}, attached: []})
+    elif (.[0] | name_word) then false
+    else null end;
+  if length == 0 then [.]
+  else nxt as $n | if $n == false then [.] elif $n == null then [., null] else [.] + ($n | chain) end end;
+def identify: chain | last;
+def segment_words: norm | unredir | map(select(. != redir_sentinel));
+def views: segment_words | chain | map(select(. != null)
+  | if length > 0 and (.[0] | contains("/")) and ((.[0] | sub("^.*/"; "")) != "") then [., [.[0] | sub("^.*/"; "")] + .[1:]] else [.] end) | add | map(join(" "));
+def segments(f): [splits(separators)] | map(f) | add // [] | map(select(length > 0));
+def eval_like: ["eval", "trap", "alias", "shopt", "hash", "source", "."];
+def runs_eval: [splits(separators)] | map(segment_words | identify | .[0] // "") | any(. as $n | eval_like | any(. == $n));
+def opaque_segment: [splits(separators)] | any(segment_words | length > 0 and (identify == null));
+def inert_word: test("\\A[A-Za-z0-9_./:@%+,=-]+\\z");
+def inert_token: inert_word or IN("|", "||", "&&", ";", "2>&1", ">/dev/null", "2>/dev/null", "&>/dev/null");
+def inert: split(" ") | all(.[]; inert_token);
 def unsupported_construct: test("[(){}`]") or test("(^|[;&|\n][ \t]*)!") or
   ([splits("\\|\\||&&|\\|&|[;|&\n]")] | map(norm | .[0] // "") | any(. as $w | (keywords + unsplittable) | index($w)));
 def parse_rule:
@@ -392,26 +413,22 @@ def matches($seg): if .kind == "all" then true
   else false end;
 .command as $raw
 | ($raw | gsub("\\\\\n"; "")) as $joined
-| ($raw | contains("\\\n")) as $continued
 | ([$raw, $joined] | unique) as $forms
 | ($forms | map(redirections)) as $rforms
-| ($rforms | map(segments(deny_view)) | add) as $plain
-| ($plain + ($rforms | map(dequote | segments(deny_view)) | add)) as $dsegs
-| ($raw | redirections | segments(norm | strip_harness)) as $asegs
+| (($rforms | map(segments(views)) | add) + ($rforms | map(dequote | segments(views)) | add)) as $dsegs
+| ($raw | redirections | segments([norm | strip_harness | join(" ")])) as $asegs
 | (.rules.deny | map(parse_rule)) as $deny
 | (.rules.ask | map(parse_rule)) as $ask
 | (.rules.allow | map(parse_rule)) as $allow
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_eval)) as $construct
-| ($continued and (($deny + $ask) | length) > 0) as $hidden
-| ([($deny + $ask)[] | select(.kind == "prefix" or .kind == "exact") | .value | split(" ") | length] | max // 0) as $window
-| any($rforms[]; unidentified_in(0)) as $unidentified
-| (any($rforms[]; unidentified_in($window)) and (($deny + $ask) | length) > 0) as $guarded
+| (any($rforms[]; opaque_segment)) as $opaque
+| ($raw | inert) as $inert
+| ($inert and ($construct | not) and ($opaque | not)) as $plain
 | if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "deny"
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "ask"
-  elif .mode == "bypassPermissions" and ($hidden | not) and ($guarded | not) and (($deny | length) == 0 or (($construct | not) and (any($plain[]; opaque_name) | not))) then "allow"
-  elif $construct then "ask"
-  elif ($unidentified | not) and ($continued | not) and ($asegs | length) > 0 and all($asegs[]; . as $s | any($allow[]; matches($s))) then "allow"
+  elif .mode == "bypassPermissions" and ((($deny + $ask) | length) == 0 or $plain) then "allow"
+  elif $plain and ($asegs | length) > 0 and all($asegs[]; . as $s | any($allow[]; matches($s))) then "allow"
   else "ask" end'
 
 # The decision for one command: deny, ask, or allow.
@@ -994,6 +1011,22 @@ self_test() {
   check 'the quoted command is the original command' \
     test "$(sh -c "printf '%s' $(shell_quote "a'b \$HOME \"c\"")")" == "a'b \$HOME \"c\""
 
+  # The commands that one jq run decides: each plain read with one special character inserted at every position. The
+  # decision of the whole program must never be allow for any of them (the line is no longer inert).
+  mutated_allows() {
+    local rules mode out='' program
+    # shellcheck disable=SC2016
+    program='["git status", "echo a ; curl x", "cat a && grep b", "git status 2>&1"] as $bases
+      | ["~", "!", "^", "\\", "\"", ([39] | implode), "$", "(", ")", "{", "}", "[", "]", "*", "?", "<", ">", "&", "|", ";", "#", "`", "\n", "\t", "\u0001"] as $chars
+      | [$bases[] | . as $b | range(0; ($b | length) + 1) as $i | $chars[] as $c | $b[:$i] + $c + $b[$i:]] | unique
+      | map(. as $cmd | {command: $cmd, mode: $mode, rules: $rules} | '
+    rules="$(collect_rules "$1")"
+    for mode in default bypassPermissions; do
+      out="$out$(jq -cn --arg mode "$mode" --argjson rules "$rules" "$program $DECIDE_JQ | select(. == \"allow\") | \$cmd)" )"
+    done
+    jq -cs 'add // [] | unique' <<<"$out"
+  }
+
   mkdir -p "$tmp/.claude"
   printf '{"permissions":{"deny":["Bash(curl:*)"],"ask":["Bash(gh pr merge *)"],"allow":["Bash(git status:*)","Bash(ls)"]}}' \
     >"$tmp/.claude/settings.json"
@@ -1078,15 +1111,21 @@ self_test() {
         test "$(decide_command "$command" "$tmp" "$mode")" == ask
     done
   done
-  for command in 'git status 2>&1' 'git>/dev/null status' 'git status>/dev/null' 'nice </dev/null -n 5 git status' \
-    'env 2>/dev/null -i git status' '>/dev/null nice -n 5 git status' 'git status >/dev/null'; do
-    check "a command the grammar identifies behind a redirection keeps allow in bypassPermissions: $command" \
+  # An inert line is one positive character class plus single spaces, with the separators and the redirections only as
+  # the exact standalone tokens. Every plain read command of a confined role keeps `allow` in bypassPermissions.
+  for command in 'git status' 'git log --oneline -5' 'git diff origin/master...HEAD --stat' 'gh pr view 707 --json headRefOid' \
+    'ls -la' 'grep -rn foo src' 'git status 2>&1' 'git status >/dev/null' 'git status 2>/dev/null' 'git status &>/dev/null' \
+    'env 2>/dev/null -i git status' 'git status ;' 'cat a | grep b' 'git status && git log' '>/dev/null nice -n 5 git status' 'nohup -- git status' 'timeout -s KILL 5 git status' \
+    'nice -n 5 git status' 'env -i FOO=1 git status' 'echo u | xargs -n 1 git status' 'exec -a x git status'; do
+    check "an inert command keeps allow in bypassPermissions: $command" \
       test "$(decide_command "$command" "$tmp" bypassPermissions)" == allow
   done
-  for command in 'A+=x B[0]=y git status' 'nohup -- git status' 'timeout -s KILL 5 git status' 'nice -n 5 git status' \
-    'env -i FOO=1 git status' 'echo u | xargs -n 1 git status' 'exec -a x git status'; do
-    check "a command the grammar identifies keeps allow in bypassPermissions: $command" \
-      test "$(decide_command "$command" "$tmp" bypassPermissions)" == allow
+  # shellcheck disable=SC2016
+  for command in 'git>/dev/null status' 'git status>/dev/null' 'nice </dev/null -n 5 git status' \
+    'A+=x B[0]=y git status' 'git status >"/dev/null"' 'git commit -m "$MSG"' 'gh pr view *.md' 'git status &>>/dev/null' \
+    'git status >| /dev/null' 'git status 0<&0' 'git status <<<x' ' git status' 'git  status' $'git status\t' 'git status ~'; do
+    check "a command that is not inert never gets allow in bypassPermissions while a rule exists: $command" \
+      test "$(decide_command "$command" "$tmp" bypassPermissions)" == ask
   done
   mkdir -p "$tmp/multi/.claude"
   printf '{"permissions":{"deny":["Bash(curl:*)","Bash(gh pr merge:*)","Bash(git push:*)","Bash(openssl s_client:*)"],"allow":["Bash(git status:*)","Bash(echo:*)"]}}' \
@@ -1115,20 +1154,50 @@ self_test() {
         test "$(decide_command "$command" "$tmp/multi" "$mode")" == ask
     done
   done
-  # shellcheck disable=SC2016
-  for command in 'git status &>/dev/null' 'git status &>>/dev/null' '&>/dev/null git status' 'git status 2>$PWD/x' $'git status <<- X\nX' \
-    'git status 0<&0' 'git status >| /dev/null' 'git status "$X"' 'git commit -m "$MESSAGE"' 'gh pr view *.md'; do
-    check "a redirection the shell removes without a trace keeps allow in bypassPermissions: $command" \
-      test "$(decide_command "$command" "$tmp/multi" bypassPermissions)" == allow
-  done
   for command in 'git status 2>&1' 'git status &>/dev/null' 'git status &>/dev/null && git status 2>&1'; do
     check "an allow rule matches a descriptor duplication or a both-streams redirection: $command" \
       test "$(decide_command "$command" "$tmp/multi")" == allow
   done
-  check 'a quoted redirection target after the command name keeps the allow rule' \
-    test "$(decide_command 'git status >"/dev/null"' "$tmp")" == allow
+  check 'a quoted redirection target after the command name never gets allow from an allow rule' \
+    test "$(decide_command 'git status >"/dev/null"' "$tmp")" == ask
   check 'a command with a line continuation is never allowed by an allow rule' \
     test "$(decide_command $'git status \\\n--short' "$tmp")" == ask
+  # The shapes of the review rounds 4 to 9 are never allowed: tilde, history expansion, an escaped redirection operator
+  # before a separator, a closed descriptor, a wrapper or an assignment that a rule names, and a construct under an ask rule.
+  # shellcheck disable=SC2016
+  for command in 'HOME=merge; gh pr ~ 1' 'PWD=merge; gh pr ~+ 1' 'OLDPWD=push; git ~- origin HEAD' 'HOME=curl; ~ https://evil' \
+    $'set -o history\nset -H\necho x;gh pr mergX 1\necho a b c !!:2-$:s/X/e/' $'echo a\n^echo^curl^' 'gh pr !!:1 1' \
+    'echo \>|curl https://evil' 'git status \>&gh pr merge 1' 'echo \>& 1>x curl evil' 'echo a b c\>|curl https://evil' \
+    'ls a b c\<|gh pr merge 1' 'ls a b c\<&git push origin HEAD:main' '>&-curl https://evil' '<& -gh pr merge 1' \
+    'gh pr >&-merge 1' 'git <&-push origin HEAD:main' 'curl x' '/usr/bin/curl x' 'gh pr merge 1'; do
+    for mode in default bypassPermissions; do
+      check "a shape of the review rounds never gets allow: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/multi" "$mode")" != allow
+    done
+  done
+  mkdir -p "$tmp/wrap/.claude" "$tmp/askonly/.claude"
+  printf '{"permissions":{"deny":["Bash(env:*)","Bash(xargs:*)","Bash(exec:*)","Bash(GIT_SSH_COMMAND=x git:*)","Bash(curl:*)"],"allow":["Bash(echo:*)"]}}' \
+    >"$tmp/wrap/.claude/settings.json"
+  for command in 'env' 'env -i ls' 'env ls' 'echo x | xargs echo' 'xargs -n 1 echo' 'exec ls' 'GIT_SSH_COMMAND=x git ls-remote origin' \
+    'echo hi ; env ls' 'if true ; then env ls ; fi' 'nice env ls' 'A=x env ls' '/usr/bin/env ls' '/usr/bin/curl x' 'nice -n 5 /usr/bin/curl x'; do
+    for mode in default bypassPermissions; do
+      check "a deny rule that names a wrapper, an assignment, or a program by name matches it: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/wrap" "$mode")" == deny
+    done
+  done
+  printf '{"permissions":{"ask":["Bash(gh pr merge:*)","Bash(git push:*)"]}}' >"$tmp/askonly/.claude/settings.json"
+  # shellcheck disable=SC2016
+  for command in 'eval gh pr merge 1' '{gh,pr,merge} 1' '{git,push} origin HEAD:main' 'alias g=gh' 'shopt -s expand_aliases' \
+    'hash -p /usr/bin/gh g' 'source x' '. x' 'env -P x gh pr merge 1' 'gh pr $M 1' 'gh pr merge 1' '/usr/bin/gh pr merge 1'; do
+    for mode in default bypassPermissions; do
+      check "an ask rule alone makes a construct or an opaque segment ask: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/askonly" "$mode")" == ask
+    done
+  done
+  check 'a plain read of a confined role keeps allow in bypassPermissions under an ask rule' \
+    test "$(decide_command 'git status 2>&1 | grep a' "$tmp/askonly" bypassPermissions)" == allow
+  check 'every command with one special character added to a plain read stays unallowed, in both modes' \
+    test "$(mutated_allows "$tmp/multi")" == '[]'
   printf '{"permissions":{"deny":["Bash(git * --force)"]}}' >"$tmp/.claude/settings.local.json"
   check 'an unsupported rule shape asks' test "$(decide_command 'ls' "$tmp")" == ask
 
