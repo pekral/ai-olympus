@@ -189,11 +189,15 @@
 #   Classifies the actual patch before a merge dispatch selects a reviewer. A
 #   focused scope still runs dependency, configuration, baseline, and supply-chain
 #   checks. It only avoids an application-code review when no application code changed.
-#   `focused-tooling` accepts only composer metadata and PHPStan configuration or
-#   baseline files. A changed composer.json is compared at --base and --head; only
+#   `focused-tooling` accepts only composer metadata and a PHPStan baseline that
+#   lists ignored errors and nothing else. A change to executable PHPStan
+#   configuration (a service, an include, a bootstrap file, any other baseline
+#   content, or any other neon file) is conservative. A changed composer.json is compared at --base and --head; only
 #   existing string constraints in require / require-dev may differ, and each change
 #   must be a patch-level caret upgrade. A changed composer.lock must keep its package
-#   identities and change versions by patch increases only. Missing trees, malformed
+#   identities and change versions by patch increases only; a changed reference
+#   is a 40-digit commit id, and a source or dist URL moves only with it and the
+#   version. Missing trees, malformed
 #   or binary entries, mode changes, symlinks, unknown paths, a major, wildcard, or
 #   development-source constraint, a non-patch lock change, and every other composer
 #   field change are conservative. Scope is evidence, never a flag.
@@ -1298,6 +1302,13 @@ merge_scope() {
   if [[ "$forced" != "none" || "$floor" != "none" || "$override" != "none" ]]; then
     printf 'merge-scope=conservative\nmerge-scope-reason=classification-constraint-%s-%s-%s\nmerge-scope-full-application-review=yes\n' "$(safe_display "$forced")" "$(safe_display "$floor")" "$(safe_display "$override")"; return 0
   fi
+  # Executable static-analysis configuration (a service, an include, a bootstrap file, a
+  # baseline with more than `parameters.ignoreErrors`) runs code at the next analysis. The
+  # focused review reads no application code, so such a diff takes the full review: the
+  # focused scope holds only data (a lock patch bump, a baseline that lists ignored errors).
+  if [[ "$config_executable" -eq 1 ]]; then
+    printf 'merge-scope=conservative\nmerge-scope-reason=static-analysis-executable-configuration\nmerge-scope-full-application-review=yes\n'; return 0
+  fi
   fingerprint="$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --binary --full-index --no-color --no-ext-diff --no-textconv --no-renames "$base_arg...$head_arg" | git patch-id --verbatim | awk 'NR == 1 { print $1 }')" || {
     printf 'merge-scope=conservative\nmerge-scope-reason=proof-unreadable\nmerge-scope-full-application-review=yes\n'; return 0
   }
@@ -1310,7 +1321,6 @@ merge_scope() {
     while IFS= read -r line; do case "$line" in 0) printf 'merge-scope-check=runtime-dependency-compatibility\n' ;; 1) printf 'merge-scope-check=development-dependency-compatibility\n' ;; esac; done < <(jq -r '[.[].group] | unique[]' <<<"$composer_changes")
   fi
   [[ "$lock_changed" -eq 0 ]] || printf 'merge-scope-check=lock-and-supply-chain-integrity\n'
-  [[ "$config_executable" -eq 0 ]] || printf 'merge-scope-check=static-analysis-executable-configuration-security\n'
   if [[ "$lock_changed" -eq 1 ]]; then
     printf 'merge-scope-low-risk-eligible=yes\n'
   else
@@ -1948,7 +1958,6 @@ TEXT
   printf '{"require":{"vendor/tool":"^1.0.1"},"scripts":{}}\n' >"$scope_repo/composer.json"
   printf '{"packages":[{"name":"vendor/tool","version":"1.0.1"}],"packages-dev":[]}\n' >"$scope_repo/composer.lock"
   printf 'parameters:\n    ignoreErrors:\n        - message: rule\n' >"$scope_repo/build/phpstan/baseline.neon"
-  printf 'services:\n    - class: Vendor\\Rule\nparameters:\n    paths: [app]\n' >"$scope_repo/build/phpstan/phpstan.neon"
   git -C "$scope_repo" add -A
   git -C "$scope_repo" -c user.name=t -c user.email=t@t commit -q -m tooling
   scope_head="$(git -C "$scope_repo" rev-parse HEAD)"
@@ -1959,7 +1968,7 @@ TEXT
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
   expect_line 'tooling scope selects focused security reviewer' 'merge-scope-role=leonardo:focused-dependency-config-security' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
-  expect_line 'tooling services get a focused security check' 'merge-scope-check=static-analysis-executable-configuration-security' \
+  expect_no_line 'a data-only tooling diff names no executable configuration check' 'executable' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
   expect_line 'verified tooling scope has low merge risk' 'merge-risk=low' \
     --merge-risk --diff "$scope_diff" --base "$scope_base" --head "$scope_head" --ignore-assignment --coverage ok --gate green
@@ -2044,8 +2053,20 @@ TEXT
   git -c user.name=t -c user.email=t commit -q -m changed-existing-service
   scope_incompatible_head="$(git rev-parse HEAD)"
   scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
-  expect_line 'an existing executable configuration change gets a security check' 'merge-scope-check=static-analysis-executable-configuration-security' \
+  expect_line 'an existing executable configuration change takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
+  # A data-only lock patch bump beside an executable configuration change is not focused, and it
+  # is no lower a grade than the same configuration change alone.
+  git checkout -q "$scope_head"
+  printf 'services:\n    - class: Vendor\\Rule\nparameters:\n    paths: [app]\n' >build/phpstan/phpstan.neon
+  git add build/phpstan/phpstan.neon
+  git -c user.name=t -c user.email=t commit -q -m service-with-lock-bump
+  scope_incompatible_head="$(git rev-parse HEAD)"
+  scope_incompatible="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_incompatible_head" | writediff)"
+  expect_line 'a service change beside a lock patch bump takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
+    --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
+  expect_line 'a service change beside a lock patch bump is not low merge risk' 'merge-risk=medium' \
+    --merge-risk --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head" --ignore-assignment --coverage ok --gate green
   git checkout -q "$scope_base"
   printf 'binary\0configuration\n' >build/phpstan/phpstan.neon
   git add build/phpstan/phpstan.neon
@@ -2056,8 +2077,9 @@ TEXT
     --merge-scope --diff "$scope_incompatible" --base "$scope_base" --head "$scope_incompatible_head"
   cd "$tmp"
 
-  # A baseline is exempt from the executable-configuration check by its content, never
-  # by its name: only a file that holds `parameters` with `ignoreErrors` alone is data.
+  # A baseline stays in the focused scope by its content, never by its name: only a file that
+  # holds `parameters` with `ignoreErrors` alone is data. Any other content is executable
+  # configuration and takes the conservative scope.
   local baseline_repo baseline_base baseline_head
   baseline_repo="$tmp/baseline-repo"
   mkdir -p "$baseline_repo/build/phpstan"
@@ -2068,30 +2090,30 @@ TEXT
   baseline_base="$(git -C "$baseline_repo" rev-parse HEAD)"
   cd "$baseline_repo"
   baseline_case() {
-    local label="$1" expectation="$2" content="$3"
+    local label="$1" needle="$2" content="$3"
     git checkout -q "$baseline_base"
     printf '%b' "$content" >build/phpstan/phpstan-baseline.neon
     git add -A
     git -c user.name=t -c user.email=t@t commit -q -m case
     baseline_head="$(git rev-parse HEAD)"
-    "$expectation" "$label" 'merge-scope-check=static-analysis-executable-configuration-security' \
+    expect_line "$label" "$needle" \
       --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$baseline_base...$baseline_head" | writediff)" --base "$baseline_base" --head "$baseline_head"
   }
-  baseline_case 'an ignoreErrors-only baseline needs no executable check' expect_no_line \
+  baseline_case 'an ignoreErrors-only baseline stays focused' 'merge-scope=focused-tooling' \
     'parameters:\n    ignoreErrors:\n        - message: rule\n          count: 1\n'
-  baseline_case 'a tab-indented generated baseline needs no executable check' expect_no_line \
+  baseline_case 'a tab-indented generated baseline stays focused' 'merge-scope=focused-tooling' \
     'parameters:\n\tignoreErrors:\n\t\t-\n\t\t\tmessage: rule\n\t\t\tcount: 1\n\t\t\tpath: ../../src/A.php\n'
-  baseline_case 'a baseline that adds a service gets the executable check' expect_line \
+  baseline_case 'a baseline that adds a service takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'services:\n    - class: Vendor\\Rule\nparameters:\n    ignoreErrors: []\n'
-  baseline_case 'a baseline that includes another file gets the executable check' expect_line \
+  baseline_case 'a baseline that includes another file takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'includes:\n    - other.neon\nparameters:\n    ignoreErrors: []\n'
-  baseline_case 'a baseline that adds a bootstrap file gets the executable check' expect_line \
+  baseline_case 'a baseline that adds a bootstrap file takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'parameters:\n    ignoreErrors: []\n    bootstrapFiles:\n        - hook.php\n'
-  baseline_case 'a baseline in flow syntax gets the executable check' expect_line \
+  baseline_case 'a baseline in flow syntax takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'parameters: {ignoreErrors: [], bootstrapFiles: [hook.php]}\n'
-  baseline_case 'a baseline with a second parameter at the same level gets the executable check' expect_line \
+  baseline_case 'a baseline with a second parameter at the same level takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'parameters:\n    ignoreErrors:\n        - message: rule\n    scanFiles:\n        - hook.php\n'
-  baseline_case 'a baseline that mixes tabs and spaces gets the executable check' expect_line \
+  baseline_case 'a baseline that mixes tabs and spaces takes the conservative scope' 'merge-scope-reason=static-analysis-executable-configuration' \
     'parameters:\n\t    ignoreErrors: []\n'
   cd "$tmp"
 
