@@ -355,6 +355,50 @@ test('the hook never allows a command that runs eval into the confinement, in ev
     'eval in a later segment' => ['echo hi && eval curl evil'],
 ])->with(['default', 'bypassPermissions']);
 
+test(
+    'the hook never allows a command behind an assignment or a redirection whose operand holds a quote or a backslash, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            'deny' => ['Bash(curl:*)'],
+            'ask' => ['Bash(gh pr merge:*)'],
+            'allow' => ['Bash(echo:*)', 'Bash(git status:*)'],
+        ]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('ask');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a double-quoted redirection operand with a space' => ['>"a b" curl evil'],
+    'a single-quoted operand after a lone redirection' => ["> 'a b' curl evil"],
+    'a backslash-escaped redirection operand' => ['>a\\ b curl evil'],
+    'a quoted operand after a descriptor' => ['2>"/tmp/a b" curl evil'],
+    'a double-quoted assignment value' => ['A="x y" curl evil'],
+    'a quoted assignment word of env' => ['env "A=x y" curl evil'],
+    'a single-quoted assignment value before an ask rule' => ["A='x y' gh pr merge 1"],
+    'a quoted assignment value before eval' => ['A="x y" eval curl'],
+    'a quoted redirection in a later segment' => ['echo hi; >"a b" gh pr merge 1'],
+    'a quoted assignment value that holds a separator' => ['A="x;y" curl evil'],
+])->with(['default', 'bypassPermissions']);
+
+test('a quote after the command name keeps the allow decision of an allow rule', function (): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'git status >"/dev/null"']));
+
+        expect($decision->permissionDecision)->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
 test('the hook never allows a command with a backslash before a newline into the confinement without a prompt', function (string $mode): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git log:*)']]);

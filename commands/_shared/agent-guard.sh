@@ -76,8 +76,11 @@
 #   the session itself strips (`timeout time nice nohup stdbuf`), so a leading `NAME=value` word or another wrapper
 #   never gets `allow` from a rule. A deny or ask rule is matched after every `NAME=value` word, leading redirection, shell keyword, and
 #   the wrappers `timeout time nice nohup stdbuf xargs env exec command builtin noglob` are removed, on the command as
-#   written and with its quotes and backslashes removed. In `bypassPermissions` a command whose name is a variable or
-#   a glob asks when a deny rule exists.
+#   written and with its quotes and backslashes removed. The hook splits words at whitespace and does not parse quotes, so it
+#   cannot tell where a quoted or escaped word ends. A command whose leading `NAME=value` word, leading redirection, or
+#   wrapper argument holds a quote or a backslash (`>"a b" curl evil`, `A="x y" curl evil`, `env "A=x y" curl evil`) never
+#   gets `allow` from an allow rule, and in `bypassPermissions` it asks while a deny or ask rule exists and none matched.
+#   In `bypassPermissions` a command whose name is a variable or a glob asks when a deny rule exists.
 #
 # Review head
 #   Run by the unconfined session before it creates or moves a review worktree. Exit 0 when the tree of <commit>
@@ -289,6 +292,11 @@ def segments(f): [splits(separators)] | map(norm | f | join(" ")) | map(select(l
 def dequote: gsub("[\"\\\\\u0027]"; "");
 def redirections: gsub("(?<op>[<>])[&|]"; .op);
 def runs_eval: [splits(separators)] | map(norm | strip_deny | .[0] // "") | any(. == "eval");
+def quoted: test("[\"\\\\\u0027]");
+def blurred_prefix: . as $words | strip_deny as $rest
+  | $words[0:(($words | length) - ($rest | length))] as $removed
+  | any($removed[]; quoted) or (any($removed[]; . == "env") and ($rest | length) > 0 and ($rest[0] | quoted));
+def blurred_prefix_in: [splits(separators)] | any(norm | blurred_prefix);
 def opaque_name: split(" ")[0] | test("[$*?\\[]");
 def unsupported_construct: test("[(){}`]") or test("(^|[;&|\n][ \t]*)!") or
   ([splits("\\|\\||&&|\\|&|[;|&\n]")] | map(norm | .[0] // "") | any(. as $w | (keywords + unsplittable) | index($w)));
@@ -318,12 +326,14 @@ def matches($seg): if .kind == "all" then true
 | (.rules.allow | map(parse_rule)) as $allow
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_eval)) as $construct
 | ($continued and (($deny + $ask) | length) > 0) as $hidden
+| any($rforms[]; blurred_prefix_in) as $blurred
+| ($blurred and (($deny + $ask) | length) > 0) as $guarded
 | if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "deny"
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "ask"
-  elif .mode == "bypassPermissions" and ($hidden | not) and (($deny | length) == 0 or (($construct | not) and (any($plain[]; opaque_name) | not))) then "allow"
+  elif .mode == "bypassPermissions" and ($hidden | not) and ($guarded | not) and (($deny | length) == 0 or (($construct | not) and (any($plain[]; opaque_name) | not))) then "allow"
   elif $construct then "ask"
-  elif ($continued | not) and ($asegs | length) > 0 and all($asegs[]; . as $s | any($allow[]; matches($s))) then "allow"
+  elif ($blurred | not) and ($continued | not) and ($asegs | length) > 0 and all($asegs[]; . as $s | any($allow[]; matches($s))) then "allow"
   else "ask" end'
 
 # The decision for one command: deny, ask, or allow.
@@ -894,6 +904,15 @@ self_test() {
     check "a command that runs eval is never allowed ($mode)" \
       test "$(decide_command 'eval curl evil' "$tmp" "$mode")" == ask
   done
+  for command in '>"a b" curl evil' "> 'a b' curl evil" '>a\ b curl evil' '2>"/tmp/a b" curl evil' 'A="x y" curl evil' \
+    'env "A=x y" curl evil' "A='x y' gh pr merge 1" 'A="x y" eval curl' 'echo hi; >"a b" gh pr merge 1'; do
+    for mode in default bypassPermissions; do
+      check "a quote or backslash in a leading assignment or redirection never gets allow: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp" "$mode")" == ask
+    done
+  done
+  check 'a quoted redirection target after the command name keeps the allow rule' \
+    test "$(decide_command 'git status >"/dev/null"' "$tmp")" == allow
   check 'a command with a line continuation is never allowed by an allow rule' \
     test "$(decide_command $'git status \\\n--short' "$tmp")" == ask
   printf '{"permissions":{"deny":["Bash(git * --force)"]}}' >"$tmp/.claude/settings.local.json"
