@@ -119,11 +119,11 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('A mixed Codex dispatch reports `inactive`')
         ->and($guard)->toContain('Run `vendor/bin/ai-olympus install --no-agent-guard`.')
         ->and($guard)->toContain('**The hook never allows a command only because no deny rule matched it.**')
-        ->and($guard)->toContain('**The hook returns `allow` only in `bypassPermissions`, and there only for an inert command line.**')
-        ->and($guard)->toContain(
-            'the hook returns `deny`, `ask`, or no decision, and the harness applies its own permission rules, its allow rules included',
-        )
-        ->and($guard)->toContain('**The cost:** outside `bypassPermissions` the hook approves no command.')
+        ->and($guard)->toContain('**The hook returns `allow` in `bypassPermissions` for an inert command line, and in every other mode only for a read-only line.**')
+        ->and($guard)->toContain('A no-decision output carries the rewritten command and no `permissionDecision`, and the harness applies its own permission rules and asks.')
+        ->and($guard)->toContain('`cd`, an assignment, `env`, `xargs`, `exec`, `watch`, `setsid`, `ionice`, `flock`, a path to a program')
+        ->and($guard)->toContain('The list is closed, and no project rule extends it.')
+        ->and($guard)->toContain('**The cost:** outside `bypassPermissions` the hook approves only a read-only line of the closed list that an allow rule covers.')
         ->and($guard)->toContain('a builtin named by a path, such as `/usr/bin/jobs` or `./jobs`, or in another case, is a builtin construct')
         ->and($guard)->toContain('a word that is, or contains, the `-I` replacement string stands for any one word of the rule')
         ->and($guard)->toContain('**The git object store is not writable.**')
