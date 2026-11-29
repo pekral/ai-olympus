@@ -3,6 +3,9 @@
 # One `<corpus> :: <literal>` per line. Anchoring a pin removes its entry, so the list shrinks as
 # the work proceeds. It grew once, from 43 to 60, when the walk learned to resolve a concatenated
 # corpus: those 17 pins were already vacuous and the walk simply could not see them.
+# Issue #678 moved the review workflow into `commands/`: its pins kept their literals under the new
+# owner corpus, and two pins that a loop over `crContractText('skills/' . $skill ...)` had hidden from
+# the walk became visible when the loop was unrolled; they were already vacuous.
 
 codeReviewRuleContents() :: **Expected Behavior:**
 codeReviewRuleContents() :: **Faulty Example:**
@@ -12,18 +15,21 @@ codeReviewRuleContents() :: @skills/code-review/SKILL.md
 codeReviewRuleContents() :: isEligibleForDiscount
 codeReviewRuleContents() :: reuse-first gate
 codeReviewRuleContents() :: {ClassName}Test.php
+commands/_shared/orchestration/process-code-review.inc :: commands/_shared/orchestration/review-review-loop-scope.inc
+commands/_shared/orchestration/specialized-reviews.inc :: design-system
+commands/_shared/orchestration/specialized-reviews.inc :: frontend-a11y
+commands/_shared/orchestration/specialized-reviews.inc :: frontend-patterns
 crContractText(skills/code-review-github/SKILL.md) :: @skills/pr-summary/SKILL.md
 crContractText(skills/code-review-github/SKILL.md) :: closingIssues[]
 crContractText(skills/code-review-github/SKILL.md) :: every linked issue
-crContractText(skills/code-review-github/SKILL.md) :: render `Coverage: deferred to donatello (isolated worktree, no vendor/)`
+crContractText(skills/code-review-github/SKILL.md) :: render the supplied coverage header verbatim
 crContractText(skills/code-review-jira/SKILL.md) :: @skills/pr-summary/SKILL.md
 crContractText(skills/code-review-jira/SKILL.md) :: @skills/pr-summary/templates/pr-summary-jira.md
 crContractText(skills/code-review-jira/SKILL.md) :: The non-technical tracker comment never includes this section
 crContractText(skills/code-review-jira/templates/github-output.md) :: ## Architecture
 crContractText(skills/code-review-jira/templates/github-output.md) :: only when the walk produces at least one finding
-crContractText(skills/code-review/SKILL.md) :: design-system
-crContractText(skills/code-review/SKILL.md) :: frontend-a11y
-crContractText(skills/code-review/SKILL.md) :: frontend-patterns
+crContractText(skills/code-review/SKILL.md) :: @skills/analyze-problem/SKILL.md
+crContractText(skills/code-review/SKILL.md) :: assignment conformance
 rules/code-testing/general.md :: ## Test Organization
 rules/code-testing/general.md :: {ClassName}{Scenario}Test.php
 skills/code-review-github/templates/pr-comment-output.md :: ## Architecture
@@ -49,4 +55,3 @@ skills/code-review/SKILL.md :: Truthful reporting (issue #74)
 skills/code-review/templates/review-output.md :: ## Architecture
 skills/code-review/templates/review-output.md :: only when the walk produces at least one finding
 skills/pr-summary/templates/pr-summary-github.md :: {embedded_blocks}
-skills/process-code-review/SKILL.md :: `references/review-loop-scope.md`

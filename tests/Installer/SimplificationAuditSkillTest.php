@@ -23,7 +23,7 @@ test('no skill or agent but the code review wires simplification-audit as a step
     // `@skills/...` reference from resolve-issue, a review skill, or an agent would make the
     // audit reachable without the user ever asking for one, and the prose would still pass.
     foreach (packageTextFiles() as $path => $content) {
-        if (!str_starts_with($path, 'skills/') && !str_starts_with($path, 'agents/')) {
+        if (preg_match('#^(skills|agents|commands)/#', $path) !== 1) {
             continue;
         }
 
@@ -47,7 +47,7 @@ test('no skill or agent but the code review wires simplification-audit as a step
     sort($callers);
 
     // Diff mode runs in every code review: the reviewer and the lens list name it, and no other caller does.
-    expect($callers)->toBe(['agents/leonardo.md', 'skills/code-review/references/specialized-reviews.md']);
+    expect($callers)->toBe(['agents/leonardo.md', 'commands/_shared/orchestration/specialized-reviews.inc']);
 });
 
 test('simplification-audit forbids every write, run, and publish an audit could reach for', function (): void {
@@ -62,7 +62,7 @@ test('simplification-audit forbids every write, run, and publish an audit could 
 });
 
 test('simplification-audit carries all four audit steps with the coverage contract as the first one', function (): void {
-    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/orchestration/simplification-audit.inc');
 
     expect($skill)->toContain('### 1. Establish the coverage contract');
     expect($skill)->toContain('### 2. Run bounded subsystem reviews');
@@ -74,7 +74,7 @@ test('simplification-audit carries all four audit steps with the coverage contra
 });
 
 test('every inventory row and every status value the assignment names is present in step 1', function (): void {
-    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/orchestration/simplification-audit.inc');
 
     expect($skill)->toContain('a stable ID and a descriptive name;');
     expect($skill)->toContain('an exact ownership boundary;');
@@ -106,30 +106,32 @@ test('the worker brief keeps every look-for signal and every do-not-force clause
 test('the read-only limit sits inside the block a worker is actually handed', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $brief = (string) file_get_contents($packageDir . '/skills/simplification-audit/references/worker-brief.md');
-    $skill = (string) file_get_contents($packageDir . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/simplification-audit.inc');
 
     // The worker receives the quoted block, nothing else. A read-only limit sitting outside
     // that block reaches the coordinator and never the worker it is meant to constrain.
     preg_match_all('/^>.*$/m', $brief, $quotedLines);
     $quotedBlock = implode("\n", $quotedLines[0]);
 
-    expect($quotedBlock)->toContain('You are read-only, exactly as the coordinator is.');
+    expect($quotedBlock)->toContain('This inspection is read-only.');
     expect($quotedBlock)->toContain('Never edit a file, run a test, implement a recommendation, commit, or push.');
 
-    // Both files must name the same thing as "the brief", or the handover splits in two again.
-    expect($brief)->toContain('Hand the quoted block below over verbatim');
-    expect($brief)->toContain('That block is the whole of what a worker receives');
-    expect($skill)->toContain('Hand every worker the quoted brief block in `references/worker-brief.md` verbatim');
+    // The brief file is the handed-over block itself, and the workflow alone owns the handover,
+    // so the handover cannot split in two again.
+    expect($brief)->toStartWith("# Subsystem inspection\n\n> ");
+    expect($skill)->toContain('Hand every worker the quoted brief block in `@skills/simplification-audit/references/worker-brief.md` verbatim');
     expect($skill)->toContain('That block is the whole of what a worker receives');
 });
 
 test('the read-only guarantee is checked against a baseline the audit actually records', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/simplification-audit.inc');
     $template = (string) file_get_contents($packageDir . '/skills/simplification-audit/templates/audit-report.md');
 
     expect($skill)->toContain('Record the pre-audit `git status --short` output in the report\'s `## Scope` block');
-    expect($skill)->toContain('`git status --short` matches the pre-audit baseline recorded in the report\'s `## Scope` block.');
+    expect(packageSource('skills/simplification-audit/SKILL.md'))->toContain(
+        '`git status --short` matches the pre-audit baseline recorded in the report\'s `## Scope` block.',
+    );
     expect($template)->toContain('- **Working tree at start:**');
 });
 
@@ -199,14 +201,14 @@ test('every rule and sibling file simplification-audit references resolves to a 
 
 test('the audit ranks hot spots by change frequency only when the user named no area', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/simplification-audit.inc');
     $template = (string) file_get_contents($packageDir . '/skills/simplification-audit/templates/audit-report.md');
 
     expect($skill)->toContain('**Hot-spot scoping — only when the request names no area.**');
     expect($skill)->toContain('git log --since=<window> --name-only --format= | sort | uniq -c | sort -rn');
     expect($skill)->toContain('every path that no longer exists at `HEAD`, then keep the top 20');
     expect($skill)->not->toContain('sort -rn | head');
-    expect($skill)->toContain('The user\'s scope always wins:');
+    expect(packageSource('skills/simplification-audit/SKILL.md'))->toContain('The user\'s scope always wins:');
     expect($skill)->toContain('Record the command, the window, and the resulting ranking');
     expect($template)->toContain('**Hot-spot ranking (only when the user named no area):**');
 });
@@ -214,7 +216,7 @@ test('the audit ranks hot spots by change frequency only when the user named no 
 test('the worker brief carries the deletion test and the one-adapter seam rule without restating the interface threshold', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $brief = (string) file_get_contents($packageDir . '/skills/simplification-audit/references/worker-brief.md');
-    $skill = (string) file_get_contents($packageDir . '/skills/simplification-audit/SKILL.md');
+    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/simplification-audit.inc');
 
     preg_match_all('/^>.*$/m', $brief, $quotedLines);
     $quotedBlock = implode("\n", $quotedLines[0]);

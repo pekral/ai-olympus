@@ -416,7 +416,7 @@ test('the owner reference makes the fix round attack the whole class before the 
         ->toContain('- A finding whose class has one form skips it. The handoff names that reason.')
         ->toContain('1. **Write a handful of attacks.** Each attack is one short case against the class, not only against the reported case.')
         ->toContain('Keep the set small and fast, so it runs locally before the push.')
-        ->toContain('2. **Try to get around the fix itself.** Write the same input in another form:')
+        ->toContain('2. **Cover the supported input forms.** Use benign equivalents from the documented input domain:')
         ->toContain('3. **Make each attack fail on the code before the fix.**')
         ->toContain('An attack that passes on the code before the fix reproduces nothing: rewrite it until it fails, or drop it.')
         ->toContain('4. **Make each attack pass on the fixed code.** An attack that still fails got through the fix.')
@@ -465,7 +465,7 @@ test('every attack run takes the machine lock (issue #608)', function (): void {
 
     expect($section)->toContain(
         'Run every attack, in this step and in step 4, with the project\'s test command '
-            . 'through `skills/_shared/run-gate.sh --exclusive --command "<command>"`',
+            . 'through `commands/_shared/run-gate.sh --exclusive --command "<command>"`',
     );
 });
 
@@ -511,11 +511,11 @@ test('the attack section assumes no project-specific tool (issue #608)', functio
 })->with(['vendor/bin', 'pest', 'phpunit', 'composer', 'artisan', 'npm', 'pytest', 'jest']);
 
 test('no other file restates the attack steps (issue #608)', function (string $relativePath): void {
-    expect(attackClassFile($relativePath))->not->toContain('Try to get around the fix itself.');
+    expect(attackClassFile($relativePath))->not->toContain('Cover the supported input forms.');
 })->with([
     'skills/process-code-review/SKILL.md',
     'agents/donatello.md',
-    'agents/krang.md',
+    'commands/_shared/krang-workflow.inc',
     'agents/leonardo.md',
 ]);
 

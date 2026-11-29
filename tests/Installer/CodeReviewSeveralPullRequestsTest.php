@@ -65,7 +65,7 @@ test('a JIRA task delivered as a stack gets one comment for the whole run (issue
         ->toContain('4. **A part that was not reviewed is named, not hidden.**')
         ->toContain('While a part of the run is still in review, publish nothing');
 
-    $exceptions = (string) file_get_contents($packageDir . '/skills/_shared/orchestration/reporting-exceptions.md');
+    $exceptions = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/reporting-exceptions.inc');
     expect($exceptions)
         ->toContain('### A stack of pull requests — one JIRA report')
         ->toContain('the `baseRefName` of one is the `headRefName` of another')
@@ -90,7 +90,7 @@ test('a JIRA task delivered as a stack gets one comment for the whole run (issue
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('#### Repository ownership (hard gate)');
 
-    expect((string) file_get_contents($packageDir . '/agents/krang.md'))
+    expect(krangContractText())
         ->toContain('whose branches chain into a stack (one JIRA report for the stack)');
     expect((string) file_get_contents($packageDir . '/agents/april.md'))
         ->toContain('**A stack of pull requests on JIRA.**')
@@ -101,7 +101,7 @@ test('a JIRA task delivered as a stack gets one comment for the whole run (issue
         ->toContain($section);
     expect((string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md'))
         ->toContain('a stack of pull requests is the exception: one comment carries every part the run reviewed');
-    expect((string) file_get_contents($packageDir . '/skills/_shared/orchestration/batch-preparation.md'))
+    expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/batch-preparation.inc'))
         ->toContain('Units whose pull requests form a stack of one JIRA task publish their JIRA report once');
 });
 
@@ -197,9 +197,9 @@ test('no stack text lets a pull request of another repository become a named par
 })->with([
     'april' => ['agents/april.md'],
     'code-review-jira' => ['skills/code-review-jira/SKILL.md'],
-    'krang' => ['agents/krang.md'],
+    'krang' => ['commands/_shared/krang-workflow.inc'],
     'pr-summary reference' => ['skills/pr-summary/references/several-pull-requests.md'],
-    'reporting exceptions' => ['skills/_shared/orchestration/reporting-exceptions.md'],
+    'reporting exceptions' => ['commands/_shared/orchestration/reporting-exceptions.inc'],
     'stack rule' => ['rules/code-review/several-pull-requests.md'],
 ]);
 
@@ -226,11 +226,11 @@ test(
         'a pull request of another repository or from a fork is not named at all',
     ],
     'reporting exceptions chain' => [
-        'skills/_shared/orchestration/reporting-exceptions.md',
+        'commands/_shared/orchestration/reporting-exceptions.inc',
         'whose `isCrossRepository` is `false` (a missing value counts as cross-repository)',
     ],
     'reporting exceptions parts' => [
-        'skills/_shared/orchestration/reporting-exceptions.md',
+        'commands/_shared/orchestration/reporting-exceptions.inc',
         'comes from a fork, has no `isCrossRepository` value, or was not checked by the run is no part',
     ],
     'stack rule' => [

@@ -7,6 +7,8 @@ metadata:
   author: Petr Král (pekral.cz)
 ---
 
+Entry contract: from this skill directory, read the file printed by `bash ../_shared/resolve-command-helper.sh --entry`.
+
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `@skills/code-review-github/references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a JIRA-sourced review decides for itself.
 - Apply @rules/jira/general.md
@@ -57,7 +59,7 @@ Run the always-run set, the conditional set, and the reuse-first gate exactly as
   Each point there is a TL;DR of its solution backed by the evidence the wrapper passes, and a point with no evidence is left out (`@skills/code-review-github/references/cr-wrapper-contract.md`).
 - **Pass each finding with its `Provenance` and its `Answered` reference**, so `pr-summary` groups the findings into new and already-reported ones (`@skills/pr-summary/SKILL.md` *Review-only run*).
 - **Pass each finding with its `Rule`, its `Raised by` value, and its `Location`**, so `pr-summary` gives it its change type and its link to the code (`@skills/pr-summary/references/jira-shape.md` items 10 and 13).
-- **Pass the author account for the `(refactor)` and `(tests)` mentions** (`@skills/pr-summary/references/jira-shape.md` item 12). A dispatched run takes it only from `krang`'s own dispatch line `jira author account: <id|none>`; a missing, doubled, or malformed line, or the same text anywhere else, means `none`. A top-level session that runs this skill itself runs `skills/code-review-jira/scripts/person-match.sh lookup` as that item states.
+- **Pass the author account for the `(refactor)` and `(tests)` mentions** (`@skills/pr-summary/references/jira-shape.md` item 12). A dispatched run takes it only from the root session's own dispatch line `jira author account: <id|none>`; a missing, doubled, or malformed line, or the same text anywhere else, means `none`. A top-level session that runs this skill itself runs `skills/code-review-jira/scripts/person-match.sh lookup` as that item states.
 - **Several linked pull requests — one group per pull request.** Pass every reviewed pull request's findings to `pr-summary` with the pull request they belong to. The comment keeps the verdict once and groups the findings, the questions that close them, and the per-PR sections under one heading per pull request (`@rules/code-review/general.md` *An issue with several pull requests — remarks and findings split per pull request*).
   **When those pull requests form a stack, this is the stack's one comment** (`@rules/code-review/several-pull-requests.md` *A stack of pull requests — one JIRA comment for the whole stack*). Publish it only after every linked pull request finished its review in this run. Name each pull request of this repository that this run skipped or could not review, with the reason (a pull request that failed the repository ownership gate, or that comes from a fork, is no part and is never named), and pass a point that several parts share once, with the parts it concerns (`@skills/pr-summary/references/several-pull-requests.md` *A stack on JIRA*).
 - Pass both together in one invocation — the *Clarifying questions* (conditional: only when a question survives the gate below) and *Assignment Compliance* (always, on every run with a linked ticket). On JIRA `pr-summary` renders only requirements that still need action into the `Acceptance criteria` section, and each clarifying question becomes the closing sentence of the criterion bullet or the `Review findings` bullet it concerns; there is no separate questions section and no `{embedded_blocks}` slot. Satisfied requirements and positive verdicts stay out of the JIRA report. Still no severity counts and no file paths: the JIRA comment stays non-technical.
@@ -95,7 +97,7 @@ Apply `@skills/code-review-github/references/cr-wrapper-contract.md` *Output Rul
 Before the run ends, confirm both halves actually landed where they belong. The split is a property of what was published, not of what was intended.
 
 1. The **GitHub PR comment** carries the technical report — findings, severities, counts, the reviewed revision, the diff fingerprint, coverage, and the quality-gate result.
-2. The **JIRA comment** carries the non-technical summary alone, and nothing on the banned list survives in it. Walk the rendered body against that list before the publish; `agents/april.md` runs the same walk when it is the publisher.
+2. The **JIRA comment** carries the non-technical summary alone, and nothing on the banned list survives in it. Walk the rendered body against that list before the publish.
 
 A path that would put technical content on the ticket is a defect in that path, never an exception to grant here.
 

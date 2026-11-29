@@ -132,8 +132,16 @@ set -uo pipefail
 TI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TI_SELF="$TI_DIR/test-integrity.sh"
 PROG='test-integrity.sh'
-# shellcheck source=gate-record.sh
-. "$TI_DIR/gate-record.sh"
+# shellcheck source=resolve-command-helper.sh
+. "$TI_DIR/resolve-command-helper.sh"
+# The gate record, the manifest reader, and the classifier are command-owned helpers.
+TI_CMD_DIR="$(resolve_command_helper gate-record.sh)" || {
+  printf '%s: the command-owned gate helpers are not installed\n' "$PROG" >&2
+  exit 3
+}
+TI_CMD_DIR="$(dirname -- "$TI_CMD_DIR")"
+# shellcheck source=../../commands/_shared/gate-record.sh
+. "$TI_CMD_DIR/gate-record.sh"
 # shellcheck source=domain-vocabulary.sh
 . "$TI_DIR/domain-vocabulary.sh"
 
@@ -332,7 +340,7 @@ ti_prove_exit() {
 }
 
 ti_prove() {
-  local command='' actor='donatello' spec path name mode blob top reason runner ref head base
+  local command='' actor='implementer' spec path name mode blob top reason runner ref head base
   local -a specs=() files=() key_lines=() changed=() production=() names=() paths=() blobs=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -362,7 +370,7 @@ ti_prove() {
     ti_prove_stop 4 unprovable 'unsupported runner: only vendor/bin/pest and vendor/bin/phpunit report one result per test'
   fi
 
-  ref="$(bash "$TI_DIR/read-manifest.sh" --default-ref 2>/dev/null)" || ti_prove_stop 3 refused 'the default branch does not resolve; run: git remote set-head origin --auto'
+  ref="$(bash "$TI_CMD_DIR/read-manifest.sh" --default-ref 2>/dev/null)" || ti_prove_stop 3 refused 'the default branch does not resolve; run: git remote set-head origin --auto'
   head="$(git rev-parse --verify --quiet 'HEAD^{commit}')" || ti_prove_stop 3 refused 'HEAD does not resolve'
   base="$(git merge-base "$ref" "$head" 2>/dev/null)" || ti_prove_stop 3 refused 'HEAD has no merge base with the default branch'
   [[ "$base" != "$head" ]] || ti_prove_stop 3 refused 'HEAD carries no commit on top of the default branch'
@@ -1171,7 +1179,7 @@ ti_prove_while_locked() {
   rm -f -- "$TI_ROOT/held" "$TI_ROOT/release" "$TI_ROOT/wait.out"
   # shellcheck disable=SC2016
   env -u AI_OLYMPUS_LOCK_HELD_BY bash -c '. "$1/gate-record.sh"; gate_lock_acquire 5 || exit 1; printf "held\n" >"$2/held"
-    until [[ -f "$2/release" ]]; do sleep 0.1; done; gate_cleanup' _ "$TI_DIR" "$TI_ROOT" &
+    until [[ -f "$2/release" ]]; do sleep 0.1; done; gate_cleanup' _ "$TI_CMD_DIR" "$TI_ROOT" &
   holder=$!
   ti_wait_for_file "$TI_ROOT/held" held || { TI_RC=99; return; }
   (cd "$TI_REPO" && bash "$TI_SELF" prove --command 'vendor/bin/pest' --test 'tests/CalcTest.php::it adds' >"$TI_ROOT/wait.out" 2>&1) &
@@ -1720,7 +1728,7 @@ TI_SHARED_NAME_PATHS=(src/bin/license-check src/notice-handler app/Authors)
 # the only change. With a signal name as the second argument, only that signal counts.
 ti_classifier_discounts() {
   local out signals="${2:-tests-only|formatting-metadata-only|documentation-only}"
-  out="$(printf '%s\n' "$1" | bash "$TI_DIR/classify-risk.sh" --files - 2>/dev/null)" || return 1
+  out="$(printf '%s\n' "$1" | bash "$TI_CMD_DIR/classify-risk.sh" --files - 2>/dev/null)" || return 1
   grep -qE "^signal=-[0-9]+\\|($signals)\\|" <<<"$out"
 }
 
@@ -1778,11 +1786,12 @@ ti_selftest_shared_definition() {
 
 # A stop before the verdict, here a vocabulary without FORMAT_RE under set -u, ends incomplete with exit 7.
 ti_selftest_scan_stop() {
-  mkdir -p "$TI_ROOT/stoplib"
-  cp "$TI_DIR"/*.sh "$TI_ROOT/stoplib/"
-  printf 'unset FORMAT_RE\n' >>"$TI_ROOT/stoplib/domain-vocabulary.sh"
+  mkdir -p "$TI_ROOT/stoplib/skills/_shared" "$TI_ROOT/stoplib/commands/_shared"
+  cp "$TI_DIR"/*.sh "$TI_ROOT/stoplib/skills/_shared/"
+  cp "$TI_CMD_DIR"/*.sh "$TI_ROOT/stoplib/commands/_shared/"
+  printf 'unset FORMAT_RE\n' >>"$TI_ROOT/stoplib/skills/_shared/domain-vocabulary.sh"
   TI_REPO="$TI_ROOT/shared"
-  ti_run bash "$TI_ROOT/stoplib/test-integrity.sh" scan --base "$(ti_git rev-parse master)" \
+  ti_run bash "$TI_ROOT/stoplib/skills/_shared/test-integrity.sh" scan --base "$(ti_git rev-parse master)" \
     --head "$(ti_git rev-parse shapes)" --without-review
   ti_assert 'scan: a stop before the verdict exits 7' ti_equals "$TI_RC" 7
   ti_assert 'scan: a stop before the verdict ends with the incomplete verdict' \
@@ -1798,7 +1807,7 @@ ti_selftest() {
   TI_ROOT="$(cd "$TI_ROOT" && pwd -P)"
   # shellcheck disable=SC2064
   trap "rm -rf '$TI_ROOT'" EXIT
-  export AI_OLYMPUS_LOCK_DIR="$TI_ROOT/lock" TI_LIB_DIR="$TI_DIR" TI_STUB_CALLS="$TI_ROOT/calls" TI_STUB_PROBE="$TI_ROOT/probe"
+  export AI_OLYMPUS_LOCK_DIR="$TI_ROOT/lock" TI_LIB_DIR="$TI_CMD_DIR" TI_STUB_CALLS="$TI_ROOT/calls" TI_STUB_PROBE="$TI_ROOT/probe"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=60 AI_OLYMPUS_GATE_HEARTBEAT_INTERVAL=30
   unset AI_OLYMPUS_LOCK_HELD_BY
   ti_selftest_repo "$TI_ROOT/repo"

@@ -24,7 +24,7 @@ test('every tracker-publishing skill references @rules/reports/general.md', func
         $packageDir . '/skills/code-review/SKILL.md',
         $packageDir . '/skills/code-review-github/SKILL.md',
         $packageDir . '/skills/code-review-jira/SKILL.md',
-        $packageDir . '/skills/process-code-review/SKILL.md',
+        $packageDir . '/commands/_shared/orchestration/process-code-review.inc',
         $packageDir . '/skills/security-review/SKILL.md',
         $packageDir . '/skills/security-threat-analysis/SKILL.md',
         $packageDir . '/skills/assignment-compliance-check/SKILL.md',
@@ -55,7 +55,7 @@ test('no tracker-publishing skill still carries the obsolete "must be in English
         $packageDir . '/skills/code-review/SKILL.md',
         $packageDir . '/skills/code-review-github/SKILL.md',
         $packageDir . '/skills/code-review-jira/SKILL.md',
-        $packageDir . '/skills/process-code-review/SKILL.md',
+        $packageDir . '/commands/_shared/orchestration/process-code-review.inc',
         $packageDir . '/skills/security-review/SKILL.md',
         $packageDir . '/skills/security-threat-analysis/SKILL.md',
     ];
@@ -99,7 +99,7 @@ test('CR wrapper skills carry the GitHub-PR English exception in their constrain
         $packageDir . '/skills/code-review-github/SKILL.md',
         $packageDir . '/skills/code-review-jira/SKILL.md',
         $packageDir . '/skills/code-review/SKILL.md',
-        $packageDir . '/skills/process-code-review/SKILL.md',
+        $packageDir . '/commands/_shared/orchestration/process-code-review.inc',
         $packageDir . '/skills/security-review/SKILL.md',
         $packageDir . '/skills/security-threat-analysis/SKILL.md',
         $packageDir . '/skills/resolve-issue/SKILL.md',
@@ -166,7 +166,7 @@ test('reports/general.md bans developer content from a JIRA comment and names it
 
 test('the merge-readiness TL;DR obeys the JIRA banned list on a JIRA source (issue #118)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/verify-merge-readiness/SKILL.md');
+    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
 
     // This path published the head SHA, the diff fingerprint, and the gate result to whichever
     // tracker the source was — the one route that would have bypassed the new rule.

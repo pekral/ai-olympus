@@ -114,7 +114,7 @@ of the merged comments with the text yourself. Publish only after exit `0`.
 
 ### 4. Publish and read back
 
-1. Publish with `AUDIT_TRAIL_FILE=<absolute path of the run's .audit file> AUDIT_TRAIL_ROLE=krang` in front of the call:
+1. Publish with `AUDIT_TRAIL_FILE=<absolute path of the run's .audit file> AUDIT_TRAIL_ROLE="${AUDIT_TRAIL_ROLE:?acting role required}"` in front of the call:
    - with a `carrier`: `upsert-comment.sh --comment-id <carrier> <item> <body-file> cr-comment` (the GitHub or JIRA wrapper).
      The wrapper refuses a comment that is not this actor's own `cr-comment` comment on this item, and it carries every
      line the operator added to that comment.

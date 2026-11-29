@@ -87,8 +87,11 @@ test('the merge-risk refresh reads the classifier output from a file and compose
     $pullRequest = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/pull-request.md');
     $step = substr($pullRequest, (int) strpos($pullRequest, '5. **The write.**'));
 
+    expect(packageSource('agents/leonardo.md'))->toContain(
+        'where `$file` is the name that `mktemp <top>/.claude/run/merge-risk/XXXXXXXX` prints and `$risk` is a second `mktemp` name in the same directory',
+    );
     expect($step)->toContain(
-        'Create the body file `$file` and the classifier file `$risk` as `agents/leonardo.md` *Bash boundary* states',
+        'Create the body file `$file` and the classifier file `$risk` in the authorized scratch directory',
     )
         ->and($step)->toContain('ending in `> "$risk"`')
         ->and($step)->toContain('It reads `$risk` first and builds the heading, the Door line, and the Blast radius line itself')
@@ -139,8 +142,8 @@ test('the pull request body states the merge danger from the merge-risk script a
     $packageDir = dirname(__DIR__, 2);
     $pullRequest = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/pull-request.md');
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
-    $finalization = (string) file_get_contents($packageDir . '/skills/process-code-review/SKILL.md');
-    $readySignal = (string) file_get_contents($packageDir . '/skills/process-code-review/references/ready-to-merge-signal.md');
+    $finalization = workflowWithWorkContract('process-code-review', 'skills/process-code-review/SKILL.md');
+    $readySignal = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-ready-to-merge-signal.inc');
 
     expect($pullRequest)->toContain('**Merge risk** — it tells');
     expect($pullRequest)->toContain('🟢 for `low`, 🟡 for `medium`, 🔴 for `high`');
@@ -162,10 +165,10 @@ test('the pull request body states the merge danger from the merge-risk script a
         ->and($pullRequest)->toContain('so the heading never reads `low` when the pull request opens.')
         ->and($pullRequest)->not->toContain('at most `medium`')
         ->and($pullRequest)->toContain('Read the `headRefOid` of the pull request.');
-    expect($pullRequest)->toContain('renders the output of `skills/_shared/classify-risk.sh --merge-risk` and never grades the change itself');
+    expect($pullRequest)->toContain('renders the output of `commands/_shared/classify-risk.sh --merge-risk` and never grades the change itself');
     expect($pullRequest)->toContain('`one-way` when the script prints `rollback=costly`, `two-way` when it prints `rollback=cheap`');
     expect($pullRequest)->toContain('`**Blast radius:**` — the `tier=` value followed by every `signal=` name');
-    expect($pullRequest)->toContain('| skills/_shared/classify-risk.sh --merge-risk --diff - --assignment <file>');
+    expect($pullRequest)->toContain('| commands/_shared/classify-risk.sh --merge-risk --diff - --assignment <file>');
     expect($pullRequest)->toContain('`two-way` means only that the script found no rollback signal; it does not prove that a revert restores the state');
     expect($pullRequest)->toContain('The signals are the ones in the script header, *Merge-risk mode*');
     expect($pullRequest)->toContain(
@@ -317,7 +320,7 @@ test('compound memory is read only when a Critical finding is open, never in the
 
     expect($krang)->toContain('## Project memory');
     expect($krang)->toContain('code-review-memory.sqlite');
-    expect($krang)->toContain('skills/_shared/orchestration/critical-memory-read.md');
+    expect($krang)->toContain('commands/_shared/orchestration/critical-memory-read.inc');
     expect($analyze)->not->toContain('PROJECT_MEMORY');
     expect($prepare)->not->toContain('PROJECT_MEMORY');
 });
@@ -406,7 +409,7 @@ test('compound-engineering rule mandates temporary-file hygiene with a hard memo
     expect($content)->toContain('NEVER deleted');
 
     // The rule must name krang's *Run cleanup* checklist as the reference implementation.
-    expect($content)->toContain('`krang`\'s *Run cleanup* (`agents/krang.md`) is the **reference implementation** of this contract');
+    expect($content)->toContain('`krang`\'s *Run cleanup* (`commands/_shared/krang-workflow.inc`) is the **reference implementation** of this contract');
 
     // As the canonical wording of the contract, that sentence must enumerate all three terminal
     // paths — the analysis-only stop included, since that is the path the brief used to survive on
@@ -446,7 +449,7 @@ test('deferred points must be filed as follow-up tracker issues so they are not 
     expect($deferredRef)->toContain('never report the deferral as handled without a live issue URL');
 
     // The other deferring flows route through the same rule.
-    $processCr = (string) file_get_contents($packageDir . '/skills/process-code-review/SKILL.md');
+    $processCr = workflowWithWorkContract('process-code-review', 'skills/process-code-review/SKILL.md');
     expect($processCr)->toContain('File deferred points as follow-up tracker issues');
 
     $createMissing = (string) file_get_contents($packageDir . '/skills/create-missing-tests-in-pr/SKILL.md');
@@ -600,10 +603,11 @@ test(
     
         expect($rule)->toContain('**`krang` is the only writer.**');
         expect($rule)->toContain(
-            '`krang` adds the entry itself when the lesson clears the write bar of `@skills/code-review/references/learning-promotion.md` *The write bar*',
+            '`krang` adds the entry itself when the lesson clears the write bar of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*',
         );
         expect($rule)->toContain('No human approval step stands in between');
         expect($rule)->not->toContain('human approval step of `@skills/code-review/references/learning-promotion.md`');
+        expect($rule)->not->toContain('human approval step of `commands/_shared/orchestration/learning-promotion.inc`');
         expect($rule)->toContain('**Dedupe and supersede before the write.**');
         expect($rule)->toContain('Neither does exploit detail.');
         expect($rule)->toContain('**Every write leaves an audit line and a report line.**');
@@ -898,7 +902,10 @@ test('an audit trail obligation exists for memory reads, outbound requests, and 
     // creating one itself" (`cat >>` creates the file when absent) — the fallback's stated reason
     // must instead be that donatello is not asked to bootstrap a ledger nothing else will read.
     expect($resolveIssue)->not->toContain('donatello`\'s own Bash boundary forbids creating one itself');
-    expect($resolveIssue)->toContain('not bootstrapping a run ledger nothing else will ever read');
+    expect($resolveIssue)->toContain(
+        '**Standalone-run fallback.** Without an existing audit ledger, return the external-write evidence in the handoff. '
+            . 'Do not invent a ledger or claim an audit entry.',
+    );
 });
 
 test('an agent that carries the audit-trail append obligation also grants the append permission in its own Bash boundary (issue #194)', function (): void {
@@ -928,7 +935,7 @@ test('an agent that carries the audit-trail append obligation also grants the ap
     expect($checkedAgents)->not->toBeEmpty();
 
     foreach ($checkedAgents as $agent) {
-        $content = (string) file_get_contents($packageDir . '/agents/' . $agent . '.md');
+        $content = installedRoleInstructions($agent);
         $boundarySection = installerDocsSection($content, '## Bash boundary');
 
         // Two legitimate spellings of the same grant: the literal path pattern every specialist
@@ -1041,7 +1048,7 @@ test('the audit trail has a durable copy on a run that opens no PR (issue #160)'
     expect($agentFiles)->not->toBeEmpty();
 
     foreach ($agentFiles as $agentFile) {
-        $handoff = installerDocsSection((string) file_get_contents($agentFile), '## Output — handoff to the');
+        $handoff = installerDocsSection(installedRoleInstructions(basename($agentFile, '.md')), '## Output — handoff to the');
 
         expect($handoff)->toContain('- **Audit:**');
     }
@@ -1264,7 +1271,7 @@ test('issues are cut as vertical slices, and a wide refactor as expand, migrate,
 test('the Bash capability boundary names the .env.example read exception the skills rely on (issue #62)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    $trigger = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $trigger = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
 
     // The ban was written as an unqualified glob over every `.env*` spelling, so a skill reading
     // the committed template was violating an absolute the rule states. A sanctioned exception a
@@ -1602,7 +1609,7 @@ test('every comment-reading consumer cross-references the canonical rule instead
     $docs = (string) file_get_contents($packageDir . '/docs/agents.md');
 
     // The rule names its executing consumers, so the ownership split is readable from it.
-    expect($rule)->toContain('`agents/krang.md` in its gather phase');
+    expect($rule)->toContain('`commands/_shared/krang-workflow.inc` in its gather phase');
     expect($rule)->toContain('`@skills/resolve-issue/references/comment-analysis.md` in its thread classification');
     expect($rule)->toContain('`@skills/prepare-issue-context/SKILL.md` when it loads the assignment');
 
@@ -1674,7 +1681,7 @@ test('orchestration rule batches independent reads into one round and every read
 
     // Each agent whose context load is a batchable step references the rule from that step.
     foreach (['krang', 'donatello', 'leonardo', 'april'] as $agent) {
-        $content = (string) file_get_contents($packageDir . '/agents/' . $agent . '.md');
+        $content = installedRoleInstructions($agent);
         expect($content)->toContain('*Batch independent reads*');
     }
 
@@ -1790,8 +1797,8 @@ test('the marker family is defined once by its own shape, with the namespaces pa
             . "`skills/code-review/references/prevention-proposal.md`),\n"
             . '`analysis-plan` (the plan artifact `skills/analyze-problem/SKILL.md` publishes on a GitHub issue), '
             . '`cr-inline` (the inline review comments that an earlier release of '
-            . '`skills/code-review-github/scripts/post-inline-review.sh` posted on the changed lines of a pull request), '
-            . '`proposal-review` (the Critical findings of the proposal review, `skills/_shared/orchestration/proposal-review.md` step 6), '
+            . '`commands/_shared/code-review-github/post-inline-review.sh` posted on the changed lines of a pull request), '
+            . '`proposal-review` (the Critical findings of the proposal review, `commands/_shared/orchestration/proposal-review.inc` step 6), '
             . '`pr-body-overflow` (the durable copy of the verbatim pull-request body content, '
             . '`rules/git/pull-requests.md` *PR Content Requirements*; one comment per pull request, updated in place), '
             . 'and `agent-note` (a separate, create-only agent comment the upsert helper never looks up or updates).',
@@ -1824,7 +1831,7 @@ test('the two remaining MCP fallbacks name the agent marker they append (issue #
 
 /**
  * Every `upsert-comment.sh <URL|KEY> - <namespace>` call found in a `skills/` or `agents/`
- * Markdown file, keyed by the namespace and holding the paths that call it. A default-namespace
+ * Markdown file or a `commands/` protocol (`.md` or `.inc`), keyed by the namespace and holding the paths that call it. A default-namespace
  * call (no trailing token after the dash) never matches, by construction of the pattern below.
  *
  * @return array<string, list<string>>
@@ -1834,7 +1841,8 @@ function upsertCommentNamespacesInDocs(): array
     $found = [];
 
     foreach (packageTextFiles() as $path => $content) {
-        $isScopedMarkdown = (str_starts_with($path, 'skills/') || str_starts_with($path, 'agents/')) && str_ends_with($path, '.md');
+        $isScopedMarkdown = ((str_starts_with($path, 'skills/') || str_starts_with($path, 'agents/')) && str_ends_with($path, '.md'))
+            || (str_starts_with($path, 'commands/') && (str_ends_with($path, '.md') || str_ends_with($path, '.inc')));
         $matchCount = preg_match_all('/upsert-comment\.sh\s+\S+\s+-\s+([a-z][a-z0-9-]*)/', $content, $matches);
 
         if (!$isScopedMarkdown || $matchCount === false || $matchCount === 0) {
@@ -1855,7 +1863,7 @@ test('every marker namespace passed to upsert-comment.sh in skills/ or agents/ i
 
     // A regex that silently stopped matching would make every assertion below vacuously true, so
     // the extraction itself is proven to still find the one namespace the package already ships
-    // beyond the default: merge-readiness (skills/verify-merge-readiness/SKILL.md, agents/april.md),
+    // beyond the default: merge-readiness (commands/_shared/orchestration/verify-merge-readiness.inc, agents/april.md),
     // each naming it twice — the GitHub issue TL;DR and the pull-request decisions of a JIRA source.
     expect($foundNamespaces)->toHaveKey('merge-readiness');
     expect($foundNamespaces['merge-readiness'])->toHaveCount(4);

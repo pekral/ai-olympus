@@ -448,7 +448,9 @@ test('no agent Bash boundary on either platform grants the ready-to-deploy helpe
     expect(count($roster))->toBeGreaterThan(10);
 
     foreach ($roster as $agent) {
-        $definition = (string) file_get_contents($agent);
+        $definition = $agent === $packageDir . '/agents/krang.md'
+            ? installedRoleInstructions('krang')
+            : (string) file_get_contents($agent);
         $personMatch = $agent === $packageDir . '/agents/krang.md'
             ? (string) preg_replace('/person-match\.sh lookup\b/', '', $definition)
             : $definition;
@@ -460,7 +462,7 @@ test('no agent Bash boundary on either platform grants the ready-to-deploy helpe
         expect(str_contains($personMatch, 'person-match.sh'))->toBeFalse();
     }
 
-    expect(packageSource('agents/krang.md'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');
+    expect(installedRoleInstructions('krang'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');
 });
 
 test('the consent table carries one L2 row per ready-to-deploy write, acted by the top-level session', function (): void {

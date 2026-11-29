@@ -3,9 +3,11 @@ description: Test one task's pull request against its assignment, prove that not
 argument-hint: [GitHub issue or pull request URL, or JIRA issue key or URL] [report|fix] [optional test data]
 ---
 
+Use the shared directory supplied by direct skill entry when present. Otherwise bind `commands/_shared/` to `${CLAUDE_PLUGIN_ROOT}/commands/_shared/` for the native plugin, `.claude/command-support/_shared/` for Composer Claude, or `.codex/commands/_shared/` for project Codex. Retain that directory for every included protocol and helper.
+
 This session holds the `krang` role in test mode and never starts `krang` as a subagent, per
 `@rules/compound-engineering/orchestration.md`
-*Starting the orchestrator — the top-level role and the nested hand-over*. Run `@skills/test-assignment/SKILL.md` with these arguments:
+*Starting the orchestrator — the top-level role and the nested hand-over*. Run `commands/_shared/orchestration/test-assignment.inc` with these arguments:
 
 $ARGUMENTS
 
@@ -23,7 +25,7 @@ and fixes, then prepare the pull request for merge through `@skills/verify-merge
 Never merge. Publish every business decision, optimization, refactoring, and pre-existing problem
 as a question in the `Decisions before merge` section instead of implementing it.
 
-When the project forbids helper agents, this session starts no agent of any type. It performs every step itself, or stops and names a step it cannot perform, as `skills/_shared/orchestration/helper-agents.md` states, and its report says whether helper agents were allowed.
+When the project forbids helper agents, this session starts no agent of any type. It performs every step itself, or stops and names a step it cannot perform, as `commands/_shared/orchestration/helper-agents.inc` states, and its report says whether helper agents were allowed.
 
 For Codex, invoke `$test-assignment` with the same arguments.
 The root session holds the `krang` role under the same section and spawns the registered specialists itself.

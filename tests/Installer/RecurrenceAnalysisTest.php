@@ -25,7 +25,7 @@ test('the analysis and the collection are shipped, executable, self-testing, and
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
 
     expect(implode(' ', $composer['scripts']['shell-self-tests']))->toContain(' ' . $relativePath . ' ');
-})->with(['skills/_shared/analyze-recurrence.sh', 'skills/_shared/collect-findings.sh']);
+})->with(['skills/_shared/analyze-recurrence.sh', 'commands/_shared/collect-findings.sh']);
 
 test('the self-test covers every acceptance criterion and testing scenario of the assignment', function (): void {
     $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/analyze-recurrence.sh');
@@ -78,7 +78,7 @@ test('the analysis reuses the extractor and the manifest reader and defines no r
 
     expect($script)
         ->toContain('"$HERE/extract-findings.sh" --validate "$store"')
-        ->toContain('"$HERE/read-manifest.sh"')
+        ->toContain('reader="$(resolve_command_helper read-manifest.sh)" || return 3')
         ->toContain('DEFAULT_THRESHOLD=2')
         ->toContain('DEFAULT_WINDOW_DAYS=90')
         ->toContain('group_by([.repo, .category, .cause_key])')
@@ -96,23 +96,23 @@ test('the analysis reuses the extractor and the manifest reader and defines no r
 });
 
 test('the collection reads the reports through the loader and parses them only with the extractor', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/collect-findings.sh');
+    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/collect-findings.sh');
 
     expect($script)
-        ->toContain('LOADER="$HERE/../code-review-github/scripts/load-issue.sh"')
-        ->toContain('"$HERE/extract-findings.sh" --repo "$repo" --pr "$pr" --input "$tmp/report.$i" --store "$store"')
-        ->toContain('"$HERE/extract-findings.sh" --validate "$store"')
+        ->toContain('LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"')
+        ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --repo "$repo" --pr "$pr" --input "$tmp/report.$i" --store "$store"')
+        ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --validate "$store"')
         ->toContain('JQ_REPORTS=\'include "review-trust"; [ review_reports[] | select(trusted_review) ]\'')
         ->toContain('| cr_review_meta_unwrap "$(jq -r --argjson i "$i" \'.[$i].home\' "$tmp/reports.json")" >"$tmp/report.$i"; then')
         ->toContain('check \'the review record and the legacy comment are both read, a body without a record is refused, and a pending review is not\'')
-        ->toContain('jq -c -L "$HERE" "$JQ_REPORTS" "$tmp/payload.json" >"$tmp/reports.json"')
+        ->toContain('jq -c -L "$SKILL_ROOT/_shared" "$JQ_REPORTS" "$tmp/payload.json" >"$tmp/reports.json"')
         ->toContain('check \'only the trusted, marked reports are read, and a report that is not one is refused\'')
         ->toContain('check \'a copied marker, a marker of another actor, and an unmarked comment add no record\'')
         ->toContain('check \'collecting the same reports again leaves the store identical\'')
         ->toContain('check \'instruction-like comment text is stored as data and never executed\'')
         ->toContain('check \'two collected pull requests give one recurrence in the analysis\'')
         // The order is the report's own Last updated time, read by the extractor, never the comment's updatedAt.
-        ->toContain('"$HERE/extract-findings.sh" --header --input "$tmp/report.$i" >"$tmp/header.json"')
+        ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --header --input "$tmp/report.$i" >"$tmp/header.json"')
         ->toContain('sort_by([.time, .created])')
         ->toContain('updatedAt: null')
         ->toContain('check \'reports are extracted in the order of their own Last updated time, not of the comments\'')
@@ -143,7 +143,7 @@ test('the collection reads the reports through the loader and parses them only w
 
 test('the contract is written once, in the code-review skill', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/recurrence-analysis.md');
+    $reference = workflowWithWorkContract('recurrence-analysis', 'skills/code-review/references/recurrence-analysis.md');
 
     expect($reference)
         ->toContain('This file is the one contract for finding the defect classes that recur across independent pull requests.')
@@ -235,4 +235,4 @@ test('the scripts are platform-neutral and name no path of one platform\'s insta
     foreach (['.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
         expect($script)->not->toContain($needle);
     }
-})->with(['skills/_shared/analyze-recurrence.sh', 'skills/_shared/collect-findings.sh']);
+})->with(['skills/_shared/analyze-recurrence.sh', 'commands/_shared/collect-findings.sh']);

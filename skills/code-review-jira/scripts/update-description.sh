@@ -71,7 +71,7 @@
 #
 # Audit trail:
 #   Each write (the rewrite and a rollback) appends its own line through
-#   skills/_shared/audit-trail.sh record, with the real exit status (AUDIT_TRAIL_FILE, AUDIT_TRAIL_ROLE).
+#   commands/_shared/audit-trail.sh record, with the real exit status (AUDIT_TRAIL_FILE, AUDIT_TRAIL_ROLE).
 #
 # Exit codes:
 #   0  the description was rewritten and read back
@@ -87,7 +87,9 @@ set -euo pipefail
 
 PROG="${0##*/}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AUDIT_TRAIL="$SCRIPT_DIR/../../_shared/audit-trail.sh"
+# shellcheck source=../../_shared/resolve-command-helper.sh
+source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 LOADER="$SCRIPT_DIR/load-issue.sh"
 CONVERTER="$SCRIPT_DIR/wiki-markup-to-adf.php"
 NORMALIZER="$SCRIPT_DIR/normalize-adf.php"

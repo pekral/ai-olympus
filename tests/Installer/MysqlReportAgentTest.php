@@ -16,7 +16,7 @@ test('casey ships on both platforms as a read-only agent (issue #180)', function
 
 test('the casey report is advisory and never gates convergence or the merge (issue #180)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
 
     expect($reference)->toContain('- **Database report — the `casey` agent.**')
@@ -31,7 +31,7 @@ test('the casey report is advisory and never gates convergence or the merge (iss
 
 test('krang dispatches casey in every parallel cr round, and casey stops on PostgreSQL (issue #180)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $krang = (string) file_get_contents($packageDir . '/agents/krang.md');
+    $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
 
     expect($krang)->toContain('- **Database report (`casey`) — advisory, in every round.**')
@@ -43,9 +43,9 @@ test('krang dispatches casey in every parallel cr round, and casey stops on Post
 
 test('no review runs mysql-problem-solver inline, and a caller that cannot dispatch casey says so (issue #180)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
     $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
-    $wrapper = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
+    $wrapper = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/tracker-review-lenses.inc');
 
     expect($reference)->toContain('The review never runs `mysql-problem-solver` inline.')
         ->and($reference)->toContain('writes `Database report not run — dispatch casey` in its own output')
@@ -95,9 +95,9 @@ test('the casey report shape has one owner and the roster surfaces name casey (i
 
 test('the casey NoSQL trigger runs in every project and has one owner (criterion 5)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
-    $krang = (string) file_get_contents($packageDir . '/agents/krang.md');
+    $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
 
     expect($reference)->toContain('- **NoSQL part.** The diff changes NoSQL access, in every project, whatever the SQL engine resolved to.')
         ->and($reference)->toContain('a diff can fire one, two, or all three.')
@@ -122,7 +122,7 @@ test('the casey NoSQL trigger runs in every project and has one owner (criterion
 
 test('casey analyses a PostgreSQL query plan from a local instance only, and postgres-patterns keeps the feature shape (criterion 9)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
     $postgres = (string) file_get_contents($packageDir . '/skills/postgres-patterns/SKILL.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
@@ -166,7 +166,7 @@ test('the database report heading is renamed on every surface while the mysql-re
 test('redis-patterns has one scope per caller and the cache lens keeps KEYS and per-command loops (round 2)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $redis = (string) file_get_contents($packageDir . '/skills/redis-patterns/SKILL.md');
-    $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/specialized-reviews.md');
+    $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
 
     expect($redis)->toContain('> **Scope — one per caller.**')
         ->and($redis)->toContain('and `KEYS *` or per-command loops where `SCAN` or a pipeline belongs. These findings stay blocking review findings.')
@@ -184,9 +184,12 @@ function caseyReportSurfaceFiles(): array
     return [
         'agents/casey.md',
         'codex/agents/casey.toml',
-        'agents/krang.md',
+        'commands/_shared/krang-workflow.inc',
         'agents/leonardo.md',
         'skills/code-review/references/specialized-reviews.md',
+        'commands/_shared/orchestration/specialized-reviews.inc',
+        'commands/_shared/orchestration/tracker-review-lenses.inc',
+        'commands/_shared/orchestration/database-report.inc',
         'skills/code-review-github/templates/pr-comment-output.md',
         'skills/code-review-github/references/cr-wrapper-contract.md',
         'skills/process-code-review/SKILL.md',
@@ -337,7 +340,7 @@ test('the skill pins the full text of the TL;DR sentence', function (string $tex
         '**explains the `EXPLAIN` result in plain language when `EXPLAIN` ran.**',
     ],
     'the PostgreSQL table size rule' => [
-        'On PostgreSQL no statement that `agents/casey.md` *Bash boundary* allows prints a table size, so a '
+        'On PostgreSQL no permitted statement prints a table size, so a '
             . 'fact about the size of a PostgreSQL table is a value read from the `EXPLAIN` output and names that '
             . 'source.',
     ],
@@ -465,8 +468,7 @@ test('the reading file pins the full text of the rule line', function (string $t
             . '`XML`. For such output the `TL;DR` quotes the figures as they stand and gives no reading.',
     ],
     'the output forms the file reads' => [
-        '- **The output forms this file reads.** It reads the output that `agents/casey.md` *Bash boundary* '
-            . 'lets `casey` run:',
+        '- **The output forms this file reads.** It reads the output from these permitted statements:',
     ],
     'the PostgreSQL basis heading' => [
         '- PostgreSQL: the PostgreSQL 18 documentation:',
@@ -526,7 +528,7 @@ test(
     'PostgreSQL detail line: Buffers' => [
         '| `Buffers` | The count of buffers hit, read, dirtied, and written by the node and all its child '
             . 'nodes. These are not distinct buffers. On PostgreSQL 18, `EXPLAIN ANALYZE` includes this line on its '
-            . 'own; plain `EXPLAIN` without the `BUFFERS` option, which is the form `casey` runs, does not. |',
+            . 'own; plain `EXPLAIN` without the `BUFFERS` option, which is the permitted form, does not. |',
     ],
     'PostgreSQL detail line: Execution Time' => [
         '| `Execution Time` | `EXPLAIN ANALYZE` only. The time to run the query, including executor start-up '
@@ -756,7 +758,7 @@ test(
     'the TL;DR pins both places the report is published, the publish and render instructions, and the two ownership sentences (issue #334)',
     function (): void {
         $casey = caseyReportFile('agents/casey.md');
-        $reference = caseyReportFile('skills/code-review/references/specialized-reviews.md');
+        $reference = caseyReportFile('commands/_shared/orchestration/specialized-reviews.inc');
         $commentTemplate = caseyReportFile('skills/code-review-github/templates/pr-comment-output.md');
 
         expect($casey)->toContain(
@@ -770,7 +772,8 @@ test(
                     . '`TL;DR` and its content rules, and `skills/mysql-problem-solver/templates/cr-report.md` owns its shape.',
             )
             ->and($commentTemplate)->toContain(
-                '> Render the `casey` report verbatim, its `TL;DR` included, whenever the caller passes one with the status `Database report done`.',
+                '> Render the supplied database report verbatim, its `TL;DR` included, '
+                . 'whenever the caller passes one with the status `Database report done`.',
             );
     },
 );

@@ -89,8 +89,8 @@ test('every step that generates text or promotes the pull request applies the ru
     $applyingSteps = [
         'skills/resolve-issue/SKILL.md',
         'skills/pr-summary/SKILL.md',
-        'skills/process-code-review/references/ready-to-merge-signal.md',
-        'skills/_shared/orchestration/fast-run.md',
+        'commands/_shared/orchestration/review-ready-to-merge-signal.inc',
+        'commands/_shared/orchestration/fast-run.inc',
     ];
 
     foreach ($applyingSteps as $path) {
@@ -107,9 +107,9 @@ test('every step that generates text or promotes the pull request applies the ru
         ->toContain('A JIRA or Bugsnag target is unchanged.');
 
     $promotingSteps = [
-        'skills/process-code-review/references/ready-to-merge-signal.md',
+        'commands/_shared/orchestration/review-ready-to-merge-signal.inc',
         'agents/leonardo.md',
-        'skills/_shared/orchestration/fast-run.md',
+        'commands/_shared/orchestration/fast-run.inc',
     ];
 
     foreach ($promotingSteps as $path) {
@@ -129,7 +129,7 @@ test('a guide that links its policy out leaves the policy unknown', function ():
 });
 
 test('the promotion step skips a pull request that carries the outline marker', function (): void {
-    $skill = contributionPolicySource('skills/process-code-review/SKILL.md');
+    $skill = contributionPolicySource('commands/_shared/orchestration/process-code-review.inc');
     $promotion = installerDocsSection($skill, '#### Promote the PR out of Draft');
 
     expect($promotion)->toContain(
@@ -156,8 +156,8 @@ test('one rule owns what stays unpublished in a foreign repository and every rev
     $publishSteps = [
         'skills/code-review-github/references/cr-wrapper-contract.md' => 'post no review, no inline comment, and no tracker summary in that repository',
         'agents/leonardo.md' => 'publish nothing there, neither the review nor the tracker summary, and carry the record in your handoff',
-        'skills/process-code-review/SKILL.md' => 'then publish nothing there and put the review in the completion report',
-        'skills/process-code-review/references/round-three-deferral.md' => 'file nothing there: the Moderate stays blocking',
+        'commands/_shared/orchestration/process-code-review.inc' => 'then publish nothing there and put the review in the completion report',
+        'commands/_shared/orchestration/review-round-three-deferral.inc' => 'file nothing there: the Moderate stays blocking',
         'skills/pr-summary/SKILL.md' => 'publish nothing in that repository',
     ];
 

@@ -43,7 +43,7 @@ test('the diff mode leaves a new abstraction, a new class, and a speculative int
 });
 
 test('the review runs the diff mode in every review and restates no part of its contract', function (): void {
-    $reference = diffModeSource('skills/code-review/references/specialized-reviews.md');
+    $reference = diffModeSource('commands/_shared/orchestration/specialized-reviews.inc');
     $always = explode('- Run conditionally:', $reference)[0];
     $leonardo = diffModeSource('agents/leonardo.md');
 
@@ -71,7 +71,7 @@ test('the Codex leonardo role loads the shared definition and names the diff mod
 });
 
 test('the audit mode of the review lens list stays excluded', function (): void {
-    $notRun = explode("\n## Skills deliberately not run\n", diffModeSource('skills/code-review/references/specialized-reviews.md'))[1];
+    $notRun = explode("\n## Skills deliberately not run\n", diffModeSource('commands/_shared/orchestration/specialized-reviews.inc'))[1];
 
     expect($notRun)->toContain('- `simplification-audit` in its audit mode — audits the whole codebase');
 });

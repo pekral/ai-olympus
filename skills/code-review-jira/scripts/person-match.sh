@@ -9,8 +9,8 @@
 #   person-match.sh lookup --pr <PR-URL> --jira-key <KEY>
 #   person-match.sh forget --pr <PR-URL> --jira-key <KEY>
 #
-# Only the top-level session runs it. When that session holds the krang role, it runs lookup only
-# (agents/krang.md *JIRA author account*). No subagent's Bash boundary grants it.
+# Only the top-level session runs it. When that session is the orchestrating root session, it runs lookup only
+# (the command workflow, *JIRA author account*). No subagent's Bash boundary grants it.
 #
 # Scope, derived here and never taken from an argument:
 #   - the repository: the pull request must belong to the current checkout
@@ -58,7 +58,7 @@
 # three paths are the only writes outside the git toplevel (rules/compound-engineering/orchestration.md
 # *Bash capability boundary*): person-matches.json, person-match-pending/, and person-matches.lock.
 #
-# Audit trail: record and forget append their own line through `skills/_shared/audit-trail.sh
+# Audit trail: record and forget append their own line through `commands/_shared/audit-trail.sh
 # record` (AUDIT_TRAIL_FILE, AUDIT_TRAIL_ROLE). The target names the pull-request author, never an
 # e-mail.
 #
@@ -130,6 +130,9 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_DIR="$SCRIPT_DIR/../../_shared"
+# shellcheck source=../../_shared/resolve-command-helper.sh
+source "$SHARED_DIR/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 
@@ -208,7 +211,7 @@ take_lock() {
 }
 
 audit() {
-  bash "$SHARED_DIR/audit-trail.sh" record --target "$1" --status "$2" || true
+  bash "$AUDIT_TRAIL" record --target "$1" --status "$2" || true
 }
 
 for pending in "$PENDING_DIR"/*.json; do

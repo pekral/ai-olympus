@@ -96,7 +96,7 @@ test('the authoring skills point to test-audit instead of restating it', functio
 });
 
 test('code review runs the test-value lens only on a diff that touches tests', function (): void {
-    $lenses = testAuditRead('skills/code-review/references/specialized-reviews.md');
+    $lenses = testAuditRead('commands/_shared/orchestration/specialized-reviews.inc');
 
     expect($lenses)->toContain('**Test surface detected in the diff → the test-value lens runs.**');
     expect($lenses)->toContain('**a diff matching none of those patterns runs no test-value lens at all**');

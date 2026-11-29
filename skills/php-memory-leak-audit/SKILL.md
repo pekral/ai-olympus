@@ -1,6 +1,6 @@
 ---
 name: php-memory-leak-audit
-description: "Use when a code review diff changes code that runs in an asynchronous PHP or Laravel process (a queue job, a queued listener, a Horizon worker, a long-running background worker) and that code can keep memory alive between jobs of one worker process: an unbounded static cache or singleton, a retained object or reference cycle, a listener registered on every job, an enabled query log, or a worker with no recycle bound. Read-only lens that only leonardo runs inside a code review. Reports every finding as Moderate and separates a risk from a leak confirmed by measurement. Never audits HTTP requests, controllers, middleware, synchronous services, or one-off CLI commands."
+description: "Use when a code review diff changes code that runs in an asynchronous PHP or Laravel process (a queue job, a queued listener, a Horizon worker, a long-running background worker) and that code can keep memory alive between jobs of one worker process: an unbounded static cache or singleton, a retained object or reference cycle, a listener registered on every job, an enabled query log, or a worker with no recycle bound. Read-only lens that only the code reviewer runs inside a code review. Reports every finding as Moderate and separates a risk from a leak confirmed by measurement. Never audits HTTP requests, controllers, middleware, synchronous services, or one-off CLI commands."
 license: MIT
 metadata:
   author: "Petr Král (pekral.cz)"
@@ -12,7 +12,7 @@ metadata:
 - Apply `@rules/laravel/laravel.md` *Long-Running Runtime Safety* and *Queue and Jobs* — they are the writing rules. This skill detects their violations in an asynchronous process and never restates them.
 - Apply `@rules/code-review/general.md` — the review raises findings on the changed lines only, and a `foreach` is never a finding on its own (*A `foreach` is never a code-review finding*).
 - Apply `@rules/php/core-standards.md` to every suggested fix.
-- **Only `leonardo` runs this skill, and only inside its code review** (`@skills/code-review/SKILL.md` *Specialized Reviews*). An implementation run never runs it over its own diff (`@rules/compound-engineering/orchestration.md` *One authoritative LLM review, not two*). A request outside a code review is answered by a code review of the diff.
+- **Only the code reviewer runs this skill, and only inside its code review** (`@skills/code-review/SKILL.md` *Specialized Reviews*). An implementation run never runs it over its own diff (`@rules/compound-engineering/orchestration.md` *One authoritative LLM review, not two*). A request outside a code review is answered by a code review of the diff.
 - **Production is never touched** (`@rules/security/general.md` *Production is never touched*), and no environment value is read.
 - **Every finding is Moderate.** No finding of this skill is Critical, and none is below Moderate.
 
