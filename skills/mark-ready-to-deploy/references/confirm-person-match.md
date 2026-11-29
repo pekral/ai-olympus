@@ -14,3 +14,12 @@ Step 4 of `../SKILL.md` reads this file when the driver reports no confirmed mat
 3. **Record.** Run `AUDIT_TRAIL_FILE=<the .audit file> AUDIT_TRAIL_ROLE=<the acting role> skills/code-review-jira/scripts/person-match.sh record --proposal <ID>`. Exit `6` means the proposal expired after one hour or belongs to another scope: run step 1 again.
 4. **Assign.** Run step 3 of `../SKILL.md` again with `--use-confirmed-match`. The assign helper reads the account itself and re-reads the issue to confirm the account ID.
 5. **Forget on request.** When the operator asks in the chat to drop a match, run `person-match.sh forget --pr <PR-URL> --jira-key <KEY>` with the same audit prefix.
+
+## Confirm a GitHub owner of the repository
+
+`@rules/code-review/review-process.md` *Known points* (#716) accepts a security finding as a known point only when the assignee of the linked GitHub issue is an account the operator confirmed for this repository. The top-level session runs this, outside the orchestrating root role, exactly as it runs the JIRA confirmation above, and only on the operator's own typed confirmation. The Bash boundary of the orchestrating root session grants `lookup` only (the command workflow, *Bash boundary*), so that session never runs `propose-github`, `record`, or `forget-github`. When `review-state.sh known` refuses a point because no confirmation exists, that session returns the open confirmation to the operator as an open decision, with the repository and the login. It needs no JIRA project.
+
+1. **Propose.** Run `skills/code-review-jira/scripts/person-match.sh propose-github --repo <owner/repo> --login <GitHub login of the assignee>`. The login comes from the linked issue. Exit `6` means the account is a bot, an app, not a User account, or not a collaborator of the repository: report it and stop. GitHub shows the permission `read` for every account on a public repository, so only a collaborator counts, never the permission alone. Exit `4` means the repository is not the current checkout. Show a proposal (exit `0`) to the operator unchanged.
+2. **Wait for the operator's word.** The rules of step 2 above apply unchanged.
+3. **Record.** Run step 3 above. A GitHub proposal needs no JIRA site.
+4. **Forget on request.** When the operator asks in the chat to drop the confirmed owner, run `person-match.sh forget-github --repo <owner/repo> --login <GitHub login>` with the same audit prefix. It removes only the GitHub confirmation of that repository, and a JIRA match of the same account stays until step 5 above runs for it.

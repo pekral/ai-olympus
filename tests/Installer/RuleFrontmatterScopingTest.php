@@ -498,13 +498,18 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a project that switched interactive testing off gets the one switched-off sentence in the review (issue #666).
         // Re-baselined: floor item 1 of *Conflict resolution* points at its one exception, the switched-off walkthrough (issue #666).
         // Re-baselined: a review that the session wrote itself because the project forbids helper agents says so in its header (issue #667).
+        // Re-baselined: a known point is shown and never counted in the merge verdict, and the visible review lists it in its own block (issue #682).
+        // Re-baselined: the strictest security gate names a security known point as the one case that is no finding (issue #682).
+        // Re-baselined: the rebase onto master keeps the known-point sentences beside the changes of issue #709.
+        // Re-baselined for the verified security decisions and separate blocker counts (#711).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
+        // Re-baselined: the rebase onto master keeps the known-point sentences beside the changes of issue #712.
         // #712 changes the JIRA review shape and screenshot boundaries.
         // #712: a JIRA summary is machine output by its marker, and the retired byline stays recognised when read.
         // Re-baselined: the merge risk command takes the exact base and head, so a focused tooling scope fails closed (#676).
         // Re-baselined: a focused tooling review carries the `Focused scope:` header line that the merge gate reads (#676).
         // Re-baselined: the focused scope line is the canonical form, and the merge gate reads the record through `cr-header.sh --focused-marker` (#676).
-        'rules/code-review/general.md' => '60540eeecc040de93ac0ff7d84aaae0705b7b22bb6e2290c15fcc7360abd5ef4',
+        'rules/code-review/general.md' => 'cc311a591762af9f4d613350db1adca1ff0642fdbb26d650fc546ab178f91a89',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

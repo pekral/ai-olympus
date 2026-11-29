@@ -5,6 +5,7 @@ declare(strict_types = 1);
 require __DIR__ . '/../../_shared/report-check-common.php';
 require __DIR__ . '/jira-section-status.php';
 require __DIR__ . '/jira-link-checks.php';
+require __DIR__ . '/tracked-jira-fixes.php';
 
 const JIRA_SUMMARY_MAX_CHARACTERS = 3_000;
 
@@ -57,6 +58,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
     . "  --pull-request     a pull request of that repository a link may point into, once per pull request\n"
     . "  --jira-issue       the URL of the task issue; a link may point to an issue of its JIRA site\n"
+    . "  --tracked-fix     approved Severity=https://tracker/fix from the verified review, once per displayed gap\n"
     . "  --revision         the full hash of the reviewed head commit; a file link may point only to that commit, and\n"
     . "                     without it every file link is refused\n"
     . "  Exit codes: 0 the source passes, 1 usage or read error, 2 at least one violation.\n"
@@ -386,7 +388,9 @@ function jiraSummaryBlockTypeViolations(array $body): array
     $previous = null;
 
     foreach ($body as $line) {
-        if (str_starts_with($line, 'h3. ')) {
+        if (preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 || preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
+            $previous = null;
+        } elseif (str_starts_with($line, 'h3. ')) {
             $violations[] = 'findings: introduce the points of an earlier review with a sentence, never a heading: ' . $line;
         } elseif (!str_starts_with($line, '* ')) {
             $previous = null;
@@ -582,6 +586,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
 
         ...jiraSummaryShapeViolations($layout, $criteria),
         ...jiraSummaryFindingsViolations($findings),
+        ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $layout['groups'] > 0, $numbers),
         ...jiraSummaryStrayCodeLinkViolations($lines, $findings),
         ...jiraSummaryMentionViolations($findings, $lines, $task->author),
@@ -591,25 +596,28 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
 
 /**
  * @param list<string> $arguments
- * @return array{options: array<string, string>, pullRequests: list<string>, rest: list<string>}
+ * @return array{options: array<string, string>, pullRequests: list<string>, trackedFixes: list<string>, rest: list<string>}
  */
 function jiraSummaryOptions(array $arguments): array
 {
     $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--repository' => '', '--revision' => ''];
     $pullRequests = [];
+    $trackedFixes = [];
 
-    while (count($arguments) > 1 && (array_key_exists($arguments[0], $options) || $arguments[0] === '--pull-request')) {
+    while (count($arguments) > 1 && (array_key_exists($arguments[0], $options) || in_array($arguments[0], ['--pull-request', '--tracked-fix'], true))) {
         $name = (string) array_shift($arguments);
         $value = (string) array_shift($arguments);
 
         if ($name === '--pull-request') {
             $pullRequests[] = $value;
+        } elseif ($name === '--tracked-fix') {
+            $trackedFixes[] = $value;
         } else {
             $options[$name] = $value;
         }
     }
 
-    return ['options' => $options, 'pullRequests' => $pullRequests, 'rest' => $arguments];
+    return ['options' => $options, 'pullRequests' => $pullRequests, 'trackedFixes' => $trackedFixes, 'rest' => $arguments];
 }
 
 /**
@@ -626,7 +634,8 @@ function jiraSummaryCall(array $arguments): ?array
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
         && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
         && $parsed['pullRequests'] !== []
-        && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === [];
+        && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
+        && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
 
     if (!$valid || preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue'], $issue) !== 1) {
         return null;
@@ -641,6 +650,7 @@ function jiraSummaryCall(array $arguments): ?array
             $parsed['pullRequests'],
             $options['--jira-issue'],
             $options['--revision'],
+            $parsed['trackedFixes'],
         ),
     ];
 }

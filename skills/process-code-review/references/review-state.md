@@ -9,6 +9,7 @@
 | `needs-verification` | Reported under `## Needs verification`. | only when it meets S1–S3 |
 | `resolved` | The reviewer re-read the cited location and the construct is gone. | no |
 | `dismissed` | Rejected by a trusted author with a recorded reason. Never a security finding. | no |
+| `known` | A linked issue already reports the same problem (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*). | no |
 
 ## Evidence and blocking
 

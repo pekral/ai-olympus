@@ -130,6 +130,7 @@ function personMatchRemote(array $fixture): void
     personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 4_242]);
     personMatchApi($fixture, 'users/pat', ['id' => 100, 'login' => 'pat']);
     personMatchApi($fixture, 'repos/acme/app/collaborators/pat/permission', ['permission' => 'write']);
+    personMatchApi($fixture, 'repos/acme/app/collaborators/pat', []);
     personMatchApi($fixture, 'repos/acme/app/pulls/12/commits?per_page=100&page=1', [personMatchCommit(100, PERSON_MATCH_EMAIL)]);
     personMatchApi($fixture, 'repos/acme/app/commits?author=pat&per_page=100&page=1', [personMatchCommit(100, 'Pat.Author@example.com')]);
     personMatchSearch($fixture, [
@@ -995,3 +996,204 @@ test('the e-mail never reaches the store, the pending proposal, the audit trail,
         auditLedgerRemove($ledger);
     }
 });
+
+/**
+ * @param array{bin: string, directory: string, log: string, repo: string, state: string, stateHome: string} $fixture
+ * @param array<string, string|false> $environment
+ */
+function personMatchProposeGithub(array $fixture, string $login = 'pat', string $repository = 'acme/app', array $environment = []): Process
+{
+    personMatchApi($fixture, 'users/pat', ['id' => 100, 'login' => 'pat', 'type' => 'User']);
+
+    return personMatchRun($fixture, PERSON_MATCH_HELPER, ['propose-github', '--repo', $repository, '--login', $login], $environment);
+}
+
+/**
+ * @param array{bin: string, directory: string, log: string, repo: string, state: string, stateHome: string} $fixture
+ * @return list<array<mixed>>
+ */
+function personMatchEntries(array $fixture): array
+{
+    $store = json_decode((string) file_get_contents(personMatchStore($fixture)), associative: true, flags: JSON_THROW_ON_ERROR);
+    assert(is_array($store) && is_array($store['matches']));
+
+    return array_values(array_filter($store['matches'], is_array(...)));
+}
+
+test('a GitHub owner confirmation records the account for the repository without a JIRA project', function (): void {
+    $fixture = personMatchFixture();
+    $ledger = auditLedgerCreate('session');
+
+    try {
+        $proposal = personMatchProposeGithub($fixture, environment: $ledger['env']);
+        $record = personMatchRun($fixture, PERSON_MATCH_HELPER, ['record', '--proposal', personMatchProposalId($proposal)], $ledger['env']);
+        $entry = personMatchEntries($fixture)[0];
+
+        expect($proposal->getExitCode())->toBe(0)
+            ->and($proposal->getOutput())->toContain('as a GitHub owner')
+            ->and($proposal->getOutput())->toContain('collaborator of acme/app')
+            ->and($proposal->getOutput())->not->toContain('permission')
+            ->and($record->getExitCode())->toBe(0)
+            ->and($record->getOutput())->toBe("recorded: GitHub pat is a confirmed owner for acme/app\n")
+            ->and($entry['scope'])->toBe(['repository_id' => '4242', 'repository' => 'acme/app'])
+            ->and($entry['github'])->toBe(['id' => '100', 'login' => 'pat'])
+            ->and($entry['jira'])->toBeNull()
+            ->and(fileperms(personMatchStore($fixture)) & 0o777)->toBe(0o600)
+            ->and(personMatchCalls($fixture, 'jira'))->toBe([])
+            ->and(auditLedgerRows($ledger)[0][3])->toBe('person-match record: the confirmed GitHub owner pat (acme/app)');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+        auditLedgerRemove($ledger);
+    }
+});
+
+test('a GitHub owner confirmation does not touch the JIRA match of the same account', function (): void {
+    $fixture = personMatchFixture();
+
+    try {
+        personMatchConfirm($fixture);
+        $proposal = personMatchProposeGithub($fixture);
+        personMatchRun($fixture, PERSON_MATCH_HELPER, ['record', '--proposal', personMatchProposalId($proposal)]);
+        $lookup = personMatchLookup($fixture);
+
+        expect($lookup->getExitCode())->toBe(0)
+            ->and($lookup->getOutput())->toBe('account_id=' . PERSON_MATCH_ACCOUNT . "\n")
+            ->and(personMatchEntries($fixture))->toHaveCount(2);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('a GitHub owner proposal is refused for a bot, an organization, a non-collaborator, a bot login, and another repository', function (
+    string $login,
+    string $repository,
+    string $type,
+    string $permission,
+    int $exit,
+): void {
+    $fixture = personMatchFixture();
+    personMatchApi($fixture, 'users/pat', ['id' => 100, 'login' => 'pat', 'type' => $type]);
+    personMatchApi($fixture, 'repos/acme/app/collaborators/pat/permission', ['permission' => $permission]);
+
+    if ($permission === 'read') {
+        unlink($fixture['state'] . '/api/repos_acme_app_collaborators_pat');
+    }
+
+    try {
+        $process = personMatchRun($fixture, PERSON_MATCH_HELPER, ['propose-github', '--repo', $repository, '--login', $login]);
+
+        expect($process->getExitCode())->toBe($exit)
+            ->and(personMatchStateContents($fixture))->toBe('')
+            ->and(file_exists(personMatchStore($fixture)))->toBeFalse();
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+})->with([
+    'a bot account type' => ['pat', 'acme/app', 'Bot', 'write', 6],
+    'a bot login' => ['dependabot[bot]', 'acme/app', 'User', 'write', 1],
+    'an account that GitHub reports with the public read permission and no collaborator access' => ['pat', 'acme/app', 'User', 'read', 6],
+    'an organization account type' => ['pat', 'acme/app', 'Organization', 'write', 6],
+    'another repository than the checkout' => ['pat', 'acme/other', 'User', 'write', 4],
+]);
+
+test('a GitHub owner proposal is refused when the account cannot be read', function (): void {
+    $fixture = personMatchFixture();
+    file_put_contents($fixture['state'] . '/api/users_pat', 'FAIL');
+
+    try {
+        $process = personMatchRun($fixture, PERSON_MATCH_HELPER, ['propose-github', '--repo', 'acme/app', '--login', 'pat']);
+
+        expect($process->getExitCode())->toBe(3)
+            ->and(personMatchStateContents($fixture))->toBe('');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('record refuses a GitHub owner proposal of another repository', function (): void {
+    $fixture = personMatchFixture();
+
+    try {
+        $proposal = personMatchProposeGithub($fixture);
+        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999]);
+        $process = personMatchRun($fixture, PERSON_MATCH_HELPER, ['record', '--proposal', personMatchProposalId($proposal)]);
+
+        expect($process->getExitCode())->toBe(6)
+            ->and(file_exists(personMatchStore($fixture)))->toBeFalse();
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the owner proof and the person-match helper share one store helper', function (): void {
+    $store = packageSource('skills/_shared/person-match-store.sh');
+
+    expect(packageSource('skills/_shared/review-owner-proof.sh'))->toContain('person-match-store.sh')
+        ->and(packageSource(PERSON_MATCH_HELPER))->toContain('person-match-store.sh')
+        ->and(packageSource('skills/_shared/review-owner-proof.sh'))->not->toContain('XDG_STATE_HOME')
+        ->and(packageSource(PERSON_MATCH_HELPER))->not->toContain('STATE_BASE')
+        ->and($store)->toContain('person_match_readable_store')
+        ->and(packageSource('skills/mark-ready-to-deploy/references/confirm-person-match.md'))->toContain('person-match.sh propose-github')
+        ->and(packageSource('rules/code-review/review-process.md'))->toContain('person-match.sh propose-github');
+});
+
+test('a GitHub owner confirmation is withdrawn by forget-github, and the JIRA match of the same account stays', function (): void {
+    $fixture = personMatchFixture();
+    $ledger = auditLedgerCreate('session');
+
+    try {
+        personMatchConfirm($fixture);
+        $proposal = personMatchProposeGithub($fixture);
+        personMatchRun($fixture, PERSON_MATCH_HELPER, ['record', '--proposal', personMatchProposalId($proposal)]);
+        $forget = personMatchRun($fixture, PERSON_MATCH_HELPER, ['forget-github', '--repo', 'acme/app', '--login', 'pat'], $ledger['env']);
+        $entries = personMatchEntries($fixture);
+
+        expect($forget->getExitCode())->toBe(0)
+            ->and($forget->getOutput())->toBe("forgotten: GitHub pat is no longer a confirmed owner for acme/app\n")
+            ->and($entries)->toHaveCount(1)
+            ->and($entries[0]['jira'])->not->toBeNull()
+            ->and(personMatchLookup($fixture)->getExitCode())->toBe(0)
+            ->and(auditLedgerRows($ledger)[0][3])->toBe('person-match forget-github: the confirmed GitHub owner pat (acme/app)')
+            ->and(personMatchCalls($fixture, 'jira'))->not->toContain('jira workitem assign');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+        auditLedgerRemove($ledger);
+    }
+});
+
+test(
+    'forget-github refuses an account with no confirmation, another repository, and a malformed login, and changes nothing',
+    function (string $repository, string $login, int $exit): void {
+        $fixture = personMatchFixture();
+        personMatchApi($fixture, 'users/pat', ['id' => 100, 'login' => 'pat', 'type' => 'User']);
+    
+        try {
+            personMatchConfirm($fixture);
+            $before = (string) file_get_contents(personMatchStore($fixture));
+            $process = personMatchRun($fixture, PERSON_MATCH_HELPER, ['forget-github', '--repo', $repository, '--login', $login]);
+    
+            expect($process->getExitCode())->toBe($exit)
+                ->and((string) file_get_contents(personMatchStore($fixture)))->toBe($before);
+        } finally {
+            installerRemoveDirectory($fixture['directory']);
+        }
+    },
+)->with([
+    'a JIRA match is no GitHub owner confirmation' => ['acme/app', 'pat', 6],
+    'a login with a forbidden character' => ['acme/app', 'pat;rm', 1],
+    'another repository than the checkout' => ['acme/other', 'pat', 4],
+]);
+
+test(
+    'the GitHub owner confirmation runs in the top-level session outside the krang role, which the Bash boundary of krang keeps to lookup',
+    function (): void {
+        $procedure = packageSource('skills/mark-ready-to-deploy/references/confirm-person-match.md');
+    
+        expect($procedure)->toContain('outside the orchestrating root role')
+            ->and($procedure)->not->toContain('as the top-level session, runs this')
+            ->and(packageSource('commands/_shared/krang-workflow.inc'))->toContain(
+                '`propose-github`, `record`, and `forget-github` run in the top-level session outside this role',
+            )
+            ->and(packageSource('rules/compound-engineering/orchestration.md'))->toContain('runs in the top-level session outside that role');
+    },
+);
