@@ -234,7 +234,9 @@ fail_scan() {
 
 DIFF_OPTS=(--no-ext-diff --no-textconv --no-show-signature --ignore-submodules=all --no-renames
   --no-color --no-relative --src-prefix=a/ --dst-prefix=b/ --no-abbrev)
-LOG_OPTS=(--stdin --topo-order --reverse --no-mailmap --no-decorate --no-notes --root)
+# --full-history: a content pass limits its diff by a pathspec, and git then drops a side branch whose merge leaves the
+# tree of the first parent unchanged, so a value that branch adds and removes is never read. This option reads every one.
+LOG_OPTS=(--stdin --topo-order --reverse --full-history --no-mailmap --no-decorate --no-notes --root)
 META_FMT='%x01C%x09%H%n%x01I%x09author%x09%an%x09%ae%n%x01I%x09committer%x09%cn%x09%ce%n%w(0,2,2)%B%w(0,0,0)'
 
 need_tools() {
@@ -1413,6 +1415,7 @@ st_values() {
   ST_AWS_LONG_B="AK""IA$(st_rnd 16 'A-Z0-9')"
   ST_AWS_OVERLAP="AK""IA$(st_rnd 16 'A-Z0-9')"
   ST_AWS_GLUED="AK""IA$(st_rnd 16 'A-Z0-9')"
+  ST_AWS_SIDE="AK""IA$(st_rnd 16 'A-Z0-9')"
   ST_AWS_REVIEW="AK""IA$(st_rnd 16 'A-Z0-9')"
   ST_AWS_DISC="AK""IA$(st_rnd 16 'A-Z0-9')"
   ST_GH_TOKEN="gh""p_$(st_rnd 36 'A-Za-z0-9')"
@@ -1424,7 +1427,7 @@ st_values() {
   ST_DOMAIN="mail$(st_rnd 8 'a-z').org"
   ST_TERM="Proj$(st_rnd 8 'a-z')"
   ST_VALUES=("$ST_AWS_DELETED" "$ST_AWS_KEEP" "$ST_AWS_ENV" "$ST_AWS_RANGE" "$ST_AWS_BASE" "$ST_AWS_MERGE"
-    "$ST_AWS_HOSTILE" "$ST_AWS_HOSTILE2" "$ST_AWS_PATH" "$ST_AWS_ISSUE" "$ST_AWS_TEXT" "$ST_AWS_ATTR" "$ST_AWS_LONG_A" "$ST_AWS_LONG_B" "$ST_AWS_OVERLAP" "$ST_AWS_GLUED" "$ST_AWS_REVIEW" "$ST_AWS_DISC" "$ST_GH_TOKEN" "$ST_GH_EXAMPLE" "$ST_PASSWORD"
+    "$ST_AWS_HOSTILE" "$ST_AWS_HOSTILE2" "$ST_AWS_PATH" "$ST_AWS_ISSUE" "$ST_AWS_TEXT" "$ST_AWS_ATTR" "$ST_AWS_LONG_A" "$ST_AWS_LONG_B" "$ST_AWS_OVERLAP" "$ST_AWS_GLUED" "$ST_AWS_SIDE" "$ST_AWS_REVIEW" "$ST_AWS_DISC" "$ST_GH_TOKEN" "$ST_GH_EXAMPLE" "$ST_PASSWORD"
     "$ST_IP" "$ST_IP_ALLOWED" "$ST_HOST")
 }
 
@@ -1621,6 +1624,15 @@ st_build_range() {
   st_git merge -q --no-edit "$ST_BASE" >/dev/null 2>&1
   printf '{"extra":{"ai-olympus":{"history-exposure":{"allow":[{"rule":"aws-access-key-id","path":"added.txt"}]}}}}\n' >composer.json
   st_commit 'allow-list on the branch'
+  st_git checkout -q -b z
+  printf 'k = %s\n' "$ST_AWS_SIDE" >side.txt
+  st_commit 'side adds a value'
+  st_git rm -q side.txt
+  st_commit 'side removes the value'
+  st_git checkout -q pr
+  printf 'q\n' >q.txt
+  st_commit 'branch moves on'
+  st_git merge -q --no-ff --no-edit z >/dev/null 2>&1
   st_git checkout -q -b y
   printf 'a\nY\n' >f.txt
   st_commit 'y side'
@@ -1669,6 +1681,7 @@ st_range_cases() {
   [[ $ST_RC == 5 ]] || st_res=1
   st_ok "$st_res" 'range: a complete scan with findings exits 5'
   st_check 'range: a value one commit adds and the next removes is reported' st_line $'credential\taws-access-key-id\tline' 'added.txt'
+  st_check 'range: a value a side branch adds and removes, merged with no change to the tree, is reported' st_line $'credential\taws-access-key-id\tline' 'side.txt'
   st_check 'range: an allow-list entry the branch adds to its own manifest suppresses nothing' st_line $'aws-access-key-id\tline' 'added.txt'
   st_check 'range: a value only in a merge commit'"'"'s conflict resolution is reported with the merge commit' st_line $'credential\taws-access-key-id\tline' "$ST_MERGE" 'f.txt'
   st_check_not 'range: a value merged in from the default branch is no finding' st_line 'base.txt'
