@@ -10,7 +10,7 @@ The contract adds no review format. It reads the two reports the review already 
 
 ```text
 extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] [--store <file>]
-extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->] [--security-origin <ERE>]
+extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->]
 extract-findings.sh --header [--input <file|->]
 extract-findings.sh --validate <file>
 extract-findings.sh --self-test
@@ -185,7 +185,7 @@ The `finding_id` is the first 16 hex digits of the SHA-256 of these lines, joine
 
 ### Security relevance
 
-A record is `security: true` when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its `Raised by` value matches the `--security-origin` the caller passes, when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers.
+A record is `security: true` when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its `Raised by` value names the independent security view (`security_lens` of `commands/_shared/security-view.sh`), when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers.
 The match is broad on purpose. A false positive keeps a finding blocking and shows a known point only as its link. A false negative would let a security finding be dismissed, deferred, or described in a known point.
 
 ### What `--validate` rejects in a schema-2 file
