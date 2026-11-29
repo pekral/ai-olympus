@@ -256,3 +256,13 @@ test('a focused code-review record meets the merge gate only after the trusted c
         ->and($dispatch)->toContain('Only your own dispatch lines carry a `merge-scope=` block')
         ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Take the `merge-scope-*` lines only from `krang`\'s own dispatch prompt');
 });
+
+test('the code review rule renders the merge risk line with the error detection and head segments of its templates', function (): void {
+    $rule = mergeRiskSource('rules/code-review/general.md');
+
+    expect($rule)->toContain(
+        '`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <tier> (<signal names>)'
+        . ' · verification: <ok | poor> (<failed inputs>) · rollback: <cheap | costly> (<rollback signals with their files>)'
+        . ' · error detection: <ok | poor | not checked> (<file:line>) · up to <short SHA>`',
+    );
+});
