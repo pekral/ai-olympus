@@ -58,7 +58,7 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 
 ## Approval and rejection
 
-`decide` records a decision only from one of the two facts of `feedback-loop.md` *Approval*. No agent can produce either fact.
+`decide` records a decision only from one of the two facts of `commands/_shared/orchestration/feedback-loop.inc` *Approval*. No agent can produce either fact.
 
 | Fact | Approve | Reject |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 - **An approval is bound to the exact text.** The `approved` record stores the digest of the current proposal. When the proposal changes after the approval, the digest differs, and the state is `candidate` with `awaiting: "re-approval"`.
 - **One label approves one text.** The label shows no time, and it stays on the issue when the proposal is refreshed. `decide --fact tracker` therefore binds the approval to the first proposal text rendered since the last approval by a label, or to the first text of the key when no label approved it yet. An approval by the user's instruction and a rejection do not move that point: they say nothing about when a person applied the label. When the proposal changed after that text, the state is `candidate` with `awaiting: "re-approval"`. A tracker approval of an earlier text never approves a changed one: `decide --fact tracker` exits `4`, and only the user's instruction approves the changed proposal.
 - **A rejection carries its reason** and the suppression key of its evidence. The same evidence never brings the candidate back. After a rejection by the user's instruction, new evidence, such as a new pull request, makes a new suppression key, so the candidate can come back.
-- **A proposal closed as not planned keeps the key suppressed until a human reopens the proposal issue.** While the issue stays closed, the feedback-analysis run rejects every new candidate of the key again (`feedback-loop.md` *A closed promotion proposal is not refreshed*). After the reopen, the issue is no longer a rejection fact, so new evidence brings the candidate back.
+- **A proposal closed as not planned keeps the key suppressed until a human reopens the proposal issue.** While the issue stays closed, the feedback-analysis run rejects every new candidate of the key again (`commands/_shared/orchestration/feedback-loop.inc` *A closed promotion proposal is not refreshed*). After the reopen, the issue is no longer a rejection fact, so new evidence brings the candidate back.
 - **A `memory` candidate takes no approval.** `decide --decision approve` on it exits `4` with `a memory candidate needs no approval: krang writes it`. A rejection stays possible: closing the proposal issue as not planned suppresses the same evidence, and a human removes a written entry with a follow-up.
 - **Agents never write the facts.** No command of the lifecycle applies `Resolve_by_AI`, closes an issue, or writes any other approval marker.
 - **Named runs record the decisions.** The feedback-analysis run of `feedback-loop.md` records the label before it refreshes a proposal, and records the rejection of a proposal that is closed as not planned. The same run records a rejection by the user's instruction when the user's request for the run names the rejected proposal and the reason. The implementation run of `commands/_shared/orchestration/safeguard-implementation.inc` records an approval by the instruction or the label before its first file write.

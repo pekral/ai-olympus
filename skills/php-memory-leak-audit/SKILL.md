@@ -38,7 +38,7 @@ What the skill leaves to other owners:
 - A code review diff adds or changes an asynchronous entry point, a worker configuration, or a retention primitive that an asynchronous entry point reaches (the trigger in `@skills/code-review/references/specialized-reviews.md` *Specialized Reviews*).
 
 ## Mode
-The skill has one mode, `cr`, the read-only lens contract of `@skills/code-review/references/specialized-reviews.md` *Adding a `MODE=cr` lens*.
+The skill has one mode, `cr`, the read-only lens contract of `the command workflow` *Adding a `MODE=cr` lens*.
 
 - **Never modify a project file, author a test, stage, commit, or push, run a fixer or a checker, or chain a follow-up review.**
 - Scope the analysis to the lines the diff adds or modifies, and to the asynchronous entry points that reach them.

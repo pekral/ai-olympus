@@ -2,7 +2,7 @@
 # file-deferred-moderate.sh — file one cap-round deferred Moderate finding as a
 # SUB-ISSUE of the source tracker item, and nothing else.
 #
-# Called by skills/process-code-review/SKILL.md *Review loop* step 6 (the
+# Called by the command workflow *Review loop* step 6 (the
 # deferral boundary), once per finding that (a) is not Critical, (b) does not
 # meet the S1-S3 security carve-out, and (c) passes the filing bar in
 # rules/compound-engineering/tracker.md *File deferred points as follow-up

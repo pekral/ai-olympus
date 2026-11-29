@@ -305,11 +305,11 @@ fi
 NEW_URL="$(printf '%s' "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null || true)"
 if [[ -z "$NEW_URL" ]]; then
   [[ "$WRITE_RC" -ne 0 ]] || WRITE_RC=1
-  bash "$AUDIT_TRAIL" record-if-configured --target "comment ${ACTION} on ${NWO}#${NUMBER}" --status "$WRITE_RC" || exit 3
+  bash "$AUDIT_TRAIL" record --target "comment ${ACTION} on ${NWO}#${NUMBER}" --status "$WRITE_RC" || true
   echo "upsert-comment.sh: ${ACTION} request failed on ${NWO}#${NUMBER}: $(printf '%s' "$RESPONSE" | jq -r '.message // "unknown error"' 2>/dev/null || echo 'unknown error')" >&2
   exit 3
 fi
-bash "$AUDIT_TRAIL" record-if-configured --target "$NEW_URL" --status 0 --detail "$ACTION" || exit 3
+bash "$AUDIT_TRAIL" record --target "$NEW_URL" --status 0 --detail "$ACTION" || true
 printf '%s\n' "$NEW_URL"
 NEW_ID="$(printf '%s' "$RESPONSE" | jq -r '.id')"
 echo "action=${ACTION} id=${NEW_ID}" >&2

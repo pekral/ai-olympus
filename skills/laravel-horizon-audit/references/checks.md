@@ -93,4 +93,4 @@ Interpret each setting by the detected `laravel/framework` and `laravel/horizon`
 **Outcomes.** `FAIL` (`CRITICAL` or `HIGH`) for a gate that is verified to admit unauthorized users in production. `WARN` for a broad gate or an open dashboard path. `UNVERIFIED` when the authorization cannot be read statically. `PASS` when a restrictive gate is shown.
 
 ## Folding into a code review
-The audit covers the whole repository, not a diff. A code review does not run it (`@skills/code-review/references/specialized-reviews.md` *Skills deliberately not run*). A finding folded into a review follows the mapping in `SKILL.md` *Statuses, severities, and evidence basis*.
+The audit covers the whole repository, not a diff. A code review does not run it (`the command workflow` *Skills deliberately not run*). A finding folded into a review follows the mapping in `SKILL.md` *Statuses, severities, and evidence basis*.

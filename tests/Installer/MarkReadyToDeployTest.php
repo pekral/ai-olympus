@@ -445,21 +445,18 @@ test('no agent Bash boundary on either platform grants the ready-to-deploy helpe
     $codexAgents = glob($packageDir . '/codex/agents/*.toml');
     $roster = [...($claudeAgents === false ? [] : $claudeAgents), ...($codexAgents === false ? [] : $codexAgents)];
 
+    $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', installedRoleInstructions('krang'));
+
     expect(count($roster))->toBeGreaterThan(10);
 
     foreach ($roster as $agent) {
-        $definition = $agent === $packageDir . '/agents/krang.md'
-            ? installedRoleInstructions('krang')
-            : (string) file_get_contents($agent);
-        $personMatch = $agent === $packageDir . '/agents/krang.md'
-            ? (string) preg_replace('/person-match\.sh lookup\b/', '', $definition)
-            : $definition;
+        $definition = $agent === $packageDir . '/agents/krang.md' ? $krangWithoutLookup : (string) file_get_contents($agent);
 
         foreach (['mark-ready-to-deploy', 'transition-to-ready-to-deploy.sh', 'assign-to-pr-author.sh'] as $helper) {
             expect(str_contains($definition, $helper))->toBeFalse();
         }
 
-        expect(str_contains($personMatch, 'person-match.sh'))->toBeFalse();
+        expect(str_contains($definition, 'person-match.sh'))->toBeFalse();
     }
 
     expect(installedRoleInstructions('krang'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');

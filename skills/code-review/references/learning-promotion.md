@@ -8,7 +8,7 @@ This section is the one owner of what may become a candidate of the `memory` tar
 
 - **Only a Critical finding of a code review counts.** The records come from the published code-review report (`finding-records.md`). A finding of a proposal review, a standalone security audit, or an acceptance test is never a record. A Moderate finding is a record, and it is never evidence of a `memory` candidate, whatever its recurrence count.
 - **Only a resolved finding counts.** A Critical record with the status `open` is not evidence of a `memory` candidate yet.
-- **The first resolved occurrence is enough.** A Critical lesson is a `memory` candidate after one resolved record, so the mistake does not have to repeat before it is recorded. The thresholds of *Thresholds* do not apply to the `memory` target. *The write bar* below decides the write, and no human approval stands in between.
+- **The first resolved occurrence is enough.** A Critical lesson is a `memory` candidate after one resolved record, so the mistake does not have to repeat before it is recorded. The thresholds of *Thresholds* do not apply to the `memory` target. `the command workflow` *The write bar* decides the write, and no human approval stands in between.
 - **A refused `memory` candidate states its reason.** `propose` with a `memory` target prints `{"status":"none","reason":"below-critical"}` for a class with no Critical record and `"unresolved"` for a class whose Critical records are all open. It writes nothing.
 
 ## Command

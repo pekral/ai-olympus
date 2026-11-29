@@ -6,7 +6,7 @@
 # Sourced, not executed, by `propose-prevention.sh` (renders a proposal and finds the issue that holds it) and
 # `promote-learning.sh` (reads a decision and a promotion on that issue). Both must agree on what a dedupe key is
 # and on which issue is the proposal of a key, so that logic exists here once. The contract is
-# skills/code-review/references/prevention-proposal.md *Dedupe* and learning-promotion.md *Approval and rejection*.
+# skills/code-review/references/prevention-proposal.md *Dedupe* and the command workflow *Approval and rejection*.
 
 # The three parts of a defect class. The class check, the dedupe key, and the issue check all read them.
 REPO_RE='[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'

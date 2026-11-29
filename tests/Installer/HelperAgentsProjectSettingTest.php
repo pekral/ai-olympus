@@ -206,7 +206,7 @@ test('when forbidden, the session runs every stage of the unchanged route and ev
     'the CI wait' => ['the CI wait (`@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*)'],
     'the convergence gate' => [
         'These keep their text and apply unchanged: the convergence'
-        . ' gate (`@skills/process-code-review/SKILL.md` *Review loop* step 4)',
+        . ' gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4)',
     ],
     'the coverage gate' => ['the coverage gate (`@rules/code-review/review-process.md` *Validation & Coverage Gate*)'],
     'the pre-merge quality gate' => ['the pre-merge quality gate (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*)'],
@@ -303,7 +303,7 @@ test(
     ],
     'the trusted check' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'The paths the verifier checks are `skills/_shared/resolve-project-switch.sh commands/_shared/read-manifest.sh`.',
+        'The paths the verifier checks are `skills/_shared/resolve-project-switch.sh skills/_shared/resolve-command-helper.sh commands/_shared/read-manifest.sh`: the script and every file it sources or runs.',
     ],
     'the trusted command' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
@@ -487,7 +487,7 @@ test('a configuration hash that cannot be computed exits 4 and prints no hash, s
             . ' `project_doc_fallback_filenames` adds. A change there is not detected.',
         )
         ->toContain('It leaves out the session lock `.claude/scheduled_tasks.lock`, which the harness rewrites.')
-        ->toContain('That list includes the user git configuration.')
+        ->toContain('That list includes the user git configuration and the global command support `.claude/ai-olympus-commands`.')
         ->toContain('A symbolic link counts by its target path and by the content of its target.');
 });
 

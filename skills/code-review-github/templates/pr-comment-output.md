@@ -99,7 +99,7 @@ History exposure: not run — the repository is private.  *(render this one body
 
 ## Needs verification
 
-> Render only in a **round report of the review loop** (`@skills/process-code-review/SKILL.md` *Review loop*), and only when the round holds a point that no check of this run proved. Each entry has the same fields as a finding above except `Evidence`, and its `Test hint` names the step that settles the point.
+> Render only in a **round report of the review loop** (`the command workflow` *Review loop*), and only when the round holds a point that no check of this run proved. Each entry has the same fields as a finding above except `Evidence`, and its `Test hint` names the step that settles the point.
 > An entry here is not a finding: it never counts in the `Counts:` line, and `commands/_shared/review-state.sh` tracks it with the status `needs-verification`, which blocks nothing — **except an entry that meets the S1–S3 security carve-out** (`@rules/code-review/general.md` *Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)*), which blocks the loop until it is proven and fixed, or proven absent.
 > A published comment never renders this section: the converged comment carries the remaining non-security points on the `Not verified:` line instead.
 

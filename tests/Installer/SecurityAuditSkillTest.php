@@ -776,3 +776,24 @@ test('an action surface is judged on principal, authority, action, resource, and
     );
     expect(substr_count($script, 'expect_exit \'binding: unbound arguments that the unit lists as a finding are valid\' 0 cmd_validate'))->toBe(1);
 });
+
+test('the worker briefs keep the return contract, the scope limits, and the secret boundary of each role', function (): void {
+    $briefs = securityAuditSource('commands/_shared/orchestration/security-audit-briefs.inc');
+    $pins = [
+        'Stay within the unit. You may name a concern outside it, but do not expand the scope to chase it.',
+        'Return every candidate with: boundary, entrypoint, sink, root_cause, evidence as `file:line` plus what that line shows',
+        'the sink as `<path>#<symbol>`, and the root cause as a CWE identifier.',
+        'return one outcome for each of the ten AI and agent threat classes: prompt provenance confusion, persistent memory poisoning',
+        'the coordinator may give you the earlier findings of this unit as leads.',
+        'The verifier does not receive the hunter\'s reasoning',
+        'An AI tool, an MCP integration, or an agent side effect without an `ai_tools` unit is a missing attack class.',
+        'Return each gap with its kind (`missing_surface`, `missing_attack_class`, `uncovered_entrypoint`, `unanalysed_boundary`',
+        'Do not hunt for vulnerabilities yourself.',
+    ];
+
+    foreach ($pins as $pin) {
+        expect(substr_count($briefs, $pin))->toBe(1);
+    }
+
+    expect(substr_count($briefs, 'Never include a secret value.'))->toBe(2);
+});

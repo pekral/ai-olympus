@@ -1,16 +1,14 @@
 # Defensive security audit
 
-Use the repository, subsystem or diff supplied by the caller. For an ordinary review, limit the assessment to changed code and its affected control paths. Use source evidence or a local, side-effect-free observation of expected control behaviour with benign inputs. Keep any local observation sequential. Do not use external targets, run live exploits, write project files, or run a test suite, fixer, analyser or build.
-
-Apply the bounded `@skills/security-audit/SKILL.md` contract. Commission only source-based examination of access controls, validation, isolation and data-handling policy in the supplied local scope. Every brief below inherits these limits. For benign local checks use the sequential pass. If confirmation would require executing an exploit or constructing a vulnerability reproduction, mark the finding `needs_validation`.
+Apply the `@skills/security-audit/SKILL.md` contract — its *Constraints*, *Use when*, *Diff mode*, and *Run directory* — to every step and every brief below.
 
 ## Diff mode
 
 **Workers.** The reviewer runs every pass itself, in sequence, in its own context. It never dispatches a subagent for a hunter, a verifier, or a coverage critic, so the verifier of a candidate is a separate pass, never the hunting pass.
 
-### Verification and coverage by profile
+## Verification and coverage by profile
 
-Use the user's requested profile and the numeric budget from `@skills/security-audit/references/profiles-and-budget.md`. Follow the read-only boundaries above for every pass.
+Use the user's requested profile and the numeric budget from `@skills/security-audit/references/profiles-and-budget.md`.
 
 | Profile | Verification | Coverage critic |
 | --- | --- | --- |
@@ -19,6 +17,8 @@ Use the user's requested profile and the numeric budget from `@skills/security-a
 | `deep` | Every candidate; a finding a critic reports as `assumption_based_finding` goes to a second new verifier, whose ID replaces the first. | A fresh critic after each wave; waves repeat while a critic still finds an omission and budget remains. |
 
 ## Execution
+
+You are the coordinator. Continue until every coverage unit has a final status and the artefacts validate.
 
 ### 1. Set the budget and open the run
 1. Run `skills/security-audit/scripts/audit-artifacts.sh budget --profile <profile> [--total <passes>]`. Its output is the run's budget. Never compute or adjust it by hand.

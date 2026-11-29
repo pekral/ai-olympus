@@ -2712,7 +2712,7 @@ test('leonardo points at the not-run section once and never restates its list (i
 
     expect(substr_count($leonardo, 'Which skills the review deliberately does **not** run as a lens'))->toBe(1);
     expect($leonardo)->toContain(
-        '`@skills/code-review/references/specialized-reviews.md` *Skills deliberately not run*',
+        '`commands/_shared/orchestration/specialized-reviews.inc` *Skills deliberately not run*',
     );
     expect($leonardo)->toContain('never duplicate the list here');
 

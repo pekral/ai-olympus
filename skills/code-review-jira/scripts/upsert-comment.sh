@@ -626,6 +626,6 @@ if [[ "$STORED" != "marked" ]]; then
   exit 3
 fi
 
-bash "$AUDIT_TRAIL" record-if-configured --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "$ACTION" || exit 3
+bash "$AUDIT_TRAIL" record --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "$ACTION" || true
 echo "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}"
 echo "action=${ACTION} id=${TARGET_ID}" >&2

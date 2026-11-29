@@ -148,7 +148,7 @@ Run `@skills/test-driven-development/SKILL.md` as the governing cycle for every 
 
 ## Quality gates — deferred to the merge boundary
 
-**Do not run fixers, checkers, or the full build in this skill.** Per `references/quality-gates.md` *Gate placement — deferred to the merge boundary*, the project's full gate runs exactly once, before the merge — in `@skills/process-code-review/SKILL.md` *Finalization*, or in `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate* when no recorded run covers the head commit. Before each push only that section's pre-push gate runs.
+**Do not run fixers, checkers, or the full build in this skill.** Per `references/quality-gates.md` *Gate placement — deferred to the merge boundary*, the project's full gate runs exactly once, before the merge — in `the command workflow` *Finalization*, or in `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate* when no recorded run covers the head commit. Before each push only that section's pre-push gate runs.
 
 Author the change, commit it, and push. The self-checks below still run — they read the diff and cost no build.
 

@@ -195,6 +195,26 @@ test('the scan reads the one test definition of the classifier from the trusted 
         ->toContain('`commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`');
 });
 
+test('the trusted copy verifies every package file the script sources or runs', function (): void {
+    $script = packageSource('skills/_shared/test-integrity.sh');
+    $runtime = substr($script, 0, (int) strpos($script, '# --- self-test ---'));
+    $reference = packageSource('skills/test-audit/references/test-integrity.md');
+    $verifyLine = substr($reference, (int) strpos($reference, '- **Verify the seven files the script reads:**'));
+    $verifyLine = substr($verifyLine, 0, (int) strpos($verifyLine, "\n"));
+
+    preg_match_all('/"\$(TI_DIR|TI_CMD_DIR)\/([A-Za-z0-9_.-]+)"/', $runtime, $matches, PREG_SET_ORDER);
+    $read = array_values(array_unique(array_map(
+        static fn (array $match): string => ($match[1] === 'TI_DIR' ? 'skills/_shared/' : 'commands/_shared/') . $match[2],
+        $matches,
+    )));
+
+    expect($read)->toContain('skills/_shared/resolve-command-helper.sh', 'commands/_shared/gate-record.sh');
+
+    foreach ([...$read, 'commands/_shared/project-commands.sh'] as $path) {
+        expect($verifyLine)->toContain('`' . $path . '`');
+    }
+});
+
 test('a merge without a review takes the full path when the trusted scan lists a weakened test', function (string $path, string $pin): void {
     expect(packageSource($path))->toContain($pin)
         ->toContain('A `candidate` line, a last line other than `scan-verdict=complete`, or a copy that is not available')

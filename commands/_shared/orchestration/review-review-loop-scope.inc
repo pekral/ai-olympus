@@ -1,6 +1,6 @@
 # Review-loop scope (quiet runs and incremental review)
 
-Referenced from `skills/process-code-review/SKILL.md` *Review loop*. Extracted to keep the skill body under the skill-check token limit; the two subsections below are unchanged in content and remain the skill's own contract.
+Referenced from `commands/_shared/orchestration/process-code-review.inc` *Review loop*. Extracted to keep the skill body under the skill-check token limit; the two subsections below are unchanged in content and remain the skill's own contract.
 
 #### HOTFIX runs (the caller declared a production emergency)
 

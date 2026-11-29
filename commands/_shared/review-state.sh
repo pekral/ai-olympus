@@ -649,7 +649,7 @@ cmd_late() {
 
   # A late view belongs to the last recorded round only: the report names that round's revision and carries a
   # finding. Every finding of it is a finding of the security view, so it counts as a security finding whatever
-  # the classifier tagged: it is never deferred, as `SKILL.md` *Review loop* step 4 states for that view.
+  # the classifier tagged: it is never deferred, as `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4 states for that view.
   jq -e -s --slurpfile s "$TMP/state.json" --slurpfile h "$TMP/header.json" \
     'length > 0 and $h[0].revision == $s[0].rounds[-1].revision' "$TMP/round.jsonl" >/dev/null \
     || fail 4 "a late report must carry at least one finding and the revision of the last recorded round; nothing was recorded"

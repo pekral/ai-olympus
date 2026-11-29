@@ -1,6 +1,6 @@
 # Resolve addressed reviewer threads (GitHub)
 
-Referenced from `skills/process-code-review/SKILL.md` *PR update*. Extracted to keep the skill body under the skill-check token limit; the procedure is the skill's, stated once here.
+Referenced from `commands/_shared/orchestration/process-code-review.inc` *PR update*. Extracted to keep the skill body under the skill-check token limit; the procedure is the skill's, stated once here.
 
 After the fixes are committed and pushed (the skill's *Finalization*), mark every reviewer review thread whose finding was **actually fixed** as resolved, using the thread `id` captured during intake:
 
