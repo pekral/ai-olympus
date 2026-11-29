@@ -1984,6 +1984,52 @@ TEXT
     --merge-scope --diff "$pipe_diff" --base "$pipe_base" --head "$pipe_head"
   cd "$tmp"
 
+  # Eligibility for the lowest grade is decided per constraint. Each case starts
+  # from the same base, so a case fails on its own constraint and not on an
+  # earlier case. Only a full patch-level caret upgrade of an existing package,
+  # with a patch-level lock change, qualifies.
+  local composer_repo composer_base composer_head
+  composer_repo="$tmp/composer-repo"
+  mkdir -p "$composer_repo/build/phpstan"
+  git -C "$composer_repo" init -q
+  printf '{"require":{"vendor/tool":"^1.0.0"},"require-dev":{"vendor/dev":"^1.0.0"},"scripts":{}}\n' >"$composer_repo/composer.json"
+  printf '{"packages":[{"name":"vendor/tool","version":"1.0.0"}],"packages-dev":[{"name":"vendor/dev","version":"1.0.0"}]}\n' >"$composer_repo/composer.lock"
+  git -C "$composer_repo" add -A
+  git -C "$composer_repo" -c user.name=t -c user.email=t@t commit -q -m base
+  composer_base="$(git -C "$composer_repo" rev-parse HEAD)"
+  cd "$composer_repo"
+  composer_case() {
+    local label="$1" needle="$2" require="$3" require_dev="$4" lock_tool="$5" lock_dev="$6" path="${7:-}"
+    git checkout -q "$composer_base"
+    printf '{"require":{%s},"require-dev":{%s},"scripts":{}}\n' "$require" "$require_dev" >composer.json
+    printf '{"packages":[{"name":"vendor/tool","version":"%s"}],"packages-dev":[{"name":"vendor/dev","version":"%s"}]}\n' "$lock_tool" "$lock_dev" >composer.lock
+    [[ -z "$path" ]] || printf 'parameters:\n    level: 1\n' >"$path"
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -q -m case
+    composer_head="$(git rev-parse HEAD)"
+    expect_line "$label" "$needle" \
+      --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$composer_base...$composer_head" | writediff)" --base "$composer_base" --head "$composer_head"
+  }
+  composer_case 'a full patch-level caret upgrade is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+    '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a development patch-level caret upgrade is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+    '"vendor/tool":"^1.0.0"' '"vendor/dev":"^1.0.1"' 1.0.0 1.0.1
+  composer_case 'a major constraint jump is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '"vendor/tool":"^2.0.0"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a shortened constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '"vendor/tool":"^1.0"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a development source constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '"vendor/tool":"dev-main"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a wildcard constraint is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '"vendor/tool":"1.0.*"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a runtime package replaced at the same count is conservative' 'merge-scope-reason=composer-structure-unverified' \
+    '"vendor/other":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a development package replaced at the same count is conservative' 'merge-scope-reason=composer-structure-unverified' \
+    '"vendor/tool":"^1.0.0"' '"vendor/other":"^1.0.1"' 1.0.0 1.0.1
+  composer_case 'a forced project path keeps the conservative scope' 'merge-scope-reason=classification-constraint-' \
+    '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0 build/phpstan/auth.neon
+  cd "$tmp"
+
   local large_lock_repo large_lock_base large_lock_head large_lock_diff
   large_lock_repo="$tmp/large-lock-repo"
   mkdir -p "$large_lock_repo"
