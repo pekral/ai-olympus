@@ -221,7 +221,7 @@ test('every focused tooling instruction keeps the mandatory security coverage', 
 
     expect($instruction)->toContain('`security-review`')
         ->and($instruction)->toContain('`security-audit`')
-        ->and($instruction)->toContain('`splinter`');
+        ->and($instruction)->toContain('independent');
 })->with([
     'agents/leonardo.md',
     'commands/_shared/orchestration/merge-request.inc',
