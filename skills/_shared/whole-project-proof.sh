@@ -18,13 +18,15 @@ whole_scan() {
   env -i PATH="$PATH" LC_ALL=C "$@"
 }
 
-# A history scan proves a state only through its own line kinds, and it prints exactly one summary line. Any other line,
-# above all a `not-verified:` one (a binary blob, a missing blob, a scan that stopped), means a part of the content was
-# never read, so the answer is not evidence.
+# A history scan proves a state only through its own line kinds, and it prints exactly one summary line and one commit
+# count. Any other line, above all a `not-verified:` one (a binary blob, a missing blob, a scan that stopped), means a
+# part of the content was never read, so the answer is not evidence. A scan that read fewer commits than its range
+# holds left a commit unread without a word, so `whole_scan_complete` takes the commit count the range must have.
 whole_scan_complete() {
-  awk 'BEGIN { bad = 0 } /^(history-scan: |finding\t|suppressed: |skipped-placeholder: )/ { next }
+  awk -v want="$2" 'BEGIN { bad = 0 } /^(history-scan: |finding\t|suppressed: |skipped-placeholder: )/ { next }
+    /^commits: [0-9]+$/ { commits++; if ($2 != want) bad = 1; next }
     /^summary: / { summary++; next } { bad = 1 }
-    END { exit bad || summary != 1 }' "$1"
+    END { exit bad || summary != 1 || commits != 1 }' "$1"
 }
 
 whole_clean_tree() {
@@ -96,7 +98,7 @@ whole_public_evidence() {
 }
 
 whole_history_evidence() {
-  local base="$1" head="$2" finding="$3" scanner evidence witness rule surface loc rc=0
+  local base="$1" head="$2" finding="$3" scanner evidence witness rule surface loc count rc=0
   [[ "$(jq -r .severity <<<"$finding")" == medium ]] || return 1
   evidence="$(jq -r .evidence <<<"$finding")"
   local shape='^history-baseline: ([a-f0-9]{40}) ([a-z0-9-]+) (line|message|path) ([^[:space:]]+)$'
@@ -111,14 +113,15 @@ whole_history_evidence() {
   fi
   scanner="$WHOLE_PROOF_SKILLS/git-history-exposure-audit/scripts/history-scan.sh"
   whole_scan "$scanner" baseline --base "$base" --witness "$witness" >"$TMP/history-base" || rc=$?
-  [[ "$rc" -eq 5 ]] && whole_scan_complete "$TMP/history-base" || return 1
+  [[ "$rc" -eq 5 ]] && whole_scan_complete "$TMP/history-base" 1 || return 1
   # The non-secret witness descriptor must identify exactly one scanner finding. Fingerprints are salted per run.
   awk -F '\t' -v rule="$rule" -v surface="$surface" -v loc="$loc" -v witness="$witness" '
     $1 == "finding" && $2 == "infrastructure" && $3 == rule && $4 == surface && $5 == witness && $NF == loc { n++ }
     END { exit n != 1 }' "$TMP/history-base" || return 1
   rc=0
   whole_scan "$scanner" range --base "$base" --head "$head" >"$TMP/history-range" || rc=$?
-  [[ "$rc" -eq 0 || "$rc" -eq 5 ]] && whole_scan_complete "$TMP/history-range" || return 1
+  count="$(whole_git rev-list --count "$head" "^$base")" && [[ "$count" =~ ^[0-9]+$ ]] || return 1
+  [[ "$rc" -eq 0 || "$rc" -eq 5 ]] && whole_scan_complete "$TMP/history-range" "$count" || return 1
   awk -F '\t' -v rule="$rule" -v loc="$loc" '
     $1 == "finding" && $2 == "infrastructure" && $3 == rule && $NF == loc { n++ }
     END { exit n != 0 }' "$TMP/history-range" || return 1

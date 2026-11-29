@@ -2182,7 +2182,7 @@ EOF
   # and nothing of the caller's environment changes what the scanner reads. Each pull request below keeps the file of the old
   # gap as it was or carries a new value of the same class; a refused row must stay refused, the other must be accepted.
   # The fixture addresses are composed at run time, so no address of a private range ever stands in this file or its history.
-  local hfx="$tmp/hist-fixture" hfx_base hfx_head hfx_finding hfx_env hfx_want hfx_label hfx_got
+  local hfx="$tmp/hist-fixture" hfx_base hfx_head hfx_finding hfx_env hfx_want hfx_label hfx_got hfx_skills hfx_stub hfx_edit
   local hfx_old="10.$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20))"
   local hfx_new="172.$((RANDOM % 16 + 16)).$((RANDOM % 200 + 20)).$((RANDOM % 200 + 20))"
   hfx_git() { git -C "$hfx" -c user.name=t -c user.email=t@t "$@"; }
@@ -2195,6 +2195,19 @@ EOF
     hfx_git add cfg && hfx_git commit -q -m 'old gap'
     hfx_base="$(git -C "$hfx" rev-parse HEAD)"
     case "$hfx_label" in
+    *'side branch adds'*)
+      hfx_git checkout -q -b side
+      printf 'host %s\nhost %s\n' "$hfx_old" "$hfx_new" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'new value'
+      printf 'host %s\n' "$hfx_old" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'restore'
+      hfx_git checkout -q - && printf 'x\n' >"$hfx/other.txt" && hfx_git add other.txt && hfx_git commit -q -m 'unrelated'
+      hfx_git merge -q --no-ff --no-edit side
+      ;;
+    *'merges a side branch'*)
+      hfx_git checkout -q -b side
+      printf 'y\n' >"$hfx/side.txt" && hfx_git add side.txt && hfx_git commit -q -m 'side work'
+      hfx_git checkout -q - && printf 'x\n' >"$hfx/other.txt" && hfx_git add other.txt && hfx_git commit -q -m 'unrelated'
+      hfx_git merge -q --no-ff --no-edit side
+      ;;
     *'a binary blob'*)
       printf '\0host %s\n' "$hfx_new" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'binary step'
       printf 'host %s\n' "$hfx_old" >"$hfx/cfg/ip.txt" && hfx_git commit -q -am 'restore'
@@ -2209,9 +2222,23 @@ EOF
     [[ "$hfx_env" != 'local core.bigFileThreshold' ]] || git -C "$hfx" config core.bigFileThreshold 20
     hfx_finding="$(jq -cn --arg w "$hfx_base" '{severity: "medium", evidence: ("history-baseline: " + $w + " private-ipv4 line cfg/ip.txt"),
       cause_key: "whole-project-private-ipv4", file: "cfg/ip.txt"}')"
+    # A scanner that answers about a part of the range only is a copy of the real one that edits its commit count.
+    hfx_skills="$SKILL_ROOT"
+    if [[ "$hfx_env" == 'scanner'* ]]; then
+      hfx_skills="$tmp/hist-stub"
+      hfx_stub="$hfx_skills/git-history-exposure-audit/scripts/history-scan.sh"
+      case "$hfx_env" in
+      'scanner counts too few commits') hfx_edit='s/^commits: .*/commits: 1/' ;;
+      *) hfx_edit='/^commits: /d' ;;
+      esac
+      rm -rf "$hfx_skills" && mkdir -p "${hfx_stub%/*}"
+      printf '#!/usr/bin/env bash\nrc=0\nout="$(%q "$@")" || rc=$?\nprintf "%%s\\n" "$out" | sed %q\nexit "$rc"\n' \
+        "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$hfx_edit" >"$hfx_stub"
+      chmod +x "$hfx_stub"
+    fi
     hfx_got="$( (
       [[ "$hfx_env" != 'GIT_CONFIG_PARAMETERS' ]] || export GIT_CONFIG_PARAMETERS="'core.bigfilethreshold=20'"
-      cd "$hfx" && WHOLE_PROOF_SKILLS="$SKILL_ROOT" TMP="$tmp" whole_history_evidence "$hfx_base" "$hfx_head" "$hfx_finding" 2>/dev/null
+      cd "$hfx" && WHOLE_PROOF_SKILLS="$hfx_skills" TMP="$tmp" whole_history_evidence "$hfx_base" "$hfx_head" "$hfx_finding" 2>/dev/null
     ) || true)"
     check "the history proof of $hfx_label is $hfx_want" \
       "$([[ "$hfx_want" == accepted && "$hfx_got" =~ ^[a-f0-9]{64}$ || "$hfx_want" == refused && -z "$hfx_got" ]] && echo 0 || echo 1)"
@@ -2222,7 +2249,11 @@ EOF
   hfx_row 'a pull request that adds a new value and restores the file, under GIT_CONFIG_PARAMETERS' refused 'GIT_CONFIG_PARAMETERS'
   hfx_row 'a pull request that adds a new value and restores the file, under a local core.bigFileThreshold' refused 'local core.bigFileThreshold'
   hfx_row 'a pull request with a binary blob in an intermediate commit' refused ''
-  rm -rf "$hfx"
+  hfx_row 'a pull request whose side branch adds a new value and restores the file, merged with no change to the tree' refused ''
+  hfx_row 'a pull request that merges a side branch of other files' accepted ''
+  hfx_row 'a pull request that merges a side branch of other files, answered by a scan that counts too few commits' refused 'scanner counts too few commits'
+  hfx_row 'a pull request that merges a side branch of other files, answered by a scan that prints no commit count' refused 'scanner prints no commit count'
+  rm -rf "$hfx" "$tmp/hist-stub"
   rm -f "$repo/$SURF_REG"
   (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
   report "$tmp/n0s.md" 1 "$(finding Moderate 'Raw query' 'app/Http/Orders.php:11' "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
