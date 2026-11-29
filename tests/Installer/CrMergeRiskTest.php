@@ -269,7 +269,9 @@ test('a focused review derives its scope from the trusted classifier and marks i
     $leonardo = mergeRiskSource('agents/leonardo.md');
 
     expect($leonardo)->toContain('Then derive the scope yourself, before any review pass')
-        ->and($leonardo)->toContain('Any result other than `merge-scope=focused-tooling` with a `merge-scope-fingerprint=` equal to the dispatch\'s also stops this mode')
+        ->and($leonardo)->toContain(
+            'Any result other than `merge-scope=focused-tooling` with a `merge-scope-fingerprint=` equal to the dispatch\'s also stops this mode',
+        )
         ->and($leonardo)->toContain('the header line `' . $marker . '`');
 
     foreach (['skills/code-review/templates/review-output.md', 'skills/code-review-github/templates/pr-comment-output.md'] as $template) {
