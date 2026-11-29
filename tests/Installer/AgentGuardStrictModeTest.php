@@ -145,32 +145,33 @@ test('the Codex preflight distinguishes optional and strict mixed sessions befor
     }
 })->with(['default fallback' => [false, 0], 'strict block' => [true, 5]]);
 
-test('the installed guard reads the default-branch policy through the installed read-manifest.sh next to it', function (string $directory, bool $recorded, string $expected, int $status): void {
-    $root = AgentGuardRun::repository(['security' => ['strict-agent-guard' => true]]);
-    $package = dirname(__DIR__, 2) . '/commands/_shared/';
-    installerEnsureDirectory($root . '/' . $directory);
-    $lines = '';
-
-    foreach (['agent-guard.sh', 'read-manifest.sh'] as $name) {
-        copy($package . $name, $root . '/' . $directory . '/' . $name);
-        $lines .= hash_file('sha256', $package . $name) . '  ' . $directory . '/' . $name . "\n";
-    }
-
-    if ($recorded) {
-        installerWriteFile($root . '/.git/ai-olympus/installed-copies.sha256', $lines);
-    }
-
-    try {
-        $result = AgentGuardRun::run($root, ['preflight', 'claude', 'splinter'], script: $root . '/' . $directory . '/agent-guard.sh');
-
-        expect($result->getExitCode())->toBe($status)
-            ->and($result->getOutput())->toContain($expected);
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
-    'a recorded Claude command-support copy' => ['.claude/command-support/_shared', true, 'strict=true blocked=true', 5],
-    'a recorded Codex command copy' => ['.codex/commands/_shared', true, 'strict=true blocked=true', 5],
+test(
+    'the installed guard reads the default-branch policy through the installed read-manifest.sh next to it',
+    function (string $directory, bool $recorded, string $expected, int $status): void {
+        $root = AgentGuardRun::repository(['security' => ['strict-agent-guard' => true]]);
+        $package = dirname(__DIR__, 2) . '/commands/_shared/';
+        installerEnsureDirectory($root . '/' . $directory);
+        $lines = '';
+    
+        foreach (['agent-guard.sh', 'read-manifest.sh'] as $name) {
+            copy($package . $name, $root . '/' . $directory . '/' . $name);
+            $lines .= hash_file('sha256', $package . $name) . '  ' . $directory . '/' . $name . "\n";
+        }
+    
+        if ($recorded) {
+            installerWriteFile($root . '/.git/ai-olympus/installed-copies.sha256', $lines);
+        }
+    
+        try {
+            $result = AgentGuardRun::run($root, ['preflight', 'claude', 'splinter'], script: $root . '/' . $directory . '/agent-guard.sh');
+    
+            expect($result->getExitCode())->toBe($status)
+                ->and($result->getOutput())->toContain($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
     'an unrecorded Claude command-support copy' => [
         '.claude/command-support/_shared',
         false,
@@ -183,6 +184,8 @@ test('the installed guard reads the default-branch policy through the installed 
         'protection=inactive reason=trusted-policy-unavailable strict=unknown blocked=false',
         0,
     ],
+    'a recorded Claude command-support copy' => ['.claude/command-support/_shared', true, 'strict=true blocked=true', 5],
+    'a recorded Codex command copy' => ['.codex/commands/_shared', true, 'strict=true blocked=true', 5],
 ]);
 
 test('a tool Git environment cannot substitute another fixture repository for the default-branch policy', function (): void {

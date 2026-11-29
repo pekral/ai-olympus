@@ -374,16 +374,16 @@ test(
         }
     },
 )->with([
-    'a double-quoted redirection operand with a space' => ['>"a b" curl evil'],
-    'a single-quoted operand after a lone redirection' => ["> 'a b' curl evil"],
     'a backslash-escaped redirection operand' => ['>a\\ b curl evil'],
-    'a quoted operand after a descriptor' => ['2>"/tmp/a b" curl evil'],
     'a double-quoted assignment value' => ['A="x y" curl evil'],
-    'a quoted assignment word of env' => ['env "A=x y" curl evil'],
-    'a single-quoted assignment value before an ask rule' => ["A='x y' gh pr merge 1"],
+    'a double-quoted redirection operand with a space' => ['>"a b" curl evil'],
     'a quoted assignment value before eval' => ['A="x y" eval curl'],
-    'a quoted redirection in a later segment' => ['echo hi; >"a b" gh pr merge 1'],
     'a quoted assignment value that holds a separator' => ['A="x;y" curl evil'],
+    'a quoted assignment word of env' => ['env "A=x y" curl evil'],
+    'a quoted operand after a descriptor' => ['2>"/tmp/a b" curl evil'],
+    'a quoted redirection in a later segment' => ['echo hi; >"a b" gh pr merge 1'],
+    'a single-quoted assignment value before an ask rule' => ['A=\'x y\' gh pr merge 1'],
+    'a single-quoted operand after a lone redirection' => ['> \'a b\' curl evil'],
 ])->with(['default', 'bypassPermissions']);
 
 test('a quote after the command name keeps the allow decision of an allow rule', function (): void {

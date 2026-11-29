@@ -75,7 +75,11 @@ final class AgentGuardRun
      */
     public static function run(string $root, array $arguments, ?string $stdin = null, array $environment = [], ?string $script = null): Process
     {
-        $process = new Process(['bash', $script ?? self::script(), ...$arguments], $root, [...self::environment(dirname($root) . '/home'), ...$environment]);
+        $process = new Process(
+            ['bash', $script ?? self::script(), ...$arguments],
+            $root,
+            [...self::environment(dirname($root) . '/home'), ...$environment],
+        );
         $process->setInput($stdin);
         $process->setTimeout(60);
         $process->run();

@@ -776,11 +776,11 @@ test(
         }
     },
 )->with([
-    'a ref below .c<U+200C>laude/run' => ['ref', ".c\u{200C}laude/run", ".c\u{200C}laude", '.claude', '.claude/run'],
     'an index entry below .c<U+200C>laude/run' => ['index', ".c\u{200C}laude/run", ".c\u{200C}laude", '.claude', '.claude/run'],
-    'a ref below .co<U+FEFF>dex/run' => ['ref', ".co\u{FEFF}dex/run", ".co\u{FEFF}dex", '.codex', '.codex/run'],
     'an index entry below .claude/ru<U+200C>n' => ['index', ".claude/ru\u{200C}n", ".claude/ru\u{200C}n", 'run', '.claude/run'],
+    'a ref below .c<U+200C>laude/run' => ['ref', ".c\u{200C}laude/run", ".c\u{200C}laude", '.claude', '.claude/run'],
     'a ref below .claude/ru<U+200E>n' => ['ref', ".claude/ru\u{200E}n", ".claude/ru\u{200E}n", 'run', '.claude/run'],
+    'a ref below .co<U+FEFF>dex/run' => ['ref', ".co\u{FEFF}dex/run", ".co\u{FEFF}dex", '.codex', '.codex/run'],
 ]);
 
 test(
@@ -823,8 +823,8 @@ test(
     },
 )->with([
     'a gitlink below .c<U+200C>laude on a filesystem that aliases it' => [".c\u{200C}laude/run/x", ".c\u{200C}laude", '.claude', 3],
-    'a gitlink below .co<U+FEFF>dex on a filesystem that aliases it' => [".co\u{FEFF}dex/x", ".co\u{FEFF}dex", '.codex', 3],
     'a gitlink below .c<U+200C>laude on a filesystem that does not alias it' => [".c\u{200C}laude/run/x", null, '', 0],
+    'a gitlink below .co<U+FEFF>dex on a filesystem that aliases it' => [".co\u{FEFF}dex/x", ".co\u{FEFF}dex", '.codex', 3],
     'a gitlink below a name that is not agent configuration' => ["vendor\u{200C}/x", null, '', 0],
 ]);
 
