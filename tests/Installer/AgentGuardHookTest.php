@@ -528,6 +528,140 @@ test('the hook keeps allow in bypassPermissions for a command its closed grammar
     'xargs' => ['echo u | xargs -0 -n 1 git status'],
 ]);
 
+test(
+    'the hook denies a multi-word deny rule that a redirection operator splits or a one-word operand separates, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            'deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)'],
+            'allow' => ['Bash(echo:*)'],
+        ]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('deny');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'an operand with a variable inside gh pr' => ['gh pr <$BASH merge 1'],
+    'an operand with a variable inside gh' => ['gh <$BASH pr merge 1'],
+    'a variable operand attached to the last word of gh pr merge' => ['gh pr merge<$BASH 1'],
+    'a variable operand inside git push' => ['git <$BASH push origin HEAD'],
+    'a variable operand attached to push' => ['git push<$BASH origin'],
+    'a descriptor with a variable path inside git push' => ['git 2>$PWD/x push origin HEAD'],
+    'a quoted variable path inside git push' => ['git >"$PWD/x" push origin HEAD'],
+    'a variable operand inside openssl s_client' => ['openssl <$BASH s_client -connect example.test:443'],
+    'a variable operand attached to s_client' => ['openssl s_client<$BASH -connect example.test:443'],
+    'a quoted word operand inside gh pr merge' => ['gh pr >"x" merge 1'],
+    'both streams inside gh' => ['gh &>x pr merge 1'],
+    'both streams inside gh pr' => ['gh pr &>x merge 1'],
+    'both streams before the arguments of gh pr merge' => ['gh pr merge &>x 1'],
+    'both streams appended inside gh pr' => ['gh pr &>>x merge 1'],
+    'both streams inside git push' => ['git &>/dev/null push origin HEAD'],
+    'both streams inside openssl s_client' => ['openssl &>x s_client -connect example.test:443'],
+    'both streams attached to git' => ['git&>/dev/null push origin HEAD'],
+    'both streams behind a wrapper' => ['nice -n 5 gh &>x pr merge 1'],
+    'both streams after a separator' => ['echo ok; git &>x push origin HEAD'],
+    'both streams after an and list' => ['true &&>x git push origin HEAD'],
+    'a descriptor duplication inside gh pr' => ['gh pr >&2 merge 1'],
+    'an input duplication inside gh pr' => ['gh pr <&0 merge 1'],
+    'a descriptor duplication followed by a descriptor redirection' => ['gh >& 2> /dev/null pr merge 1'],
+    'a clobbering redirection inside git push' => ['git >| x push origin HEAD'],
+    'a dash here-doc with a separate delimiter' => ["<<- X curl --version\nX"],
+    'a dash here-doc with an attached delimiter' => ["<<-X curl --version\nX"],
+    'a dash here-doc with a descriptor' => ["echo ok; 0<<- X curl https://example.test\nX"],
+    'a dash here-doc before gh pr merge' => ["<<- X gh pr merge 1\nX"],
+    'a dash here-doc before git push' => ["<<- X git push origin HEAD\nX"],
+    'a dash here-doc before openssl s_client' => ["<<- X openssl s_client -connect example.test:443\nX"],
+    'a dash here-doc inside gh pr merge' => ["gh pr <<- X merge 1\nX"],
+    'a dash here-doc behind a wrapper' => ["nice -n 5 <<- X curl --version\nX"],
+    'a plain here-doc with a quoted delimiter' => ["<<'X' curl --version\nX"],
+])->with(['default', 'bypassPermissions']);
+
+test(
+    'the hook never allows a command whose redirection operand can span whitespace, in every mode',
+    function (string $command, string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            'deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)'],
+            'allow' => ['Bash(echo:*)'],
+        ]);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('ask');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a double-quoted operand inside gh pr' => ['gh pr >"a b" merge 1'],
+    'a double-quoted operand inside git' => ['git <"a b" push origin HEAD'],
+    'a single-quoted operand inside openssl' => ["openssl >'a b' s_client -connect example.test:443"],
+    'an escaped operand inside git' => ['git >a\\ b push origin HEAD'],
+    'a quote-and-variable operand inside gh pr' => ['gh pr >$X"a b" merge 1'],
+    'a command substitution style operand inside gh pr' => ['gh pr >$[1 + 1] merge 1'],
+    'a quoted here-doc delimiter with a space' => ["gh pr <<\"E F\" merge 1\nE F"],
+    'a quoted operand after an allowed command' => ['echo ok >"a b"'],
+    'a quoted operand attached to an allowed command' => ['echo ok>"a b"'],
+    'a variable as the second word of a multi-word rule' => ['gh pr $M 1'],
+    'a quoted variable as the second word of a multi-word rule' => ['gh pr "$M" 1'],
+    'a variable as the middle word of a multi-word rule' => ['gh $P merge 1'],
+    'a variable as the second word of git push' => ['git $P origin HEAD'],
+    'a variable as the second word of openssl s_client' => ['openssl $S -connect example.test:443'],
+    'a question mark glob inside a multi-word rule' => ['gh pr m?rge 1'],
+    'a star glob inside a multi-word rule' => ['gh pr mer* 1'],
+    'a bracket glob inside git push' => ['git [p]ush origin HEAD'],
+])->with(['default', 'bypassPermissions']);
+
+test('the hook keeps allow in bypassPermissions for a redirection the shell removes without a trace', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', [
+        'deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)'],
+        'allow' => ['Bash(git status:*)'],
+    ]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'bypassPermissions'));
+
+        expect($decision->permissionDecision)->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'both streams after the arguments' => ['git status &>/dev/null'],
+    'both streams appended after the arguments' => ['git status &>>/dev/null'],
+    'both streams before the name' => ['&>/dev/null git status'],
+    'a variable path after the arguments' => ['git status 2>$PWD/x'],
+    'a here-doc after the arguments' => ["git status <<- X\nX"],
+    'an input duplication after the arguments' => ['git status 0<&0'],
+    'a clobbering redirection after the arguments' => ['git status >| /dev/null'],
+    'a variable behind the words of every rule' => ['git status "$X"'],
+    'a quoted variable in an argument beyond the words of every rule' => ['git commit -m "$MESSAGE"'],
+    'a glob beyond the words of every rule' => ['gh pr view *.md'],
+]);
+
+test('an allow rule in default mode matches a command with a descriptor duplication or a both-streams redirection', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
+
+        expect($decision->permissionDecision)->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'a descriptor duplication' => ['git status 2>&1'],
+    'both streams' => ['git status &>/dev/null'],
+    'both streams and a second command' => ['git status &>/dev/null && git status 2>&1'],
+]);
+
 test('a quote after the command name keeps the allow decision of an allow rule', function (): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git status:*)']]);

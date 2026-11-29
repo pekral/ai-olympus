@@ -72,7 +72,8 @@
 #   `allow` carry `updatedInput` with every field of the tool input kept and `command` replaced by
 #   `/bin/bash '<abs>/agent-guard.sh' exec <role> --project '<project>' -- '<original command>'`.
 #   Supported rule shapes are `Bash`, `Bash(x)`, `Bash(x *)`, and `Bash(x:*)`. A command is split at `&&`, `||`,
-#   `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick. The hook does not parse quotes or comments, so it
+#   `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick; the `&` of a redirection operator is no
+#   separator, because the hook first rewrites every such operator (see below). The hook does not parse quotes or comments, so it
 #   cannot tell which backslash-newline the shell joins (an escaped backslash and a comment do not continue a line).
 #   It matches a deny or ask rule against the segments of the command as written and of the command with every
 #   backslash-newline removed. A command that holds a backslash directly before a newline never gets `allow` from an allow
@@ -80,10 +81,13 @@
 #   after only the wrappers the session itself strips (`timeout time nice nohup stdbuf`), so a leading `NAME=value` word
 #   or another wrapper never gets `allow` from a rule.
 #   The hook splits words at whitespace and does not parse quotes, and a wrapper takes options it does not model. It
-#   first removes every redirection from the words of a segment, as the shell does, wherever it stands: a redirection
-#   word with its operand (`>/dev/null`, `2>&1`, `</dev/null`, `<<<x`) and a redirection attached to a word, which it
-#   splits at the first unquoted `<` or `>` (`curl>/dev/null` is `curl`). A redirection whose word or operand holds a
-#   quote, backslash, `$`, or backtick is opaque. One closed grammar (`identify` in DECIDE_JQ) then runs on the words
+#   first rewrites every redirection operator to its plain form before it splits the command into segments (`&>` and
+#   `&>>` to `>` and `>>`, `<<-` to `<<`, `>&`, `<&`, and `>|` to `>` and `<`), then removes every redirection from the
+#   words of a segment, as the shell does, wherever it stands: a redirection word with its operand (`>/dev/null`, `2>&1`,
+#   `</dev/null`, `<<<x`, `<<- EOF`) and a redirection attached to a word, which it splits at the first `<` or `>`
+#   (`curl>/dev/null` is `curl`, `gh pr merge<$X 1` is `gh pr merge 1`). An operand that is certainly one word (no
+#   quote that the word leaves open, no backslash, no `$[`, `${`, or `$(`) is removed with the redirection. An operand
+#   that can span whitespace leaves a marker that is opaque. One closed grammar (`identify` in DECIDE_JQ) then runs on the words
 #   that remain and returns the command name with the words behind it. A deny or ask rule is matched against those
 #   words, and against the same words with the quotes and backslashes removed, on the command as written and with every
 #   backslash-newline removed. Before the name the grammar accepts: an assignment whose value holds no quote, backslash,
@@ -93,7 +97,11 @@
 #   Any other word is opaque (`env -P x curl`, `xargs -J % curl`, `nice --adjustment 5 curl`, `exec -la x curl`,
 #   `A="x y" curl`, `>"a b" curl`, `env foo.bar=1 curl`), and so is an `xargs` with no command word and an
 #   `xargs -I <w>` whose command name is `<w>`. An opaque segment never gets `allow` from an allow rule, and in `bypassPermissions` it
-#   asks while a deny or ask rule exists and none matched. A deny or ask match still wins over that. `trap`, `alias`,
+#   asks while a deny or ask rule exists and none matched. In `bypassPermissions` a segment also asks in that case when one
+#   of the first N words of its command (the name and the words behind it), where N is the longest word count of a deny or
+#   ask rule, holds a quote, a backslash, `$`, a backtick, a glob character, `<`, `>`, or `&`: a rule can match only those
+#   words, and the hook cannot prove that such a word is the literal text the rule names (`gh pr $M 1`, `gh pr m?rge 1`).
+#   A word behind the N-th word never causes that ask. A deny or ask match still wins over that. `trap`, `alias`,
 #   `shopt`, and `hash` count as `eval`. In `bypassPermissions` a command whose name is a variable or a glob asks when a
 #   deny rule exists.
 #
@@ -294,18 +302,20 @@ def strip_harness:
   else . end;
 def separators: "\\|\\||&&|\\|&|[;|&\n(){}`]";
 def dequote: gsub("[\"\\\\\u0027]"; "");
-def redirections: gsub("(?<op>[<>])[&|]"; .op);
-def plain_word: test("^[^\"\\\\\u0027$`]*$");
+def redirections:
+  gsub("(?<![&|])&(?<g>>>?)"; " " + .g) | gsub("(?<op>[<>])&[ \t]*[0-9]+(?=[<>])"; .op + " 0 ")
+  | gsub("(?<op>[<>])[&|]"; .op) | gsub("(?<!<)<<-"; "<<");
+def spans: gsub("\"[^\"\u0027\\\\]*\""; "") | gsub("\u0027[^\"\u0027\\\\]*\u0027"; "");
+def one_word: (test("\\$[\\[{(]") | not) and (spans | test("^([^\"\\\\\u0027$]|\\$[A-Za-z0-9_?!#@*$-])*$"));
 def name_word: test("^[^\"\\\\\u0027$`*?\\[<>=-][^\"\\\\\u0027$`*?\\[<>=]*$");
 def assignment_word: test("^[A-Za-z_][A-Za-z0-9_]*(\\[[A-Za-z0-9_-]*\\])?[+]?=[^\"\\\\\u0027$`<>]*$");
 def redir_sentinel: "\u0001";
 def redir_op: test("^[0-9]*[<>]+$");
-def split_redirs: if plain_word and test("[<>]") then [match("^[0-9]*[<>]+|[<>]+|[^<>]+"; "g").string] else [.] end;
+def split_redirs: if (spans | test("[<>]")) then [match("^[0-9]*[<>]+|[<>]+|[^<>]+"; "g").string] else [.] end;
 def unredir:
   reduce (map(split_redirs) | add // [])[] as $w ({out: [], pending: false};
-    if .pending then (.out += (if ($w | plain_word) then [] else [redir_sentinel] end)) | .pending = false
+    if .pending then (.out += (if ($w | one_word) then [] else [redir_sentinel] end)) | .pending = false
     elif ($w | redir_op) then .pending = true
-    elif ($w | test("^[0-9]*[<>]")) then .out += [redir_sentinel]
     else .out += [$w] end) | .out;
 def eat($o):
   if . == null then null
@@ -357,11 +367,13 @@ def identify:
   elif (.[0] as $t | ["builtin", "noglob"] | index($t)) then .[1:] | eat({dd: true, flags: [], valued: {}, attached: []}) | identify
   elif (.[0] | name_word) then .
   else null end;
-def deny_view: norm | unredir | (identify // .);
+def deny_view: norm | unredir | map(select(. != redir_sentinel)) | (identify // .);
 def segments(f): [splits(separators)] | map(f | join(" ")) | map(select(length > 0));
 def eval_like: ["eval", "trap", "alias", "shopt", "hash"];
 def runs_eval: [splits(separators)] | map(norm | unredir | identify | .[0] // "") | any(. as $n | eval_like | any(. == $n));
-def unidentified_in: [splits(separators)] | any(norm | unredir | length > 0 and (identify == null));
+def literal_word: test("^[^\"\\\\\u0027$`*?\\[<>&\u0001]+$");
+def unidentified_in($window): [splits(separators)] | any(norm | unredir | length > 0
+  and (identify as $id | $id == null or any(. == redir_sentinel) or ($id[:$window] | any(literal_word | not))));
 def opaque_name: split(" ")[0] | test("[$*?\\[]");
 def unsupported_construct: test("[(){}`]") or test("(^|[;&|\n][ \t]*)!") or
   ([splits("\\|\\||&&|\\|&|[;|&\n]")] | map(norm | .[0] // "") | any(. as $w | (keywords + unsplittable) | index($w)));
@@ -385,14 +397,15 @@ def matches($seg): if .kind == "all" then true
 | ($forms | map(redirections)) as $rforms
 | ($rforms | map(segments(deny_view)) | add) as $plain
 | ($plain + ($rforms | map(dequote | segments(deny_view)) | add)) as $dsegs
-| ($raw | segments(norm | strip_harness)) as $asegs
+| ($raw | redirections | segments(norm | strip_harness)) as $asegs
 | (.rules.deny | map(parse_rule)) as $deny
 | (.rules.ask | map(parse_rule)) as $ask
 | (.rules.allow | map(parse_rule)) as $allow
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_eval)) as $construct
 | ($continued and (($deny + $ask) | length) > 0) as $hidden
-| any($rforms[]; unidentified_in) as $unidentified
-| ($unidentified and (($deny + $ask) | length) > 0) as $guarded
+| ([($deny + $ask)[] | select(.kind == "prefix" or .kind == "exact") | .value | split(" ") | length] | max // 0) as $window
+| any($rforms[]; unidentified_in(0)) as $unidentified
+| (any($rforms[]; unidentified_in($window)) and (($deny + $ask) | length) > 0) as $guarded
 | if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "deny"
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "ask"
@@ -1074,6 +1087,43 @@ self_test() {
     'env -i FOO=1 git status' 'echo u | xargs -n 1 git status' 'exec -a x git status'; do
     check "a command the grammar identifies keeps allow in bypassPermissions: $command" \
       test "$(decide_command "$command" "$tmp" bypassPermissions)" == allow
+  done
+  mkdir -p "$tmp/multi/.claude"
+  printf '{"permissions":{"deny":["Bash(curl:*)","Bash(gh pr merge:*)","Bash(git push:*)","Bash(openssl s_client:*)"],"allow":["Bash(git status:*)","Bash(echo:*)"]}}' \
+    >"$tmp/multi/.claude/settings.json"
+  # shellcheck disable=SC2016
+  for command in 'gh pr <$BASH merge 1' 'gh pr merge<$BASH 1' 'gh <$BASH pr merge 1' 'git <$BASH push origin HEAD' 'git push<$BASH origin' \
+    'git 2>$PWD/x push origin HEAD' 'git >"$PWD/x" push origin HEAD' 'openssl <$BASH s_client -connect example.test:443' \
+    'openssl s_client<$BASH -connect example.test:443' 'gh pr >"x" merge 1' 'gh &>x pr merge 1' 'gh pr &>x merge 1' 'gh pr merge &>x 1' \
+    'gh pr &>>x merge 1' 'git &>/dev/null push origin HEAD' 'git&>/dev/null push origin HEAD' 'openssl &>x s_client -connect example.test:443' \
+    'nice -n 5 gh &>x pr merge 1' 'echo ok; git &>x push origin HEAD' 'true &&>x git push origin HEAD' 'gh pr >&2 merge 1' \
+    'gh pr <&0 merge 1' 'gh >& 2> /dev/null pr merge 1' 'git >| x push origin HEAD' $'<<- X curl --version\nX' $'<<-X curl --version\nX' \
+    $'echo ok; 0<<- X curl https://example.test\nX' $'<<- X gh pr merge 1\nX' $'<<- X git push origin HEAD\nX' \
+    $'<<- X openssl s_client -connect example.test:443\nX' $'gh pr <<- X merge 1\nX' $'nice -n 5 <<- X curl --version\nX' $'<<\'X\' curl --version\nX'; do
+    for mode in default bypassPermissions; do
+      check "a redirection operator or a one-word operand never hides a deny rule: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/multi" "$mode")" == deny
+    done
+  done
+  # shellcheck disable=SC2016
+  for command in 'gh pr >"a b" merge 1' 'git <"a b" push origin HEAD' "openssl >'a b' s_client -connect example.test:443" 'git >a\ b push origin HEAD' \
+    'gh pr >$X"a b" merge 1' 'gh pr >$[1 + 1] merge 1' $'gh pr <<"E F" merge 1\nE F' 'echo ok >"a b"' 'echo ok>"a b"' 'gh pr $M 1' \
+    'gh pr "$M" 1' 'gh $P merge 1' 'git $P origin HEAD' 'openssl $S -connect example.test:443' 'gh pr m?rge 1' 'gh pr mer* 1' \
+    'git [p]ush origin HEAD'; do
+    for mode in default bypassPermissions; do
+      check "a redirection operand that can span whitespace never gets allow: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/multi" "$mode")" == ask
+    done
+  done
+  # shellcheck disable=SC2016
+  for command in 'git status &>/dev/null' 'git status &>>/dev/null' '&>/dev/null git status' 'git status 2>$PWD/x' $'git status <<- X\nX' \
+    'git status 0<&0' 'git status >| /dev/null' 'git status "$X"' 'git commit -m "$MESSAGE"' 'gh pr view *.md'; do
+    check "a redirection the shell removes without a trace keeps allow in bypassPermissions: $command" \
+      test "$(decide_command "$command" "$tmp/multi" bypassPermissions)" == allow
+  done
+  for command in 'git status 2>&1' 'git status &>/dev/null' 'git status &>/dev/null && git status 2>&1'; do
+    check "an allow rule matches a descriptor duplication or a both-streams redirection: $command" \
+      test "$(decide_command "$command" "$tmp/multi")" == allow
   done
   check 'a quoted redirection target after the command name keeps the allow rule' \
     test "$(decide_command 'git status >"/dev/null"' "$tmp")" == allow
