@@ -119,15 +119,22 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('A mixed Codex dispatch reports `inactive`')
         ->and($guard)->toContain('Run `vendor/bin/ai-olympus install --no-agent-guard`.')
         ->and($guard)->toContain('**The hook never allows a command only because no deny rule matched it.**')
-        ->and($guard)->toContain('**The cost:** a confined role asks the user for every command that no allow rule of the settings files covers')
+        ->and($guard)->toContain('**The hook returns `allow` only in `bypassPermissions`, and there only for an inert command line.**')
+        ->and($guard)->toContain('the hook returns `deny`, `ask`, or no decision, and the harness applies its own permission rules, its allow rules included')
+        ->and($guard)->toContain('**The cost:** outside `bypassPermissions` the hook approves no command.')
+        ->and($guard)->toContain('a builtin named by a path, such as `/usr/bin/jobs` or `./jobs`, or in another case, is a builtin construct')
+        ->and($guard)->toContain('a word that is, or contains, the `-I` replacement string stands for any one word of the rule')
         ->and($guard)->toContain('**The git object store is not writable.**')
         ->and($guard)->toContain('**Every worktree is read-only.**')
-        ->and($guard)->toContain(
-            'also a read-only command that Claude Code itself would run without a prompt, and in `dontAsk` mode such a command is refused',
-        )
+        ->and($guard)->not->toContain('and in `dontAsk` mode such a command is refused')
+        ->and($guard)->not->toContain('Add the read-only commands your roles use to `permissions.allow` yourself')
         ->and($guard)->not->toContain('as the same command would without the guard')
         ->and($guard)->toContain('No all-tool host integration is verified by those fixtures.')
         ->and($guard)->not->toContain('hooks are read at session start');
+
+    expect(agentGuardPackageFile('SECURITY.md'))->toContain(
+        'a command piped into `sh` or an interpreter that reads it from standard input, and an option before a subcommand (`git -C . push`, `gh pr -R o/r merge`)',
+    );
 
     $residuals = [
         '1. **Codex**',
