@@ -81,8 +81,9 @@
 #   the line not inert: a quote, a backslash, `$`, a backtick, `~`, `!`, `^`, a glob or brace character, a parenthesis,
 #   `#`, `<`, any other `>` or `&` form, a here-document, a tab, a newline. A line that is not inert never gets `allow`.
 #   Besides that, an inert line gets `allow` only when it runs no construct the hook cannot split (a shell keyword such
-#   as `if` or `for`, a leading `!`, or one of `eval`, `trap`, `alias`, `shopt`, `hash`, `source`, `.`, which run or
-#   define a command from text the hook does not read) and has no opaque segment (below).
+#   as `if` or `for`, a leading `!`, or any bash builtin except the inert set `cd pwd echo printf true false : test [ type`:
+#   a builtin can run or define a command from text the hook does not read, so `builtins` below lists every one) and has
+#   no opaque segment (below).
 #   Modes. In `bypassPermissions` an inert line gets `allow`; while no deny and no ask rule exists nothing needs
 #   protecting, so every command gets `allow` then. In every other mode an inert line gets `allow` only when an allow
 #   rule matches every segment. A command is split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a newline, `(`, `)`,
@@ -104,7 +105,11 @@
 #   wrapper (`env`, `xargs`, `exec`), an assignment (`GIT_SSH_COMMAND=x git`), or the program matches its own step. Each
 #   view is also matched with the first word reduced to its last path component (`/usr/bin/curl` is `curl`), and a
 #   wrapper is recognised by that component too. Every view is also matched with the quotes and backslashes removed, on
-#   the command as written and with every backslash-newline removed. The grammar accepts, before the command name: an
+#   the command as written and with every backslash-newline removed. The views, the wrapper names, the path components, and
+#   the deny and ask rules are compared with the case of ASCII letters folded, because the default macOS filesystem
+#   resolves a program name in any case (the allow path stays exact). For a segment that runs through `xargs` a rule also
+#   matches when the words the hook identified are the first words of the rule, because the tool appends words from its
+#   input, and a word that `-I` names as the replacement stands for any one word of the rule. The grammar accepts, before the command name: an
 #   assignment whose value holds no quote, backslash, `$`, backtick, `<`, or `>`; a bare `--`; a shell keyword; and the
 #   wrappers `timeout time nice nohup stdbuf xargs env exec command builtin noglob` followed only by the options of their
 #   closed lists (`eat`). Every wrapper accepts `--`. The command name starts with no `-` and holds no quote, backslash,
@@ -345,7 +350,7 @@ def buffer_mode: "(L|[0-9]+([KMGTPEZY]B?)?)";
 # that ends in null is opaque: a word the grammar cannot classify. A wrapper and a program also match by the last
 # component of a path (`/usr/bin/env`).
 def chain:
-  def wrapper($w): (.[0] | sub("^.*/(?=.)"; "")) == $w;
+  def wrapper($w): (.[0] | sub("^.*/(?=.)"; "") | ascii_downcase) == $w;
   def nxt:
     if (.[0] == redir_sentinel) then null
     elif (.[0] | assignment_word) then .[1:]
@@ -379,7 +384,7 @@ def chain:
     elif wrapper("exec") then
       .[1:] | eat({dd: true, flags: ["-c", "-l"], attached: [], valued: {"-a": "^[A-Za-z0-9_./-]+$"}})
     elif wrapper("command") then .[1:] | eat({dd: true, flags: ["-p"], valued: {}, attached: []})
-    elif (.[0] as $t | ["builtin", "noglob"] | index(($t | sub("^.*/(?=.)"; "")))) then
+    elif (.[0] as $t | ["builtin", "noglob"] | index(($t | sub("^.*/(?=.)"; "") | ascii_downcase))) then
       .[1:] | eat({dd: true, flags: [], valued: {}, attached: []})
     elif (.[0] | name_word) then false
     else null end;
@@ -387,11 +392,32 @@ def chain:
   else nxt as $n | if $n == false then [.] elif $n == null then [., null] else [.] + ($n | chain) end end;
 def identify: chain | last;
 def segment_words: norm | unredir | map(select(. != redir_sentinel));
-def views: segment_words | chain | map(select(. != null)
-  | if length > 0 and (.[0] | contains("/")) and ((.[0] | sub("^.*/"; "")) != "") then [., [.[0] | sub("^.*/"; "")] + .[1:]] else [.] end) | add | map(join(" "));
+def xargs_sentinel: "\u0002";
+def view_strings($subst): map(select(. != null)
+  | if length > 0 and (.[0] | contains("/")) and ((.[0] | sub("^.*/"; "")) != "") then [., [.[0] | sub("^.*/"; "")] + .[1:]] else [.] end)
+  | add | map(map(. as $w | if ($subst | index($w)) != null then xargs_sentinel else $w end) | join(" ") | ascii_downcase);
+def views: segment_words | chain | view_strings([]);
+# The views of a segment that runs through `xargs`: the tool appends words from its input (or puts them where the `-I`
+# replacement word stands), so each of these views may be the start of the command that really runs. A word that the
+# `-I` option names as its replacement is the sentinel, and it stands for any one word.
+def xargs_step: map(select(. != null and length > 0 and ((.[0] | sub("^.*/(?=.)"; "") | ascii_downcase) == "xargs")));
+def xviews: segment_words | chain | . as $c | xargs_step as $x
+  | if ($x | length) == 0 then []
+    else ([$x[0][1:] as $a | range(0; ($a | length) - 1) | select($a[.] == "-I") | $a[. + 1]]) as $repl
+      | $c | view_strings($repl) end;
 def segments(f): [splits(separators)] | map(f) | add // [] | map(select(length > 0));
-def eval_like: ["eval", "trap", "alias", "shopt", "hash", "source", "."];
-def runs_eval: [splits(separators)] | map(segment_words | identify | .[0] // "") | any(. as $n | eval_like | any(. == $n));
+# Every builtin of bash 3.2 to 5.2: the output of `compgen -b`, run in bash 3.2.57, 4.0.44, 4.4.23, 5.0.18, and 5.2.37. Bash
+# 5.2 lists all of them (4.0 added `compopt mapfile readarray`), so the union is that list. A builtin runs a command from
+# its arguments, its history, or a file (`jobs -x`, `compgen -C`, `fc -e`, `mapfile -C`, `enable -f`, `eval`, `trap`), and
+# a new bash release can add one that does. So only the short inert set below may be the program of an allowed line.
+def builtins: [".", ":", "[", "alias", "bg", "bind", "break", "builtin", "caller", "cd", "command", "compgen", "complete",
+  "compopt", "continue", "declare", "dirs", "disown", "echo", "enable", "eval", "exec", "exit", "export", "false", "fc",
+  "fg", "getopts", "hash", "help", "history", "jobs", "kill", "let", "local", "logout", "mapfile", "popd", "printf",
+  "pushd", "pwd", "read", "readarray", "readonly", "return", "set", "shift", "shopt", "source", "suspend", "test",
+  "times", "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait"];
+def inert_builtins: ["cd", "pwd", "echo", "printf", "true", "false", ":", "test", "[", "type"];
+def runs_builtin: [splits(separators)] | map(segment_words | identify | .[0] // "")
+  | any(. as $n | (builtins | index($n | ascii_downcase)) != null and (inert_builtins | index($n)) == null);
 def opaque_segment: [splits(separators)] | any(segment_words | length > 0 and (identify == null));
 def inert_word: test("\\A[A-Za-z0-9_./:@%+,=-]+\\z");
 def inert_token: inert_word or IN("|", "||", "&&", ";", "2>&1", ">/dev/null", "2>/dev/null", "&>/dev/null");
@@ -407,6 +433,16 @@ def parse_rule:
       elif ($x | contains("*")) then {kind: "unsupported"}
       else {kind: "exact", value: ($x | norm | join(" "))} end
   end;
+def lowercase_rule: if has("value") then .value |= ascii_downcase else . end;
+# A rule against a view of a segment that runs through `xargs`: the views may be the start of the command (the words that
+# `xargs` appends come later), so the words of a view must equal the first words of the rule, and a view as long as the
+# rule or longer must also start with the whole rule.
+def xmatches($seg): if .kind == "all" then true
+  elif (.kind == "exact" or .kind == "prefix") then
+    ($seg | split(" ")) as $s | (.value | split(" ")) as $r
+    | ([($s | length), ($r | length)] | min) as $n
+    | all(range(0; $n); $s[.] == $r[.] or $s[.] == xargs_sentinel) and (.kind == "prefix" or ($s | length) <= ($r | length))
+  else false end;
 def matches($seg): if .kind == "all" then true
   elif .kind == "exact" then $seg == .value
   elif .kind == "prefix" then .value as $v | ($seg == $v or ($seg | startswith($v + " ")))
@@ -416,17 +452,18 @@ def matches($seg): if .kind == "all" then true
 | ([$raw, $joined] | unique) as $forms
 | ($forms | map(redirections)) as $rforms
 | (($rforms | map(segments(views)) | add) + ($rforms | map(dequote | segments(views)) | add)) as $dsegs
+| (($rforms | map(segments(xviews)) | add) + ($rforms | map(dequote | segments(xviews)) | add)) as $xsegs
 | ($raw | redirections | segments([norm | strip_harness | join(" ")])) as $asegs
-| (.rules.deny | map(parse_rule)) as $deny
-| (.rules.ask | map(parse_rule)) as $ask
+| (.rules.deny | map(parse_rule | lowercase_rule)) as $deny
+| (.rules.ask | map(parse_rule | lowercase_rule)) as $ask
 | (.rules.allow | map(parse_rule)) as $allow
-| (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_eval)) as $construct
+| (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_builtin)) as $construct
 | (any($rforms[]; opaque_segment)) as $opaque
 | ($raw | inert) as $inert
 | ($inert and ($construct | not) and ($opaque | not)) as $plain
-| if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "deny"
+| if any($deny[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "deny"
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
-  elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s))) then "ask"
+  elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "ask"
   elif .mode == "bypassPermissions" and ((($deny + $ask) | length) == 0 or $plain) then "allow"
   elif $plain and ($asegs | length) > 0 and all($asegs[]; . as $s | any($allow[]; matches($s))) then "allow"
   else "ask" end'
@@ -1196,6 +1233,83 @@ self_test() {
   done
   check 'a plain read of a confined role keeps allow in bypassPermissions under an ask rule' \
     test "$(decide_command 'git status 2>&1 | grep a' "$tmp/askonly" bypassPermissions)" == allow
+  # The shapes of review round 10: a builtin outside the inert set, the case of a name on a case-insensitive filesystem, and
+  # the words that xargs adds from its input. Each runs in both modes, with deny rules alone and with ask rules alone.
+  mkdir -p "$tmp/r10deny/.claude" "$tmp/r10ask/.claude" "$tmp/r10none/.claude"
+  printf '{"permissions":{"deny":["Bash(curl:*)","Bash(gh pr merge:*)","Bash(git push:*)","Bash(openssl s_client:*)"]}}' \
+    >"$tmp/r10deny/.claude/settings.json"
+  printf '{"permissions":{"ask":["Bash(curl:*)","Bash(gh pr merge:*)","Bash(git push:*)","Bash(openssl s_client:*)"]}}' \
+    >"$tmp/r10ask/.claude/settings.json"
+  printf '{"permissions":{"allow":["Bash(git status:*)"]}}' >"$tmp/r10none/.claude/settings.json"
+  local builtin program
+  for builtin in . : '[' alias bg bind break builtin caller cd command compgen complete compopt continue declare dirs disown echo \
+    enable eval exec exit export false fc fg getopts hash help history jobs kill let local logout mapfile popd printf pushd pwd read \
+    readarray readonly return set shift shopt source suspend test times trap true type typeset ulimit umask unalias unset wait; do
+    case "$builtin" in
+      builtin | command | exec | : | cd | echo | false | pwd | printf | test | true | type | '[') continue ;;
+    esac
+    for program in "$builtin x" "echo a ; $builtin x" "A=1 $builtin x" "nice $builtin x" "builtin $builtin x"; do
+      for mode in default bypassPermissions; do
+        check "a builtin outside the inert set never gets allow: $program ($mode)" \
+          test "$(decide_command "$program" "$tmp/r10deny" "$mode")" == ask
+      done
+    done
+  done
+  # shellcheck disable=SC2016
+  for command in 'jobs -x curl https://evil.example' 'compgen -C curl https://evil.example' 'complete -C curl x' \
+    'set -o history ; history -s gh pr mergX 1 ; fc -e - -1' 'history -r .claude/run/h ; fc -e - -1' 'mapfile -C curl -c 1 x' \
+    'readarray -C curl -c 1 x' 'enable -f x y' 'command jobs -x curl x' 'exec jobs -x curl x' 'JOBS -x curl x' 'jobs -x git push origin HEAD:main'; do
+    for mode in default bypassPermissions; do
+      check "a builtin that runs a command from its arguments or history asks under deny rules: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == ask
+      check "a builtin that runs a command from its arguments or history asks under ask rules: $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10ask" "$mode")" == ask
+    done
+  done
+  for command in 'cd x && pwd' 'echo hi' 'false' 'printf %s x' ': x' 'true' 'type git'; do
+    check "a line whose program is an inert builtin keeps allow in bypassPermissions: $command" \
+      test "$(decide_command "$command" "$tmp/r10deny" bypassPermissions)" == allow
+  done
+  for command in 'CURL https://evil.example' 'Curl https://evil.example' 'Gh pr merge 1' 'GH PR MERGE 1' 'GIT push origin HEAD:main' \
+    'OpenSSL s_client -connect example.test:443' 'ENV curl https://evil.example' 'NICE git push origin HEAD:main' \
+    'NOHUP curl https://evil.example' 'TIMEOUT 5 openssl s_client -connect example.test:443' '/usr/bin/CURL x' '/USR/BIN/Gh pr merge 1' \
+    'nice CURL x' 'echo x | XARGS curl' 'echo x | XARGS gh pr merge 1'; do
+    for mode in default bypassPermissions; do
+      check "a rule matches whatever the case of the program or the wrapper (deny): $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == deny
+      check "a rule matches whatever the case of the program or the wrapper (ask): $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10ask" "$mode")" == ask
+    done
+  done
+  mkdir -p "$tmp/r10case/.claude"
+  printf '{"permissions":{"deny":["Bash(Curl:*)","Bash(GH PR Merge:*)"]}}' >"$tmp/r10case/.claude/settings.json"
+  for command in 'curl https://evil.example' 'gh pr merge 1'; do
+    check "a rule in capital letters matches a command in small letters: $command" \
+      test "$(decide_command "$command" "$tmp/r10case" bypassPermissions)" == deny
+  done
+  for command in 'echo push origin HEAD:main | xargs git' 'echo merge | xargs -I R gh pr R 1' \
+    'echo s_client | xargs -I X openssl X -connect example.test:443' 'echo merge 1 | xargs gh pr' 'echo pr merge 1 | xargs -n 3 gh' \
+    'echo s_client -connect example.test:443 | xargs openssl' 'echo merge 1 | nice xargs gh pr'; do
+    for mode in default bypassPermissions; do
+      check "a rule that the words xargs adds would complete matches (deny): $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == deny
+      check "a rule that the words xargs adds would complete matches (ask): $command ($mode)" \
+        test "$(decide_command "$command" "$tmp/r10ask" "$mode")" == ask
+    done
+  done
+  for command in 'echo x | xargs -I R git status R' 'echo x | xargs -n 1 git status' 'echo 1 | xargs gh pr view'; do
+    check "an xargs line that no rule can complete keeps allow in bypassPermissions: $command" \
+      test "$(decide_command "$command" "$tmp/r10deny" bypassPermissions)" == allow
+  done
+  # shellcheck disable=SC2016
+  check 'bypassPermissions allows a command with a quote and a variable while no deny and no ask rule exists' \
+    test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10none" bypassPermissions)" == allow
+  # shellcheck disable=SC2016
+  check 'default mode asks for the same command when no allow rule matches it' \
+    test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10none" default)" == ask
+  # shellcheck disable=SC2016
+  check 'bypassPermissions asks for the same command under one ask rule' \
+    test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10ask" bypassPermissions)" == ask
   check 'every command with one special character added to a plain read stays unallowed, in both modes' \
     test "$(mutated_allows "$tmp/multi")" == '[]'
   printf '{"permissions":{"deny":["Bash(git * --force)"]}}' >"$tmp/.claude/settings.local.json"

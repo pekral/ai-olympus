@@ -804,6 +804,191 @@ test('an ask rule alone keeps allow in bypassPermissions for a plain read', func
     }
 });
 
+test(
+    'the hook never allows a line whose program is a bash builtin outside the inert set, in every mode, under deny rules or ask rules alone',
+    function (string $command, string $mode, array $permissions): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', $permissions);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe('ask');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a builtin behind a wrapper the grammar strips' => ['nice jobs -x curl https://evil.example'],
+    'a builtin behind an assignment' => ['A=1 jobs -x curl https://evil.example'],
+    'a builtin behind builtin' => ['builtin jobs -x curl https://evil.example'],
+    'a builtin behind command' => ['command jobs -x curl https://evil.example'],
+    'a builtin behind exec' => ['exec jobs -x curl https://evil.example'],
+    'a builtin in a later segment' => ['echo hi ; jobs -x curl https://evil.example'],
+    'a builtin in a pipeline' => ['echo hi | compgen -C curl x'],
+    'a builtin written in capital letters' => ['JOBS -x curl https://evil.example'],
+    'bind' => ['bind -x x'],
+    'compgen with a command' => ['compgen -C curl https://evil.example'],
+    'complete with a command' => ['complete -C curl x'],
+    'enable with a library' => ['enable -f x y'],
+    'fc that runs a history entry' => ['set -o history ; history -s gh pr mergX 1 ; fc -e - -1'],
+    'fc that runs a history file' => ['history -r .claude/run/h ; fc -e - -1'],
+    'jobs with a command' => ['jobs -x curl https://evil.example'],
+    'jobs with a push' => ['jobs -x git push origin HEAD:main'],
+    'mapfile with a callback' => ['mapfile -C curl -c 1 x'],
+    'read' => ['read x'],
+    'readarray with a callback' => ['readarray -C curl -c 1 x'],
+    'wait' => ['wait'],
+])->with(['default', 'bypassPermissions'])->with([
+    'ask rules only' => [['ask' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']]],
+    'deny rules only' => [['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']]],
+]);
+
+test('the hook keeps allow in bypassPermissions for a line whose program is an inert builtin', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'ask' => ['Bash(gh pr merge:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], 'bypassPermissions'));
+
+        expect($decision->permissionDecision)->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'cd and pwd' => ['cd x && pwd'],
+    'echo' => ['echo hi'],
+    'false' => ['false'],
+    'printf' => ['printf %s x'],
+    'the colon' => [': x'],
+    'true' => ['true'],
+    'type' => ['type git'],
+]);
+
+test(
+    'the hook matches a deny or ask rule whatever the case of the program, the wrapper, or the rule, in every mode',
+    function (string $command, string $mode, array $permissions, string $expected): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', $permissions);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a capitalised multi-word rule' => ['Gh pr merge 1'],
+    'a capitalised program' => ['Curl https://evil.example'],
+    'a path to a program in capital letters' => ['/usr/bin/CURL https://evil.example'],
+    'a path in capital letters' => ['/USR/BIN/Gh pr merge 1'],
+    'a program behind a wrapper in capital letters' => ['nice CURL https://evil.example'],
+    'a push in capital letters' => ['GIT push origin HEAD:main'],
+    'env in capital letters' => ['ENV curl https://evil.example'],
+    'nice in capital letters' => ['NICE git push origin HEAD:main'],
+    'nohup in capital letters' => ['NOHUP curl https://evil.example'],
+    'openssl in capital letters' => ['OpenSSL s_client -connect example.test:443'],
+    'timeout in capital letters' => ['TIMEOUT 5 openssl s_client -connect example.test:443'],
+    'the whole command in capital letters' => ['GH PR MERGE 1'],
+    'xargs in capital letters' => ['echo https://evil.example | XARGS curl'],
+])->with(['default', 'bypassPermissions'])->with([
+    'ask rules only' => [['ask' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']], 'ask'],
+    'deny rules only' => [['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']], 'deny'],
+]);
+
+test('the hook matches a rule written in capital letters against a command in small letters', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(Curl:*)', 'Bash(GH PR Merge:*)']]);
+
+    try {
+        $curl = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'curl https://evil.example'], $mode));
+        $merge = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => 'gh pr merge 1'], $mode));
+
+        expect([$curl->permissionDecision, $merge->permissionDecision])->toBe(['deny', 'deny']);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'bypassPermissions']);
+
+test(
+    'the hook matches a rule that the arguments xargs adds from its input would complete, in every mode',
+    function (string $command, string $mode, array $permissions, string $expected): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', $permissions);
+
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], $mode));
+
+            expect($decision->permissionDecision)->toBe($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a program that its input completes to a push' => ['echo push origin HEAD:main | xargs git'],
+    'a replacement word that stands for the whole subcommand' => ['echo merge | xargs -I R gh pr R 1'],
+    'a replacement word that stands for the second word of the rule' => ['echo s_client | xargs -I X openssl X -connect example.test:443'],
+    'a subcommand that its input completes' => ['echo merge 1 | xargs gh pr'],
+    'a subcommand and the number option' => ['echo pr merge 1 | xargs -n 3 gh'],
+    'the second word of a rule that its input completes' => ['echo s_client -connect example.test:443 | xargs openssl'],
+    'xargs behind a wrapper' => ['echo merge 1 | nice xargs gh pr'],
+])->with(['default', 'bypassPermissions'])->with([
+    'ask rules only' => [['ask' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']], 'ask'],
+    'deny rules only' => [['deny' => ['Bash(curl:*)', 'Bash(gh pr merge:*)', 'Bash(git push:*)', 'Bash(openssl s_client:*)']], 'deny'],
+]);
+
+test('the hook keeps allow in bypassPermissions for an xargs line that no rule can complete', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(gh pr merge:*)', 'Bash(git push:*)'], 'ask' => ['Bash(openssl s_client:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('splinter', ['command' => $command], 'bypassPermissions'));
+
+        expect($decision->permissionDecision)->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'a replacement word of a read' => ['echo x | xargs -I R git status R'],
+    'git status' => ['echo x | xargs -n 1 git status'],
+    'gh pr view' => ['echo 1 | xargs gh pr view'],
+]);
+
+test('bypassPermissions allows every command while no deny and no ask rule exists, and asks under one ask rule', function (): void {
+    $withoutRules = AgentGuardRun::repository();
+    $withAskRule = AgentGuardRun::repository();
+    agentGuardWriteSettings($withoutRules . '/.claude/settings.json', ['allow' => ['Bash(git status:*)']]);
+    agentGuardWriteSettings($withAskRule . '/.claude/settings.json', ['ask' => ['Bash(gh pr merge:*)']]);
+    $input = agentGuardHookInput('leonardo', ['command' => 'git commit -m "$MSG"'], 'bypassPermissions');
+
+    try {
+        $decisions = [
+            agentGuardHookDecision($withoutRules, $input)->permissionDecision,
+            agentGuardHookDecision($withAskRule, $input)->permissionDecision,
+        ];
+
+        expect($decisions)->toBe(['allow', 'ask']);
+    } finally {
+        AgentGuardRun::remove($withoutRules);
+        AgentGuardRun::remove($withAskRule);
+    }
+});
+
+test('default mode asks for a command that no allow rule matches while no deny and no ask rule exists', function (): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)']]);
+
+    try {
+        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'git commit -m "$MSG"']));
+
+        expect($decision->permissionDecision)->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
 test('the hook never allows a command with a backslash before a newline into the confinement without a prompt', function (string $mode): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(git log:*)']]);
