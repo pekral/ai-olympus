@@ -12,11 +12,11 @@ test(
     function (): void {
         $helper = packageSource('commands/_shared/security-view.sh');
     
-        expect($helper)->toMatch('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m');
-        preg_match('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m', $helper, $pattern);
-        $security = '/' . $pattern[1] . '/';
+        $found = preg_match('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m', $helper, $pattern);
+        $values = $found === 1 ? $pattern[1] : '';
+        $security = '/' . $values . '/';
     
-        expect($pattern[1])->toBe('splinter|both')
+        expect($values)->toBe('splinter|both')
             ->and(preg_match($security, 'splinter'))->toBe(1)
             ->and(preg_match($security, '`both`'))->toBe(1)
             ->and(preg_match($security, 'leonardo'))->toBe(0)
