@@ -48,6 +48,9 @@
 #   prose, a whitespace-only line, a list item, a blockquote, a table row, an HTML comment, a deeper heading, a
 #   `---` directly under a line of text (a setext underline, which turns that line into a heading), a `===` line,
 #   no bold, a colon outside the bold, extra whitespace, a non-ASCII byte in a label, a Unicode look-alike colon.
+#   Two canonical lines mark a narrowed review, and a reader that skips work for a review takes either only from this
+#   view: `Mode:` (a HOTFIX review) and `Focused scope:` (a focused tooling review, value
+#   `dependency/configuration/security`). A line of either label in any other shape is not that line.
 #   CR_CANON_LABELS / CR_CANON_VALUES  the canonical lines, in document order
 #   CR_CANON_REJECTED                  the 1-based line number of every rejected line
 #
@@ -923,6 +926,10 @@ cr_header_self_test() {
     $'# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 \xc2\xb7 Moderate 0\n\n---\n\n**Late:** x'
   canonical 'a line between --- and the first section heading is read' $'Status=a\nMode=HOTFIX\n' \
     $'**Status:** a\n\n---\n**Mode:** HOTFIX\n## TL;DR'
+  canonical 'a focused scope line stands in the header block as a canonical line' \
+    $'Status=a\nFocused scope=dependency/configuration/security\n' $'**Status:** a\n**Focused scope:** dependency/configuration/security'
+  canonical 'a focused scope line in a list item is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n- **Focused scope:** dependency/configuration/security'
+  canonical 'a focused scope line without the bold is rejected' $'rejected:1\n' 'Focused scope: dependency/configuration/security'
   canonical 'a setext underline under a header line is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n---'
   canonical 'a === underline is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n==='
   canonical 'a table row is rejected' $'rejected:1\n' '| a | b |'

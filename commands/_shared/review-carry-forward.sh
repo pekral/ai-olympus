@@ -51,8 +51,8 @@
 #        Status, Review scope, Last updated  present
 #      The header block is the one block of cr-header.sh: every line before the first line that the line rule below
 #      does not skip and that matches `^##\s`.
-#      A canonical `**Mode:**` line, whatever its value, marks a narrowed review. A mode line in any other shape is
-#      not canonical or carries an unknown label, so it gives `header invalid`. A value is never searched for words.
+#      A canonical `**Mode:**` or `**Focused scope:**` line, whatever its value, marks a narrowed review. Either line
+#      in any other shape is not canonical or carries an unknown label, so it gives `header invalid`. A value is never searched for words.
 #      After the block the body check walks the lines with the line rule of cr_header_fence_step (cr-header.sh). A line is
 #      skipped only when two rules both skip it: the rule below, which follows GitHub, and the rule from before the
 #      closing-fence fix, so no line that the earlier rule read is skipped:
@@ -89,8 +89,8 @@
 #           and `url` holds no `)`; then it removes the characters `[` and `]`;
 #        8. it removes the characters `*` and `_`.
 #      The line starts the round (`header invalid`) when the result matches DECISION_LINE:
-#        (^|[^a-z0-9])(status|counts|merge\s+verdict|security\s+assessment|mode|review\s+scope|reviewed\s+revision
-#        |reviewed\s+diff\s+fingerprint|reviewed\s+assignment\s+fingerprint)\s*:    (\s: ASCII whitespace)
+#        (^|[^a-z0-9])(status|counts|merge\s+verdict|security\s+assessment|mode|focused\s+scope|review\s+scope
+#        |reviewed\s+revision|reviewed\s+diff\s+fingerprint|reviewed\s+assignment\s+fingerprint)\s*:    (\s: ASCII whitespace)
 #      Examples of lines that start the round, each a self-test case: `**MODE**: HOTFIX`, `- **Mode:** HOTFIX`,
 #      `Mode&#58; HOTFIX`, `<b>Mode</b>: HOTFIX`, `[Mode](https://example.invalid): HOTFIX`, `[Mode][r]: HOTFIX`.
 #      Not covered: a line that the steps do not turn into a match of DECISION_LINE, and every line inside a skipped
@@ -158,6 +158,7 @@
 #                                                      disagrees with Merge verdict
 #   security assessment missing                        check-cr-header.sh rejects Merge verdict / Security assessment
 #   narrowed review                                    the header block has a canonical `Mode:` line (a HOTFIX
+#                                                      review) or `Focused scope:` line (a focused tooling
 #                                                      review), whatever its value
 #   header invalid (body)                              after the header block, a line the line rule of step 3 does
 #                                                      not skip matches DECISION_LINE after the eight steps of step 3,
@@ -236,7 +237,7 @@ COUNTS_SHAPE=$'^Critical (0|[1-9][0-9]*) \xc2\xb7 Moderate (0|[1-9][0-9]*)$'
 VERDICT_SHAPE=$'^(yes|no) \xe2\x80\x94 assignment met: (yes|no|no linked issue) \xc2\xb7 open Critical: (0|[1-9][0-9]*)( \xc2\xb7 .+)?$'
 # Every label the published header block may carry (skills/code-review-github/templates/pr-comment-output.md and the
 # tracker-mirror labels of the three wrappers). A label outside this list starts the round.
-KNOWN_LABELS='|Overview|Status|Counts|Merge verdict|Input consistency|Reuse (DRY)|Security assessment|Merge risk|Mode|'
+KNOWN_LABELS='|Overview|Status|Counts|Merge verdict|Input consistency|Reuse (DRY)|Security assessment|Merge risk|Mode|Focused scope|'
 KNOWN_LABELS+='Reviewed revision|Reviewed diff fingerprint|Review scope|Reviewed assignment fingerprint|Coverage|'
 KNOWN_LABELS+='Last updated|Review independence|Quality gate|Settled points|Not verified|Issue tracker summary|Linked-tracker mirror|'
 REQUIRED_LABELS=('Status' 'Counts' 'Merge verdict' 'Security assessment' 'Reviewed revision' 'Reviewed diff fingerprint'
@@ -244,7 +245,8 @@ REQUIRED_LABELS=('Status' 'Counts' 'Merge verdict' 'Security assessment' 'Review
 # The labels a carried review's meaning depends on. After the header block, a line the line rule does not skip that holds
 # one of them and a colon after the steps of the header (step 3) makes the review ambiguous, so the round runs
 # (decision_label_after_block).
-DECISION_LINE='(^|[^a-z0-9])(status|counts|merge[[:space:]]+verdict|security[[:space:]]+assessment|mode|review[[:space:]]+scope'
+DECISION_LINE='(^|[^a-z0-9])(status|counts|merge[[:space:]]+verdict|security[[:space:]]+assessment|mode|focused[[:space:]]+scope'
+DECISION_LINE+='|review[[:space:]]+scope'
 DECISION_LINE+='|reviewed[[:space:]]+revision|reviewed[[:space:]]+diff[[:space:]]+fingerprint'
 DECISION_LINE+='|reviewed[[:space:]]+assignment[[:space:]]+fingerprint)[[:space:]]*:'
 
@@ -651,7 +653,7 @@ read_review_header() {
       continue
     fi
     seen+="$label|"
-    [[ "$label" != 'Mode' ]] || reason 'narrowed review'
+    [[ "$label" != 'Mode' && "$label" != 'Focused scope' ]] || reason 'narrowed review'
     case "$label" in
     'Counts') counts="$value" ;;
     'Merge verdict') verdict="$value" ;;
@@ -1103,6 +1105,8 @@ EOF
   header_case 'a review without a Security assessment line runs the round' "$(round_with 'security assessment missing' 'header invalid')" "$fx/h.md"
   review "$head" "$fp" "$afp" '**Mode:** HOTFIX — coverage waived, review scoped to assignment + bug fix (declared by owner)' >"$fx/h.md"
   header_case 'a narrowed HOTFIX review runs the round' "$(round_for 'narrowed review')" "$fx/h.md"
+  review "$head" "$fp" "$afp" '**Focused scope:** dependency/configuration/security' >"$fx/h.md"
+  header_case 'a focused tooling review runs the round as narrowed' "$(round_for 'narrowed review')" "$fx/h.md"
 
   # The shape classes below, none of them the exact canonical form of a header line, start the round.
   # shape_case <label> <jq-condition> <awk-program> — rewrite the canonical review with <awk-program>, then decide.
@@ -1170,6 +1174,7 @@ EOF
   body_label_case 'a bold label with the colon outside the bold' '**Status**: needs-fix'
   body_label_case 'an upper-case label with the colon outside the bold' '**MODE**: HOTFIX'
   body_label_case 'a decision label in a list item' '- **Mode:** HOTFIX'
+  body_label_case 'a focused scope label after the block' '**Focused scope:** dependency/configuration/security'
   body_label_case 'an indented decision label' '    **Mode:** HOTFIX'
   body_label_case 'a decision label in a blockquote' '> Mode: HOTFIX'
   body_label_case 'a decision label in a table cell' '| **Merge verdict:** | yes |'

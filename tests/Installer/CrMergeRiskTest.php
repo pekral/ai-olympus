@@ -264,6 +264,30 @@ test(
     },
 );
 
+test('a focused review derives its scope from the trusted classifier and marks its record with a header line the merge gate reads', function (): void {
+    $marker = 'Focused scope: dependency/configuration/security';
+    $leonardo = mergeRiskSource('agents/leonardo.md');
+
+    expect($leonardo)->toContain('Then derive the scope yourself, before any review pass')
+        ->and($leonardo)->toContain('Any result other than `merge-scope=focused-tooling` with a `merge-scope-fingerprint=` equal to the dispatch\'s also stops this mode')
+        ->and($leonardo)->toContain('the header line `' . $marker . '`');
+
+    foreach (['skills/code-review/templates/review-output.md', 'skills/code-review-github/templates/pr-comment-output.md'] as $template) {
+        expect(substr_count(mergeRiskSource($template), '**Focused scope:** dependency/configuration/security'))->toBe(1);
+    }
+
+    foreach ([
+        'skills/merge-github-pr/SKILL.md',
+        'skills/merge-github-pr/references/merge-exemptions.md',
+        'rules/git/pull-requests.md',
+        'commands/_shared/orchestration/merge-request.inc',
+    ] as $consumer) {
+        expect(mergeRiskSource($consumer))->toContain('`' . $marker . '`')
+            ->and(mergeRiskSource($consumer))->toContain('routing ledger')
+            ->and(mergeRiskSource($consumer))->not->toContain('declares `Review scope: focused');
+    }
+});
+
 test('the code review rule renders the merge risk line with the error detection and head segments of its templates', function (): void {
     $rule = mergeRiskSource('rules/code-review/general.md');
 
