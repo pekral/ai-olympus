@@ -807,11 +807,26 @@ diff_rollback_scan() {
   '
 }
 
+# The one reader of a `diff --git a/<path> b/<path>` header, prepended to the awk
+# program of every diff scan. It prints the path when both halves of the header are
+# the same path, and the empty string for any other header, so each scan decides
+# for itself what an unreadable header means.
+DIFF_HEADER_AWK='
+  function header_path(line,    rest, half) {
+    if (line !~ /^diff --git /) { return "" }
+    rest = substr(line, 12)
+    if ((length(rest) - 5) % 2 != 0) { return "" }
+    half = (length(rest) - 5) / 2
+    if (substr(rest, 1, 2) == "a/" && substr(rest, half + 4, 2) == "b/" && substr(rest, 3, half) == substr(rest, half + 6)) { return substr(rest, half + 6) }
+    return ""
+  }
+'
+
 # Read a unified diff on stdin. Print `N|<entries>` and, for the first entry that fails an
 # allow-list condition, `X|<reason>|<path or header>`. Every path of an entry is checked: the
 # `diff --git` header, the `---` / `+++` lines, and the rename and copy lines.
 low_risk_scan() {
-  LR_ALLOWED_RE="$LOW_RISK_ALLOWED_RE" LR_EXCLUDED_RE="$LOW_RISK_EXCLUDED_RE" LR_GUARD_RE="$LOW_RISK_GUARD_RE" awk '
+  LR_ALLOWED_RE="$LOW_RISK_ALLOWED_RE" LR_EXCLUDED_RE="$LOW_RISK_EXCLUDED_RE" LR_GUARD_RE="$LOW_RISK_GUARD_RE" awk "$DIFF_HEADER_AWK"'
     function reject(reason, what) {
       if (!failed) {
         failed = 1
@@ -848,12 +863,8 @@ low_risk_scan() {
         got = 1
         next
       }
-      if ((length(rest) - 5) % 2 == 0) {
-        half = (length(rest) - 5) / 2
-        if (substr(rest, 1, 2) == "a/" && substr(rest, half + 4, 2) == "b/" && substr(rest, 3, half) == substr(rest, half + 6)) {
-          checkpath(substr(rest, half + 6))
-        }
-      }
+      path = header_path($0)
+      if (path != "") { checkpath(path) }
       next
     }
     /^Submodule / { reject("symlink-or-submodule", $2); next }
@@ -1000,16 +1011,12 @@ low_risk_links() {
 # is a regular text file. Scope is a routing decision, so an entry the parser
 # cannot account for takes the conservative path rather than being guessed.
 merge_scope_scan() {
-  awk '
+  awk "$DIFF_HEADER_AWK"'
     function reject(reason, value) { if (!failed) { failed = 1; verdict = "X|" reason "|" value } }
     /^diff / {
       entries++
-      rest = substr($0, 12)
-      if ($0 !~ /^diff --git / || rest ~ /"/ || (length(rest) - 5) % 2 != 0) { reject("malformed-header", $0); next }
-      half = (length(rest) - 5) / 2
-      if (substr(rest, 1, 2) != "a/" || substr(rest, half + 4, 2) != "b/" || substr(rest, 3, half) != substr(rest, half + 6)) { reject("malformed-header", $0); next }
-      path = substr(rest, half + 6)
-      if (path == "" || path ~ /[[:cntrl:]]/) { reject("malformed-header", $0); next }
+      path = header_path($0)
+      if (path == "" || index($0, "\"") > 0 || path ~ /[[:cntrl:]]/) { reject("malformed-header", $0); next }
       print "F|" path
       next
     }
@@ -1046,57 +1053,60 @@ pinned_regular_text_entries() {
   done < <(git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --numstat -z --no-textconv --no-renames "$base...$head" 2>/dev/null)
 }
 
+# One jq definition of a patch-level upgrade, shared by the composer constraints
+# (`^X.Y.Z`) and the resolved lock versions (`vX.Y.Z`). `$lead` is the regex that
+# precedes the version. The input is `{before, after}`.
+# shellcheck disable=SC2016
+JQ_PATCH_DEFS='
+  def semver($lead):
+    if test("^" + $lead + "[0-9]+\\.[0-9]+\\.[0-9]+$")
+    then capture("^" + $lead + "(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)$")
+    else null
+    end;
+  def patch_upgrade($lead):
+    (.before | semver($lead)) as $before |
+    (.after | semver($lead)) as $after |
+    $before != null and $after != null and
+    $before.major == $after.major and $before.minor == $after.minor and
+    (($after.patch | tonumber) > ($before.patch | tonumber));
+'
+
 # composer.json is trusted only after both trees parse as JSON and differ solely
 # in existing version constraints. A partial hunk never establishes that fact.
-composer_constraints_only() {
-  local base="$1" head="$2" base_json head_json base_other head_other base_deps head_deps
+# Print the constraint changes once, as `[{group, before, after}]` (group 0 is
+# `require`, group 1 is `require-dev`); every consumer reads this one result.
+composer_dependency_changes() {
+  local base="$1" head="$2" base_json head_json
   command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
   base_json="$(git show "${base}:composer.json" 2>/dev/null)" || return 1
   head_json="$(git show "${head}:composer.json" 2>/dev/null)" || return 1
-  jq -e 'type == "object"' >/dev/null <<<"$base_json" || return 1
-  jq -e 'type == "object"' >/dev/null <<<"$head_json" || return 1
-  base_other="$(jq -cS 'del(.require, .["require-dev"])' <<<"$base_json")" || return 1
-  head_other="$(jq -cS 'del(.require, .["require-dev"])' <<<"$head_json")" || return 1
-  [[ "$base_other" == "$head_other" ]] || return 1
-  base_deps="$(jq -cS '[.require // {}, .["require-dev"] // {}]' <<<"$base_json")" || return 1
-  head_deps="$(jq -cS '[.require // {}, .["require-dev"] // {}]' <<<"$head_json")" || return 1
-  jq -en --argjson base "$base_deps" --argjson head "$head_deps" '
+  jq -cen --argjson base "$base_json" --argjson head "$head_json" '
+    def dependencies: [.require // {}, .["require-dev"] // {}];
     def valid: type == "array" and length == 2 and all(.[]; type == "object" and all(.[]; type == "string"));
-    ($base | valid) and ($head | valid) and
-    ([($base[0] | keys_unsorted), ($base[1] | keys_unsorted)] == [($head[0] | keys_unsorted), ($head[1] | keys_unsorted)]) and
-    ([range(0; 2) as $i | $base[$i] | keys_unsorted[] as $key | select($base[$i][$key] != $head[$i][$key])] | length > 0)
-  ' >/dev/null
-}
-
-composer_constraint_scope() {
-  local base="$1" head="$2" base_json head_json
-  base_json="$(git show "${base}:composer.json" 2>/dev/null)" || return 1
-  head_json="$(git show "${head}:composer.json" 2>/dev/null)" || return 1
-  jq -en --argjson base "$(jq -c '[.require // {}, .["require-dev"] // {}]' <<<"$base_json")" --argjson head "$(jq -c '[.require // {}, .["require-dev"] // {}]' <<<"$head_json")" '
-    [range(0; 2) as $i | $base[$i] | keys_unsorted[] as $key | select($base[$i][$key] != $head[$i][$key]) | $i] | unique[]
-  ' 2>/dev/null
+    def other: del(.require, .["require-dev"]);
+    ($base | if type == "object" then . else error("base composer.json") end) as $base_object |
+    ($head | if type == "object" then . else error("head composer.json") end) as $head_object |
+    ($base_object | dependencies) as $base_deps |
+    ($head_object | dependencies) as $head_deps |
+    (($base_object | other) == ($head_object | other)) as $same_other |
+    (($base_deps | valid) and ($head_deps | valid)) as $valid |
+    ($valid and ([($base_deps[0] | keys), ($base_deps[1] | keys)] == [($head_deps[0] | keys), ($head_deps[1] | keys)])) as $same_keys |
+    [range(0; 2) as $group | ($base_deps[$group] | keys_unsorted[]) as $key |
+      select($base_deps[$group][$key] != $head_deps[$group][$key]) |
+      { group: $group, before: $base_deps[$group][$key], after: $head_deps[$group][$key] }
+    ] as $changes |
+    if $same_other and $same_keys and ($changes | length) > 0 then $changes else null end
+  '
 }
 
 # A focused scope is deliberately narrower than a generic constraint edit. It
 # accepts only a patch-level caret upgrade of an already required package. A
 # major jump, a wildcard, and a dev source take the conservative scope, because
 # the focused review reads no application code that could break on them.
+# The changes arrive as the JSON of composer_dependency_changes.
 composer_patch_compatible() {
-  local base="$1" head="$2" base_json head_json base_deps head_deps
-  composer_constraints_only "$base" "$head" || return 1
-  base_json="$(git show "${base}:composer.json" 2>/dev/null)" || return 1
-  head_json="$(git show "${head}:composer.json" 2>/dev/null)" || return 1
-  base_deps="$(jq -cS '[.require // {}, .["require-dev"] // {}]' <<<"$base_json")" || return 1
-  head_deps="$(jq -cS '[.require // {}, .["require-dev"] // {}]' <<<"$head_json")" || return 1
-  jq -en --argjson base "$base_deps" --argjson head "$head_deps" '
-    def patch: if test("^\\^[0-9]+\\.[0-9]+\\.[0-9]+$") then capture("^\\^(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)$") else null end;
-    [range(0; 2) as $i | ($base[$i] | keys_unsorted[]) as $key |
-      select($base[$i][$key] != $head[$i][$key]) |
-      { before: $base[$i][$key], after: $head[$i][$key] }
-    ] as $changes | ($changes | length > 0) and all($changes[];
-      (.before | patch) as $before | (.after | patch) as $after |
-      $before != null and $after != null and $before.major == $after.major and $before.minor == $after.minor and (($after.patch | tonumber) > ($before.patch | tonumber))
-    )
+  jq -en --argjson changes "$1" "$JQ_PATCH_DEFS"'
+    ($changes | all(.[]; patch_upgrade("\\^")))
   ' >/dev/null
 }
 
@@ -1113,7 +1123,7 @@ composer_lock_patch_compatible() {
   git cat-file -e "${head}:composer.lock" 2>/dev/null || return 1
   jq -en \
     --slurpfile base <(git show "${base}:composer.lock" 2>/dev/null) \
-    --slurpfile head <(git show "${head}:composer.lock" 2>/dev/null) '
+    --slurpfile head <(git show "${head}:composer.lock" 2>/dev/null) "$JQ_PATCH_DEFS"'
     def package_maps:
       [(.packages // []), (."packages-dev" // [])]
       | map(
@@ -1125,11 +1135,6 @@ composer_lock_patch_compatible() {
               end)
           end);
     def frame: del(.packages, ."packages-dev", ."content-hash");
-    def patch:
-      if test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$")
-      then capture("^v?(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)$")
-      else null
-      end;
     def literal($search; $placeholder):
       if type == "string" and ($search | type) == "string" and $search != "" then split($search) | join($placeholder) else . end;
     def location($key):
@@ -1156,11 +1161,7 @@ composer_lock_patch_compatible() {
     ($pairs | map(select(.before.version != .after.version))) as $changes |
     ($pairs | map(select(.before.version == .after.version)) | all(.[]; .before == .after)) as $unchanged_identical |
     ($changes | all(.[]; (.before | release) == (.after | release))) as $changes_identical |
-    ($changes | all(.[];
-      (.before.version | patch) as $before | (.after.version | patch) as $after |
-      $before != null and $after != null and
-      $before.major == $after.major and $before.minor == $after.minor and
-      (($after.patch | tonumber) > ($before.patch | tonumber)))) as $patch_increases |
+    ($changes | all(.[]; { before: .before.version, after: .after.version } | patch_upgrade("v?"))) as $patch_increases |
     $base_unique and $head_unique and $same_frame and $same_identities and
     ($changes | length) > 0 and $unchanged_identical and $changes_identical and $patch_increases
   ' >/dev/null
@@ -1203,7 +1204,7 @@ baseline_data_only() {
 }
 
 merge_scope() {
-  local diff_arg="" base_arg="" head_arg="" comparison_base="" diff_text actual_diff scan actual_scan actual_paths supplied_paths line path reason="" composer_changed=0 lock_changed=0 config_executable=0 fingerprint classification forced floor override
+  local diff_arg="" base_arg="" head_arg="" comparison_base="" composer_changes="" diff_text actual_diff scan actual_scan actual_paths supplied_paths line path reason="" composer_changed=0 lock_changed=0 config_executable=0 fingerprint classification forced floor override
   local -a classification_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1256,13 +1257,15 @@ merge_scope() {
     esac
   done <<<"$actual_scan"
   if [[ -n "$reason" ]]; then printf 'merge-scope=conservative\nmerge-scope-reason=%s\nmerge-scope-full-application-review=yes\n' "$(safe_display "$reason")"; return 0; fi
-  if [[ "$composer_changed" -eq 1 ]] && ! composer_constraints_only "$comparison_base" "$head_arg"; then
-    printf 'merge-scope=conservative\nmerge-scope-reason=composer-structure-unverified\nmerge-scope-full-application-review=yes\n'; return 0
+  if [[ "$composer_changed" -eq 1 ]]; then
+    composer_changes="$(composer_dependency_changes "$comparison_base" "$head_arg")" || {
+      printf 'merge-scope=conservative\nmerge-scope-reason=composer-structure-unverified\nmerge-scope-full-application-review=yes\n'; return 0
+    }
   fi
   # The focused review reads no application code, so it cannot judge whether a
   # major, wildcard, or development-source change breaks the code that uses the
   # package. Only a patch-level change of an existing package stays focused.
-  if [[ "$composer_changed" -eq 1 ]] && ! composer_patch_compatible "$comparison_base" "$head_arg"; then
+  if [[ "$composer_changed" -eq 1 ]] && ! composer_patch_compatible "$composer_changes"; then
     printf 'merge-scope=conservative\nmerge-scope-reason=composer-constraint-not-patch-compatible\nmerge-scope-full-application-review=yes\n'; return 0
   fi
   if [[ "$lock_changed" -eq 1 ]] && ! composer_lock_patch_compatible "$comparison_base" "$head_arg"; then
@@ -1288,7 +1291,7 @@ merge_scope() {
   printf 'merge-scope-role=leonardo:focused-dependency-config-security\nmerge-scope-role=splinter:independent-security-view\nmerge-scope-completion=leonardo-and-splinter\nmerge-scope-check=static-analysis-configuration\nmerge-scope-check=baseline-scope\n'
   if [[ "$composer_changed" -eq 1 ]]; then
     printf 'merge-scope-check=dependency-version-constraints\n'
-    while IFS= read -r line; do case "$line" in 0) printf 'merge-scope-check=runtime-dependency-compatibility\n' ;; 1) printf 'merge-scope-check=development-dependency-compatibility\n' ;; esac; done < <(composer_constraint_scope "$comparison_base" "$head_arg")
+    while IFS= read -r line; do case "$line" in 0) printf 'merge-scope-check=runtime-dependency-compatibility\n' ;; 1) printf 'merge-scope-check=development-dependency-compatibility\n' ;; esac; done < <(jq -r '[.[].group] | unique[]' <<<"$composer_changes")
   fi
   [[ "$lock_changed" -eq 0 ]] || printf 'merge-scope-check=lock-and-supply-chain-integrity\n'
   [[ "$config_executable" -eq 0 ]] || printf 'merge-scope-check=static-analysis-executable-configuration-security\n'
