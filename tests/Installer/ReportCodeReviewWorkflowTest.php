@@ -45,7 +45,8 @@ extend those steps in the dispatch prompt');
     expect($krang)->toContain('## Review-only mode — `/report-code-review`');
     expect($krang)->toContain('`Review report done`');
     expect($krang)->toContain('A missing test is a finding for the author of the changes, never a commit of this run');
-    expect($krang)->toContain('Dispatch no `donatello`, no other `raphael`, and no `april`');
+    expect($krang)->toContain('Dispatch no `donatello` and no other `raphael`. Dispatch `april` only in step 4a, after the review is published');
+    expect($krang)->not->toContain('Dispatch no `donatello`, no other `raphael`, and no `april`');
     expect($krang)->not->toContain('*Missing-tests mode*');
     expect($krang)->not->toContain('missing-tests commit');
     expect($krang)->not->toContain('(missing tests)');
@@ -106,12 +107,49 @@ test('report-code-review adds the interactive-testing result to the review repor
         ->toContain('5. Repair nothing on your own initiative.');
 });
 
+test('review-only mode splits publishing: leonardo publishes the pull-request review and april the tracker report', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
+    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $april = (string) file_get_contents($packageDir . '/agents/april.md');
+    $command = (string) file_get_contents($packageDir . '/commands/report-code-review.md');
+
+    expect($mode)
+        ->toContain('state `tracker-report: deferred`, so `leonardo` publishes the pull-request review only')
+        ->toContain('4a. **Publish the tracker report through `april`, once, after the review is published.**')
+        ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
+        ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
+        ->toContain('an `Assignment Compliance` block')
+        ->toContain('It publishes a new comment (`--create`), reads it back, and returns `Reporting done` with the link, or `Reporting done (already covered)`')
+        ->toContain('**The run is finished only after `april` returned one of those two states.**')
+        ->toContain('ends `Blocked`')
+        ->toContain('**A source that names no tracker dispatches no `april`.**')
+        ->toContain('the tracker comment URL that `april` returned')
+        ->not->toContain('the tracker-matching wrapper already publishes both');
+
+    expect($leonardo)
+        ->toContain('When the dispatch carries `tracker-report: deferred`, publish the pull-request review only')
+        ->toContain('leave the tracker report to `april`')
+        ->toContain('Without that line, tell the wrapper to pass `review-only` and the published findings to `pr-summary`');
+
+    expect($april)
+        ->toContain('## Review-only reporting')
+        ->toContain('The review carried `tracker-report: deferred`, so you publish the run\'s one tracker report.')
+        ->toContain('**`Review findings` takes the place of `How to test`.**')
+        ->toContain('Publish with `--create`, so the comment of an earlier run stays unchanged')
+        ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
+
+    expect($command)
+        ->toContain('`leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker')
+        ->toContain('report once, after the review, when the source names a tracker.');
+});
+
 test('report-code-review runs leonardo, splinter, raphael, and casey in one parallel round', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $krang = krangContractText();
 
     expect($krang)
-        ->toContain('`leonardo ∥ splinter ∥ raphael ∥ casey (review-only) → leonardo (publish)`')
+        ->toContain('`leonardo ∥ splinter ∥ raphael ∥ casey (review-only) → leonardo (publish) → april (review-only reporting)`')
         ->toContain('Hold the barrier, then dispatch `leonardo` with `publish: now` and `review_only`');
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc'))
         ->toContain('`commands/_shared/krang-workflow.inc` dispatches `casey` in every *Parallel CR round*, beside `leonardo` and `raphael`')

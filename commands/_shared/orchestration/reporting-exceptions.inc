@@ -1,6 +1,6 @@
 # Reporting exceptions of step 6a
 
-Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does not carry it on every run. **Loading trigger:** `april` returns `Reporting done (already covered)`, the brief's `## Source` names no tracker, the `april` dispatch fails on registration, or the run holds a stack of pull requests of one JIRA task (step 6a). A section, a step, or a bullet this file names *above* or *below* without a file is in `commands/_shared/krang-workflow.inc`.
+Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does not carry it on every run. **Loading trigger:** `april` returns `Reporting done (already covered)`, the brief's `## Source` names no tracker, the `april` dispatch fails on registration, or the run holds a stack of pull requests of one JIRA task (step 6a, and step 4a of `commands/_shared/orchestration/review-only-mode.inc`). A section, a step, or a bullet this file names *above* or *below* without a file is in `commands/_shared/krang-workflow.inc`.
 
 ### Three cases of the post-convergence report
 
