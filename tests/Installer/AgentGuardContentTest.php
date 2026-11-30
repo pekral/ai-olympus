@@ -319,7 +319,8 @@ test('the boundary rule states the decisions of the hook as the code makes them'
             . 'a settings `env` block that names a variable the hook reads itself',
         )
         ->and($boundary)->toContain(
-            'a session directory other than the project root (a subdirectory included). In `auto`, in `plan`, and in any other mode it never returns `allow`.',
+            'a session directory other than the project root (a subdirectory included). '
+            . 'In `auto`, in `plan`, and in any other mode it never returns `allow`.',
         )
         ->and($boundary)->not->toContain('change no permission decision')
         ->and($boundary)->not->toContain('a session directory outside the project root')
@@ -360,7 +361,8 @@ test('SECURITY.md states the session directory, the env variables, the inert key
 
     expect($guard)->toContain('So the hook allows only when the `cwd` is the project root and that root is its git toplevel.')
         ->and($guard)->toContain(
-            '(a subdirectory of the root included) it reads the project files of that directory and of its git toplevel for their `deny` and `ask` rules only',
+            '(a subdirectory of the root included) it reads the project files of that directory and of its git toplevel '
+            . 'for their `deny` and `ask` rules only',
         )
         ->and($guard)->toContain('a closed list of top-level keys that cannot widen what the hook allows')
         ->and($guard)->not->toContain('a closed list of top-level keys that change no permission decision')
