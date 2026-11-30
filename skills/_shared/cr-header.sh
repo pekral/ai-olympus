@@ -1102,6 +1102,17 @@ cr_header_self_test() {
     '.reviews[0].body = $review' "$loader" >"$tmp/canonical.json"
   focused_cli 'focused marker: the canonical line reads as focused and canonical' $'focused-marker=yes\nfocused-marker-canonical=yes' 0 "$tmp/canonical.json"
   focused_cli 'focused marker: no trusted report exits 3' '' 3 "$tmp/none.json"
+  # The merge runs the reader before --report in one call (trusted-record-parser.md item 3.2): line 1 is its answer, never record text.
+  jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Focused scope:** dependency/configuration/security\n\nfocused-marker=no\nfocused-marker-canonical=no' | cr_review_meta_wrap)")" \
+    '.reviews[0].body = $review' "$loader" >"$tmp/spoofed.json"
+  local call_head
+  call_head="$({ bash "${BASH_SOURCE[0]}" --focused-marker "$tmp/spoofed.json" && bash "${BASH_SOURCE[0]}" --report "$tmp/spoofed.json"; } 2>/dev/null)"
+  if [[ "${call_head%%$'\n'*}" == 'focused-marker=yes' && "$call_head" == *$'\n'focused-marker=no$'\n'* ]]; then
+    printf 'ok    %s\n' 'focused marker: in the merge call line 1 is the reader answer, a record line that quotes the marker follows it'
+  else
+    printf 'FAIL  %s: got "%s"\n' 'focused marker: line 1 of the merge call is the reader answer' "$call_head" >&2
+    failures=$((failures + 1))
+  fi
 
   local injected="\$(touch $tmp/pwned)"
   expect 'instruction-like text in a value is read as data' "Status|1|1|$injected"$'\n' "**Status:** $injected"

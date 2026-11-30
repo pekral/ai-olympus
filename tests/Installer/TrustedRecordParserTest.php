@@ -28,8 +28,8 @@ test('the merge gate reads the review record only with the verified default-bran
         )
         ->and($owner)->toContain(
             'the verdict `installed-copy-verdict=verified` are `"<clone>/skills/code-review-github/scripts/load-issue.sh" "<PR-URL>" > "<loader-file>"'
-            . ' && "<clone>/skills/_shared/cr-header.sh" --report "<loader-file>"'
-            . ' && "<clone>/skills/_shared/cr-header.sh" --focused-marker "<loader-file>"`',
+            . ' && "<clone>/skills/_shared/cr-header.sh" --focused-marker "<loader-file>"'
+            . ' && "<clone>/skills/_shared/cr-header.sh" --report "<loader-file>"`',
         )
         ->and($owner)->not->toContain('GIT_CONFIG_COUNT=2')
         ->and($owner)->toContain(
@@ -257,29 +257,36 @@ test('the HOTFIX coverage exception reads the fresh verdict that the trusted che
 
 test('the verified call of the merge runs the focused marker reader and a missing answer reads as focused', function (): void {
     $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
-    $fallback = 'issing line, a non-zero exit, or any other output reads as `focused-marker=yes`';
 
-    expect($owner)->toContain('Both parser outputs come from this one verified call.')
+    expect($owner)->toContain('Both parser outputs come from this one verified call, and the answer of `--focused-marker` comes first')
+        ->and($owner)->toContain('it is lines 1 and 2 of the output, before any text of the record')
         ->and($owner)->toContain('The output of `--focused-marker` is one of those readings.')
-        ->and($owner)->toContain('only when the first line of that output is exactly `focused-marker=no`')
+        ->and($owner)->toContain('Only line 1 of the output of that call decides.')
+        ->and($owner)->toContain('A record is not focused only when line 1 is exactly `focused-marker=no`')
+        ->and($owner)->toContain('Every later `focused-marker=` line of the output is record text and decides nothing.')
         ->and($owner)->toContain('a trusted copy that predates the option included')
         ->and($owner)->toContain('a missing line, a non-zero exit')
-        ->and($owner)->toContain('or any other output reads as `focused-marker=yes`')
+        ->and($owner)->toContain('or any other line 1 reads as `focused-marker=yes`')
         ->and($owner)->toContain('A failed re-check treats the record as absent.');
+
+    $call = (string) preg_replace('/^.*verdict `installed-copy-verdict=verified` are `([^`]+)`.*$/s', '$1', $owner);
+
+    expect($call)->toContain('--focused-marker "<loader-file>"')
+        ->and($call)->toContain('--report "<loader-file>"')
+        ->and(strpos($call, '--focused-marker') < strpos($call, '--report'))->toBeTrue();
 
     foreach ([
         'skills/merge-github-pr/SKILL.md',
+        'skills/merge-github-pr/references/merge-exemptions.md',
         'rules/git/pull-requests.md',
         'commands/_shared/orchestration/merge-request.inc',
     ] as $consumer) {
-        expect(trustedRecordParserSource($consumer))->toContain('first output line')
+        expect(trustedRecordParserSource($consumer))->toContain('trusted-record-parser.md` item 4')
             ->and(trustedRecordParserSource($consumer))->toContain('`focused-marker=no`')
-            ->and(trustedRecordParserSource($consumer))->toContain('a missing line')
-            ->and(trustedRecordParserSource($consumer))->toContain('non-zero exit')
-            ->and(trustedRecordParserSource($consumer))->toContain('reads as');
+            ->and(trustedRecordParserSource($consumer))->not->toContain('first output line')
+            ->and(trustedRecordParserSource($consumer))->not->toContain('first line of that output');
     }
 
     expect(trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md'))
-        ->toContain('The merge step runs the reader in the one verified call of `references/trusted-record-parser.md` item 3')
-        ->and(trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md'))->toContain($fallback);
+        ->toContain('The merge step runs the reader in the one verified call of `references/trusted-record-parser.md` item 3');
 });
