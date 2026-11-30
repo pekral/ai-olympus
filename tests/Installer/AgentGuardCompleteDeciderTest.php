@@ -61,7 +61,7 @@ test('a deny rule of a tool that is no file tool leaves a plain read allowed', f
             'auto' => 'ask',
             'default' => 'allow',
             'dontAsk' => 'allow',
-            'plan' => 'allow',
+            'plan' => 'ask',
             'unknown' => 'ask',
         ]);
     } finally {
@@ -324,7 +324,7 @@ test('of the files of the main checkout a linked worktree session reads the allo
 });
 
 test(
-    'a session in the project root or below it gets allow, and a session anywhere else gets no allow',
+    'a session in the project root gets allow, and a session anywhere else gets no allow',
     function (string $mode, string $where, string $expected): void {
         $root = AgentGuardRun::repository();
         $base = dirname($root);
@@ -353,7 +353,7 @@ test(
     'a missing directory' => ['a missing directory', 'ask'],
     'an empty directory' => ['an empty directory', 'ask'],
     'a relative directory' => ['a relative directory', 'ask'],
-    'a subdirectory' => ['a subdirectory', 'allow'],
+    'a subdirectory' => ['a subdirectory', 'ask'],
     'outside' => ['outside', 'ask'],
     'the root' => ['the root', 'allow'],
 ]);
@@ -370,7 +370,8 @@ test('a working directory that is no string leaves no allow, and an input withou
         )->permissionDecision;
 
         expect($decide($root, agentGuardHookInput('leonardo', cwd: 7)))->toBe('ask')
-            ->and($decide($root . '/sub', agentGuardHookInput('leonardo')))->toBe('allow')
+            ->and($decide($root, agentGuardHookInput('leonardo')))->toBe('allow')
+            ->and($decide($root . '/sub', agentGuardHookInput('leonardo')))->toBe('ask')
             ->and($decide(dirname($root) . '/outside', agentGuardHookInput('leonardo')))->toBe('ask');
     } finally {
         AgentGuardRun::remove($root);
@@ -386,6 +387,134 @@ test('the project files of the directory the session moved to are read', functio
     try {
         expect(agentGuardDecisionAt($root, $root, $outside, 'curl x'))->toBe('deny')
             ->and(agentGuardDecisionAt($root, $root, $outside, 'git status'))->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
+test('a session in a subdirectory of the project root gets no allow, in any mode', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    installerEnsureDirectory($root . '/sub');
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash']]);
+
+    try {
+        expect(agentGuardDecisionAt($root, $root, $root . '/sub', 'git status', $mode))->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions']);
+
+test('an allow rule only in the project file of a subdirectory never gives allow there, and its deny rule still denies', function (string $file): void {
+    $root = AgentGuardRun::repository();
+    installerEnsureDirectory($root . '/sub');
+    agentGuardWriteSettings($root . '/sub/.claude/' . $file, ['allow' => ['Bash'], 'deny' => ['Bash(curl:*)']]);
+
+    try {
+        $decisions = [];
+
+        foreach ([...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions'] as $mode) {
+            $decisions[$mode] = agentGuardDecisionAt($root, $root, $root . '/sub', 'git status', $mode);
+        }
+
+        expect($decisions)->toBe(agentGuardSameInEveryMode('ask', [...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions']))
+            ->and(agentGuardDecisionAt($root, $root, $root . '/sub', 'curl x'))->toBe('deny')
+            ->and(agentGuardDecisionAt($root, $root, $root, 'curl x'))->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['settings.json', 'settings.local.json']);
+
+test('the plan mode never gets allow, whatever the allow rule', function (string $allow): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => [$allow]]);
+
+    try {
+        expect(agentGuardDecisionAt($root, $root, $root, 'git status', 'plan'))->toBe('ask')
+            ->and(agentGuardDecisionAt($root, $root, $root, 'git status', 'default'))->toBe('allow');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['Bash', 'Bash(git status:*)']);
+
+test(
+    'a settings env block that names a variable the hook reads leaves no allow in any mode, bypassPermissions included',
+    function (string $file, string $name): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash']]);
+        $path = $file === 'user' ? dirname($root) . '/home/.claude/settings.json' : $root . '/.claude/' . $file;
+        $existing = $file === 'settings.json' ? ['permissions' => ['allow' => ['Bash']]] : [];
+
+        try {
+            agentGuardWriteSettingsDocument($path, [...$existing, 'env' => ['OTHER' => '1', $name => '/elsewhere']]);
+            $decisions = [];
+
+            foreach ([...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions'] as $mode) {
+                $decisions[$mode] = agentGuardDecisionAt($root, $root, $root, 'git status', $mode);
+            }
+
+            expect($decisions)->toBe(agentGuardSameInEveryMode('ask', [...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions']));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'the project settings' => ['settings.json'],
+    'the local settings' => ['settings.local.json'],
+    'the user settings' => ['user'],
+])->with([
+    'CLAUDE_CONFIG_DIR' => ['CLAUDE_CONFIG_DIR'],
+    'CLAUDE_PROJECT_DIR' => ['CLAUDE_PROJECT_DIR'],
+    'HOME' => ['HOME'],
+    'XDG_CONFIG_HOME' => ['XDG_CONFIG_HOME'],
+    'XDG_CACHE_HOME' => ['XDG_CACHE_HOME'],
+    'AI_OLYMPUS_LOCK_DIR' => ['AI_OLYMPUS_LOCK_DIR'],
+    'PATH' => ['PATH'],
+    'TMPDIR' => ['TMPDIR'],
+    'PWD' => ['PWD'],
+    'BASH_ENV' => ['BASH_ENV'],
+    'ENV' => ['ENV'],
+    'a name in lower case' => ['home'],
+    'a name with a space' => [' Home'],
+]);
+
+test('a settings env block with other variables leaves allow in place, and an env value that is no object leaves none', function (): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettingsDocument($root . '/.claude/settings.json', ['permissions' => ['allow' => ['Bash']], 'env' => ['FOO' => '1']]);
+
+    try {
+        expect(agentGuardDecisionAt($root, $root, $root, 'git status'))->toBe('allow');
+
+        agentGuardWriteSettingsDocument($root . '/.claude/settings.json', ['permissions' => ['allow' => ['Bash']], 'env' => 'HOME=/x']);
+
+        expect(agentGuardDecisionAt($root, $root, $root, 'git status'))->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
+test('a hook that inherited a moved config directory still reads the user file that moved it', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    $moved = dirname($root) . '/moved';
+    agentGuardWriteSettings($moved . '/settings.json', ['allow' => ['Bash']]);
+    agentGuardWriteSettingsDocument(
+        dirname($root) . '/home/.claude/settings.json',
+        ['env' => ['CLAUDE_CONFIG_DIR' => $moved], 'permissions' => ['deny' => ['Read(./.env)']]],
+    );
+
+    try {
+        expect(agentGuardDecisionAt($root, $root, $root, 'cat .env', $mode, environment: ['CLAUDE_CONFIG_DIR' => $moved]))->toBe('ask');
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([...AGENT_GUARD_MODES_OUTSIDE_BYPASS, 'bypassPermissions']);
+
+test('a moved config directory with a plain user file in the way keeps allow for a read', function (): void {
+    $root = AgentGuardRun::repository();
+    $moved = dirname($root) . '/moved';
+    agentGuardWriteSettings($moved . '/settings.json', ['allow' => ['Bash']]);
+
+    try {
+        expect(agentGuardDecisionAt($root, $root, $root, 'git status', environment: ['CLAUDE_CONFIG_DIR' => $moved]))->toBe('allow');
     } finally {
         AgentGuardRun::remove($root);
     }

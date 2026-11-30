@@ -75,6 +75,8 @@ function agentGuardSameInEveryMode(string $decision, array $modes = AGENT_GUARD_
 /**
  * The permission decision of the hook for one Bash command of a confined role. `$root` is the directory the hook runs in, `$project`
  * the project root the harness reports, and `$cwd` the working directory the hook input names (null leaves the field out).
+ *
+ * @param array<string, string> $environment
  */
 function agentGuardDecisionAt(
     string $root,
@@ -83,9 +85,10 @@ function agentGuardDecisionAt(
     string $command,
     string $mode = 'default',
     ?string $script = null,
+    array $environment = [],
 ): string {
     $input = agentGuardHookInput('leonardo', ['command' => $command], $mode, $cwd);
-    $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $project], $script)->getOutput();
+    $output = AgentGuardRun::run($root, ['hook'], $input, [...$environment, 'CLAUDE_PROJECT_DIR' => $project], $script)->getOutput();
 
     return AgentGuardDecision::fromHookOutput($output)->permissionDecision;
 }

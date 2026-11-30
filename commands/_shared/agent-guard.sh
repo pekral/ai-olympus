@@ -80,12 +80,12 @@
 #        an ask match are `ask`.
 #     3. `allow` in `bypassPermissions`, and there only for an INERT line (below) or while no deny and no ask rule exists,
 #        and never while a file rule or an unmodelled key or source (below) exists. Every other command in `bypassPermissions`
-#        is `ask`. In `default`, `acceptEdits`, `dontAsk`, and `plan` `allow` is possible only for a READ-ONLY line (below)
+#        is `ask`. In `default`, `acceptEdits`, and `dontAsk` `allow` is possible only for a READ-ONLY line (below)
 #        while no file rule and no unmodelled key or source exists. Every other command is `ask`, in every mode: the result of
 #        the hook always carries a `permissionDecision`, never "no decision", because the harness sees only the wrapped command, applies none of
-#        the rules of the session to the real one, and a blanket `Bash` allow rule would approve the wrapper. The mode `auto`, a
-#        mode this script does not know, and an absent mode never get `allow`. No shape of the shell grammar can widen
-#        either decision, because the hook does not model the grammar to allow a command: it allows only a line in which the
+#        the rules of the session to the real one, and a blanket `Bash` allow rule would approve the wrapper. The modes `auto` and
+#        `plan` (a plan mode session uses the classifier of the auto mode by default), a mode this script does not know, and an
+#        absent mode never get `allow`. No shape of the shell grammar can widen either decision, because the hook does not model the grammar to allow a command: it allows only a line in which the
 #        shell has nothing to expand, split, rewrite, or redirect.
 #   File rules. A deny or ask rule of the settings files above for the file tools (`Read`, `Edit`, `Write`, `MultiEdit`,
 #   `NotebookEdit`, with or without a specifier) names a path. The tool name is matched without regard to case or whitespace,
@@ -97,10 +97,16 @@
 #   `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys that change no permission decision
 #   (`inert_keys` in `collect_rules`). Any other top-level key (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`), any
 #   other key of `permissions` (`blockReadsOutsideWorkingDirectories`), and a rule list that is no array of strings change what
-#   the harness allows in a way the hook does not follow. The hook also asks when it cannot name the sources of the session: it
-#   reads `.claude/settings.local.json` of the main checkout root in a linked worktree (and the `deny` and `ask` rules of the
-#   `.claude/settings.json` there), the project files of the `cwd` of the hook input when it is not the project root, and it
-#   allows nothing when that `cwd` is not inside the project root with the root as its git toplevel (`resolve_settings_scope`).
+#   the harness allows in a way the hook does not follow. A settings `env` block (of any source) that names a variable the hook
+#   itself reads to locate a settings file, the project, or a program (`hook_env_names` in `collect_rules`: `CLAUDE_CONFIG_DIR`,
+#   `CLAUDE_PROJECT_DIR`, `HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `AI_OLYMPUS_LOCK_DIR`, `PATH`, `TMPDIR`, `PWD`, `BASH_ENV`,
+#   `ENV`) is such a picture too, because it can move the sources the hook reads away from the sources of the session. Other
+#   `env` content stays inert. The hook also asks when it cannot name the sources of the session: it reads
+#   `.claude/settings.local.json` of the main checkout root in a linked worktree (and the `deny` and `ask` rules of the
+#   `.claude/settings.json` there). It allows only when the `cwd` of the hook input is the project root and the root is its git
+#   toplevel: the `cwd` follows every `cd` of the shell, the harness reads the project files of the primary working directory,
+#   which only `/cd` moves, so in any other directory the two can differ. It then reads the project files of that directory for
+#   their `deny` and `ask` rules only (`resolve_settings_scope`).
 #   Rule tool names. Every deny and ask rule is classified by its tool name, case and whitespace folded: a name that is, or as a
 #   glob can be, `Bash` and is not exactly `Bash` or `Bash(...)` is an unsupported shape (`ask`), as a glob that can name a file
 #   tool is a file rule. One matcher (`names_tool` in `collect_rules`) takes the list of tool names.
@@ -130,8 +136,8 @@
 #   `./jobs`, in any case) is a builtin construct, because the system ships scripts that call `builtin <name> "$@"`, so
 #   the hook cuts the path off before it looks the name up, and a path to an inert builtin never gets `allow` either.
 #   Modes. In `bypassPermissions` an inert line gets `allow`; while no deny and no ask rule exists nothing needs
-#   protecting, so every command gets `allow` then, unless a file rule or an unmodelled key or source exists. In `default`, `acceptEdits`, `dontAsk`, and `plan`
-#   only a read-only line gets `allow`, and in no other mode does any line. A command is
+#   protecting, so every command gets `allow` then, unless a file rule or an unmodelled key or source exists. In `default`, `acceptEdits`,
+#   and `dontAsk` only a read-only line gets `allow`, and in no other mode does any line. A command is
 #   split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick. The `&` of a redirection operator is no separator, because the hook first
 #   rewrites every such operator to its plain form (see below).
 #   The accepted cost: in `bypassPermissions` with a deny or ask rule, a confined role asks for every command with a
@@ -309,17 +315,18 @@ MANAGED_SETTINGS_DIRS=('/Library/Application Support/ClaudeCode' '/etc/claude-co
 
 # The settings files that the session reads beyond the project root `--project` names, one `<kind>|<path>` entry each, and
 # whether the hook can name the sources of the session at all. `run_hook` sets both from the project root, the git common
-# directory, and the `cwd` of the hook input, before it decides. The harness reads the project files from the directory in
-# which the session runs: after `/cd` from the new directory, and in a linked worktree `.claude/settings.local.json` from the
-# root of the main checkout. A kind `full` entry counts like a project file. A kind `denyonly` entry counts only with its
+# directory, and the `cwd` of the hook input, before it decides. The harness reads the project files from the primary
+# working directory of the session: after `/cd` from the new directory, and in a linked worktree `.claude/settings.local.json`
+# from the root of the main checkout. A kind `full` entry counts like a project file. A kind `denyonly` entry counts only with its
 # `deny` and `ask` rules, because the harness does not read that file, so its `allow` rules never reach a decision.
 # `SCOPE_UNKNOWN` is true when the hook cannot name the sources: no git common directory, a linked worktree whose main checkout
-# it cannot locate, or a `cwd` that is not a directory or whose git toplevel is not the project root.
+# it cannot locate, or a `cwd` that is not the project root or whose git toplevel is not the project root.
 SCOPE_FILES=()
 SCOPE_UNKNOWN=false
 
 # Prints the settings files the hook reads, one `<kind>|<path>` entry per line. The user file is
-# `$CLAUDE_CONFIG_DIR/settings.json` when the variable is set, otherwise `~/.claude/settings.json`. An empty path stands for a
+# `$CLAUDE_CONFIG_DIR/settings.json` when the variable is set (and `~/.claude/settings.json` too, as a `denyonly` entry),
+# otherwise `~/.claude/settings.json`. An empty path stands for a
 # user file that cannot be located. The drop-in files of each managed directory follow its `managed-settings.json` in
 # alphabetical order. The files of `SCOPE_FILES` come last.
 settings_files() {
@@ -327,6 +334,9 @@ settings_files() {
   printf '%s\n' "full|$project/.claude/settings.json" "full|$project/.claude/settings.local.json"
   if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
     [[ "$CLAUDE_CONFIG_DIR" == /* ]] && printf '%s\n' "full|$CLAUDE_CONFIG_DIR/settings.json" || printf 'full|\n'
+    # A user `env` block can have moved the variable, so the file in `~/.claude` that carried the block is read for its deny and
+    # ask rules and for its `env` block too.
+    [[ -z "${HOME:-}" || "$HOME" != /* ]] || printf '%s\n' "denyonly|$HOME/.claude/settings.json"
   elif [[ -n "${HOME:-}" && "$HOME" == /* ]]; then
     printf '%s\n' "full|$HOME/.claude/settings.json"
   else
@@ -350,7 +360,8 @@ settings_files() {
 # while it evaluates the wrapped command, which holds no such name, so the hook never allows a command while a file rule
 # exists. `unmodelled` is true when the hook does not fully understand the picture of the settings: a top-level key outside the
 # closed list of keys that change no permission decision, a `permissions` key outside the closed list of keys the hook models,
-# or a rule list that is not an array of strings. The hook then never allows a command, in any mode.
+# a settings `env` block that names a variable the hook reads itself, or a rule list that is not an array of strings. The hook
+# then never allows a command, in any mode.
 collect_rules() {
   local project="$1" kind file doc all='' unreadable=false
   while IFS='|' read -r kind file; do
@@ -377,6 +388,14 @@ collect_rules() {
     def inert_keys: ["$schema", "attribution", "autoMode", "cleanupPeriodDays", "enabledPlugins", "env", "extraKnownMarketplaces",
       "hooks", "includeCoAuthoredBy", "language", "model", "outputStyle", "permissions", "statusLine", "theme", "tui"];
     def modelled_keys: ["allow", "deny", "ask", "defaultMode", "additionalDirectories"];
+    # The variables the hook itself reads to locate a settings file, the project, or a program (`settings_files`, `resolve_project`,
+    # the lock directory, the shell startup). A settings `env` block reaches the process of the hook, so a block that sets one of
+    # them can move the sources the hook reads away from the sources of the session. Other `env` content stays inert.
+    def hook_env_names: ["AI_OLYMPUS_LOCK_DIR", "BASH_ENV", "CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "ENV", "HOME", "PATH", "PWD",
+      "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"];
+    def env_unmodelled:
+      .env | if type == "null" then false elif type != "object" then true
+        else any(keys[]; gsub("\\s"; "") | ascii_upcase | IN(hook_env_names[])) end;
     def rules($key; pick):
       [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end | select(type == "string") | select(pick) ];
     def bash_rule: . == "Bash" or startswith("Bash(");
@@ -397,7 +416,7 @@ collect_rules() {
           | type != "null" and (type != "array" or any(.[]; type != "string")))) end;
     {deny: rules("deny"; bash_like), ask: rules("ask"; bash_like), allow: rules("allow"; bash_rule),
       file_rules: (rules("deny"; file_rule) + rules("ask"; file_rule)),
-      unmodelled: any(.[]; (((keys - inert_keys) | length) > 0) or permissions_unmodelled),
+      unmodelled: any(.[]; (((keys - inert_keys) | length) > 0) or permissions_unmodelled or env_unmodelled),
       scope_unknown: $s,
       unreadable: $u}' <<<"$all"
 }
@@ -635,7 +654,7 @@ def matches($seg): if .kind == "all" then true
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "ask"
   elif .mode == "bypassPermissions" then
     (if $files or $unmodelled then "ask" elif (($deny + $ask) | length) == 0 or $plain then "allow" else "ask" end)
-  elif (.mode | IN("default", "acceptEdits", "dontAsk", "plan")) then
+  elif (.mode | IN("default", "acceptEdits", "dontAsk")) then
     (if $reads and ($files | not) and ($unmodelled | not) and all($program_lines[]; . as $s | any($allow[]; matches($s))) then "allow"
      else "ask" end)
   else "ask" end'
@@ -677,12 +696,15 @@ resolve_settings_scope() {
   fi
   cwd_top="$(git_safe -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || cwd_top=""
   [[ -z "$cwd_top" ]] || cwd_top="$(physical_dir "$cwd_top")"
-  # Outside the project root the harness reads the project files of that directory, so the hook reads them too and allows nothing.
-  { within "$cwd" "$ROOT" && [[ "$cwd_top" == "$ROOT" ]]; } || SCOPE_UNKNOWN=true
+  # The hook allows only for a session whose directory is the project root. The `cwd` of the hook input follows every `cd` of
+  # the shell, while the harness reads the project files of the primary working directory, which only `/cd` moves, so in any
+  # other directory the two can name different sources. The hook then reads the project files of that directory for their deny
+  # and ask rules only, and allows nothing.
+  [[ "$cwd" == "$ROOT" && "$cwd_top" == "$ROOT" ]] || SCOPE_UNKNOWN=true
   for dir in "$cwd" "$cwd_top"; do
     [[ -n "$dir" && "$dir" != "$ROOT" ]] || continue
     [[ "$dir" == "$cwd" || "$cwd_top" != "$cwd" ]] || continue
-    SCOPE_FILES+=("full|$dir/.claude/settings.json" "full|$dir/.claude/settings.local.json")
+    SCOPE_FILES+=("denyonly|$dir/.claude/settings.json" "denyonly|$dir/.claude/settings.local.json")
   done
 }
 
@@ -1357,10 +1379,10 @@ self_test() {
   for mode in default acceptEdits dontAsk plan auto unknown ''; do
     for command in 'git status --short && ls' 'git status' 'ls'; do
       case "$mode" in
-        default | acceptEdits | dontAsk | plan) expected=allow ;;
+        default | acceptEdits | dontAsk) expected=allow ;;
         *) expected=ask ;;
       esac
-      check "a read-only line that an allow rule covers gets allow in the four modes that allow it, and ask in any other: $command (${mode:-no mode})" \
+      check "a read-only line that an allow rule covers gets allow in the three modes that allow it, and ask in any other, plan included: $command (${mode:-no mode})" \
         test "$(decide_command "$command" "$tmp" "$mode")" == "$expected"
     done
     for command in 'git status; rm -rf x' '(git status)' 'GIT_PAGER=x git status' 'git status && cat x' 'git status && rm x'; do
@@ -1644,12 +1666,12 @@ self_test() {
     'head -n 5 a' 'tail -n 5 a' 'wc -l a' 'grep -rn foo .' 'jq .a x.json' 'diff a b' 'stat a' 'cut -d, -f1 a' 'tr a b' 'find . -name x.php' \
     'find . -type f' 'echo hi' 'printf %s x' 'pwd' 'true' 'false' 'test -f a' 'type git' 'git log --oneline | head -n 3' \
     'git status 2>&1 | grep x' 'timeout 5 git status' 'nice -n 5 ls' 'time ls' 'ls >/dev/null && git status 2>/dev/null' 'ls ; pwd'; do
-    for mode in default acceptEdits dontAsk plan; do
-      check "a read-only line that its allow rules cover gets allow in the four modes that allow it: $command ($mode)" \
+    for mode in default acceptEdits dontAsk; do
+      check "a read-only line that its allow rules cover gets allow in the three modes that allow it: $command ($mode)" \
         test "$(decide_command "$command" "$tmp/r12" "$mode")" == allow
     done
-    for mode in auto unknown ''; do
-      check "a read-only line that its allow rules cover gets ask in auto, an unknown mode, and no mode: $command (${mode:-no mode})" \
+    for mode in plan auto unknown ''; do
+      check "a read-only line that its allow rules cover gets ask in plan, auto, an unknown mode, and no mode: $command (${mode:-no mode})" \
         test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
@@ -1775,8 +1797,8 @@ self_test() {
         test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
-  # The hook returns allow outside bypassPermissions only in default, acceptEdits, dontAsk, and plan.
-  for mode in auto unknown ''; do
+  # The hook returns allow outside bypassPermissions only in default, acceptEdits, and dontAsk.
+  for mode in plan auto unknown ''; do
     check "a read gets ask in a mode the hook does not allow in, with an allow rule: ${mode:-no mode}" \
       test "$(decide_command 'git status' "$tmp/r12" "$mode")" == ask
     check "a Bash deny rule still denies in a mode the hook does not allow in: ${mode:-no mode}" \
@@ -1910,8 +1932,9 @@ self_test() {
   rm -f "$tmp/closed/.claude/settings.json"
 
   # The sources of the session. The harness reads the local project file from the root of the main checkout when the session
-  # runs in a linked worktree, and the project files of the directory it moved to. The hook reads the same files, and it allows
-  # nothing when the directory of the session is not the project root.
+  # runs in a linked worktree, and the project files of the primary working directory. The `cwd` of the hook input follows
+  # every `cd` of the shell, so the hook allows nothing when it is not the project root, and it reads the project files of that
+  # directory for their deny and ask rules only.
   hook_decision_at() {
     jq -cn --arg command "$3" --arg mode "${4:-default}" --arg cwd "$2" \
       '{tool_name: "Bash", agent_type: "leonardo", permission_mode: $mode, cwd: $cwd, tool_input: {command: $command}}' \
@@ -1947,7 +1970,23 @@ self_test() {
   printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
   printf '{"permissions":{"deny":["Bash(curl:*)"]}}' >"$tmp/outside/.claude/settings.json"
   check 'a session in the project root gets allow for a read' test "$(hook_decision_at "$repo" "$repo" 'git status')" == allow
-  check 'a session in a subdirectory of the project root gets allow for a read' test "$(hook_decision_at "$repo" "$repo/sub" 'git status')" == allow
+  check 'a session in the project root keeps allow beside a subdirectory' test "$(hook_decision_at "$repo" "$repo" 'git status')" == allow
+  for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+    check "a session in a subdirectory of the project root gets no allow: ${mode:-no mode}" \
+      test "$(hook_decision_at "$repo" "$repo/sub" 'git status' "$mode")" == ask
+  done
+  printf '{}' >"$tmp/home/.claude/settings.json"
+  mkdir -p "$repo/sub/.claude"
+  printf '{"permissions":{"allow":["Bash(git status:*)"]}}' >"$repo/sub/.claude/settings.json"
+  for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+    check "an allow rule only in the project file of a subdirectory never gives allow there: ${mode:-no mode}" \
+      test "$(hook_decision_at "$repo" "$repo/sub" 'git status' "$mode")" == ask
+  done
+  printf '{"permissions":{"allow":["Bash"],"deny":["Bash(curl:*)"]}}' >"$repo/sub/.claude/settings.local.json"
+  check 'a deny rule of the project files of a subdirectory denies there' test "$(hook_decision_at "$repo" "$repo/sub" 'curl x')" == deny
+  check 'a deny rule of the project files of a subdirectory does not reach the project root' test "$(hook_decision_at "$repo" "$repo" 'curl x')" == ask
+  rm -rf "$repo/sub/.claude"
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
   for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
     check "a session outside the project root gets no allow: ${mode:-no mode}" \
       test "$(hook_decision_at "$repo" "$tmp/outside" 'git status' "$mode")" == ask
@@ -1961,13 +2000,58 @@ self_test() {
     test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", cwd: 7, tool_input: {command: "git status"}}' \
       | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == ask
   check 'an empty working directory is no session directory' test "$(hook_decision_at "$repo" '' 'git status')" == ask
-  check 'an input without a working directory takes the directory of the hook' \
+  check 'an input without a working directory, run in a subdirectory of the project root, gets no allow' \
     test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", tool_input: {command: "git status"}}' \
-      | (cd "$repo/sub" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == allow
+      | (cd "$repo/sub" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == ask
+  check 'an input without a working directory, run in the project root, takes that directory' \
+    test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", tool_input: {command: "git status"}}' \
+      | (cd "$repo" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == allow
   check 'an input without a working directory, run outside the project root, gets no allow' \
     test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", tool_input: {command: "git status"}}' \
       | (cd "$tmp/outside" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == ask
   git_safe -C "$repo" worktree remove --force "$tmp/linked" >/dev/null 2>&1
+
+  # A settings `env` block that names a variable the hook reads itself leaves no allow, in every mode and every source. Other
+  # `env` content stays inert.
+  env_decision() {
+    jq -cn --arg command 'git status' --arg mode "${2:-default}" --arg cwd "$repo" \
+      '{tool_name: "Bash", agent_type: "leonardo", permission_mode: $mode, cwd: $cwd, tool_input: {command: $command}}' \
+      | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision // "none"'
+  }
+  rm -rf "$repo/sub"
+  printf '{"permissions":{"allow":["Bash"]},"env":{"FOO":"1","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"100"}}' >"$tmp/home/.claude/settings.json"
+  check 'a settings env block with other variables leaves allow in place' test "$(env_decision x default)" == allow
+  for env_name in CLAUDE_CONFIG_DIR HOME CLAUDE_PROJECT_DIR XDG_CONFIG_HOME XDG_CACHE_HOME AI_OLYMPUS_LOCK_DIR PATH TMPDIR PWD BASH_ENV ENV home ' Home'; do
+    jq -cn --arg n "$env_name" '{permissions: {allow: ["Bash"]}, env: {FOO: "1", ($n): "/x"}}' >"$tmp/home/.claude/settings.json"
+    for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+      check "a user settings env block that names $env_name leaves no allow: ${mode:-no mode}" test "$(env_decision x "$mode")" == ask
+    done
+  done
+  printf '{"env":"HOME=/x"}' >"$tmp/home/.claude/settings.json"
+  printf '{"permissions":{"allow":["Bash"]}}' >"$repo/.claude/settings.local.json"
+  check 'an env value that is no object leaves no allow' test "$(env_decision x default)" == ask
+  printf '{"permissions":{"allow":["Bash"]},"env":{"CLAUDE_CONFIG_DIR":"/x"}}' >"$repo/.claude/settings.local.json"
+  printf '{}' >"$tmp/home/.claude/settings.json"
+  check 'a project settings env block that names a variable of the hook leaves no allow' test "$(env_decision x default)" == ask
+  check 'a project settings env block that names a variable of the hook leaves no allow in bypassPermissions' test "$(env_decision x bypassPermissions)" == ask
+  rm -f "$repo/.claude/settings.local.json"
+  # The user file that carries the block is not the file the hook reads once the harness moved the variable: the hook reads it too.
+  mkdir -p "$tmp/cfgwork"
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/cfgwork/settings.json"
+  printf '{"env":{"CLAUDE_CONFIG_DIR":"%s"},"permissions":{"deny":["Read(./.env)"]}}' "$tmp/cfgwork" >"$tmp/home/.claude/settings.json"
+  for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+    check "a hook that inherited a moved config directory still reads the user file that moved it: ${mode:-no mode}" \
+      test "$(jq -cn --arg mode "$mode" --arg cwd "$repo" \
+        '{tool_name: "Bash", agent_type: "leonardo", permission_mode: $mode, cwd: $cwd, tool_input: {command: "cat .env"}}' \
+        | (CLAUDE_CONFIG_DIR="$tmp/cfgwork" CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) \
+        | jq -r '.hookSpecificOutput.permissionDecision // "none"')" == ask
+  done
+  printf '{}' >"$tmp/home/.claude/settings.json"
+  check 'a moved config directory with no other file of the user in the way keeps allow for a read' \
+    test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", cwd: "'"$repo"'", tool_input: {command: "git status"}}' \
+      | (CLAUDE_CONFIG_DIR="$tmp/cfgwork" CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) \
+      | jq -r '.hookSpecificOutput.permissionDecision // "none"')" == allow
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
 
   if [[ -z "$(confinement_unavailable_reason)" ]]; then
     (cd "$repo" && HOME="$tmp/home" "$SCRIPT_PATH" exec leonardo -- "echo x > '$repo/written'" >/dev/null 2>&1)

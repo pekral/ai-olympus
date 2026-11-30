@@ -121,9 +121,10 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('**The hook never allows a command only because no deny rule matched it.**')
         ->and($guard)->toContain(
             '**The hook returns `allow` in `bypassPermissions` for an inert command line, '
-            . 'and in `default`, `acceptEdits`, `dontAsk`, and `plan` only for a read-only line.**',
+            . 'and in `default`, `acceptEdits`, and `dontAsk` only for a read-only line.**',
         )
-        ->and($guard)->toContain('In `auto` and in a mode the hook does not know (an absent mode included) it never returns `allow`')
+        ->and($guard)->toContain('In `auto`, in `plan`, and in a mode the hook does not know (an absent mode included) it never returns `allow`')
+        ->and($guard)->toContain('A session in `plan` mode uses the classifier of the auto mode by default, so the hook treats it like `auto`.')
         ->and($guard)->toContain('**File rules.** A `Read` or `Edit` deny or ask rule of these settings files')
         ->and($guard)->toContain('ends the hook with exit `2`, and so does every other exit status of the hook except `0`')
         ->and($guard)->toContain('**The hook never gives no decision outside `bypassPermissions`**')
@@ -314,8 +315,12 @@ test('the boundary rule states the decisions of the hook as the code makes them'
             'and only while no file rule exists. In no mode does it return `allow` while it does not fully understand the settings of the session',
         )
         ->and($boundary)->toContain(
-            'a top-level key outside a closed list of keys that change no permission decision (`allowManagedPermissionRulesOnly`, for example)',
+            'a top-level key outside a closed list of keys that cannot widen what the hook allows (`allowManagedPermissionRulesOnly`, for example), '
+            . 'a settings `env` block that names a variable the hook reads itself',
         )
+        ->and($boundary)->toContain('a session directory other than the project root (a subdirectory included). In `auto`, in `plan`, and in any other mode it never returns `allow`.')
+        ->and($boundary)->not->toContain('change no permission decision')
+        ->and($boundary)->not->toContain('a session directory outside the project root')
         ->and($boundary)->not->toContain('for an inert command line or while no deny, no ask, and no file rule')
         ->and($boundary)->toContain('Every other command gets `deny` or `ask`: the hook is the complete decider and never gives no decision')
         ->and($boundary)->toContain('and otherwise `deny` or `ask`: the hook never gives no decision.')
@@ -346,4 +351,21 @@ test('SECURITY.md states the unmodelled keys, the glob file rules, the drop-in f
             'it also reads `.claude/settings.local.json` in the root of the main checkout, because the harness reads the local file there',
         )
         ->and($guard)->not->toContain('or no decision');
+});
+
+test('SECURITY.md states the session directory, the env variables, the inert keys, and the residuals of the settings picture', function (): void {
+    $guard = installerDocsSection(agentGuardPackageFile('SECURITY.md'), '## Runtime agent guard');
+
+    expect($guard)->toContain('So the hook allows only when the `cwd` is the project root and that root is its git toplevel.')
+        ->and($guard)->toContain('(a subdirectory of the root included) it reads the project files of that directory and of its git toplevel for their `deny` and `ask` rules only')
+        ->and($guard)->toContain('a closed list of top-level keys that cannot widen what the hook allows')
+        ->and($guard)->not->toContain('a closed list of top-level keys that change no permission decision')
+        ->and($guard)->toContain('`hooks` and `enabledPlugins` can add another hook, but the decision of the harness takes `deny` over `ask` over `allow` across hooks')
+        ->and($guard)->toContain('A settings `env` block of any source that names a variable the hook reads itself (`CLAUDE_CONFIG_DIR`, `CLAUDE_PROJECT_DIR`, `HOME`')
+        ->and($guard)->toContain('Other `env` content is inert.')
+        ->and($guard)->toContain('A plugin mod that handles `tool.check` can approve a call that the hook denied or asked for')
+        ->and($guard)->toContain('A session started with `--setting-sources`, or an SDK `settingSources`, can leave out a source whose `allow` rules the hook still uses.')
+        ->and($guard)->toContain('When two `PreToolUse` hooks rewrite the same call with `updatedInput`, the documentation does not say whose input runs.')
+        ->and($guard)->toContain('After `/cd` followed by a shell `cd` back to the project root, the hook cannot see that the primary working directory moved')
+        ->and($guard)->toContain('the hook cannot find the original home directory');
 });
