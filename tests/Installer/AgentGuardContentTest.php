@@ -126,9 +126,8 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('In `auto` and in a mode the hook does not know (an absent mode included) it never returns `allow`')
         ->and($guard)->toContain('**File rules.** A `Read` or `Edit` deny or ask rule of these settings files')
         ->and($guard)->toContain('ends the hook with exit `2`, and so does every other exit status of the hook except `0`')
-        ->and($guard)->toContain(
-            'A no-decision output carries the rewritten command and no `permissionDecision`, and the harness applies its own permission rules and asks.',
-        )
+        ->and($guard)->toContain('**The hook never gives no decision outside `bypassPermissions`**')
+        ->and($guard)->not->toContain('A no-decision output')
         ->and($guard)->toContain('`cd`, an assignment, `env`, `xargs`, `exec`, `watch`, `setsid`, `ionice`, `flock`, a path to a program')
         ->and($guard)->toContain('The list is closed, and no project rule extends it.')
         ->and($guard)->toContain(
@@ -282,7 +281,7 @@ test('SECURITY.md names the settings sources the hook reads and the ones it does
 
     expect($guard)->toContain('the user `settings.json` in `$CLAUDE_CONFIG_DIR` when the variable is set and in `~/.claude` otherwise')
         ->and($guard)->toContain('A settings file the hook cannot read, and a user file it cannot locate, make it ask.')
-        ->and($guard)->toContain('and no managed setting outside the two `managed-settings.json` files above');
+        ->and($guard)->toContain('and no managed setting outside the two `managed-settings.json` files and their `managed-settings.d` drop-in files above');
 });
 
 test('the dispatching session refreshes the default-branch ref with a prepared review worktree', function (string $file, string $needle): void {
@@ -299,4 +298,29 @@ test('the dispatching session refreshes the default-branch ref with a prepared r
 test('SECURITY.md distinguishes the native Codex shell policy from whole-role isolation', function (): void {
     expect(installerDocsSection(agentGuardPackageFile('SECURITY.md'), '## Runtime agent guard'))
         ->toContain('The native `--sandbox read-only` option governs shell execution.');
+});
+
+test('the boundary rule states the decisions of the hook as the code makes them', function (): void {
+    $boundary = installerDocsSection(agentGuardPackageFile('rules/compound-engineering/orchestration.md'), '## Bash capability boundary');
+    $script = agentGuardPackageFile('commands/_shared/agent-guard.sh');
+
+    expect($boundary)->toContain('and no file rule (a `Read`, `Edit`, `Write`, `MultiEdit`, or `NotebookEdit` deny or ask rule) exists')
+        ->and($boundary)->toContain('and only while no file rule and no `permissions` key it does not model exists')
+        ->and($boundary)->toContain('Every other command gets `deny` or `ask`: the hook is the complete decider and never gives no decision')
+        ->and($boundary)->toContain('and otherwise `deny` or `ask`: the hook never gives no decision.')
+        ->and($boundary)->not->toContain('or no decision, and the harness applies its own permission rules')
+        ->and($script)->toContain('decider: it never leaves a command to the harness')
+        ->and($script)->toContain('MANAGED_SETTINGS_DIRS=(\'/Library/Application Support/ClaudeCode\' \'/etc/claude-code\')')
+        ->and($script)->not->toContain('gets no decision');
+});
+
+test('SECURITY.md states the unmodelled keys, the glob file rules, the drop-in files, and the settings sources the hook does not read', function (): void {
+    $guard = installerDocsSection(agentGuardPackageFile('SECURITY.md'), '## Runtime agent guard');
+
+    expect($guard)->toContain('with the `managed-settings.d/*.json` drop-in files of each of these directories in alphabetical order')
+        ->and($guard)->toContain('a name with a `*` or `?` glob that can match a file tool counts as well (`Rea*`, `R*`)')
+        ->and($guard)->toContain('The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and `additionalDirectories`.')
+        ->and($guard)->toContain('(`blockReadsOutsideWorkingDirectories`, for example)')
+        ->and($guard)->toContain('the MDM profile, the server-managed settings, and a file that `--settings` names stay unread')
+        ->and($guard)->not->toContain('or no decision');
 });
