@@ -40,8 +40,8 @@
     "composer-plugin-api": "^2.0"
   },
   "require-dev": {
-    "composer/composer": "^2.11.2",
-    "ergebnis/composer-normalize": "^2.58.0",
+    "composer/composer": "^2.11.3",
+    "ergebnis/composer-normalize": "^2.59.0",
     "laravel/pint": "^1.32.3",
     "pekral/phpcs-rules": "dev-master",
     "pekral/phpstan-rules": "dev-master",
@@ -51,10 +51,10 @@
     "pestphp/pest-plugin-type-coverage": "^5.1.1",
     "phpstan/extension-installer": "^1.4.3",
     "phpstan/phpstan": "^2.3.7",
-    "phpstan/phpstan-deprecation-rules": "^2.0.5",
+    "phpstan/phpstan-deprecation-rules": "^2.0.6",
     "phpstan/phpstan-mockery": "^2.0",
-    "phpstan/phpstan-phpunit": "^2.1.2",
-    "rector/rector": "^2.8.5",
+    "phpstan/phpstan-phpunit": "^2.1.5",
+    "rector/rector": "^2.9.2",
     "roave/security-advisories": "dev-latest",
     "squizlabs/php_codesniffer": "^4.0.4"
   },
