@@ -143,13 +143,15 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('**`Review findings` takes the place of `How to test`.**')
         ->toContain('**The evidence is the published review record, and nothing else.**')
         ->toContain(
-            'Never take a finding from the `leonardo` handoff, from its *Security findings outside the assignment* field, or from any finding marked `do not file publicly`',
+            'Never take a finding from the `leonardo` handoff, from its *Security findings outside the assignment* field, '
+            . 'or from any finding marked `do not file publicly`',
         )
         ->toContain('a comment counts as coverage only when it was posted after the review at the review URL')
         ->toContain('**A Bugsnag target.**')
         ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -`')
         ->toContain(
-            'which a *Review-only reporting* dispatch is for its tracker report (L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
+            'which a *Review-only reporting* dispatch is for its tracker report '
+            . '(L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
         )
         ->toContain('Publish with `--create`, so the comment of an earlier run stays unchanged')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
