@@ -126,8 +126,8 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('**The run is finished only after `april` returned one of those two states.**')
         ->toContain('ends `Blocked`')
         ->toContain('**A source that names no tracker dispatches no `april`.**')
-        ->toContain('the tracker comment URL that `april` returned')
-        ->not->toContain('the tracker-matching wrapper already publishes both');
+        ->toContain('the tracker comment URL that `april` returned');
+    expect($mode)->not->toContain('the tracker-matching wrapper already publishes both');
 
     expect($leonardo)
         ->toContain('When the dispatch carries `tracker-report: deferred`, publish the pull-request review only')
