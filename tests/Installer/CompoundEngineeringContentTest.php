@@ -388,6 +388,30 @@ test('compound-engineering rule mandates early idempotent claim before work star
     expect($content)->toContain('@skills/resolve-issue/SKILL.md');
 });
 
+test('the orchestrator claims the tracker source before the first implementation dispatch through the one claim procedure', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+    $workflow = $read('commands/_shared/krang-workflow.inc');
+    $claimStep = 'claim the tracker source before the first implementation dispatch of the run**: for a source that is a tracker item, '
+        . 'run the procedure of `@skills/resolve-issue/references/claim-issue.md` yourself';
+
+    expect($workflow)
+        ->toContain($claimStep)
+        ->toContain('A dispatch that carries the brief does not reach the claim step of `resolve-issue` by itself')
+        ->toContain('run *Run cleanup* first, which also releases the write-lock this run took')
+        ->toContain('*Release on Blocked / abort (before PR)*')
+        ->toContain('the claim write of step 5, the one `proposal-review` comment');
+    expect(explode('Then drive the implementation: **Dispatch `donatello` through the Task tool**', $workflow)[0])->toContain($claimStep);
+    expect($workflow)->not->toContain('re-read the issue via `skills/code-review-github/scripts/load-issue.sh <URL>`');
+
+    expect($read('commands/_shared/orchestration/batch-preparation.inc'))
+        ->toContain('That run claims the tracker source of the unit before its first `donatello` dispatch, in step 5 of that file');
+    expect($read('rules/compound-engineering/orchestration.md'))
+        ->toContain(
+            'on the source item before the first implementation dispatch, and release it on a `Blocked` stop or an abort before a pull request exists',
+        );
+});
+
 test('compound-engineering rule mandates temporary-file hygiene with a hard memory-files exception (issue #694)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     // Temporary-file hygiene is dispatch-time orchestration mechanics — moved to

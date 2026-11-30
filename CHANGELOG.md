@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: the orchestrator claims the tracker source (`Resolve_by_AI:in-progress` on GitHub, the In Progress transition on JIRA) before the first implementation dispatch, through the one procedure of `skills/resolve-issue/references/claim-issue.md`. A dispatch that carried the brief started without the claim (operator-requested addition to #764).
+
 - 🔧 **Changed**: in a review-only run (`/report-code-review`), `april` publishes the non-technical tracker report and `leonardo` publishes the pull-request review only. `krang` dispatches `leonardo` with `tracker-report: deferred`, then dispatches `april` once, and the run ends `Blocked` when a tracker source gets no report (#760).
 
 ## [0.5.4] - 2026-11-30
