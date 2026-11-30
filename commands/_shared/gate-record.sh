@@ -537,10 +537,34 @@ gate_resource_known() {
   return 1
 }
 
+# The GitHub repository the origin remote names, as `owner/name` in lower case, so an SSH checkout
+# and an HTTPS clone of one project, with or without user info, name it the same way. The one parser of
+# a GitHub remote is github_target_from_remote of skills/_shared/github-target.sh. Prints nothing when
+# the remote is not a GitHub one or that library is not found.
+gate_github_remote() {
+  local root parsed
+  [[ "${GATE_GITHUB_TARGET_LOADED:-0}" -eq 1 ]] || {
+    . "$GATE_LIB_DIR/skill-path.sh" 2>/dev/null || return 0
+    root="$(command_skill_root 2>/dev/null)" || return 0
+    # shellcheck source=../../skills/_shared/github-target.sh
+    . "$root/_shared/github-target.sh" 2>/dev/null || return 0
+    GATE_GITHUB_TARGET_LOADED=1
+  }
+  parsed="$(github_target_from_remote 2>/dev/null || true)"
+  [[ "$parsed" =~ ^[A-Za-z0-9._-]+\ [A-Za-z0-9._-]+$ ]] || return 0
+  printf '%s' "${parsed// //}" | tr '[:upper:]' '[:lower:]'
+}
+
 # The project the test services belong to: the repository, so every worktree and every clone of it
-# shares one lock. Its origin URL, else its git common directory, else the directory.
+# shares one lock. A GitHub origin is `owner/name` in lower case (gate_github_remote), any other
+# origin is its URL as it is, else the git common directory, else the directory.
 gate_project_key() {
-  local url common
+  local url common github
+  github="$(gate_github_remote)"
+  if [[ -n "$github" ]]; then
+    printf 'github:%s' "$github"
+    return 0
+  fi
   url="$(git config --get remote.origin.url 2>/dev/null || true)"
   if [[ -n "$url" ]]; then
     url="${url%/}"
@@ -904,16 +928,82 @@ gate_lock_try_set() {
   return 0
 }
 
-# A command that a holder started inherits AI_OLYMPUS_LOCK_HELD_BY and runs under the locks of that
-# holder: the PID is alive and holds at least one lock, so a heavy command that starts another never
-# deadlocks.
-gate_lock_inherited() {
-  local held_by="${AI_OLYMPUS_LOCK_HELD_BY:-}" dir
-  [[ "$held_by" =~ ^[0-9]{1,7}$ ]] && kill -0 "$held_by" 2>/dev/null || return 1
+# The live holders this run was started under: AI_OLYMPUS_LOCK_HELD_BY, one PID or PIDs joined by `:`
+# (a command that took only some of its locks adds its own PID to the chain). One PID per line.
+gate_lock_parents() {
+  local raw="${AI_OLYMPUS_LOCK_HELD_BY:-}" pid
+  local IFS=':'
+  for pid in $raw; do
+    if [[ "$pid" =~ ^[0-9]{1,7}$ ]] && kill -0 "$pid" 2>/dev/null; then
+      printf '%s\n' "$pid"
+    fi
+  done
+  return 0
+}
+
+# The place of a resource in the fixed order: 0 checkout, 1 test-services, 2 cpu.
+gate_lock_order_of_unit() {
+  case "${1%% *}" in
+  checkout) printf 0 ;;
+  test-services) printf 1 ;;
+  *) printf 2 ;;
+  esac
+}
+
+# A command that a holder started runs under that holder's locks instead of waiting for them, so a heavy
+# command that starts another never deadlocks. It does so only for the locks the parent holds: the
+# machine-wide lock covers every resource, and a declared set is covered when the parent holds each lock
+# of it. A lock of the set the parent does not hold is taken after the parent's locks, and only when it
+# comes later in the fixed order than every lock the parent holds, or the run would wait for a holder
+# that waits for it.
+# Arguments: the resources the command declares, none for the machine-wide lock.
+#   returns 0 when the parent's locks cover the whole set (nothing is taken)
+#           1 when no parent holds a lock: the set is taken as for any other run
+#           2 when some locks are missing: GATE_INHERIT_MISSING lists the resources to take
+#           3 when refused: GATE_REASON says why
+gate_lock_inherit() {
+  local parent dir unit held_max=-1 order item
+  local -a parents=() held=() missing=()
+  GATE_INHERIT_MISSING=()
+  while IFS= read -r parent; do
+    [[ -z "$parent" ]] || parents+=("$parent")
+  done < <(gate_lock_parents)
+  [[ "${#parents[@]}" -gt 0 ]] || return 1
   while IFS= read -r dir; do
-    [[ "$(gate_file_field "$dir/holder" PID)" != "$held_by" ]] || return 0
+    for parent in "${parents[@]}"; do
+      [[ "$(gate_file_field "$dir/holder" PID)" != "$parent" ]] || held+=("$dir")
+    done
   done < <(gate_lock_dirs)
-  return 1
+  [[ "${#held[@]}" -gt 0 ]] || return 1
+
+  for dir in "${held[@]}"; do
+    [[ "$(gate_lock_resource "$dir")" != machine ]] || return 0
+    order="$(gate_lock_order_of_unit "$(gate_lock_resource "$dir")")"
+    [[ "$order" -gt "$held_max" ]] && held_max="$order"
+  done
+  if [[ "$#" -eq 0 ]]; then
+    GATE_REASON='refused: a command that declares no resource needs the machine-wide lock, which waits for the locks of the command that started it'
+    return 3
+  fi
+  for unit in "$@"; do
+    item=0
+    for dir in "${held[@]}"; do
+      case "$(gate_lock_resource "$dir")" in
+      "$unit" | "$unit "*) item=1 ;;
+      esac
+    done
+    [[ "$item" -eq 1 ]] || missing+=("$unit")
+  done
+  [[ "${#missing[@]}" -gt 0 ]] || return 0
+  for unit in "${missing[@]}"; do
+    order="$(gate_lock_order_of_unit "$unit")"
+    if [[ "$order" -le "$held_max" ]]; then
+      GATE_REASON="refused: the $unit lock would be taken after a lock of the command that started this one, against the fixed order (checkout, test-services, cpu)"
+      return 3
+    fi
+  done
+  GATE_INHERIT_MISSING=("${missing[@]}")
+  return 2
 }
 
 # Take the locks of a command: an atomic `mkdir` per lock, a holder file, a heartbeat, and a stale
@@ -928,14 +1018,24 @@ gate_lock_inherited() {
 # process is alive, so only `gate-lock.sh repair` may stop it.
 #   returns 6 when a live holder keeps a lock past the timeout (this run then holds none)
 gate_lock_acquire() {
-  local timeout="$1" waited=0 status dir kind
+  local timeout="$1" waited=0 status dir kind chain=
   local -a units=()
   shift
   for kind in "${GATE_RESOURCE_ORDER[@]}"; do
     [[ " $* " != *" $kind "* ]] || units+=("$kind")
   done
   gate_machine_dir >/dev/null || { GATE_REASON='refused: no usable machine lock directory (AI_OLYMPUS_LOCK_DIR, XDG_CACHE_HOME, or HOME)'; return 3; }
-  ! gate_lock_inherited || return 0
+  status=0
+  gate_lock_inherit "${units[@]+"${units[@]}"}" || status=$?
+  case "$status" in
+  0) return 0 ;;
+  2)
+    units=("${GATE_INHERIT_MISSING[@]}")
+    chain="${AI_OLYMPUS_LOCK_HELD_BY:-}"
+    ;;
+  3) return 3 ;;
+  esac
+  status=0
 
   GATE_HOLDER_COMMAND="${GATE_HOLDER_COMMAND:-$PROG}"
   while true; do
@@ -968,7 +1068,7 @@ gate_lock_acquire() {
     rm -f -- "$dir/acquiring"
   done
   gate_heartbeat_start "${GATE_HELD_LOCKS[@]}"
-  export AI_OLYMPUS_LOCK_HELD_BY="$$"
+  export AI_OLYMPUS_LOCK_HELD_BY="$$${chain:+:$chain}"
   return 0
 }
 
@@ -1051,6 +1151,25 @@ STUB
 echo "span-start" >>"$GATE_SELFTEST_CALLS"
 sleep "${GATE_SELFTEST_SLEEP:-1}"
 echo "span-end" >>"$GATE_SELFTEST_CALLS"
+STUB
+  cat >"$dir/vendor/bin/gate-barrier" <<'STUB'
+#!/usr/bin/env bash
+echo "span-start" >>"$GATE_SELFTEST_CALLS"
+[[ -z "${GATE_SELFTEST_SIGNAL:-}" ]] || : >"$GATE_SELFTEST_SIGNAL"
+if [[ -n "${GATE_SELFTEST_WAIT_FOR:-}" ]]; then
+  tries=0
+  while [[ ! -e "$GATE_SELFTEST_WAIT_FOR" && "$tries" -lt 200 ]]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  if [[ -e "$GATE_SELFTEST_WAIT_FOR" ]]; then echo "barrier-met" >>"$GATE_SELFTEST_CALLS"; else echo "barrier-timeout" >>"$GATE_SELFTEST_CALLS"; fi
+fi
+echo "span-end" >>"$GATE_SELFTEST_CALLS"
+STUB
+  cat >"$dir/vendor/bin/gate-env" <<'STUB'
+#!/usr/bin/env bash
+echo "held-by ${AI_OLYMPUS_LOCK_HELD_BY:-none}" >>"$GATE_SELFTEST_CALLS"
+echo "gate-ok env" >>"$GATE_SELFTEST_CALLS"
 STUB
   cat >"$dir/vendor/bin/gate-hang" <<'STUB'
 #!/usr/bin/env bash

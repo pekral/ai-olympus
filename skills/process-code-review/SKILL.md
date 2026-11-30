@@ -38,7 +38,7 @@ Use these to write a failing test **before** applying the fix, unless the Test H
 
 1. Turn the Faulty Example into a test at the layer of the Test Hint.
 2. Assert the Expected Behavior — the test must fail on the current code.
-3. Make the Suggested Fix change (or the Fix narrative when it is `n/a`); rerun the test, through `commands/_shared/run-gate.sh --exclusive --command "<command>"`, until it passes.
+3. Make the Suggested Fix change (or the Fix narrative when it is `n/a`); rerun the test, through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services`, until it passes.
 
 If a **CR-skill finding** lacks Faulty Example, Expected Behavior, or Test Hint, return the missing fields with the finding. Suggested Fix may legitimately be `n/a` per the CR rules.
 
@@ -73,7 +73,7 @@ In the single CR comment posted during the final report, list every pre-existing
 - If tests are required or missing:
   - Run @skills/create-missing-tests-in-pr/SKILL.md
 - Ensure current changes have 100% coverage **for the changed files only**, using the project's available coverage tooling (per the Coverage gate in `@skills/code-review/SKILL.md`). Do not gate on the full-suite coverage percentage during a CR / review loop iteration.
-- Run only relevant tests for changed files, through `commands/_shared/run-gate.sh --exclusive --command "<command>"`
+- Run only relevant tests for changed files, through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services`
 - If migrations were added, run `php artisan migrate`
 
 ---
