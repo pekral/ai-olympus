@@ -1052,7 +1052,10 @@ test('code review verifies every Moderate finding by a real check before publish
     expect($rule)->toContain('5. **Every Moderate finding is verified too, by a real check.**');
     expect($rule)->toContain('Run the check that its `Evidence` kind names, in this run, and observe the result');
     expect($rule)->toContain('The CI result of the exact head that shows the failure, valid only under the *Staleness guard*');
-    expect($rule)->toContain('through `commands/_shared/run-gate.sh --exclusive --command "<command>"`.');
+    expect($rule)->toContain(
+        'through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource <name>` '
+        . 'for the resource it uses (`test-services`, `cpu`, or `checkout`).',
+    );
     expect($rule)->toContain('The trace of `logic-trace` below, when the reviewer cannot run the command');
 
     // A command named by a finding can come from a pull-request text, so the reviewer never runs one verbatim.

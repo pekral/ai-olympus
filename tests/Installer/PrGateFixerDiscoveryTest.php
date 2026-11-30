@@ -80,10 +80,11 @@ test('the pre-push gate runs the pr-gate fixers on every repository and the chec
     expect($gates)->toContain('**`--tier pr` is not the pre-push path.** The `pr-gate` fixers run before a push through `run-gate.sh --exclusive`')
         ->and($gates)->toContain('(the merge asks `--tier full`; no step asks `--tier pr`)');
     expect(packageSource('docs/installation.md'))->toContain(
-        '(the `pr-gate` fixers run before a push through `run-gate.sh --exclusive` instead, because a fixer rewrite fails `--tier pr`)',
+        '(the `pr-gate` fixers run before a push through `run-gate.sh --exclusive` with `--resource cpu` instead, '
+        . 'because a fixer rewrite fails `--tier pr`)',
     );
     $concurrency = packageSource('rules/compound-engineering/concurrency.md');
-    expect($concurrency)->toContain('The pre-push `pr-gate` fixers take it through `run-gate.sh --exclusive`.');
+    expect($concurrency)->toContain('The pre-push `pr-gate` fixers take a CPU slot through `run-gate.sh --exclusive` with `--resource cpu`.');
     expect($concurrency)->not->toContain('`run-gate.sh --tier pr` and `--tier full` hold it for the run.');
     expect($gates)->not->toContain('`commands/_shared/run-gate.sh --tier pr` when the manifest sets `pr-gate`')
         ->and($gates)->not->toContain('Without `pr-gate` nothing runs before a push');
@@ -144,7 +145,9 @@ test('claude code and codex both carry the pr-gate rule', function (): void {
     expect(packageSource('CLAUDE.md'))->toContain('The pre-push gate runs the `pr-gate` fixers on every repository');
     expect(packageSource('AGENTS.md'))->toContain('- Before each push run the `pr-gate` fixers on every repository');
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
-    expect($batch)->toContain('- Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call,');
+    expect($batch)->toContain(
+        '- Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
+    );
     expect($batch)->not->toContain('--tier pr --actor <your role>');
     expect(packageSource('CHANGELOG.md'))->toContain('(#555)');
 });

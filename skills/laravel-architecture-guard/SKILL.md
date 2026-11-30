@@ -73,7 +73,7 @@ The shape is an illustration of the call chain. Confirm each method against `ven
 
    | Tool | Command |
    |---|---|
-   | Pest architecture testing | `commands/_shared/run-gate.sh --exclusive --command "vendor/bin/pest --group=arch"` |
+   | Pest architecture testing | `commands/_shared/run-gate.sh --exclusive --command "vendor/bin/pest --group=arch"` with `--resource test-services` |
    | deptrac | `vendor/bin/deptrac analyse` |
    | PHPArkitect | `vendor/bin/phparkitect check` |
 

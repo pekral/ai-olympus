@@ -35,7 +35,8 @@ github_target_from_remote() {
     return 1
   fi
   printf '%s' "$remote" \
-    | sed -E -e 's#^git@github\.com:#https://github.com/#' -e 's#\.git$##' \
+    | sed -E -e 's#^git@github\.com:#https://github.com/#' -e 's#^ssh:/{2}git@github\.com/#https://github.com/#' \
+      -e 's#^(https?:/{2})[^/@]+@github\.com/#\1github.com/#' -e 's#\.git$##' \
     | sed -nE 's#^https?://github\.com/([^/]+)/([^/]+).*#\1 \2#p'
 }
 

@@ -246,7 +246,7 @@ History exposure: not run — the repository is private.  *(render this one body
 > Render this section **only** when the coverage gate produced something to report — uncovered changed lines (Critical findings) or unavailable / non-runnable coverage tooling (Critical finding). When every changed line is at 100% coverage and the tool ran successfully, omit the entire `## Coverage` section, the `Coverage:` header line, and the `coverage …` slot in the summary line — the Counts line is the clean signal.
 
 - **Tool:** {discovered coverage command name, or "not available — <reason>"}
-- **Command:** `<the project's own command that ran, without the package wrapper that ran it — e.g. `vendor/bin/pest --coverage-clover=coverage.xml`>`  *(the run itself goes through `commands/_shared/run-gate.sh --exclusive`; the line names only the command it ran — `@rules/code-review/general.md` *Visible review text names none of the package's own tooling*)*
+- **Command:** `<the project's own command that ran, without the package wrapper that ran it — e.g. `vendor/bin/pest --coverage-clover=coverage.xml`>`  *(the run itself goes through `commands/_shared/run-gate.sh --exclusive` with `--resource test-services`; the line names only the command it ran — `@rules/code-review/general.md` *Visible review text names none of the package's own tooling*)*
 - **Result:** {list of uncovered added/changed lines — which must also appear as Critical findings — or "coverage tooling unavailable — <reason>"}
 
 ---

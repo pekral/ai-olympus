@@ -125,7 +125,9 @@ test('raphael serves from the unit worktree, installs through the lock, and runs
     $toml = packageSource('codex/agents/raphael.toml');
 
     expect($batch)->toContain('**`raphael` serves the application from the unit worktree.**')
-        ->and($batch)->toContain('It installs dependencies only as `commands/_shared/run-gate.sh --exclusive --command "<command>"`.')
+        ->and($batch)->toContain(
+            'It installs dependencies only as `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource checkout`.',
+        )
         ->and($batch)->toContain('At most one `raphael` runs at any moment across the batch');
 
     expect($raphael)->toContain('**In a batch** (a dispatch that names a `Batch unit` worktree), the worktree you are given is your tree')
@@ -145,7 +147,9 @@ test('every brief carries the complete gate-serialisation block and names only t
 
     expect($batch)->toContain('The root session puts this block into the dispatch of every specialist of every unit, verbatim.')
         ->and($batch)->toContain('`Too many connections`, `Deadlock`, `Table doesn\'t exist`')
-        ->and($batch)->toContain('Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call,')
+        ->and($batch)->toContain(
+            'Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
+        )
         ->and($batch)->toContain('`commands/_shared/run-gate.sh --tier full`')
         ->and($batch)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"`')
         ->and($batch)->toContain('a dependency install (`composer install`, `npm ci`)')

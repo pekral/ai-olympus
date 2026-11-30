@@ -369,7 +369,7 @@ self_test() {
   unset AI_OLYMPUS_LOCK_HELD_BY
   local MLOCK="$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock"
 
-  local base='"validation": { "executables": ["vendor/bin/gate-ok", "vendor/bin/gate-fail", "vendor/bin/gate-dirty", "vendor/bin/gate-kill", "vendor/bin/gate-span", "vendor/bin/gate-hang", "vendor/bin/gate-busy", "vendor/bin/fresh-ok", "vendor/bin/fresh-fail", "vendor/bin/pwn"] }'
+  local base='"validation": { "executables": ["vendor/bin/gate-ok", "vendor/bin/gate-fail", "vendor/bin/gate-dirty", "vendor/bin/gate-kill", "vendor/bin/gate-span", "vendor/bin/gate-barrier", "vendor/bin/gate-env", "vendor/bin/gate-hang", "vendor/bin/gate-busy", "vendor/bin/fresh-ok", "vendor/bin/fresh-fail", "vendor/bin/pwn"] }'
   # Any one of pr-gate, gate-fresh, gate-evidence opts a project into the record.
   local optin='"gate-evidence": ".claude/run/gates"'
 
@@ -700,12 +700,26 @@ RECLAIMER
   rm -rf "$MLOCK"
 
   # --- One lock per resource: a command waits only for a command that uses the same resource -------
-  # A background run of the gate-span stub in <dir>, declaring the resources in the other arguments.
-  # `exec` makes the PID of the job the PID of the wrapper, which the holder files record.
-  span_run() {
-    local dir="$1"
-    shift
-    (cd "$dir" && GATE_SELFTEST_SLEEP=2 exec "$script" --exclusive "$@" --command 'vendor/bin/gate-span' >/dev/null 2>&1) &
+  # No check below depends on how long a run takes to start. A run that must overlap another waits for a
+  # file that only the other run writes, and a run that must wait is released only after it printed its wait
+  # message, so a slow machine changes how long the self-test takes and never what it proves.
+  #
+  # A background run of the gate-barrier stub in <dir> with the resource flags after the four arguments. The
+  # stub writes <signal> as it starts and waits up to 20 s for <wait_for>. `exec` makes the PID of the job
+  # the PID of the wrapper, which the holder files record. The stderr of the wrapper goes to <err>.
+  barrier_run() {
+    local err="$1" dir="$2" signal="$3" wait_for="$4"
+    shift 4
+    (cd "$dir" && GATE_SELFTEST_SIGNAL="$signal" GATE_SELFTEST_WAIT_FOR="$wait_for" exec "$script" --exclusive "$@" --command 'vendor/bin/gate-barrier' >/dev/null 2>"$err") &
+  }
+  # Wait up to ten seconds until a file exists, or holds a text.
+  wait_for_file() {
+    local file="$1" text="${2:-}" tries=0
+    until [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]] || [[ "$tries" -ge 100 ]]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+    [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]]
   }
   # The most stub runs that ran at the same time, from the start and end lines in the call log.
   max_running() {
@@ -715,111 +729,107 @@ RECLAIMER
   lock_of() {
     (cd "$1" && gate_resource_lock_path "$2" "${3:-1}")
   }
-  # A lock directory that a live process holds: the self-test shell itself.
+  # A lock directory that a live process holds: the self-test shell itself, or the process in the second argument.
   live_lock() {
     mkdir -p "$1"
-    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(gate_now)" "$(date +%s)" >"$1/holder"
+    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "${2:-$$}" "$(gate_now)" "$(date +%s)" >"$1/holder"
+  }
+  # Run A holds its locks and waits for a file that only run B writes. B starts after A holds, and finishes at
+  # once. The check passes when A saw the file, so B ran while A held its locks. A run that B had to wait for
+  # never writes it, and A ends after its 20 s wait without seeing it.
+  #   overlap_of <dir A> "<flags A>" <dir B> "<flags B>"
+  overlap_of() {
+    local -a flags_a flags_b
+    local pid_a pid_b
+    read -r -a flags_a <<<"$2"
+    read -r -a flags_b <<<"$4"
+    rm -f "$tmp/barrier.a" "$tmp/barrier.b"
+    : >"$GATE_SELFTEST_CALLS"
+    barrier_run "$tmp/overlap-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.b" ${flags_a[@]+"${flags_a[@]}"}
+    pid_a=$!
+    wait_for_file "$tmp/barrier.a" || true
+    barrier_run "$tmp/overlap-b.err" "$3" "$tmp/barrier.b" '' ${flags_b[@]+"${flags_b[@]}"}
+    pid_b=$!
+    wait "$pid_a" || true
+    wait "$pid_b" || true
+    [[ "$(gate_selftest_calls barrier-met)" -eq 1 && "$(gate_selftest_calls span-start)" -eq 2 && "$(sed -n '1,2p' "$GATE_SELFTEST_CALLS" | grep -c '^span-start')" -eq 2 ]]
+  }
+  # Run A holds its locks until the self-test releases it. B starts after A holds, and must wait: the self-test
+  # releases A only after B printed its wait message. The check passes when B ran after A ended.
+  #   serial_of <dir A> "<flags A>" <dir B> "<flags B>"
+  serial_of() {
+    local -a flags_a flags_b
+    local pid_a pid_b waited=0
+    read -r -a flags_a <<<"$2"
+    read -r -a flags_b <<<"$4"
+    rm -f "$tmp/barrier.a" "$tmp/barrier.release"
+    : >"$GATE_SELFTEST_CALLS"
+    barrier_run "$tmp/serial-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.release" ${flags_a[@]+"${flags_a[@]}"}
+    pid_a=$!
+    wait_for_file "$tmp/barrier.a" || true
+    barrier_run "$tmp/serial-b.err" "$3" '' '' ${flags_b[@]+"${flags_b[@]}"}
+    pid_b=$!
+    wait_for_file "$tmp/serial-b.err" 'waiting for the' && waited=1
+    : >"$tmp/barrier.release"
+    wait "$pid_a" || true
+    wait "$pid_b" || true
+    [[ "$waited" -eq 1 && "$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')" == 'span-start span-end span-start span-end ' ]]
   }
 
-  local resource_a="$plain" resource_b="$project" fresh="$tmp/fresh-clone" one_slot="$tmp/one-slot" holder_pid
+  local fresh="$tmp/fresh-clone" one_slot="$tmp/one-slot" holder_pid
   git clone -q "$plain" "$fresh"
   gate_selftest_project "$one_slot" "{ \"extra\": { \"ai-olympus\": { $base, \"lock\": { \"cpu-slots\": 1 } } } }"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
 
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$resource_a" --resource test-services; first=$!
-  sleep 0.5
-  span_run "$resource_b" --resource test-services; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'two test runs of different projects run at the same time' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
+  check 'two test runs of different projects run at the same time' \
+    "$(overlap_of "$plain" '--resource test-services' "$project" '--resource test-services' && echo pass)"
+  check 'two test runs of one project never run at the same time, whatever the worktree' \
+    "$(serial_of "$plain" '--resource test-services' "$plain_worktree" '--resource test-services' && echo pass)"
+  check 'a dependency install in a fresh clone does not wait for a test run in another checkout' \
+    "$(overlap_of "$plain" '--resource test-services' "$fresh" '--resource checkout' && echo pass)"
+  check 'two installs in one checkout never run at the same time' \
+    "$(serial_of "$plain" '--resource checkout' "$plain" '--resource checkout' && echo pass)"
+  check 'the manifest key lock.cpu-slots sets the size of the semaphore' \
+    "$(serial_of "$one_slot" '--resource cpu' "$one_slot" '--resource cpu' && echo pass)"
+  check 'a CPU-only tool does not wait for a test run' \
+    "$(overlap_of "$plain" '--resource test-services' "$project" '--resource cpu' && echo pass)"
+  check 'an undeclared command waits for a declared one of any project' \
+    "$(serial_of "$plain" '--resource test-services' "$project" '' && echo pass)"
+  check 'a declared command waits for an undeclared one and the machine-wide lock stays exclusive' \
+    "$(serial_of "$project" '' "$plain" '--resource cpu' && echo pass)"
 
+  # Two CPU runs hold both slots; the third waits for a slot and runs after they end.
+  local pid_c1 pid_c2 pid_c3 cpu_waited=0 cpu_running_at_wait
+  rm -f "$tmp/barrier.c1" "$tmp/barrier.c2" "$tmp/barrier.release"
   : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource test-services; first=$!
-  sleep 0.5
-  span_run "$plain_worktree" --resource test-services; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'two test runs of one project never run at the same time, whatever the worktree' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource test-services; first=$!
-  sleep 0.5
-  span_run "$fresh" --resource checkout; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'a dependency install in a fresh clone does not wait for a test run in another checkout' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource checkout; first=$!
-  sleep 0.5
-  span_run "$plain" --resource checkout; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'two installs in one checkout never run at the same time' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  local third
-  span_run "$plain" --resource cpu; first=$!
-  sleep 0.3
-  span_run "$project" --resource cpu; second=$!
-  sleep 0.3
-  span_run "$plain_worktree" --resource cpu; third=$!
-  wait "$first" || true
-  wait "$second" || true
-  wait "$third" || true
+  barrier_run "$tmp/c1.err" "$plain" "$tmp/barrier.c1" "$tmp/barrier.release" --resource cpu
+  pid_c1=$!
+  barrier_run "$tmp/c2.err" "$project" "$tmp/barrier.c2" "$tmp/barrier.release" --resource cpu
+  pid_c2=$!
+  wait_for_file "$tmp/barrier.c1" || true
+  wait_for_file "$tmp/barrier.c2" || true
+  barrier_run "$tmp/c3.err" "$plain_worktree" '' '' --resource cpu
+  pid_c3=$!
+  wait_for_file "$tmp/c3.err" 'waiting for the cpu slot 1 lock' && cpu_waited=1
+  cpu_running_at_wait="$(max_running)"
+  : >"$tmp/barrier.release"
+  wait "$pid_c1" || true
+  wait "$pid_c2" || true
+  wait "$pid_c3" || true
   check 'at most two CPU-only tools run at once and the second slot is used' \
-    "$([[ "$(max_running)" -eq 2 && "$(grep -c '^span-end' "$GATE_SELFTEST_CALLS")" -eq 3 ]] && echo pass)"
+    "$([[ "$cpu_waited" -eq 1 && "$cpu_running_at_wait" -eq 2 && "$(max_running)" -eq 2 && "$(gate_selftest_calls span-end)" -eq 3 ]] && echo pass)"
 
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$one_slot" --resource cpu; first=$!
-  sleep 0.5
-  span_run "$one_slot" --resource cpu; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'the manifest key lock.cpu-slots sets the size of the semaphore' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource test-services; first=$!
-  sleep 0.5
-  span_run "$project" --resource cpu; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'a CPU-only tool does not wait for a test run' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource test-services; first=$!
-  sleep 0.5
-  span_run "$project"; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'an undeclared command waits for a declared one of any project' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
-
-  : >"$GATE_SELFTEST_CALLS"
-  span_run "$project"; first=$!
-  sleep 0.5
-  span_run "$plain" --resource cpu; second=$!
-  wait "$first" || true
-  wait "$second" || true
-  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
-  check 'a declared command waits for an undeclared one and the machine-wide lock stays exclusive' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
-
-  # The fixed order: checkout, then test-services, then a cpu slot, whatever the order of the flags.
+  # The fixed order: checkout, then test-services, then a CPU slot, whatever the order of the flags. Each case
+  # waits for the wait message of the run before it reads the locks it holds.
   local svc chk cpu1
   svc="$(lock_of "$plain" test-services)"
   chk="$(lock_of "$plain" checkout)"
   cpu1="$(lock_of "$plain" cpu 1)"
   live_lock "$svc"
   : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource cpu --resource test-services --resource checkout; holder_pid=$!
-  sleep 2
+  barrier_run "$tmp/order-1.err" "$plain" '' '' --resource cpu --resource test-services --resource checkout
+  holder_pid=$!
+  wait_for_file "$tmp/order-1.err" 'waiting for the test-services lock' || true
   check 'a run takes checkout first, then waits for the test services, and holds no CPU slot yet' \
     "$([[ -d "$chk" && "$(gate_file_field "$chk/holder" PID)" == "$holder_pid" && ! -e "$cpu1" && "$(gate_selftest_calls span-start)" -eq 0 ]] && echo pass)"
   rm -rf "$svc"
@@ -829,8 +839,9 @@ RECLAIMER
 
   live_lock "$chk"
   : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource cpu --resource test-services --resource checkout; holder_pid=$!
-  sleep 2
+  barrier_run "$tmp/order-2.err" "$plain" '' '' --resource cpu --resource test-services --resource checkout
+  holder_pid=$!
+  wait_for_file "$tmp/order-2.err" 'waiting for the checkout lock' || true
   check 'a run that waits for the checkout holds neither the test services nor a CPU slot' \
     "$([[ ! -e "$svc" && ! -e "$cpu1" ]] && echo pass)"
   rm -rf "$chk"
@@ -840,8 +851,9 @@ RECLAIMER
   # A declared run never keeps a lock a machine-wide run would have to wait for.
   live_lock "$MLOCK"
   : >"$GATE_SELFTEST_CALLS"
-  span_run "$plain" --resource checkout --resource test-services; holder_pid=$!
-  sleep 2
+  barrier_run "$tmp/order-3.err" "$plain" '' '' --resource checkout --resource test-services
+  holder_pid=$!
+  wait_for_file "$tmp/order-3.err" 'waiting for the machine lock' || true
   check 'a declared run waits for a machine-wide holder without holding any of its own locks' \
     "$([[ ! -e "$chk" && ! -e "$svc" && "$(gate_selftest_calls span-start)" -eq 0 ]] && echo pass)"
   rm -rf "$MLOCK"
@@ -868,6 +880,63 @@ RECLAIMER
   check 'a declared run behind a machine-wide holder exits 6 and names the machine lock' \
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the machine lock is held by PID "* && ! -e "$chk" ]] && echo pass)"
   rm -rf "$MLOCK"
+
+  # A command that a holder started runs under the locks that holder holds, and takes the others after them.
+  live_lock "$svc"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --resource cpu --command 'vendor/bin/gate-env' >/dev/null 2>&1) || code=$?
+  check 'a command takes the lock its parent does not hold, after the parent locks, and passes the chain on' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && "$(grep -c "^held-by [0-9]*:$$\$" "$GATE_SELFTEST_CALLS")" -eq 1 && -d "$svc" && ! -e "$cpu1" ]] && echo pass)"
+  local stranger
+  sleep 300 &
+  stranger=$!
+  live_lock "$cpu1" "$stranger"
+  live_lock "$(lock_of "$plain" cpu 2)" "$stranger"
+  : >"$GATE_SELFTEST_CALLS"
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=2
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource cpu --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a command whose parent holds only the test services still waits for a CPU slot' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the cpu slot 1 lock is held by PID "* ]] && echo pass)"
+  rm -rf "$cpu1" "$(lock_of "$plain" cpu 2)"
+  { kill "$stranger" && wait "$stranger"; } 2>/dev/null || true
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource checkout --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a lock that comes before a lock of the parent in the fixed order is refused with exit 3 and nothing runs' \
+    "$([[ "$code" -eq 3 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the checkout lock would be taken after a lock of the command that started this one"* && ! -e "$chk" ]] && echo pass)"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a command that declares nothing is refused under a parent that holds only a resource lock' \
+    "$([[ "$code" -eq 3 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"needs the machine-wide lock"* && ! -e "$MLOCK" ]] && echo pass)"
+  rm -rf "$svc"
+  live_lock "$cpu1"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a parent that holds a CPU slot gives no test services to its command' "$([[ "$code" -eq 3 && "$(gate_selftest_calls gate-ok)" -eq 0 ]] && echo pass)"
+  rm -rf "$cpu1"
+  live_lock "$MLOCK"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource checkout --resource test-services --resource cpu --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a parent that holds the machine-wide lock covers every resource of its command' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && ! -e "$chk" ]] && echo pass)"
+  rm -rf "$MLOCK"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource checkout --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a parent that holds no lock changes nothing: the command takes its own locks' "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && ! -e "$chk" ]] && echo pass)"
+
+  # The test services belong to the project, so every checkout of it shares one lock, whatever the form of its GitHub remote.
+  local remote_dir reference_lock distinct_lock
+  remote_lock() {
+    remote_dir="$(mktemp -d "$tmp/remote.XXXXXX")"
+    git init -q "$remote_dir"
+    git -C "$remote_dir" remote add origin "$1"
+    lock_of "$remote_dir" test-services
+  }
+  reference_lock="$(remote_lock 'git@github.com:Acme/Shop.git')"
+  check 'an SSH checkout and an HTTPS clone of one GitHub project share one test-services lock' \
+    "$([[ "$(remote_lock 'https://github.com/acme/shop')" == "$reference_lock" && "$(remote_lock 'https://deploy@github.com/ACME/shop.git')" == "$reference_lock" && "$(remote_lock 'ssh://git@github.com/Acme/Shop')" == "$reference_lock" ]] && echo pass)"
+  distinct_lock="$(remote_lock 'git@github.com:acme/other.git')"
+  check 'two GitHub projects keep two test-services locks' "$([[ "$distinct_lock" != "$reference_lock" && "$distinct_lock" == "$(remote_lock 'https://github.com/acme/other')" ]] && echo pass)"
+  reference_lock="$(remote_lock 'git@example.com:acme/shop.git')"
+  check 'a remote that is not a GitHub one keeps its raw form' \
+    "$([[ "$reference_lock" == "$(remote_lock 'git@example.com:acme/shop.git')" && "$reference_lock" != "$(remote_lock 'https://example.com/acme/shop.git')" && "$reference_lock" != "$(remote_lock 'git@github.com:acme/shop.git')" ]] && echo pass)"
 
   # A lock left by a dead holder is reclaimed by the waiter, for each kind of lock.
   local kind kind_lock

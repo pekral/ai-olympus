@@ -40,7 +40,7 @@ A fix can close the reported case and leave a way around it open. Use ordinary R
    4. Run the attacks.
    5. Run the `pwd -P` check on the swap directory again, then copy every file back from the swap directory only. Confirm that the `git diff` of the fixed tracked files equals the saved diff and that each new file matches its copy. When the round-trip check fails, stop `Blocked` and commit nothing, name the swap path in the handoff, and keep the worktree: the swap directory in its ignored run directory holds the fix for recovery, so a worktree that holds a `Blocked` swap is retained. Delete the swap directory after the check passes.
 
-   Run every attack, in this step and in step 4, with the project's test command through `commands/_shared/run-gate.sh --exclusive --command "<command>"` (`@skills/resolve-issue/references/quality-gates.md` *Targeted checks take the machine lock too*). An attack that passes on the code before the fix reproduces nothing: rewrite it until it fails, or drop it.
+   Run every attack, in this step and in step 4, with the project's test command through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services` (`@skills/resolve-issue/references/quality-gates.md` *Targeted checks take the machine lock too*). An attack that passes on the code before the fix reproduces nothing: rewrite it until it fails, or drop it.
 4. **Make each attack pass on the fixed code.** An attack that still fails got through the fix. Change the fix before the push, then run every attack again.
 5. **Keep every attack as a regression test.** The attacks stay in the class test and land in the fix commit.
 

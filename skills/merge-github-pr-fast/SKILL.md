@@ -67,7 +67,7 @@ Read `statusCheckRollup[]` of the loader document of step 1 and decide with the 
 
 **Fallback gate.** The gate is met only when the project's quality gate passes on the gated head in this run:
 1. Check out the gated head and confirm a clean tree: `git status --porcelain --untracked-files=all` prints nothing.
-2. Run the trusted copy of `commands/_shared/verify-gate.sh --tier full <gated head>` (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted gate-record check*) and `commands/_shared/run-gate.sh --tier full` exactly as `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate* step 3.1 and step 3.3 direct, including the exits `5` (discovered gate command through `run-gate.sh --exclusive --command`), `3`, and the lock wait. No verified copy accepts no record, and the gate runs.
+2. Run the trusted copy of `commands/_shared/verify-gate.sh --tier full <gated head>` (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted gate-record check*) and `commands/_shared/run-gate.sh --tier full` exactly as `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate* step 3.1 and step 3.3 direct, including the exits `5` (discovered gate command through `run-gate.sh --exclusive --command` with `--resource test-services`), `3`, and the lock wait. No verified copy accepts no record, and the gate runs.
 3. Only a green result meets the gate. A failure, a fixer rewrite of a tracked file, a refusal, or a gate that cannot run stops the run. This skill never commits the rewrite.
 
 ### 4. Read the merge strategy

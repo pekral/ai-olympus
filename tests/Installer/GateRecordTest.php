@@ -119,6 +119,16 @@ test('run-gate self-test covers the record, the lock, concurrency, and every ref
         'a declared run behind a machine-wide holder exits 6 and names the machine lock',
         'an unknown resource is a usage error',
         '--resource without --exclusive is a usage error',
+        'a command takes the lock its parent does not hold, after the parent locks, and passes the chain on',
+        'a command whose parent holds only the test services still waits for a CPU slot',
+        'a lock that comes before a lock of the parent in the fixed order is refused with exit 3 and nothing runs',
+        'a command that declares nothing is refused under a parent that holds only a resource lock',
+        'a parent that holds a CPU slot gives no test services to its command',
+        'a parent that holds the machine-wide lock covers every resource of its command',
+        'a parent that holds no lock changes nothing: the command takes its own locks',
+        'an SSH checkout and an HTTPS clone of one GitHub project share one test-services lock',
+        'two GitHub projects keep two test-services locks',
+        'a remote that is not a GitHub one keeps its raw form',
         'a failing command fails the gate and records the failure',
         'a gate that changes the tree during the run never records a pass',
         'a dirty tree at the start refuses both tiers and writes nothing',
@@ -302,7 +312,7 @@ test('every agent and skill in the issue table uses the gate scripts', function 
 
     expect($read('agents/donatello.md'))->toContain('The checks run as `commands/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($read('agents/donatello.md'))->toContain(
-        '`commands/_shared/run-gate.sh --exclusive` for the `pr-gate` fixers before each push, `commands/_shared/run-fast-checks.sh`',
+        '`commands/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, `commands/_shared/run-fast-checks.sh`',
     );
     expect($read('agents/donatello.md'))->toContain('unless CI on the PR head is green and the push follows no rebase that resolved a conflict');
 
@@ -702,8 +712,8 @@ test('every instruction that runs the tests of a change names the wrapper', func
 
     foreach ([
         'skills/resolve-issue/SKILL.md' => [
-            'run the test (`run-gate.sh --exclusive`) and confirm it fails',
-            'Run affected-area tests (`run-gate.sh --exclusive`) and confirm correctness',
+            'run the test (`run-gate.sh --exclusive` with `--resource test-services`) and confirm it fails',
+            'Run affected-area tests (`run-gate.sh --exclusive` with `--resource test-services`) and confirm correctness',
         ],
         'skills/test-driven-development/SKILL.md' => [
             'Run the test through `commands/_shared/run-gate.sh --exclusive',
@@ -740,6 +750,11 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('ai-olympus-cpu-%s.lock')
         ->toContain('# The size of the CPU-only semaphore: the manifest key `lock.cpu-slots`, 1 to 8, default 2.');
     expect(gateExecutableCode('gate-record.sh'))->toContain('gate_lock_take_unit "$unit" || return $?');
+    $recordCode = gateExecutableCode('gate-record.sh');
+    expect($recordCode)->toContain('gate_lock_inherit "${units[@]+"${units[@]}"}" || status=$?');
+    expect($recordCode)->toContain('parsed="$(github_target_from_remote 2>/dev/null || true)"');
+    expect($recordCode)->not->toContain('github\\.com');
+    expect($read('skills/_shared/github-target.sh'))->toContain('-e \'s#^ssh:/{2}git@github\\.com/#https://github.com/#\'');
     expect(gateScript('gate-lock.sh'))
         ->toContain('"status reports a dead $kind holder, names its resource, and exits 10"')
         ->toContain('"repair releases the lock of a dead $kind holder and the ledger names that lock"')
@@ -773,7 +788,9 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('**A command that declares no resource keeps the machine-wide lock**')
         ->toContain('**The machine gate record stays keyed to the git tree.**')
         ->toContain('A project guideline that names the shared services of the project')
-        ->toContain('the manifest key `lock.cpu-slots` (1 to 8, default 2)');
+        ->toContain('the manifest key `lock.cpu-slots` (1 to 8, default 2)')
+        ->toContain('A lock of the set that the holder does not hold is taken after the holder\'s locks')
+        ->toContain('a GitHub origin as `owner/name` in lower case (`github_target_from_remote`)');
     expect($read('rules/git/general.md'))
         ->toContain('**A heavy command waits only for a command that uses the same resource.**')
         ->toContain('A command that declares no resource takes the machine-wide lock and waits for every other heavy command');
