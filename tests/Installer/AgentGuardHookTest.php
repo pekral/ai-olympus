@@ -6,20 +6,7 @@ use Symfony\Component\Process\Process;
 use Tests\Support\AgentGuardDecision;
 use Tests\Support\AgentGuardRun;
 
-/**
- * @param array<string, mixed> $toolInput
- */
-function agentGuardHookInput(?string $agentType, array $toolInput = ['command' => 'git status'], string $permissionMode = 'default'): string
-{
-    $input = ['hook_event_name' => 'PreToolUse', 'permission_mode' => $permissionMode, 'tool_name' => 'Bash', 'tool_input' => $toolInput];
-
-    return json_encode($agentType === null ? $input : [...$input, 'agent_type' => $agentType], JSON_THROW_ON_ERROR);
-}
-
-function agentGuardHookDecision(string $root, string $input): AgentGuardDecision
-{
-    return AgentGuardDecision::fromHookOutput(AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root])->getOutput());
-}
+require_once __DIR__ . '/../Support/AgentGuardHelpers.php';
 
 /**
  * @return non-empty-string
@@ -27,14 +14,6 @@ function agentGuardHookDecision(string $root, string $input): AgentGuardDecision
 function agentGuardExecPrefix(string $role, string $root): string
 {
     return '/bin/bash \'' . AgentGuardRun::script() . '\' exec ' . $role . ' --project \'' . $root . '\' -- ';
-}
-
-/**
- * @param array<array-key, mixed> $permissions
- */
-function agentGuardWriteSettings(string $path, array $permissions): void
-{
-    installerWriteFile($path, json_encode(['permissions' => $permissions], JSON_THROW_ON_ERROR));
 }
 
 test('the hook wraps the command of a confined role in the absolute exec prefix with the project', function (string $agentType, string $role): void {
@@ -1293,28 +1272,6 @@ test(
     'the first of two replacement options' => ['echo e | xargs -I X -I Y gh pr mXrge 1', 'deny'],
     'the last of two replacement options' => ['echo e | xargs -I Q -I X gh pr mXrge 1', 'deny'],
 ])->with(['default', 'bypassPermissions']);
-
-/**
- * @return array<string, string>
- */
-function agentGuardDecisionsByMode(string $root, string $role, string $command): array
-{
-    $decisions = [];
-
-    foreach (['default', 'acceptEdits', 'dontAsk', 'plan'] as $mode) {
-        $decisions[$mode] = agentGuardHookDecision($root, agentGuardHookInput($role, ['command' => $command], $mode))->permissionDecision;
-    }
-
-    return $decisions;
-}
-
-/**
- * @return array<string, string>
- */
-function agentGuardSameInEveryMode(string $decision): array
-{
-    return ['default' => $decision, 'acceptEdits' => $decision, 'dontAsk' => $decision, 'plan' => $decision];
-}
 
 /**
  * @return list<string>
