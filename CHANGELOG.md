@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-11-30
+
 - 🔒 **Fixed**: a merge accepts a delegated security review only for the exact head commit it merges. `commands/_shared/security-delivery.php` compares the head SHA passed to `--match-head-commit` with the `Reviewed revision:` of the verified security comment and no longer compares dates. A missing, malformed, or different SHA blocks the merge, and the merge runs the check again after every commit that its pre-merge quality gate adds.
 
 - 🐛 **Fixed**: a shipped text no longer starts a command with a bare `skills/_shared/<script>` path, which exists only in a clone of the package and never in a host project (#749). The commands name the installed copy as `<skills>/_shared/<script>`, and `rules/general/general.md` *Installed script paths* states once that `<skills>` is `.claude/skills` on Claude Code and `.agents/skills` on Codex. The installer still copies every file unchanged, so the trusted-copy check of `verify-installed-copy.sh` is unaffected.
