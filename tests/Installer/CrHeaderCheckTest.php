@@ -121,7 +121,7 @@ test('the publication step checks the header lines of the record it then publish
         . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>';
 
     expect(substr_count($contract, '- **Check the record before publishing.**'))->toBe(1)
-        ->and(substr_count($contract, '`skills/_shared/check-cr-header.sh --file <record-file>`'))->toBe(1)
+        ->and(substr_count($contract, '`<skills>/_shared/check-cr-header.sh --file <record-file>`'))->toBe(1)
         ->and(substr_count($contract, '`META_FILE="$(mktemp "${TMPDIR:-/tmp}/cr-record.XXXXXX")"`, never a fixed name'))->toBe(1)
         ->and(substr_count($contract, 'verifies both the `Merge verdict:` line and the `Security assessment:` line in one pass'))->toBe(1)
         ->and(substr_count($contract, 'Publish only after exit `0`; any other exit code is a refusal.'))->toBe(1)

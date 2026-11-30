@@ -137,7 +137,7 @@ test('every list of machine lock wrappers names the fast checks', function (stri
     ],
     'orchestration machine directory' => [
         'rules/compound-engineering/orchestration.md',
-        '`commands/_shared/run-validation.sh`, `commands/_shared/run-fast-checks.sh`, and `skills/_shared/test-integrity.sh` create and remove it',
+        '`commands/_shared/run-validation.sh`, `commands/_shared/run-fast-checks.sh`, and `<skills>/_shared/test-integrity.sh` create and remove it',
     ],
     'quality-gates repair conditions' => [
         'skills/resolve-issue/references/quality-gates.md',

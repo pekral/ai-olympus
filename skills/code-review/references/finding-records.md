@@ -6,7 +6,7 @@ The contract adds no review format. It reads the two reports the review already 
 
 ## Command
 
-`skills/_shared/extract-findings.sh` is the only implementation. It is a plain shell script that needs `jq` and `sha256sum` or `shasum`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.
+`<skills>/_shared/extract-findings.sh` is the only implementation. It is a plain shell script that needs `jq` and `sha256sum` or `shasum`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.
 
 ```text
 extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] [--store <file>]

@@ -24,7 +24,7 @@ test('one rule section owns the visible review text, its allowed names, and its 
         ->and($section)->toContain('the reviewed project\'s own commands, as the project runs them (`vendor/bin/pest --coverage`, `composer build`)')
         ->and($section)->toContain('a path or a file name that the reviewed repository holds')
         ->and($section)->toContain('the hidden machine record of a GitHub review')
-        ->and($section)->toContain('`skills/_shared/check-visible-review-text.php`')
+        ->and($section)->toContain('`<skills>/_shared/check-visible-review-text.php`')
         ->and($section)->toContain('**Claude Code and Codex follow the same rule.**');
 });
 

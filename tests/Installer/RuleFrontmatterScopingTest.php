@@ -281,7 +281,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: a data transformation moved out of an Enum goes to a Data Builder even when it is simple and has one caller.
         // Re-baselined: every coverage run goes through `run-gate.sh --exclusive` (issue #409).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
-        'rules/php/core-standards.md' => '7626ae5482e436c6071fd1afc0d3f345f457f94c63486c512278ef34910b9c89',
+        // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
+        'rules/php/core-standards.md' => 'eb1a0ebf4761b6f63fcbd3dc11cbf01743ca619cb83cf31a7d427b00a1d22428',
         // Re-baselined: `## Query Analysis` gained the connection and blast-radius statement a
         // review of a changed query makes, and the per-row exception is justified in the PR
         // description instead of a code comment. Nothing else in the file moved.
@@ -509,7 +510,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the merge risk command takes the exact base and head, so a focused tooling scope fails closed (#676).
         // Re-baselined: a focused tooling review carries the `Focused scope:` header line that the merge gate reads (#676).
         // Re-baselined: the focused scope line is the canonical form, and the merge gate reads the record through `cr-header.sh --focused-marker` (#676).
-        'rules/code-review/general.md' => 'cc311a591762af9f4d613350db1adca1ff0642fdbb26d650fc546ab178f91a89',
+        // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
+        'rules/code-review/general.md' => 'b413099880792c69f0cc115a8ecf2967e0b602d9cf81a2380375d4643463cb8a',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -597,7 +599,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // `update-description.sh`, never a raw `acli jira workitem edit` (issue #713).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: a CR summary is known by its shape and its final marker block, not by a byline (#712).
-        'rules/jira/general.md' => '94e1d8c375e2fc25b8bdec4b9d9f0fa9e72a83cc18682e7e88a82eb5674a0356',
+        // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
+        'rules/jira/general.md' => 'feb4413820581da54d3278ac898db7d1772eb9ac4682d3c22ff75a5f86c7830a',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

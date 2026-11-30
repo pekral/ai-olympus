@@ -241,9 +241,9 @@ test('do-it and the triage read the one count, and the counter owns the method',
     $derive = packageSource('skills/github-issue-triage/scripts/derive-effort.sh');
     $counter = packageSource('skills/_shared/count-assignment.sh');
 
-    expect($doIt)->toContain('the `count=` line of `skills/_shared/count-assignment.sh --assignment <a file holding the text of the item>`')
+    expect($doIt)->toContain('the `count=` line of `<skills>/_shared/count-assignment.sh --assignment <a file holding the text of the item>`')
         ->and($doIt)->toContain('`@skills/github-issue-triage/SKILL.md` *Effort derivation* reads the same line')
-        ->and($triage)->toContain('the `count=` line of `skills/_shared/count-assignment.sh --assignment <file>`')
+        ->and($triage)->toContain('the `count=` line of `<skills>/_shared/count-assignment.sh --assignment <file>`')
         ->and($triage)->toContain('the one owner of the method `files-and-criteria`')
         ->and($derive)->toContain('count-assignment.sh')
         ->and($derive)->not->toContain('match(rest')

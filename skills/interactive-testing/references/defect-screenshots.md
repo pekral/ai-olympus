@@ -1,6 +1,6 @@
 # Defect screenshots
 
-Expanded procedure for `@skills/interactive-testing/SKILL.md` *Report* and the capture-evidence step of the interactive-testing agent. A reproduced UI defect can show its verified screenshot under its GitHub finding. The JIRA summary can show the same verified pixels next to its finding. This file owns what may be captured, what may be published, and how. The publishers enforce the same conditions in code (`skills/_shared/screenshot-guard.sh`).
+Expanded procedure for `@skills/interactive-testing/SKILL.md` *Report* and the capture-evidence step of the interactive-testing agent. A reproduced UI defect can show its verified screenshot under its GitHub finding. The JIRA summary can show the same verified pixels next to its finding. This file owns what may be captured, what may be published, and how. The publishers enforce the same conditions in code (`<skills>/_shared/screenshot-guard.sh`).
 
 ## Which finding gets a screenshot
 
@@ -22,7 +22,7 @@ A screenshot is published only when **all** of these hold. A condition that is u
 ## The manifest
 
 For each screenshot the interactive-testing agent adds one row to its Evidence section, and the reviewer copies it into the screenshot manifest of the review (`screenshots`). The row carries `finding_id`, `finding_type` (`bug`, `tests`, `refactor`, `performance`, or `documentation`), `do_not_file_publicly`, `state` (`head` or `base`), `default_branch` (the resolved default branch for `base`, else `null`), `file`, `masking` (`none`), `crop` (`element` only), `own_data_only`, `not_error_page`, `masked_in_capture_session: false`, and the two state sentences `observed` and `observed_review` (*The caption of a screenshot*).
-The file lies directly in `.claude/run/<source-slug>.artifacts/` and its name matches `^[a-z0-9-]{1,100}\.png$`. `skills/_shared/screenshot-guard.sh manifest` refuses an entry that misses a field or a condition, and the publishers print the reason.
+The file lies directly in `.claude/run/<source-slug>.artifacts/` and its name matches `^[a-z0-9-]{1,100}\.png$`. `<skills>/_shared/screenshot-guard.sh manifest` refuses an entry that misses a field or a condition, and the publishers print the reason.
 
 The interactive-testing agent writes the independent `<slug>.screenshot-evidence.json` beside `<slug>.screenshots.json` in the run directory after inspecting the re-encoded crop.
 For a JIRA assignment, copy the canonical ticket URL from the run owner’s dispatch into `jira_source`. The publisher checks its exact site and key together with the PR URL.
@@ -56,7 +56,7 @@ A finding that carries a screenshot names, right after its change type, the part
 
 ## The baseline of a regression
 
-- **The same test worktree.** Walk the same step on the default branch with the test worktree of `@skills/interactive-testing/SKILL.md` *Local readiness* item 1, moved to `origin/<default>` with `skills/_shared/branch-worktree.sh open`. No further worktree exists, so the run cleanup of the orchestrating command removes this one as before.
+- **The same test worktree.** Walk the same step on the default branch with the test worktree of `@skills/interactive-testing/SKILL.md` *Local readiness* item 1, moved to `origin/<default>` with `<skills>/_shared/branch-worktree.sh open`. No further worktree exists, so the run cleanup of the orchestrating command removes this one as before.
 - **Before the migrations of the head.** Take the base screenshot before the pending migrations of the head run against the local database. When that database already holds a migration the base commit does not have, the base walk shows a state that never existed. Then either create a database for the base walk with the project's documented setup and drop it when the walk ends, or leave the baseline out and say so. A rollback and `migrate:fresh` stay forbidden.
 - **The default branch name.** `default_branch` of a `base` row takes the name of the resolved default branch, and it matches `^[A-Za-z0-9._/-]{1,100}$`.
 

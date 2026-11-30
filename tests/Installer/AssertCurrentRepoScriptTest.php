@@ -193,7 +193,7 @@ test('every skill that acts on a GitHub reference wires the repository-ownership
         expect(
             crContractText($skill === 'process-code-review' ? 'commands/_shared/orchestration/process-code-review.inc' : 'skills/' . $skill . '/SKILL.md'),
         )->toContain(
-            'skills/_shared/assert-current-repo.sh',
+            '<skills>/_shared/assert-current-repo.sh',
         );
     }
 });

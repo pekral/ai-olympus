@@ -217,7 +217,7 @@ test('the skill reuses an existing issue, creates a flat issue only for the rest
 test('the skill orders and batches only through the two helpers and publishes no number without a method', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Order and batch only through `skills/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`.')
+    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`.')
         ->and($skill)->toContain('Never order or overlap items by your own judgement.')
         ->and($skill)->toContain('Publish no number that this run did not derive by a stated method.')
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('Method `files-and-criteria`')
@@ -408,7 +408,7 @@ test('the Bash boundary of krang says what both helpers read and stays under the
     $krang = normalizedPackageSource('commands/_shared/krang-workflow.inc');
 
     expect($krang)->toContain('`commands/_shared/plan-parallel.sh` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)')
-        ->and($krang)->toContain('`skills/_shared/order-work-queue.sh` (queue order; reads stdin, writes nothing)')
+        ->and($krang)->toContain('`<skills>/_shared/order-work-queue.sh` (queue order; reads stdin, writes nothing)')
         ->and($krang)->not->toContain('both reading stdin only')
         ->and(strlen((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc')))->toBeLessThan(135_000);
 });

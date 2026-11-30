@@ -1459,7 +1459,7 @@ test('analyze-problem enforces inventory -> download -> security gate -> safe-on
     expect($content)->toContain('skills/code-review-github/scripts/download-attachments.sh');
     expect($content)->toContain('skills/code-review-jira/scripts/download-attachments.sh');
     expect($content)->toContain('skills/code-review-bugsnag/scripts/download-attachments.sh');
-    expect($content)->toContain('skills/_shared/scan-attachments.sh');
+    expect($content)->toContain('<skills>/_shared/scan-attachments.sh');
     expect($content)->toContain('Read only files under `safe/`');
 });
 

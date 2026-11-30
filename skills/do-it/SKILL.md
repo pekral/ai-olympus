@@ -46,7 +46,7 @@ An item reuses an issue when one already delivers it. Settle each item in this o
 4. **Several trusted candidates cover the item.** Reuse the oldest open one and name the others in the evidence.
 5. **No trusted candidate covers the item.** The item is `new`.
 
-A reused issue number belongs to one item. When two items match the same issue, the first keeps it and the other gets a new issue (`skills/_shared/order-work-queue.sh` refuses a repeat).
+A reused issue number belongs to one item. When two items match the same issue, the first keeps it and the other gets a new issue (`<skills>/_shared/order-work-queue.sh` refuses a repeat).
 
 Done when every item has `new` or `existing:<number>`, and every one of them has evidence.
 
@@ -58,7 +58,7 @@ Record each key with its evidence under `## Ordering keys`.
 | --- | --- |
 | priority | The `priority:` label of a reused issue. Otherwise the derivation of `@skills/github-issue-triage/SKILL.md` *Priority derivation* from the conventional-commits prefix of the title. A reused issue with neither is `low`, and the brief records `untriaged`. |
 | difficulty | The `tier` of `commands/_shared/classify-risk.sh --assignment <the text of the item>`, with `--files` from the item's *files* key when it is non-empty. Record the `signal=` lines. |
-| duration | Method `files-and-criteria`: the `count=` line of `skills/_shared/count-assignment.sh --assignment <a file holding the text of the item>`. The script owns the definition: the distinct files the text names plus its criteria. `@skills/github-issue-triage/SKILL.md` *Effort derivation* reads the same line. It is a count read from the text, not a time. |
+| duration | Method `files-and-criteria`: the `count=` line of `<skills>/_shared/count-assignment.sh --assignment <a file holding the text of the item>`. The script owns the definition: the distinct files the text names plus its criteria. `@skills/github-issue-triage/SKILL.md` *Effort derivation* reads the same line. It is a count read from the text, not a time. |
 | depends-on | The `## Dependencies` section of the item, mapped to item ids. A dependency outside the queue is already done. |
 | files | The paths the instructions of the item name (the issue text names none), each confirmed with `git ls-files`. An item whose instructions name no file keeps the list empty, which keeps it out of every parallel batch. |
 
@@ -66,7 +66,7 @@ Done when every item has all five keys, and the duration has its method name.
 
 ### 5. Create the issues and fix the order
 
-1. Run `skills/_shared/order-work-queue.sh` with one line per item (`references/queue-brief.md` *Input of the helpers*). Record its output under `## Queue order`. The helper orders by priority, then difficulty, then duration, shortest first. A dependency comes before its dependent and inherits the priority of its most urgent dependent, and the `inherits.` lines name each case.
+1. Run `<skills>/_shared/order-work-queue.sh` with one line per item (`references/queue-brief.md` *Input of the helpers*). Record its output under `## Queue order`. The helper orders by priority, then difficulty, then duration, shortest first. A dependency comes before its dependent and inherits the priority of its most urgent dependent, and the `inherits.` lines name each case.
 2. Create an issue for each id in `create=`, and only for those ids, through `@skills/create-issues-from-text/SKILL.md`, after the dependency check and the guard below. Assign it, label it as that skill states, and fill `## Dependencies` with the issue numbers of the dependencies. Record each issue number in the brief.
    - **Dependency check.** Walk the items in `order=`. An item, new or reused, that depends on an item with no issue (withheld or refused), or on a `Blocked` item, becomes `Blocked: depends on item-<n>`. A new one gets no issue and a reused one keeps its issue. The run records the blocker only under `## Unit status` of the brief. An item that the guard below withholds keeps the reason of the guard, because the guard runs on it first. The id and the state of the other item never reach a tracker.
    - **Native links.** Each dependency between two issues of the queue is also a native link (`@rules/compound-engineering/assignment.md` *Native links between issues*). The run creates none, and the report lists each missing link with its recommended type.

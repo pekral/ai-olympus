@@ -147,7 +147,7 @@ test('the contract is written once, in the code-review skill', function (): void
 
     expect($reference)
         ->toContain('This file is the one contract for finding the defect classes that recur across independent pull requests.')
-        ->toContain('`skills/_shared/analyze-recurrence.sh` is the only implementation.')
+        ->toContain('`<skills>/_shared/analyze-recurrence.sh` is the only implementation.')
         ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
         ->toContain('- **The defect class is the cause category** of the record: its `category` and `cause_key`, inside one repository.')
         ->toContain('- **A record with no identified cause forms no class.**')

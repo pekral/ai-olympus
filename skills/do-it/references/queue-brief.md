@@ -2,7 +2,7 @@
 
 ## Input of the helpers
 
-`skills/_shared/order-work-queue.sh` reads one line per item, in the order of the instructions:
+`<skills>/_shared/order-work-queue.sh` reads one line per item, in the order of the instructions:
 
 ```text
 <id>|<priority>|<difficulty>|<duration>|<method>|<depends-on>|<issue>|<evidence>

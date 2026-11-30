@@ -87,7 +87,7 @@ test('the contract is written once, in the code-review skill, and lists the reco
     expect($reference)
         ->toContain('This file is the one contract for turning a published code-review report into machine-readable finding records.')
         ->toContain('The contract adds no review format.')
-        ->toContain('`skills/_shared/extract-findings.sh` is the only implementation.')
+        ->toContain('`<skills>/_shared/extract-findings.sh` is the only implementation.')
         ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
         ->toContain('Reading the two reports never changes their contents or writes a record.')
         ->and(packageSource('commands/_shared/orchestration/feedback-loop.inc'))->toContain(

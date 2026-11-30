@@ -56,7 +56,7 @@ test('the rule owns the foreign repository definition, the policy paths, and the
 
     expect($section)
         ->toContain('`viewerPermission` is not `ADMIN`, `MAINTAIN`, or `WRITE`')
-        ->toContain('`skills/_shared/contribution-policy.sh --base <owner/repo> [--head <owner/repo>]`')
+        ->toContain('`<skills>/_shared/contribution-policy.sh --base <owner/repo> [--head <owner/repo>]`')
         ->toContain('Only `ai-policy=none` frees generated text.')
         ->toContain('The pull request is a Draft with an outline.')
         ->toContain('skills/resolve-issue/templates/pull-request-outline.md')
@@ -98,12 +98,12 @@ test('every step that generates text or promotes the pull request applies the ru
     }
 
     expect(contributionPolicySource('skills/resolve-issue/references/pull-request.md'))
-        ->toContain('skills/_shared/contribution-policy.sh --base')
+        ->toContain('<skills>/_shared/contribution-policy.sh --base')
         ->toContain('templates/pull-request-outline.md')
         ->toContain('On `repository=own`, or on `ai-policy=none`, nothing below changes.');
 
     expect(contributionPolicySource('skills/pr-summary/SKILL.md'))
-        ->toContain('skills/_shared/contribution-policy.sh --base')
+        ->toContain('<skills>/_shared/contribution-policy.sh --base')
         ->toContain('A JIRA or Bugsnag target is unchanged.');
 
     $promotingSteps = [

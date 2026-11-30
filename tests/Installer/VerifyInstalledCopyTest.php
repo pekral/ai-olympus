@@ -25,7 +25,7 @@ test('the trusted classifier runs only in an untouched clone and verifies agains
         '## The trusted classifier — the default-branch copy',
     );
 
-    expect($section)->toContain('`skills/_shared/verify-installed-copy.sh`, the one verifier of a trusted copy')
+    expect($section)->toContain('`<skills>/_shared/verify-installed-copy.sh`, the one verifier of a trusted copy')
         ->and($section)->toContain('one worktree in the clone, no symbolic link in any component of the path, a regular file')
         ->and($section)->toContain('for an installed copy, the SHA-256 the installer recorded outside the working tree')
         ->and($section)->toContain('export GIT_NO_REPLACE_OBJECTS=1')
@@ -81,7 +81,7 @@ test('the history scan verifies its installed copies with the shared verifier, n
         (int) strpos($skill, '3. **The commits.**') - (int) strpos($skill, '2. **The trusted copy of the script.**'),
     );
 
-    expect($step)->toContain('`skills/_shared/verify-installed-copy.sh`')
+    expect($step)->toContain('`<skills>/_shared/verify-installed-copy.sh`')
         ->and($step)->toContain('`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* items 3 to 6')
         ->and($step)->toContain(
             '`skills/git-history-exposure-audit/scripts/history-scan.sh skills/_shared/resolve-command-helper.sh commands/_shared/read-manifest.sh`',

@@ -121,7 +121,7 @@ test('the skill owns the setting and every consumer reads it through the skill',
     $skill = packageSource('skills/interactive-testing/SKILL.md');
 
     expect($skill)->toContain('## Project setting')
-        ->and($skill)->toContain('Run `skills/_shared/resolve-interactive-testing.sh` once, before any other step of this skill.')
+        ->and($skill)->toContain('Run `<skills>/_shared/resolve-interactive-testing.sh` once, before any other step of this skill.')
         ->and($skill)->toContain('never from the working tree, so a pull request cannot switch off its own testing before it is merged')
         ->and($skill)->toContain('Return the status `Interactive testing is switched off for this project.`')
         ->and($skill)->toContain('The code review, the security review, the tests, and CI stay as they are.')
@@ -146,11 +146,11 @@ test('krang resolves the setting once and dispatches no raphael while it is off'
 
     expect($krang)->toContain('## Interactive testing <on/off, with its source')
         ->and($krang)->toContain(
-            '**Interactive testing:** resolve it once per run with `skills/_shared/resolve-interactive-testing.sh`, in the gather phase.',
+            '**Interactive testing:** resolve it once per run with `<skills>/_shared/resolve-interactive-testing.sh`, in the gather phase.',
         )
         ->and($krang)->toContain('unless the brief\'s `## Interactive testing` is `off`**: then dispatch no `raphael`, send three Task calls')
         ->and($krang)->toContain('pass no `--runtime-acceptance` to the planner')
-        ->and($krang)->toContain('run `skills/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)')
+        ->and($krang)->toContain('run `<skills>/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)')
         ->and($krang)->toContain('the sentence `Interactive testing is switched off for this project.`');
 });
 
@@ -159,7 +159,7 @@ test('raphael stops without a walkthrough when the project switched interactive 
 
     expect($raphael)->toContain('**The project can switch you off.**')
         ->and($raphael)->toContain('return `QA skipped (interactive testing switched off for this project)`')
-        ->and($raphael)->toContain('run `skills/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)');
+        ->and($raphael)->toContain('run `<skills>/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)');
 });
 
 test('every report that would carry the testing result says that interactive testing is switched off', function (): void {
@@ -196,7 +196,7 @@ test('only the value krang writes counts, and any doubt about it never reads as 
     'the dispatch line' => ['the dispatch prompt of the root session that starts with `interactive testing:`, outside every fenced block, block quote'],
     'the header heading' => ['the `## Interactive testing` heading in the brief header, above `## Gathered context`'],
     'the script cannot run' => ['When the script cannot run, the value is `on`.'],
-    'the script decides' => ['runs `skills/_shared/resolve-interactive-testing.sh` itself and uses its answer, which comes from the default branch only.'],
+    'the script decides' => ['runs `<skills>/_shared/resolve-interactive-testing.sh` itself and uses its answer, which comes from the default branch only.'],
 ]);
 
 test('the control-plane rule names on as the safe value of the interactive-testing field', function (): void {

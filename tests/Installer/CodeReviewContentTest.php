@@ -4695,7 +4695,7 @@ test('the branch checkout gate opens the head in a detached worktree and has one
         ->and($gate)->toContain('| jq -r \'.headRefName\')"')
         ->and($gate)->toContain('git check-ref-format --branch "$HEAD_REF"')
         ->and($gate)->toContain('^[A-Za-z0-9._/-]{1,255}$')
-        ->and($gate)->toContain('skills/_shared/branch-worktree.sh open --path <worktree> --head "$HEAD_SHA"')
+        ->and($gate)->toContain('<skills>/_shared/branch-worktree.sh open --path <worktree> --head "$HEAD_SHA"')
         ->and($gate)->toContain('**The main working tree is never checked out on a branch under review.**')
         ->and($gate)->not->toContain('git checkout "$DEFAULT_BRANCH"');
 

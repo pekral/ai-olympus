@@ -48,7 +48,7 @@ test('the prover and the record reader are part of the shell self-tests and the 
             'check \'a stale heartbeat of test-integrity.sh reads as a stuck wrapper of this package\'',
         )
         ->and(packageSource('rules/compound-engineering/concurrency.md'))
-        ->toContain('`skills/_shared/test-integrity.sh prove` holds it for its swap and both test runs.');
+        ->toContain('`<skills>/_shared/test-integrity.sh prove` holds it for its swap and both test runs.');
 });
 
 test('one reference owns the regression proof, and the skills point at it', function (): void {
@@ -84,7 +84,7 @@ test('donatello proves each regression test and hands the record over', function
     expect($agent)->toContain('- **Regression proof and test integrity** — on a bug fix, prove each regression test after the commit')
         ->and($agent)->toContain('Never remove, weaken, or skip a test, and never switch off or loosen a CI check, to make your own change pass.')
         ->and($agent)->toContain('- **Regression proof:** on a bug fix, `<record path> — proven` or `unprovable — <reason>`')
-        ->and($agent)->toContain('run `skills/_shared/test-integrity.sh prove` directly, never inside `run-gate.sh`')
+        ->and($agent)->toContain('run `<skills>/_shared/test-integrity.sh prove` directly, never inside `run-gate.sh`')
         ->and($skill)->toContain('After the commit, prove the regression test (`@skills/test-audit/references/test-integrity.md`).')
         ->and($skill)->toContain('8. **Tests proven and intact** — `@skills/test-audit/references/test-integrity.md`.')
         ->and(packageSource('skills/resolve-issue/references/pre-pr-self-check.md'))->toContain('(the eight listed in the skill body)');
@@ -96,7 +96,7 @@ test('leonardo verifies the proof only from the trusted copy and never runs the 
     expect($agent)->toContain('**Test-integrity agenda:**')
         ->and($agent)->toContain('A check that did not run returns `not converged — test-integrity check incomplete: <reason>`, never a clean review.')
         ->and($agent)->toContain(
-            'of that clone in its `verify` and `scan` modes only, after `skills/_shared/verify-installed-copy.sh` '
+            'of that clone in its `verify` and `scan` modes only, after `<skills>/_shared/verify-installed-copy.sh` '
             . 'printed `installed-copy-verdict=verified` in the same shell call',
         )
         ->and($agent)->toContain('and never its `prove` mode;');
@@ -226,6 +226,6 @@ test('a merge without a review takes the full path when the trusted scan lists a
     ],
     'low-risk path' => [
         'skills/merge-github-pr/references/low-risk-path.md',
-        '5. Run `scan --base <base tip> --head <headRefOid> --without-review` of the trusted copy of `skills/_shared/test-integrity.sh` in the same clone',
+        '5. Run `scan --base <base tip> --head <headRefOid> --without-review` of the trusted copy of `<skills>/_shared/test-integrity.sh` in the same clone',
     ],
 ]);

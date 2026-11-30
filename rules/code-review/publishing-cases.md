@@ -30,7 +30,7 @@ The run may still edit text that already exists: the pull-request body (for exam
 3. The helper prints `carried_lines=<n>` and one `carried: <line>` per carried line on stderr.
 4. The run that called the helper states every carried line, verbatim, in its report and its handoff.
 
-`skills/_shared/carry-operator-lines.php` implements the carry for both trackers. A previous version without a fingerprint, written before this rule, carries nothing and the helper says `reason=no-fingerprint`. `agent-note` comments and comments published with `--create` are never rewritten, so they carry nothing.
+`<skills>/_shared/carry-operator-lines.php` implements the carry for both trackers. A previous version without a fingerprint, written before this rule, carries nothing and the helper says `reason=no-fingerprint`. `agent-note` comments and comments published with `--create` are never rewritten, so they carry nothing.
 
 ## The last round publishes in its own run
 
@@ -45,7 +45,7 @@ The run may still edit text that already exists: the pull-request body (for exam
      - `splinter`: its `Status:` is `Security view done` and its `Clean:` is `yes`.
      - `raphael`: its `Status:` is one of the three clean forms of `agents/raphael.md` *Output*: `QA done`, `QA done (UI channel skipped — no UI effect)`, or `QA done (nothing to exercise)`. The last form has no walkthrough, so it needs nothing more. With either of the first two, every verdict of its `Result:` is `Met`, no row of its `Affected parts:` is `Failed` or `Blocked`, no input of its `Input probing:` is `vulnerable`, and its `Observations for other agents:` names nothing for `leonardo`.
      - `casey`: its `Status:` is `Database report done` or `Not applicable — no database operations`. Its items are advisory and never block the round.
-3. **The head has not moved.** `skills/_shared/quiet-run-check.sh verify` exited `0` for the round, and the `headRefOid` that the deterministic loader reads right before the publish equals the head SHA of the round.
+3. **The head has not moved.** `<skills>/_shared/quiet-run-check.sh verify` exited `0` for the round, and the `headRefOid` that the deterministic loader reads right before the publish equals the head SHA of the round.
 
 **When a condition fails, nothing changes.** `leonardo` publishes nothing and names the failed condition in its handoff. A view that is still running, a view that reports a finding, and a round that did not converge all take this path. `krang` holds the barrier and dispatches `publish: now` once, after every view is in.
 
@@ -53,7 +53,7 @@ The run may still edit text that already exists: the pull-request body (for exam
 
 **A review of the round head already on the pull request.** A handoff can be lost after the early post landed, so `krang` checks, before it dispatches `publish: now`, whether the round head already has its review. It reads two pieces of evidence and never the brief:
 
-1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `skills/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.
+1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.
 2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `leonardo` whose target is a review of this pull request (`#pullrequestreview-`), written after the dispatch of this round's `leonardo`. `post-inline-review.sh` writes that line itself, and no tracker text reaches the ledger.
 
 A `### leonardo — CR published` section of the brief is a report a person reads and never this evidence.

@@ -61,15 +61,15 @@ test('every review or test worktree is checked and removed only through the work
 })->with([
     'cleanup rule' => [
         'rules/git/general.md',
-        'Remove a review, test, or gate worktree only with `skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>`',
+        'Remove a review, test, or gate worktree only with `<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>`',
         'then run `git worktree remove <path>`',
     ],
-    'krang cleanup' => ['commands/_shared/krang-workflow.inc', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
-    'leonardo standalone' => ['agents/leonardo.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
-    'raphael grant' => ['agents/raphael.md', '`skills/_shared/branch-worktree.sh remove` on `.claude/worktrees/agent-test-<slug>-raphael` only'],
-    'splinter grant' => ['agents/splinter.md', '`skills/_shared/branch-worktree.sh remove` on your own review worktree only'],
-    'stale sweep' => ['commands/_shared/orchestration/stale-run-recovery.inc', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
-    'walkthrough' => ['skills/interactive-testing/SKILL.md', 'skills/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
+    'krang cleanup' => ['commands/_shared/krang-workflow.inc', '<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
+    'leonardo standalone' => ['agents/leonardo.md', '<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
+    'raphael grant' => ['agents/raphael.md', '`<skills>/_shared/branch-worktree.sh remove` on `.claude/worktrees/agent-test-<slug>-raphael` only'],
+    'splinter grant' => ['agents/splinter.md', '`<skills>/_shared/branch-worktree.sh remove` on your own review worktree only'],
+    'stale sweep' => ['commands/_shared/orchestration/stale-run-recovery.inc', '<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>'],
+    'walkthrough' => ['skills/interactive-testing/SKILL.md', '<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID'],
 ]);
 
 test('no agent reads its review or test worktree with a plain git status', function (string $path, string $grant): void {
@@ -78,15 +78,15 @@ test('no agent reads its review or test worktree with a plain git status', funct
     'leonardo' => [
         'agents/leonardo.md',
         'run `git diff`, `git log`, `git show`, and every other read of your review worktree, such as `git status`, '
-            . 'only as `skills/_shared/branch-worktree.sh git --path <path> -- <command>`',
+            . 'only as `<skills>/_shared/branch-worktree.sh git --path <path> -- <command>`',
     ],
-    'raphael' => ['agents/raphael.md', 'only as `skills/_shared/branch-worktree.sh git --path <path> -- <command>`'],
+    'raphael' => ['agents/raphael.md', 'only as `<skills>/_shared/branch-worktree.sh git --path <path> -- <command>`'],
     'splinter' => [
         'agents/splinter.md',
         'run `git diff`, `git log`, `git show`, and every other read of your review worktree, such as `git status`, '
-            . 'only as `skills/_shared/branch-worktree.sh git --path <path> -- <command>`',
+            . 'only as `<skills>/_shared/branch-worktree.sh git --path <path> -- <command>`',
     ],
-    'splinter diff' => ['agents/splinter.md', 'its diff through `skills/_shared/branch-worktree.sh git --path <path> -- diff <base>..<head>`'],
+    'splinter diff' => ['agents/splinter.md', 'its diff through `<skills>/_shared/branch-worktree.sh git --path <path> -- diff <base>..<head>`'],
 ]);
 
 test('the checkout gate reads the branch in a detached worktree and leaves the main tree on its branch', function (string $text): void {
@@ -94,10 +94,10 @@ test('the checkout gate reads the branch in a detached worktree and leaves the m
 })->with([
     'the head commit' => ['`HEAD_SHA` is the head commit the gate opens: the PR head SHA from the loaded context (`headRefOid`)'],
     'the later reads' => [
-        'such as `git status`, `git diff`, `git show`, or `git log`, as `skills/_shared/branch-worktree.sh git --path <worktree> -- <command>`.',
+        'such as `git status`, `git diff`, `git show`, or `git log`, as `<skills>/_shared/branch-worktree.sh git --path <worktree> -- <command>`.',
     ],
     'the one list of the mechanisms' => ['the table in its header is the one list of the git mechanisms that run a program'],
-    'the open' => ['Run `skills/_shared/branch-worktree.sh open --path <worktree> --head "$HEAD_SHA"` in the main tree.'],
+    'the open' => ['Run `<skills>/_shared/branch-worktree.sh open --path <worktree> --head "$HEAD_SHA"` in the main tree.'],
     'the principle' => ['**The main working tree is never checked out on a branch under review.**'],
     'the remote ref' => ['Require `git rev-parse "origin/$HEAD_REF"` to print `HEAD_SHA`.'],
 ]);
@@ -107,13 +107,13 @@ test('every worktree that reads a branch under review is created and moved only 
 })->with([
     'leonardo creates' => [
         'agents/leonardo.md',
-        '`skills/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo --head <head-sha> && git worktree lock',
+        '`<skills>/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo --head <head-sha> && git worktree lock',
     ],
-    'leonardo moves' => ['agents/leonardo.md', 'move it to the new head with `skills/_shared/branch-worktree.sh open --path <path> --head <head-sha>`'],
-    'raphael compares' => ['agents/raphael.md', 'with `skills/_shared/branch-worktree.sh open`, and never switch the main checkout;'],
+    'leonardo moves' => ['agents/leonardo.md', 'move it to the new head with `<skills>/_shared/branch-worktree.sh open --path <path> --head <head-sha>`'],
+    'raphael compares' => ['agents/raphael.md', 'with `<skills>/_shared/branch-worktree.sh open`, and never switch the main checkout;'],
     'splinter moves' => [
         'agents/splinter.md',
-        'run `skills/_shared/branch-worktree.sh open` and `skills/_shared/branch-worktree.sh git` on your own review worktree only',
+        'run `<skills>/_shared/branch-worktree.sh open` and `<skills>/_shared/branch-worktree.sh git` on your own review worktree only',
     ],
     'the walkthrough' => ['skills/interactive-testing/SKILL.md', '**The revision under test runs, and the main tree is never switched to it.**'],
 ]);

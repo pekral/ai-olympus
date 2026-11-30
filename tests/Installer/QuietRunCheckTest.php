@@ -107,12 +107,12 @@ test('the loop reference owns the contract: what to run, how to read each exit c
         ->and(
             substr_count(
                 $scope,
-                'run `skills/_shared/quiet-run-check.sh record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` (`.codex/run/` under Codex)',
+                'run `<skills>/_shared/quiet-run-check.sh record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` (`.codex/run/` under Codex)',
             ),
         )->toBe(
             1,
         )
-        ->and(substr_count($scope, 'run `skills/_shared/quiet-run-check.sh verify --state <the same file>`'))->toBe(1)
+        ->and(substr_count($scope, 'run `<skills>/_shared/quiet-run-check.sh verify --state <the same file>`'))->toBe(1)
         ->and(substr_count($scope, '`Quiet run: verified — nothing published, head <sha> unchanged`'))->toBe(1)
         ->and(substr_count($scope, '`The review covers <before>, the head is now <now>.`'))->toBe(1)
         ->and(substr_count($scope, 'gets ` [not published — quiet run]` appended. The wording is never rewritten'))->toBe(1)
@@ -130,18 +130,18 @@ test('every quiet review path calls the check and reports its result', function 
     $contract = quietRunCheckSource('skills/code-review-github/references/cr-wrapper-contract.md');
 
     // The quiet loop iterations of process-code-review.
-    expect(substr_count($process, 'Each quiet iteration is bracketed by `skills/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
-        ->and(substr_count($process, 'Bracket the call with `skills/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
+    expect(substr_count($process, 'Each quiet iteration is bracketed by `<skills>/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
+        ->and(substr_count($process, 'Bracket the call with `<skills>/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
         ->and(substr_count($process, '*Prove that a quiet run published nothing*) and report its result with the round.'))->toBe(1);
 
     // The quiet leonardo round.
-    expect(substr_count($leonardo, 'Before the wrapper starts run `skills/_shared/quiet-run-check.sh record`, and after it returns run `verify`'))->toBe(1)
+    expect(substr_count($leonardo, 'Before the wrapper starts run `<skills>/_shared/quiet-run-check.sh record`, and after it returns run `verify`'))->toBe(1)
         ->and(substr_count($leonardo, 'the result of `quiet-run-check.sh verify` as its own field beside the body'))->toBe(1)
         ->and(substr_count($leonardo, 'stored without any quiet-run mark (never `Quiet run: verified …`, never ` [not published — quiet run]`)'))->toBe(1)
         ->and(substr_count($leonardo, 'as a comment added during the run by any author and not yet attributed to this run'))->toBe(1)
-        ->and(substr_count($leonardo, 'run `skills/_shared/quiet-run-check.sh` (`record` and `verify`) only as'))->toBe(1)
+        ->and(substr_count($leonardo, 'run `<skills>/_shared/quiet-run-check.sh` (`record` and `verify`) only as'))->toBe(1)
         ->and(substr_count($leonardo, 'writes only the state file under `.claude/run/quiet-run/`, and never writes to a tracker'))->toBe(1)
-        ->and(substr_count($leonardo, 'the quiet-run state `skills/_shared/quiet-run-check.sh` writes under `.claude/run/quiet-run/`'))->toBe(1);
+        ->and(substr_count($leonardo, 'the quiet-run state `<skills>/_shared/quiet-run-check.sh` writes under `.claude/run/quiet-run/`'))->toBe(1);
 
     // The wrapper that renders the header lines the mark applies to.
     expect(substr_count($contract, 'appends ` [not published — quiet run]` to each header line of the returned report that claims a publish'))->toBe(1);

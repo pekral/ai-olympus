@@ -102,7 +102,7 @@ test('every settle git argument has a fixed shape and every pathspec keeps the e
 test('the settle step states what its closed git lists do not cover', function (): void {
     expect(settleOpenPointsOwner())
         ->toContain(
-            'The review creates and moves its worktree only through `skills/_shared/branch-worktree.sh` '
+            'The review creates and moves its worktree only through `<skills>/_shared/branch-worktree.sh` '
             . '(`@skills/code-review/references/branch-checkout-gate.md`), which runs no program of the branch.',
         );
 });
@@ -115,7 +115,7 @@ test('the settle scratch directory is refused when a symbolic link could move it
         )
         ->toContain('Before the reviewer creates it, and before each later use, it runs `pwd -P` in the nearest existing directory of the path.')
         ->toContain('so no component of the path is a symbolic link.')
-        ->toContain('The check is stricter than the guard of `skills/_shared/state-path.sh`')
+        ->toContain('The check is stricter than the guard of `<skills>/_shared/state-path.sh`')
         ->toContain('every point that needs the directory stays not verified with the reason `scratch directory refused`.');
 });
 

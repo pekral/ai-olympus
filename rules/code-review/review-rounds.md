@@ -41,7 +41,7 @@ A later round is an iteration of one review-and-fix loop: a round that resolves 
 - **An earlier finding stays tracked until it is fixed.** *Carry-over is unconditional* above applies at every severity. A finding that an earlier round raised and that is still open is reported again, and so is a resolved finding that returns. The convergence gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4) counts them as before.
 - **A tracked finding keeps its severity.** This section never lowers the severity of a tracked finding, and it never closes one.
 
-The reviewer alone applies this section. `commands/_shared/review-state.sh record` and `skills/_shared/extract-findings.sh --round` apply no filter: they record every finding a round reports, and a finding the reviewer reports blocks the convergence gate at its own severity.
+The reviewer alone applies this section. `commands/_shared/review-state.sh record` and `<skills>/_shared/extract-findings.sh --round` apply no filter: they record every finding a round reports, and a finding the reviewer reports blocks the convergence gate at its own severity.
 
 ### A finding is settled by the reviewer's own re-read, never by a claim
 
