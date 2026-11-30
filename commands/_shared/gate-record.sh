@@ -71,6 +71,7 @@ GATE_HELD_UNITS=' '
 GATE_HEARTBEAT_PIDS=()
 GATE_LOCK_TIMEOUT=3600
 GATE_BLOCKER=''
+GATE_INHERITING=0
 GATE_MACHINE_LOCK_NAME='ai-olympus-gate.lock'
 
 gate_tier_key() {
@@ -902,6 +903,9 @@ gate_lock_take_unit() {
 # live holder. A set with units never runs beside a machine-wide holder: it looks at that lock before
 # and after it takes its own, and gives back everything it holds when a holder shows up, so the
 # machine-wide run is never kept waiting for a run that waits for it.
+# A run that takes only the locks its parent lacks (GATE_INHERITING is 1) never backs off for the machine-wide
+# lock. A machine-wide run that waits cannot start while the parent holds its own locks, so the back-off would
+# make the parent wait for this run, this run for that machine-wide run, and that run for the parent.
 #   returns 0 when the whole set is held, 1 when something blocks it, 3 when refused
 gate_lock_try_set() {
   local unit status=0 machine
@@ -912,7 +916,7 @@ gate_lock_try_set() {
     ! gate_lock_other_busy || return 1
     return 0
   fi
-  if gate_lock_busy "$machine"; then
+  if [[ "${GATE_INHERITING:-0}" -ne 1 ]] && gate_lock_busy "$machine"; then
     gate_lock_release_held
     GATE_BLOCKER="$machine"
     return 1
@@ -920,7 +924,7 @@ gate_lock_try_set() {
   for unit in "$@"; do
     gate_lock_take_unit "$unit" || return $?
   done
-  if gate_lock_busy "$machine"; then
+  if [[ "${GATE_INHERITING:-0}" -ne 1 ]] && gate_lock_busy "$machine"; then
     gate_lock_release_held
     GATE_BLOCKER="$machine"
     return 1
@@ -953,16 +957,18 @@ gate_lock_order_of_unit() {
 # A command that a holder started runs under that holder's locks instead of waiting for them, so a heavy
 # command that starts another never deadlocks. It does so only for the locks the parent holds: the
 # machine-wide lock covers every resource, and a declared set is covered when the parent holds each lock
-# of it. A lock of the set the parent does not hold is taken after the parent's locks, and only when it
-# comes later in the fixed order than every lock the parent holds, or the run would wait for a holder
-# that waits for it.
+# of it, compared by lock path, so the test services of another project or the checkout of another
+# worktree is a lock the parent does not hold. Any slot of the CPU semaphore covers `cpu`.
+# A lock of the set the parent does not hold is taken after the parent's locks, and only when its kind
+# does not come earlier in the fixed order than the kind of a lock the parent holds, or the run would wait
+# for a holder that waits for it. Two locks of one kind have no order between them.
 # Arguments: the resources the command declares, none for the machine-wide lock.
 #   returns 0 when the parent's locks cover the whole set (nothing is taken)
 #           1 when no parent holds a lock: the set is taken as for any other run
 #           2 when some locks are missing: GATE_INHERIT_MISSING lists the resources to take
 #           3 when refused: GATE_REASON says why
 gate_lock_inherit() {
-  local parent dir unit held_max=-1 order item
+  local parent dir unit held_max=-1 order item target
   local -a parents=() held=() missing=()
   GATE_INHERIT_MISSING=()
   while IFS= read -r parent; do
@@ -987,17 +993,24 @@ gate_lock_inherit() {
   fi
   for unit in "$@"; do
     item=0
+    if [[ "$unit" == cpu ]]; then
+      target=''
+    else
+      target="$(gate_resource_lock_path "$unit")" || return 3
+    fi
     for dir in "${held[@]}"; do
-      case "$(gate_lock_resource "$dir")" in
-      "$unit" | "$unit "*) item=1 ;;
-      esac
+      if [[ "$unit" == cpu ]]; then
+        [[ "$(gate_lock_resource "$dir")" != "cpu slot "* ]] || item=1
+      else
+        [[ "$dir" != "$target" ]] || item=1
+      fi
     done
     [[ "$item" -eq 1 ]] || missing+=("$unit")
   done
   [[ "${#missing[@]}" -gt 0 ]] || return 0
   for unit in "${missing[@]}"; do
     order="$(gate_lock_order_of_unit "$unit")"
-    if [[ "$order" -le "$held_max" ]]; then
+    if [[ "$order" -lt "$held_max" ]]; then
       GATE_REASON="refused: the $unit lock would be taken after a lock of the command that started this one, against the fixed order (checkout, test-services, cpu)"
       return 3
     fi
@@ -1026,12 +1039,14 @@ gate_lock_acquire() {
   done
   gate_machine_dir >/dev/null || { GATE_REASON='refused: no usable machine lock directory (AI_OLYMPUS_LOCK_DIR, XDG_CACHE_HOME, or HOME)'; return 3; }
   status=0
+  GATE_INHERITING=0
   gate_lock_inherit "${units[@]+"${units[@]}"}" || status=$?
   case "$status" in
   0) return 0 ;;
   2)
     units=("${GATE_INHERIT_MISSING[@]}")
     chain="${AI_OLYMPUS_LOCK_HELD_BY:-}"
+    GATE_INHERITING=1
     ;;
   3) return 3 ;;
   esac

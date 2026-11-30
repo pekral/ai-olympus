@@ -921,6 +921,53 @@ RECLAIMER
   code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource checkout --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
   check 'a parent that holds no lock changes nothing: the command takes its own locks' "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && ! -e "$chk" ]] && echo pass)"
 
+  # A parent covers a lock by its path: the test services of another project and the checkout of another
+  # worktree are locks the parent does not hold, so the command takes them and waits for their holder.
+  local other_svc other_chk other_holder
+  sleep 300 &
+  other_holder=$!
+  other_svc="$(lock_of "$project" test-services)"
+  other_chk="$(lock_of "$plain_worktree" checkout)"
+  live_lock "$svc"
+  live_lock "$other_svc" "$other_holder"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$project" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a parent that holds the test services of one project does not cover the test services of another' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the test-services lock is held by PID $other_holder"* ]] && echo pass)"
+  rm -rf "$other_svc"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$project" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-env' >/dev/null 2>&1) || code=$?
+  check 'the command of that parent takes the lock of its own project when it is free and passes the chain on' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && "$(grep -c "^held-by [0-9]*:$$\$" "$GATE_SELFTEST_CALLS")" -eq 1 && ! -e "$other_svc" ]] && echo pass)"
+  rm -rf "$svc"
+  live_lock "$chk"
+  live_lock "$other_chk" "$other_holder"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain_worktree" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource checkout --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a parent that holds the checkout of one worktree does not cover the checkout of another' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the checkout lock is held by PID $other_holder"* ]] && echo pass)"
+  rm -rf "$chk" "$other_chk"
+  { kill "$other_holder" && wait "$other_holder"; } 2>/dev/null || true
+
+  # A machine-wide run that waits behind the parent's locks must not hold up the command of that parent:
+  # the command takes the lock it lacks at once, and the machine-wide run starts after the parent ended.
+  local machine_wide
+  live_lock "$svc"
+  : >"$GATE_SELFTEST_CALLS"
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
+  barrier_run "$tmp/machine-wide.err" "$project" '' ''
+  machine_wide=$!
+  wait_for_file "$tmp/machine-wide.err" 'waiting for the test-services lock' || true
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=3
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --resource cpu --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a command that takes the lock its parent lacks does not wait for a machine-wide run that waits for the parent' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && "$(gate_selftest_calls span-start)" -eq 0 ]] && echo pass)"
+  rm -rf "$svc"
+  wait "$machine_wide" || true
+  check 'the machine-wide run starts once the parent released its locks' \
+    "$([[ "$(gate_selftest_calls span-start)" -eq 1 && "$(gate_selftest_calls span-end)" -eq 1 ]] && echo pass)"
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=2
+
   # The test services belong to the project, so every checkout of it shares one lock, whatever the form of its GitHub remote.
   local remote_dir reference_lock distinct_lock
   remote_lock() {
