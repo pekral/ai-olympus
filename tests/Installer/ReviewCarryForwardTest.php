@@ -365,7 +365,7 @@ test('krang states what decide reads and writes, and the CHANGELOG says when the
     expect($changelog)->not->toContain('Every published review now carries a fourth header line');
 });
 
-test('the body check runs, its 38 label and four shape cases exist, and the header, rule, and CHANGELOG name what is not covered', function (): void {
+test('the body check runs, its 39 label and four shape cases exist, and the header, rule, and CHANGELOG name what is not covered', function (): void {
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
 
     expect($script)
