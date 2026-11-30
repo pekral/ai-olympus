@@ -1623,31 +1623,31 @@ test(
             }
 
             expect($decisions)->toBe([
-                'default' => AgentGuardDecision::NONE,
+                '' => AgentGuardDecision::NONE,
                 'acceptEdits' => AgentGuardDecision::NONE,
+                'auto' => AgentGuardDecision::NONE,
+                'bypassPermissions' => 'ask',
+                'default' => AgentGuardDecision::NONE,
                 'dontAsk' => AgentGuardDecision::NONE,
                 'plan' => AgentGuardDecision::NONE,
-                'auto' => AgentGuardDecision::NONE,
                 'unknown' => AgentGuardDecision::NONE,
-                '' => AgentGuardDecision::NONE,
-                'bypassPermissions' => 'ask',
             ]);
         } finally {
             AgentGuardRun::remove($root);
         }
     },
 )->with([
-    'a Read deny rule' => ['deny', 'Read(./.env)'],
-    'a Read ask rule' => ['ask', 'Read(./.env*)'],
-    'an Edit deny rule' => ['deny', 'Edit(./src/**)'],
-    'an Edit ask rule' => ['ask', 'Edit(./src/**)'],
     'a bare Read deny rule' => ['deny', 'Read'],
+    'an Edit ask rule' => ['ask', 'Edit(./src/**)'],
+    'an Edit deny rule' => ['deny', 'Edit(./src/**)'],
+    'a Read ask rule' => ['ask', 'Read(./.env*)'],
+    'a Read deny rule' => ['deny', 'Read(./.env)'],
     'a Write ask rule' => ['ask', 'Write(./x)'],
 ])->with([
+    'a read of another tool' => ['git status'],
     'cat' => ['cat .env'],
     'head' => ['head .env'],
     'tail' => ['tail .env.local'],
-    'a read of another tool' => ['git status'],
 ]);
 
 test('a file rule in the user settings and an allow rule of a file tool', function (): void {
@@ -1690,14 +1690,14 @@ test('the hook allows a find that uses only primaries of the closed read-only li
         AgentGuardRun::remove($root);
     }
 })->with([
-    'a name' => ['find . -name x.php'],
-    'a type and a depth' => ['find . -type f -maxdepth 2'],
     'a case-insensitive name or another' => ['find . -iname a -o -name b'],
+    'a name' => ['find . -name x.php'],
+    'a negation' => ['find . -not -name a -a -type d'],
     'a prune' => ['find src -path x -prune -o -print'],
+    'a symbolic link option and empty' => ['find -L . -empty'],
     'a time and a size' => ['find . -newer a -mtime -1 -size +10k'],
     'a timestamp comparison and print0' => ['find . -newermt 2026-01-01 -print0'],
-    'a symbolic link option and empty' => ['find -L . -empty'],
-    'a negation' => ['find . -not -name a -a -type d'],
+    'a type and a depth' => ['find . -type f -maxdepth 2'],
 ]);
 
 test('the hook gives no decision for a find with an option outside the closed read-only list', function (string $command): void {
@@ -1710,20 +1710,20 @@ test('the hook gives no decision for a find with an option outside the closed re
         AgentGuardRun::remove($root);
     }
 })->with([
-    'a file list read from a file' => ['find . -files0-from x'],
-    'a file list read from the standard input' => ['find . -files0-from /dev/stdin'],
-    'an option after a listed primary' => ['find . -name x -files0-from y'],
     'a command run' => ['find . -exec rm x ;'],
     'a command run in the directory' => ['find . -execdir rm x ;'],
-    'a prompt' => ['find . -ok rm x ;'],
-    'a prompt in the directory' => ['find . -okdir rm x ;'],
     'a delete' => ['find . -delete'],
     'a delete after a listed primary' => ['find . -newer a -delete'],
-    'a print into a file' => ['find . -fprint x'],
+    'a file list read from a file' => ['find . -files0-from x'],
+    'a file list read from the standard input' => ['find . -files0-from /dev/stdin'],
+    'an ls into a file' => ['find . -fls x'],
+    'an option after a listed primary' => ['find . -name x -files0-from y'],
+    'a primary the list does not name' => ['find . -futurebreakingaction x'],
     'a print0 into a file' => ['find . -fprint0 x'],
     'a printf into a file' => ['find . -fprintf x y'],
-    'an ls into a file' => ['find . -fls x'],
-    'a primary the list does not name' => ['find . -futurebreakingaction x'],
+    'a print into a file' => ['find . -fprint x'],
+    'a prompt' => ['find . -ok rm x ;'],
+    'a prompt in the directory' => ['find . -okdir rm x ;'],
     'a timestamp comparison with another letter' => ['find . -newerXX a'],
     'behind timeout' => ['timeout 5 find . -files0-from x'],
 ]);
@@ -1746,15 +1746,15 @@ test('the hook returns allow outside bypassPermissions only in default, acceptEd
         $decisions['absent'] = agentGuardHookDecision($root, $input)->permissionDecision;
 
         expect($decisions)->toBe([
-            'default' => 'allow',
-            'acceptEdits' => 'allow',
-            'dontAsk' => 'allow',
-            'plan' => 'allow',
-            'auto' => AgentGuardDecision::NONE,
-            'unknown' => AgentGuardDecision::NONE,
-            'AUTO' => AgentGuardDecision::NONE,
             '' => AgentGuardDecision::NONE,
             'absent' => AgentGuardDecision::NONE,
+            'acceptEdits' => 'allow',
+            'auto' => AgentGuardDecision::NONE,
+            'AUTO' => AgentGuardDecision::NONE,
+            'default' => 'allow',
+            'dontAsk' => 'allow',
+            'plan' => 'allow',
+            'unknown' => AgentGuardDecision::NONE,
         ]);
     } finally {
         AgentGuardRun::remove($root);
