@@ -70,25 +70,42 @@ function installedScriptPathsSegments(string $line, bool $fenced): array
 }
 
 /**
+ * @return array<int, array<int, string>> the candidate command spans of each line, by line number
+ */
+function installedScriptPathsSegmentsByLine(string $contents): array
+{
+    $byLine = [];
+    $fenced = false;
+
+    foreach (explode("\n", $contents) as $index => $line) {
+        if (preg_match('/^\s*(```|~~~)/', $line) === 1) {
+            $fenced = !$fenced;
+
+            continue;
+        }
+
+        $byLine[$index + 1] = installedScriptPathsStatesBareForm($line) ? [] : installedScriptPathsSegments($line, $fenced);
+    }
+
+    return $byLine;
+}
+
+/**
  * @return array<int, string> `<line>: <command start>` of every bare command in one text
  */
 function installedScriptPathsBareCommandsOf(string $contents): array
 {
     $found = [];
-    $fenced = false;
 
-    foreach (explode("\n", $contents) as $index => $line) {
-        $fenced = preg_match('/^\s*(```|~~~)/', $line) === 1 ? !$fenced : $fenced;
-        $segments = preg_match('/^\s*(```|~~~)/', $line) === 1 || installedScriptPathsStatesBareForm($line)
-            ? []
-            : installedScriptPathsSegments($line, $fenced);
-
+    foreach (installedScriptPathsSegmentsByLine($contents) as $number => $segments) {
         foreach ($segments as $segment) {
-            $found[] = preg_match(installedScriptPathsCommandPattern(), $segment, $hit) === 1 ? ($index + 1) . ': ' . $hit[0] : '';
+            if (preg_match(installedScriptPathsCommandPattern(), $segment, $hit) === 1) {
+                $found[] = $number . ': ' . $hit[0];
+            }
         }
     }
 
-    return array_values(array_filter($found));
+    return $found;
 }
 
 /**
