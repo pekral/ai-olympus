@@ -196,3 +196,33 @@ test('claude code and codex both carry the fast checks before a push', function 
         ->toContain('- Run the `fast-checks` before a push only as `commands/_shared/run-fast-checks.sh`.');
     expect(packageSource('CHANGELOG.md'))->toContain('(#605)');
 });
+
+test('the fast checks of the package run the coding standard of CI on every changed php file of src, tests, and bin', function (): void {
+    /** @var array{extra: array{'ai-olympus': array{'fast-checks': array<int, array{command: string, files: string}>}}} $composer */
+    $composer = json_decode(packageSource('composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
+    $filesByCommand = [];
+
+    foreach ($composer['extra']['ai-olympus']['fast-checks'] as $check) {
+        $filesByCommand[$check['command']] = $check['files'];
+    }
+
+    $matches = static fn (string $command, string $path): bool => preg_match('~' . $filesByCommand[$command] . '~', $path) === 1;
+
+    expect(array_keys($filesByCommand))->toContain(
+        'vendor/bin/phpcs --standard=ruleset.xml',
+        'vendor/bin/pint --test',
+        'vendor/bin/rector process --dry-run',
+    );
+
+    foreach (['vendor/bin/phpcs --standard=ruleset.xml', 'vendor/bin/pint --test', 'vendor/bin/rector process --dry-run'] as $command) {
+        expect($matches($command, 'tests/Installer/FooTest.php'))->toBeTrue()
+            ->and($matches($command, 'src/Foo.php'))->toBeTrue()
+            ->and($matches($command, 'bin/foo.php'))->toBeTrue();
+    }
+
+    foreach (['vendor/bin/pint --test', 'vendor/bin/rector process --dry-run'] as $command) {
+        expect($matches($command, 'skills/x/y.php'))->toBeFalse()
+            ->and($matches($command, 'rector.php'))->toBeFalse()
+            ->and($matches($command, 'src/readme.md'))->toBeFalse();
+    }
+});
