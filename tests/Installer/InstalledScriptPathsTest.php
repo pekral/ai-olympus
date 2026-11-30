@@ -234,12 +234,12 @@ test('a trusted-copy step never runs the host-root copy of a script', function (
 
 test('the Codex entry points map the <skills> placeholder to the installed Codex skills root', function (): void {
     $mapping = '`<skills>/<path>` means `.agents/skills/<path>` (`.codex/rules/general/general.md` *Installed script paths*)';
-    $definitions = glob(dirname(__DIR__, 2) . '/codex/agents/*.toml');
+    $definitions = glob(dirname(__DIR__, 2) . '/codex/agents/*.toml') ?: [];
 
     expect(packageSource('AGENTS.md'))->toContain($mapping);
-    expect(count((array) $definitions))->toBeGreaterThan(8);
+    expect(count($definitions))->toBeGreaterThan(8);
 
-    foreach ((array) $definitions as $definition) {
+    foreach ($definitions as $definition) {
         expect((string) file_get_contents($definition))->toContain($mapping);
     }
 });
