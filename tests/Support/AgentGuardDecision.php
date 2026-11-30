@@ -24,7 +24,6 @@ final readonly class AgentGuardDecision
         $decision = $specific['permissionDecision'] ?? null;
         $updatedInput = $specific['updatedInput'] ?? null;
 
-        // The hook is the complete decider: a result without a decision would leave the wrapped command to the harness.
         if (!is_string($decision)) {
             throw new UnexpectedValueException('The hook result carries no permissionDecision: ' . $output);
         }

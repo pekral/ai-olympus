@@ -15,17 +15,22 @@ function agentGuardDeciderWriteSettings(string $path, array $permissions): void
     installerWriteFile($path, json_encode(['permissions' => $permissions], JSON_THROW_ON_ERROR));
 }
 
+function agentGuardDeciderInput(string $command, string $mode): string
+{
+    return json_encode([
+        'agent_type' => 'leonardo',
+        'hook_event_name' => 'PreToolUse',
+        'permission_mode' => $mode,
+        'tool_input' => ['command' => $command],
+        'tool_name' => 'Bash',
+    ], JSON_THROW_ON_ERROR);
+}
+
 function agentGuardDeciderDecision(string $root, string $command, string $mode): string
 {
-    $input = json_encode(
-        ['hook_event_name' => 'PreToolUse', 'permission_mode' => $mode, 'tool_name' => 'Bash', 'agent_type' => 'leonardo', 'tool_input' => ['command' => $command]],
-        JSON_THROW_ON_ERROR,
-    );
+    $output = AgentGuardRun::run($root, ['hook'], agentGuardDeciderInput($command, $mode), ['CLAUDE_PROJECT_DIR' => $root])->getOutput();
 
-    // `fromHookOutput` throws when the result carries no `permissionDecision`, so a "no decision" result fails the test.
-    return AgentGuardDecision::fromHookOutput(
-        AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root])->getOutput(),
-    )->permissionDecision;
+    return AgentGuardDecision::fromHookOutput($output)->permissionDecision;
 }
 
 /**
@@ -191,11 +196,8 @@ test(
         expect(substr_count($script, $literal))->toBe(1);
         file_put_contents($copy . '/agent-guard.sh', str_replace($literal, 'MANAGED_SETTINGS_DIRS=(\'' . $managed . '\')', $script));
         copy(dirname(AgentGuardRun::script()) . '/read-manifest.sh', $copy . '/read-manifest.sh');
-        $input = json_encode(
-            ['hook_event_name' => 'PreToolUse', 'permission_mode' => 'default', 'tool_name' => 'Bash', 'agent_type' => 'leonardo', 'tool_input' => ['command' => $command]],
-            JSON_THROW_ON_ERROR,
-        );
-    
+        $input = agentGuardDeciderInput($command, 'default');
+
         try {
             $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root], $copy . '/agent-guard.sh')->getOutput();
     
