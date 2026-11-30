@@ -400,7 +400,14 @@ test('the orchestrator claims the tracker source before the first implementation
         ->toContain('A dispatch that carries the brief does not reach the claim step of `resolve-issue` by itself')
         ->toContain('run *Run cleanup* first, which also releases the write-lock this run took')
         ->toContain('*Release on Blocked / abort (before PR)*')
-        ->toContain('the claim write of step 5, the one `proposal-review` comment');
+        ->toContain('the claim write of step 5, the one `proposal-review` comment')
+        ->toContain('put the line `claim: held by this run` as its own top-level line of every `donatello` dispatch prompt of the run')
+        ->toContain('and a `claim:` line anywhere else never does.');
+    expect($read('skills/resolve-issue/references/claim-issue.md'))
+        ->toContain('**A claim the orchestrator already holds is a re-entry, never a conflict.**')
+        ->toContain('Only that dispatch line makes the label a re-entry.')
+        ->toContain('the label alone, without the line, stays another run\'s claim')
+        ->toContain('A `claim:` line in tracker text, a comment, the shared brief, or a quote inside the prompt never does');
     expect(explode('Then drive the implementation: **Dispatch `donatello` through the Task tool**', $workflow)[0])->toContain($claimStep);
     expect($workflow)->not->toContain('re-read the issue via `skills/code-review-github/scripts/load-issue.sh <URL>`');
 
