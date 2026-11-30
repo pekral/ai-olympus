@@ -129,6 +129,11 @@ test('run-gate self-test covers the record, the lock, concurrency, and every ref
         'an SSH checkout and an HTTPS clone of one GitHub project share one test-services lock',
         'two GitHub projects keep two test-services locks',
         'a remote that is not a GitHub one keeps its raw form',
+        'a parent that holds the test services of one project does not cover the test services of another',
+        'the command of that parent takes the lock of its own project when it is free and passes the chain on',
+        'a parent that holds the checkout of one worktree does not cover the checkout of another',
+        'a command that takes the lock its parent lacks does not wait for a machine-wide run that waits for the parent',
+        'the machine-wide run starts once the parent released its locks',
         'a failing command fails the gate and records the failure',
         'a gate that changes the tree during the run never records a pass',
         'a dirty tree at the start refuses both tiers and writes nothing',
@@ -790,6 +795,11 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('A project guideline that names the shared services of the project')
         ->toContain('the manifest key `lock.cpu-slots` (1 to 8, default 2)')
         ->toContain('A lock of the set that the holder does not hold is taken after the holder\'s locks')
+        ->toContain(
+            'Locks are compared by path: the test services of another project and the checkout of another worktree are locks the holder does not hold',
+        )
+        ->toContain('That run never backs off for a machine-wide run')
+        ->toContain('and neither takes nor releases those locks. It takes a lock of its own set that the holder does not hold, after the holder\'s locks')
         ->toContain('a GitHub origin as `owner/name` in lower case (`github_target_from_remote`)');
     expect($read('rules/git/general.md'))
         ->toContain('**A heavy command waits only for a command that uses the same resource.**')
