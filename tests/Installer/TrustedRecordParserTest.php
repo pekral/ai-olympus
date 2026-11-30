@@ -28,7 +28,8 @@ test('the merge gate reads the review record only with the verified default-bran
         )
         ->and($owner)->toContain(
             'the verdict `installed-copy-verdict=verified` are `"<clone>/skills/code-review-github/scripts/load-issue.sh" "<PR-URL>" > "<loader-file>"'
-            . ' && "<clone>/skills/_shared/cr-header.sh" --report "<loader-file>"`',
+            . ' && "<clone>/skills/_shared/cr-header.sh" --report "<loader-file>"'
+            . ' && "<clone>/skills/_shared/cr-header.sh" --focused-marker "<loader-file>"`',
         )
         ->and($owner)->not->toContain('GIT_CONFIG_COUNT=2')
         ->and($owner)->toContain(
@@ -252,4 +253,33 @@ test('the HOTFIX coverage exception reads the fresh verdict that the trusted che
             'the trusted check of item 1 reports `fresh_exit_code` `0` before the gate '
             . '(`references/trusted-record-parser.md` *The trusted gate-record check* item 4)',
         );
+});
+
+test('the verified call of the merge runs the focused marker reader and a missing answer reads as focused', function (): void {
+    $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
+    $fallback = 'issing line, a non-zero exit, or any other output reads as `focused-marker=yes`';
+
+    expect($owner)->toContain('Both parser outputs come from this one verified call.')
+        ->and($owner)->toContain('The output of `--focused-marker` is one of those readings.')
+        ->and($owner)->toContain('only when the first line of that output is exactly `focused-marker=no`')
+        ->and($owner)->toContain('a trusted copy that predates the option included')
+        ->and($owner)->toContain('a missing line, a non-zero exit')
+        ->and($owner)->toContain('or any other output reads as `focused-marker=yes`')
+        ->and($owner)->toContain('A failed re-check treats the record as absent.');
+
+    foreach ([
+        'skills/merge-github-pr/SKILL.md',
+        'rules/git/pull-requests.md',
+        'commands/_shared/orchestration/merge-request.inc',
+    ] as $consumer) {
+        expect(trustedRecordParserSource($consumer))->toContain('first output line')
+            ->and(trustedRecordParserSource($consumer))->toContain('`focused-marker=no`')
+            ->and(trustedRecordParserSource($consumer))->toContain('a missing line')
+            ->and(trustedRecordParserSource($consumer))->toContain('non-zero exit')
+            ->and(trustedRecordParserSource($consumer))->toContain('reads as');
+    }
+
+    expect(trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md'))
+        ->toContain('The merge step runs the reader in the one verified call of `references/trusted-record-parser.md` item 3')
+        ->and(trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md'))->toContain($fallback);
 });
