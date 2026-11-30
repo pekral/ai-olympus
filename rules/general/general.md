@@ -81,6 +81,7 @@ The package ships its texts with paths relative to its own repository root. A ho
 - **`<skills>` is the installed skills directory.** It is `.claude/skills` on Claude Code and `.agents/skills` on Codex. When the directory of the running harness does not exist and the other one does, `<skills>` is the other one.
 - **A command of a shipped text names a script as `<skills>/_shared/<name>`.** Run it from the host project root with `<skills>` replaced. Never run a bare `skills/_shared/<name>`: no such path exists in a host project.
 - **A bare `skills/_shared/<name>` that is not a command is a path of the package source layout**, for example a path relative to a clone or a path of `git show <commit>:<path>`. Read it as the file `<skills>/_shared/<name>` in a host project.
+- **A trusted copy is never the host-root copy.** A step that runs the trusted copy of a script runs the copy of the untouched clone: `<clone>/skills/...`, or `<clone>/<skills>/...` when the default branch ships no `skills/`. `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6 directs it. Such a step never runs the copy in the host project root and never the copy of the other harness root.
 - **Write a new command with `<skills>/_shared/<name>`.** A test fails a shipped text that starts a command with a bare `skills/_shared/<script>`.
 
 ## Project instructions take precedence
