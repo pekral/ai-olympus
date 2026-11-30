@@ -323,3 +323,19 @@ test('the code review rule renders the merge risk line with the error detection 
         . ' · error detection: <ok | poor | not checked> (<file:line>) · up to <short SHA>`',
     );
 });
+
+test('the rule and both review templates describe the marker as the canonical form, never as the gate\'s only trigger', function (): void {
+    $reader = '`skills/_shared/cr-header.sh --focused-marker <loader-file>`';
+
+    foreach ([
+        'rules/code-review/general.md',
+        'skills/code-review/templates/review-output.md',
+        'skills/code-review-github/templates/pr-comment-output.md',
+    ] as $file) {
+        expect(mergeRiskSource($file))->toContain($reader)
+            ->and(mergeRiskSource($file))->toContain('canonical form that a focused run renders and the orchestrator requires')
+            ->and(mergeRiskSource($file))->toContain('or a rejected header line')
+            ->and(mergeRiskSource($file))->not->toContain('merge gate\'s only trusted marker')
+            ->and(mergeRiskSource($file))->not->toContain('keys its re-check of the trusted scope on it');
+    }
+});
