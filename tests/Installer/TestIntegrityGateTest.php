@@ -226,6 +226,7 @@ test('a merge without a review takes the full path when the trusted scan lists a
     ],
     'low-risk path' => [
         'skills/merge-github-pr/references/low-risk-path.md',
-        '5. Run `scan --base <base tip> --head <headRefOid> --without-review` of the trusted copy of `<skills>/_shared/test-integrity.sh` in the same clone',
+        '5. Run `scan --base <base tip> --head <headRefOid> --without-review` of the trusted copy of '
+        . '`<skills>/_shared/test-integrity.sh` in the same clone',
     ],
 ]);
