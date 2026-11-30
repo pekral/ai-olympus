@@ -17,7 +17,9 @@ reference is `fresh`: it is the user's own request for a fresh review. Any other
 reference makes the request invalid: stop and ask for it.
 
 `commands/_shared/krang-workflow.inc` *Review-only mode — `/report-code-review`* is the one owner of this run. It
-defines which agents run, in which order, what each one publishes, and what the run never does. Run that
+defines which agents run, in which order, what each one publishes, and what the run never does. The split of
+publishing is: `leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker
+report once, after the review, when the source names a tracker. Run that
 mode with the reference, and with the fresh-review request when the user gave `fresh`, and nothing
 else. Do not restate, shorten, or
 extend those steps in the dispatch prompt: a step that this command and the agent definition state

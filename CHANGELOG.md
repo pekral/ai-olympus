@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: in a review-only run (`/report-code-review`), `april` publishes the non-technical tracker report and `leonardo` publishes the pull-request review only. `krang` dispatches `leonardo` with `tracker-report: deferred`, then dispatches `april` once, and the run ends `Blocked` when a tracker source gets no report (#760).
+
 ## [0.5.4] - 2026-11-30
 
 - 🔒 **Fixed**: a merge accepts a delegated security review only for the exact head commit it merges. `commands/_shared/security-delivery.php` compares the head SHA passed to `--match-head-commit` with the `Reviewed revision:` of the verified security comment and no longer compares dates. A missing, malformed, or different SHA blocks the merge, and the merge runs the check again after every commit that its pre-merge quality gate adds.
