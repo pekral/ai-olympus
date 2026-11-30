@@ -8,7 +8,7 @@ Before a normal merge, read the newest trusted PR review and the linked security
 
 - `summary`: the summary line of the report.
 - `head_sha`: the exact head SHA that the merge passes to `gh pr merge --match-head-commit`.
-- `delivered_sha`: the `Reviewed revision:` header line of the verified security comment, as the `revision` value that the trusted copy of `<skills>/_shared/extract-findings.sh --header` prints from the same verified distribution. When the comment is a pull-request review, unwrap its hidden record first with `cr_review_meta_unwrap` of the trusted `<skills>/_shared/cr-header.sh`. Never read the SHA by hand.
+- `delivered_sha`: the `Reviewed revision:` header line of the verified security comment, as the `revision` value that the trusted copy of `<skills>/_shared/extract-findings.sh --header` prints in the verified shell call of *Trusted executable* below. When the comment is a pull-request review, unwrap its hidden record first with `cr_review_meta_unwrap` of the trusted `<skills>/_shared/cr-header.sh`. Never read the SHA by hand.
 
 Omit `delivered_sha` when the link is absent, belongs to another PR, is untrusted or does not identify a delivered security review, and when the parser refuses the comment or its header. The classifier accepts the historical marker and the transitional marker. Exit zero permits the remaining preconditions. Every other result blocks the merge. Preserve the low-risk path's independent security check and the explicit hotfix waiver.
 
@@ -25,12 +25,17 @@ Independent security view not run — dispatch splinter  *(render this line only
 
 ## Trusted executable
 
-Use the untouched single-worktree clone, trusted default ref, full commit ID and verifier of `@skills/merge-github-pr/references/trusted-record-parser.md`. Apply its checks to the adapter path for the distribution in that clone.
+Use the untouched single-worktree clone, trusted default ref, full commit ID and verifier of `@skills/merge-github-pr/references/trusted-record-parser.md`. Apply its checks in one verifier call to the adapter path and to the parser paths for the distribution in that clone. The parser paths are `extract-findings.sh` and every file it sources or reads, `cr-header.sh` included.
 
-| Distribution | Adapter path relative to the clone | Verifier path relative to the clone |
-| --- | --- | --- |
-| Default branch ships the package | `commands/_shared/security-delivery.php` | `skills/_shared/verify-installed-copy.sh` |
-| Installed Claude payload | `.claude/command-support/_shared/security-delivery.php` | `.claude/skills/_shared/verify-installed-copy.sh` |
-| Installed Codex payload | `.codex/commands/_shared/security-delivery.php` | `.agents/skills/_shared/verify-installed-copy.sh` |
+| Distribution | Adapter path relative to the clone | Parser paths relative to the clone | Verifier path relative to the clone |
+| --- | --- | --- | --- |
+| Default branch ships the package | `commands/_shared/security-delivery.php` | `skills/_shared/extract-findings.sh skills/_shared/cr-header.sh skills/_shared/finding-defs.jq skills/_shared/review-trust.jq skills/_shared/resolve-command-helper.sh commands/_shared/security-view.sh` | `skills/_shared/verify-installed-copy.sh` |
+| Installed Claude payload | `.claude/command-support/_shared/security-delivery.php` | `.claude/skills/_shared/extract-findings.sh .claude/skills/_shared/cr-header.sh .claude/skills/_shared/finding-defs.jq .claude/skills/_shared/review-trust.jq .claude/skills/_shared/resolve-command-helper.sh .claude/command-support/_shared/security-view.sh` | `.claude/skills/_shared/verify-installed-copy.sh` |
+| Installed Codex payload | `.codex/commands/_shared/security-delivery.php` | `.agents/skills/_shared/extract-findings.sh .agents/skills/_shared/cr-header.sh .agents/skills/_shared/finding-defs.jq .agents/skills/_shared/review-trust.jq .agents/skills/_shared/resolve-command-helper.sh .codex/commands/_shared/security-view.sh` | `.agents/skills/_shared/verify-installed-copy.sh` |
 
-When a verifier blob exists on the trusted default commit, run the verifier from that blob. For an installed-only consumer, use `--installed-reference` and include the installed verifier itself in the verified paths. Require exit zero and a final line of `installed-copy-verdict=verified`. In the same shell call, run PHP on the exact adapter path that passed. A missing or changed executable, a failed provenance check or an unreadable report blocks the merge.
+When a verifier blob exists on the trusted default commit, run the verifier from that blob. For an installed-only consumer, use `--installed-reference` and include the installed verifier itself in the verified paths. Require exit zero and a final line of `installed-copy-verdict=verified`. In the same shell call, after that verdict:
+
+1. Run the verified `cr-header.sh` and `extract-findings.sh --header` on the security comment, and take `delivered_sha` from the `revision` value they print.
+2. Run PHP on the exact adapter path that passed.
+
+Never run a parser or an adapter that this verifier call did not verify. A missing or changed executable, a failed provenance check or an unreadable report blocks the merge.

@@ -187,7 +187,9 @@ test('an installed classifier verifies and runs its own libraries in a consumer 
         $verify = [
             'bash', $skills . '/_shared/verify-installed-copy.sh', '--root', $root, '--commit', $tip, '--installed-reference',
             $delivery, $classifier, $commands . '/_shared/domain-vocabulary.sh', $commands . '/_shared/skill-path.sh',
-            $commands . '/_shared/read-manifest.sh', $skills . '/_shared/domain-vocabulary.sh', $skills . '/_shared/verify-installed-copy.sh',
+            $commands . '/_shared/read-manifest.sh', $skills . '/_shared/domain-vocabulary.sh', $skills . '/_shared/extract-findings.sh',
+            $skills . '/_shared/cr-header.sh', $skills . '/_shared/finding-defs.jq', $skills . '/_shared/review-trust.jq',
+            $skills . '/_shared/resolve-command-helper.sh', $commands . '/_shared/security-view.sh', $skills . '/_shared/verify-installed-copy.sh',
         ];
         expect((new Process($verify, $root))->mustRun()->getOutput())->toContain('installed-copy-verdict=verified');
         $missingSecurity = new Process(

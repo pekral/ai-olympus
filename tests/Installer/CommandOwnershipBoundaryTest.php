@@ -145,3 +145,33 @@ test('an invalid security delivery input keeps the merge closed', function (stri
     'empty input' => [''],
     'not JSON' => ['not json'],
 ]);
+
+test('the merge verifies the delivery parser in the same verifier call as the adapter', function (): void {
+    $section = (string) strstr(packageSource('commands/_shared/security-delivery.inc'), '## Trusted executable');
+    $parser = ['extract-findings.sh', 'cr-header.sh', 'finding-defs.jq', 'review-trust.jq', 'resolve-command-helper.sh'];
+    $distributions = [
+        'Default branch ships the package' => ['skills/_shared/', 'commands/_shared/'],
+        'Installed Claude payload' => ['.claude/skills/_shared/', '.claude/command-support/_shared/'],
+        'Installed Codex payload' => ['.agents/skills/_shared/', '.codex/commands/_shared/'],
+    ];
+
+    foreach ($distributions as $distribution => [$skills, $commands]) {
+        $expected = [...array_map(static fn (string $file): string => $skills . $file, $parser), $commands . 'security-view.sh'];
+
+        expect($section)->toContain(sprintf(
+            '| %s | `%ssecurity-delivery.php` | `%s` | `%sverify-installed-copy.sh` |',
+            $distribution,
+            $commands,
+            implode(' ', $expected),
+            $skills,
+        ));
+    }
+
+    foreach ([...array_map(static fn (string $file): string => 'skills/_shared/' . $file, $parser), 'commands/_shared/security-view.sh'] as $path) {
+        expect(is_file(dirname(__DIR__, 2) . '/' . $path))->toBeTrue();
+    }
+
+    expect($section)->toContain('Apply its checks in one verifier call to the adapter path and to the parser paths')
+        ->toContain('take `delivered_sha` from the `revision` value they print.')
+        ->toContain('Never run a parser or an adapter that this verifier call did not verify.');
+});
