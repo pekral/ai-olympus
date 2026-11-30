@@ -2,7 +2,9 @@
 
 declare(strict_types = 1);
 
+use Pekral\AiOlympus\Installer;
 use Symfony\Component\Process\Process;
+use Tests\Support\StderrCapture;
 
 function installerEnsureDirectory(string $directory): void
 {
@@ -342,6 +344,46 @@ function installerRestoreEnvAndCleanup(string|false $homeBefore, string $origina
     }
 
     installerRemoveDirectory($root);
+}
+
+/**
+ * Runs one installer invocation with HOME pointed at an isolated directory, so the assertions
+ * can distinguish the project skills copy from the home one without touching the real home.
+ *
+ * The assertions run through $assert rather than on a returned value: both directories are
+ * removed on the way out, so anything inspecting them has to do so before the cleanup.
+ *
+ * @param array<int, string> $arguments extra CLI arguments appended after `install`
+ * @param (callable(string $home): void)|null $seedHome populates the home skills directory before the run
+ * @param callable(array{home: string, root: string, exitCode: int, output: string, stderr: string}): void $assert
+ */
+function globalSkillsRunInstall(array $arguments, ?callable $seedHome, callable $assert): void
+{
+    $root = installerCreateProjectRoot();
+    $home = installerCreateProjectRoot();
+    $homeEnv = getenv('HOME');
+    $homeBefore = $homeEnv !== false && $homeEnv !== '' ? $homeEnv : getenv('USERPROFILE');
+    putenv('HOME=' . $home);
+    putenv('USERPROFILE=' . $home);
+
+    $cwd = getcwd();
+    $originalCwd = $cwd !== false ? $cwd : '';
+
+    try {
+        if ($seedHome !== null) {
+            $seedHome($home);
+        }
+
+        chdir($root);
+        ob_start();
+        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run([...['ai-olympus', 'install'], ...$arguments]));
+        $output = (string) ob_get_clean();
+
+        $assert(['home' => $home, 'root' => $root, 'exitCode' => $exitCode, 'output' => $output, 'stderr' => $stderr]);
+    } finally {
+        installerRestoreEnvAndCleanup($homeBefore, $originalCwd, $root);
+        installerRemoveDirectory($home);
+    }
 }
 
 /**

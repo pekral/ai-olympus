@@ -2,9 +2,6 @@
 
 declare(strict_types = 1);
 
-use Pekral\AiOlympus\Installer;
-use Tests\Support\StderrCapture;
-
 // A host project has no top-level `skills/` directory: the installer copies `skills/` to
 // `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex) and rewrites no content
 // (`rules/general/general.md` *Installed script paths*). A command that starts with a bare
@@ -166,35 +163,6 @@ function installedScriptPathsRewritten(string $root, array $scripts, string $ski
     ));
 }
 
-/**
- * @param callable(string $root): void $assert
- */
-function installedScriptPathsInInstalledProject(callable $assert): void
-{
-    $root = installerCreateProjectRoot();
-    $home = installerCreateProjectRoot();
-    $homeEnv = getenv('HOME');
-    $homeBefore = $homeEnv !== false && $homeEnv !== '' ? $homeEnv : getenv('USERPROFILE');
-    $cwd = getcwd();
-    $originalCwd = $cwd !== false ? $cwd : '';
-    putenv('HOME=' . $home);
-    putenv('USERPROFILE=' . $home);
-
-    try {
-        chdir($root);
-        ob_start();
-        [$exitCode] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'install']));
-        ob_end_clean();
-
-        expect($exitCode)->toBe(0);
-
-        $assert($root);
-    } finally {
-        installerRestoreEnvAndCleanup($homeBefore, $originalCwd, $root);
-        installerRemoveDirectory($home);
-    }
-}
-
 test('no shipped text starts a command with a bare skills/_shared script path', function (): void {
     expect(installedScriptPathsBareCommands())->toBe([]);
 });
@@ -230,26 +198,48 @@ test('every script a shipped text names as <skills>/_shared is installed unchang
     expect($scripts)->toContain('cr-header.sh');
     expect(count($scripts))->toBeGreaterThan(20);
 
-    installedScriptPathsInInstalledProject(static function (string $root) use ($scripts): void {
-        expect(installedScriptPathsMissing($root, $scripts, '.claude/skills'))->toBe([]);
-        expect(installedScriptPathsMissing($root, $scripts, '.agents/skills'))->toBe([]);
-        expect(installedScriptPathsRewritten($root, $scripts, '.claude/skills'))->toBe([]);
-        expect(installedScriptPathsRewritten($root, $scripts, '.agents/skills'))->toBe([]);
+    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
+        expect($result['exitCode'])->toBe(0);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.claude/skills'))->toBe([]);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.agents/skills'))->toBe([]);
+        expect(installedScriptPathsRewritten($result['root'], $scripts, '.claude/skills'))->toBe([]);
+        expect(installedScriptPathsRewritten($result['root'], $scripts, '.agents/skills'))->toBe([]);
     });
 });
 
 test('a host project that keeps only one skills root still holds every named script there', function (): void {
     $scripts = installedScriptPathsNamedScripts();
 
-    installedScriptPathsInInstalledProject(static function (string $root) use ($scripts): void {
-        installerRemoveDirectory($root . '/.agents');
+    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
+        installerRemoveDirectory($result['root'] . '/.agents');
 
-        expect(installedScriptPathsMissing($root, $scripts, '.claude/skills'))->toBe([]);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.claude/skills'))->toBe([]);
     });
 
-    installedScriptPathsInInstalledProject(static function (string $root) use ($scripts): void {
-        installerRemoveDirectory($root . '/.claude');
+    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
+        installerRemoveDirectory($result['root'] . '/.claude');
 
-        expect(installedScriptPathsMissing($root, $scripts, '.agents/skills'))->toBe([]);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.agents/skills'))->toBe([]);
     });
+});
+
+test('a trusted-copy step never runs the host-root copy of a script', function (): void {
+    $rule = packageSource('rules/general/general.md');
+
+    expect($rule)->toContain('**A trusted copy is never the host-root copy.**')
+        ->and($rule)->toContain('`<clone>/skills/...`, or `<clone>/<skills>/...` when the default branch ships no `skills/`')
+        ->and($rule)->toContain('`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6')
+        ->and($rule)->toContain('never the copy of the other harness root');
+});
+
+test('the Codex entry points map the <skills> placeholder to the installed Codex skills root', function (): void {
+    $mapping = '`<skills>/<path>` means `.agents/skills/<path>` (`.codex/rules/general/general.md` *Installed script paths*)';
+    $definitions = glob(dirname(__DIR__, 2) . '/codex/agents/*.toml');
+
+    expect(packageSource('AGENTS.md'))->toContain($mapping);
+    expect(count((array) $definitions))->toBeGreaterThan(8);
+
+    foreach ((array) $definitions as $definition) {
+        expect((string) file_get_contents($definition))->toContain($mapping);
+    }
 });
