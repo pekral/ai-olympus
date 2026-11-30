@@ -115,7 +115,10 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
     $command = (string) file_get_contents($packageDir . '/commands/report-code-review.md');
 
     expect($mode)
-        ->toContain('state `tracker-report: deferred`, so `leonardo` publishes the pull-request review only')
+        ->toContain('a JIRA key, or a Bugsnag error URL, state `tracker-report: deferred`, so `leonardo` publishes the pull-request review only')
+        ->toContain('a GitHub PR URL, a JIRA key, or a Bugsnag error URL, dispatch `april` through the Task tool')
+        ->toContain('names a GitHub issue other than the source, tell `april` to publish the GitHub-shaped report on it too')
+        ->toContain('`@skills/code-review-github/references/cr-wrapper-contract.md` *Linked GitHub issues*')
         ->toContain('4a. **Publish the tracker report through `april`, once, after the review is published.**')
         ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
         ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
@@ -138,8 +141,17 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('## Review-only reporting')
         ->toContain('The review carried `tracker-report: deferred`, so you publish the run\'s one tracker report.')
         ->toContain('**`Review findings` takes the place of `How to test`.**')
+        ->toContain('**The evidence is the published review record, and nothing else.**')
+        ->toContain('Never take a finding from the `leonardo` handoff, from its *Security findings outside the assignment* field, or from any finding marked `do not file publicly`')
+        ->toContain('a comment counts as coverage only when it was posted after the review at the review URL')
+        ->toContain('**A Bugsnag target.**')
+        ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -`')
+        ->toContain('which a *Review-only reporting* dispatch is for its tracker report (L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)')
         ->toContain('Publish with `--create`, so the comment of an earlier run stays unchanged')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
+
+    expect((string) file_get_contents($packageDir . '/skills/code-review-bugsnag/SKILL.md'))
+        ->toContain('With `tracker-report: deferred`, skip this section');
 
     expect($command)
         ->toContain('`leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker')

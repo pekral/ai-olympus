@@ -51,6 +51,7 @@ Run the always-run set, the conditional set, and the reuse-first gate exactly as
 ### 4. Publish Results
 
 #### Bugsnag (consolidated non-technical comment)
+- With `tracker-report: deferred`, skip this section (`@skills/code-review-github/references/cr-wrapper-contract.md` *Non-technical tracker summary*). The caller publishes the Bugsnag comment.
 - Invoke `@skills/pr-summary/SKILL.md` exactly once for the Bugsnag error, under the consolidation contract in `@skills/code-review-github/references/cr-wrapper-contract.md`. It renders `@skills/pr-summary/templates/pr-summary-bugsnag.md` in plain text and posts the comment via `skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -` (Bugsnag MCP server fallback on exit code 2/3).
 - Each CR run posts a fresh comment. Bugsnag renders plain text, so there is **no hidden per-actor marker** — the token identifies the author.
 
