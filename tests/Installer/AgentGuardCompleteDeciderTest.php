@@ -23,7 +23,9 @@ function agentGuardDeciderDecision(string $root, string $command, string $mode):
     );
 
     // `fromHookOutput` throws when the result carries no `permissionDecision`, so a "no decision" result fails the test.
-    return AgentGuardDecision::fromHookOutput(AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root])->getOutput())->permissionDecision;
+    return AgentGuardDecision::fromHookOutput(
+        AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root])->getOutput(),
+    )->permissionDecision;
 }
 
 /**
@@ -83,8 +85,8 @@ test('a file rule with a tool name that differs in case, in whitespace, or by a 
     'a glob of the whole name' => ['*'],
     'a glob that ends the name' => ['Rea*'],
     'a glob that starts the name' => ['*ead(./.env)'],
-    'a glob with one letter' => ['R*'],
     'a glob with a question mark' => ['Re?d(./.env)'],
+    'a glob with one letter' => ['R*'],
     'a leading space and lower case' => [' read(./.env)'],
     'a set the hook does not expand' => ['Re[a]d(./.env)'],
     'a space before the specifier' => ['READ (./.env)'],
@@ -129,13 +131,13 @@ test('a permissions key the hook does not model, in any settings file the hook r
         AgentGuardRun::remove($root);
     }
 })->with([
-    'the project settings' => ['settings.json'],
     'the local settings' => ['settings.local.json'],
+    'the project settings' => ['settings.json'],
     'the user settings' => ['user'],
 ])->with([
+    'a key that does not exist yet' => ['aKeyOfALaterRelease'],
     'blockReadsOutsideWorkingDirectories' => ['blockReadsOutsideWorkingDirectories'],
     'disableBypassPermissionsMode' => ['disableBypassPermissionsMode'],
-    'a key that does not exist yet' => ['aKeyOfALaterRelease'],
 ]);
 
 test('a permissions value that is no object leaves no allow', function (): void {
@@ -173,37 +175,40 @@ test('the modelled permissions keys and plain Bash rules still give allow for a 
     }
 });
 
-test('the hook reads the drop-in files of the managed settings directory', function (string $dropIn, string $content, string $command, string $expected): void {
-    $root = AgentGuardRun::repository();
-    $base = dirname($root);
-    $managed = $base . '/managed';
-    $copy = $base . '/copy';
-    installerEnsureDirectory($managed . '/managed-settings.d');
-    installerEnsureDirectory($copy);
-    agentGuardDeciderWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash']]);
-    installerWriteFile($managed . '/managed-settings.d/' . $dropIn, $content);
-    $script = (string) file_get_contents(AgentGuardRun::script());
-    $literal = "MANAGED_SETTINGS_DIRS=('/Library/Application Support/ClaudeCode' '/etc/claude-code')";
-    expect(substr_count($script, $literal))->toBe(1);
-    file_put_contents($copy . '/agent-guard.sh', str_replace($literal, 'MANAGED_SETTINGS_DIRS=(\'' . $managed . '\')', $script));
-    copy(dirname(AgentGuardRun::script()) . '/read-manifest.sh', $copy . '/read-manifest.sh');
-    $input = json_encode(
-        ['hook_event_name' => 'PreToolUse', 'permission_mode' => 'default', 'tool_name' => 'Bash', 'agent_type' => 'leonardo', 'tool_input' => ['command' => $command]],
-        JSON_THROW_ON_ERROR,
-    );
-
-    try {
-        $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root], $copy . '/agent-guard.sh')->getOutput();
-
-        expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe($expected);
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
+test(
+    'the hook reads the drop-in files of the managed settings directory',
+    function (string $dropIn, string $content, string $command, string $expected): void {
+        $root = AgentGuardRun::repository();
+        $base = dirname($root);
+        $managed = $base . '/managed';
+        $copy = $base . '/copy';
+        installerEnsureDirectory($managed . '/managed-settings.d');
+        installerEnsureDirectory($copy);
+        agentGuardDeciderWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash']]);
+        installerWriteFile($managed . '/managed-settings.d/' . $dropIn, $content);
+        $script = (string) file_get_contents(AgentGuardRun::script());
+        $literal = 'MANAGED_SETTINGS_DIRS=(\'/Library/Application Support/ClaudeCode\' \'/etc/claude-code\')';
+        expect(substr_count($script, $literal))->toBe(1);
+        file_put_contents($copy . '/agent-guard.sh', str_replace($literal, 'MANAGED_SETTINGS_DIRS=(\'' . $managed . '\')', $script));
+        copy(dirname(AgentGuardRun::script()) . '/read-manifest.sh', $copy . '/read-manifest.sh');
+        $input = json_encode(
+            ['hook_event_name' => 'PreToolUse', 'permission_mode' => 'default', 'tool_name' => 'Bash', 'agent_type' => 'leonardo', 'tool_input' => ['command' => $command]],
+            JSON_THROW_ON_ERROR,
+        );
+    
+        try {
+            $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root], $copy . '/agent-guard.sh')->getOutput();
+    
+            expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a Bash deny rule' => ['20-deny.json', '{"permissions":{"deny":["Bash(curl:*)"]}}', 'curl x', 'deny'],
+    'a drop-in file with no rule' => ['50-empty.json', '{}', 'git status', 'allow'],
+    'a file that is no JSON object' => ['40-bad.json', 'not json', 'git status', 'ask'],
+    'an unmodelled key' => ['30-key.json', '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}', 'git status', 'ask'],
     'a Read deny rule' => ['10-files.json', '{"permissions":{"deny":["Read(./.env)"]}}', 'cat .env', 'ask'],
     'a Read glob deny rule' => ['10-files.json', '{"permissions":{"deny":["Rea*"]}}', 'cat .env', 'ask'],
-    'a Bash deny rule' => ['20-deny.json', '{"permissions":{"deny":["Bash(curl:*)"]}}', 'curl x', 'deny'],
-    'an unmodelled key' => ['30-key.json', '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}', 'git status', 'ask'],
-    'a file that is no JSON object' => ['40-bad.json', 'not json', 'git status', 'ask'],
-    'a drop-in file with no rule' => ['50-empty.json', '{}', 'git status', 'allow'],
 ]);

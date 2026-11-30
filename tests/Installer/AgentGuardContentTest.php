@@ -281,7 +281,9 @@ test('SECURITY.md names the settings sources the hook reads and the ones it does
 
     expect($guard)->toContain('the user `settings.json` in `$CLAUDE_CONFIG_DIR` when the variable is set and in `~/.claude` otherwise')
         ->and($guard)->toContain('A settings file the hook cannot read, and a user file it cannot locate, make it ask.')
-        ->and($guard)->toContain('and no managed setting outside the two `managed-settings.json` files and their `managed-settings.d` drop-in files above');
+        ->and($guard)->toContain(
+            'and no managed setting outside the two `managed-settings.json` files and their `managed-settings.d` drop-in files above',
+        );
 });
 
 test('the dispatching session refreshes the default-branch ref with a prepared review worktree', function (string $file, string $needle): void {
