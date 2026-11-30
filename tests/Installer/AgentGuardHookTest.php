@@ -1605,3 +1605,217 @@ test('a deny rule and an ask rule win over an allow rule for a read-only line in
         AgentGuardRun::remove($root);
     }
 })->with(['default', 'acceptEdits', 'dontAsk', 'plan', 'bypassPermissions']);
+
+test(
+    'a Read or Edit deny or ask rule leaves no allow from the hook for a read that an allow rule covers, in every mode',
+    function (string $kind, string $rule, string $command): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', [
+            $kind => [$rule],
+            'allow' => ['Bash(cat:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(git:*)'],
+        ]);
+
+        try {
+            $decisions = [];
+
+            foreach (['default', 'acceptEdits', 'dontAsk', 'plan', 'auto', 'unknown', '', 'bypassPermissions'] as $mode) {
+                $decisions[$mode] = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode))->permissionDecision;
+            }
+
+            expect($decisions)->toBe([
+                'default' => AgentGuardDecision::NONE,
+                'acceptEdits' => AgentGuardDecision::NONE,
+                'dontAsk' => AgentGuardDecision::NONE,
+                'plan' => AgentGuardDecision::NONE,
+                'auto' => AgentGuardDecision::NONE,
+                'unknown' => AgentGuardDecision::NONE,
+                '' => AgentGuardDecision::NONE,
+                'bypassPermissions' => 'ask',
+            ]);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a Read deny rule' => ['deny', 'Read(./.env)'],
+    'a Read ask rule' => ['ask', 'Read(./.env*)'],
+    'an Edit deny rule' => ['deny', 'Edit(./src/**)'],
+    'an Edit ask rule' => ['ask', 'Edit(./src/**)'],
+    'a bare Read deny rule' => ['deny', 'Read'],
+    'a Write ask rule' => ['ask', 'Write(./x)'],
+])->with([
+    'cat' => ['cat .env'],
+    'head' => ['head .env'],
+    'tail' => ['tail .env.local'],
+    'a read of another tool' => ['git status'],
+]);
+
+test('a file rule in the user settings and an allow rule of a file tool', function (): void {
+    $root = AgentGuardRun::repository();
+    $home = dirname($root) . '/home';
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(cat:*)', 'Read(./.env)', 'Edit(./x)']]);
+
+    try {
+        $withAllowOnly = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'cat a']))->permissionDecision;
+        agentGuardWriteSettings($home . '/.claude/settings.json', ['deny' => ['Read(~/.ssh/**)']]);
+        $withUserRule = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'cat a']))->permissionDecision;
+
+        expect([$withAllowOnly, $withUserRule])->toBe(['allow', AgentGuardDecision::NONE]);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
+test('a file rule never lowers a Bash deny or ask rule', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Read(./.env)', 'Bash(curl:*)'], 'ask' => ['Bash(gh pr merge:*)']]);
+
+    try {
+        $curl = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'curl x'], $mode));
+        $merge = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'gh pr merge 1'], $mode));
+
+        expect([$curl->permissionDecision, $merge->permissionDecision])->toBe(['deny', 'ask']);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['default', 'auto', 'unknown', 'bypassPermissions']);
+
+test('the hook allows a find that uses only primaries of the closed read-only list', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(find:*)']]);
+
+    try {
+        expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode('allow'));
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'a name' => ['find . -name x.php'],
+    'a type and a depth' => ['find . -type f -maxdepth 2'],
+    'a case-insensitive name or another' => ['find . -iname a -o -name b'],
+    'a prune' => ['find src -path x -prune -o -print'],
+    'a time and a size' => ['find . -newer a -mtime -1 -size +10k'],
+    'a timestamp comparison and print0' => ['find . -newermt 2026-01-01 -print0'],
+    'a symbolic link option and empty' => ['find -L . -empty'],
+    'a negation' => ['find . -not -name a -a -type d'],
+]);
+
+test('the hook gives no decision for a find with an option outside the closed read-only list', function (string $command): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(find:*)', 'Bash(timeout:*)']]);
+
+    try {
+        expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode(AgentGuardDecision::NONE));
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with([
+    'a file list read from a file' => ['find . -files0-from x'],
+    'a file list read from the standard input' => ['find . -files0-from /dev/stdin'],
+    'an option after a listed primary' => ['find . -name x -files0-from y'],
+    'a command run' => ['find . -exec rm x ;'],
+    'a command run in the directory' => ['find . -execdir rm x ;'],
+    'a prompt' => ['find . -ok rm x ;'],
+    'a prompt in the directory' => ['find . -okdir rm x ;'],
+    'a delete' => ['find . -delete'],
+    'a delete after a listed primary' => ['find . -newer a -delete'],
+    'a print into a file' => ['find . -fprint x'],
+    'a print0 into a file' => ['find . -fprint0 x'],
+    'a printf into a file' => ['find . -fprintf x y'],
+    'an ls into a file' => ['find . -fls x'],
+    'a primary the list does not name' => ['find . -futurebreakingaction x'],
+    'a timestamp comparison with another letter' => ['find . -newerXX a'],
+    'behind timeout' => ['timeout 5 find . -files0-from x'],
+]);
+
+test('the hook returns allow outside bypassPermissions only in default, acceptEdits, dontAsk, and plan', function (): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)', 'Bash(git log:*)', 'Bash']]);
+
+    try {
+        $decisions = [];
+
+        foreach (['default', 'acceptEdits', 'dontAsk', 'plan', 'auto', 'unknown', 'AUTO', ''] as $mode) {
+            $decisions[$mode] = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'git status'], $mode))->permissionDecision;
+        }
+
+        $input = json_encode(
+            ['hook_event_name' => 'PreToolUse', 'tool_name' => 'Bash', 'agent_type' => 'leonardo', 'tool_input' => ['command' => 'git status']],
+            JSON_THROW_ON_ERROR,
+        );
+        $decisions['absent'] = agentGuardHookDecision($root, $input)->permissionDecision;
+
+        expect($decisions)->toBe([
+            'default' => 'allow',
+            'acceptEdits' => 'allow',
+            'dontAsk' => 'allow',
+            'plan' => 'allow',
+            'auto' => AgentGuardDecision::NONE,
+            'unknown' => AgentGuardDecision::NONE,
+            'AUTO' => AgentGuardDecision::NONE,
+            '' => AgentGuardDecision::NONE,
+            'absent' => AgentGuardDecision::NONE,
+        ]);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
+
+test('a Bash deny rule and a Bash ask rule keep their decision in auto and in an unknown mode', function (string $mode): void {
+    $root = AgentGuardRun::repository();
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'ask' => ['Bash(gh pr merge:*)']]);
+
+    try {
+        $curl = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'curl x'], $mode));
+        $merge = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => 'gh pr merge 1'], $mode));
+
+        expect([$curl->permissionDecision, $merge->permissionDecision])->toBe(['deny', 'ask']);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+})->with(['auto', 'unknown', '']);
+
+test('the hook exits 2 or prints a decision when any one jq call of the denial path fails', function (): void {
+    $root = AgentGuardRun::repository();
+    $base = dirname($root);
+    $shims = $base . '/shims';
+    $copy = $base . '/copy';
+    mkdir($shims);
+    mkdir($copy);
+    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)']]);
+    $script = (string) file_get_contents(AgentGuardRun::script());
+    $pinned = 'PATH=/usr/bin:/bin:/usr/sbin:/sbin';
+    expect(substr_count($script, $pinned . "\n"))->toBe(1);
+    file_put_contents($copy . '/agent-guard.sh', str_replace($pinned . "\n", 'PATH=' . $shims . ':/usr/bin:/bin:/usr/sbin:/sbin' . "\n", $script));
+    copy(dirname(AgentGuardRun::script()) . '/read-manifest.sh', $copy . '/read-manifest.sh');
+    file_put_contents(
+        $shims . '/jq',
+        "#!/bin/sh\nn=$(($(cat '$base/count') + 1))\nprintf '%s' \"\$n\" >'$base/count'\n"
+        . "[ \"\$n\" = \"\$(cat '$base/fail')\" ] && exit 5\nexec /usr/bin/jq \"\$@\"\n",
+    );
+    chmod($shims . '/jq', 0755);
+    $input = agentGuardHookInput('leonardo', ['command' => 'curl x'], 'default');
+    $run = static function (int $failing) use ($base, $root, $copy, $input): array {
+        file_put_contents($base . '/count', '0');
+        file_put_contents($base . '/fail', (string) $failing);
+        $process = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root], $copy . '/agent-guard.sh');
+
+        return [$process->getExitCode(), $process->getOutput(), (int) file_get_contents($base . '/count')];
+    };
+
+    try {
+        [, , $calls] = $run(0);
+        $outcomes = [];
+
+        foreach (range(1, $calls) as $failing) {
+            [$exit, $output] = $run($failing);
+            $outcomes[$failing] = $exit === 2 || str_contains($output, 'hookSpecificOutput');
+        }
+
+        expect($calls)->toBeGreaterThan(5)
+            ->and(array_values(array_unique($outcomes)))->toBe([true])
+            ->and($run($calls)[0])->toBe(2);
+    } finally {
+        AgentGuardRun::remove($root);
+    }
+});
