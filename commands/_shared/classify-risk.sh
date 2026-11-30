@@ -1321,7 +1321,10 @@ merge_scope() {
     while IFS= read -r line; do case "$line" in 0) printf 'merge-scope-check=runtime-dependency-compatibility\n' ;; 1) printf 'merge-scope-check=development-dependency-compatibility\n' ;; esac; done < <(jq -r '[.[].group] | unique[]' <<<"$composer_changes")
   fi
   [[ "$lock_changed" -eq 0 ]] || printf 'merge-scope-check=lock-and-supply-chain-integrity\n'
-  if [[ "$lock_changed" -eq 1 ]]; then
+  # A lock change is never low risk eligible. The classifier proves the shape of a bumped entry offline, and
+  # it cannot prove that the new reference is the commit that the upstream release of the new version names.
+  # The focused review checks that binding (`lock-and-supply-chain-integrity`), so the grade claims no more.
+  if [[ "$lock_changed" -eq 0 ]]; then
     printf 'merge-scope-low-risk-eligible=yes\n'
   else
     printf 'merge-scope-low-risk-eligible=no\n'
@@ -1944,7 +1947,7 @@ TEXT
   # A static-analysis baseline/configuration and a constrained dependency update
   # are not application code. The scope remains focused, and the merge grade can
   # be low only after the normal verification inputs are green.
-  local scope_repo scope_base scope_head scope_diff scope_diff_text scope_incompatible scope_incompatible_head scope_script_head scope_mixed scope_mixed_head
+  local scope_repo scope_base scope_head scope_data_head scope_data_diff scope_diff scope_diff_text scope_incompatible scope_incompatible_head scope_script_head scope_mixed scope_mixed_head
   scope_repo="$tmp/scope-repo"
   mkdir -p "$scope_repo/build/phpstan"
   git -C "$scope_repo" init -q
@@ -1970,7 +1973,18 @@ TEXT
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
   expect_no_line 'a data-only tooling diff names no executable configuration check' 'executable' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
-  expect_line 'verified tooling scope has low merge risk' 'merge-risk=low' \
+  # The same tooling change without the lock: a constraint patch bump and a baseline that lists ignored errors.
+  git checkout -q "$scope_base"
+  printf '{"require":{"vendor/tool":"^1.0.1"},"scripts":{}}\n' >composer.json
+  printf 'parameters:\n    ignoreErrors:\n        - message: rule\n' >build/phpstan/baseline.neon
+  git add composer.json build/phpstan/baseline.neon
+  git -c user.name=t -c user.email=t@t commit -q -m tooling-without-lock
+  scope_data_head="$(git rev-parse HEAD)"
+  scope_data_diff="$(git diff --no-color --no-ext-diff --no-textconv --text "$scope_base...$scope_data_head" | writediff)"
+  git checkout -q "$scope_head"
+  expect_line 'verified tooling scope without a lock change has low merge risk' 'merge-risk=low' \
+    --merge-risk --diff "$scope_data_diff" --base "$scope_base" --head "$scope_data_head" --ignore-assignment --coverage ok --gate green
+  expect_line 'a lock patch bump in a verified tooling scope is not low merge risk' 'merge-risk=medium' \
     --merge-risk --diff "$scope_diff" --base "$scope_base" --head "$scope_head" --ignore-assignment --coverage ok --gate green
   expect_line 'focused tooling names the independent security view' 'merge-scope-role=splinter:independent-security-view' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
@@ -2135,10 +2149,10 @@ TEXT
     --merge-scope --diff "$pipe_diff" --base "$pipe_base" --head "$pipe_head"
   cd "$tmp"
 
-  # Eligibility for the lowest grade is decided per constraint. Each case starts
-  # from the same base, so a case fails on its own constraint and not on an
-  # earlier case. Only a full patch-level caret upgrade of an existing package,
-  # with a patch-level lock change, qualifies.
+  # Focus is decided per constraint. Each case starts from the same base, so a case
+  # fails on its own constraint and not on an earlier case. Only a full patch-level
+  # caret upgrade of an existing package stays focused, and only one without a lock
+  # change is eligible for the lowest grade.
   local composer_repo composer_base composer_head
   composer_repo="$tmp/composer-repo"
   mkdir -p "$composer_repo/build/phpstan"
@@ -2161,10 +2175,16 @@ TEXT
     expect_line "$label" "$needle" \
       --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$composer_base...$composer_head" | writediff)" --base "$composer_base" --head "$composer_head"
   }
-  composer_case 'a full patch-level caret upgrade is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+  composer_case 'a full patch-level caret upgrade stays focused' 'merge-scope=focused-tooling' \
     '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
-  composer_case 'a development patch-level caret upgrade is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+  composer_case 'a development patch-level caret upgrade stays focused' 'merge-scope=focused-tooling' \
     '"vendor/tool":"^1.0.0"' '"vendor/dev":"^1.0.1"' 1.0.0 1.0.1
+  composer_case 'a patch-level caret upgrade with a lock bump is not low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
+  composer_case 'a full patch-level caret upgrade without a lock change is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+    '"vendor/tool":"^1.0.1"' '"vendor/dev":"^1.0.0"' 1.0.0 1.0.0
+  composer_case 'a development patch-level caret upgrade without a lock change is low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+    '"vendor/tool":"^1.0.0"' '"vendor/dev":"^1.0.1"' 1.0.0 1.0.0
   composer_case 'a major constraint jump takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
     '"vendor/tool":"^2.0.0"' '"vendor/dev":"^1.0.0"' 1.0.1 1.0.0
   composer_case 'a shortened constraint takes the conservative scope' 'merge-scope-reason=composer-constraint-not-patch-compatible' \
@@ -2216,7 +2236,11 @@ TEXT
     expect_line "$label" "$needle" \
       --merge-scope --diff "$(git diff --no-color --no-ext-diff --no-textconv --text "$lock_base...$lock_head" | writediff)" --base "$lock_base" --head "$lock_head"
   }
-  lock_case 'a lock patch bump with a new time, reference, and hash stays low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+  lock_case 'a lock patch bump with a new time, reference, and hash stays focused' 'merge-scope=focused-tooling' \
+    '' 'hash=bbb a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_time=2026-02-01T00:00:00+00:00'
+  lock_case 'a lock patch bump is never low risk eligible' 'merge-scope-low-risk-eligible=no' \
+    '' 'hash=bbb a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_time=2026-02-01T00:00:00+00:00'
+  lock_case 'a lock patch bump still names the supply chain check' 'merge-scope-check=lock-and-supply-chain-integrity' \
     '' 'hash=bbb a_version=1.0.1 a_ref=2222222222222222222222222222222222222222 a_time=2026-02-01T00:00:00+00:00'
   # A changed reference is a 40-digit commit id, and the URL moves with it and with nothing else.
   # Each row bumps the version and swaps one more value than the reference alone; the rows are
@@ -2263,7 +2287,7 @@ TEXT
   large_lock_head="$(git -C "$large_lock_repo" rev-parse HEAD)"
   large_lock_diff="$(git -C "$large_lock_repo" diff --no-color --no-ext-diff --no-textconv --text "$large_lock_base...$large_lock_head" | writediff)"
   cd "$large_lock_repo"
-  expect_line 'a large resolved lock patch remains low risk eligible' 'merge-scope-low-risk-eligible=yes' \
+  expect_line 'a large resolved lock patch is never low risk eligible' 'merge-scope-low-risk-eligible=no' \
     --merge-scope --diff "$large_lock_diff" --base "$large_lock_base" --head "$large_lock_head"
   cd "$tmp"
 

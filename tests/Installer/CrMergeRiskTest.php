@@ -290,6 +290,17 @@ test('a focused review derives its scope from the trusted classifier and marks i
     }
 });
 
+test('the focused review binds each changed lock reference to the upstream release commit', function (): void {
+    $leonardo = mergeRiskSource('agents/leonardo.md');
+
+    expect($leonardo)->toContain('The `lock-and-supply-chain-integrity` check binds each new reference to its release')
+        ->and($leonardo)->toContain('resolve the upstream tag of the new version read-only')
+        ->and($leonardo)->toContain('require its commit to equal the new `dist.reference` and the new `source.reference`')
+        ->and($leonardo)->toContain('a tag that cannot be found is a security finding of this pass')
+        ->and(mergeRiskSource('commands/_shared/orchestration/merge-request.inc'))
+        ->toContain('the lock check requires the upstream tag commit of each changed version to equal the new `dist.reference` and `source.reference`');
+});
+
 test('the code review rule renders the merge risk line with the error detection and head segments of its templates', function (): void {
     $rule = mergeRiskSource('rules/code-review/general.md');
 
