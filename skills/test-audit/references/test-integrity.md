@@ -7,7 +7,7 @@ This file is the one owner of the test-integrity check of a change: the proof th
 - `the command workflow` *Test authoring* and *Test-integrity agenda*;
 - `@rules/code-review/core-analysis.md` *Test or CI check weakened by the diff, and the regression proof*, which owns the severity.
 
-`skills/_shared/test-integrity.sh` produces the evidence. Its header owns the exit codes, the output lines, and the record format.
+`<skills>/_shared/test-integrity.sh` produces the evidence. Its header owns the exit codes, the output lines, and the record format.
 
 ## What this file does not own
 
@@ -29,7 +29,7 @@ A regression test that passes on the code before the fix proves nothing (`@skill
 ### How the implementer proves it
 
 1. Commit the fix and its regression test in one commit (`@rules/git/general.md`). The working tree is clean.
-2. In the worktree of the run, run `skills/_shared/test-integrity.sh prove --command "vendor/bin/pest" --test "<file>::<test name>"`, with one `--test` for each regression test.
+2. In the worktree of the run, run `<skills>/_shared/test-integrity.sh prove --command "vendor/bin/pest" --test "<file>::<test name>"`, with one `--test` for each regression test.
    - The test name is the name the runner writes into its JUnit report: `it <description>` for a Pest `it()`, the description for a Pest `test()`, and the method name for PHPUnit.
    - Run it directly, never inside `commands/_shared/run-gate.sh`. It takes the machine lock itself and holds it for the swap and both runs.
    - It waits for the lock like every other heavy command. Run it in the background or with the maximum tool timeout, as `@skills/resolve-issue/references/quality-gates.md` *Waiting for the gate lock — the harness call timeout* bounds the wait.
@@ -79,7 +79,7 @@ An agent never removes a test, weakens what it checks, skips it, or switches off
 
 ### How the implementer states a reason
 
-1. Before the pull request, run `skills/_shared/test-integrity.sh scan --base <merge base with the default branch> --head <HEAD>` in the worktree of the run.
+1. Before the pull request, run `<skills>/_shared/test-integrity.sh scan --base <merge base with the default branch> --head <HEAD>` in the worktree of the run.
 2. Write one line for each candidate in `## ✅ Testing` of the pull-request body: `Test change: <path>[::<test>] — <kind> — <reason>`. The reason states why the change is right, for example: the assignment removed the behaviour the test covered, a requirement changed the expected value, or the check moved to another step (name the step).
 3. A candidate with no good reason is a defect of the change. Restore the test or the check instead of writing a reason.
 
@@ -97,7 +97,7 @@ An agent never removes a test, weakens what it checks, skips it, or switches off
 
 A pull request that merges without a converged review has no reader for the places the patterns miss, so it is judged on the shape of the change. `@skills/merge-github-pr/references/merge-exemptions.md` *`FAST`-tier PR exemption* and `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* run the trusted scan with `--without-review`, which adds a `check-path-changed` candidate for each check path the diff adds, changes, deletes, renames, or copies.
 
-A test-side path is every path that `TEST_RE` of `skills/_shared/domain-vocabulary.sh` matches, the one definition the classifier reads for its `tests-only` signal. Every file of its `FORMAT_RE` is a check path at any depth: a checker configuration, and an `.editorconfig`, `.gitignore`, or `.gitattributes`. A pytest, Jest, Vitest, RSpec, or CTest configuration is a check path too, and so is every list of tests or of dependencies of `TOOL_LIST_RE`: a `CMakeLists.txt`, a pip requirements or constraints file, and a Conan `conanfile.txt`.
+A test-side path is every path that `TEST_RE` of `<skills>/_shared/domain-vocabulary.sh` matches, the one definition the classifier reads for its `tests-only` signal. Every file of its `FORMAT_RE` is a check path at any depth: a checker configuration, and an `.editorconfig`, `.gitignore`, or `.gitattributes`. A pytest, Jest, Vitest, RSpec, or CTest configuration is a check path too, and so is every list of tests or of dependencies of `TOOL_LIST_RE`: a `CMakeLists.txt`, a pip requirements or constraints file, and a Conan `conanfile.txt`.
 
 The classifier never grades a file that a runner collects by default (`RUNNER_COLLECTED_RE`) or a list of tests or of dependencies (`TOOL_LIST_RE`) as documentation. A directory alone never makes a file documentation to the classifier (`DOC_RE`), so a configuration the scan does not name, such as a Sphinx `conf.py` or a Playwright configuration under `docs/`, is a material file. A `.txt` file is documentation only by a documentation name, in a documentation directory too, so a dependency list or a checker word list the scan does not name is a material file too.
 
@@ -108,7 +108,7 @@ A runner that collects files with a documentation extension (`.md`, `.rst`) as i
 
 ## The trusted copy
 
-- **`verify` and `scan` run only from the untouched clone** of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6, after `skills/_shared/verify-installed-copy.sh` printed `installed-copy-verdict=verified` in the same shell call.
+- **`verify` and `scan` run only from the untouched clone** of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6, after `<skills>/_shared/verify-installed-copy.sh` printed `installed-copy-verdict=verified` in the same shell call.
 - **Verify the seven files the script reads:** `skills/_shared/test-integrity.sh`, `skills/_shared/resolve-command-helper.sh`, `commands/_shared/gate-record.sh`, `commands/_shared/project-commands.sh`, `commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`.
 - **Use the shell call of `@skills/git-history-exposure-audit/SKILL.md` *Review mode* step 2 with these paths.** That step owns the resolution of the default branch, the installed form of a project whose default branch does not ship `skills/` (`.claude/skills/` on Claude Code and `.agents/skills/` on Codex, with `--installed-reference`), and the refusal reasons. Fetch the base and the head into the clone by object id first, as its step 3 does.
 - **The reviewer never runs `prove`.** It executes the code of the branch.

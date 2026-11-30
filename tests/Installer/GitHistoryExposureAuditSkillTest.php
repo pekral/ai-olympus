@@ -230,7 +230,7 @@ test(
             ->and($step)->not->toContain('git symbolic-ref')
             ->and($step)->not->toContain('refs/remotes/origin/?*');
     
-        expect($step)->toContain('Verify both with `skills/_shared/verify-installed-copy.sh`')
+        expect($step)->toContain('Verify both with `<skills>/_shared/verify-installed-copy.sh`')
             ->and($step)->toContain($owner . ' items 3 to 6')
             ->and($step)->toContain('in the same shell call as each scan command of steps 3 and 4')
             ->and($step)->toContain('A failed resolution is a failed scan, and an empty `REF` is a failed resolution:')

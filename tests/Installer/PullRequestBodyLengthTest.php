@@ -16,7 +16,7 @@ test('an agent-opened pull-request body is capped at 6,500 characters before eve
         ->and($rule)->toContain('no truncation in the middle of a sentence');
     expect($reference)->toContain(
         'Before `gh pr create`, and before every `gh pr edit` that rewrites the body, run '
-        . '`skills/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs',
+        . '`<skills>/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs',
     )
         ->and($reference)->toContain('never publish a body that fails it');
     expect($template)->toContain('The whole body is at most 6,500 characters');
@@ -71,7 +71,7 @@ test('the overflow comment is updated in place, so a changed body never leaves a
         ->and($rule)->toContain(
             'After the publish, `donatello`, the run that published the overflow comment, deletes every older overflow comment of this actor',
         )
-        ->and($rule)->toContain('skills/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>')
+        ->and($rule)->toContain('<skills>/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>')
         ->and($helper)->toContain('`pr-body-overflow`');
 });
 
@@ -99,7 +99,7 @@ test('the overflow delete is a named exception of the delete-helper boundary, gr
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
     $agent = (string) file_get_contents($packageDir . '/agents/donatello.md');
     $codex = (string) file_get_contents($packageDir . '/codex/agents/donatello.toml');
-    $helperCall = 'skills/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>';
+    $helperCall = '<skills>/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>';
 
     expect($rule)->toContain('`donatello`, the run that published the overflow comment')
         ->and($rule)->toContain('named exception of `@rules/compound-engineering/orchestration.md` *Bash capability boundary*')

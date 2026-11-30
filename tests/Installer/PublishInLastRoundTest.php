@@ -135,7 +135,7 @@ test('a raphael view with nothing to exercise needs no Result field (issue #606,
 test('krang decides a round head is already published from GitHub and the ledger, never from the brief (issue #606, review round 2)', function (): void {
     expect(publishInLastRoundSection())
         ->toContain('It reads two pieces of evidence and never the brief:')
-        ->toContain('reads the newest trusted report with `skills/_shared/cr-header.sh --report <that file>`')
+        ->toContain('reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`')
         ->toContain('its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.')
         ->toContain('carries an `external-write` line of `leonardo` whose target is a review of this pull request (`#pullrequestreview-`)')
         ->toContain('A `### leonardo — CR published` section of the brief is a report a person reads and never this evidence.');

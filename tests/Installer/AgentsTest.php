@@ -195,7 +195,7 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
         ->and($leonardo)->not->toContain('.claude/run/merge-risk/<source-slug>.md')
         ->and($boundary)->toContain('only on a converged loop')
         ->and($boundary)->toContain(
-            'only after `skills/_shared/check-pr-body.sh --file "$file" --template "$template"` exited `0`, '
+            'only after `<skills>/_shared/check-pr-body.sh --file "$file" --template "$template"` exited `0`, '
             . 'with `$template` the template that rendered the body as *Refresh after the gate* resolves it, '
             . 'as `@rules/git/pull-requests.md` *PR Content Requirements* directs',
         )
@@ -991,7 +991,7 @@ test('krang keeps the default writing path on the shared tree, allows a worktree
     expect($concurrency)->toContain('read-only code-review agent (`leonardo`) reviews in its own git worktree**');
     // Krang owns worktree cleanup so the repo stays clean after the run / merge. Issue #667 re-baselined the removal:
     // a review or test worktree holds the branch under review, so it is removed only through the worktree script.
-    expect($content)->toContain('skills/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>');
+    expect($content)->toContain('<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid <N>');
     expect($content)->toContain('git worktree prune');
 });
 
@@ -1001,11 +1001,11 @@ test('the read-only CR agent documents an optional review worktree it hands back
 
     // The CR agent may isolate its review in a read-only worktree when needed.
     expect($content)->toContain('Review worktree');
-    expect($content)->toContain('skills/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo');
+    expect($content)->toContain('<skills>/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo');
     // It hands the path back so krang removes it during cleanup.
     expect($content)->toContain('Record the worktree path in your handoff');
     // Standalone runs clean up after themselves, through the worktree script (issue #667).
-    expect($content)->toContain('skills/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID');
+    expect($content)->toContain('<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID');
 });
 
 test('the retired apollon subagent is gone from the roster and its work is documented as donatello\'s', function (): void {
@@ -2067,7 +2067,7 @@ test(
         expect($content)->toContain('^[A-Za-z0-9._-]{1,64}$');
         expect($content)->toContain('do not create a worktree** and return `Blocked: invalid source-slug format`');
         // Minor 2 (`<ref>` fails on an already-checked-out PR head branch) — --detach + head SHA instead.
-        expect($content)->toContain('skills/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo --head <head-sha>');
+        expect($content)->toContain('<skills>/_shared/branch-worktree.sh open --path .claude/worktrees/agent-cr-<slug>-leonardo --head <head-sha>');
         // Standalone cleanup removes only this agent's own path, never a peer's.
         expect($content)->toContain('remove **only your own** worktree after the review — never a peer\'s');
     },

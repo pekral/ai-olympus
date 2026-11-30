@@ -48,7 +48,7 @@ test('the merge gate reads the review record only with the verified default-bran
 });
 
 test('every merge-gate reader of the review record names the trusted copy and its one owner', function (): void {
-    $command = '`skills/_shared/cr-header.sh --report <loader-file>`';
+    $command = '`<skills>/_shared/cr-header.sh --report <loader-file>`';
 
     foreach ([
         'skills/merge-github-pr/SKILL.md' => 'references/trusted-record-parser.md',
@@ -69,7 +69,7 @@ test('the quality-gate record of step 3 comes from the report that step 2 read w
     $step = installerDocsSection($skill, '### 3. Pre-merge quality gate');
 
     expect($step)->toContain('from the output that step 2 recorded with the trusted parser (`references/trusted-record-parser.md`)')
-        ->and($step)->not->toContain('then `skills/_shared/cr-header.sh --report <loader-file>`');
+        ->and($step)->not->toContain('then `<skills>/_shared/cr-header.sh --report <loader-file>`');
 });
 
 test('the verifier names the trusted record parser as a caller of the installed reference', function (): void {
@@ -125,7 +125,7 @@ test('the merge gate checks the gate record only with the verified copy of the r
 test('the merge gate confirms the repository ownership only with the verified copy of the ownership check', function (): void {
     $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
     $section = installerDocsSection($owner, '## The trusted ownership check');
-    $guard = '`skills/_shared/assert-current-repo.sh';
+    $guard = '`<skills>/_shared/assert-current-repo.sh';
 
     expect($section)->toContain('The copy of the checkout never stands in for it.')
         ->and($section)->toContain('1. The path the verifier checks is `skills/_shared/assert-current-repo.sh`.')

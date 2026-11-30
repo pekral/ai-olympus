@@ -285,7 +285,7 @@ test('a focused review derives its scope from the trusted classifier and marks i
         'commands/_shared/orchestration/merge-request.inc',
     ] as $consumer) {
         expect(mergeRiskSource($consumer))->toContain('`' . $marker . '`')
-            ->and(mergeRiskSource($consumer))->toContain('`skills/_shared/cr-header.sh --focused-marker <loader-file>`')
+            ->and(mergeRiskSource($consumer))->toContain('`<skills>/_shared/cr-header.sh --focused-marker <loader-file>`')
             ->and(mergeRiskSource($consumer))->toContain('`focused-marker=yes`')
             ->and(mergeRiskSource($consumer))->toContain('in any shape')
             ->and(mergeRiskSource($consumer))->not->toContain('a focused dispatch of the routing ledger')
@@ -325,7 +325,7 @@ test('the code review rule renders the merge risk line with the error detection 
 });
 
 test('the rule and both review templates describe the marker as the canonical form, never as the gate\'s only trigger', function (): void {
-    $reader = '`skills/_shared/cr-header.sh --focused-marker <loader-file>`';
+    $reader = '`<skills>/_shared/cr-header.sh --focused-marker <loader-file>`';
 
     foreach ([
         'rules/code-review/general.md',

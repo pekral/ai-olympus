@@ -29,11 +29,11 @@ test(
 
         expect($reference)->toContain(
             'the newest trusted code-review report of this pull request that is current for the head under test '
-            . '(`skills/_shared/cr-header.sh --report <loader-file>`: the hidden record of a pull-request review, or a legacy `cr-comment` comment), '
+            . '(`<skills>/_shared/cr-header.sh --report <loader-file>`: the hidden record of a pull-request review, or a legacy `cr-comment` comment), '
             . 'or of the `review` section of the shared brief',
         )
             ->toContain(
-                'Trusted means the `trusted_review` test of `skills/_shared/review-trust.jq`: '
+                'Trusted means the `trusted_review` test of `<skills>/_shared/review-trust.jq`: '
                     . 'the author holds write access (`OWNER`, `MEMBER`, or `COLLABORATOR`), '
                     . 'and the review or comment carries the `cr-comment` marker that names that author.',
             )

@@ -61,7 +61,7 @@ The user asks for it by name: to analyse the recurring review findings, or to pr
 
    Stop when both lists are empty: that files nothing.
 4. **Handle each selected class, one after another.** For one class:
-   1. Run `skills/_shared/assert-current-repo.sh <repo>`. On a non-zero exit, skip the class and name the exit code.
+   1. Run `<skills>/_shared/assert-current-repo.sh <repo>`. On a non-zero exit, skip the class and name the exit code.
    2. Dispatch `leonardo` in feedback analysis mode, blocking. The prompt carries the class (`repo`, `category`, `cause_key`), the paths of `report.json` and `merged.jsonl`, the path of the analysis file, and the brief path. It carries no record text. For a class of the status list, the prompt also names the target type `memory`, and the analysis must carry that `target` (*Writing the analysis* step 3).
    3. Run `propose-prevention.sh --report <dir>/report.json --store <dir>/merged.jsonl --analysis <analysis file> --out <dir>/proposal-<n>.md`. When the analysis carries a `target`, and always for a class of the status list, run `promote-learning.sh propose --dir <dir> --analysis <analysis file> --out <dir>/proposal-<n>.md` instead: it adds the promotion thresholds, the suppression, and the default-branch knowledge check (`learning-promotion.md` *The candidate*). Status `none` ends the class, with the reason in the report. Exit `4` returns the messages to `leonardo` once. A second refusal ends the class.
    4. Run `commands/_shared/feedback-loop.sh lookup --key <key>`. Exit `3` ends the class and files nothing.

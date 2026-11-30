@@ -19,7 +19,7 @@ The skill builds the queue and executes it in one run. No approval stop sits bet
 - Create an issue for an item only when no issue for it exists (`@skills/do-it/SKILL.md` *Match existing issues*). Never create a duplicate.
 - Reuse an issue the instructions did not name only when its author is trusted (`@skills/do-it/SKILL.md` *Match existing issues* step 2). An issue of any other author never becomes the assignment of an item.
 - The run writes to the tracker only to create the issues of the items that have none, and to triage exactly those issues right after they are created (*Triage every GitHub issue an agent creates, right after it is created* in `@rules/compound-engineering/tracker.md`). It labels no other issue and runs no backlog-wide labelling script.
-- Order and batch only through `skills/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`. Never order or overlap items by your own judgement.
+- Order and batch only through `<skills>/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`. Never order or overlap items by your own judgement.
 - Publish no number that this run did not derive by a stated method. The duration key is a count with its method named. It is never a time.
 - Run every gate, dependency install, full test suite, and test run of the diff through `commands/_shared/run-gate.sh` or `commands/_shared/run-validation.sh --exclusive`. The machine keeps one heavy job at a time, whatever the concurrency limit is (`@rules/compound-engineering/concurrency.md` *One gate lock for the machine*).
 - Report the progress of the queue while it runs, as `commands/_shared/orchestration/queue-progress-report.inc` states. A report lists verified state only and never replaces the final report.
@@ -98,7 +98,7 @@ After the table, list what is not verified, with the step that settles each poin
 ## Done when
 
 - Every item that is not `Blocked` has one issue, either reused with evidence under the author test or created once.
-- `skills/_shared/order-work-queue.sh` produced the order, and `commands/_shared/plan-parallel.sh` produced the batches.
+- `<skills>/_shared/order-work-queue.sh` produced the order, and `commands/_shared/plan-parallel.sh` produced the batches.
 - The units ran through `commands/_shared/orchestration/batch-preparation.inc`.
 - The communication plan exists when items depend on each other.
 - The progress report ran during the queue and ended: the Claude Code job is cancelled, or the Codex state-change reports stopped.

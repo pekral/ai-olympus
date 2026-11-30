@@ -118,14 +118,14 @@ test('every step that writes a pull-request body runs the check first', function
     $update = prBodyCheckSource('skills/composer-update-pr/SKILL.md');
     $leonardo = prBodyCheckSource('agents/leonardo.md');
 
-    expect(substr_count($rule, '`skills/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update]`'))->toBe(1)
+    expect(substr_count($rule, '`<skills>/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update]`'))->toBe(1)
         ->and(str_contains($rule, 'Publish only after exit `0`'))->toBeTrue()
-        ->and(substr_count($reference, 'skills/_shared/check-pr-body.sh --file <body-file>'))->toBe(1)
-        ->and(substr_count($reference, 'skills/_shared/check-pr-body.sh --file "$file" --template "$template"'))->toBe(1)
+        ->and(substr_count($reference, '<skills>/_shared/check-pr-body.sh --file <body-file>'))->toBe(1)
+        ->and(substr_count($reference, '<skills>/_shared/check-pr-body.sh --file "$file" --template "$template"'))->toBe(1)
         ->and($reference)->toContain('`composer-update` when the head branch of the pull request')
         ->and($reference)->toContain('starts with `chore/composer-update-`')
-        ->and(substr_count($update, 'skills/_shared/check-pr-body.sh --file <file> --template composer-update'))->toBe(1)
-        ->and(substr_count($leonardo, 'skills/_shared/check-pr-body.sh --file "$file" --template "$template"'))->toBe(1);
+        ->and(substr_count($update, '<skills>/_shared/check-pr-body.sh --file <file> --template composer-update'))->toBe(1)
+        ->and(substr_count($leonardo, '<skills>/_shared/check-pr-body.sh --file "$file" --template "$template"'))->toBe(1);
 });
 
 test('the fold rule has one owner, and every other file points to it and states no copy of the limit', function (): void {
@@ -178,8 +178,8 @@ test('the merge-risk refresh refolds a body that an earlier template rendered, a
     $reference = prBodyCheckSource('skills/resolve-issue/references/pull-request.md');
     $leonardo = prBodyCheckSource('agents/leonardo.md');
 
-    expect($reference)->toContain('`skills/_shared/check-pr-body.sh --refold "$file" --template "$template"')
+    expect($reference)->toContain('`<skills>/_shared/check-pr-body.sh --refold "$file" --template "$template"')
         ->and($reference)->toContain('every problem it reports starts with `Folding:`')
         ->and($reference)->toContain('Write with the one named `gh pr edit --body-file` exception of that section only after the check exits `0`.')
-        ->and($leonardo)->toContain('`skills/_shared/check-pr-body.sh --refold` repairs as *Refresh after the gate* item 6 states');
+        ->and($leonardo)->toContain('`<skills>/_shared/check-pr-body.sh --refold` repairs as *Refresh after the gate* item 6 states');
 });

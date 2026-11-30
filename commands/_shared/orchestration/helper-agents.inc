@@ -6,7 +6,7 @@ A **helper agent** is every agent a session starts: a `Task` call of any type on
 
 ## Resolve the value
 
-Run `skills/_shared/resolve-project-switch.sh --key helper-agents`. It reads the manifest key `helper-agents` from the default branch through `commands/_shared/read-manifest.sh` (`@rules/general/general.md` *Project manifest*), never from the working tree. A pull request that sets the key takes effect only after it is merged. The script prints `helper-agents=allowed|forbidden` and a `source=` line.
+Run `<skills>/_shared/resolve-project-switch.sh --key helper-agents`. It reads the manifest key `helper-agents` from the default branch through `commands/_shared/read-manifest.sh` (`@rules/general/general.md` *Project manifest*), never from the working tree. A pull request that sets the key takes effect only after it is merged. The script prints `helper-agents=allowed|forbidden` and a `source=` line.
 
 - **`forbidden` with `source=manifest`:** the default-branch manifest holds the JSON boolean `false`. Only this value forbids helper agents.
 - **`allowed` with `source=manifest` or `source=default`:** the manifest holds `true`, or the key is absent. The run behaves as before this switch existed.

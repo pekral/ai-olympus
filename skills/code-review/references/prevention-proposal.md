@@ -4,7 +4,7 @@ Return one evidenced mechanism for the selected recurring defect class. Keep the
 
 ## Command
 
-`commands/_shared/propose-prevention.sh` is the only implementation. It is a plain shell script that needs `jq`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding. It reuses `skills/_shared/extract-findings.sh --validate` for the store check and duplicates nothing of the earlier phases.
+`commands/_shared/propose-prevention.sh` is the only implementation. It is a plain shell script that needs `jq`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding. It reuses `<skills>/_shared/extract-findings.sh --validate` for the store check and duplicates nothing of the earlier phases.
 
 ```text
 propose-prevention.sh --report <file|-> --store <file> --analysis <file> --out <file>
@@ -77,7 +77,7 @@ The script renders these sections in the order of `skills/code-review/templates/
 
 The dedupe key is `<repo>:<category>:<cause_key>`. It does not read the fingerprints, because one class has one fingerprint for each subsystem. The last line of every proposal is the marker `<!-- prevention-proposal:key=<key> -->`.
 
-- **The lookup finds the proposal that exists.** `propose-prevention.sh --find` reads a search result and prints `{"action":"create"}` or `{"action":"update",…}`. A proposal exists when an issue, and not a pull request, carries the marker alone on a line, and its author has write access (`OWNER`, `MEMBER`, or `COLLABORATOR`, `@rules/code-review/general.md` *Authorship trust*), and its URL belongs to the repository of the key (compared without regard to case). A marker is visible text that anyone can copy, so the marker alone proves nothing. `skills/_shared/proposal-identity.sh` holds this test and the dedupe key once, and `promote-learning.sh` applies the same test. A closed proposal still counts. The oldest of several proposals wins.
+- **The lookup finds the proposal that exists.** `propose-prevention.sh --find` reads a search result and prints `{"action":"create"}` or `{"action":"update",…}`. A proposal exists when an issue, and not a pull request, carries the marker alone on a line, and its author has write access (`OWNER`, `MEMBER`, or `COLLABORATOR`, `@rules/code-review/general.md` *Authorship trust*), and its URL belongs to the repository of the key (compared without regard to case). A marker is visible text that anyone can copy, so the marker alone proves nothing. `<skills>/_shared/proposal-identity.sh` holds this test and the dedupe key once, and `promote-learning.sh` applies the same test. A closed proposal still counts. The oldest of several proposals wins.
 - **A search that may hide the proposal stops the run.** A result with `incomplete_results` or with more matches than items exits `3`. Creating an issue then could break the rule of one issue for one class.
 - **A second run updates and never creates.** The same class gives the same key, so the second run finds the first proposal.
 

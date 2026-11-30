@@ -65,7 +65,7 @@ still never merges.
   unit without the batch path splitting it. A GitHub reference to another
   repository is a hard stop too. Run the ownership check of
   `@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted ownership check*
-  (the trusted copy of `skills/_shared/assert-current-repo.sh <URL>`, never the copy of the working tree)
+  (the trusted copy of `<skills>/_shared/assert-current-repo.sh <URL>`, never the copy of the working tree)
   on the GitHub issue or pull-request URL before any write. On a JIRA source, run it on the resolved pull-request
   URL.
 - Apply @rules/jira/general.md on a JIRA source.
@@ -128,7 +128,7 @@ Record in the shared brief:
 - every explicit acceptance criterion and its evidence;
 - the authenticated GitHub actor from `gh api user --jq .login`, and on a JIRA source the `acli`
   account from `acli jira auth status`;
-- the newest trusted code-review report (the trusted copy of `skills/_shared/cr-header.sh --report <loader-file>`,
+- the newest trusted code-review report (the trusted copy of `<skills>/_shared/cr-header.sh --report <loader-file>`,
   `@skills/merge-github-pr/references/trusted-record-parser.md`: the hidden record of a pull-request
   review, or a legacy `cr-comment` comment), including reviewed SHA,
   read from the loader document that the trusted copy of the loader wrote in the same call, never
@@ -292,7 +292,7 @@ A `## Pull-request body overflow` comment never enters the manifest: it holds th
 Delete each manifested top-level issue/PR comment only through:
 
 ```bash
-skills/_shared/delete-owned-github-comment.sh <ISSUE_OR_PR_URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
+<skills>/_shared/delete-owned-github-comment.sh <ISSUE_OR_PR_URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
 ```
 
 Delete each manifested JIRA comment only through:

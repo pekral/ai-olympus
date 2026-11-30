@@ -120,7 +120,7 @@ test('the manifest table states the key, its default, and the resolver that read
     $rule = packageSource('rules/general/general.md');
 
     expect($rule)->toContain('| `helper-agents` | bool | Helper agents for the project (`commands/_shared/orchestration/helper-agents.inc`).')
-        ->and($rule)->toContain('`skills/_shared/resolve-project-switch.sh` reads it. Absent: `true`. |');
+        ->and($rule)->toContain('`<skills>/_shared/resolve-project-switch.sh` reads it. Absent: `true`. |');
 });
 
 /**
@@ -298,7 +298,7 @@ test(
     ],
     'the record line withholds at merge time' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        '1. The output of the trusted `skills/_shared/cr-header.sh --report <loader-file>` carries no `Review independence:`'
+        '1. The output of the trusted `<skills>/_shared/cr-header.sh --report <loader-file>` carries no `Review independence:`'
         . ' header line, bold or not, with any value.',
     ],
     'the trusted check' => [
@@ -575,10 +575,10 @@ test('krang names the forbidden switch as its fourth exception and resolves the 
         ->and($krang)->toContain('This resolves the conflict with *you never implement or review yourself* for that one case')
         ->and($krang)->toContain('## Helper agents <allowed/forbidden, with its source')
         ->and($krang)->toContain(
-            '**Helper agents:** resolve it once per run with `skills/_shared/resolve-project-switch.sh --key helper-agents`, in the gather phase.',
+            '**Helper agents:** resolve it once per run with `<skills>/_shared/resolve-project-switch.sh --key helper-agents`, in the gather phase.',
         )
         ->and($krang)->toContain(
-            'run `skills/_shared/resolve-project-switch.sh --key helper-agents` (the helper-agents setting; reads the manifest, writes nothing)',
+            'run `<skills>/_shared/resolve-project-switch.sh --key helper-agents` (the helper-agents setting; reads the manifest, writes nothing)',
         );
 });
 
