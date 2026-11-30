@@ -104,3 +104,15 @@ test('the loader never follows a pagination link off the Bugsnag API host', func
     expect($lib)->toContain('"$next" != "${API}/"*');
     expect($lib)->toContain('refused a pagination link outside ${API}');
 });
+
+test('the loader returns the id of each comment, so a publisher can confirm its own comment (issue #760)', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $loader = (string) file_get_contents($packageDir . '/skills/code-review-bugsnag/scripts/load-issue.sh');
+    $april = (string) file_get_contents($packageDir . '/agents/april.md');
+
+    expect($loader)
+        ->toContain('"comments":      [ { "id", "author", "email", "body", "createdAt", "updatedAt" } ]')
+        ->toContain('id:        (.id // null),')
+        ->toContain('.comments[0].id');
+    expect($april)->toContain('against the `id` field of each returned comment');
+});
