@@ -4,7 +4,15 @@ The root session selects the inline security pass by default. Only when a separa
 
 For the completed separate pass, render the literal summary suffix ` · security: owned by leonardo (<url of leonardo's security comment>)` with the verified URL. Supply that suffix to the report template. Missing delivery blocks publication as covered.
 
-Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php commands/_shared/security-delivery.php` from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with `summary` from the report, `head_date` from the newest commit's authored date, and `delivered_date` from the verified security comment. Omit `delivered_date` when the link is absent, belongs to another PR, is untrusted or does not identify a delivered security review. The classifier accepts the historical marker and the transitional marker. Exit zero permits the remaining preconditions. Every other result blocks the merge. Preserve the low-risk path's independent security check and the explicit hotfix waiver.
+Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php commands/_shared/security-delivery.php` from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with three fields:
+
+- `summary`: the summary line of the report.
+- `head_sha`: the exact head SHA that the merge passes to `gh pr merge --match-head-commit`.
+- `delivered_sha`: the `Reviewed revision:` header line of the verified security comment, as the `revision` value that the trusted copy of `<skills>/_shared/extract-findings.sh --header` prints from the same verified distribution. When the comment is a pull-request review, unwrap its hidden record first with `cr_review_meta_unwrap` of the trusted `<skills>/_shared/cr-header.sh`. Never read the SHA by hand.
+
+Omit `delivered_sha` when the link is absent, belongs to another PR, is untrusted or does not identify a delivered security review, and when the parser refuses the comment or its header. The classifier accepts the historical marker and the transitional marker. Exit zero permits the remaining preconditions. Every other result blocks the merge. Preserve the low-risk path's independent security check and the explicit hotfix waiver.
+
+Every head move runs the check again. When the pre-merge quality gate of the merge adds a commit, run this check again with the new head SHA before the merge. The carry-forward of the converged review never carries the delegated security delivery: a delivery for another head blocks the merge until a security review delivers the new head.
 
 
 ## Independent security view in a review comment

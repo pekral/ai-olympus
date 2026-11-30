@@ -41,20 +41,107 @@ test('every public command starts the command-owned root workflow', function ():
 });
 
 test(
-    'a merge requires a fresh delivered security assessment for every delegated summary',
-    function (string $summary, ?string $delivery, int $expected): void {
+    'a merge accepts a delegated security delivery only for the exact head SHA being merged',
+    function (string $summary, array $evidence, int $expected): void {
         $process = new Process(
             [PHP_BINARY, dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php'],
-            input: json_encode(['summary' => $summary, 'head_date' => '2026-05-28T12:00:00Z', 'delivered_date' => $delivery], JSON_THROW_ON_ERROR),
+            input: json_encode(['summary' => $summary, ...$evidence], JSON_THROW_ON_ERROR),
         );
-    
+
         expect($process->run())->toBe($expected);
     },
 )->with([
-    ['0 Critical · security: owned by leonardo', null, 3],
-    ['0 Critical · security: owned by leonardo', '2026-05-28T11:59:59Z', 3],
-    ['0 Critical · security: owned by review', null, 3],
-    ['0 Critical · security: owned by leonardo', '2026-05-28T14:00:00+02:00', 0],
-    ['0 Critical · security: owned by review', 'not a date', 3],
-    ['0 Critical · 0 Moderate', null, 0],
+    'another owner with matching SHA' => [
+        '0 Critical · security: owned by review',
+        ['delivered_sha' => str_repeat('b2', 20), 'head_sha' => str_repeat('b2', 20)],
+        0,
+    ],
+    'delivered SHA with a trailing newline' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('a1', 20) . "\n", 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'different delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('b2', 20), 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'empty summary' => [
+        '',
+        ['delivered_sha' => str_repeat('a1', 20), 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'malformed head SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('a1', 4), 'head_sha' => str_repeat('a1', 4)],
+        3,
+    ],
+    'matching head and delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('a1', 20), 'head_sha' => str_repeat('a1', 20)],
+        0,
+    ],
+    'missing delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'missing head SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'no delegation' => [
+        '0 Critical · 0 Moderate',
+        [],
+        0,
+    ],
+    'non-hex delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('g1', 20), 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'non-string delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => ['a1'], 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'null delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => null, 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'only the former date fields' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_date' => '2026-05-28T14:00:00Z', 'head_date' => '2026-05-28T12:00:00Z'],
+        3,
+    ],
+    'short delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('a1', 4), 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+    'uppercase delivered SHA' => [
+        '0 Critical · security: owned by leonardo',
+        ['delivered_sha' => str_repeat('A1', 20), 'head_sha' => str_repeat('a1', 20)],
+        3,
+    ],
+]);
+
+test('the security delivery adapter compares no dates', function (): void {
+    $adapter = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php');
+
+    expect($adapter)->not->toContain('head_date')
+        ->and($adapter)->not->toContain('delivered_date')
+        ->and($adapter)->not->toContain('DateTime');
+});
+
+test('an invalid security delivery input keeps the merge closed', function (string $input): void {
+    $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php'], input: $input);
+
+    expect($process->run())->toBe(3);
+})->with([
+    'a JSON scalar' => ['"0 Critical"'],
+    'empty input' => [''],
+    'not JSON' => ['not json'],
 ]);

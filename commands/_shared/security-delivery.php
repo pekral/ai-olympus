@@ -19,24 +19,20 @@ try {
         exit(0);
     }
 
-    // A future owner is a delegation too. Unknown or missing evidence must keep the merge closed.
-    $dates = [];
+    // A future owner is a delegation too. The delivery counts only for the exact head commit being merged.
+    $shas = [];
 
-    foreach (['head_date', 'delivered_date'] as $key) {
+    foreach (['head_sha', 'delivered_sha'] as $key) {
         $value = $record[$key] ?? null;
 
-        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D', $value) !== 1) {
+        if (!is_string($value) || preg_match('/^[0-9a-f]{40}$/D', $value) !== 1) {
             exit(3);
         }
 
-        $dates[$key] = new DateTimeImmutable($value);
-
-        if (DateTimeImmutable::getLastErrors() !== false) {
-            exit(3);
-        }
+        $shas[$key] = $value;
     }
 
-    exit($dates['delivered_date'] >= $dates['head_date'] ? 0 : 3);
+    exit($shas['delivered_sha'] === $shas['head_sha'] ? 0 : 3);
 } catch (Throwable) {
     exit(3);
 }
