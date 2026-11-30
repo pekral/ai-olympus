@@ -91,7 +91,9 @@ test('the resolution rule of the installed script paths is stated once', functio
     $owners = [];
 
     foreach (packageTextFiles() as $relativePath => $contents) {
-        if (preg_match('#^(rules|agents|codex|commands|skills)/.*\.(md|inc|toml)$#', $relativePath) === 1 && str_contains($contents, "\n" . $heading . "\n")) {
+        if (preg_match('#^(rules|agents|codex|commands|skills)/.*\.(md|inc|toml)$#', $relativePath) === 1
+            && str_contains($contents, "\n" . $heading . "\n")
+        ) {
             $owners[] = $relativePath;
         }
     }

@@ -135,7 +135,9 @@ test('every quiet review path calls the check and reports its result', function 
         ->and(substr_count($process, '*Prove that a quiet run published nothing*) and report its result with the round.'))->toBe(1);
 
     // The quiet leonardo round.
-    expect(substr_count($leonardo, 'Before the wrapper starts run `<skills>/_shared/quiet-run-check.sh record`, and after it returns run `verify`'))->toBe(1)
+    expect(substr_count($leonardo, 'Before the wrapper starts run `<skills>/_shared/quiet-run-check.sh record`, and after it returns run `verify`'))->toBe(
+        1,
+    )
         ->and(substr_count($leonardo, 'the result of `quiet-run-check.sh verify` as its own field beside the body'))->toBe(1)
         ->and(substr_count($leonardo, 'stored without any quiet-run mark (never `Quiet run: verified …`, never ` [not published — quiet run]`)'))->toBe(1)
         ->and(substr_count($leonardo, 'as a comment added during the run by any author and not yet attributed to this run'))->toBe(1)
