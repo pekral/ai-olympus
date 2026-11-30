@@ -163,7 +163,7 @@ test(
             AgentGuardRun::remove($root);
         }
     },
-)->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
+)->with(['default', 'acceptEdits', 'dontAsk']);
 
 test('the hook asks when one segment of a read-only line has no matching allow rule', function (string $command): void {
     $root = AgentGuardRun::repository();
@@ -1288,7 +1288,7 @@ function agentGuardReadOnlyAllowRules(): array
 }
 
 test(
-    'the hook allows a line of the closed read-only list that an allow rule covers, in every mode but bypassPermissions',
+    'the hook allows a line of the closed read-only list that an allow rule covers, in default, acceptEdits, and dontAsk',
     function (string $command): void {
         $root = AgentGuardRun::repository();
         agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => agentGuardReadOnlyAllowRules()]);
@@ -1677,7 +1677,7 @@ test('the hook asks for a find with an option outside the closed read-only list'
     'behind timeout' => ['timeout 5 find . -files0-from x'],
 ]);
 
-test('the hook returns allow outside bypassPermissions only in default, acceptEdits, dontAsk, and plan', function (): void {
+test('the hook returns allow outside bypassPermissions only in default, acceptEdits, and dontAsk', function (): void {
     $root = AgentGuardRun::repository();
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status:*)', 'Bash(git log:*)', 'Bash']]);
 
@@ -1702,7 +1702,7 @@ test('the hook returns allow outside bypassPermissions only in default, acceptEd
             'AUTO' => 'ask',
             'default' => 'allow',
             'dontAsk' => 'allow',
-            'plan' => 'allow',
+            'plan' => 'ask',
             'unknown' => 'ask',
         ]);
     } finally {

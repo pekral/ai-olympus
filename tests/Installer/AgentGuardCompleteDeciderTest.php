@@ -348,7 +348,7 @@ test(
             AgentGuardRun::remove($root);
         }
     },
-)->with(['default', 'plan', 'bypassPermissions'])->with([
+)->with(['default', 'bypassPermissions'])->with([
     'a linked worktree' => ['a linked worktree', 'ask'],
     'a missing directory' => ['a missing directory', 'ask'],
     'an empty directory' => ['an empty directory', 'ask'],

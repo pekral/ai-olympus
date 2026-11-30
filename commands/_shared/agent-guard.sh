@@ -94,7 +94,7 @@
 #   rule never reaches a command the hook allows. While any such rule exists the hook never returns `allow`: it asks.
 #   Unmodelled keys and sources. The hook returns `allow` only from a picture of the settings that it fully understands, and it
 #   asks otherwise, in every mode, `bypassPermissions` included. It models only the `permissions` keys `allow`, `deny`, `ask`,
-#   `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys that change no permission decision
+#   `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys that cannot widen what the hook allows
 #   (`inert_keys` in `collect_rules`). Any other top-level key (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`), any
 #   other key of `permissions` (`blockReadsOutsideWorkingDirectories`), and a rule list that is no array of strings change what
 #   the harness allows in a way the hook does not follow. A settings `env` block (of any source) that names a variable the hook
@@ -359,7 +359,7 @@ settings_files() {
 # the closed list below. A file rule names a path, and the harness applies it to a file that `cat`, `head`, or `tail` names
 # while it evaluates the wrapped command, which holds no such name, so the hook never allows a command while a file rule
 # exists. `unmodelled` is true when the hook does not fully understand the picture of the settings: a top-level key outside the
-# closed list of keys that change no permission decision, a `permissions` key outside the closed list of keys the hook models,
+# closed list of keys that cannot widen what the hook allows, a `permissions` key outside the closed list of keys the hook models,
 # a settings `env` block that names a variable the hook reads itself, or a rule list that is not an array of strings. The hook
 # then never allows a command, in any mode.
 collect_rules() {
@@ -382,7 +382,7 @@ collect_rules() {
   fi
   jq -cs --argjson u "$unreadable" --argjson s "$SCOPE_UNKNOWN" '
     def file_tools: ["read", "edit", "write", "multiedit", "notebookedit"];
-    # The top-level keys that change no permission decision, and the `permissions` keys the hook models. Both lists are closed:
+    # The top-level keys that cannot widen what the hook allows, and the `permissions` keys the hook models. Both lists are closed:
     # a key outside them (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`, `blockReadsOutsideWorkingDirectories`,
     # a key a new release adds) is a picture the hook does not understand, and the hook never allows then.
     def inert_keys: ["$schema", "attribution", "autoMode", "cleanupPeriodDays", "enabledPlugins", "env", "extraKnownMarketplaces",
@@ -1883,7 +1883,7 @@ self_test() {
   check 'an unsupported rule shape asks' test "$(decide_command 'ls' "$tmp")" == ask
 
   # The hook decides from a picture of the settings that it fully understands, or it asks. A top-level key outside the closed
-  # list of keys that change no permission decision takes `allow` away in every mode, `bypassPermissions` included.
+  # list of keys that cannot widen what the hook allows takes `allow` away in every mode, `bypassPermissions` included.
   mkdir -p "$tmp/closed/.claude"
   for key in allowManagedPermissionRulesOnly allowManagedHooksOnly somethingNew; do
     printf '{"%s":true}' "$key" >"$tmp/managed/managed-settings.json"

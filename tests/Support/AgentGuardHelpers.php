@@ -5,7 +5,7 @@ declare(strict_types = 1);
 use Tests\Support\AgentGuardDecision;
 use Tests\Support\AgentGuardRun;
 
-const AGENT_GUARD_MODES_READ_ONLY = ['default', 'acceptEdits', 'dontAsk', 'plan'];
+const AGENT_GUARD_MODES_READ_ONLY = ['default', 'acceptEdits', 'dontAsk'];
 
 const AGENT_GUARD_MODES_OUTSIDE_BYPASS = ['default', 'acceptEdits', 'dontAsk', 'plan', 'auto', 'unknown', ''];
 
