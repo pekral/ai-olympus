@@ -107,7 +107,8 @@ test('the loop reference owns the contract: what to run, how to read each exit c
         ->and(
             substr_count(
                 $scope,
-                'run `<skills>/_shared/quiet-run-check.sh record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` (`.codex/run/` under Codex)',
+                'run `<skills>/_shared/quiet-run-check.sh record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` '
+                . '(`.codex/run/` under Codex)',
             ),
         )->toBe(
             1,

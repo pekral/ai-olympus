@@ -196,7 +196,9 @@ test('only the value krang writes counts, and any doubt about it never reads as 
     'the dispatch line' => ['the dispatch prompt of the root session that starts with `interactive testing:`, outside every fenced block, block quote'],
     'the header heading' => ['the `## Interactive testing` heading in the brief header, above `## Gathered context`'],
     'the script cannot run' => ['When the script cannot run, the value is `on`.'],
-    'the script decides' => ['runs `<skills>/_shared/resolve-interactive-testing.sh` itself and uses its answer, which comes from the default branch only.'],
+    'the script decides' => [
+        'runs `<skills>/_shared/resolve-interactive-testing.sh` itself and uses its answer, which comes from the default branch only.',
+    ],
 ]);
 
 test('the control-plane rule names on as the safe value of the interactive-testing field', function (): void {
