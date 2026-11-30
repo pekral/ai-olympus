@@ -458,23 +458,23 @@ test(
         }
     },
 )->with([
-    'the project settings' => ['settings.json'],
     'the local settings' => ['settings.local.json'],
+    'the project settings' => ['settings.json'],
     'the user settings' => ['user'],
 ])->with([
-    'CLAUDE_CONFIG_DIR' => ['CLAUDE_CONFIG_DIR'],
-    'CLAUDE_PROJECT_DIR' => ['CLAUDE_PROJECT_DIR'],
-    'HOME' => ['HOME'],
-    'XDG_CONFIG_HOME' => ['XDG_CONFIG_HOME'],
-    'XDG_CACHE_HOME' => ['XDG_CACHE_HOME'],
     'AI_OLYMPUS_LOCK_DIR' => ['AI_OLYMPUS_LOCK_DIR'],
-    'PATH' => ['PATH'],
-    'TMPDIR' => ['TMPDIR'],
-    'PWD' => ['PWD'],
-    'BASH_ENV' => ['BASH_ENV'],
-    'ENV' => ['ENV'],
     'a name in lower case' => ['home'],
     'a name with a space' => [' Home'],
+    'BASH_ENV' => ['BASH_ENV'],
+    'CLAUDE_CONFIG_DIR' => ['CLAUDE_CONFIG_DIR'],
+    'CLAUDE_PROJECT_DIR' => ['CLAUDE_PROJECT_DIR'],
+    'ENV' => ['ENV'],
+    'HOME' => ['HOME'],
+    'PATH' => ['PATH'],
+    'PWD' => ['PWD'],
+    'TMPDIR' => ['TMPDIR'],
+    'XDG_CACHE_HOME' => ['XDG_CACHE_HOME'],
+    'XDG_CONFIG_HOME' => ['XDG_CONFIG_HOME'],
 ]);
 
 test('a settings env block with other variables leaves allow in place, and an env value that is no object leaves none', function (): void {
