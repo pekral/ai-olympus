@@ -23,15 +23,26 @@
 #      command from the working tree; --exclusive runs the caller's commands under
 #      the same validation. Every command is validated before anything runs, and
 #      runs as an argv without a shell (project-commands.sh).
-#   2. Takes the machine-wide heavy-command lock, `ai-olympus-gate.lock` in
+#   2. Takes the locks of the resources the run uses, in the machine directory
 #      `$AI_OLYMPUS_LOCK_DIR`, else `${XDG_CACHE_HOME:-$HOME/.cache}/ai-olympus`
-#      (atomic `mkdir`; `flock` is absent on macOS). Every project, every
-#      worktree, both tiers, `--exclusive`, and run-validation.sh share it, so
-#      one heavy command runs on the machine at a time. A caller waits for a live
-#      holder up to AI_OLYMPUS_GATE_LOCK_TIMEOUT seconds (default 3600, long enough for a
-#      full gate to finish ahead of it) and never fails fast. It says which holder it
-#      waits for (PID, project, command, start). The holder writes a heartbeat, and
-#      `gate-lock.sh` repairs a holder that is stuck.
+#      (atomic `mkdir`; `flock` is absent on macOS). One lock exists per resource, so a
+#      command waits only for a command that uses the same resource:
+#        test-services  the test services of one project (test databases, local NoSQL, cache).
+#                       Exclusive, one lock per project: its origin URL, else its git common
+#                       directory, so every worktree and clone of a project shares it. Both
+#                       tiers take it.
+#        checkout       the `vendor/` of one checkout or worktree. Exclusive, one lock per
+#                       toplevel directory.
+#        cpu            CPU and memory only (static analysis, rector, pint, phpcs). A counting
+#                       semaphore of N slots, N the manifest key `lock.cpu-slots` (default 2).
+#      A run that uses several takes their locks in this order: checkout, then test-services,
+#      then a cpu slot. A command that declares no resource takes the machine-wide lock,
+#      `ai-olympus-gate.lock`: it waits for every other lock and every other lock waits for it,
+#      so nothing runs beside it, exactly as before the resources existed. A caller waits for a
+#      live holder up to AI_OLYMPUS_GATE_LOCK_TIMEOUT seconds (default 3600, long enough for a
+#      full gate to finish ahead of it) and never fails fast. It says which lock and which holder
+#      it waits for (PID, project, command, start, resource). Each holder writes a heartbeat, and
+#      `gate-lock.sh` repairs a holder that is stuck, lock by lock.
 #   3. Refuses a tree with any uncommitted or untracked change, on both tiers.
 #   4. When a valid record for this tree and tier already exists — a run that
 #      finished while this one waited — takes its result over through the same
@@ -45,9 +56,11 @@
 # Exclusive mode
 #   A project whose manifest sets no gate gets exit 5 from `--tier`, and its
 #   agents run the discovered gate command themselves. `--exclusive` holds the
-#   same machine lock around exactly those commands, so they never run beside
-#   another gate, `composer install`, full test suite, or targeted check (Pest,
-#   Rector, PHPStan on a path list). It writes no record,
+#   locks around exactly those commands, so they never run beside another command that uses
+#   the same resource: a gate, `composer install`, a full test suite, or a targeted check (Pest,
+#   Rector, PHPStan on a path list). `--resource <name>` (repeatable; `checkout`,
+#   `test-services`, or `cpu`) declares what the commands use. Without it the commands take the
+#   machine-wide lock and wait for everything. It writes no record,
 #   needs no clean tree, and runs the commands in order, stopping at the first
 #   failure. Each command passes the same validation as a manifest command.
 #   The validation checks the form of a command, not where its text came from.
@@ -60,7 +73,7 @@
 #
 # Usage
 #   run-gate.sh --tier full|pr [--actor <name>]
-#   run-gate.sh --exclusive --command "<command>" [--command "<command>"]...
+#   run-gate.sh --exclusive [--resource <name>]... --command "<command>" [--command "<command>"]...
 #   run-gate.sh --self-test
 #
 # Output (stdout): one JSON document with status, tier, tree, record, log, reason.
@@ -83,13 +96,14 @@ PROG="${0##*/}"
 usage() {
   cat >&2 <<'EOF'
 Usage: run-gate.sh --tier full|pr [--actor <name>]
-       run-gate.sh --exclusive --command "<command>" [--command "<command>"]...
+       run-gate.sh --exclusive [--resource <name>]... --command "<command>" [--command "<command>"]...
        run-gate.sh --self-test
 
-Runs the manifest gate of the tier once per git tree, under the machine-wide
-heavy-command lock, and writes a record that verify-gate.sh accepts. Exit 0 passed,
-4 failed, 5 not configured. --exclusive runs the given commands under the same
-lock and writes no record.
+Runs the manifest gate of the tier once per git tree, under the test-services lock of the
+project, and writes a record that verify-gate.sh accepts. Exit 0 passed, 4 failed, 5 not
+configured. --exclusive runs the given commands under the locks of the declared resources
+(checkout, test-services, cpu), or under the machine-wide lock when it declares none, and
+writes no record.
 EOF
 }
 
@@ -97,13 +111,15 @@ TIER=''
 TREE=''
 RECORD=''
 LOG=''
+RESOURCES_JSON='[]'
 
 emit() {
   local status="$1" code="$2"
   jq -n --arg status "$status" --arg tier "$TIER" --arg tree "$TREE" \
     --arg record "$RECORD" --arg log "$LOG" --arg reason "$GATE_REASON" \
     --arg fresh_log "$GATE_FRESH_LOG" --argjson fresh "$GATE_FRESH_RESULTS" --argjson code "$code" \
-    '{status: $status, exit_code: $code, tier: $tier, tree: $tree, record: $record, log: $log, reason: $reason, fresh: $fresh, fresh_log: $fresh_log}'
+    --argjson resources "$RESOURCES_JSON" \
+    '{status: $status, exit_code: $code, tier: $tier, tree: $tree, record: $record, log: $log, reason: $reason, fresh: $fresh, fresh_log: $fresh_log, resources: $resources}'
   return "$code"
 }
 
@@ -116,8 +132,9 @@ join_commands() {
   printf '%s' "$out"
 }
 
-# Run the given commands one after another under the machine lock, stopping at
-# the first failure. Nothing is written but the lock.
+# Run the given commands one after another under the locks of the declared resources (the
+# machine-wide lock when none is declared), stopping at the first failure. Nothing is written but
+# the locks. The resources are the global RESOURCES.
 run_exclusive() {
   local timeout="$1" command status=0
   shift
@@ -131,7 +148,7 @@ run_exclusive() {
   done
 
   GATE_HOLDER_COMMAND="$(join_commands "$@")"
-  gate_lock_enter "$timeout" || status=$?
+  gate_lock_enter "$timeout" ${RESOURCES[@]+"${RESOURCES[@]}"} || status=$?
   case "$status" in
   0) ;;
   6) emit locked 6; return ;;
@@ -148,9 +165,11 @@ run_exclusive() {
     fi
   done
 
-  GATE_REASON='passed: every command passed under the gate lock'
+  GATE_REASON='passed: every command passed under its locks'
   emit passed 0
 }
+
+RESOURCES=()
 
 run_gate() {
   local actor timeout exclusive=0
@@ -178,6 +197,12 @@ run_gate() {
       commands_given+=("$2")
       shift 2
       ;;
+    --resource)
+      [[ $# -ge 2 ]] || { usage; return 1; }
+      gate_resource_known "$2" || { echo "$PROG: unknown resource: $(safe_display "$2") (checkout, test-services, or cpu)" >&2; usage; return 1; }
+      [[ " ${RESOURCES[*]-} " == *" $2 "* ]] || RESOURCES+=("$2")
+      shift 2
+      ;;
     *)
       echo "$PROG: unknown argument: $(safe_display "$1")" >&2
       usage
@@ -191,7 +216,8 @@ run_gate() {
       usage
       return 1
     fi
-  elif [[ "${#commands_given[@]}" -gt 0 ]]; then
+    [[ "${#RESOURCES[@]}" -eq 0 ]] || RESOURCES_JSON="$(printf '%s\n' "${RESOURCES[@]}" | jq -R . | jq -sc .)"
+  elif [[ "${#commands_given[@]}" -gt 0 || "${#RESOURCES[@]}" -gt 0 ]]; then
     usage
     return 1
   else
@@ -222,7 +248,8 @@ run_gate() {
 
   status=0
   GATE_HOLDER_COMMAND="tier $TIER: $(join_commands "${GATE_TIER_COMMANDS[@]}")"
-  gate_lock_enter "$timeout" || status=$?
+  RESOURCES_JSON='["test-services"]'
+  gate_lock_enter "$timeout" test-services || status=$?
   case "$status" in
   0) ;;
   6) emit locked 6; return ;;
@@ -671,6 +698,194 @@ RECLAIMER
   check 'a targeted check behind a live holder exits 6 as locked and runs nothing' \
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls span-start)" -eq 0 && "$(jq -r .status "$tmp/targeted.out")" == locked ]] && echo pass)"
   rm -rf "$MLOCK"
+
+  # --- One lock per resource: a command waits only for a command that uses the same resource -------
+  # A background run of the gate-span stub in <dir>, declaring the resources in the other arguments.
+  # `exec` makes the PID of the job the PID of the wrapper, which the holder files record.
+  span_run() {
+    local dir="$1"
+    shift
+    (cd "$dir" && GATE_SELFTEST_SLEEP=2 exec "$script" --exclusive "$@" --command 'vendor/bin/gate-span' >/dev/null 2>&1) &
+  }
+  # The most stub runs that ran at the same time, from the start and end lines in the call log.
+  max_running() {
+    awk '/^span-start/ { n++; if (n > m) m = n } /^span-end/ { n-- } END { print m + 0 }' "$GATE_SELFTEST_CALLS"
+  }
+  # The lock directory a resource of the project in <dir> takes (a cpu lock takes its slot as the third argument).
+  lock_of() {
+    (cd "$1" && gate_resource_lock_path "$2" "${3:-1}")
+  }
+  # A lock directory that a live process holds: the self-test shell itself.
+  live_lock() {
+    mkdir -p "$1"
+    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(gate_now)" "$(date +%s)" >"$1/holder"
+  }
+
+  local resource_a="$plain" resource_b="$project" fresh="$tmp/fresh-clone" one_slot="$tmp/one-slot" holder_pid
+  git clone -q "$plain" "$fresh"
+  gate_selftest_project "$one_slot" "{ \"extra\": { \"ai-olympus\": { $base, \"lock\": { \"cpu-slots\": 1 } } } }"
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$resource_a" --resource test-services; first=$!
+  sleep 0.5
+  span_run "$resource_b" --resource test-services; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'two test runs of different projects run at the same time' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource test-services; first=$!
+  sleep 0.5
+  span_run "$plain_worktree" --resource test-services; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'two test runs of one project never run at the same time, whatever the worktree' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource test-services; first=$!
+  sleep 0.5
+  span_run "$fresh" --resource checkout; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'a dependency install in a fresh clone does not wait for a test run in another checkout' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource checkout; first=$!
+  sleep 0.5
+  span_run "$plain" --resource checkout; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'two installs in one checkout never run at the same time' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  local third
+  span_run "$plain" --resource cpu; first=$!
+  sleep 0.3
+  span_run "$project" --resource cpu; second=$!
+  sleep 0.3
+  span_run "$plain_worktree" --resource cpu; third=$!
+  wait "$first" || true
+  wait "$second" || true
+  wait "$third" || true
+  check 'at most two CPU-only tools run at once and the second slot is used' \
+    "$([[ "$(max_running)" -eq 2 && "$(grep -c '^span-end' "$GATE_SELFTEST_CALLS")" -eq 3 ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$one_slot" --resource cpu; first=$!
+  sleep 0.5
+  span_run "$one_slot" --resource cpu; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'the manifest key lock.cpu-slots sets the size of the semaphore' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource test-services; first=$!
+  sleep 0.5
+  span_run "$project" --resource cpu; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'a CPU-only tool does not wait for a test run' "$([[ "$spans" == 'span-start span-start span-end span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource test-services; first=$!
+  sleep 0.5
+  span_run "$project"; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'an undeclared command waits for a declared one of any project' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
+
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$project"; first=$!
+  sleep 0.5
+  span_run "$plain" --resource cpu; second=$!
+  wait "$first" || true
+  wait "$second" || true
+  spans="$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')"
+  check 'a declared command waits for an undeclared one and the machine-wide lock stays exclusive' "$([[ "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
+
+  # The fixed order: checkout, then test-services, then a cpu slot, whatever the order of the flags.
+  local svc chk cpu1
+  svc="$(lock_of "$plain" test-services)"
+  chk="$(lock_of "$plain" checkout)"
+  cpu1="$(lock_of "$plain" cpu 1)"
+  live_lock "$svc"
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource cpu --resource test-services --resource checkout; holder_pid=$!
+  sleep 2
+  check 'a run takes checkout first, then waits for the test services, and holds no CPU slot yet' \
+    "$([[ -d "$chk" && "$(gate_file_field "$chk/holder" PID)" == "$holder_pid" && ! -e "$cpu1" && "$(gate_selftest_calls span-start)" -eq 0 ]] && echo pass)"
+  rm -rf "$svc"
+  code=0; wait "$holder_pid" || code=$?
+  check 'the run finishes once the test services are free and releases all three locks' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls span-end)" -eq 1 && ! -e "$chk" && ! -e "$svc" && ! -e "$cpu1" ]] && echo pass)"
+
+  live_lock "$chk"
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource cpu --resource test-services --resource checkout; holder_pid=$!
+  sleep 2
+  check 'a run that waits for the checkout holds neither the test services nor a CPU slot' \
+    "$([[ ! -e "$svc" && ! -e "$cpu1" ]] && echo pass)"
+  rm -rf "$chk"
+  wait "$holder_pid" || true
+  rm -rf "$svc" "$chk"
+
+  # A declared run never keeps a lock a machine-wide run would have to wait for.
+  live_lock "$MLOCK"
+  : >"$GATE_SELFTEST_CALLS"
+  span_run "$plain" --resource checkout --resource test-services; holder_pid=$!
+  sleep 2
+  check 'a declared run waits for a machine-wide holder without holding any of its own locks' \
+    "$([[ ! -e "$chk" && ! -e "$svc" && "$(gate_selftest_calls span-start)" -eq 0 ]] && echo pass)"
+  rm -rf "$MLOCK"
+  wait "$holder_pid" || true
+
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=2
+  live_lock "$svc"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>"$tmp/res.err") || code=$?
+  check 'a run behind a live holder of its resource exits 6 and names the resource in the reason and the wait message' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the test-services lock is held by PID "* && "$(cat "$tmp/res.err")" == *"waiting for the test-services lock, held by PID "* && "$(jq -c .resources "$tmp/res.json")" == '["test-services"]' ]] && echo pass)"
+  code=0; (cd "$plain" && "$script" --exclusive --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'an undeclared command behind a declared holder exits 6, names its resource, and gives its own lock back' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the test-services lock is held by PID "* && ! -e "$MLOCK" ]] && echo pass)"
+  code=0; (cd "$project" && "$script" --exclusive --resource cpu --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a run of another resource does not wait for a lock it does not use' "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 ]] && echo pass)"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a command a holder started runs under the locks of that holder' "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 ]] && echo pass)"
+  rm -rf "$svc"
+  live_lock "$MLOCK"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && "$script" --exclusive --resource checkout --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'a declared run behind a machine-wide holder exits 6 and names the machine lock' \
+    "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the machine lock is held by PID "* && ! -e "$chk" ]] && echo pass)"
+  rm -rf "$MLOCK"
+
+  # A lock left by a dead holder is reclaimed by the waiter, for each kind of lock.
+  local kind kind_lock
+  for kind in checkout test-services cpu; do
+    kind_lock="$(lock_of "$plain" "$kind")"
+    mkdir -p "$kind_lock"
+    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$kind_lock/holder"
+    : >"$GATE_SELFTEST_CALLS"
+    code=0; (cd "$plain" && "$script" --exclusive --resource "$kind" --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+    check "a $kind lock left by a dead holder is reclaimed by the next run" \
+      "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 && ! -e "$kind_lock" ]] && echo pass)"
+  done
+
+  code=0; run_in "$plain" --exclusive --resource nonsense --command 'vendor/bin/gate-ok' || code=$?
+  check 'an unknown resource is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
+  code=0; run_in "$plain" --tier full --resource cpu || code=$?
+  check '--resource without --exclusive is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=2
 
   # --- Failures never record a pass -----------------------------------------------
   local failing="$tmp/failing"

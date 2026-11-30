@@ -26,7 +26,7 @@
 #      show that edit and the swap would replace it.
 #   2. Ends unprovable (exit 4, no swap) when the runner is not `vendor/bin/pest` or `vendor/bin/phpunit`, when the
 #      branch changes a dependency manifest or lockfile, or when it changes test-side paths only.
-#   3. Holds the machine lock (gate_lock_acquire) for the swap and both runs. It never starts another wrapper of
+#   3. Holds the test-services lock of the project (gate_lock_acquire) for the swap and both runs. It never starts another wrapper of
 #      the lock, and a command it runs inherits the lock instead of waiting for it. Once it holds the lock it runs
 #      the working-tree checks of step 1 again, so a change made during the wait is refused too.
 #   4. Puts every production path the branch changed back to the merge base (`git restore --source=<base>
@@ -442,7 +442,7 @@ ti_prove() {
   local status=0 started_at
   gate_lock_timeout || ti_prove_stop 3 refused "$GATE_REASON"
   GATE_HOLDER_COMMAND='test-integrity.sh prove'
-  gate_lock_acquire "$GATE_LOCK_TIMEOUT" || status=$?
+  gate_lock_acquire "$GATE_LOCK_TIMEOUT" test-services || status=$?
   if [[ "$status" -eq 6 ]]; then
     ti_prove_stop 6 locked "$GATE_REASON"
   elif [[ "$status" -ne 0 ]]; then
@@ -1069,7 +1069,8 @@ status=failed
 [[ "$status" == passed ]]
 STUB
   cat >"$TI_REPO/vendor/probe.sh" <<'PROBE'
-lock="$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock"
+. "$TI_LIB_DIR/gate-record.sh"
+lock="$(gate_resource_lock_path test-services)"
 printf 'holder=%s\n' "$(sed -n 's/^WRAPPER=//p' "$lock/holder" 2>/dev/null)"
 rc=0
 env -u AI_OLYMPUS_LOCK_HELD_BY bash -c '. "$1/gate-record.sh"; gate_lock_acquire 1 2>/dev/null || exit "$?"; gate_cleanup' _ "$TI_LIB_DIR" || rc=$?
@@ -1094,6 +1095,10 @@ ti_clean_tree() {
   [[ -z "$(ti_git status --porcelain=v1 --untracked-files=all)" ]] && ti_git diff --quiet HEAD
 }
 
+ti_locks_free() {
+  [[ -z "$(find "$AI_OLYMPUS_LOCK_DIR" -maxdepth 1 -name 'ai-olympus-*.lock' 2>/dev/null)" ]]
+}
+
 ti_record_path() {
   sed -n 's/^record=//p' <<<"$TI_OUT"
 }
@@ -1116,11 +1121,11 @@ ti_selftest_prove() {
     ti_equals "$(sed -n 1p "$TI_STUB_CALLS")" 'tests/CalcTest.php state=broken helper=n legacy=y'
   ti_assert 'prove: the HEAD run saw HEAD' ti_equals "$(sed -n 2p "$TI_STUB_CALLS")" 'tests/CalcTest.php state=fixed helper=y legacy=n'
   ti_assert 'prove: the tree equals HEAD afterwards, an added, a deleted, and a changed file included' ti_clean_tree
-  ti_assert 'prove: the machine lock is held during the base run and the HEAD run' \
+  ti_assert 'prove: the test-services lock is held during the base run and the HEAD run' \
     ti_equals "$(grep -c '^holder=test-integrity.sh$' "$TI_STUB_PROBE")" 2
   ti_assert 'prove: a second heavy job waits while the prover holds the lock' \
     ti_equals "$(grep -c '^second-heavy-job=6$' "$TI_STUB_PROBE")" 2
-  ti_assert 'prove: the lock is free once the prover ends' ti_not test -d "$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock"
+  ti_assert 'prove: the lock is free once the prover ends' ti_locks_free
   ti_assert 'prove: the record is written under the evidence directory' ti_contains "$record" '/.claude/run/gates/regression/'
 
   ti_run bash "$TI_SELF" verify --record "$record" --base "$(ti_git rev-parse origin/master)" --head "$(ti_git rev-parse HEAD)"
@@ -1152,7 +1157,7 @@ ti_selftest_prove() {
   TI_STUB_KILL=1 ti_prove_calc
   ti_assert 'prove: a TERM during the base run stops the prover' ti_equals "$TI_RC" 143
   ti_assert 'prove: the tree equals HEAD after a TERM' ti_clean_tree
-  ti_assert 'prove: the lock is free after a TERM' ti_not test -d "$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock"
+  ti_assert 'prove: the lock is free after a TERM' ti_locks_free
 }
 
 ti_wait_for_file() {

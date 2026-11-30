@@ -171,7 +171,7 @@ test('the manifest row owns the one limit of concurrent pipelines and every othe
     expect($manifest)->toContain('| `parallel.max-units` | int | The one limit of units that run at the same time.')
         ->and($manifest)->toContain('1 to 3, where 3 is the cap of that batch file; any other value falls back to the default.')
         ->and($manifest)->toContain('Absent: 2 for `plan-parallel.sh` and 3 for the cap of the batch file.')
-        ->and($manifest)->toContain('The machine-wide gate lock stays one heavy job at a time.')
+        ->and($manifest)->toContain('The gate locks stay per resource: a command that declares none waits for every other heavy job.')
         ->and($concurrency)->toContain(
             'The limit is the manifest key `parallel.max-units`, which `plan-parallel.sh` reads through `commands/_shared/read-manifest.sh`.',
         )
@@ -189,7 +189,7 @@ test('a test run of the diff takes the machine lock everywhere, so the batch sec
     $batch = normalizedPackageSource('commands/_shared/orchestration/batch-preparation.inc');
 
     expect($concurrency)->toContain(
-        'A diff-targeted check (Pest, Rector, or PHPStan on a path list, the validation manifest) takes it too',
+        'A diff-targeted check (Pest, Rector, or PHPStan on a path list, the validation manifest) takes its locks too',
     )
         ->and($concurrency)->not->toContain('of a unit that runs beside another unit takes it too')
         ->and($donatello)->toContain('A diff-targeted check is a heavy command too')

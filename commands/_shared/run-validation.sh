@@ -23,8 +23,8 @@
 #   --logs      directory for per-category logs (default: alongside the manifest
 #               in `logs/`); each category writes `<logs>/<category>.log`
 #   --dry-run   validate the manifest and print the plan without executing it
-#   --exclusive accepted and ignored: every run takes the machine-wide lock of run-gate.sh
-#               (see *The machine lock* below), so the flag changes nothing. A batch unit
+#   --exclusive accepted and ignored: every run takes the locks of its resources (see *The
+#               locks* below), so the flag changes nothing. A batch unit
 #               (`the command contract`) names it to state the
 #               lock explicitly, and a caller that passes it keeps working.
 #
@@ -93,10 +93,12 @@
 #   2  missing required tool (jq)
 #   3  the manifest is invalid or refused, or the logs directory could not be created — escalate, do not treat as a pass
 #   4  a check failed — escalate for interpretation
-#   6  the machine lock stayed held by a live run past AI_OLYMPUS_GATE_LOCK_TIMEOUT: nothing ran, the
+#   6  a lock stayed held by a live run past AI_OLYMPUS_GATE_LOCK_TIMEOUT: nothing ran, the
 #      status is `locked`, and `escalate` is false. The checks are heavy commands, so they take the
-#      machine-wide lock of run-gate.sh (`ai-olympus-gate.lock`) and wait for it, as a gate does. The
-#      caller checks the lock with gate-lock.sh and runs the manifest again.
+#      locks of run-gate.sh for the resources the manifest uses and wait for them, as a gate does:
+#      `test-services` (the test services of the project) when it carries `tests`, and a `cpu`
+#      slot when it carries `static_analysis` or `lint`. They also wait for a machine-wide holder.
+#      The caller checks the locks with gate-lock.sh and runs the manifest again.
 set -euo pipefail
 
 PROG="${0##*/}"
@@ -245,7 +247,7 @@ run_manifest() {
   # All-or-nothing on purpose: a manifest whose third command is refused must
   # not have already run the first two. Half-executed validation is the state
   # nobody can act on.
-  local category command reason total=0
+  local category command reason item total=0
   local -a plan=()
   for category in "${CATEGORIES[@]}"; do
     while IFS= read -r command; do
@@ -263,7 +265,6 @@ run_manifest() {
   fi
 
   if [[ "$dry_run" -eq 1 ]]; then
-    local item
     for item in ${PROJECT_ENV[@]+"${PROJECT_ENV[@]}"}; do
       printf 'env|%s\n' "$item" >&2
     done
@@ -278,13 +279,23 @@ run_manifest() {
 
   # --- The machine lock ---------------------------------------------------------
   #
-  # A check is a heavy command: Pest, Rector, and PHPStan each start worker processes. The
-  # run waits for any gate, install, or other check on the machine, and holds the lock until the
-  # last command ends. A run that a heavy command of a holder started shares that holder's lock.
+  # A check is a heavy command: Pest, Rector, and PHPStan each start worker processes. The run
+  # takes the locks of the resources its manifest uses: the test services of the project for
+  # `tests`, a CPU slot for `static_analysis` and `lint`. It waits for a holder of those locks and
+  # for a machine-wide holder, and holds the locks until the last command ends. A run that a heavy
+  # command of a holder started shares the locks of that holder.
   local lock_status=0
+  local -a resources=()
+  for item in "${plan[@]}"; do
+    if [[ "${item%%|*}" == tests ]]; then
+      [[ " ${resources[*]-} " == *' test-services '* ]] || resources+=(test-services)
+    else
+      [[ " ${resources[*]-} " == *' cpu '* ]] || resources+=(cpu)
+    fi
+  done
   gate_lock_timeout || refuse "$GATE_REASON"
   GATE_HOLDER_COMMAND="validation of ${HEAD_SHA:0:12}: ${#plan[@]} command(s)"
-  gate_lock_enter "$GATE_LOCK_TIMEOUT" || lock_status=$?
+  gate_lock_enter "$GATE_LOCK_TIMEOUT" "${resources[@]}" || lock_status=$?
   case "$lock_status" in
   0) ;;
   6)
@@ -421,6 +432,32 @@ STUB
   AI_OLYMPUS_LOCK_HELD_BY="$$" verdict 'a run that the holder started shares its lock' \
     '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest tests/FooTest.php"] }' 0 passed false
   rm -rf "$tmp/machine/ai-olympus-gate.lock"
+
+  # The categories take the locks of their resources: `tests` the test services of the project, and
+  # `static_analysis` and `lint` a CPU slot. A holder of one resource never keeps the other waiting.
+  local svc_lock cpu_1 cpu_2 live
+  live="$(printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date +%s)")"
+  svc_lock="$(cd "$tmp/project" && gate_resource_lock_path test-services)"
+  cpu_1="$(cd "$tmp/project" && gate_resource_lock_path cpu 1)"
+  cpu_2="$(cd "$tmp/project" && gate_resource_lock_path cpu 2)"
+  mkdir -p "$svc_lock"
+  printf '%s\n' "$live" >"$svc_lock/holder"
+  verdict 'a lint and static analysis manifest does not wait for a test run' \
+    '{ "head_sha": "abc1234", "lint": ["vendor/bin/pint --test"], "static_analysis": ["vendor/bin/pint --test"] }' 0 passed false
+  VERDICT_LOGS="$tmp/locked-logs" verdict 'a manifest with tests waits for the test services and reports the resource' \
+    '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest --fail"], "lint": ["vendor/bin/pint --test"] }' 6 locked false 'the test-services lock is held by PID '
+  rm -rf "$svc_lock"
+  mkdir -p "$cpu_1" "$cpu_2"
+  printf '%s\n' "$live" >"$cpu_1/holder"
+  printf '%s\n' "$live" >"$cpu_2/holder"
+  verdict 'a tests-only manifest does not wait for the CPU slots' \
+    '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest tests/FooTest.php"] }' 0 passed false
+  verdict 'a manifest with lint waits when every CPU slot is taken and reports the resource' \
+    '{ "head_sha": "abc1234", "lint": ["vendor/bin/pint --test"] }' 6 locked false 'the cpu slot 1 lock is held by PID '
+  rm -rf "$cpu_1"
+  verdict 'a manifest with lint takes the one free CPU slot' \
+    '{ "head_sha": "abc1234", "lint": ["vendor/bin/pint --test"] }' 0 passed false
+  rm -rf "$cpu_2"
   VERDICT_FLAGS='--exclusive' verdict '--exclusive is accepted and the run still takes the lock' \
     '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest tests/FooTest.php"] }' 0 passed false
   VERDICT_FLAGS='--exclusive' verdict '--exclusive still reports a failing command' \
