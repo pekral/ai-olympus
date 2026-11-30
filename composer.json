@@ -109,6 +109,14 @@
         {
           "command": "vendor/bin/phpcs --standard=ruleset.xml",
           "files": "\\.php$"
+        },
+        {
+          "command": "vendor/bin/pint --test",
+          "files": "^(src|tests|bin)/.+\\.php$"
+        },
+        {
+          "command": "vendor/bin/rector process --dry-run",
+          "files": "^(src|tests|bin)/.+\\.php$"
         }
       ],
       "helper-agents": true,
