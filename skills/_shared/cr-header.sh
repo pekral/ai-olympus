@@ -81,6 +81,13 @@
 #                                            skills/code-review-github/scripts/load-issue.sh, then the unwrap of
 #                                            its home. Exit 3 when no report passes or the report is not a record.
 #
+#   cr-header.sh --focused-marker <loader-file>  the merge gate's view of the same report: `focused-marker=yes` when
+#                                            cr_header_focused_marker succeeds (the strict view rejects a header line, or a
+#                                            header line carries the label `Focused scope` in any shape or value),
+#                                            otherwise `focused-marker=no`. A second line, `focused-marker-canonical=yes|no`,
+#                                            is `yes` only for the exact canonical line and no rejected header line.
+#                                            Exit 3 as for --report.
+#
 # The header functions need bash only, so a caller that runs without jq can use them. The record pair also uses
 # `tr` and `sed`, and --report uses jq.
 
@@ -654,6 +661,27 @@ cr_header_canonical() {
   done
 }
 
+# cr_header_focused_marker — read a record on standard input and succeed when a merge reader must treat it as a focused
+# tooling review. This is the fail-safe view of the marker, the one the merge gate reads: the record is focused when
+# the strict view rejects any line of its header block, or when a line of that block carries the label `Focused scope`
+# in any case, spacing, or value. A line of any other shape is rejected by the strict view, so no shape of the line
+# reads as no marker. A focused record then needs the trusted re-check of its scope at the merge. It also sets
+# CR_FOCUSED_CANONICAL to 1 when the header block holds the canonical line (the exact label and value) and no rejected line.
+cr_header_focused_marker() {
+  local label i found=1
+  CR_FOCUSED_CANONICAL=0
+  cr_header_canonical
+  [[ ${#CR_CANON_REJECTED[@]} -eq 0 ]] || return 0
+  for ((i = 0; i < ${#CR_CANON_LABELS[@]}; i++)); do
+    label="$(printf '%s' "${CR_CANON_LABELS[$i]}" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd '[:lower:]')"
+    [[ "$label" == 'focusedscope' ]] || continue
+    found=0
+    [[ "${CR_CANON_LABELS[$i]}" == 'Focused scope' && "${CR_CANON_VALUES[$i]}" == 'dependency/configuration/security' ]] && CR_FOCUSED_CANONICAL=1
+  done
+  return "$found"
+}
+
+CR_FOCUSED_CANONICAL=0
 CR_REVIEW_META_OPEN='<!-- cr-review-meta'
 CR_REVIEW_META_CLOSE='-->'
 
@@ -930,6 +958,29 @@ cr_header_self_test() {
     $'Status=a\nFocused scope=dependency/configuration/security\n' $'**Status:** a\n**Focused scope:** dependency/configuration/security'
   canonical 'a focused scope line in a list item is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n- **Focused scope:** dependency/configuration/security'
   canonical 'a focused scope line without the bold is rejected' $'rejected:1\n' 'Focused scope: dependency/configuration/security'
+
+  # focused <label> <yes|no> <body> — the merge gate's view: a focused marker in any shape, or a rejected header line, reads as focused.
+  focused() {
+    local label="$1" expected="$2" body="$3" actual=no
+    if cr_header_focused_marker <<<"$body"; then actual=yes; fi
+    if [[ "$actual" == "$expected" ]]; then
+      printf 'ok    %s\n' "$label"
+    else
+      printf 'FAIL  %s: expected "%s", got "%s"\n' "$label" "$expected" "$actual" >&2
+      failures=$((failures + 1))
+    fi
+  }
+  focused 'a canonical focused scope line reads as focused' yes $'**Status:** a\n**Focused scope:** dependency/configuration/security'
+  focused 'a focused scope line with another value reads as focused' yes $'**Status:** a\n**Focused scope:** other'
+  focused 'a focused scope line in a list item reads as focused' yes $'**Status:** a\n- **Focused scope:** dependency/configuration/security'
+  focused 'a focused scope line without the bold reads as focused' yes $'**Status:** a\nFocused scope: dependency/configuration/security'
+  focused 'a focused scope line with a colon outside the bold reads as focused' yes $'**Status:** a\n**Focused scope**: dependency/configuration/security'
+  focused 'a focused scope label in another case reads as focused' yes $'**Status:** a\n**FOCUSED  scope:** dependency/configuration/security'
+  focused 'a focused scope label with a hyphen reads as focused' yes $'**Status:** a\n**Focused-scope:** x'
+  focused 'a focused scope label with a zero-width space reads as focused' yes $'**Status:** a\n**Focused\xe2\x80\x8b scope:** x'
+  focused 'a rejected header line reads as focused' yes $'**Status:** a\nprose in the header block'
+  focused 'a canonical header without the line reads as not focused' no $'# Code Review\n\n**Status:** a\n**Mode:** HOTFIX\n\n## Summary'
+  focused 'a focused scope line after the header block is not a header line' no $'**Status:** a\n\n## Summary\n\nFocused scope: text'
   canonical 'a setext underline under a header line is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n---'
   canonical 'a === underline is rejected' $'Status=a\nrejected:2\n' $'**Status:** a\n==='
   canonical 'a table row is rejected' $'rejected:1\n' '| a | b |'
@@ -1032,6 +1083,26 @@ cr_header_self_test() {
     failures=$((failures + 1))
   fi
 
+  # focused_cli <label> <expected output> <expected exit> <loader-file> — the --focused-marker command line over a loader file.
+  focused_cli() {
+    local label="$1" expected="$2" expected_rc="$3" file="$4" actual rc=0
+    actual="$(bash "${BASH_SOURCE[0]}" --focused-marker "$file" 2>/dev/null)" || rc=$?
+    if [[ "$actual" == "$expected" && "$rc" -eq "$expected_rc" ]]; then
+      printf 'ok    %s\n' "$label"
+    else
+      printf 'FAIL  %s: expected "%s" exit %s, got "%s" exit %s\n' "$label" "$expected" "$expected_rc" "$actual" "$rc" >&2
+      failures=$((failures + 1))
+    fi
+  }
+  focused_cli 'focused marker: a record without the line reads as not focused, the marker line is no header line' $'focused-marker=no\nfocused-marker-canonical=no' 0 "$loader"
+  jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n- **Focused scope:** dependency/configuration/security' | cr_review_meta_wrap)")" \
+    '.reviews[0].body = $review' "$loader" >"$tmp/focused.json"
+  focused_cli 'focused marker: a focused scope line in a list item reads as focused' $'focused-marker=yes\nfocused-marker-canonical=no' 0 "$tmp/focused.json"
+  jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Focused scope:** dependency/configuration/security' | cr_review_meta_wrap)")" \
+    '.reviews[0].body = $review' "$loader" >"$tmp/canonical.json"
+  focused_cli 'focused marker: the canonical line reads as focused and canonical' $'focused-marker=yes\nfocused-marker-canonical=yes' 0 "$tmp/canonical.json"
+  focused_cli 'focused marker: no trusted report exits 3' '' 3 "$tmp/none.json"
+
   local injected="\$(touch $tmp/pwned)"
   expect 'instruction-like text in a value is read as data' "Status|1|1|$injected"$'\n' "**Status:** $injected"
   if [[ -e "$tmp/pwned" ]]; then
@@ -1061,7 +1132,24 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     cr_review_meta_report "$2" || { echo 'cr-header.sh: no trusted code-review report, or the newest one is not a record' >&2; exit 3; }
     exit 0
     ;;
+  --focused-marker)
+    [[ -r "${2:-}" ]] || { echo 'Usage: cr-header.sh --focused-marker <loader-file>' >&2; exit 1; }
+    report="$(cr_review_meta_report "$2")" || { echo 'cr-header.sh: no trusted code-review report, or the newest one is not a record' >&2; exit 3; }
+    # The marker lines of the unwrap are not header lines of the record.
+    report="$(printf '%s\n' "$report" | sed -E '/^<!-- cr-comment:[a-z]+=[^<>]* -->$/d')"
+    if cr_header_focused_marker <<<"$report"; then
+      echo 'focused-marker=yes'
+    else
+      echo 'focused-marker=no'
+    fi
+    if [[ "$CR_FOCUSED_CANONICAL" -eq 1 ]]; then
+      echo 'focused-marker-canonical=yes'
+    else
+      echo 'focused-marker-canonical=no'
+    fi
+    exit 0
+    ;;
   esac
-  echo 'Usage: cr-header.sh --self-test | --report <loader-file> (the file is meant to be sourced)' >&2
+  echo 'Usage: cr-header.sh --self-test | --report <loader-file> | --focused-marker <loader-file> (the file is meant to be sourced)' >&2
   exit 1
 fi

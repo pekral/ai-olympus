@@ -285,9 +285,22 @@ test('a focused review derives its scope from the trusted classifier and marks i
         'commands/_shared/orchestration/merge-request.inc',
     ] as $consumer) {
         expect(mergeRiskSource($consumer))->toContain('`' . $marker . '`')
-            ->and(mergeRiskSource($consumer))->toContain('routing ledger')
+            ->and(mergeRiskSource($consumer))->toContain('`skills/_shared/cr-header.sh --focused-marker <loader-file>`')
+            ->and(mergeRiskSource($consumer))->toContain('`focused-marker=yes`')
+            ->and(mergeRiskSource($consumer))->toContain('in any shape')
+            ->and(mergeRiskSource($consumer))->not->toContain('a focused dispatch of the routing ledger')
             ->and(mergeRiskSource($consumer))->not->toContain('declares `Review scope: focused');
     }
+});
+
+test('the orchestrator refuses to converge a focused dispatch whose record lacks the canonical line', function (): void {
+    $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
+
+    expect($dispatch)->toContain('A focused dispatch never converges while its published record lacks the canonical line')
+        ->and($dispatch)->toContain('require `focused-marker-canonical=yes`')
+        ->and($dispatch)->toContain('Then the merge step never needs this ledger')
+        ->and(mergeRiskSource('skills/merge-github-pr/references/merge-exemptions.md'))->toContain('The ledger of a run is not read at the merge')
+        ->and(mergeRiskSource('skills/_shared/cr-header.sh'))->toContain('focused-marker-canonical=yes|no');
 });
 
 test('the focused review binds each changed lock reference to the upstream release commit', function (): void {
