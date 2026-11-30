@@ -266,7 +266,7 @@ test('unreadable or invalid default-branch policy blocks nothing while the confi
     }
 })->with(agentGuardUnknownPolicies())->skip(!AgentGuardRun::confinementAvailable(), 'this host cannot apply the Bash confinement');
 
-test('unreadable or invalid default-branch policy leaves the hook and the preflight without a block', function (string $policy): void {
+test('unreadable or invalid default-branch policy leaves the hook asking and the preflight without a block', function (string $policy): void {
     $root = AgentGuardRun::repository();
 
     try {
@@ -286,7 +286,7 @@ test('unreadable or invalid default-branch policy leaves the hook and the prefli
         $preflight = AgentGuardRun::run($root, ['preflight', 'claude', 'leonardo']);
 
         expect($hook->getExitCode())->toBe(0)
-            ->and($hook->getOutput())->not->toContain('permissionDecision')
+            ->and($hook->getOutput())->toContain('"permissionDecision":"ask"')
             ->and($hook->getOutput())->toContain('exec leonardo')
             ->and($preflight->getExitCode())->toBe(0)
             ->and($preflight->getOutput())->toBe("protection=inactive reason=trusted-policy-unavailable strict=unknown blocked=false\n");

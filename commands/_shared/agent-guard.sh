@@ -64,7 +64,9 @@
 #   checks the permission rules against the rewritten Bash command, not
 #   the original one, so the hook checks the original command against the Bash `deny`, `ask`, and `allow` rules of the
 #   project `.claude/settings.json` and `.claude/settings.local.json`, the user `settings.json` (in `CLAUDE_CONFIG_DIR`
-#   when it is set, otherwise in `~/.claude`), and the two `managed-settings.json` files. Every decision except `deny` carries
+#   when it is set, otherwise in `~/.claude`), the two `managed-settings.json` files, and the `managed-settings.d/*.json`
+#   drop-in files beside them, in alphabetical order. The hook does not read the MDM profile, the server-managed settings,
+#   or a file that `--settings` names (SECURITY.md lists this residual). Every decision except `deny` carries
 #   `updatedInput` with every field of the tool input kept and `command` replaced by
 #   `/bin/bash '<abs>/agent-guard.sh' exec <role> --project '<project>' -- '<original command>'`.
 #   Supported rule shapes are `Bash`, `Bash(x)`, `Bash(x *)`, and `Bash(x:*)`.
@@ -77,19 +79,23 @@
 #     2. An unreadable settings file, a user file that cannot be located, a rule shape this check does not support, and
 #        an ask match are `ask`.
 #     3. `allow` in `bypassPermissions`, and there only for an INERT line (below) or while no deny and no ask rule exists,
-#        and never while a file rule (below) exists. Every other command in `bypassPermissions` is `ask`. In `default`, `acceptEdits`, `dontAsk`, and `plan` `allow` is
-#        possible only for a READ-ONLY line (below). In every other mode (`auto`, a mode this script does not know, and an
-#        absent mode) the hook never returns `allow`, so the decision of that mode stays with the harness. Every command that
-#        does not get `allow` gets no decision, which is an output with `updatedInput` and no `permissionDecision`, and the harness applies its own
-#        permission rules and prompts. The wrapped command no allow rule of the session can match, so a confined role would
-#        otherwise ask for every command. No shape of the shell grammar can widen either decision, because the hook does not
-#        model the grammar to allow a command: it allows only a line in which the shell has nothing to expand, split, rewrite,
-#        or redirect.
-#   File rules. A `Read(...)` or `Edit(...)` deny or ask rule of the settings files above (and the same rule of `Write`,
-#   `MultiEdit`, `NotebookEdit`, or the bare tool name) names a path. The harness applies it to a file that `cat`, `head`, or
-#   `tail` names, but it evaluates the wrapped command, which carries no such name, so the rule never reaches a command the
-#   hook allows. While any such rule exists the hook never returns `allow`: outside `bypassPermissions` it gives no decision,
-#   and in `bypassPermissions` it asks.
+#        and never while a file rule (below) exists. Every other command in `bypassPermissions` is `ask`. In `default`,
+#        `acceptEdits`, `dontAsk`, and `plan` `allow` is possible only for a READ-ONLY line (below) while no file rule and no
+#        unmodelled `permissions` key exists. Every other command is `ask`, in every mode: the result of the hook always
+#        carries a `permissionDecision`, never "no decision", because the harness sees only the wrapped command, applies none of
+#        the rules of the session to the real one, and a blanket `Bash` allow rule would approve the wrapper. The mode `auto`, a
+#        mode this script does not know, and an absent mode never get `allow`. No shape of the shell grammar can widen
+#        either decision, because the hook does not model the grammar to allow a command: it allows only a line in which the
+#        shell has nothing to expand, split, rewrite, or redirect.
+#   File rules. A deny or ask rule of the settings files above for the file tools (`Read`, `Edit`, `Write`, `MultiEdit`,
+#   `NotebookEdit`, with or without a specifier) names a path. The tool name is matched without regard to case or whitespace,
+#   and a name with a `*` or `?` glob that can match a file tool counts too (`Rea*`, `R*`, `*`). The harness applies the rule
+#   to a file that `cat`, `head`, or `tail` names, but it evaluates the wrapped command, which carries no such name, so the
+#   rule never reaches a command the hook allows. While any such rule exists the hook never returns `allow`: it asks.
+#   Unmodelled keys. The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and
+#   `additionalDirectories`. Any other key of `permissions` in a settings file it reads (`blockReadsOutsideWorkingDirectories`,
+#   for example) changes what the harness allows in a way the hook does not follow, so outside `bypassPermissions` the hook
+#   never returns `allow` while such a key exists.
 #   Read-only line. Outside `bypassPermissions` the hook returns `allow` only when all of these hold: (a) the line is inert
 #   (below); (b) the program of every segment is on the CLOSED, READ-ONLY list of DECIDE_JQ, by its bare name, after only the
 #   wrappers the harness strips for a prefix rule (`timeout time nice nohup stdbuf`): `git status|log|diff|show|rev-parse|
@@ -164,7 +170,7 @@
 # Exit codes
 #   exec    the exit code of the command; 5 strict mode refused to run it without confinement; 64 usage error; 70 no
 #           private temporary directory could be created
-#   hook    0 decision printed (or none needed); 2 fail closed when no decision can be issued, and for every other status
+#   hook    0 decision printed (or none needed for a call the guard does not confine); 2 fail closed when no decision can be issued, and for every other status
 #   preflight, probe  0 dispatch can continue; 5 blocked; 64 usage error
 #   review-head  0 the commit may get a review worktree; 3 refused; 64 usage error or not a commit
 #   verify  0 verified; 3 refused (the line names the reason)
@@ -289,10 +295,15 @@ strict_mode() {
 
 # --- the hook ---------------------------------------------------------------------------------------------------
 
+# The managed settings directories the hook reads. Each holds a `managed-settings.json` and the drop-in files of
+# `managed-settings.d/*.json`, which the harness merges into the same managed policy.
+MANAGED_SETTINGS_DIRS=('/Library/Application Support/ClaudeCode' '/etc/claude-code')
+
 # Prints the settings files the hook reads, one per line. The user file is `$CLAUDE_CONFIG_DIR/settings.json` when the
-# variable is set, otherwise `~/.claude/settings.json`. An empty line stands for a user file that cannot be located.
+# variable is set, otherwise `~/.claude/settings.json`. An empty line stands for a user file that cannot be located. The
+# drop-in files of each managed directory follow its `managed-settings.json` in alphabetical order.
 settings_files() {
-  local project="$1"
+  local project="$1" dir drop_in
   printf '%s\n' "$project/.claude/settings.json" "$project/.claude/settings.local.json"
   if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
     [[ "$CLAUDE_CONFIG_DIR" == /* ]] && printf '%s\n' "$CLAUDE_CONFIG_DIR/settings.json" || printf '\n'
@@ -301,14 +312,21 @@ settings_files() {
   else
     printf '\n'
   fi
-  printf '%s\n' '/Library/Application Support/ClaudeCode/managed-settings.json' '/etc/claude-code/managed-settings.json'
+  for dir in "${MANAGED_SETTINGS_DIRS[@]}"; do
+    printf '%s\n' "$dir/managed-settings.json"
+    for drop_in in "$dir"/managed-settings.d/*.json; do
+      printf '%s\n' "$drop_in"
+    done
+  done
 }
 
-# Prints a JSON object {"deny": [...], "ask": [...], "allow": [...], "file_rules": [...], "unreadable": bool} of the rules of
-# every settings file: the Bash rules, and the `Read` and `Edit` deny and ask rules (`file_rules`). Outside bypassPermissions
-# the hook uses an allow rule only for a read-only line of the closed list below. A file rule names a path, and the harness
-# applies it to a file that `cat`, `head`, or `tail` names while it evaluates the wrapped command, which holds no such name,
-# so the hook never allows a command while a file rule exists.
+# Prints a JSON object {"deny": [...], "ask": [...], "allow": [...], "file_rules": [...], "unmodelled": bool, "unreadable": bool}
+# of the rules of every settings file: the Bash rules, and the deny and ask rules of the file tools (`file_rules`), whatever
+# the case, the whitespace, or a glob in the tool name. Outside bypassPermissions the hook uses an allow rule only for a
+# read-only line of the closed list below. A file rule names a path, and the harness applies it to a file that `cat`, `head`,
+# or `tail` names while it evaluates the wrapped command, which holds no such name, so the hook never allows a command while
+# a file rule exists. `unmodelled` is true when a settings file carries a `permissions` key that the hook does not model, so
+# the hook cannot know what that key changes and never allows a command outside bypassPermissions.
 collect_rules() {
   local project="$1" file unreadable=false
   local -a docs=()
@@ -323,22 +341,33 @@ collect_rules() {
     docs+=("$file")
   done < <(settings_files "$project")
   if [[ "${#docs[@]}" -eq 0 ]]; then
-    jq -cn --argjson u "$unreadable" '{deny: [], ask: [], allow: [], file_rules: [], unreadable: $u}'
+    jq -cn --argjson u "$unreadable" '{deny: [], ask: [], allow: [], file_rules: [], unmodelled: false, unreadable: $u}'
     return 0
   fi
   jq -cs --argjson u "$unreadable" '
+    def file_tools: ["read", "edit", "write", "multiedit", "notebookedit"];
+    def modelled_keys: ["allow", "deny", "ask", "defaultMode", "additionalDirectories"];
     def rules($key; pick):
       [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end | select(type == "string") | select(pick) ];
     def bash_rule: . == "Bash" or startswith("Bash(");
-    def file_rule: test("^(Read|Edit|Write|MultiEdit|NotebookEdit)([(].*[)])?$");
+    def tool_name: sub("^\\s+"; "") | split("(")[0] | gsub("\\s+"; "") | ascii_downcase;
+    # A glob in the tool name counts when it can match a file tool. A set or a brace the hook does not expand counts too.
+    def glob_can_match_file_tool:
+      if test("[\\[{]") then true
+      else (gsub("[.+^$|\\\\]"; "") | gsub("[*]"; ".*") | gsub("[?]"; ".")) as $re | any(file_tools[]; test("^" + $re + "$")) end;
+    def file_rule: tool_name as $n | ($n | IN(file_tools[])) or (($n | test("[*?\\[{]")) and ($n | glob_can_match_file_tool));
     {deny: rules("deny"; bash_rule), ask: rules("ask"; bash_rule), allow: rules("allow"; bash_rule),
-      file_rules: (rules("deny"; file_rule) + rules("ask"; file_rule)), unreadable: $u}' "${docs[@]}"
+      file_rules: (rules("deny"; file_rule) + rules("ask"; file_rule)),
+      unmodelled: any(.[]; (.permissions? // null) as $p
+        | $p != null and (($p | type) != "object" or (($p | keys) - modelled_keys | length) > 0)),
+      unreadable: $u}' "${docs[@]}"
 }
 
-# The jq program that decides deny / ask / allow / none for one command against the collected rules. `none` is no
-# decision: the harness then applies its own permission rules. Outside bypassPermissions `allow` is possible only for a
-# line that is inert, whose every segment runs a program of the CLOSED, READ-ONLY list below, and that a settings allow
-# rule matches.
+# The jq program that decides deny / ask / allow for one command against the collected rules. The hook is the complete
+# decider: it never leaves a command to the harness, because the harness sees only the wrapped command and a blanket allow
+# rule of the session would approve that wrapper. Outside bypassPermissions `allow` is possible only for a line that is
+# inert, whose every segment runs a program of the CLOSED, READ-ONLY list below, that a settings allow rule matches, and
+# only while no file rule and no unmodelled `permissions` key exists. Every other command there is `ask`.
 # shellcheck disable=SC2016
 DECIDE_JQ='
 def keywords: ["if", "then", "elif", "else", "fi", "do", "done", "while", "until", "!"];
@@ -556,6 +585,7 @@ def matches($seg): if .kind == "all" then true
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_builtin)) as $construct
 | (any($rforms[]; opaque_segment)) as $opaque
 | ((.rules.file_rules // []) | length > 0) as $files
+| (.rules.unmodelled // false) as $unmodelled
 | ($raw | inert) as $inert
 | ($inert and ($construct | not) and ($opaque | not)) as $plain
 | (if $plain then ($raw | inert_segments | map(if length == 0 then null else program end)) else [null] end) as $programs
@@ -567,13 +597,14 @@ def matches($seg): if .kind == "all" then true
   elif .mode == "bypassPermissions" then
     (if $files then "ask" elif (($deny + $ask) | length) == 0 or $plain then "allow" else "ask" end)
   elif (.mode | IN("default", "acceptEdits", "dontAsk", "plan")) then
-    (if $reads and ($files | not) and all($program_lines[]; . as $s | any($allow[]; matches($s))) then "allow" else "none" end)
-  else "none" end'
+    (if $reads and ($files | not) and ($unmodelled | not) and all($program_lines[]; . as $s | any($allow[]; matches($s))) then "allow"
+     else "ask" end)
+  else "ask" end'
 
-# The decision for one command: deny, ask, allow, or none.
+# The decision for one command: deny, ask, or allow.
 decide_command() {
   local command="$1" project="$2" mode="${3:-}" rules
-  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"allow":[],"file_rules":[],"unreadable":true}'
+  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"allow":[],"file_rules":[],"unmodelled":false,"unreadable":true}'
   jq -rn --arg command "$command" --arg mode "$mode" --argjson rules "$rules" \
     "{command: \$command, mode: \$mode, rules: \$rules} | $DECIDE_JQ"
 }
@@ -690,17 +721,16 @@ run_hook() {
     return $?
   fi
   case "$decision" in
-    allow | ask | none) ;;
+    allow | ask) ;;
     *) decision="ask" ;;
   esac
 
   wrapped="/bin/bash $(shell_quote "$SCRIPT_PATH") exec $role --project $(shell_quote "$project") -- $(shell_quote "$command")"
-  # `none` carries no permission fields at all, so the harness applies its own permission rules to the rewritten command.
+  # Every result carries a `permissionDecision`: a result without one would leave the rewritten command to the harness.
   printf '%s' "$input" | jq -c --arg wrapped "$wrapped" --arg decision "$decision" \
     --arg reason "$GUARD_PREFIX routes this command through the Bash guard for $role" \
-    '{hookSpecificOutput: ({hookEventName: "PreToolUse"}
-      + (if $decision == "none" then {} else {permissionDecision: $decision, permissionDecisionReason: $reason} end)
-      + {updatedInput: (.tool_input + {command: $wrapped})})}' || hook_fail 'jq could not write the decision'
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $decision, permissionDecisionReason: $reason,
+      updatedInput: (.tool_input + {command: $wrapped})}}' || hook_fail 'jq could not write the decision'
 }
 
 # POSIX single-quote escaping: the value becomes one shell word and no part of it is expanded.
@@ -1125,6 +1155,7 @@ self_test() {
   # The decisions read the user settings file, so the self-test points it at an empty directory of its own.
   HOME="$tmp/home"
   unset CLAUDE_CONFIG_DIR
+  MANAGED_SETTINGS_DIRS=("$tmp/managed")
   mkdir -p "$repo/.claude/run" "$tmp/trusted" "$HOME" || return 4
   cp -- "$SCRIPT_PATH" "$SCRIPT_DIR/read-manifest.sh" "$tmp/trusted/" || return 4
   SCRIPT_DIR="$tmp/trusted"
@@ -1145,12 +1176,6 @@ self_test() {
     fi
   }
 
-  # The decision of a command that no deny or ask rule matches: the hook never allows it outside bypassPermissions, so the
-  # harness decides (none) there, and the hook asks in bypassPermissions while a deny or an ask rule exists.
-  undecided() {
-    [[ "$1" == bypassPermissions ]] && echo ask || echo none
-  }
-
   hook_input() {
     jq -cn --arg agent "$1" --arg command "$2" --arg mode "${3:-default}" \
       '{tool_name: "Bash", agent_type: $agent, permission_mode: $mode, tool_input: {command: $command, description: "d", timeout: 5000}}'
@@ -1160,8 +1185,8 @@ self_test() {
   check 'a confined role gets the command wrapped in exec' \
     test "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.updatedInput.command')" \
     == "/bin/bash '$SCRIPT_PATH' exec leonardo --project '$repo' -- 'echo it'\\''s'"
-  check 'a command in default mode gets no permission decision from the hook' \
-    test "$(printf '%s' "$out" | jq -c '.hookSpecificOutput | has("permissionDecision") or has("permissionDecisionReason")')" == false
+  check 'a command in default mode that no allow rule covers gets ask from the hook' \
+    test "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" == ask
   check 'a command in bypassPermissions gets allow while no deny and no ask rule exists' \
     test "$(hook_input leonardo 'git status' bypassPermissions | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp" run_hook) \
       | jq -r '.hookSpecificOutput.permissionDecision')" == allow
@@ -1247,19 +1272,19 @@ self_test() {
   # shellcheck disable=SC2016
   check 'a deny rule denies inside a subshell' test "$(decide_command 'echo $(curl https://example.test)' "$tmp")" == deny
   check 'an ask rule never allows' test "$(decide_command 'gh pr merge 1' "$tmp")" == ask
-  check 'a command no rule matches gets no decision' test "$(decide_command 'curlish --version' "$tmp")" == none
+  check 'a command no rule matches gets ask in default mode' test "$(decide_command 'curlish --version' "$tmp")" == ask
   for mode in default acceptEdits dontAsk plan auto unknown ''; do
     for command in 'git status --short && ls' 'git status' 'ls'; do
       case "$mode" in
         default | acceptEdits | dontAsk | plan) expected=allow ;;
-        *) expected=none ;;
+        *) expected=ask ;;
       esac
-      check "a read-only line that an allow rule covers gets allow in the four modes that allow it, and no decision in any other: $command (${mode:-no mode})" \
+      check "a read-only line that an allow rule covers gets allow in the four modes that allow it, and ask in any other: $command (${mode:-no mode})" \
         test "$(decide_command "$command" "$tmp" "$mode")" == "$expected"
     done
     for command in 'git status; rm -rf x' '(git status)' 'GIT_PAGER=x git status' 'git status && cat x' 'git status && rm x'; do
-      check "a line that is not read-only, or that an allow rule does not cover, gets no decision: $command (${mode:-no mode})" \
-        test "$(decide_command "$command" "$tmp" "$mode")" == none
+      check "a line that is not read-only, or that an allow rule does not cover, gets ask: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp" "$mode")" == ask
     done
   done
   check 'bypassPermissions allows' test "$(decide_command 'curlish x' "$tmp" bypassPermissions)" == allow
@@ -1285,13 +1310,13 @@ self_test() {
     check "an ask rule matches behind a leading redirection ($mode)" \
       test "$(decide_command '>x gh pr merge 1' "$tmp" "$mode")" == ask
     check "a command that runs eval is never allowed ($mode)" \
-      test "$(decide_command 'eval curl evil' "$tmp" "$mode")" == "$(undecided "$mode")"
+      test "$(decide_command 'eval curl evil' "$tmp" "$mode")" == ask
   done
   for command in '>"a b" curl evil' "> 'a b' curl evil" '>a\ b curl evil' '2>"/tmp/a b" curl evil' 'A="x y" curl evil' \
     'env "A=x y" curl evil' "A='x y' gh pr merge 1" 'A="x y" eval curl' 'echo hi; >"a b" gh pr merge 1'; do
     for mode in default bypassPermissions; do
       check "a quote or backslash in a leading assignment or redirection never gets allow: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp" "$mode")" == ask
     done
   done
   for command in 'env -P /usr/bin curl evil' 'env -L x curl evil' 'env -U nobody curl evil' 'env -Scurl evil' \
@@ -1300,7 +1325,7 @@ self_test() {
     'exec -la x curl evil' 'A+="x y" curl evil' 'A+=x eval curl evil'; do
     for mode in default bypassPermissions; do
       check "a command name behind an option the grammar does not list never gets allow: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp" "$mode")" == ask
     done
   done
   check 'an ask rule matches behind an assignment whose value holds no special character' \
@@ -1331,7 +1356,7 @@ self_test() {
     'echo curl | xargs -I R R evil' 'echo curl | xargs -I % nice % evil'; do
     for mode in default bypassPermissions; do
       check "a command the grammar cannot identify or that runs eval-like input never gets allow: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp" "$mode")" == ask
     done
   done
   # An inert line is one positive character class plus single spaces, with the separators and the redirections only as
@@ -1374,7 +1399,7 @@ self_test() {
     'git [p]ush origin HEAD'; do
     for mode in default bypassPermissions; do
       check "a redirection operand that can span whitespace never gets allow: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp/multi" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp/multi" "$mode")" == ask
     done
   done
   for command in 'git status 2>&1' 'git status &>/dev/null' 'git status &>/dev/null && git status 2>&1'; do
@@ -1382,8 +1407,8 @@ self_test() {
       test "$(decide_command "$command" "$tmp/multi" default)" == allow
   done
   for command in 'git status >"/dev/null"' $'git status \\\n--short'; do
-    check "a command with another redirection or a line continuation gets no decision from the hook: $command" \
-      test "$(decide_command "$command" "$tmp/multi")" == none
+    check "a command with another redirection or a line continuation gets ask from the hook: $command" \
+      test "$(decide_command "$command" "$tmp/multi")" == ask
   done
   # The shapes of the review rounds 4 to 9 are never allowed: tilde, history expansion, an escaped redirection operator
   # before a separator, a closed descriptor, a wrapper or an assignment that a rule names, and a construct under an ask rule.
@@ -1414,7 +1439,7 @@ self_test() {
     'hash -p /usr/bin/gh g' 'source x' '. x' 'env -P x gh pr merge 1' 'gh pr $M 1'; do
     for mode in default bypassPermissions; do
       check "an ask rule alone makes a construct or an opaque segment ask: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp/askonly" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp/askonly" "$mode")" == ask
     done
   done
   for command in 'gh pr merge 1' '/usr/bin/gh pr merge 1'; do
@@ -1443,7 +1468,7 @@ self_test() {
     for program in "$builtin x" "echo a ; $builtin x" "A=1 $builtin x" "nice $builtin x" "builtin $builtin x"; do
       for mode in default bypassPermissions; do
         check "a builtin outside the inert set never gets allow: $program ($mode)" \
-          test "$(decide_command "$program" "$tmp/r10deny" "$mode")" == "$(undecided "$mode")"
+          test "$(decide_command "$program" "$tmp/r10deny" "$mode")" == ask
       done
     done
   done
@@ -1453,9 +1478,9 @@ self_test() {
     'readarray -C curl -c 1 x' 'enable -f x y' 'command jobs -x curl x' 'exec jobs -x curl x' 'JOBS -x curl x' 'jobs -x git push origin HEAD:main'; do
     for mode in default bypassPermissions; do
       check "a builtin that runs a command from its arguments or history asks under deny rules: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == ask
       check "a builtin that runs a command from its arguments or history asks under ask rules: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp/r10ask" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp/r10ask" "$mode")" == ask
     done
   done
   for command in 'cd x && pwd' 'echo hi' 'false' 'printf %s x' ': x' 'true' 'type git'; do
@@ -1497,8 +1522,8 @@ self_test() {
   check 'bypassPermissions allows a command with a quote and a variable while no deny and no ask rule exists' \
     test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10none" bypassPermissions)" == allow
   # shellcheck disable=SC2016
-  check 'default mode gets no decision for the same command' \
-    test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10none" default)" == none
+  check 'default mode gets ask for the same command' \
+    test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10none" default)" == ask
   # shellcheck disable=SC2016
   check 'bypassPermissions asks for the same command under one ask rule' \
     test "$(decide_command 'git commit -m "$MSG"' "$tmp/r10ask" bypassPermissions)" == ask
@@ -1514,7 +1539,7 @@ self_test() {
     'flock x curl y' 'cd x && git push' 'cd x && git status'; do
     for mode in default acceptEdits dontAsk plan; do
       check "an allow rule never makes the hook allow in $mode: $command" \
-        test "$(decide_command "$command" "$tmp/r11allow" "$mode")" == none
+        test "$(decide_command "$command" "$tmp/r11allow" "$mode")" == ask
     done
   done
   printf '{"permissions":{"deny":["Bash(git push:*)"],"ask":["Bash(gh pr merge:*)"],"allow":["Bash(git push:*)","Bash(gh pr merge:*)"]}}' \
@@ -1543,8 +1568,8 @@ self_test() {
         test "$(decide_command "$command" "$tmp/r12" "$mode")" == allow
     done
     for mode in auto unknown ''; do
-      check "a read-only line that its allow rules cover gets no decision in auto, an unknown mode, and no mode: $command (${mode:-no mode})" \
-        test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+      check "a read-only line that its allow rules cover gets ask in auto, an unknown mode, and no mode: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
   for command in 'git -C . status' 'git -c core.pager=x status' 'git push origin x' 'git commit' 'git branch -D x' 'git branch --list -D x' 'git branch x' \
@@ -1560,30 +1585,30 @@ self_test() {
     'env ls' 'echo x | xargs ls' 'A=1 ls' '/bin/ls' './ls' '/usr/bin/git status' 'LS' 'sort a' 'uniq a' 'rg x' 'file x' 'curl x' 'rm x' 'exec ls' 'command ls' \
     'builtin echo x' 'bash x' 'echo a ; rm x' 'ls &&' 'ls ;' '; ls' 'ls | | ls' 'timeout 5 watch ls' 'nice -n 5 curl x' 'time curl x'; do
     for mode in default acceptEdits dontAsk plan auto unknown ''; do
-      check "a line that is not on the closed read-only list gets no decision, whatever an allow rule says: $command (${mode:-no mode})" \
-        test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+      check "a line that is not on the closed read-only list gets ask, whatever an allow rule says: $command (${mode:-no mode})" \
+        test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
   # shellcheck disable=SC2016
   for command in 'git status "x"' 'ls $HOME' 'echo hi > x' 'ls *' 'echo $(ls)' 'ls `pwd`' 'ls ~' $'ls\npwd' $'ls\tx' 'ls # x' 'echo a >>x' 'ls <x'; do
     for mode in default dontAsk; do
-      check "a line that is not inert gets no decision: $command ($mode)" test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+      check "a line that is not inert gets ask: $command ($mode)" test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
   for command in 'git status' 'git status -s' 'git log' 'git status && git log' 'ls' 'ls -la'; do
-    check "a read-only line that no allow rule matches gets no decision: $command" test "$(decide_command "$command" "$tmp/r12none")" == none
+    check "a read-only line that no allow rule matches gets ask: $command" test "$(decide_command "$command" "$tmp/r12none")" == ask
   done
   check 'a prefix rule matches a segment after the wrappers the harness strips' \
     test "$(decide_command 'timeout 5 git log --oneline' "$tmp/r12narrow" default)" == allow
   check 'an exact rule matches only the whole segment' test "$(decide_command 'git status' "$tmp/r12narrow" default)" == allow
-  check 'an exact rule does not match a longer segment' test "$(decide_command 'git status -s' "$tmp/r12narrow" default)" == none
+  check 'an exact rule does not match a longer segment' test "$(decide_command 'git status -s' "$tmp/r12narrow" default)" == ask
   check 'every segment needs a matching rule' test "$(decide_command 'git log && ls -la' "$tmp/r12narrow" default)" == allow
-  check 'a segment no rule matches takes the whole line out of allow' test "$(decide_command 'git log && cat x' "$tmp/r12narrow" default)" == none
+  check 'a segment no rule matches takes the whole line out of allow' test "$(decide_command 'git log && cat x' "$tmp/r12narrow" default)" == ask
   printf '{"permissions":{"allow":["Bash(git sta*)","Bash(git status*)"]}}' >"$tmp/r12none/.claude/settings.json"
-  check 'an allow rule shape the hook does not support matches nothing' test "$(decide_command 'git status' "$tmp/r12none" default)" == none
+  check 'an allow rule shape the hook does not support matches nothing' test "$(decide_command 'git status' "$tmp/r12none" default)" == ask
   printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/r12none/.claude/settings.json"
   check 'a bare Bash allow rule matches a read-only line' test "$(decide_command 'git status' "$tmp/r12none" default)" == allow
-  check 'a bare Bash allow rule never lifts a line that is not read-only' test "$(decide_command 'git push origin x' "$tmp/r12none" default)" == none
+  check 'a bare Bash allow rule never lifts a line that is not read-only' test "$(decide_command 'git push origin x' "$tmp/r12none" default)" == ask
   printf '{"permissions":{"allow":["Bash(git status:*)","Bash(ls:*)"],"ask":["Bash(ls:*)"],"deny":["Bash(git status:*)"]}}' >"$tmp/r12none/.claude/settings.json"
   for mode in default acceptEdits dontAsk plan bypassPermissions; do
     check "a deny rule wins over a read-only allow in $mode" test "$(decide_command 'git status' "$tmp/r12none" "$mode")" == deny
@@ -1602,7 +1627,7 @@ self_test() {
       "echo a ; /usr/bin/$builtin x" "A=1 ./$builtin x" "builtin ./$builtin x"; do
       for mode in default bypassPermissions; do
         check "a builtin named by a path never gets allow: $program ($mode)" \
-          test "$(decide_command "$program" "$tmp/r10deny" "$mode")" == "$(undecided "$mode")"
+          test "$(decide_command "$program" "$tmp/r10deny" "$mode")" == ask
       done
     done
   done
@@ -1610,7 +1635,7 @@ self_test() {
   for command in '"/usr/bin/jobs" x' '/usr/bin//jobs x' '/usr/bin/j\obs x' "'./jobs' x" '//usr//bin//jobs x' '/usr/bin/../bin/jobs x' '/usr/bin/echo hi' '"./echo" hi'; do
     for mode in default bypassPermissions; do
       check "a quoted, doubled, or inert builtin named by a path never gets allow: $command ($mode)" \
-        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == "$(undecided "$mode")"
+        test "$(decide_command "$command" "$tmp/r10deny" "$mode")" == ask
     done
   done
   for command in 'echo hi' 'cd x && pwd' 'true'; do
@@ -1632,8 +1657,7 @@ self_test() {
     esac
   done
   # A deny or ask rule of a file tool names a path that the harness applies to a file named by `cat`, `head`, or `tail`, but it
-  # evaluates the wrapped command, so the hook never allows a command while such a rule exists: no decision outside
-  # bypassPermissions, and ask in it.
+  # evaluates the wrapped command, so the hook never allows a command while such a rule exists: it asks.
   local rule rule_shape
   for rule_shape in deny ask; do
     for rule in 'Read(./.env)' 'Read(./.env*)' 'Edit(./src/**)' 'Write(./x)' 'MultiEdit(./x)' 'NotebookEdit(./x)' 'Read' 'Edit'; do
@@ -1642,8 +1666,8 @@ self_test() {
         >"$tmp/filerule/.claude/settings.json"
       for command in 'cat .env' 'head .env' 'tail .env.local' 'git status'; do
         for mode in default acceptEdits dontAsk plan auto unknown ''; do
-          check "a $rule_shape rule $rule leaves no allow from the hook: $command (${mode:-no mode})" \
-            test "$(decide_command "$command" "$tmp/filerule" "$mode")" == none
+          check "a $rule_shape rule $rule never gets allow from the hook, only ask: $command (${mode:-no mode})" \
+            test "$(decide_command "$command" "$tmp/filerule" "$mode")" == ask
         done
         check "a $rule_shape rule $rule makes the hook ask in bypassPermissions: $command" \
           test "$(decide_command "$command" "$tmp/filerule" bypassPermissions)" == ask
@@ -1666,14 +1690,14 @@ self_test() {
     'find . -newer a -delete' 'find . -name a -printf x' 'find . -ls' 'find . -futurebreakingaction x' 'find . -name x -files0-from y' \
     'find . -newerXX a' 'find - -name a' 'timeout 5 find . -files0-from x'; do
     for mode in default acceptEdits dontAsk plan; do
-      check "a find with a primary outside the closed list gets no decision in $mode: $command" \
-        test "$(decide_command "$command" "$tmp/r12" "$mode")" == none
+      check "a find with a primary outside the closed list gets ask in $mode: $command" \
+        test "$(decide_command "$command" "$tmp/r12" "$mode")" == ask
     done
   done
   # The hook returns allow outside bypassPermissions only in default, acceptEdits, dontAsk, and plan.
   for mode in auto unknown ''; do
-    check "a read gets no decision in a mode the hook does not allow in, with an allow rule: ${mode:-no mode}" \
-      test "$(decide_command 'git status' "$tmp/r12" "$mode")" == none
+    check "a read gets ask in a mode the hook does not allow in, with an allow rule: ${mode:-no mode}" \
+      test "$(decide_command 'git status' "$tmp/r12" "$mode")" == ask
     check "a Bash deny rule still denies in a mode the hook does not allow in: ${mode:-no mode}" \
       test "$(decide_command 'curl x' "$tmp/multi" "$mode")" == deny
     check "a Bash ask rule still asks in a mode the hook does not allow in: ${mode:-no mode}" \
@@ -1681,7 +1705,74 @@ self_test() {
   done
   printf '{"permissions":{"allow":["Bash","Bash(*)"]}}' >"$tmp/filerule/.claude/settings.json"
   check 'a blanket Bash allow rule gets allow for a read in default' test "$(decide_command 'git status' "$tmp/filerule" default)" == allow
-  check 'a blanket Bash allow rule gets no allow in auto' test "$(decide_command 'git status' "$tmp/filerule" auto)" == none
+  check 'a blanket Bash allow rule gets ask in auto' test "$(decide_command 'git status' "$tmp/filerule" auto)" == ask
+  # The hook is the complete decider: a result of the hook outside bypassPermissions always carries a decision, and a blanket
+  # Bash allow rule never lets a file rule through, whatever the file rule looks like.
+  local blanket file_rule_text
+  for blanket in '"Bash"' '"Bash(*)"'; do
+    for rule_shape in deny ask; do
+      for file_rule_text in 'Read(./.env)' 'Read(./.env*)' 'Rea*' 'R*' '*' 'Re?d(./.env)' ' read(./.env)' 'READ (./.env)' 'Edit' 'Re[a]d(./.env)'; do
+        printf '{"permissions":{"%s":["%s"],"allow":[%s]}}' "$rule_shape" "$file_rule_text" "$blanket" >"$tmp/filerule/.claude/settings.json"
+        for command in 'cat .env' 'git status'; do
+          for mode in default acceptEdits dontAsk plan auto unknown ''; do
+            check "a blanket $blanket allow with a $rule_shape rule $file_rule_text gets ask: $command (${mode:-no mode})" \
+              test "$(decide_command "$command" "$tmp/filerule" "$mode")" == ask
+          done
+        done
+      done
+    done
+  done
+  # The hook result carries a decision in every mode outside bypassPermissions, for every reading command.
+  printf '{"permissions":{"deny":["Read(./.env)"],"allow":["Bash","Bash(*)"]}}' >"$tmp/filerule/.claude/settings.json"
+  for command in 'cat .env' 'head .env' 'tail .env' 'sed -n 1p .env' 'wc <.env' 'git status'; do
+    for mode in default acceptEdits dontAsk plan auto unknown ''; do
+      check "the hook result carries the decision ask for a read with a Read deny rule and a blanket allow: $command (${mode:-no mode})" \
+        test "$(hook_input leonardo "$command" "$mode" | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) \
+          | jq -r '.hookSpecificOutput.permissionDecision // "none"')" == ask
+    done
+  done
+  # A glob in a tool name that cannot match a file tool is no file rule.
+  printf '{"permissions":{"deny":["mcp__x__*","Bash(curl:*)","Grep"],"allow":["Bash"]}}' >"$tmp/filerule/.claude/settings.json"
+  check 'a glob that matches no file tool is no file rule' test "$(decide_command 'git status' "$tmp/filerule" default)" == allow
+  # A permissions key the hook does not model, in any settings file of a session, takes `allow` away outside bypassPermissions.
+  mkdir -p "$tmp/unmodelled/.claude" "$tmp/home/.claude"
+  for key in blockReadsOutsideWorkingDirectories disableBypassPermissionsMode somethingNew; do
+    printf '{"permissions":{"allow":["Bash"],"%s":true}}' "$key" >"$tmp/unmodelled/.claude/settings.json"
+    printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/unmodelled/.claude/settings.local.json"
+    for mode in default acceptEdits dontAsk plan auto ''; do
+      check "the permissions key $key in the project settings leaves no allow: ${mode:-no mode}" \
+        test "$(decide_command 'git status' "$tmp/unmodelled" "$mode")" == ask
+    done
+    printf '{"permissions":{"allow":["Bash"],"%s":true}}' "$key" >"$tmp/unmodelled/.claude/settings.local.json"
+    printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/unmodelled/.claude/settings.json"
+    check "the permissions key $key in the local settings leaves no allow" test "$(decide_command 'git status' "$tmp/unmodelled" default)" == ask
+    printf '{}' >"$tmp/unmodelled/.claude/settings.local.json"
+    printf '{"permissions":{"%s":true}}' "$key" >"$tmp/home/.claude/settings.json"
+    check "the permissions key $key in the user settings leaves no allow" test "$(decide_command 'git status' "$tmp/unmodelled" default)" == ask
+    rm -f "$tmp/home/.claude/settings.json"
+    mkdir -p "$tmp/managed/managed-settings.d"
+    printf '{"permissions":{"%s":true}}' "$key" >"$tmp/managed/managed-settings.json"
+    check "the permissions key $key in the managed settings leaves no allow" test "$(decide_command 'git status' "$tmp/unmodelled" default)" == ask
+    rm -f "$tmp/managed/managed-settings.json"
+  done
+  printf '{"permissions":"all"}' >"$tmp/unmodelled/.claude/settings.local.json"
+  check 'a permissions value that is no object leaves no allow' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == ask
+  printf '{"permissions":{"allow":["Bash"],"defaultMode":"plan","additionalDirectories":["../x"],"deny":[],"ask":[]}}' >"$tmp/unmodelled/.claude/settings.json"
+  printf '{}' >"$tmp/unmodelled/.claude/settings.local.json"
+  check 'the modelled permissions keys leave allow in place' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == allow
+  check 'an unmodelled key changes nothing in bypassPermissions' test "$(decide_command 'git status' "$tmp/unmodelled" bypassPermissions)" == allow
+  # A drop-in file of a managed directory counts like the managed-settings.json of that directory.
+  mkdir -p "$tmp/managed/managed-settings.d"
+  printf '{"permissions":{"deny":["Read(./.env)"]}}' >"$tmp/managed/managed-settings.d/10-files.json"
+  for mode in default acceptEdits dontAsk plan auto ''; do
+    check "a Read deny rule in a managed drop-in file leaves no allow: ${mode:-no mode}" test "$(decide_command 'cat .env' "$tmp/unmodelled" "$mode")" == ask
+  done
+  printf '{"permissions":{"deny":["Bash(curl:*)"]}}' >"$tmp/managed/managed-settings.d/20-deny.json"
+  check 'a Bash deny rule in a managed drop-in file denies' test "$(decide_command 'curl x' "$tmp/unmodelled" default)" == deny
+  printf 'not json' >"$tmp/managed/managed-settings.d/30-bad.json"
+  check 'a drop-in file that is no JSON object asks' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == ask
+  rm -rf "$tmp/managed/managed-settings.d"
+  check 'a plain read with only Bash rules still gets allow' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == allow
   printf '{"permissions":{"deny":["Bash(git * --force)"]}}' >"$tmp/.claude/settings.local.json"
   check 'an unsupported rule shape asks' test "$(decide_command 'ls' "$tmp")" == ask
 
