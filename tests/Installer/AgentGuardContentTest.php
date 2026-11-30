@@ -120,8 +120,11 @@ test('SECURITY.md carries one section per platform and every residual of the gua
         ->and($guard)->toContain('Run `vendor/bin/ai-olympus install --no-agent-guard`.')
         ->and($guard)->toContain('**The hook never allows a command only because no deny rule matched it.**')
         ->and($guard)->toContain(
-            '**The hook returns `allow` in `bypassPermissions` for an inert command line, and in every other mode only for a read-only line.**',
+            '**The hook returns `allow` in `bypassPermissions` for an inert command line, and in `default`, `acceptEdits`, `dontAsk`, and `plan` only for a read-only line.**',
         )
+        ->and($guard)->toContain('In `auto` and in a mode the hook does not know (an absent mode included) it never returns `allow`')
+        ->and($guard)->toContain('**File rules.** A `Read` or `Edit` deny or ask rule of these settings files')
+        ->and($guard)->toContain('ends the hook with exit `2`, and so does every other exit status of the hook except `0`')
         ->and($guard)->toContain(
             'A no-decision output carries the rewritten command and no `permissionDecision`, and the harness applies its own permission rules and asks.',
         )
