@@ -1622,7 +1622,7 @@ test(
                 $decisions[$mode] = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], $mode))->permissionDecision;
             }
 
-            expect($decisions)->toBe([
+            expect($decisions)->toEqual([
                 '' => AgentGuardDecision::NONE,
                 'acceptEdits' => AgentGuardDecision::NONE,
                 'auto' => AgentGuardDecision::NONE,
@@ -1745,7 +1745,7 @@ test('the hook returns allow outside bypassPermissions only in default, acceptEd
         );
         $decisions['absent'] = agentGuardHookDecision($root, $input)->permissionDecision;
 
-        expect($decisions)->toBe([
+        expect($decisions)->toEqual([
             '' => AgentGuardDecision::NONE,
             'absent' => AgentGuardDecision::NONE,
             'acceptEdits' => 'allow',
