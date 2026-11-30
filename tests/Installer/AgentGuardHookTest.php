@@ -178,19 +178,22 @@ test('the hook leaves the decision to the harness for a confined command that no
     'one allowed segment beside an unmatched one' => ['gh pr view 5 && rm -rf ~/Documents'],
 ]);
 
-test('the hook allows a line of read-only programs when an allow rule matches every segment of it, outside bypassPermissions', function (string $mode): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(gh pr view:*)', 'Bash(git status)']]);
-
-    try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'gh pr view 5 && git status'], $mode));
-
-        expect($decision->permissionDecision)->toBe('allow')
-            ->and($decision->command())->toStartWith(agentGuardExecPrefix('april', $root));
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
+test(
+    'the hook allows a line of read-only programs when an allow rule matches every segment of it, outside bypassPermissions',
+    function (string $mode): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['deny' => ['Bash(curl:*)'], 'allow' => ['Bash(gh pr view:*)', 'Bash(git status)']]);
+    
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('april', ['command' => 'gh pr view 5 && git status'], $mode));
+    
+            expect($decision->permissionDecision)->toBe('allow')
+                ->and($decision->command())->toStartWith(agentGuardExecPrefix('april', $root));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
 
 test('the hook gives no decision when one segment of a read-only line has no matching allow rule', function (string $command): void {
     $root = AgentGuardRun::repository();
@@ -1083,21 +1086,24 @@ test('the hook asks when it cannot locate the user settings', function (string $
     'no CLAUDE_CONFIG_DIR and no HOME' => ['HOME', ''],
 ]);
 
-test('the hook allows a read-only command that the project allow rule matches when the user settings in CLAUDE_CONFIG_DIR carry no deny rule', function (): void {
-    $root = AgentGuardRun::repository();
-    $config = dirname($root) . '/config';
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(gh pr:*)']]);
-    agentGuardWriteSettings($config . '/settings.json', ['allow' => ['Bash(git log:*)']]);
-    $input = agentGuardHookInput('april', ['command' => 'gh pr view 1']);
-
-    try {
-        $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root, 'CLAUDE_CONFIG_DIR' => $config])->getOutput();
-
-        expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe('allow');
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-});
+test(
+    'the hook allows a read-only command that the project allow rule matches when the user settings in CLAUDE_CONFIG_DIR carry no deny rule',
+    function (): void {
+        $root = AgentGuardRun::repository();
+        $config = dirname($root) . '/config';
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(gh pr:*)']]);
+        agentGuardWriteSettings($config . '/settings.json', ['allow' => ['Bash(git log:*)']]);
+        $input = agentGuardHookInput('april', ['command' => 'gh pr view 1']);
+    
+        try {
+            $output = AgentGuardRun::run($root, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root, 'CLAUDE_CONFIG_DIR' => $config])->getOutput();
+    
+            expect(AgentGuardDecision::fromHookOutput($output)->permissionDecision)->toBe('allow');
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+);
 
 test('known read tools retain the native harness decision', function (): void {
     $root = AgentGuardRun::repository();
@@ -1192,16 +1198,16 @@ test(
     },
 )->with([
     'a destructive find option' => ['find .claude/run -delete'],
+    'a find that deletes, behind a pipe' => ['echo x | find . -delete'],
     'a find that prints into a file' => ['find . -fprint x'],
     'a find that runs a command' => ['find . -exec rm x ;'],
     'an exec wrapper, flock' => ['flock x curl y'],
     'an exec wrapper, ionice' => ['ionice curl x'],
     'an exec wrapper, setsid' => ['setsid curl x'],
     'an exec wrapper, watch' => ['watch curl x'],
-    'git after cd' => ['cd x && git push'],
     'a read after cd' => ['cd x && git status'],
     'curl behind watch' => ['watch curl x'],
-    'a find that deletes, behind a pipe' => ['echo x | find . -delete'],
+    'git after cd' => ['cd x && git push'],
 ])->with(['default', 'acceptEdits', 'dontAsk', 'plan']);
 
 test('a deny rule and an ask rule win over an allow rule in every mode', function (string $mode): void {
@@ -1332,166 +1338,172 @@ function agentGuardReadOnlyAllowRules(): array
     return array_map(static fn (string $program): string => 'Bash(' . $program . ':*)', $programs);
 }
 
-test('the hook allows a line of the closed read-only list that an allow rule covers, in every mode but bypassPermissions', function (string $command): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => agentGuardReadOnlyAllowRules()]);
-
-    try {
-        $wrapped = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'default'))->command();
-
-        expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode('allow'))
-            ->and($wrapped)->toStartWith(agentGuardExecPrefix('leonardo', $root));
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
-    'git status' => ['git status'],
-    'git log with options' => ['git log --oneline -n 5'],
-    'git diff of a range' => ['git diff --stat main...HEAD'],
-    'git show' => ['git show --name-only abc123'],
-    'git rev-parse' => ['git rev-parse --abbrev-ref HEAD'],
-    'git ls-files' => ['git ls-files'],
-    'git ls-tree' => ['git ls-tree -r HEAD'],
-    'git cat-file' => ['git cat-file -p HEAD:file'],
-    'git merge-base' => ['git merge-base main HEAD'],
-    'git branch --list' => ['git branch --list feat/x'],
-    'git remote -v' => ['git remote -v'],
+test(
+    'the hook allows a line of the closed read-only list that an allow rule covers, in every mode but bypassPermissions',
+    function (string $command): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => agentGuardReadOnlyAllowRules()]);
+    
+        try {
+            $wrapped = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'default'))->command();
+    
+            expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode('allow'))
+                ->and($wrapped)->toStartWith(agentGuardExecPrefix('leonardo', $root));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
     'a git format option' => ['git log --format=%h -n5'],
-    'gh pr view' => ['gh pr view 7'],
-    'gh pr list with a json field list' => ['gh pr list --state open --json number,title'],
+    'a pipeline of reads' => ['git log --oneline | head -n 3'],
+    'a semicolon between reads' => ['ls ; pwd'],
+    'a standalone redirection token' => ['git status 2>&1 | grep x'],
+    'a wrapper the harness strips' => ['timeout 5 git status'],
+    'cat' => ['cat a'],
+    'cut' => ['cut -d, -f1 a'],
+    'diff' => ['diff a b'],
+    'echo' => ['echo hi'],
+    'false' => ['false'],
+    'find without an action' => ['find . -type f -name x.php'],
+    'gh api with --method=GET' => ['gh api repos/o/r/pulls --method=GET'],
+    'gh api with --method GET' => ['gh api repos/o/r/pulls --method GET'],
+    'gh api with -X GET' => ['gh api repos/o/r/pulls/7 -X GET'],
+    'gh api with -XGET and a pager option' => ['gh api repos/o/r -XGET --paginate'],
+    'gh issue list' => ['gh issue list --limit 5'],
+    'gh issue view' => ['gh issue view 695'],
     'gh pr checks' => ['gh pr checks 7'],
     'gh pr diff' => ['gh pr diff 7'],
-    'gh issue view' => ['gh issue view 695'],
-    'gh issue list' => ['gh issue list --limit 5'],
+    'gh pr list with a json field list' => ['gh pr list --state open --json number,title'],
+    'gh pr view' => ['gh pr view 7'],
     'gh repo view' => ['gh repo view'],
-    'gh api with -X GET' => ['gh api repos/o/r/pulls/7 -X GET'],
-    'gh api with --method GET' => ['gh api repos/o/r/pulls --method GET'],
-    'gh api with --method=GET' => ['gh api repos/o/r/pulls --method=GET'],
-    'gh api with -XGET and a pager option' => ['gh api repos/o/r -XGET --paginate'],
-    'ls' => ['ls -la'],
-    'cat' => ['cat a'],
-    'head' => ['head -n 5 a'],
-    'tail' => ['tail -n 5 a'],
-    'wc' => ['wc -l a'],
+    'git branch --list' => ['git branch --list feat/x'],
+    'git cat-file' => ['git cat-file -p HEAD:file'],
+    'git diff of a range' => ['git diff --stat main...HEAD'],
+    'git log with options' => ['git log --oneline -n 5'],
+    'git ls-files' => ['git ls-files'],
+    'git ls-tree' => ['git ls-tree -r HEAD'],
+    'git merge-base' => ['git merge-base main HEAD'],
+    'git remote -v' => ['git remote -v'],
+    'git rev-parse' => ['git rev-parse --abbrev-ref HEAD'],
+    'git show' => ['git show --name-only abc123'],
+    'git status' => ['git status'],
     'grep' => ['grep -rn foo .'],
+    'head' => ['head -n 5 a'],
     'jq' => ['jq .a x.json'],
-    'diff' => ['diff a b'],
-    'stat' => ['stat a'],
-    'cut' => ['cut -d, -f1 a'],
-    'tr' => ['tr a b'],
-    'find without an action' => ['find . -type f -name x.php'],
-    'echo' => ['echo hi'],
+    'ls' => ['ls -la'],
+    'nice with its option' => ['nice -n 5 ls'],
     'printf' => ['printf %s x'],
     'pwd' => ['pwd'],
-    'true' => ['true'],
-    'false' => ['false'],
+    'stat' => ['stat a'],
+    'tail' => ['tail -n 5 a'],
     'test' => ['test -f a'],
-    'type' => ['type git'],
-    'a pipeline of reads' => ['git log --oneline | head -n 3'],
-    'a standalone redirection token' => ['git status 2>&1 | grep x'],
-    'two redirections and a separator' => ['ls >/dev/null && git status 2>/dev/null'],
-    'a wrapper the harness strips' => ['timeout 5 git status'],
-    'nice with its option' => ['nice -n 5 ls'],
     'time' => ['time ls'],
-    'a semicolon between reads' => ['ls ; pwd'],
+    'tr' => ['tr a b'],
+    'true' => ['true'],
+    'two redirections and a separator' => ['ls >/dev/null && git status 2>/dev/null'],
+    'type' => ['type git'],
+    'wc' => ['wc -l a'],
 ]);
 
-test('the hook gives no decision for a line outside the closed read-only list, whatever an allow rule says, in every mode but bypassPermissions', function (string $command): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => agentGuardReadOnlyAllowRules()]);
-
-    try {
-        $wrapped = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'default'))->command();
-
-        expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode(AgentGuardDecision::NONE))
-            ->and($wrapped)->toStartWith(agentGuardExecPrefix('leonardo', $root));
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
-    'git with an option before the subcommand' => ['git -C . status'],
-    'git with a configuration option' => ['git -c core.pager=x status'],
-    'git push' => ['git push origin x'],
-    'git commit' => ['git commit'],
-    'git branch delete' => ['git branch -D x'],
-    'git branch --list with a delete option' => ['git branch --list -D x'],
-    'git branch creation' => ['git branch x'],
-    'git remote add' => ['git remote add x y'],
-    'git remote -v with an operand' => ['git remote -v x'],
-    'git diff that writes an output file' => ['git diff --output=x'],
-    'git diff with a separate output file' => ['git diff --output x'],
-    'git log that writes an output file' => ['git log --output=x'],
-    'git show that writes an output file' => ['git show --output=x'],
+test(
+    'the hook gives no decision for a line outside the closed read-only list, whatever an allow rule says, in every mode but bypassPermissions',
+    function (string $command): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => agentGuardReadOnlyAllowRules()]);
+    
+        try {
+            $wrapped = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command], 'default'))->command();
+    
+            expect(agentGuardDecisionsByMode($root, 'leonardo', $command))->toBe(agentGuardSameInEveryMode(AgentGuardDecision::NONE))
+                ->and($wrapped)->toStartWith(agentGuardExecPrefix('leonardo', $root));
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
+    'a leading semicolon' => ['; ls'],
     'an abbreviated output option' => ['git log --outp=x'],
-    'git diff outside the repository' => ['git diff --no-index a b'],
-    'git diff with an external diff program' => ['git diff --ext-diff'],
-    'git show with a text conversion program' => ['git show --textconv x'],
-    'git cat-file with a text conversion program' => ['git cat-file --textconv x'],
-    'git cat-file with a filter program' => ['git cat-file --filters x'],
-    'git config' => ['git config --list'],
-    'git alone' => ['git'],
-    'gh pr merge' => ['gh pr merge 1'],
-    'gh pr view in a browser' => ['gh pr view 1 --web'],
-    'gh pr checks that waits' => ['gh pr checks 1 --watch'],
-    'gh with an option before the command' => ['gh -R o/r pr view 1'],
-    'gh with an option before the subcommand' => ['gh pr -R o/r view 1'],
-    'gh api with no method' => ['gh api repos/o/r'],
-    'gh api POST' => ['gh api repos/o/r -X POST'],
-    'gh api POST with an equals sign' => ['gh api repos/o/r --method=POST'],
-    'gh api POST attached' => ['gh api repos/o/r -XPOST'],
-    'gh api GET with a field' => ['gh api repos/o/r -X GET -f a=b'],
-    'gh api GET with a typed field' => ['gh api repos/o/r -X GET -F a=b'],
-    'gh api GET with a long field' => ['gh api repos/o/r -X GET --field a=b'],
-    'gh api GET with a raw field' => ['gh api repos/o/r -X GET --raw-field a=b'],
-    'gh api GET with an input file' => ['gh api repos/o/r -X GET --input x'],
-    'gh api GET and then POST' => ['gh api repos/o/r -X GET -X POST'],
-    'gh api GET and then DELETE' => ['gh api repos/o/r --method GET --method DELETE'],
-    'gh api GET with another host' => ['gh api repos/o/r -XGET --hostname h'],
-    'gh issue create' => ['gh issue create'],
-    'gh repo clone' => ['gh repo clone o/r'],
-    'gh alone' => ['gh'],
-    'gh api alone' => ['gh api'],
-    'find that deletes' => ['find .claude/run -delete'],
-    'find that runs a command' => ['find . -exec rm x ;'],
-    'find that runs a command in the directory' => ['find . -execdir rm x ;'],
+    'an assignment' => ['A=1 ls'],
+    'an empty last segment' => ['ls &&'],
+    'an empty segment between two pipes' => ['ls | | ls'],
+    'a path to a program' => ['/bin/ls'],
+    'a path to git' => ['/usr/bin/git status'],
+    'a read and a write' => ['echo a ; rm x'],
+    'a relative path to a program' => ['./ls'],
+    'a trailing semicolon' => ['ls ;'],
+    'a wrapper before curl' => ['nice -n 5 curl x'],
+    'a wrapper before watch' => ['timeout 5 watch ls'],
+    'bash' => ['bash x'],
+    'builtin' => ['builtin echo x'],
+    'capital letters' => ['LS'],
+    'cd' => ['cd x'],
+    'command' => ['command ls'],
+    'curl' => ['curl x'],
+    'env' => ['env ls'],
+    'exec' => ['exec ls'],
+    'file' => ['file x'],
     'find that asks before it runs a command' => ['find . -ok rm x ;'],
     'find that asks before it runs a command in the directory' => ['find . -okdir rm x ;'],
+    'find that deletes' => ['find .claude/run -delete'],
+    'find that lists into a file' => ['find . -fls x'],
+    'find that prints a format into a file' => ['find . -fprintf x y'],
     'find that prints into a file' => ['find . -fprint x'],
     'find that prints NUL-separated into a file' => ['find . -fprint0 x'],
-    'find that prints a format into a file' => ['find . -fprintf x y'],
-    'find that lists into a file' => ['find . -fls x'],
+    'find that runs a command' => ['find . -exec rm x ;'],
+    'find that runs a command in the directory' => ['find . -execdir rm x ;'],
+    'flock' => ['flock x ls'],
+    'gh alone' => ['gh'],
+    'gh api alone' => ['gh api'],
+    'gh api GET and then DELETE' => ['gh api repos/o/r --method GET --method DELETE'],
+    'gh api GET and then POST' => ['gh api repos/o/r -X GET -X POST'],
+    'gh api GET with a field' => ['gh api repos/o/r -X GET -f a=b'],
+    'gh api GET with a long field' => ['gh api repos/o/r -X GET --field a=b'],
+    'gh api GET with an input file' => ['gh api repos/o/r -X GET --input x'],
+    'gh api GET with another host' => ['gh api repos/o/r -XGET --hostname h'],
+    'gh api GET with a raw field' => ['gh api repos/o/r -X GET --raw-field a=b'],
+    'gh api GET with a typed field' => ['gh api repos/o/r -X GET -F a=b'],
+    'gh api POST' => ['gh api repos/o/r -X POST'],
+    'gh api POST attached' => ['gh api repos/o/r -XPOST'],
+    'gh api POST with an equals sign' => ['gh api repos/o/r --method=POST'],
+    'gh api with no method' => ['gh api repos/o/r'],
+    'gh issue create' => ['gh issue create'],
+    'gh pr checks that waits' => ['gh pr checks 1 --watch'],
+    'gh pr merge' => ['gh pr merge 1'],
+    'gh pr view in a browser' => ['gh pr view 1 --web'],
+    'gh repo clone' => ['gh repo clone o/r'],
+    'gh with an option before the command' => ['gh -R o/r pr view 1'],
+    'gh with an option before the subcommand' => ['gh pr -R o/r view 1'],
+    'git after cd' => ['cd x && git status'],
+    'git alone' => ['git'],
+    'git branch --list with a delete option' => ['git branch --list -D x'],
+    'git branch creation' => ['git branch x'],
+    'git branch delete' => ['git branch -D x'],
+    'git cat-file with a filter program' => ['git cat-file --filters x'],
+    'git cat-file with a text conversion program' => ['git cat-file --textconv x'],
+    'git commit' => ['git commit'],
+    'git config' => ['git config --list'],
+    'git diff outside the repository' => ['git diff --no-index a b'],
+    'git diff that writes an output file' => ['git diff --output=x'],
+    'git diff with an external diff program' => ['git diff --ext-diff'],
+    'git diff with a separate output file' => ['git diff --output x'],
+    'git log that writes an output file' => ['git log --output=x'],
+    'git push' => ['git push origin x'],
+    'git remote -v with an operand' => ['git remote -v x'],
+    'git remote add' => ['git remote add x y'],
+    'git show that writes an output file' => ['git show --output=x'],
+    'git show with a text conversion program' => ['git show --textconv x'],
+    'git with a configuration option' => ['git -c core.pager=x status'],
+    'git with an option before the subcommand' => ['git -C . status'],
+    'ionice' => ['ionice ls'],
+    'rg, which runs a program with --pre' => ['rg x'],
+    'rm' => ['rm x'],
+    'setsid' => ['setsid ls'],
+    'sort, which writes a file with -o' => ['sort a'],
+    'time before curl' => ['time curl x'],
+    'uniq, which writes its second operand' => ['uniq a'],
     'watch' => ['watch curl x'],
     'watch of a read' => ['watch ls'],
-    'setsid' => ['setsid ls'],
-    'ionice' => ['ionice ls'],
-    'flock' => ['flock x ls'],
-    'cd' => ['cd x'],
-    'git after cd' => ['cd x && git status'],
-    'env' => ['env ls'],
     'xargs' => ['echo x | xargs ls'],
-    'an assignment' => ['A=1 ls'],
-    'a path to a program' => ['/bin/ls'],
-    'a relative path to a program' => ['./ls'],
-    'a path to git' => ['/usr/bin/git status'],
-    'capital letters' => ['LS'],
-    'sort, which writes a file with -o' => ['sort a'],
-    'uniq, which writes its second operand' => ['uniq a'],
-    'rg, which runs a program with --pre' => ['rg x'],
-    'file' => ['file x'],
-    'curl' => ['curl x'],
-    'rm' => ['rm x'],
-    'exec' => ['exec ls'],
-    'command' => ['command ls'],
-    'builtin' => ['builtin echo x'],
-    'bash' => ['bash x'],
-    'a read and a write' => ['echo a ; rm x'],
-    'an empty last segment' => ['ls &&'],
-    'a trailing semicolon' => ['ls ;'],
-    'a leading semicolon' => ['; ls'],
-    'an empty segment between two pipes' => ['ls | | ls'],
-    'a wrapper before watch' => ['timeout 5 watch ls'],
-    'a wrapper before curl' => ['nice -n 5 curl x'],
-    'time before curl' => ['time curl x'],
 ]);
 
 test('the hook gives no decision for a read-only line that is not inert, whatever an allow rule says', function (string $command): void {
@@ -1506,18 +1518,18 @@ test('the hook gives no decision for a read-only line that is not inert, whateve
         AgentGuardRun::remove($root);
     }
 })->with([
-    'a quote' => ['git status "x"'],
-    'a variable' => ['ls $HOME'],
-    'a redirection to a file' => ['echo hi > x'],
-    'a glob' => ['ls *'],
-    'a command substitution' => ['echo $(ls)'],
     'a backtick' => ['ls `pwd`'],
-    'a tilde' => ['ls ~'],
-    'a newline' => ["ls\npwd"],
-    'a tab' => ["ls\tx"],
+    'a command substitution' => ['echo $(ls)'],
     'a comment' => ['ls # x'],
+    'a glob' => ['ls *'],
     'an append redirection' => ['echo a >>x'],
+    'a newline' => ["ls\npwd"],
     'an input redirection' => ['ls <x'],
+    'a quote' => ['git status "x"'],
+    'a redirection to a file' => ['echo hi > x'],
+    'a tab' => ["ls\tx"],
+    'a tilde' => ['ls ~'],
+    'a variable' => ['ls $HOME'],
 ]);
 
 test('the hook gives no decision for a read-only line that no allow rule matches', function (string $command): void {
@@ -1534,8 +1546,8 @@ test('the hook gives no decision for a read-only line that no allow rule matches
 })->with([
     'a read the rules do not name' => ['git status'],
     'a read with an option' => ['git status -s'],
-    'two reads, one of them not named' => ['git log && ls'],
     'one segment covered and one named only by a rule shape the hook does not support' => ['git status && git log'],
+    'two reads, one of them not named' => ['git log && ls'],
 ]);
 
 test('a bare Bash allow rule covers a read-only line and never lifts a line outside the list', function (string $command, string $expected): void {
@@ -1550,25 +1562,28 @@ test('a bare Bash allow rule covers a read-only line and never lifts a line outs
         AgentGuardRun::remove($root);
     }
 })->with([
-    'a read' => ['git status', 'allow'],
     'a push' => ['git push origin x', AgentGuardDecision::NONE],
+    'a read' => ['git status', 'allow'],
 ]);
 
-test('a prefix rule matches a segment behind a wrapper the harness strips, and an exact rule matches only the whole segment', function (string $command, string $expected): void {
-    $root = AgentGuardRun::repository();
-    agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status)', 'Bash(git log:*)', 'Bash(ls *)']]);
-
-    try {
-        $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
-
-        expect($decision->permissionDecision)->toBe($expected);
-    } finally {
-        AgentGuardRun::remove($root);
-    }
-})->with([
-    'a prefix rule behind timeout' => ['timeout 5 git log --oneline', 'allow'],
-    'an exact rule against the whole segment' => ['git status', 'allow'],
+test(
+    'a prefix rule matches a segment behind a wrapper the harness strips, and an exact rule matches only the whole segment',
+    function (string $command, string $expected): void {
+        $root = AgentGuardRun::repository();
+        agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash(git status)', 'Bash(git log:*)', 'Bash(ls *)']]);
+    
+        try {
+            $decision = agentGuardHookDecision($root, agentGuardHookInput('leonardo', ['command' => $command]));
+    
+            expect($decision->permissionDecision)->toBe($expected);
+        } finally {
+            AgentGuardRun::remove($root);
+        }
+    },
+)->with([
     'an exact rule against a longer segment' => ['git status -s', AgentGuardDecision::NONE],
+    'an exact rule against the whole segment' => ['git status', 'allow'],
+    'a prefix rule behind timeout' => ['timeout 5 git log --oneline', 'allow'],
     'two segments, each covered' => ['git log && ls -la', 'allow'],
     'two segments, one not covered' => ['git log && cat x', AgentGuardDecision::NONE],
 ]);
