@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: the heavy-command lock is one lock per resource (#764). A command declares what it uses with `commands/_shared/run-gate.sh --exclusive --resource <name>`: `test-services` (exclusive per project), `checkout` (exclusive per checkout), or `cpu` (a semaphore of `lock.cpu-slots` slots, 2 by default), and it waits only for a command that uses the same resource. The locks are taken in the fixed order checkout, test services, CPU slot. A command that declares no resource keeps the machine-wide lock and waits for every other heavy command. `gate-lock.sh status` and `repair` work on each lock and name its resource.
+
 - 🐛 **Fixed**: the orchestrator claims the tracker source (`Resolve_by_AI:in-progress` on GitHub, the In Progress transition on JIRA) before the first implementation dispatch, through the one procedure of `skills/resolve-issue/references/claim-issue.md`. A dispatch that carried the brief started without the claim (operator-requested addition to #764).
 
 - 🔧 **Changed**: in a review-only run (`/report-code-review`), `april` publishes the non-technical tracker report and `leonardo` publishes the pull-request review only. `krang` dispatches `leonardo` with `tracker-report: deferred`, then dispatches `april` once, and the run ends `Blocked` when a tracker source gets no report (#760).

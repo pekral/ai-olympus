@@ -34,7 +34,7 @@ test('the gate scripts run every command as argv, never through a shell, and nev
         expect($code)->not->toContain('sh -c');
         expect($code)->not->toContain('bash -c');
         expect($code)->not->toContain('flock');
-        expect($code)->not->toContain('source ');
+        expect($code)->not->toMatch('/(?<![A-Za-z_])source /');
     }
 
     // One executor for the whole package: the gate scripts reach commands only through it.
@@ -45,7 +45,7 @@ test('the gate scripts run every command as argv, never through a shell, and nev
 
     // The lock is the atomic `mkdir` of the concurrency rule, with a reclaim on confirmed death only.
     $record = gateScript('gate-record.sh');
-    expect($record)->toContain('until (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; do');
+    expect($record)->toContain('if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then');
     expect($record)->toContain('LC_ALL=C kill -0 "$pid"');
     expect($record)->toContain('mkdir -- "$GATE_LOCK.reclaim"');
     expect($record)->toContain('ps -o etime= -p "$1"');
@@ -55,8 +55,9 @@ test('the gate scripts run every command as argv, never through a shell, and nev
     // a per-worktree evidence directory.
     expect($record)->toContain('base="$HOME/.cache/ai-olympus"');
     expect($record)->toContain('AI_OLYMPUS_LOCK_DIR');
-    expect($record)->toContain('printf \'%s/ai-olympus-gate.lock\'');
-    expect($record)->not->toContain('git rev-parse --git-common-dir');
+    expect($record)->toContain('printf \'%s/%s\' "$base" "$GATE_MACHINE_LOCK_NAME"');
+    expect($record)->toContain('GATE_MACHINE_LOCK_NAME=\'ai-olympus-gate.lock\'');
+    expect($record)->not->toContain('$(git rev-parse --git-common-dir)/ai-olympus');
     expect($record)->not->toContain('GATE_LOCK="$GATE_EVIDENCE/gate.lock"');
     expect(gateExecutableCode('run-gate.sh'))->toContain('run_command "$command" /dev/stderr');
     expect(gateScript('run-gate.sh'))->toContain('AI_OLYMPUS_GATE_LOCK_TIMEOUT');
@@ -98,6 +99,26 @@ test('run-gate self-test covers the record, the lock, concurrency, and every ref
         'two different projects share one lock and never overlap',
         'a targeted check waits for a running gate of another project',
         'a targeted check behind a live holder exits 6 as locked and runs nothing',
+        'two test runs of different projects run at the same time',
+        'two test runs of one project never run at the same time, whatever the worktree',
+        'a dependency install in a fresh clone does not wait for a test run in another checkout',
+        'two installs in one checkout never run at the same time',
+        'at most two CPU-only tools run at once and the second slot is used',
+        'the manifest key lock.cpu-slots sets the size of the semaphore',
+        'a CPU-only tool does not wait for a test run',
+        'an undeclared command waits for a declared one of any project',
+        'a declared command waits for an undeclared one and the machine-wide lock stays exclusive',
+        'a run takes checkout first, then waits for the test services, and holds no CPU slot yet',
+        'the run finishes once the test services are free and releases all three locks',
+        'a run that waits for the checkout holds neither the test services nor a CPU slot',
+        'a declared run waits for a machine-wide holder without holding any of its own locks',
+        'a run behind a live holder of its resource exits 6 and names the resource in the reason and the wait message',
+        'an undeclared command behind a declared holder exits 6, names its resource, and gives its own lock back',
+        'a run of another resource does not wait for a lock it does not use',
+        'a command a holder started runs under the locks of that holder',
+        'a declared run behind a machine-wide holder exits 6 and names the machine lock',
+        'an unknown resource is a usage error',
+        '--resource without --exclusive is a usage error',
         'a failing command fails the gate and records the failure',
         'a gate that changes the tree during the run never records a pass',
         'a dirty tree at the start refuses both tiers and writes nothing',
@@ -393,6 +414,14 @@ test('gate-lock self-test covers the heartbeat, the stuck holder, and the proces
         'a symlinked machine directory is refused',
         'repair whose audit append fails after the pre-check exits 5 and reports audit not written',
         'a process whose start differs from the recorded one gets neither SIGTERM nor SIGKILL and is not reported stopped',
+        'status lists every lock and reports the worst one at the top level',
+        'repair releases the dead lock and leaves the live lock of another resource running',
+        'a holder of three locks that hangs makes each lock stuck, and status exits 11 and lists all three',
+        'repair stops the process tree of a stuck holder once and releases all three of its locks',
+        'the ledger names the lock whose holder repair stopped',
+        'a lock with a stale heartbeat is stuck',
+        'a lock whose run still waits for the rest of its set is held and never stuck',
+        'repair leaves a lock whose run still waits for the rest of its set alone',
         'a process whose start equals the recorded one is stopped and reported',
         'the children of a root whose start differs from the recorded one are not signalled',
         'the children of a root whose start equals the recorded one are stopped with it',
@@ -429,7 +458,7 @@ test('gate-lock self-test covers the heartbeat, the stuck holder, and the proces
     expect(gateScript('gate-record.sh'))->toContain('ps -A -o pid=,ppid=,time=,etime=');
     expect($lock)->not->toContain('pkill');
     expect($lock)->not->toContain('killall');
-    expect(gateScript('gate-record.sh'))->toContain('bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$GATE_LOCK"');
+    expect(gateScript('gate-record.sh'))->toContain('bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$@"');
     expect($lock)
         ->toContain('if ! audit_ledger_writable; then')
         ->toContain('[[ "$code" -ne 0 || "$AUDIT_RESULT" != \'not written\' ]] || code=5');
@@ -696,4 +725,64 @@ test('every instruction that runs the tests of a change names the wrapper', func
             expect($read($path))->toContain($needle);
         }
     }
+});
+
+test('the gate locks are one lock per resource, taken in the fixed order, and every text states the rule', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+    $record = $read('commands/_shared/gate-record.sh');
+
+    // The fixed order of the locks, and the kinds of lock the self-tests must prove a stale-holder repair for.
+    expect($record)
+        ->toContain('GATE_RESOURCE_ORDER=(checkout test-services cpu)')
+        ->toContain('ai-olympus-checkout-%s.lock')
+        ->toContain('ai-olympus-services-%s.lock')
+        ->toContain('ai-olympus-cpu-%s.lock')
+        ->toContain('# The size of the CPU-only semaphore: the manifest key `lock.cpu-slots`, 1 to 8, default 2.');
+    expect(gateExecutableCode('gate-record.sh'))->toContain('gate_lock_take_unit "$unit" || return $?');
+    expect(gateScript('gate-lock.sh'))
+        ->toContain('"status reports a dead $kind holder, names its resource, and exits 10"')
+        ->toContain('"repair releases the lock of a dead $kind holder and the ledger names that lock"')
+        ->toContain('for kind in checkout test-services cpu; do');
+    expect(gateScript('run-gate.sh'))
+        ->toContain('"a $kind lock left by a dead holder is reclaimed by the next run"')
+        ->toContain('for kind in checkout test-services cpu; do');
+
+    // A command that declares no resource keeps the machine-wide lock; the tier gate declares the test services.
+    expect(gateExecutableCode('run-gate.sh'))
+        ->toContain('gate_lock_enter "$timeout" test-services || status=$?')
+        ->toContain('gate_lock_enter "$timeout" ${RESOURCES[@]+"${RESOURCES[@]}"} || status=$?');
+    expect(gateExecutableCode('run-validation.sh'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" "${resources[@]}" || lock_status=$?');
+    expect(gateExecutableCode('run-fast-checks.sh'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" || lock_status=$?');
+    expect($read('skills/_shared/test-integrity.sh'))->toContain('gate_lock_acquire "$GATE_LOCK_TIMEOUT" test-services || status=$?');
+
+    // The headers and the texts the issue names.
+    expect(gateScript('run-gate.sh'))
+        ->toContain('run-gate.sh --exclusive [--resource <name>]... --command "<command>"')
+        ->toContain('A run that uses several takes their locks in this order: checkout, then test-services,')
+        ->toContain('command that declares no resource takes the machine-wide lock,');
+    expect(gateScript('gate-lock.sh'))
+        ->toContain('A run that declares several resources takes their locks in this order: checkout, then')
+        ->toContain('Every lock has its own holder file,')
+        ->toContain('#   resource is machine, checkout, test-services, or `cpu slot <n>`.');
+
+    $qualityGates = $read('skills/resolve-issue/references/quality-gates.md');
+    expect($qualityGates)
+        ->toContain('### One lock per resource — a command waits only for a command that uses the same resource')
+        ->toContain('**The locks are taken in one fixed order: the checkout, then the test services of the project, then a CPU slot**')
+        ->toContain('**A command that declares no resource keeps the machine-wide lock**')
+        ->toContain('**The machine gate record stays keyed to the git tree.**')
+        ->toContain('A project guideline that names the shared services of the project')
+        ->toContain('the manifest key `lock.cpu-slots` (1 to 8, default 2)');
+    expect($read('rules/git/general.md'))
+        ->toContain('**A heavy command waits only for a command that uses the same resource.**')
+        ->toContain('A command that declares no resource takes the machine-wide lock and waits for every other heavy command');
+    expect($read('commands/_shared/orchestration/stale-lock-repair.inc'))
+        ->toContain('There is one lock per resource:')
+        ->toContain('`repair` goes through every lock and acts on each lock that is dead or stuck.');
+    expect($read('rules/compound-engineering/concurrency.md'))
+        ->toContain('## One gate lock per resource')
+        ->toContain('- **The fixed order: checkout, then the test services, then a CPU slot.**');
+    expect($read('rules/general/general.md'))->toContain('| `lock.cpu-slots` | int |')->toContain('Absent: 2. |');
+    expect($read('docs/installation.md'))->toContain('| `lock.cpu-slots` |');
 });

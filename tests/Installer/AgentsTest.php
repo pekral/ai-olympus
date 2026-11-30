@@ -3000,7 +3000,7 @@ test('krang decides each step against the runs in progress through the one plann
     );
     expect($rule)->toContain('It never overwrites, resets, or switches the tree or the branch of another run to get past a wait.');
     expect($rule)->toContain('The planner answers `parallel` with `lock=gate` when no live run is heavy and no live writer holds the gate\'s tree.');
-    expect($rule)->toContain('so two gates never run at the same time');
+    expect($rule)->toContain('so two gates of one project never run at the same time');
     expect($rule)->toContain('`git worktree add --detach <path> <head-sha>`');
     expect($rule)->toContain('Three sanctioned exceptions exist.');
     expect($rule)->not->toContain('docs/memory/PROJECT_MEMORY.md');
@@ -3043,7 +3043,7 @@ test('krang treats unreadable evidence as a wait and gives every wait one end', 
     expect($rule)->toContain('another top-level session never reports to this one');
     expect($rule)->toContain('`krang` stops with `Blocked` at once, naming the blocker and the `reason`');
     expect($rule)->toContain('In both cases `krang` runs *Run cleanup* (`commands/_shared/krang-workflow.inc` step 7) before the stop');
-    expect($rule)->not->toContain('exit `6`, *One gate lock for the machine*');
+    expect($rule)->not->toContain('exit `6`, *One gate lock per resource*');
     expect($rule)->not->toContain('at most three times for one step');
     expect($rule)->toContain('- **The write-lock holder is not a second wait.** This applies to a `write` step.');
     expect($rule)->toContain('`krang` does not decide again for it. A `heavy` step first takes the gate-worktree decision of *A gate beside other runs*');
@@ -3097,35 +3097,43 @@ test('the gate worktree runs the pre-push tier only and is removed by krang in R
     expect($read('rules/git/general.md'))->toContain('removes the review, parallel-unit, and gate worktrees of an orchestrated run');
 });
 
-test('krang plans parallel batches with the deterministic planner and the single gate lock keeps the machine at one heavy job', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
-
-    $krang = krangContractText();
-    expect($krang)->toContain('*Plan parallel batches*');
-    expect($krang)->toContain('commands/_shared/plan-parallel.sh');
-    expect($krang)->toContain('a unit with no named file stays empty, which keeps it out of every parallel batch');
-    expect($krang)->toContain('dispatch the step-5 `donatello` runs as blocking `Task` calls in **one** message');
-    expect($krang)->toContain('**A unit in a `mode.<k>=parallel` batch takes no write-lock**');
-    expect($krang)->toContain('**Remove the implementation worktree of a parallel unit**');
-
-    $concurrency = $read('rules/compound-engineering/concurrency.md');
-    expect($concurrency)->toContain('## One gate lock for the machine');
-    expect($concurrency)->toContain('**3600** by default');
-    expect($concurrency)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"`');
-    expect($concurrency)->toContain('Gate runs, dependency installs (`composer install`, `npm ci`), and full test suites are **never concurrent**');
-
-    $donatello = $read('agents/donatello.md');
-    expect($donatello)->toContain('run-gate.sh --exclusive --command "<command>"');
-    expect($donatello)->toContain('**A parallel unit**');
-
-    foreach (['skills/process-code-review/SKILL.md', 'skills/merge-github-pr/SKILL.md', 'AGENTS.md', 'CLAUDE.md'] as $path) {
-        expect($read($path))->toContain('run-gate.sh --exclusive --command');
-    }
-
-    expect($read('skills/resolve-issue/references/quality-gates.md'))->toContain('`ai-olympus-gate.lock` in `${XDG_CACHE_HOME:-$HOME/.cache}/ai-olympus`');
-    expect($read('rules/compound-engineering/backlog.md'))->toContain('**State what can run in parallel.**');
-});
+test(
+    'krang plans parallel batches with the deterministic planner and the gate locks keep a heavy job off every resource another one uses',
+    function (): void {
+        $packageDir = dirname(__DIR__, 2);
+        $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+    
+        $krang = krangContractText();
+        expect($krang)->toContain('*Plan parallel batches*');
+        expect($krang)->toContain('commands/_shared/plan-parallel.sh');
+        expect($krang)->toContain('a unit with no named file stays empty, which keeps it out of every parallel batch');
+        expect($krang)->toContain('dispatch the step-5 `donatello` runs as blocking `Task` calls in **one** message');
+        expect($krang)->toContain('**A unit in a `mode.<k>=parallel` batch takes no write-lock**');
+        expect($krang)->toContain('**Remove the implementation worktree of a parallel unit**');
+    
+        $concurrency = $read('rules/compound-engineering/concurrency.md');
+        expect($concurrency)->toContain('## One gate lock per resource');
+        expect($concurrency)->toContain('**3600** by default');
+        expect($concurrency)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"`');
+        expect($concurrency)->toContain(
+            'Gate runs, dependency installs (`composer install`, `npm ci`), and full test suites never run beside another command that uses the same'
+            . ' resource',
+        );
+    
+        $donatello = $read('agents/donatello.md');
+        expect($donatello)->toContain('run-gate.sh --exclusive --command "<command>"');
+        expect($donatello)->toContain('**A parallel unit**');
+    
+        foreach (['skills/process-code-review/SKILL.md', 'skills/merge-github-pr/SKILL.md', 'AGENTS.md', 'CLAUDE.md'] as $path) {
+            expect($read($path))->toContain('run-gate.sh --exclusive --command');
+        }
+    
+        expect($read('skills/resolve-issue/references/quality-gates.md'))->toContain(
+            'in the machine directory `${XDG_CACHE_HOME:-$HOME/.cache}/ai-olympus`',
+        );
+        expect($read('rules/compound-engineering/backlog.md'))->toContain('**State what can run in parallel.**');
+    },
+);
 
 test('the gate lock wait survives the harness call timeout without a hard stop or an endless loop', function (): void {
     $packageDir = dirname(__DIR__, 2);

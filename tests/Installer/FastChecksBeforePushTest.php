@@ -133,11 +133,11 @@ test('every list of machine lock wrappers names the fast checks', function (stri
     ],
     'gate-record lock entry' => [
         'commands/_shared/gate-record.sh',
-        '# The one entry into the machine lock of run-gate.sh, run-validation.sh, and run-fast-checks.sh:',
+        '# The one entry into the locks of run-gate.sh, run-validation.sh, and run-fast-checks.sh:',
     ],
     'orchestration machine directory' => [
         'rules/compound-engineering/orchestration.md',
-        '`commands/_shared/run-validation.sh`, `commands/_shared/run-fast-checks.sh`, and `<skills>/_shared/test-integrity.sh` create and remove it',
+        '`commands/_shared/run-validation.sh`, `commands/_shared/run-fast-checks.sh`, and `<skills>/_shared/test-integrity.sh` create and remove them',
     ],
     'quality-gates repair conditions' => [
         'skills/resolve-issue/references/quality-gates.md',

@@ -14,7 +14,7 @@ test('the regression prover proves every acceptance scenario of the proof in its
         'prove: the tree equals HEAD afterwards, an added, a deleted, and a changed file included',
         'prove: the tree equals HEAD after a runner error',
         'prove: the tree equals HEAD after a TERM',
-        'prove: the machine lock is held during the base run and the HEAD run',
+        'prove: the test-services lock is held during the base run and the HEAD run',
         'prove: a second heavy job waits while the prover holds the lock',
         'prove: the prover never starts another wrapper of the machine lock',
         'prove: a command with ; is refused',
@@ -48,7 +48,7 @@ test('the prover and the record reader are part of the shell self-tests and the 
             'check \'a stale heartbeat of test-integrity.sh reads as a stuck wrapper of this package\'',
         )
         ->and(packageSource('rules/compound-engineering/concurrency.md'))
-        ->toContain('`<skills>/_shared/test-integrity.sh prove` holds it for its swap and both test runs.');
+        ->toContain('`<skills>/_shared/test-integrity.sh prove` holds the `test-services` lock for its swap and both test runs.');
 });
 
 test('one reference owns the regression proof, and the skills point at it', function (): void {

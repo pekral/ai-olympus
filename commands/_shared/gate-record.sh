@@ -31,17 +31,21 @@
 # Where a record lives
 #   <evidence>/<tree>.<tier>.json   the record
 #   <evidence>/<tree>.<tier>.log    the full gate output
-#   <machine dir>/ai-olympus-gate.lock/
-#                                   the heavy-command lock (an atomic `mkdir`, never
+#   <machine dir>/ai-olympus-*.lock/
+#                                   the heavy-command locks (an atomic `mkdir`, never
 #                                   flock). <machine dir> is `$AI_OLYMPUS_LOCK_DIR`, else
 #                                   `${XDG_CACHE_HOME:-$HOME/.cache}/ai-olympus`. It sits
 #                                   outside every repository, so every project and every
-#                                   worktree of the account shares it and one heavy
-#                                   command runs on the machine at a time. The holder
-#                                   file names the PID, the process start, the wrapper,
-#                                   the project, and the command; `heartbeat` records the
-#                                   last progress of the holder. `gate-lock.sh` reads and
-#                                   repairs it.
+#                                   worktree of the account shares it. One lock exists per
+#                                   resource: `ai-olympus-gate.lock` (machine-wide, the lock
+#                                   of every command that declares no resource),
+#                                   `ai-olympus-checkout-<id>.lock` (the `vendor/` of one
+#                                   checkout), `ai-olympus-services-<id>.lock` (the test
+#                                   services of one project), and `ai-olympus-cpu-<n>.lock`
+#                                   (slot n of the CPU-only semaphore). The holder file names
+#                                   the PID, the process start, the wrapper, the project, and
+#                                   the command; `heartbeat` records the last progress of the
+#                                   holder. `gate-lock.sh` reads and repairs every one.
 #   <evidence> is the manifest `gate-evidence`, default `.claude/run/gates`. It
 #   must be relative, git-ignored, free of tracked files, and free of symlinks.
 #   A file name is built only from the tree `git rev-parse` returned and the
@@ -62,9 +66,12 @@ GATE_FRESH_COMMANDS=()
 GATE_FRESH_RESULTS='[]'
 GATE_FRESH_LOG=''
 GATE_LOCK=''
-GATE_LOCK_HELD=0
+GATE_HELD_LOCKS=()
+GATE_HELD_UNITS=' '
+GATE_HEARTBEAT_PIDS=()
 GATE_LOCK_TIMEOUT=3600
-GATE_HEARTBEAT_PID=''
+GATE_BLOCKER=''
+GATE_MACHINE_LOCK_NAME='ai-olympus-gate.lock'
 
 gate_tier_key() {
   case "$1" in
@@ -366,15 +373,7 @@ gate_cleanup() {
   for file in ${GATE_TEMP_FILES[@]+"${GATE_TEMP_FILES[@]}"}; do
     rm -f -- "$file"
   done
-  if [[ -n "$GATE_HEARTBEAT_PID" ]]; then
-    kill "$GATE_HEARTBEAT_PID" 2>/dev/null || true
-    wait "$GATE_HEARTBEAT_PID" 2>/dev/null || true
-    GATE_HEARTBEAT_PID=''
-  fi
-  if [[ "$GATE_LOCK_HELD" -eq 1 && -n "$GATE_LOCK" ]]; then
-    rm -rf -- "$GATE_LOCK"
-    GATE_LOCK_HELD=0
-  fi
+  gate_lock_release_all
   return 0
 }
 
@@ -518,12 +517,107 @@ gate_machine_dir() {
   printf '%s' "$base"
 }
 
-# The one heavy-command lock of the machine: `ai-olympus-gate.lock` in the machine directory.
+# The machine-wide heavy-command lock: `ai-olympus-gate.lock` in the machine directory. It is the lock
+# of every command that declares no resource.
 #   returns 1 when the machine directory is not usable
 gate_lock_path() {
   local base
   base="$(gate_machine_dir)" || return 1
-  printf '%s/ai-olympus-gate.lock' "$base"
+  printf '%s/%s' "$base" "$GATE_MACHINE_LOCK_NAME"
+}
+
+# The resources a command may declare, in the one order a run takes their locks. A run that
+# declares several takes them in this order, so two runs never wait for each other in a cycle.
+GATE_RESOURCE_ORDER=(checkout test-services cpu)
+
+gate_resource_known() {
+  case "$1" in
+  checkout | test-services | cpu) return 0 ;;
+  esac
+  return 1
+}
+
+# The project the test services belong to: the repository, so every worktree and every clone of it
+# shares one lock. Its origin URL, else its git common directory, else the directory.
+gate_project_key() {
+  local url common
+  url="$(git config --get remote.origin.url 2>/dev/null || true)"
+  if [[ -n "$url" ]]; then
+    url="${url%/}"
+    printf 'remote:%s' "${url%.git}"
+    return 0
+  fi
+  if common="$(git rev-parse --git-common-dir 2>/dev/null)" && common="$(cd "$common" 2>/dev/null && pwd -P)"; then
+    printf 'git:%s' "$common"
+    return 0
+  fi
+  printf 'dir:%s' "$(pwd -P)"
+}
+
+# The checkout whose `vendor/` a command uses: the physical toplevel of this working tree.
+gate_checkout_key() {
+  local top
+  top="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  printf 'checkout:%s' "$(cd "$top" 2>/dev/null && pwd -P)"
+}
+
+# A fixed-length name for a key, so no path of a project appears in a lock name.
+gate_key_id() {
+  local sum
+  sum="$(printf '%s' "$1" | gate_sha256 -)" || return 1
+  printf '%s' "${sum:0:16}"
+}
+
+# The lock directory of a resource. A `cpu` lock takes the slot as its second argument.
+#   returns 1 when the machine directory or the key is not usable
+gate_resource_lock_path() {
+  local base id
+  base="$(gate_machine_dir)" || return 1
+  case "$1" in
+  machine) printf '%s/%s' "$base" "$GATE_MACHINE_LOCK_NAME" ;;
+  checkout)
+    id="$(gate_key_id "$(gate_checkout_key)")" || return 1
+    printf '%s/ai-olympus-checkout-%s.lock' "$base" "$id"
+    ;;
+  test-services)
+    id="$(gate_key_id "$(gate_project_key)")" || return 1
+    printf '%s/ai-olympus-services-%s.lock' "$base" "$id"
+    ;;
+  cpu) printf '%s/ai-olympus-cpu-%s.lock' "$base" "$2" ;;
+  *) return 1 ;;
+  esac
+}
+
+# The resource a lock directory belongs to, from its name: machine, checkout, test-services, or
+# `cpu slot <n>`. The name is the only source, so a lock with no holder file still names it.
+gate_lock_resource() {
+  local name="${1##*/}"
+  case "$name" in
+  ai-olympus-checkout-*) printf 'checkout' ;;
+  ai-olympus-services-*) printf 'test-services' ;;
+  ai-olympus-cpu-*) name="${name#ai-olympus-cpu-}"; printf 'cpu slot %s' "${name%.lock}" ;;
+  *) printf 'machine' ;;
+  esac
+}
+
+# Every lock directory in the machine directory, one per line.
+#   returns 1 when the machine directory is not usable
+gate_lock_dirs() {
+  local base dir
+  base="$(gate_machine_dir)" || return 1
+  for dir in "$base"/ai-olympus-*.lock; do
+    [[ -d "$dir" && ! -L "$dir" ]] && printf '%s\n' "$dir"
+  done
+  return 0
+}
+
+# The size of the CPU-only semaphore: the manifest key `lock.cpu-slots`, 1 to 8, default 2.
+gate_cpu_slots() {
+  local manifest="${PROJECT_MANIFEST:-}" slots
+  [[ -n "$manifest" ]] || manifest='{}'
+  slots="$(printf '%s' "$manifest" | jq -r '.lock["cpu-slots"] // empty' 2>/dev/null || true)"
+  [[ "$slots" =~ ^[1-8]$ ]] || slots=2
+  printf '%s' "$slots"
 }
 
 # Whole seconds from a named environment value; the default when it is unset or malformed.
@@ -609,7 +703,8 @@ gate_lock_headless_aged() {
 #             has had no readable holder for more than a minute (gate_lock_headless_aged)
 #   stuck     the holder is alive, started by a wrapper of this package, and has shown no progress
 #             for longer than gate_stuck_after
-#   held      a live holder; a holder file of an older format has no heartbeat and never counts as stuck
+#   held      a live holder; a holder file of an older format has no heartbeat and never counts as stuck,
+#             and neither does a holder that still waits for the other locks of its set (`acquiring`)
 #   unproven  a lock directory without a readable holder for less than a minute: a run is between
 #             its mkdir and its holder file, or the lock is unreadable. It counts as live.
 gate_lock_state() {
@@ -621,6 +716,11 @@ gate_lock_state() {
   fi
   if gate_lock_is_stale "$dir"; then
     printf 'dead'
+    return 0
+  fi
+  # A run that still waits for the other locks of its set reports no progress, and it is not stuck.
+  if [[ -f "$dir/acquiring" ]]; then
+    printf 'held'
     return 0
   fi
   if [[ "$(gate_file_field "$dir/holder" PROCESS_START)" =~ ^[0-9]{9,12}$ ]] && age="$(gate_heartbeat_age "$dir")" && [[ "$age" -gt "$(gate_stuck_after)" ]]; then
@@ -638,6 +738,7 @@ gate_lock_describe() {
   printf 'PID %s, project %s, command %s, started %s' \
     "$(gate_file_field "$holder_file" PID)" "$(gate_file_field "$holder_file" PROJECT)" \
     "$(gate_file_field "$holder_file" COMMAND)" "$(gate_file_field "$holder_file" STARTED)"
+  [[ "$(gate_lock_resource "$dir")" == machine ]] || printf ', resource %s' "$(gate_lock_resource "$dir")"
   [[ -z "$age" ]] || printf ', last progress %ss ago' "$age"
 }
 
@@ -677,58 +778,224 @@ gate_lock_reclaim_stale() {
   return 1
 }
 
-# Take the machine lock: an atomic `mkdir`, a holder file, a heartbeat, and a stale reclaim on
-# confirmed death only (@rules/compound-engineering/concurrency.md). `flock(1)` does not exist on
-# macOS, so it is not used. The lock is shared by every project and worktree of the account and by
-# every heavy command, and a caller waits for a live holder up to <timeout> seconds. While it
-# waits, it says so and names the holder. A holder that shows no progress is reported and never
-# reclaimed here: its process is alive, so only `gate-lock.sh repair` may stop it.
-# A command that a holder started inherits AI_OLYMPUS_LOCK_HELD_BY and runs under that lock
-# instead of waiting for it, so a heavy command that starts another never deadlocks.
-#   returns 6 when a live holder keeps the lock past the timeout
-gate_lock_acquire() {
-  local timeout="$1" waited=0 held_by
-  GATE_LOCK="$(gate_lock_path)" || { GATE_REASON='refused: no usable machine lock directory (AI_OLYMPUS_LOCK_DIR, XDG_CACHE_HOME, or HOME)'; return 3; }
+# The name of a lock in a message: `machine lock`, `checkout lock`, `test-services lock`, `cpu slot 1 lock`.
+gate_lock_noun() {
+  printf '%s lock' "$(gate_lock_resource "$1")"
+}
+
+# Take the lock directory $GATE_LOCK once: an atomic `mkdir`, a stale holder reclaimed first. The
+# holder file is written through a temporary file and a rename, and the `acquiring` marker stays until
+# the run holds every lock of its set, so a run that still waits for a later lock is never read as stuck.
+#   returns 0 when this run holds the lock, 1 when a live holder keeps it, 3 when the path is a symlink
+gate_lock_try_dir() {
   if [[ -L "$GATE_LOCK" ]]; then
     GATE_REASON="refused: $(safe_display "$GATE_LOCK") is a symlink"
     return 3
   fi
+  if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then
+    gate_lock_reclaim_stale || return 1
+    (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null || return 1
+  fi
+  GATE_HELD_LOCKS+=("$GATE_LOCK")
+  : >"$GATE_LOCK/acquiring"
+  gate_holder_text >"$GATE_LOCK/.holder.$$"
+  mv -f -- "$GATE_LOCK/.holder.$$" "$GATE_LOCK/holder"
+  return 0
+}
 
-  held_by="${AI_OLYMPUS_LOCK_HELD_BY:-}"
-  if [[ "$held_by" =~ ^[0-9]{1,7}$ && "$(gate_file_field "$GATE_LOCK/holder" PID)" == "$held_by" ]] && kill -0 "$held_by" 2>/dev/null; then
+# True when a live run holds the lock directory $1. A stale holder is reclaimed first, so a dead run
+# never counts. A lock with no readable holder counts as live, as it does for every waiter.
+gate_lock_busy() {
+  GATE_LOCK="$1"
+  gate_lock_reclaim_stale || true
+  [[ -d "$1" ]]
+}
+
+gate_lock_is_mine() {
+  local dir
+  for dir in ${GATE_HELD_LOCKS[@]+"${GATE_HELD_LOCKS[@]}"}; do
+    [[ "$dir" != "$1" ]] || return 0
+  done
+  return 1
+}
+
+# True when a live run holds any lock but this run's own. Sets GATE_BLOCKER to the first one. A run
+# of the machine-wide lock waits for all of them: nothing runs beside it.
+gate_lock_other_busy() {
+  local dir
+  while IFS= read -r dir; do
+    ! gate_lock_is_mine "$dir" || continue
+    if gate_lock_busy "$dir"; then
+      GATE_BLOCKER="$dir"
+      return 0
+    fi
+  done < <(gate_lock_dirs)
+  return 1
+}
+
+# Take the lock of one unit: `machine`, `checkout`, `test-services`, or `cpu` (the first free slot of
+# the semaphore). A unit this run already holds is kept.
+#   returns 0 when this run holds it, 1 when a live holder keeps it (GATE_BLOCKER names the lock), 3 when refused
+gate_lock_take_unit() {
+  local unit="$1" slot=1 slots dir status
+  [[ "$GATE_HELD_UNITS" != *" $unit "* ]] || return 0
+  if [[ "$unit" == cpu ]]; then
+    slots="$(gate_cpu_slots)"
+    while [[ "$slot" -le "$slots" ]]; do
+      dir="$(gate_resource_lock_path cpu "$slot")" || return 3
+      GATE_LOCK="$dir"
+      status=0
+      gate_lock_try_dir || status=$?
+      case "$status" in
+      0)
+        GATE_HELD_UNITS="$GATE_HELD_UNITS$unit "
+        return 0
+        ;;
+      3) return 3 ;;
+      esac
+      slot=$((slot + 1))
+    done
+    GATE_BLOCKER="$(gate_resource_lock_path cpu 1)"
+    return 1
+  fi
+  dir="$(gate_resource_lock_path "$unit")" || return 3
+  GATE_LOCK="$dir"
+  status=0
+  gate_lock_try_dir || status=$?
+  case "$status" in
+  0)
+    GATE_HELD_UNITS="$GATE_HELD_UNITS$unit "
+    return 0
+    ;;
+  3) return 3 ;;
+  esac
+  GATE_BLOCKER="$dir"
+  return 1
+}
+
+# One attempt to take every lock of a set, in the fixed order of GATE_RESOURCE_ORDER. A set with no
+# unit is the machine-wide lock: it takes `ai-olympus-gate.lock`, then waits until no other lock has a
+# live holder. A set with units never runs beside a machine-wide holder: it looks at that lock before
+# and after it takes its own, and gives back everything it holds when a holder shows up, so the
+# machine-wide run is never kept waiting for a run that waits for it.
+#   returns 0 when the whole set is held, 1 when something blocks it, 3 when refused
+gate_lock_try_set() {
+  local unit status=0 machine
+  machine="$(gate_resource_lock_path machine)" || return 3
+  if [[ "$#" -eq 0 ]]; then
+    gate_lock_take_unit machine || status=$?
+    [[ "$status" -eq 0 ]] || return "$status"
+    ! gate_lock_other_busy || return 1
     return 0
   fi
+  if gate_lock_busy "$machine"; then
+    gate_lock_release_held
+    GATE_BLOCKER="$machine"
+    return 1
+  fi
+  for unit in "$@"; do
+    gate_lock_take_unit "$unit" || return $?
+  done
+  if gate_lock_busy "$machine"; then
+    gate_lock_release_held
+    GATE_BLOCKER="$machine"
+    return 1
+  fi
+  return 0
+}
+
+# A command that a holder started inherits AI_OLYMPUS_LOCK_HELD_BY and runs under the locks of that
+# holder: the PID is alive and holds at least one lock, so a heavy command that starts another never
+# deadlocks.
+gate_lock_inherited() {
+  local held_by="${AI_OLYMPUS_LOCK_HELD_BY:-}" dir
+  [[ "$held_by" =~ ^[0-9]{1,7}$ ]] && kill -0 "$held_by" 2>/dev/null || return 1
+  while IFS= read -r dir; do
+    [[ "$(gate_file_field "$dir/holder" PID)" != "$held_by" ]] || return 0
+  done < <(gate_lock_dirs)
+  return 1
+}
+
+# Take the locks of a command: an atomic `mkdir` per lock, a holder file, a heartbeat, and a stale
+# reclaim on confirmed death only (@rules/compound-engineering/concurrency.md). `flock(1)` does not
+# exist on macOS, so it is not used. The locks live in the machine directory, outside every
+# repository, so every project and worktree of the account shares them. The arguments after the
+# timeout declare the resources the command uses (`checkout`, `test-services`, `cpu`); the run takes
+# their locks in that order, whatever the order of the arguments. A command that declares none takes
+# the machine-wide lock, which excludes every other lock, exactly as the single lock did before.
+# A caller waits for a live holder up to <timeout> seconds. While it waits, it says so and names the
+# lock and its holder. A holder that shows no progress is reported and never reclaimed here: its
+# process is alive, so only `gate-lock.sh repair` may stop it.
+#   returns 6 when a live holder keeps a lock past the timeout (this run then holds none)
+gate_lock_acquire() {
+  local timeout="$1" waited=0 status dir kind
+  local -a units=()
+  shift
+  for kind in "${GATE_RESOURCE_ORDER[@]}"; do
+    [[ " $* " != *" $kind "* ]] || units+=("$kind")
+  done
+  gate_machine_dir >/dev/null || { GATE_REASON='refused: no usable machine lock directory (AI_OLYMPUS_LOCK_DIR, XDG_CACHE_HOME, or HOME)'; return 3; }
+  ! gate_lock_inherited || return 0
 
   GATE_HOLDER_COMMAND="${GATE_HOLDER_COMMAND:-$PROG}"
-  until (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; do
-    if gate_lock_reclaim_stale; then
-      continue
-    fi
+  while true; do
+    status=0
+    gate_lock_try_set ${units[@]+"${units[@]}"} || status=$?
+    case "$status" in
+    0) break ;;
+    1) ;;
+    *)
+      gate_lock_release_all
+      return 3
+      ;;
+    esac
     if [[ "$waited" -ge "$timeout" ]]; then
-      GATE_REASON="locked: the machine lock is held by $(gate_lock_describe "$GATE_LOCK") — it was not reclaimed because its holder is alive or unproven dead"
-      [[ "$(gate_lock_state "$GATE_LOCK")" != stuck ]] || GATE_REASON="$GATE_REASON; the holder shows no progress — krang repairs it with gate-lock.sh repair"
+      GATE_REASON="locked: the $(gate_lock_noun "$GATE_BLOCKER") is held by $(gate_lock_describe "$GATE_BLOCKER") — it was not reclaimed because its holder is alive or unproven dead"
+      [[ "$(gate_lock_state "$GATE_BLOCKER")" != stuck ]] || GATE_REASON="$GATE_REASON; the holder shows no progress — krang repairs it with gate-lock.sh repair"
+      gate_lock_release_all
       return 6
     fi
     if [[ $((waited % 60)) -eq 0 ]]; then
-      echo "$PROG: waiting for the machine lock, held by $(gate_lock_describe "$GATE_LOCK")" >&2
+      echo "$PROG: waiting for the $(gate_lock_noun "$GATE_BLOCKER"), held by $(gate_lock_describe "$GATE_BLOCKER")" >&2
     fi
     sleep 1
     waited=$((waited + 1))
   done
 
-  GATE_LOCK_HELD=1
-  # This script's own PID: the script, not a per-call subshell, holds the lock
-  # for exactly as long as the run lasts.
-  # A temporary file and a rename: a reader sees the whole holder file or none, so a lock without
-  # a holder past a minute means the run died between the `mkdir` and this line.
-  gate_holder_text >"$GATE_LOCK/.holder.$$"
-  mv -f -- "$GATE_LOCK/.holder.$$" "$GATE_LOCK/holder"
+  # This script's own PID is in each holder file: the script, not a per-call subshell, holds the
+  # locks for exactly as long as the run lasts.
+  for dir in "${GATE_HELD_LOCKS[@]}"; do
+    rm -f -- "$dir/acquiring"
+  done
+  gate_heartbeat_start "${GATE_HELD_LOCKS[@]}"
   export AI_OLYMPUS_LOCK_HELD_BY="$$"
-  gate_heartbeat_start
   return 0
 }
 
-# The wait limit of every caller of the machine lock: AI_OLYMPUS_GATE_LOCK_TIMEOUT, default 3600,
+# Give back every lock this run holds and has not started a heartbeat for, newest first.
+gate_lock_release_held() {
+  local index
+  index=${#GATE_HELD_LOCKS[@]}
+  while [[ "$index" -gt 0 ]]; do
+    index=$((index - 1))
+    rm -rf -- "${GATE_HELD_LOCKS[$index]}"
+  done
+  GATE_HELD_LOCKS=()
+  GATE_HELD_UNITS=' '
+}
+
+# Stop the progress reporters, then give back every lock this run holds.
+gate_lock_release_all() {
+  local pid
+  for pid in ${GATE_HEARTBEAT_PIDS[@]+"${GATE_HEARTBEAT_PIDS[@]}"}; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  GATE_HEARTBEAT_PIDS=()
+  gate_lock_release_held
+}
+
+# The wait limit of every caller of the locks: AI_OLYMPUS_GATE_LOCK_TIMEOUT, default 3600,
 # in GATE_LOCK_TIMEOUT.
 #   returns 1 with GATE_REASON when the value is not whole seconds
 gate_lock_timeout() {
@@ -738,21 +1005,23 @@ gate_lock_timeout() {
   return 1
 }
 
-# The one entry into the machine lock of run-gate.sh, run-validation.sh, and run-fast-checks.sh:
-# the cleanup traps that release the lock however the script ends, then the wait for the lock.
+# The one entry into the locks of run-gate.sh, run-validation.sh, and run-fast-checks.sh: the cleanup
+# traps that release the locks however the script ends, then the wait for them. The arguments after
+# the timeout are the resources the command declares; none means the machine-wide lock.
 #   returns what gate_lock_acquire returns
 gate_lock_enter() {
   trap gate_cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  gate_lock_acquire "$1"
+  gate_lock_acquire "$@"
 }
 
-# Start the progress reporter of the holder. It stays silent, holds none of the caller's
-# descriptors, and ends when the holder does.
+# Start the one progress reporter of the holder for every lock directory it holds. One reporter, so
+# that the work of a second reporter never reads as progress of the command. It stays silent, holds
+# none of the caller's descriptors, and ends when the holder does.
 gate_heartbeat_start() {
-  bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$GATE_LOCK" </dev/null >/dev/null 2>&1 &
-  GATE_HEARTBEAT_PID=$!
+  bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$@" </dev/null >/dev/null 2>&1 &
+  GATE_HEARTBEAT_PIDS+=("$!")
 }
 
 gate_tree_of() {

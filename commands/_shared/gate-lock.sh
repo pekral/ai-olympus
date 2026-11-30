@@ -1,23 +1,34 @@
 #!/usr/bin/env bash
-# gate-lock.sh — read and repair the machine-wide heavy-command lock.
+# gate-lock.sh — read and repair the heavy-command locks of the machine.
 #
 # Why this exists
-#   One lock, `ai-olympus-gate.lock` in the machine directory (gate-record.sh `gate_machine_dir`),
-#   serialises every heavy command of the account: the gate, a dependency install, a full test
-#   suite, and the targeted checks of run-validation.sh and run-fast-checks.sh. A waiter reclaims
-#   the lock of a dead holder by itself. A holder that is alive and stuck (a hung test, a process
-#   that waits on input) keeps the lock until every waiter times out. This script finds that holder
-#   and repairs the lock, and `krang` runs it (commands/_shared/orchestration/stale-lock-repair.inc).
+#   The heavy commands of the account (the gate, a dependency install, a full test suite, and the
+#   targeted checks of run-validation.sh and run-fast-checks.sh) take one lock per resource in the
+#   machine directory (gate-record.sh `gate_machine_dir`), so a command waits only for a command that
+#   uses the same resource:
+#     ai-olympus-gate.lock               machine-wide: the lock of a command that declares no resource.
+#                                        It excludes every other lock, as the single lock did before.
+#     ai-olympus-checkout-<id>.lock      the `vendor/` of one checkout or worktree (resource checkout)
+#     ai-olympus-services-<id>.lock      the test services of one project (resource test-services)
+#     ai-olympus-cpu-<n>.lock            slot n of the CPU-only semaphore (resource cpu); the manifest
+#                                        key `lock.cpu-slots` sets the slot count, default 2
+#   A run that declares several resources takes their locks in this order: checkout, then
+#   test-services, then a cpu slot. A waiter reclaims the lock of a dead holder by itself. A holder
+#   that is alive and stuck (a hung test, a process that waits on input) keeps its lock until every
+#   waiter times out. This script finds that holder and repairs the lock, and `krang` runs it
+#   (commands/_shared/orchestration/stale-lock-repair.inc). Every lock has its own holder file,
+#   heartbeat, state, and repair, and every document names the resource of the lock it is about.
 #
 # Usage
 #   gate-lock.sh status
 #   gate-lock.sh repair --audit <abs .audit path> [--role <role>]
-#   gate-lock.sh heartbeat <holder pid> <lock dir>        (internal: started by the lock holder)
+#   gate-lock.sh heartbeat <holder pid> <lock dir>...     (internal: started by the lock holder)
 #   gate-lock.sh --self-test
 #
-# The state of the lock (`status`, and the `state` field of `repair`)
+# The state of a lock (`status`, and the `state` field of `repair`)
 #   free      there is no lock
-#   held      a live holder that shows progress
+#   held      a live holder that shows progress, or a holder that still waits for the other locks of its
+#             set (its lock carries an `acquiring` marker and is never stuck)
 #   dead      the holder PID is confirmed dead or was recycled (a waiter reclaims it as well), or the lock
 #             has had no readable holder for more than a minute (only repair removes it)
 #   stuck     the holder is alive, a wrapper of this package started it, and its heartbeat records
@@ -55,16 +66,20 @@
 #   holder PID, its wrapper, and whether the holder ran for this repository or another project; it
 #   never carries another project's path or command, because a PR body transcribes the ledger.
 #
-# Output (stdout): one JSON document.
-#   status:  {state, lock, pid, project, command, wrapper, started, heartbeat_age_seconds,
-#             stuck_after_seconds, wrapper_verified}
-#   repair:  {action, state, reason, lock, pid, project, command, stopped, released, audit}
+# Output (stdout): one JSON document. Its top-level fields describe one lock: the worst one (stuck, then
+# dead, then held), the first when they tie, and the machine-wide lock when none exists. `locks` lists
+# every lock, each with the same fields.
+#   status:  {state, lock, resource, pid, project, command, wrapper, started, heartbeat_age_seconds,
+#             stuck_after_seconds, wrapper_verified, locks}
+#   repair:  {action, state, reason, lock, resource, pid, project, command, stopped, released, audit, locks}
+#            repair acts on every lock that is dead or stuck; a live holder that shows progress is left alone.
+#   resource is machine, checkout, test-services, or `cpu slot <n>`.
 #   action is one of none (free), none-live (a live holder shows progress), released-dead,
 #   stopped-and-released, refused (exit 3 or 4), release-failed (exit 4: the lock directory is still
 #   there after the reclaim; the audit ledger gets a `note` line).
 #   audit is none (no line was due), written, or not written (the append failed).
 #
-# Exit codes
+# Exit codes (for several locks, the worst result of any lock)
 #   0   status: free, held, or unproven. repair: nothing to repair, or repaired.
 #   1   usage error, or repair without an audit ledger it can append to; nothing was changed
 #   2   a required tool is missing
@@ -85,31 +100,42 @@ Usage: gate-lock.sh status
        gate-lock.sh repair --audit <abs .audit path> [--role <role>]
        gate-lock.sh --self-test
 
-status prints the state of the machine lock. repair releases a lock whose holder is dead, and
-stops the process tree of a stuck holder only when a wrapper of this package started it.
+status prints the state of every lock of the machine. repair releases a lock whose holder is dead,
+and stops the process tree of a stuck holder only when a wrapper of this package started it.
 EOF
 }
 
-# Progress reporter of a lock holder. Writes `heartbeat` in the lock directory until the holder
-# or the lock is gone.
+# Progress reporter of a lock holder. Writes `heartbeat` in each lock directory the holder holds, until the
+# holder or the locks are gone. One reporter serves every lock of the holder, so the work of a second
+# reporter never counts as progress of the command.
 cmd_heartbeat() {
-  local parent="${1:-}" dir="${2:-}" interval sleeper='' last='' progress now sample tmp
-  [[ "$parent" =~ ^[0-9]{1,7}$ && "$dir" == /* ]] || return 1
+  local parent="${1:-}" interval sleeper='' last='' progress now sample dir tmp live
+  shift || true
+  [[ "$parent" =~ ^[0-9]{1,7}$ && $# -gt 0 ]] || return 1
+  for dir in "$@"; do
+    [[ "$dir" == /* ]] || return 1
+  done
   interval="$(gate_heartbeat_interval)"
   trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
   progress="$(date +%s)"
-  while gate_pid_running "$parent" && [[ "$(gate_file_field "$dir/holder" PID)" == "$parent" ]]; do
+  while gate_pid_running "$parent"; do
+    live=0
     sample="$(gate_progress_sample "$parent" "$$")"
     now="$(date +%s)"
     if [[ "$sample" != "$last" ]]; then
       last="$sample"
       progress="$now"
     fi
-    tmp="$dir/.heartbeat.$$"
-    if printf 'HEARTBEAT_EPOCH=%s\nSAMPLED_EPOCH=%s\nPROGRESS_CPU=%s\nPROGRESS_SIG=%s\nHEARTBEAT_PID=%s\n' \
-      "$progress" "$now" "${sample%% *}" "${sample##* }" "$$" >"$tmp" 2>/dev/null; then
-      mv -f -- "$tmp" "$dir/heartbeat" 2>/dev/null || rm -f -- "$tmp"
-    fi
+    for dir in "$@"; do
+      [[ "$(gate_file_field "$dir/holder" PID)" == "$parent" ]] || continue
+      live=1
+      tmp="$dir/.heartbeat.$$"
+      if printf 'HEARTBEAT_EPOCH=%s\nSAMPLED_EPOCH=%s\nPROGRESS_CPU=%s\nPROGRESS_SIG=%s\nHEARTBEAT_PID=%s\n' \
+        "$progress" "$now" "${sample%% *}" "${sample##* }" "$$" >"$tmp" 2>/dev/null; then
+        mv -f -- "$tmp" "$dir/heartbeat" 2>/dev/null || rm -f -- "$tmp"
+      fi
+    done
+    [[ "$live" -eq 1 ]] || return 0
     sleep "$interval" &
     sleeper=$!
     wait "$sleeper" || true
@@ -134,31 +160,57 @@ gate_holder_verified() {
   gate_same_start "$actual" "$recorded"
 }
 
-emit_status() {
+# One lock as a compact JSON document: its state, its resource, and the holder fields.
+status_doc() {
   local state="$1" dir="$2" verified=false age
   if [[ "$state" == stuck || "$state" == held ]] && gate_holder_verified "$dir"; then
     verified=true
   fi
   age="$(gate_heartbeat_age "$dir" 2>/dev/null || true)"
-  jq -n --arg state "$state" --arg lock "$dir" --arg pid "$(gate_file_field "$dir/holder" PID)" \
+  jq -nc --arg state "$state" --arg lock "$dir" --arg resource "$(gate_lock_resource "$dir")" \
+    --arg pid "$(gate_file_field "$dir/holder" PID)" \
     --arg project "$(gate_file_field "$dir/holder" PROJECT)" --arg command "$(gate_file_field "$dir/holder" COMMAND)" \
     --arg wrapper "$(gate_file_field "$dir/holder" WRAPPER)" --arg started "$(gate_file_field "$dir/holder" STARTED)" \
     --arg age "$age" --argjson limit "$(gate_stuck_after)" --argjson verified "$verified" \
-    '{state: $state, lock: $lock, pid: $pid, project: $project, command: $command, wrapper: $wrapper,
-      started: $started, heartbeat_age_seconds: ($age | tonumber? // null), stuck_after_seconds: $limit,
-      wrapper_verified: $verified}'
+    '{state: $state, lock: $lock, resource: $resource, pid: $pid, project: $project, command: $command,
+      wrapper: $wrapper, started: $started, heartbeat_age_seconds: ($age | tonumber? // null),
+      stuck_after_seconds: $limit, wrapper_verified: $verified}'
+}
+
+# The rank that picks the lock a combined document reports at its top level.
+status_rank() {
+  case "$1" in
+  stuck) printf 3 ;;
+  dead) printf 2 ;;
+  held | unproven) printf 1 ;;
+  *) printf 0 ;;
+  esac
 }
 
 cmd_status() {
-  local state
-  GATE_LOCK="$(gate_lock_path)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
-  state="$(gate_lock_state "$GATE_LOCK")"
-  emit_status "$state" "$GATE_LOCK"
-  case "$state" in
-  dead) return 10 ;;
-  stuck) return 11 ;;
-  esac
-  return 0
+  local dirs dir state doc top='' top_rank=-1 rank docs='[]' code=0
+  dirs="$(gate_lock_dirs)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
+  while IFS= read -r dir; do
+    [[ -n "$dir" ]] || continue
+    state="$(gate_lock_state "$dir")"
+    doc="$(status_doc "$state" "$dir")"
+    docs="$(jq -c --argjson d "$doc" '. + [$d]' <<<"$docs")"
+    rank="$(status_rank "$state")"
+    if [[ "$rank" -gt "$top_rank" ]]; then
+      top="$doc"
+      top_rank="$rank"
+    fi
+    case "$state" in
+    stuck) code=11 ;;
+    dead) [[ "$code" -eq 11 ]] || code=10 ;;
+    esac
+  done <<<"$dirs"
+  if [[ -z "$top" ]]; then
+    GATE_LOCK="$(gate_lock_path)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
+    top="$(status_doc free "$GATE_LOCK")"
+  fi
+  jq -n --argjson top "$top" --argjson locks "$docs" '$top + {locks: $locks}'
+  return "$code"
 }
 
 AUDIT_FILE=''
@@ -197,15 +249,21 @@ holder_scope() {
   printf '%s, %s' "$name" "$where"
 }
 
-emit_repair() {
+# One repair result, kept for the combined document. $GATE_LOCK is the lock the result is about.
+REPAIR_DOC=''
+REPAIR_CODE=0
+NOUN='machine lock'
+
+record_repair() {
   local action="$1" state="$2" reason="$3" code="$4" pid="$5" project="$6" command="$7" stopped="$8" released="$9"
-  jq -n --arg action "$action" --arg state "$state" --arg reason "$reason" --arg lock "$GATE_LOCK" --arg pid "$pid" \
+  REPAIR_DOC="$(jq -nc --arg action "$action" --arg state "$state" --arg reason "$reason" --arg lock "$GATE_LOCK" \
+    --arg resource "$(gate_lock_resource "$GATE_LOCK")" --arg pid "$pid" \
     --arg project "$project" --arg command "$command" --argjson stopped "$stopped" \
     --argjson released "$released" --arg audit "$AUDIT_RESULT" \
-    '{action: $action, state: $state, reason: $reason, lock: $lock, pid: $pid, project: $project, command: $command,
-      stopped: $stopped, released: $released, audit: $audit}'
+    '{action: $action, state: $state, reason: $reason, lock: $lock, resource: $resource, pid: $pid, project: $project,
+      command: $command, stopped: $stopped, released: $released, audit: $audit}')"
   [[ "$code" -ne 0 || "$AUDIT_RESULT" != 'not written' ]] || code=5
-  return "$code"
+  REPAIR_CODE="$code"
 }
 
 # True when every pid of the list is gone.
@@ -307,12 +365,98 @@ release_lock() {
 # The result when the lock is still there after the reclaim: a note in the ledger and a non-zero exit.
 lock_not_released() {
   local pid="$1" wrapper="$2" project="$3" command="$4" stopped="$5"
-  audit_line note "release of the machine lock of holder pid ${pid:-unknown} failed ($(holder_scope "$wrapper" "$project"))" "the lock directory is still there after the reclaim; pids stopped: $stopped"
-  emit_repair release-failed "$(gate_lock_state "$GATE_LOCK")" 'the holder is gone or stopped, but the lock directory could not be removed; it is still there' 4 "$pid" "$project" "$command" "$stopped" false
+  audit_line note "release of the $NOUN of holder pid ${pid:-unknown} failed ($(holder_scope "$wrapper" "$project"))" "the lock directory is still there after the reclaim; pids stopped: $stopped"
+  record_repair release-failed "$(gate_lock_state "$GATE_LOCK")" 'the holder is gone or stopped, but the lock directory could not be removed; it is still there' 4 "$pid" "$project" "$command" "$stopped" false
+}
+
+# Repair the lock directory $1 and leave the result in REPAIR_DOC and REPAIR_CODE.
+repair_one() {
+  local state pid project command wrapper age probe recorded_cpu recorded_sig exclude s1 s2 stopped='[]'
+  GATE_LOCK="$1"
+  NOUN="$(gate_lock_noun "$GATE_LOCK")"
+  AUDIT_RESULT='none'
+  state="$(gate_lock_state "$GATE_LOCK")"
+  pid="$(gate_file_field "$GATE_LOCK/holder" PID)"
+  project="$(gate_file_field "$GATE_LOCK/holder" PROJECT)"
+  command="$(gate_file_field "$GATE_LOCK/holder" COMMAND)"
+  wrapper="$(gate_file_field "$GATE_LOCK/holder" WRAPPER)"
+
+  case "$state" in
+  free)
+    record_repair none free "there is no $NOUN" 0 '' '' '' '[]' false
+    return 0
+    ;;
+  held | unproven)
+    record_repair none-live "$state" 'the holder is alive and the lock is not stale; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
+    return 0
+    ;;
+  dead)
+    if ! release_lock "$pid"; then
+      lock_not_released "$pid" "$wrapper" "$project" "$command" '[]'
+      return 0
+    fi
+    audit_line external-write "release $NOUN of dead holder pid $pid ($(holder_scope "$wrapper" "$project"))" "removed the lock; the holder was confirmed dead"
+    record_repair released-dead dead 'the holder is dead; the lock was removed and no process was stopped' 0 "$pid" "$project" "$command" '[]' true
+    return 0
+    ;;
+  esac
+
+  # stuck
+  age="$(gate_heartbeat_age "$GATE_LOCK" 2>/dev/null || true)"
+  if ! gate_holder_verified "$GATE_LOCK"; then
+    audit_line note "refused to stop pid $pid, holder of the $NOUN ($(holder_scope "$wrapper" "$project"))" "the wrapper did not start it, so nothing was stopped"
+    record_repair refused stuck 'the holder is not a process a wrapper of this package started (command line or start time differs); nothing was stopped' 3 "$pid" "$project" "$command" '[]' false
+    return 0
+  fi
+
+  recorded_cpu="$(gate_file_field "$GATE_LOCK/heartbeat" PROGRESS_CPU)"
+  recorded_sig="$(gate_file_field "$GATE_LOCK/heartbeat" PROGRESS_SIG)"
+  exclude="$(gate_file_field "$GATE_LOCK/heartbeat" HEARTBEAT_PID)"
+  [[ "$exclude" =~ ^[0-9]{1,7}$ ]] || exclude=0
+  s1="$(gate_progress_sample "$pid" "$exclude")"
+  if [[ -n "$recorded_cpu" && -n "$recorded_sig" && "$s1" != "$recorded_cpu $recorded_sig" ]]; then
+    record_repair none-live held 'the holder made progress since its last heartbeat; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
+    return 0
+  fi
+  probe="$(gate_seconds_setting AI_OLYMPUS_GATE_PROBE 5)"
+  sleep "$probe"
+  s2="$(gate_progress_sample "$pid" "$exclude")"
+  if [[ "$s1" != "$s2" ]]; then
+    record_repair none-live held 'the holder made progress while repair probed it; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
+    return 0
+  fi
+
+  gate_holder_verified "$GATE_LOCK" || {
+    record_repair none-live held 'the holder changed while repair probed it; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
+    return 0
+  }
+  if ! stopped="$(stop_holder_tree "$pid" "$(gate_file_field "$GATE_LOCK/holder" PROCESS_START)")"; then
+    audit_line note "stop of stuck holder pid $pid of the $NOUN failed ($(holder_scope "$wrapper" "$project"))" "a process of the tree survived SIGKILL: $stopped stopped"
+    record_repair refused stuck 'a process of the holder tree survived SIGKILL; the lock was kept' 4 "$pid" "$project" "$command" "$stopped" false
+    return 0
+  fi
+  if ! release_lock "$pid"; then
+    lock_not_released "$pid" "$wrapper" "$project" "$command" "$stopped"
+    return 0
+  fi
+  audit_line external-write "stop process tree of stuck ${NOUN// /-} holder pid $pid ($(holder_scope "$wrapper" "$project"))" "stopped pids $stopped after ${age:-unknown}s without progress (limit $(gate_stuck_after)s) and released the lock"
+  local effect='its process tree was stopped'
+  [[ "$stopped" != '[]' ]] || effect='no process was stopped, because the holder was gone when its tree was listed'
+  record_repair stopped-and-released stuck "the holder showed no progress for ${age:-unknown}s; $effect, and the lock was released" 0 "$pid" "$project" "$command" "$stopped" true
+}
+
+# The rank that picks the result a combined document reports at its top level: the worst exit first.
+repair_rank() {
+  case "$1" in
+  4) printf 3 ;;
+  3) printf 2 ;;
+  5) printf 1 ;;
+  *) printf 0 ;;
+  esac
 }
 
 cmd_repair() {
-  local state pid project command wrapper age probe recorded_cpu recorded_sig exclude s1 s2 stopped='[]'
+  local dirs dir top='' top_code=0 top_rank=-1 rank docs='[]'
   while [[ $# -gt 0 ]]; do
     case "$1" in
     --audit) [[ $# -ge 2 ]] || { usage; return 1; }; AUDIT_FILE="$2"; shift 2 ;;
@@ -330,75 +474,21 @@ cmd_repair() {
     return 1
   fi
 
-  GATE_LOCK="$(gate_lock_path)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
-  state="$(gate_lock_state "$GATE_LOCK")"
-  pid="$(gate_file_field "$GATE_LOCK/holder" PID)"
-  project="$(gate_file_field "$GATE_LOCK/holder" PROJECT)"
-  command="$(gate_file_field "$GATE_LOCK/holder" COMMAND)"
-  wrapper="$(gate_file_field "$GATE_LOCK/holder" WRAPPER)"
-
-  case "$state" in
-  free)
-    emit_repair none free 'there is no machine lock' 0 '' '' '' '[]' false
-    return
-    ;;
-  held | unproven)
-    emit_repair none-live "$state" 'the holder is alive and the lock is not stale; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
-    return
-    ;;
-  dead)
-    if ! release_lock "$pid"; then
-      lock_not_released "$pid" "$wrapper" "$project" "$command" '[]'
-      return
+  dirs="$(gate_lock_dirs)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
+  [[ -n "$dirs" ]] || dirs="$(gate_lock_path)" || { echo "$PROG: no usable machine lock directory" >&2; return 1; }
+  while IFS= read -r dir; do
+    [[ -n "$dir" ]] || continue
+    repair_one "$dir"
+    docs="$(jq -c --argjson d "$REPAIR_DOC" '. + [$d]' <<<"$docs")"
+    rank="$(repair_rank "$REPAIR_CODE")"
+    if [[ "$rank" -gt "$top_rank" ]]; then
+      top="$REPAIR_DOC"
+      top_code="$REPAIR_CODE"
+      top_rank="$rank"
     fi
-    audit_line external-write "release machine lock of dead holder pid $pid ($(holder_scope "$wrapper" "$project"))" "removed the lock; the holder was confirmed dead"
-    emit_repair released-dead dead 'the holder is dead; the lock was removed and no process was stopped' 0 "$pid" "$project" "$command" '[]' true
-    return
-    ;;
-  esac
-
-  # stuck
-  age="$(gate_heartbeat_age "$GATE_LOCK" 2>/dev/null || true)"
-  if ! gate_holder_verified "$GATE_LOCK"; then
-    audit_line note "refused to stop pid $pid, holder of the machine lock ($(holder_scope "$wrapper" "$project"))" "the wrapper did not start it, so nothing was stopped"
-    emit_repair refused stuck 'the holder is not a process a wrapper of this package started (command line or start time differs); nothing was stopped' 3 "$pid" "$project" "$command" '[]' false
-    return
-  fi
-
-  recorded_cpu="$(gate_file_field "$GATE_LOCK/heartbeat" PROGRESS_CPU)"
-  recorded_sig="$(gate_file_field "$GATE_LOCK/heartbeat" PROGRESS_SIG)"
-  exclude="$(gate_file_field "$GATE_LOCK/heartbeat" HEARTBEAT_PID)"
-  [[ "$exclude" =~ ^[0-9]{1,7}$ ]] || exclude=0
-  s1="$(gate_progress_sample "$pid" "$exclude")"
-  if [[ -n "$recorded_cpu" && -n "$recorded_sig" && "$s1" != "$recorded_cpu $recorded_sig" ]]; then
-    emit_repair none-live held 'the holder made progress since its last heartbeat; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
-    return
-  fi
-  probe="$(gate_seconds_setting AI_OLYMPUS_GATE_PROBE 5)"
-  sleep "$probe"
-  s2="$(gate_progress_sample "$pid" "$exclude")"
-  if [[ "$s1" != "$s2" ]]; then
-    emit_repair none-live held 'the holder made progress while repair probed it; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
-    return
-  fi
-
-  gate_holder_verified "$GATE_LOCK" || {
-    emit_repair none-live held 'the holder changed while repair probed it; nothing was changed' 0 "$pid" "$project" "$command" '[]' false
-    return
-  }
-  if ! stopped="$(stop_holder_tree "$pid" "$(gate_file_field "$GATE_LOCK/holder" PROCESS_START)")"; then
-    audit_line note "stop of stuck holder pid $pid of the machine lock failed ($(holder_scope "$wrapper" "$project"))" "a process of the tree survived SIGKILL: $stopped stopped"
-    emit_repair refused stuck 'a process of the holder tree survived SIGKILL; the lock was kept' 4 "$pid" "$project" "$command" "$stopped" false
-    return
-  fi
-  if ! release_lock "$pid"; then
-    lock_not_released "$pid" "$wrapper" "$project" "$command" "$stopped"
-    return
-  fi
-  audit_line external-write "stop process tree of stuck machine-lock holder pid $pid ($(holder_scope "$wrapper" "$project"))" "stopped pids $stopped after ${age:-unknown}s without progress (limit $(gate_stuck_after)s) and released the lock"
-  local effect='its process tree was stopped'
-  [[ "$stopped" != '[]' ]] || effect='no process was stopped, because the holder was gone when its tree was listed'
-  emit_repair stopped-and-released stuck "the holder showed no progress for ${age:-unknown}s; $effect, and the lock was released" 0 "$pid" "$project" "$command" "$stopped" true
+  done <<<"$dirs"
+  jq -n --argjson top "$top" --argjson locks "$docs" '$top + {locks: $locks}'
+  return "$top_code"
 }
 
 SELF_TEST_TMP=""
@@ -728,6 +818,85 @@ self_test() {
   # shellcheck disable=SC2046
   { kill $(gate_descendants "$wrapper_pid" | awk '{ print $1 }') "$wrapper_pid" && wait "$wrapper_pid"; } 2>/dev/null || true
   rm -rf "$lock"
+
+  # --- One lock per resource: status and repair work on each lock and name its resource -------------
+  local kind kind_lock want locks_dir
+  locks_dir="$AI_OLYMPUS_LOCK_DIR"
+  lock_of() {
+    (cd "$project" && gate_resource_lock_path "$1" 1)
+  }
+  for kind in checkout test-services cpu; do
+    kind_lock="$(lock_of "$kind")"
+    want="$kind"
+    [[ "$kind" != cpu ]] || want='cpu slot 1'
+    mkdir -p "$kind_lock"
+    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$kind_lock/holder"
+    code=0; status_of || code=$?
+    check "status reports a dead $kind holder, names its resource, and exits 10" \
+      "$([[ "$code" -eq 10 && "$(jq -r .state <<<"$OUT")" == dead && "$(jq -r .resource <<<"$OUT")" == "$want" && "$(jq -r '.locks | length' <<<"$OUT")" -eq 1 ]] && echo pass)"
+    : >"$audit"
+    code=0; OUT="$("$self" repair --audit "$audit" 2>/dev/null)" || code=$?
+    check "repair releases the lock of a dead $kind holder and the ledger names that lock" \
+      "$([[ "$code" -eq 0 && "$(jq -r .action <<<"$OUT")" == released-dead && "$(jq -r .resource <<<"$OUT")" == "$want" && ! -e "$kind_lock" && "$(cat "$audit")" == *"release $want lock of dead holder pid $dead"* ]] && echo pass)"
+  done
+
+  # A repair acts on the locks that need it and leaves a live lock of another resource alone.
+  mkdir -p "$(lock_of checkout)" "$(lock_of test-services)"
+  printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$(lock_of checkout)/holder"
+  printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(gate_now)" "$(date +%s)" >"$(lock_of test-services)/holder"
+  code=0; status_of || code=$?
+  check 'status lists every lock and reports the worst one at the top level' \
+    "$([[ "$code" -eq 10 && "$(jq -r .resource <<<"$OUT")" == checkout && "$(jq -r '[.locks[].resource] | sort | join(",")' <<<"$OUT")" == checkout,test-services ]] && echo pass)"
+  : >"$audit"
+  code=0; OUT="$("$self" repair --audit "$audit" 2>/dev/null)" || code=$?
+  check 'repair releases the dead lock and leaves the live lock of another resource running' \
+    "$([[ "$code" -eq 0 && ! -e "$(lock_of checkout)" && -d "$(lock_of test-services)" && "$(jq -r '[.locks[].action] | sort | join(",")' <<<"$OUT")" == none-live,released-dead && "$(wc -l <"$audit" | tr -d ' ')" -eq 1 ]] && echo pass)"
+  rm -rf "$(lock_of test-services)"
+
+  # One holder of all three kinds of lock that hangs: each lock is stuck, repair stops the tree once, and the
+  # stopped wrapper gives back its other two locks itself, so the same call finds them gone.
+  : >"$audit"
+  ( cd "$project" && exec "$script" --exclusive --resource checkout --resource test-services --resource cpu --command 'vendor/bin/gate-hang' >/dev/null 2>&1 ) &
+  wrapper_pid=$!
+  SELF_TEST_PIDS+=("$wrapper_pid")
+  for kind in checkout test-services cpu; do
+    wait_for_file "$(lock_of "$kind")/heartbeat" || true
+  done
+  sleep 1
+  read -r -a tree_before <<<"$(gate_descendants "$wrapper_pid" | awk '{ print $1 }' | tr '\n' ' ')"
+  sleep 5
+  code=0; status_of || code=$?
+  check 'a holder of three locks that hangs makes each lock stuck, and status exits 11 and lists all three' \
+    "$([[ "$code" -eq 11 && "$(jq -r .state <<<"$OUT")" == stuck && "$(jq -r '[.locks[] | select(.state == "stuck" and .wrapper_verified == true)] | length' <<<"$OUT")" -eq 3 && "$(jq -r '[.locks[].resource] | sort | join(",")' <<<"$OUT")" == 'checkout,cpu slot 1,test-services' ]] && echo pass)"
+  code=0; OUT="$("$self" repair --audit "$audit" --role krang 2>/dev/null)" || code=$?
+  check 'repair stops the process tree of a stuck holder once and releases all three of its locks' \
+    "$([[ "$code" -eq 0 && "$(jq -r '[.locks[] | select(.action == "stopped-and-released")] | length' <<<"$OUT")" -eq 1 && "$(jq -r '[.locks[] | select(.action == "refused" or .action == "release-failed")] | length' <<<"$OUT")" -eq 0 && "$(jq -r '.locks | length' <<<"$OUT")" -eq 3 && -z "$(find "$locks_dir" -maxdepth 1 -name 'ai-olympus-*.lock')" ]] && all_gone "$wrapper_pid" ${tree_before[@]+"${tree_before[@]}"} && [[ "${#tree_before[@]}" -gt 0 ]] && echo pass)"
+  check 'the ledger names the lock whose holder repair stopped' \
+    "$([[ "$(cat "$audit")" == *"stuck checkout-lock holder pid $wrapper_pid"* && "$(cat "$audit")" != *\|note\|* ]] && echo pass)"
+
+  # A run that still waits for a later lock of its set reports no progress and is not stuck.
+  local waiter waiter_start
+  sleep 300 &
+  waiter=$!
+  SELF_TEST_PIDS+=("$waiter")
+  waiter_start="$(gate_process_start "$waiter")"
+  kind_lock="$(lock_of test-services)"
+  mkdir -p "$kind_lock"
+  printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nPROCESS_START=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' \
+    "$waiter" "$(gate_now)" "$(date +%s)" "$waiter_start" "$project" >"$kind_lock/holder"
+  printf 'HEARTBEAT_EPOCH=%s\nSAMPLED_EPOCH=%s\nPROGRESS_CPU=0\nPROGRESS_SIG=0\n' "$(($(date +%s) - 100))" "$(($(date +%s) - 100))" >"$kind_lock/heartbeat"
+  code=0; status_of || code=$?
+  check 'a lock with a stale heartbeat is stuck' "$([[ "$code" -eq 11 && "$(jq -r .state <<<"$OUT")" == stuck ]] && echo pass)"
+  : >"$kind_lock/acquiring"
+  code=0; status_of || code=$?
+  check 'a lock whose run still waits for the rest of its set is held and never stuck' \
+    "$([[ "$code" -eq 0 && "$(jq -r .state <<<"$OUT")" == held ]] && echo pass)"
+  : >"$audit"
+  code=0; "$self" repair --audit "$audit" >/dev/null 2>&1 || code=$?
+  check 'repair leaves a lock whose run still waits for the rest of its set alone' \
+    "$([[ "$code" -eq 0 && -d "$kind_lock" && ! -s "$audit" ]] && kill -0 "$waiter" 2>/dev/null && echo pass)"
+  rm -rf "$kind_lock"
+  { kill "$waiter" && wait "$waiter"; } 2>/dev/null || true
 
   # --- A lock the repair cannot remove ---------------------------------------------------
   mkdir -p "$lock"
