@@ -242,7 +242,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: a query condition applied in two or more places is a local scope on the model.
         // Re-baselined: *Carbon and Framework Helpers* reuses the classes the framework ships and states the reuse order.
         // Re-baselined: a growing table is walked from the last processed record, and a read-only loop takes the same choice as a writing one (issue #696).
-        'rules/laravel/laravel.md' => 'd6b4d5008c034737c5d3af434d31271deb4ea9cdef1e60fb10868a274ca56a07',
+        // Re-baselined: `## Queue and Jobs` gained the rule that a queued payload stays readable by both releases of a deploy.
+        'rules/laravel/laravel.md' => '84ecbfe4acfe84e9c1115c191b6fbb45c6365bfa80b3a997bec39d3d57966e84',
         // Re-baselined: the Minor bucket is retired, so the misleading-name gating no longer
         // hands a merely-less-descriptive name to a Minor default that no longer exists, and its
         // stratification citation now names the section that carries the default after the retired
