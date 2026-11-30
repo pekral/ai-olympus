@@ -327,12 +327,12 @@ collect_rules() {
     return 0
   fi
   jq -cs --argjson u "$unreadable" '
-    def bash_rules($key): [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end
-      | select(type == "string") | select(. == "Bash" or startswith("Bash(")) ];
-    def file_rules($key): [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end
-      | select(type == "string") | select(test("^(Read|Edit|Write|MultiEdit|NotebookEdit)([(].*[)])?$")) ];
-    {deny: bash_rules("deny"), ask: bash_rules("ask"), allow: bash_rules("allow"),
-      file_rules: (file_rules("deny") + file_rules("ask")), unreadable: $u}' "${docs[@]}"
+    def rules($key; pick):
+      [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end | select(type == "string") | select(pick) ];
+    def bash_rule: . == "Bash" or startswith("Bash(");
+    def file_rule: test("^(Read|Edit|Write|MultiEdit|NotebookEdit)([(].*[)])?$");
+    {deny: rules("deny"; bash_rule), ask: rules("ask"; bash_rule), allow: rules("allow"; bash_rule),
+      file_rules: (rules("deny"; file_rule) + rules("ask"; file_rule)), unreadable: $u}' "${docs[@]}"
 }
 
 # The jq program that decides deny / ask / allow / none for one command against the collected rules. `none` is no
