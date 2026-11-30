@@ -39,7 +39,7 @@
 #     "releaseStages": [ <string> ],
 #     "linkedIssues":  [ { "type", "number", "url" } ],   # e.g. github-issues #25280
 #     "commentCount": <int>,
-#     "comments":      [ { "author", "email", "body", "createdAt", "updatedAt" } ],
+#     "comments":      [ { "id", "author", "email", "body", "createdAt", "updatedAt" } ],   # id: the comment id the publisher prints
 #     "groupingFields": { "errorClass", "file" },
 #     "latestEvent": {
 #       "id", "receivedAt", "context", "unhandled", "severity",
@@ -232,6 +232,7 @@ write_comment_fixtures() {
 
   cat >"$dir/comments-page-1.json" <<'JSON'
 [{
+  "id": "comment-1",
   "collaborator": {"name": "Alice", "email": "alice@example.com"},
   "message": "first comment",
   "created_at": "2026-01-01T00:00:00Z",
@@ -242,12 +243,14 @@ JSON
   cat >"$dir/comments-page-2.json" <<'JSON'
 [
   {
+    "id": "comment-2",
     "collaborator": {"name": "Bob", "email": "bob@example.com"},
     "message": "second comment",
     "created_at": "2026-01-02T00:00:00Z",
     "updated_at": null
   },
   {
+    "id": "comment-3",
     "collaborator": {"name": "Bob", "email": "bob@example.com"},
     "message": "third comment",
     "created_at": "2026-01-03T00:00:00Z",
@@ -352,8 +355,8 @@ self_test() {
   # projects, and the comments.
   base_routes
   run_load 'loads the error, its project and its comments' 0 \
-    '[.title, .project.slug, (.comments | length), .comments[0].body]' \
-    '["RuntimeException","stub-project",1,"first comment"]' ''
+    '[.title, .project.slug, (.comments | length), .comments[0].body, .comments[0].id]' \
+    '["RuntimeException","stub-project",1,"first comment","comment-1"]' ''
 
   # Project paging stops at the first page carrying the slug: the next link on
   # that page points at a URL no route answers, so paging past it exits 7.
@@ -494,6 +497,7 @@ jq -n \
   --argjson event "$EVENT_JSON" '
 def map_comments:
   [ (. // [])[] | {
+      id:        (.id // null),
       author:    (.collaborator.name // null),
       email:     (.collaborator.email // null),
       body:      (.message // ""),
