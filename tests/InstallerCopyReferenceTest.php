@@ -193,7 +193,7 @@ test('an installed classifier verifies and runs its own libraries in a consumer 
         $missingSecurity = new Process(
             [PHP_BINARY, $delivery],
             $root,
-            input: json_encode(['summary' => '0 Critical · security: owned by leonardo', 'head_date' => '2026-05-28T12:00:00Z'], JSON_THROW_ON_ERROR),
+            input: json_encode(['summary' => '0 Critical · security: owned by leonardo', 'head_sha' => $tip], JSON_THROW_ON_ERROR),
         );
         expect($missingSecurity->run())->toBe(3);
 

@@ -44,7 +44,7 @@ shape of an existing command. Put any new shared routing instruction below
 | Inspect a subsystem for simplifications | `orchestration/simplification-audit.inc` | `simplification-audit` returns at most two recommendations or a documented skip. |
 | Prepare one or several pull requests for a merge decision | `orchestration/verify-merge-readiness.inc` | `verify-merge-readiness` returns exact-head evidence and unanswered decisions. |
 | Process the interactive testing backlog | `orchestration/auto-interactive-testing.inc` | `auto-interactive-testing` returns local scenario results, evidence and cleanup status. |
-| Verify delegated security in a merge | `security-delivery.inc` | The merge uses trusted review identity, the linked security comment and its timestamp. |
+| Verify delegated security in a merge | `security-delivery.inc` | The merge uses trusted review identity, the linked security comment and the head SHA it reviewed. |
 | Resolve a direct user workflow from its discovered skill | `skill-entry.inc` | The installed SKILL.md resolves its own command assets. Specialist work and ordinary direct skills continue in their existing executor. |
 | Analyse pending issues or file an approved safeguard | `orchestration/pending-analysis.inc`, `orchestration/safeguard-implementation.inc` | Consume permitted issue text, consent, approval and proof, then return one bounded result. |
 | Record feedback, identify recurrences, propose prevention and promote a verified lesson | `orchestration/feedback-loop.inc`, `orchestration/recurrence-analysis.inc`, `orchestration/prevention-proposal.inc`, `orchestration/learning-promotion.inc` | The references in skills describe the store, candidate and evidence formats. |
