@@ -79,10 +79,10 @@
 #     2. An unreadable settings file, a user file that cannot be located, a rule shape this check does not support, and
 #        an ask match are `ask`.
 #     3. `allow` in `bypassPermissions`, and there only for an INERT line (below) or while no deny and no ask rule exists,
-#        and never while a file rule (below) exists. Every other command in `bypassPermissions` is `ask`. In `default`,
-#        `acceptEdits`, `dontAsk`, and `plan` `allow` is possible only for a READ-ONLY line (below) while no file rule and no
-#        unmodelled `permissions` key exists. Every other command is `ask`, in every mode: the result of the hook always
-#        carries a `permissionDecision`, never "no decision", because the harness sees only the wrapped command, applies none of
+#        and never while a file rule or an unmodelled key or source (below) exists. Every other command in `bypassPermissions`
+#        is `ask`. In `default`, `acceptEdits`, `dontAsk`, and `plan` `allow` is possible only for a READ-ONLY line (below)
+#        while no file rule and no unmodelled key or source exists. Every other command is `ask`, in every mode: the result of
+#        the hook always carries a `permissionDecision`, never "no decision", because the harness sees only the wrapped command, applies none of
 #        the rules of the session to the real one, and a blanket `Bash` allow rule would approve the wrapper. The mode `auto`, a
 #        mode this script does not know, and an absent mode never get `allow`. No shape of the shell grammar can widen
 #        either decision, because the hook does not model the grammar to allow a command: it allows only a line in which the
@@ -92,10 +92,18 @@
 #   and a name with a `*` or `?` glob that can match a file tool counts too (`Rea*`, `R*`, `*`). The harness applies the rule
 #   to a file that `cat`, `head`, or `tail` names, but it evaluates the wrapped command, which carries no such name, so the
 #   rule never reaches a command the hook allows. While any such rule exists the hook never returns `allow`: it asks.
-#   Unmodelled keys. The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and
-#   `additionalDirectories`. Any other key of `permissions` in a settings file it reads (`blockReadsOutsideWorkingDirectories`,
-#   for example) changes what the harness allows in a way the hook does not follow, so outside `bypassPermissions` the hook
-#   never returns `allow` while such a key exists.
+#   Unmodelled keys and sources. The hook returns `allow` only from a picture of the settings that it fully understands, and it
+#   asks otherwise, in every mode, `bypassPermissions` included. It models only the `permissions` keys `allow`, `deny`, `ask`,
+#   `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys that change no permission decision
+#   (`inert_keys` in `collect_rules`). Any other top-level key (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`), any
+#   other key of `permissions` (`blockReadsOutsideWorkingDirectories`), and a rule list that is no array of strings change what
+#   the harness allows in a way the hook does not follow. The hook also asks when it cannot name the sources of the session: it
+#   reads `.claude/settings.local.json` of the main checkout root in a linked worktree (and the `deny` and `ask` rules of the
+#   `.claude/settings.json` there), the project files of the `cwd` of the hook input when it is not the project root, and it
+#   allows nothing when that `cwd` is not inside the project root with the root as its git toplevel (`resolve_settings_scope`).
+#   Rule tool names. Every deny and ask rule is classified by its tool name, case and whitespace folded: a name that is, or as a
+#   glob can be, `Bash` and is not exactly `Bash` or `Bash(...)` is an unsupported shape (`ask`), as a glob that can name a file
+#   tool is a file rule. One matcher (`names_tool` in `collect_rules`) takes the list of tool names.
 #   Read-only line. Outside `bypassPermissions` the hook returns `allow` only when all of these hold: (a) the line is inert
 #   (below); (b) the program of every segment is on the CLOSED, READ-ONLY list of DECIDE_JQ, by its bare name, after only the
 #   wrappers the harness strips for a prefix rule (`timeout time nice nohup stdbuf`): `git status|log|diff|show|rev-parse|
@@ -122,7 +130,7 @@
 #   `./jobs`, in any case) is a builtin construct, because the system ships scripts that call `builtin <name> "$@"`, so
 #   the hook cuts the path off before it looks the name up, and a path to an inert builtin never gets `allow` either.
 #   Modes. In `bypassPermissions` an inert line gets `allow`; while no deny and no ask rule exists nothing needs
-#   protecting, so every command gets `allow` then, unless a file rule exists. In `default`, `acceptEdits`, `dontAsk`, and `plan`
+#   protecting, so every command gets `allow` then, unless a file rule or an unmodelled key or source exists. In `default`, `acceptEdits`, `dontAsk`, and `plan`
 #   only a read-only line gets `allow`, and in no other mode does any line. A command is
 #   split into segments at `&&`, `||`, `;`, `|`, `|&`, `&`, a newline, `(`, `)`, `{`, `}`, and a backtick. The `&` of a redirection operator is no separator, because the hook first
 #   rewrites every such operator to its plain form (see below).
@@ -299,75 +307,106 @@ strict_mode() {
 # `managed-settings.d/*.json`, which the harness merges into the same managed policy.
 MANAGED_SETTINGS_DIRS=('/Library/Application Support/ClaudeCode' '/etc/claude-code')
 
-# Prints the settings files the hook reads, one per line. The user file is `$CLAUDE_CONFIG_DIR/settings.json` when the
-# variable is set, otherwise `~/.claude/settings.json`. An empty line stands for a user file that cannot be located. The
-# drop-in files of each managed directory follow its `managed-settings.json` in alphabetical order.
+# The settings files that the session reads beyond the project root `--project` names, one `<kind>|<path>` entry each, and
+# whether the hook can name the sources of the session at all. `run_hook` sets both from the project root, the git common
+# directory, and the `cwd` of the hook input, before it decides. The harness reads the project files from the directory in
+# which the session runs: after `/cd` from the new directory, and in a linked worktree `.claude/settings.local.json` from the
+# root of the main checkout. A kind `full` entry counts like a project file. A kind `denyonly` entry counts only with its
+# `deny` and `ask` rules, because the harness does not read that file, so its `allow` rules never reach a decision.
+# `SCOPE_UNKNOWN` is true when the hook cannot name the sources: no git common directory, a linked worktree whose main checkout
+# it cannot locate, or a `cwd` that is not a directory or whose git toplevel is not the project root.
+SCOPE_FILES=()
+SCOPE_UNKNOWN=false
+
+# Prints the settings files the hook reads, one `<kind>|<path>` entry per line. The user file is
+# `$CLAUDE_CONFIG_DIR/settings.json` when the variable is set, otherwise `~/.claude/settings.json`. An empty path stands for a
+# user file that cannot be located. The drop-in files of each managed directory follow its `managed-settings.json` in
+# alphabetical order. The files of `SCOPE_FILES` come last.
 settings_files() {
   local project="$1" dir drop_in
-  printf '%s\n' "$project/.claude/settings.json" "$project/.claude/settings.local.json"
+  printf '%s\n' "full|$project/.claude/settings.json" "full|$project/.claude/settings.local.json"
   if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
-    [[ "$CLAUDE_CONFIG_DIR" == /* ]] && printf '%s\n' "$CLAUDE_CONFIG_DIR/settings.json" || printf '\n'
+    [[ "$CLAUDE_CONFIG_DIR" == /* ]] && printf '%s\n' "full|$CLAUDE_CONFIG_DIR/settings.json" || printf 'full|\n'
   elif [[ -n "${HOME:-}" && "$HOME" == /* ]]; then
-    printf '%s\n' "$HOME/.claude/settings.json"
+    printf '%s\n' "full|$HOME/.claude/settings.json"
   else
-    printf '\n'
+    printf 'full|\n'
   fi
   for dir in "${MANAGED_SETTINGS_DIRS[@]}"; do
-    printf '%s\n' "$dir/managed-settings.json"
+    printf '%s\n' "full|$dir/managed-settings.json"
     for drop_in in "$dir"/managed-settings.d/*.json; do
-      printf '%s\n' "$drop_in"
+      printf '%s\n' "full|$drop_in"
     done
   done
+  [[ "${#SCOPE_FILES[@]}" -eq 0 ]] || printf '%s\n' "${SCOPE_FILES[@]}"
 }
 
-# Prints a JSON object {"deny": [...], "ask": [...], "allow": [...], "file_rules": [...], "unmodelled": bool, "unreadable": bool}
-# of the rules of every settings file: the Bash rules, and the deny and ask rules of the file tools (`file_rules`), whatever
-# the case, the whitespace, or a glob in the tool name. Outside bypassPermissions the hook uses an allow rule only for a
-# read-only line of the closed list below. A file rule names a path, and the harness applies it to a file that `cat`, `head`,
-# or `tail` names while it evaluates the wrapped command, which holds no such name, so the hook never allows a command while
-# a file rule exists. `unmodelled` is true when a settings file carries a `permissions` key that the hook does not model, so
-# the hook cannot know what that key changes and never allows a command outside bypassPermissions.
+# Prints a JSON object {"deny": [...], "ask": [...], "allow": [...], "file_rules": [...], "unmodelled": bool,
+# "scope_unknown": bool, "unreadable": bool} of the rules of every settings file: the Bash rules, and the deny and ask rules of
+# the file tools (`file_rules`). A deny or ask rule counts as a Bash rule when its tool name is, or as a glob can be, `Bash`,
+# whatever the case or the whitespace, so a shape that is not exactly `Bash` or `Bash(...)` reaches `parse_rule` as an
+# unsupported rule and makes the hook ask. Outside bypassPermissions the hook uses an allow rule only for a read-only line of
+# the closed list below. A file rule names a path, and the harness applies it to a file that `cat`, `head`, or `tail` names
+# while it evaluates the wrapped command, which holds no such name, so the hook never allows a command while a file rule
+# exists. `unmodelled` is true when the hook does not fully understand the picture of the settings: a top-level key outside the
+# closed list of keys that change no permission decision, a `permissions` key outside the closed list of keys the hook models,
+# or a rule list that is not an array of strings. The hook then never allows a command, in any mode.
 collect_rules() {
-  local project="$1" file unreadable=false
-  local -a docs=()
-  while IFS= read -r file; do
+  local project="$1" kind file doc all='' unreadable=false
+  while IFS='|' read -r kind file; do
     [[ -n "$file" ]] || { unreadable=true; continue; }
     [[ -e "$file" ]] || continue
     [[ -f "$file" && -r "$file" ]] || { unreadable=true; continue; }
-    if ! jq -e 'type == "object"' "$file" >/dev/null 2>&1; then
+    if ! doc="$(jq -cse --arg kind "$kind" 'if length == 1 and (.[0] | type) == "object"
+      then .[0] | (if $kind == "denyonly" then del(.permissions.allow?) else . end) else error("not one object") end' "$file" 2>/dev/null)"; then
       unreadable=true
       continue
     fi
-    docs+=("$file")
+    all+="$doc"$'\n'
   done < <(settings_files "$project")
-  if [[ "${#docs[@]}" -eq 0 ]]; then
-    jq -cn --argjson u "$unreadable" '{deny: [], ask: [], allow: [], file_rules: [], unmodelled: false, unreadable: $u}'
+  if [[ -z "$all" ]]; then
+    jq -cn --argjson u "$unreadable" --argjson s "$SCOPE_UNKNOWN" \
+      '{deny: [], ask: [], allow: [], file_rules: [], unmodelled: false, scope_unknown: $s, unreadable: $u}'
     return 0
   fi
-  jq -cs --argjson u "$unreadable" '
+  jq -cs --argjson u "$unreadable" --argjson s "$SCOPE_UNKNOWN" '
     def file_tools: ["read", "edit", "write", "multiedit", "notebookedit"];
+    # The top-level keys that change no permission decision, and the `permissions` keys the hook models. Both lists are closed:
+    # a key outside them (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`, `blockReadsOutsideWorkingDirectories`,
+    # a key a new release adds) is a picture the hook does not understand, and the hook never allows then.
+    def inert_keys: ["$schema", "attribution", "autoMode", "cleanupPeriodDays", "enabledPlugins", "env", "extraKnownMarketplaces",
+      "hooks", "includeCoAuthoredBy", "language", "model", "outputStyle", "permissions", "statusLine", "theme", "tui"];
     def modelled_keys: ["allow", "deny", "ask", "defaultMode", "additionalDirectories"];
     def rules($key; pick):
       [ .[] | (.permissions[$key]? // []) | if type == "array" then .[] else empty end | select(type == "string") | select(pick) ];
     def bash_rule: . == "Bash" or startswith("Bash(");
     def tool_name: sub("^\\s+"; "") | split("(")[0] | gsub("\\s+"; "") | ascii_downcase;
-    # A glob in the tool name counts when it can match a file tool. A set or a brace the hook does not expand counts too.
-    def glob_can_match_file_tool:
+    # A glob in the tool name counts when it can match a name of the list. A set or a brace the hook does not expand counts too.
+    def glob_can_match($tools):
       if test("[\\[{]") then true
-      else (gsub("[.+^$|\\\\]"; "") | gsub("[*]"; ".*") | gsub("[?]"; ".")) as $re | any(file_tools[]; test("^" + $re + "$")) end;
-    def file_rule: tool_name as $n | ($n | IN(file_tools[])) or (($n | test("[*?\\[{]")) and ($n | glob_can_match_file_tool));
-    {deny: rules("deny"; bash_rule), ask: rules("ask"; bash_rule), allow: rules("allow"; bash_rule),
+      else (gsub("[.+^$|\\\\]"; "") | gsub("[*]"; ".*") | gsub("[?]"; ".")) as $re | any($tools[]; test("^" + $re + "$")) end;
+    # The one matcher of a rule against a list of tool names, for the file tools and for Bash.
+    def names_tool($tools): tool_name as $n | ($n | IN($tools[])) or (($n | test("[*?\\[{]")) and ($n | glob_can_match($tools)));
+    def file_rule: names_tool(file_tools);
+    # A rule whose tool name is, or may be, Bash in any form but the exact supported one, or whose tool name holds a character
+    # a tool name never holds (a zero-width or other non-ASCII character).
+    def bash_like: names_tool(["bash"]) or (tool_name | test("[^a-z0-9_*?\\[\\]{}.:-]"));
+    def permissions_unmodelled:
+      .permissions | if type == "null" then false elif type != "object" then true
+        else ((keys - modelled_keys | length) > 0) or (. as $p | ["allow", "deny", "ask"] | any(.[]; . as $k | $p[$k]
+          | type != "null" and (type != "array" or any(.[]; type != "string")))) end;
+    {deny: rules("deny"; bash_like), ask: rules("ask"; bash_like), allow: rules("allow"; bash_rule),
       file_rules: (rules("deny"; file_rule) + rules("ask"; file_rule)),
-      unmodelled: any(.[]; (.permissions? // null) as $p
-        | $p != null and (($p | type) != "object" or (($p | keys) - modelled_keys | length) > 0)),
-      unreadable: $u}' "${docs[@]}"
+      unmodelled: any(.[]; (((keys - inert_keys) | length) > 0) or permissions_unmodelled),
+      scope_unknown: $s,
+      unreadable: $u}' <<<"$all"
 }
 
 # The jq program that decides deny / ask / allow for one command against the collected rules. The hook is the complete
 # decider: it never leaves a command to the harness, because the harness sees only the wrapped command and a blanket allow
 # rule of the session would approve that wrapper. Outside bypassPermissions `allow` is possible only for a line that is
 # inert, whose every segment runs a program of the CLOSED, READ-ONLY list below, that a settings allow rule matches, and
-# only while no file rule and no unmodelled `permissions` key exists. Every other command there is `ask`.
+# only while no file rule and no unmodelled key or source exists. Every other command there is `ask`.
 # shellcheck disable=SC2016
 DECIDE_JQ='
 def keywords: ["if", "then", "elif", "else", "fi", "do", "done", "while", "until", "!"];
@@ -585,7 +624,7 @@ def matches($seg): if .kind == "all" then true
 | (any($forms[]; unsupported_construct) or any(($rforms + ($rforms | map(dequote)))[]; runs_builtin)) as $construct
 | (any($rforms[]; opaque_segment)) as $opaque
 | ((.rules.file_rules // []) | length > 0) as $files
-| (.rules.unmodelled // false) as $unmodelled
+| ((.rules.unmodelled // false) or (.rules.scope_unknown // false)) as $unmodelled
 | ($raw | inert) as $inert
 | ($inert and ($construct | not) and ($opaque | not)) as $plain
 | (if $plain then ($raw | inert_segments | map(if length == 0 then null else program end)) else [null] end) as $programs
@@ -595,7 +634,7 @@ def matches($seg): if .kind == "all" then true
   elif .rules.unreadable or any(($deny + $ask)[]; .kind == "unsupported") then "ask"
   elif any($ask[]; . as $r | any($dsegs[]; . as $s | $r | matches($s)) or any($xsegs[]; . as $s | $r | xmatches($s))) then "ask"
   elif .mode == "bypassPermissions" then
-    (if $files then "ask" elif (($deny + $ask) | length) == 0 or $plain then "allow" else "ask" end)
+    (if $files or $unmodelled then "ask" elif (($deny + $ask) | length) == 0 or $plain then "allow" else "ask" end)
   elif (.mode | IN("default", "acceptEdits", "dontAsk", "plan")) then
     (if $reads and ($files | not) and ($unmodelled | not) and all($program_lines[]; . as $s | any($allow[]; matches($s))) then "allow"
      else "ask" end)
@@ -604,9 +643,47 @@ def matches($seg): if .kind == "all" then true
 # The decision for one command: deny, ask, or allow.
 decide_command() {
   local command="$1" project="$2" mode="${3:-}" rules
-  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"allow":[],"file_rules":[],"unmodelled":false,"unreadable":true}'
+  rules="$(collect_rules "$project")" || rules='{"deny":[],"ask":[],"allow":[],"file_rules":[],"unmodelled":false,"scope_unknown":false,"unreadable":true}'
   jq -rn --arg command "$command" --arg mode "$mode" --argjson rules "$rules" \
     "{command: \$command, mode: \$mode, rules: \$rules} | $DECIDE_JQ"
+}
+
+# Sets SCOPE_FILES and SCOPE_UNKNOWN (see `settings_files`) from the project root, its git directories, and the working
+# directory `$1` of the session. The hook input names that directory in `cwd`. An empty `$1` stands for an input without `cwd`,
+# and the hook then takes the directory it runs in, which is the directory of the session.
+resolve_settings_scope() {
+  local cwd="$1" common git_dir cwd_top dir main
+  SCOPE_FILES=()
+  SCOPE_UNKNOWN=false
+  common="${PCOMMON:-$COMMON}"
+  git_dir="$(git_safe -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null)" || git_dir=""
+  [[ -z "$git_dir" ]] || git_dir="$(physical_dir "$git_dir")"
+  if [[ -z "$common" || -z "$git_dir" ]]; then
+    SCOPE_UNKNOWN=true
+  elif [[ "$git_dir" != "$common" ]]; then
+    # A linked worktree: the harness reads `.claude/settings.local.json` from the root of the main checkout.
+    if [[ "${common##*/}" == .git ]]; then
+      main="${common%/.git}"
+      SCOPE_FILES+=("denyonly|$main/.claude/settings.json" "full|$main/.claude/settings.local.json")
+    else
+      SCOPE_UNKNOWN=true
+    fi
+  fi
+  [[ -n "$cwd" ]] || cwd="$(pwd -P)"
+  [[ "$cwd" == /* ]] && cwd="$(physical_dir "$cwd")" || cwd=""
+  if [[ -z "$cwd" ]]; then
+    SCOPE_UNKNOWN=true
+    return 0
+  fi
+  cwd_top="$(git_safe -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || cwd_top=""
+  [[ -z "$cwd_top" ]] || cwd_top="$(physical_dir "$cwd_top")"
+  # Outside the project root the harness reads the project files of that directory, so the hook reads them too and allows nothing.
+  { within "$cwd" "$ROOT" && [[ "$cwd_top" == "$ROOT" ]]; } || SCOPE_UNKNOWN=true
+  for dir in "$cwd" "$cwd_top"; do
+    [[ -n "$dir" && "$dir" != "$ROOT" ]] || continue
+    [[ "$dir" == "$cwd" || "$cwd_top" != "$cwd" ]] || continue
+    SCOPE_FILES+=("full|$dir/.claude/settings.json" "full|$dir/.claude/settings.local.json")
+  done
 }
 
 hook_fail() {
@@ -640,7 +717,7 @@ hook_deny() {
 }
 
 run_hook() {
-  local input event agent_type subagent role tool target command project mode decision wrapped policy path
+  local input event agent_type subagent role tool target command project mode decision wrapped policy path cwd
   input="$(cat)"
 
   if ! have_jq; then
@@ -713,7 +790,11 @@ run_hook() {
   command="$(printf '%s' "$input" | jq -r '.tool_input.command')" || { hook_fail 'jq could not read the command'; return $?; }
   mode="$(printf '%s' "$input" | jq -r '.permission_mode // "" | if type == "string" then . else "" end')" \
     || { hook_fail 'jq could not read the permission mode'; return $?; }
+  # A present `cwd` that is no non-empty string is marked with U+0001, which `resolve_settings_scope` reads as no directory.
+  cwd="$(printf '%s' "$input" | jq -r 'if has("cwd") then (.cwd | if type == "string" and length > 0 then . else "\u0001" end) else "" end')" \
+    || { hook_fail 'jq could not read the working directory'; return $?; }
   project="$ROOT"
+  resolve_settings_scope "$cwd"
   decision="$(decide_command "$command" "$project" "$mode")" || decision="ask"
 
   if [[ "$decision" == "deny" ]]; then
@@ -1177,8 +1258,8 @@ self_test() {
   }
 
   hook_input() {
-    jq -cn --arg agent "$1" --arg command "$2" --arg mode "${3:-default}" \
-      '{tool_name: "Bash", agent_type: $agent, permission_mode: $mode, tool_input: {command: $command, description: "d", timeout: 5000}}'
+    jq -cn --arg agent "$1" --arg command "$2" --arg mode "${3:-default}" --arg cwd "$repo" \
+      '{tool_name: "Bash", agent_type: $agent, permission_mode: $mode, cwd: $cwd, tool_input: {command: $command, description: "d", timeout: 5000}}'
   }
 
   out="$(hook_input leonardo "echo it's" | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp" run_hook))"
@@ -1760,7 +1841,10 @@ self_test() {
   printf '{"permissions":{"allow":["Bash"],"defaultMode":"plan","additionalDirectories":["../x"],"deny":[],"ask":[]}}' >"$tmp/unmodelled/.claude/settings.json"
   printf '{}' >"$tmp/unmodelled/.claude/settings.local.json"
   check 'the modelled permissions keys leave allow in place' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == allow
-  check 'an unmodelled key changes nothing in bypassPermissions' test "$(decide_command 'git status' "$tmp/unmodelled" bypassPermissions)" == allow
+  check 'the modelled permissions keys leave allow in place in bypassPermissions' test "$(decide_command 'git status' "$tmp/unmodelled" bypassPermissions)" == allow
+  printf '{"permissions":{"allow":["Bash"],"blockReadsOutsideWorkingDirectories":true}}' >"$tmp/unmodelled/.claude/settings.json"
+  check 'an unmodelled permissions key makes the hook ask in bypassPermissions' test "$(decide_command 'git status' "$tmp/unmodelled" bypassPermissions)" == ask
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/unmodelled/.claude/settings.json"
   # A drop-in file of a managed directory counts like the managed-settings.json of that directory.
   mkdir -p "$tmp/managed/managed-settings.d"
   printf '{"permissions":{"deny":["Read(./.env)"]}}' >"$tmp/managed/managed-settings.d/10-files.json"
@@ -1775,6 +1859,115 @@ self_test() {
   check 'a plain read with only Bash rules still gets allow' test "$(decide_command 'git status' "$tmp/unmodelled" default)" == allow
   printf '{"permissions":{"deny":["Bash(git * --force)"]}}' >"$tmp/.claude/settings.local.json"
   check 'an unsupported rule shape asks' test "$(decide_command 'ls' "$tmp")" == ask
+
+  # The hook decides from a picture of the settings that it fully understands, or it asks. A top-level key outside the closed
+  # list of keys that change no permission decision takes `allow` away in every mode, `bypassPermissions` included.
+  mkdir -p "$tmp/closed/.claude"
+  for key in allowManagedPermissionRulesOnly allowManagedHooksOnly somethingNew; do
+    printf '{"%s":true}' "$key" >"$tmp/managed/managed-settings.json"
+    printf '{"permissions":{"allow":["Bash(jq:*)","Bash(git status:*)"]}}' >"$tmp/closed/.claude/settings.json"
+    for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+      check "the top-level key $key in the managed settings leaves no allow: ${mode:-no mode}" \
+        test "$(decide_command 'jq -n x' "$tmp/closed" "$mode")" == ask
+    done
+    rm -f "$tmp/managed/managed-settings.json"
+    printf '{"%s":true,"permissions":{"allow":["Bash(git status:*)"]}}' "$key" >"$tmp/closed/.claude/settings.json"
+    check "the top-level key $key in the project settings leaves no allow" test "$(decide_command 'git status' "$tmp/closed" default)" == ask
+  done
+  # shellcheck disable=SC2016
+  printf '{"$schema":"x","model":"m","env":{"A":"b"},"hooks":{},"language":"en","permissions":{"allow":["Bash(git status:*)"]}}' \
+    >"$tmp/closed/.claude/settings.json"
+  check 'the top-level keys of the closed list leave allow in place' test "$(decide_command 'git status' "$tmp/closed" default)" == allow
+  check 'the top-level keys of the closed list leave allow in place in bypassPermissions' test "$(decide_command 'git status' "$tmp/closed" bypassPermissions)" == allow
+  for list in '"Bash"' '["Bash",1]' '{"a":"Bash"}' '[{"x":1}]'; do
+    printf '{"permissions":{"allow":%s}}' "$list" >"$tmp/closed/.claude/settings.json"
+    check "an allow list that is no array of strings leaves no allow: $list" test "$(decide_command 'git status' "$tmp/closed" default)" == ask
+  done
+  for list in '"Read(x)"' '["Read(x)",1]' '{"a":"Read(x)"}' '[{"x":1}]'; do
+    printf '{"permissions":{"allow":["Bash"],"deny":%s}}' "$list" >"$tmp/closed/.claude/settings.json"
+    check "a deny list that is no array of strings leaves no allow: $list" test "$(decide_command 'git status' "$tmp/closed" bypassPermissions)" == ask
+  done
+  printf '{"permissions":false}' >"$tmp/closed/.claude/settings.json"
+  check 'a permissions value false leaves no allow' test "$(decide_command 'git status' "$tmp/closed" bypassPermissions)" == ask
+
+  # A deny or ask rule is classified by its normalized tool name, case and whitespace folded, a glob included. A name that is, or
+  # can be, Bash and is not the exact supported form makes the hook ask, never allow, in every mode.
+  local rule_kind odd_rule
+  for rule_kind in deny ask; do
+    for odd_rule in 'B*(cat:*)' 'Bas?(cat:*)' 'Bash (cat:*)' ' Bash(cat:*)' 'bash(cat:*)' 'BASH(cat:*)' '*(cat:*)' 'Ba[s]h(cat:*)' 'B{a}sh(cat:*)' \
+      'Bash ' 'Bash(cat:*' $'B\xe2\x80\x8bash(cat:*)'; do
+      jq -cn --arg k "$rule_kind" --arg r "$odd_rule" '{permissions: {($k): [$r], allow: ["Bash"]}}' >"$tmp/closed/.claude/settings.json"
+      for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+        check "a $rule_kind rule that may name Bash in another form makes the hook ask: $odd_rule (${mode:-no mode})" \
+          test "$(decide_command 'cat x' "$tmp/closed" "$mode")" == ask
+      done
+    done
+  done
+  printf '{"permissions":{"deny":["Bash(cat:*)"],"allow":["Bash"]}}' >"$tmp/closed/.claude/settings.json"
+  check 'the exact Bash deny rule still denies' test "$(decide_command 'cat x' "$tmp/closed" default)" == deny
+  printf '{"permissions":{"deny":["mcp__x__*","WebFetch(domain:example.test)","Agent(Explore)"],"allow":["Bash"]}}' >"$tmp/closed/.claude/settings.json"
+  check 'a rule of another tool that no glob widens to Bash leaves allow in place' test "$(decide_command 'git status' "$tmp/closed" default)" == allow
+  rm -f "$tmp/closed/.claude/settings.json"
+
+  # The sources of the session. The harness reads the local project file from the root of the main checkout when the session
+  # runs in a linked worktree, and the project files of the directory it moved to. The hook reads the same files, and it allows
+  # nothing when the directory of the session is not the project root.
+  hook_decision_at() {
+    jq -cn --arg command "$3" --arg mode "${4:-default}" --arg cwd "$2" \
+      '{tool_name: "Bash", agent_type: "leonardo", permission_mode: $mode, cwd: $cwd, tool_input: {command: $command}}' \
+      | (CLAUDE_PROJECT_DIR="$1" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision // "none"'
+  }
+  mkdir -p "$tmp/home/.claude" "$repo/.claude" "$repo/sub" "$tmp/outside/.claude"
+  git_safe -C "$repo" worktree add -q -b linked "$tmp/linked" || return 4
+  mkdir -p "$tmp/linked/.claude"
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
+  printf '{"permissions":{"deny":["Read(./.env)","Bash(curl:*)"]}}' >"$repo/.claude/settings.local.json"
+  for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+    check "a Read deny rule in the local file of the main checkout leaves no allow in a linked worktree: ${mode:-no mode}" \
+      test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'cat .env' "$mode")" == ask
+  done
+  check 'a Bash deny rule in the local file of the main checkout denies in a linked worktree' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'curl x')" == deny
+  check 'a deny rule of the local file of the main checkout denies in a linked worktree in bypassPermissions' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'curl x' bypassPermissions)" == deny
+  rm -f "$repo/.claude/settings.local.json"
+  printf '{"permissions":{"deny":["Bash(curl:*)"],"allow":["Bash(git status:*)"]}}' >"$repo/.claude/settings.json"
+  check 'a deny rule of the settings file of the main checkout denies in a linked worktree' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'curl x')" == deny
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
+  check 'a read gets allow in a linked worktree when no file of the main checkout restricts it' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'git status')" == allow
+  printf '{}' >"$tmp/home/.claude/settings.json"
+  check 'an allow rule of the settings file of the main checkout never reaches a decision in a linked worktree' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'git status')" == ask
+  printf '{"permissions":{"allow":["Bash(git status:*)"]}}' >"$repo/.claude/settings.local.json"
+  check 'an allow rule of the local file of the main checkout reaches a decision in a linked worktree' \
+    test "$(hook_decision_at "$tmp/linked" "$tmp/linked" 'git status')" == allow
+  rm -f "$repo/.claude/settings.local.json" "$repo/.claude/settings.json"
+  printf '{"permissions":{"allow":["Bash"]}}' >"$tmp/home/.claude/settings.json"
+  printf '{"permissions":{"deny":["Bash(curl:*)"]}}' >"$tmp/outside/.claude/settings.json"
+  check 'a session in the project root gets allow for a read' test "$(hook_decision_at "$repo" "$repo" 'git status')" == allow
+  check 'a session in a subdirectory of the project root gets allow for a read' test "$(hook_decision_at "$repo" "$repo/sub" 'git status')" == allow
+  for mode in default acceptEdits dontAsk plan auto '' bypassPermissions; do
+    check "a session outside the project root gets no allow: ${mode:-no mode}" \
+      test "$(hook_decision_at "$repo" "$tmp/outside" 'git status' "$mode")" == ask
+    check "a session in a linked worktree under another project root gets no allow: ${mode:-no mode}" \
+      test "$(hook_decision_at "$repo" "$tmp/linked" 'git status' "$mode")" == ask
+  done
+  check 'a deny rule of the project files of the directory of the session denies' test "$(hook_decision_at "$repo" "$tmp/outside" 'curl x')" == deny
+  check 'a directory that does not exist is no session directory' test "$(hook_decision_at "$repo" "$tmp/missing" 'git status')" == ask
+  check 'a relative directory is no session directory' test "$(hook_decision_at "$repo" 'sub' 'git status')" == ask
+  check 'a working directory that is no string is no session directory' \
+    test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", cwd: 7, tool_input: {command: "git status"}}' \
+      | (CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == ask
+  check 'an empty working directory is no session directory' test "$(hook_decision_at "$repo" '' 'git status')" == ask
+  check 'an input without a working directory takes the directory of the hook' \
+    test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", tool_input: {command: "git status"}}' \
+      | (cd "$repo/sub" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == allow
+  check 'an input without a working directory, run outside the project root, gets no allow' \
+    test "$(jq -cn '{tool_name: "Bash", agent_type: "leonardo", permission_mode: "default", tool_input: {command: "git status"}}' \
+      | (cd "$tmp/outside" && CLAUDE_PROJECT_DIR="$repo" HOME="$tmp/home" run_hook) | jq -r '.hookSpecificOutput.permissionDecision')" == ask
+  git_safe -C "$repo" worktree remove --force "$tmp/linked" >/dev/null 2>&1
 
   if [[ -z "$(confinement_unavailable_reason)" ]]; then
     (cd "$repo" && HOME="$tmp/home" "$SCRIPT_PATH" exec leonardo -- "echo x > '$repo/written'" >/dev/null 2>&1)

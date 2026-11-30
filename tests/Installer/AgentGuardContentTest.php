@@ -306,8 +306,10 @@ test('the boundary rule states the decisions of the hook as the code makes them'
     $boundary = installerDocsSection(agentGuardPackageFile('rules/compound-engineering/orchestration.md'), '## Bash capability boundary');
     $script = agentGuardPackageFile('commands/_shared/agent-guard.sh');
 
-    expect($boundary)->toContain('and no file rule (a `Read`, `Edit`, `Write`, `MultiEdit`, or `NotebookEdit` deny or ask rule) exists')
-        ->and($boundary)->toContain('and only while no file rule and no `permissions` key it does not model exists')
+    expect($boundary)->toContain('while no deny and no ask rule exists, and never while a file rule (a `Read`, `Edit`, `Write`, `MultiEdit`, or `NotebookEdit` deny or ask rule) exists')
+        ->and($boundary)->toContain('and only while no file rule exists. In no mode does it return `allow` while it does not fully understand the settings of the session')
+        ->and($boundary)->toContain('a top-level key outside a closed list of keys that change no permission decision (`allowManagedPermissionRulesOnly`, for example)')
+        ->and($boundary)->not->toContain('for an inert command line or while no deny, no ask, and no file rule')
         ->and($boundary)->toContain('Every other command gets `deny` or `ask`: the hook is the complete decider and never gives no decision')
         ->and($boundary)->toContain('and otherwise `deny` or `ask`: the hook never gives no decision.')
         ->and($boundary)->not->toContain('or no decision, and the harness applies its own permission rules')
@@ -321,8 +323,13 @@ test('SECURITY.md states the unmodelled keys, the glob file rules, the drop-in f
 
     expect($guard)->toContain('with the `managed-settings.d/*.json` drop-in files of each of these directories in alphabetical order')
         ->and($guard)->toContain('a name with a `*` or `?` glob that can match a file tool counts as well (`Rea*`, `R*`)')
-        ->and($guard)->toContain('The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and `additionalDirectories`.')
+        ->and($guard)->toContain('The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys')
         ->and($guard)->toContain('(`blockReadsOutsideWorkingDirectories`, for example)')
-        ->and($guard)->toContain('the MDM profile, the server-managed settings, and a file that `--settings` names stay unread')
+        ->and($guard)->toContain('the MDM profile, the server-managed settings, the managed settings that an embedding host passes (the SDK `managedSettings`)')
+        ->and($guard)->toContain('the output of a `policyHelper`, and a file that `--settings` names stay unread')
+        ->and($guard)->toContain('**Unmodelled keys and sources.** The hook returns `allow` only from a picture of the settings that it fully understands')
+        ->and($guard)->toContain('(`allowManagedPermissionRulesOnly` and `allowManagedHooksOnly` are not on the list)')
+        ->and($guard)->toContain('**Rule tool names.** The hook classifies every deny and ask rule by its tool name, with case and whitespace folded.')
+        ->and($guard)->toContain('it also reads `.claude/settings.local.json` in the root of the main checkout, because the harness reads the local file there')
         ->and($guard)->not->toContain('or no decision');
 });
