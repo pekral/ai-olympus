@@ -120,7 +120,9 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
         ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
         ->toContain('an `Assignment Compliance` block')
-        ->toContain('It publishes a new comment (`--create`), reads it back, and returns `Reporting done` with the link, or `Reporting done (already covered)`')
+        ->toContain(
+            'It publishes a new comment (`--create`), reads it back, and returns `Reporting done` with the link, or `Reporting done (already covered)`',
+        )
         ->toContain('**The run is finished only after `april` returned one of those two states.**')
         ->toContain('ends `Blocked`')
         ->toContain('**A source that names no tracker dispatches no `april`.**')
