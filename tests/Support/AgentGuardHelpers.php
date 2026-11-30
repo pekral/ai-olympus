@@ -16,7 +16,7 @@ function agentGuardHookInput(
     ?string $agentType,
     array $toolInput = ['command' => 'git status'],
     string $permissionMode = 'default',
-    ?string $cwd = null,
+    string|int|null $cwd = null,
 ): string {
     $input = ['hook_event_name' => 'PreToolUse', 'permission_mode' => $permissionMode, 'tool_name' => 'Bash', 'tool_input' => $toolInput];
 

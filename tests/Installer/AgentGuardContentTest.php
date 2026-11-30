@@ -307,7 +307,8 @@ test('the boundary rule states the decisions of the hook as the code makes them'
     $script = agentGuardPackageFile('commands/_shared/agent-guard.sh');
 
     expect($boundary)->toContain(
-        'while no deny and no ask rule exists, and never while a file rule (a `Read`, `Edit`, `Write`, `MultiEdit`, or `NotebookEdit` deny or ask rule) exists',
+        'while no deny and no ask rule exists, and never while a file rule '
+        . '(a `Read`, `Edit`, `Write`, `MultiEdit`, or `NotebookEdit` deny or ask rule) exists',
     )
         ->and($boundary)->toContain(
             'and only while no file rule exists. In no mode does it return `allow` while it does not fully understand the settings of the session',
@@ -330,7 +331,8 @@ test('SECURITY.md states the unmodelled keys, the glob file rules, the drop-in f
     expect($guard)->toContain('with the `managed-settings.d/*.json` drop-in files of each of these directories in alphabetical order')
         ->and($guard)->toContain('a name with a `*` or `?` glob that can match a file tool counts as well (`Rea*`, `R*`)')
         ->and($guard)->toContain(
-            'The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and `additionalDirectories`, and it knows a closed list of top-level keys',
+            'The hook models only the `permissions` keys `allow`, `deny`, `ask`, `defaultMode`, and `additionalDirectories`, '
+            . 'and it knows a closed list of top-level keys',
         )
         ->and($guard)->toContain('(`blockReadsOutsideWorkingDirectories`, for example)')
         ->and($guard)->toContain(

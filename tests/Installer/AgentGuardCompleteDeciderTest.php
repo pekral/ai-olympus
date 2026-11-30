@@ -363,16 +363,15 @@ test('a working directory that is no string leaves no allow, and an input withou
     installerEnsureDirectory($root . '/sub');
     installerEnsureDirectory(dirname($root) . '/outside');
     agentGuardWriteSettings($root . '/.claude/settings.json', ['allow' => ['Bash']]);
-    $input = json_decode(agentGuardHookInput('leonardo'), associative: true, flags: JSON_THROW_ON_ERROR);
 
     try {
-        $decide = static fn (string $directory, array $document): string => AgentGuardDecision::fromHookOutput(
-            AgentGuardRun::run($directory, ['hook'], json_encode($document, JSON_THROW_ON_ERROR), ['CLAUDE_PROJECT_DIR' => $root])->getOutput(),
+        $decide = static fn (string $directory, string $input): string => AgentGuardDecision::fromHookOutput(
+            AgentGuardRun::run($directory, ['hook'], $input, ['CLAUDE_PROJECT_DIR' => $root])->getOutput(),
         )->permissionDecision;
 
-        expect($decide($root, [...$input, 'cwd' => 7]))->toBe('ask')
-            ->and($decide($root . '/sub', $input))->toBe('allow')
-            ->and($decide(dirname($root) . '/outside', $input))->toBe('ask');
+        expect($decide($root, agentGuardHookInput('leonardo', cwd: 7)))->toBe('ask')
+            ->and($decide($root . '/sub', agentGuardHookInput('leonardo')))->toBe('allow')
+            ->and($decide(dirname($root) . '/outside', agentGuardHookInput('leonardo')))->toBe('ask');
     } finally {
         AgentGuardRun::remove($root);
     }
