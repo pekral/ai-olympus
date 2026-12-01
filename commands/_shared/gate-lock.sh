@@ -748,7 +748,7 @@ self_test() {
     "$([[ "$code" -eq 3 ]] && gate_pid_running "$stranger2" && echo pass)"
   { kill "$stranger2" && wait "$stranger2"; } 2>/dev/null || true
 
-  # The fast checks before a push are a wrapper of this package too, so a hung one can be repaired.
+  # The fast checks are a wrapper of this package too, so a hung one can be repaired.
   local fast_checks
   printf 'sleep 300\n' >"$tmp/run-fast-checks.sh"
   bash "$tmp/run-fast-checks.sh" &
