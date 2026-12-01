@@ -35,7 +35,7 @@
 #   of the clone and lists its path among the paths, so the script checks its own copy against the recorded hash.
 #   Every git command of the script reads the objects the commit names, with replacement objects, hooks, the file-system
 #   monitor, and the user's global and system git configuration off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`,
-#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`).
+#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, and no inherited `GIT_CONFIG_PARAMETERS`).
 #   `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 states the rule.
 #
 # What it checks
@@ -69,6 +69,7 @@
 #   3  at least one path is refused, or a git command failed
 
 set -uo pipefail
+unset GIT_CONFIG_PARAMETERS
 export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
@@ -347,18 +348,18 @@ verify_self_test() {
   # The global configuration of this check is a scratch file: the real configuration of the user is never read or written.
   reset_install
   mkdir -p "$tmp/fakebin" "$tmp/home"
-  printf '[hook "global"]\n\tcommand = touch %s/global-hook-ran\n\tevent = reference-transaction\n' "$tmp" >"$tmp/global.cfg"
+  printf '[user]\n\tname = scratch-global\n' >"$tmp/global.cfg"
   # shellcheck disable=SC2016 # the fake git expands the variables when it runs
-  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s|%%s|%%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" "${GIT_CONFIG_KEY_1:-}" "${GIT_CONFIG_VALUE_1:-}" "${GIT_CONFIG_GLOBAL:-unset}" "${GIT_CONFIG_NOSYSTEM:-unset}" >>"%s"\nexec "%s" "$@"\n' \
+  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s|%%s|%%s|%%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" "${GIT_CONFIG_KEY_1:-}" "${GIT_CONFIG_VALUE_1:-}" "${GIT_CONFIG_GLOBAL:-unset}" "${GIT_CONFIG_NOSYSTEM:-unset}" "${GIT_CONFIG_PARAMETERS:-unset}" >>"%s"\nexec "%s" "$@"\n' \
     "$tmp/git-env" "$(command -v git)" >"$tmp/fakebin/git"
   chmod +x "$tmp/fakebin/git"
-  HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.cfg" GIT_CONFIG_SYSTEM="$tmp/global.cfg" PATH="$tmp/fakebin:$PATH" \
+  HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.cfg" GIT_CONFIG_SYSTEM="$tmp/global.cfg" GIT_CONFIG_PARAMETERS="'core.pager=inherited'" PATH="$tmp/fakebin:$PATH" \
     bash "$script" --root "$main" --commit "$(tip)" "$file" >/dev/null 2>&1
   checks=$((checks + 1))
-  if [[ -s "$tmp/git-env" ]] && ! grep -qvxF '2|core.hooksPath|/dev/null|core.fsmonitor|false|/dev/null|1' "$tmp/git-env"; then
-    echo 'ok    every git command runs with hooks, the file-system monitor, and the global and system configuration off'
+  if [[ -s "$tmp/git-env" ]] && ! grep -qvxF '2|core.hooksPath|/dev/null|core.fsmonitor|false|/dev/null|1|unset' "$tmp/git-env"; then
+    echo 'ok    every git command runs with hooks, the file-system monitor, the global and system configuration, and the inherited -c settings off'
   else
-    echo "FAIL: a git command ran with hooks, the file-system monitor, or the global or system configuration on: $(sort -u "$tmp/git-env" 2>/dev/null | tr '\n' ' ')" >&2
+    echo "FAIL: a git command ran with hooks, the file-system monitor, the global or system configuration, or an inherited -c setting on: $(sort -u "$tmp/git-env" 2>/dev/null | tr '\n' ' ')" >&2
     failures=$((failures + 1))
   fi
   rm -rf "$tmp/fakebin" "$tmp/git-env" "${tmp:?}/home" "$tmp/global.cfg"

@@ -21,7 +21,7 @@ test('the export script is executable, runs once in the shell self-tests, and re
         ->and($script)->toStartWith('#!/usr/bin/env bash')
         ->and($script)->toContain('#   The script reads no file beside itself, so a caller runs it from the blob of the commit in the store:')
         ->and($script)->toContain('git fsck --full --strict --no-dangling')
-        ->and($script)->toContain("\nexport GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n")
+        ->and($script)->toContain("\nunset GIT_CONFIG_PARAMETERS\nexport GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n")
         ->and($script)->toContain('GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null')
         ->and($script)->not->toContain('composer install')
         ->and($script)->not->toContain('run-gate.sh')
@@ -176,11 +176,12 @@ test('the trusted classifier section owns the per-step export, the fixed store, 
 
 test('the shell call of the export starts with the two export lines of item 4, before any git command', function (): void {
     $document = exportTrustedCopySource('skills/merge-github-pr/references/merge-exemptions.md');
-    $call = substr($document, (int) strpos($document, "```bash\n   export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"));
+    $initAt = (int) strpos($document, 'git init --quiet --bare --template= "<work>/store.git"');
+    $call = substr($document, (int) strrpos(substr($document, 0, $initAt), "```bash\n"));
     $call = substr($call, 0, (int) strpos($call, "\n   ```\n", 10));
 
     expect($call)->toStartWith(
-        "```bash\n   export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
+        "```bash\n   unset GIT_CONFIG_PARAMETERS; export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
         . '   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath',
     )
         ->and($call)->toContain('GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false')
@@ -319,7 +320,8 @@ test('the scans keep their own per-review clone and no text records a shared cop
 test('the global and system git configuration is off for every trusted-copy git command, and one section states the rule', function (): void {
     $document = exportTrustedCopySource('skills/merge-github-pr/references/merge-exemptions.md');
     $section = installerDocsSection($document, '## The trusted classifier — the default-branch copy');
-    $exportLines = "export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n";
+    $exportLines = "unset GIT_CONFIG_PARAMETERS; export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
+        . "   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false\n";
 
     expect($section)->toContain(
         'Run every git command of the check and of the run with replacement objects, hooks, the file-system monitor, '
@@ -332,8 +334,20 @@ test('the global and system git configuration is off for every trusted-copy git 
             'The explicit `-c credential.helper=` options of a fetch or a clone are not part of the files, so a private repository still fetches.',
         )
         ->and(substr_count($section, '**The rule.**'))->toBe(1)
-        ->and(substr_count($section, $exportLines))->toBe(2)
-        ->and($section)->toContain("```bash\n   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n   git clone --quiet --no-checkout")
+        ->and(substr_count($section, $exportLines))->toBe(3)
+        ->and($section)->toContain("```bash\n   " . $exportLines . '   git clone --quiet --no-checkout')
+        ->and($section)->toContain('**The environment carries no setting either.** `unset GIT_CONFIG_PARAMETERS` in the first `export` line')
+        ->and($section)->toContain('the second line replaces any inherited `GIT_CONFIG_COUNT`')
+        ->and($section)->toContain('**A fetch into the clone.** Every `git fetch` and `git ls-remote` that runs in the untouched clone of item 6')
+        ->and($section)->toContain(
+            'as `GIT_ALLOW_PROTOCOL=https git -C "<clone>" -c protocol.allow=never -c protocol.https.allow=always '
+            . '-c credential.helper= -c \'credential.helper=!gh auth git-credential\'` followed by `fetch` or `ls-remote`',
+        )
+        ->and($section)->toContain('as item 6 permits and as item 4 *A fetch into the clone* directs.')
+        ->and($section)->toContain(
+            'runs the fetch as `GIT_ALLOW_PROTOCOL=https git -C "<work>/store.git" -c protocol.allow=never -c protocol.https.allow=always '
+            . '-c credential.helper= -c \'credential.helper=!gh auth git-credential\'`, and run `git fsck` again after the fetch.',
+        )
         ->and($section)->toContain('--config credential.helper= --config \'credential.helper=!gh auth git-credential\'')
         ->and($section)->toContain('-c credential.helper= -c \'credential.helper=!gh auth git-credential\'');
 
@@ -348,9 +362,34 @@ test('the global and system git configuration is off for every trusted-copy git 
 
     foreach (['skills/_shared/export-trusted-copy.sh', 'skills/_shared/verify-installed-copy.sh'] as $script) {
         expect(exportTrustedCopySource($script))
-            ->toContain("\nset -uo pipefail\nexport GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n");
+            ->toContain(
+                "\nset -uo pipefail\nunset GIT_CONFIG_PARAMETERS\nexport GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n",
+            );
     }
 
     expect(exportTrustedCopySource('skills/_shared/verify-installed-copy.sh'))
-        ->toContain('every git command runs with hooks, the file-system monitor, and the global and system configuration off');
+        ->toContain('every git command runs with hooks, the file-system monitor, the global and system configuration, and the inherited -c settings off');
+});
+
+test('every step that fetches into the untouched clone names the one fetch form of item 4', function (): void {
+    $pointer = 'merge-exemptions.md` *The trusted classifier* item 4 (*A fetch into the clone*)';
+    $history = exportTrustedCopySource('skills/git-history-exposure-audit/SKILL.md');
+    $lowRisk = exportTrustedCopySource('skills/merge-github-pr/references/low-risk-path.md');
+    $fast = exportTrustedCopySource('skills/merge-github-pr-fast/SKILL.md');
+
+    expect($history)->toContain(
+        'origin <baseRefOid> <headRefOid>`, run in the fetch form of `skills/merge-github-pr/references/' . $pointer . ', after its `export` lines.',
+    )
+        ->and($lowRisk)->toContain(
+            'Run each `git fetch` and `git ls-remote` of this file in the fetch form of item 4 there (*A fetch into the clone*), after its `export` lines.',
+        )
+        ->and($fast)->toContain(
+            '4. Run each `git fetch` and `git ls-remote` of this item in the untouched clone, in the fetch form of `@skills/merge-github-pr/references/'
+            . $pointer . ', after its `export` lines.',
+        );
+
+    foreach ([$history, $lowRisk, $fast] as $step) {
+        expect($step)->not->toContain('GIT_CONFIG_GLOBAL')
+            ->and($step)->not->toContain('GIT_ALLOW_PROTOCOL');
+    }
 });
