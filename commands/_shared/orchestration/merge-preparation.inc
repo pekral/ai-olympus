@@ -38,9 +38,9 @@ not a second implementation of it.
   evidence for every acceptance criterion and all merge-readiness checks. Before a gate dispatch,
   run `<commands>/_shared/verify-gate.sh --tier full <head SHA>`; on exit
   `0` skip the dispatch and record `gate skipped — record <path> valid for tree <tree>` in the brief.
-- In a run that starts its dispatches in the background, dispatch `april` in *Merge-preparation
-  draft mode* beside the review round (`commands/_shared/orchestration/verify-merge-readiness.inc`
-  step 4). The draft publishes nothing.
+- When review work exists, dispatch `april` in *Merge-preparation draft mode* as one more blocking
+  `Task` in the first message of the review round, on every path
+  (`commands/_shared/orchestration/verify-merge-readiness.inc` step 4). The draft publishes nothing.
 - Dispatch `april` in *Merge-preparation consolidation mode* only after the readiness state is
   known. April owns both the final TL;DR publication and the skill-bounded cleanup; you perform
   neither write yourself.

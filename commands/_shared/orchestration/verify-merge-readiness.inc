@@ -138,6 +138,8 @@ Record in the shared brief:
 
 ### 2. Rebase and decide whether review work exists
 
+Before the first review round, the root session builds the trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7, or the clone of item 6 where item 7 does not apply, and writes `## Trusted copy` in the brief itself. `leonardo` and `splinter` only read that line and prove their own paths again.
+
 Dispatch `leonardo` to run the pull-policy and preparation path in
 `@skills/process-code-review/SKILL.md`. In a batch, `leonardo` runs only the fingerprint decision
 below, because it never pushes. For every unit of a batch, with or without `--merge`, the root
@@ -203,9 +205,9 @@ gate to manufacture a ready verdict.
 
 ### 4. Publish one TL;DR, then remove superseded comments
 
-**Prepare the draft while the review round runs.** Most of the final comment does not depend on the review verdict. In a run that starts its dispatches in the background (the operator batch of `commands/_shared/orchestration/batch-preparation.inc`), dispatch `april` in *Merge-preparation draft mode* in step 2, in the same turn as the review round, when review work exists. In a run that dispatches one agent at a time, skip the draft and run the dispatch below unchanged. The draft publishes nothing and deletes nothing. It loads the source issue and the pull request, reads both comment sets, and renders the parts that need no verdict: `What changed`, `How to test`, the `Decisions before merge` section from the brief, and the deletion manifest candidates. It returns the draft to the brief with the head SHA it was prepared on.
+**Prepare the draft while the review round runs.** Most of the final comment does not depend on the review verdict. When review work exists (step 2), dispatch `april` in *Merge-preparation draft mode* as one more blocking `Task` in the first message that dispatches the review round, on every path. It blocks like the other dispatches of that message and returns with the barrier of the round, so the draft runs beside the round and the turn still ends only when every handoff is in. In the operator batch the same dispatch starts in the background in the same turn. The draft publishes nothing and deletes nothing. It loads the source issue and the pull request, reads both comment sets, and renders `What changed`, `How to test`, and the deletion manifest candidates. It renders no `Decisions before merge`, because the round can open or settle a decision. It returns the draft to the brief with the head SHA it was prepared on.
 
-**Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It fills only the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block, and it reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
+**Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It renders `Decisions before merge` again from the brief's `## Open decisions` and `## Decided before merge`, and it fills the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block. It reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
 
 Dispatch `april` in *Merge-preparation consolidation mode*. It must build the final comment from
 the verified brief and `@skills/pr-summary/SKILL.md`, using the template that matches the **source

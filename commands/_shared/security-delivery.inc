@@ -4,7 +4,7 @@ The root session selects the inline security pass by default. Only when a separa
 
 For the completed separate pass, render the literal summary suffix ` · security: owned by leonardo (<url of leonardo's security comment>)` with the verified URL. Supply that suffix to the report template. Missing delivery blocks publication as covered.
 
-Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php <clone>/commands/_shared/security-delivery.php` (the adapter path of the table below for the distribution the clone holds, as `<export>/<adapter path>` when the trusted export serves the run) from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with three fields:
+Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php <clone>/commands/_shared/security-delivery.php` (the adapter path of the table below for the distribution the clone holds, as `<work>/tree/<adapter path>` when the trusted export serves the run) from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with three fields:
 
 - `summary`: the summary line of the report.
 - `head_sha`: the exact head SHA that the merge passes to `gh pr merge --match-head-commit`.
@@ -25,7 +25,7 @@ Independent security view not run — dispatch splinter  *(render this line only
 
 ## Trusted executable
 
-Use the untouched single-worktree clone, trusted default ref, full commit ID and verifier of `@skills/merge-github-pr/references/trusted-record-parser.md`. Apply its checks in one verifier call to the adapter path and to the parser paths for the distribution in that clone. The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 replaces the clone and the verifier call with its export call over the same paths. It needs no clone, no install, and no gate lock, and it serves `.claude/command-support/**` from the package commit that `composer.lock` pins. The parser paths are `extract-findings.sh` and every file it sources or reads, `cr-header.sh` included.
+Use the untouched single-worktree clone, trusted default ref, full commit ID and verifier of `@skills/merge-github-pr/references/trusted-record-parser.md`. Apply its checks in one verifier call to the adapter path and to the parser paths for the distribution in that clone. The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 replaces the clone and the verifier call with its export call over the same paths. It reads its own bare store below the run directory and nothing from the checkout. It needs no clone, no install, and no gate lock, and it serves `.claude/command-support/**` from the package commit that `composer.lock` pins. The parser paths are `extract-findings.sh` and every file it sources or reads, `cr-header.sh` included.
 
 | Distribution | Adapter path relative to the clone | Parser paths relative to the clone | Verifier path relative to the clone |
 | --- | --- | --- | --- |
