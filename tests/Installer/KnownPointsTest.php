@@ -449,11 +449,7 @@ test('the merge checks every known point again on the head it merges, fails clos
 
     expect($skill)
         ->toContain('- **Known points are checked again (hard gate; the low-risk path keeps it)**')
-        ->toContain(
-            'read `references/known-points-check.md` and run it before step 3 executes any code from the head, '
-            . 'and again after the wait for CI, still before the gate.',
-        )
-        ->toContain('No trusted copy runs after the gate (`references/trusted-record-parser.md` *The procedure* item 4).')
+        ->toContain('read `references/known-points-check.md` and run it as its item 4 states. A refused point,')
         ->toContain('A refused point, a check that cannot run, and a known point that the review state does not hold stop the merge.')
         ->toContain('using the project\'s default strategy, on every path pinned to the gated head (`--match-head-commit`)')
         ->and(packageSource('skills/merge-github-pr/references/low-risk-path.md'))
@@ -468,7 +464,8 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('commands/_shared/domain-vocabulary.sh commands/_shared/security-view.sh`')
         ->toContain(
             'and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). '
-            . 'No trusted copy runs after the gate.',
+            . 'No trusted copy runs after the gate. A fix commit of the gate (step 3 item 5 of the skill) ends the merge run without a merge: '
+            . 'the next run checks the known points on the new head before its gate.',
         )
         ->toContain('Use `--match-head-commit` with the verified head.')
         ->toContain('- **Full path:** yes.')
