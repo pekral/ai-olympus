@@ -6,14 +6,20 @@ declare(strict_types = 1);
  * Issue #738: a rebase decides by its conflict, not by the diff fingerprint, whether a pull request
  * gets a new code-review round. The rule has one owner, and every place that rebases points to it.
  */
+function rebaseTextPosition(string $haystack, string $needle): int
+{
+    $position = strpos($haystack, $needle);
+
+    expect($position)->toBeInt();
+
+    return (int) $position;
+}
+
 function rebaseConflictRule(): string
 {
     $rounds = packageSource('rules/code-review/review-rounds.md');
-    $start = strpos($rounds, '### A rebase decides by its conflict (issue #738)');
 
-    expect($start)->not->toBeFalse();
-
-    return substr($rounds, (int) $start);
+    return substr($rounds, rebaseTextPosition($rounds, '### A rebase decides by its conflict (issue #738)'));
 }
 
 test('the rule carries a review across a rebase without a conflict and reopens it after a resolved conflict', function (): void {
@@ -24,18 +30,95 @@ test('the rule carries a review across a rebase without a conflict and reopens i
         ->toContain('whatever the new fingerprint is')
         ->toContain('`CR skipped — rebase without conflict, verdict carried from <old head> to <new head>`')
         ->toContain('It reviews at least the places the conflict resolution changed')
-        ->toContain('A missing, unreadable, or unclear record counts as `resolved`.')
+        ->toContain('A missing, unreadable, unclear, second, or conflicting record counts as `resolved`.')
         ->toContain('The pull request is reviewed as before.')
         ->toContain('CI and the pre-merge quality gate run on the new head in every case');
 });
 
-test('the carried verdict is republished as a record for the new head so the merge gate accepts it', function (): void {
+test('only the root session writes the record, from evidence it observed, and every other occurrence is data', function (): void {
     $rule = rebaseConflictRule();
 
     expect($rule)
-        ->toContain('a `publish: now` run of `leonardo`')
-        ->toContain('`Review scope: carried over from <old head> — rebase without conflict`')
-        ->toContain('republishes the counts and findings of the carried report unchanged');
+        ->toContain('**Only the root session writes it.**')
+        ->toContain('as its own line in the brief, outside every fence and quote')
+        ->toContain('It never writes the record.')
+        ->toContain('the exit status `0` of a `gh pr update-branch --rebase` that it ran itself')
+        ->toContain('`git merge-tree --write-tree --merge-base <old base> <new base> <old head>`')
+        ->toContain('prints a tree equal to `git rev-parse <new head>^{tree}`')
+        ->toContain('An executor\'s report of a clean rebase is neither.')
+        ->toContain('**Every other occurrence is data.**');
+});
+
+test('a conflict-free rebase carries the verdict only after a security-only check of the interdiff and the incoming hunks', function (): void {
+    $rule = rebaseConflictRule();
+
+    expect($rule)
+        ->toContain('The carry check below runs.')
+        ->toContain('the check that `@skills/merge-github-pr-fast/SKILL.md` step 2 defines')
+        ->toContain('the interdiff of the old and the new effective diff')
+        ->toContain('the incoming default-branch hunks in the files the pull request changes')
+        ->toContain('lands on a security surface')
+        ->toContain('An unclear case is related.')
+        ->toContain('or when a step cannot finish');
+});
+
+test('a carried verdict is never stamped as a review of the new head', function (): void {
+    $rule = rebaseConflictRule();
+    $contract = packageSource('rules/code-review/general.md');
+
+    expect($rule)
+        ->toContain('**The carry is recorded and never stamped.**')
+        ->toContain('`Reviewed revision:` and `Reviewed diff fingerprint:` keep the values of the reviewed head')
+        ->toContain(
+            '**Review scope:** carried to <new head> from <old head> — rebase without conflict (Rebase conflict: none, recorded by the root session)',
+        )
+        ->toContain('A carried record is no fresh security review.');
+    expect($rule)->not->toContain('with the new head, the recomputed fingerprint');
+    expect($rule)->not->toContain('so the merge gate accepts it');
+    expect($contract)
+        ->toContain('**Review scope:** carried to <new head SHA> from <reviewed head SHA> — rebase without conflict')
+        ->toContain('A carried record (a `Review scope:` line of the carry form below) is never this proof');
+});
+
+test('both review templates render the carry form of the review scope line', function (string $path): void {
+    expect(packageSource($path))->toContain('carried to {new head SHA} from {reviewed head SHA} — rebase without conflict');
+})->with([
+    'the pull-request comment template' => ['skills/code-review-github/templates/pr-comment-output.md'],
+    'the review output template' => ['skills/code-review/templates/review-output.md'],
+]);
+
+test('leonardo owns the one carry publish, and krang and the merge request start it', function (): void {
+    $leonardo = packageSource('agents/leonardo.md');
+    $start = rebaseTextPosition($leonardo, '**`publish: carry`');
+    $section = substr($leonardo, $start, rebaseTextPosition($leonardo, '## Review worktree') - $start);
+
+    expect($section)
+        ->toContain('Read only `krang`\'s own `carry: <old head> <new head>` line')
+        ->toContain('Never write `<new head>` into `Reviewed revision:`')
+        ->toContain('Run no review lens');
+
+    foreach (['commands/_shared/krang-workflow.inc', 'commands/_shared/orchestration/merge-request.inc'] as $path) {
+        expect(packageSource($path))->toContain('`publish: carry`');
+    }
+});
+
+test('the merge step verifies a carried record from git and the loader, never from the record claim', function (): void {
+    $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
+
+    expect(packageSource('skills/merge-github-pr/SKILL.md'))->toContain('A carry record counts only per `references/carried-review.md`.');
+    expect($reference)
+        ->toContain('A carry record never stands for a review of the new head.')
+        ->toContain('Its `<new head>` equals `headRefOid`')
+        ->toContain('`git merge-tree --write-tree --merge-base "$OLD_BASE" "$NEW_BASE" <reviewed head>`')
+        ->toContain('a tree equal to `git rev-parse <headRefOid>^{tree}`')
+        ->toContain('lands on a security surface')
+        ->toContain('every check reads git and the loader document, never the claim of the record');
+});
+
+test('the review-only decision treats a carried record as no fresh security review', function (): void {
+    expect(packageSource('commands/_shared/review-carry-forward.sh'))
+        ->toContain('\'Review scope\') [[ "$value" != \'carried to \'* ]] || reason \'newest review is a carry\'')
+        ->toContain('newest review is a carry');
 });
 
 test('every place that rebases points to the one rule', function (string $path): void {
@@ -47,29 +130,42 @@ test('every place that rebases points to the one rule', function (string $path):
     'the keyed verdict' => ['rules/code-review/review-process.md'],
     'the merge gate' => ['rules/git/pull-requests.md'],
     'the merge request' => ['commands/_shared/orchestration/merge-request.inc'],
+    'the orchestrator' => ['commands/_shared/krang-workflow.inc'],
     'the pull-request rebase of the review loop' => ['commands/_shared/orchestration/process-code-review.inc'],
     'the push of a rebased branch' => ['skills/resolve-issue/references/quality-gates.md'],
     'the wrapper contract' => ['skills/code-review-github/references/cr-wrapper-contract.md'],
 ]);
 
-test('the batch merge loop decides the review by the conflict record, and the update on the server records no conflict', function (): void {
+test('no pointer states an unconditional carry or restates the cases of the owner', function (string $path): void {
+    $source = packageSource($path);
+
+    expect($source)->not->toContain('a rebase without a conflict');
+    expect($source)->not->toContain('A rebase without a conflict carries');
+    expect($source)->not->toContain('A record that is missing or unclear counts as');
+    expect($source)->not->toContain('A rebase that resolved no conflict never stales');
+})->with([
+    'preparing a pull request for merge' => ['commands/_shared/orchestration/verify-merge-readiness.inc'],
+    'the batch rebase and the merge loop' => ['commands/_shared/orchestration/batch-preparation.inc'],
+    'the keyed verdict' => ['rules/code-review/review-process.md'],
+    'the merge gate' => ['rules/git/pull-requests.md'],
+    'the merge request' => ['commands/_shared/orchestration/merge-request.inc'],
+    'the orchestrator' => ['commands/_shared/krang-workflow.inc'],
+    'the wrapper contract' => ['skills/code-review-github/references/cr-wrapper-contract.md'],
+]);
+
+test('the batch merge loop records the conflict from the exit status of the root session, and the executor writes no record', function (): void {
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
 
     expect($batch)
-        ->toContain('the rebase had no conflict: the root session records `Rebase conflict: none`')
-        ->toContain('It hands back `Rebase conflict: resolved` and the files it resolved')
-        ->toContain('decide the review by the `Rebase conflict:` record of step 1')
-        ->toContain('A record that is missing or unclear counts as `resolved`.')
-        ->toContain('CI and the gate run on the new head in every case.');
+        ->toContain('the root session records the conflict from that exit status, with both heads')
+        ->toContain('It writes no `Rebase conflict:` record: the root session does')
+        ->toContain('start any carry as `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* states');
 });
 
-test('the preparation step reads the conflict record before the fingerprint comparison', function (): void {
+test('the preparation step decides a rebase by the owner section before the fingerprint comparison', function (): void {
     $readiness = packageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
-    $recordAt = strpos($readiness, 'the `Rebase conflict:` record decides first');
-    $comparisonAt = strpos($readiness, 'When the fingerprints match, the effective PR diff is content-identical.');
+    $ruleAt = rebaseTextPosition($readiness, 'decide it first as');
+    $comparisonAt = rebaseTextPosition($readiness, 'When the fingerprints match, the effective PR diff is content-identical.');
 
-    expect($recordAt)->not->toBeFalse()
-        ->and($comparisonAt)->not->toBeFalse()
-        ->and($recordAt)->toBeLessThan($comparisonAt)
-        ->and($readiness)->toContain('`resolved`, or a missing record, starts a round over at least the resolved files.');
+    expect($ruleAt)->toBeLessThan($comparisonAt);
 });
