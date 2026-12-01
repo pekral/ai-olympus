@@ -65,33 +65,46 @@ test('the fast-checks runner reads the default-branch manifest, takes the machin
         ->and($code)->not->toContain('cat composer.json');
 });
 
-test('the pre-push gate runs the fast checks on every repository and keeps ci and the pre-merge gate as the final word', function (): void {
-    $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
-
-    expect($gates)->toContain('the implementer runs it in three parts:')
-        ->and($gates)->toContain('2. **The `fast-checks`, on every repository, on the changed files only.**')
-        ->and($gates)->toContain(
-            'The package assumes no tool.' . "\n" . '     - After the fixer changes are committed, run `<commands>/_shared/run-fast-checks.sh`',
-        )
-        ->and($gates)->toContain('A path is always its own argument, never part of a shell string.')
-        ->and($gates)->toContain('Exit `0` → push; a passed run leaves no log.')
-        ->and($gates)->toContain(
-            'Exit `4` → a check failed: read the log the JSON names, delete it, fix what it reports, commit, and run the script again.',
-        )
-        ->and($gates)->toContain('blocks the push until you name the check, its failure, and why it cannot be fixed in the handoff.')
-        ->and($gates)->toContain('Exit `5` → the manifest sets no `fast-checks`: no fast check runs, and the push goes on.')
-        ->and($gates)->toContain('- The fast checks never replace CI or the pre-merge gate: those stay the final word on every merge.')
-        ->and($gates)->toContain('`fast-checks: <passed | skipped | failed — <check>: <reason> | not set>`');
-    expect(strpos($gates, '2. **The `fast-checks`, on every repository'))
-        ->toBeGreaterThan((int) strpos($gates, '1. **The `pr-gate` fixers, on every repository.**'))
-        ->toBeLessThan((int) strpos($gates, '3. **The checkers and tests, only where CI cannot check.**'));
-
-    expect(packageSource('rules/general/general.md'))->toContain('| `fast-checks` | (string \| object)[] | The project\'s own fast checks:')
-        ->toContain('Absent: no fast check runs before a push, and `krang` proposes the key');
-    expect(packageSource('docs/installation.md'))->toContain('| `fast-checks` | `run-fast-checks.sh`, the implementer before each push;');
-    expect(packageSource('rules/compound-engineering/concurrency.md'))
-        ->toContain('The pre-push `fast-checks` take it through `<commands>/_shared/run-fast-checks.sh`.');
-});
+test(
+    'the fast checks run once on the converged head, never before a push of the review loop, and keep ci and the pre-merge gate as the final word',
+    function (): void {
+        $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
+    
+        expect($gates)->toContain('the implementer runs part 1, and part 3 where CI cannot check.')
+            ->and($gates)->toContain('Part 2 never runs before a push of the review loop.')
+            ->and($gates)->toContain('2. **The `fast-checks`, once, on the head the code review converged on, on the changed files only.**')
+            ->and($gates)->toContain('This part is the one owner of when they run:')
+            ->and($gates)->toContain(
+                'No push of a pull request runs them while its code review has not yet run or still has an open finding: '
+                . 'not the first push, and not the push of a review fix.',
+            )
+            ->and($gates)->toContain('The `pr-gate` fixers of part 1 still run before every one of those pushes.')
+            ->and($gates)->toContain('*Finalization* of that file runs them once on that head, before the full gate.')
+            ->and($gates)->toContain('A run that has no review loop has no open finding to wait for, so it runs them once before its last push.')
+            ->and($gates)->toContain('a run whose brief records `## Risk tier: FAST`')
+            ->and($gates)->toContain('A commit that holds only the verbatim output of the project\'s fixers reopens nothing.')
+            ->and($gates)->toContain('Any hand-written fix reopens the code review')
+            ->and($gates)->toContain('A path is always its own argument, never part of a shell string.')
+            ->and($gates)->toContain('Exit `0` → continue; a passed run leaves no log.')
+            ->and($gates)->toContain(
+                'Exit `4` → a check failed: read the log the JSON names, delete it, fix what it reports, commit, run the `pr-gate` fixers, push, and run the script again.',
+            )
+            ->and($gates)->toContain('is named in the handoff with the check, its failure, and why it cannot be fixed.')
+            ->and($gates)->toContain('Exit `5` → the manifest sets no `fast-checks`: no fast check runs. Record the missing key.')
+            ->and($gates)->toContain('- The fast checks never replace CI or the pre-merge gate: those stay the final word on every merge.')
+            ->and($gates)->toContain('| deferred — runs at convergence | not set>`')
+            ->and($gates)->not->toContain('fast-checks`, on every repository, on the changed files only');
+        expect(strpos($gates, '2. **The `fast-checks`, once, on the head'))
+            ->toBeGreaterThan((int) strpos($gates, '1. **The `pr-gate` fixers, on every repository.**'))
+            ->toBeLessThan((int) strpos($gates, '3. **The checkers and tests, only where CI cannot check.**'));
+    
+        expect(packageSource('rules/general/general.md'))->toContain('| `fast-checks` | (string \| object)[] | The project\'s own fast checks:')
+            ->toContain('Absent: no fast check runs, and `krang` proposes the key');
+        expect(packageSource('docs/installation.md'))->toContain('| `fast-checks` | `run-fast-checks.sh`, the implementer once at convergence;');
+        expect(packageSource('rules/compound-engineering/concurrency.md'))
+            ->toContain('The `fast-checks` take it through `<commands>/_shared/run-fast-checks.sh`.');
+    },
+);
 
 test('krang proposes the fast checks the way it proposes the fixers', function (): void {
     $discovery = packageSource('commands/_shared/orchestration/pr-gate-discovery.inc');
@@ -172,13 +185,16 @@ test('the script of the pre-push step is inside the implementer bash boundary an
     $start = (int) strpos($donatello, '## Bash boundary');
     $boundary = substr($donatello, $start, (int) strpos($donatello, '## Shared task brief') - $start);
 
-    expect($boundary)->toContain('`<commands>/_shared/run-fast-checks.sh` for the project\'s `fast-checks` before each push')
-        ->and($donatello)->toContain('the `fast-checks` result of `<commands>/_shared/run-fast-checks.sh`, and the local checks');
+    expect($boundary)->toContain('`<commands>/_shared/run-fast-checks.sh` for the project\'s `fast-checks` once at convergence')
+        ->and($donatello)->toContain(
+            'the `fast-checks` result of `<commands>/_shared/run-fast-checks.sh` (`deferred — runs at convergence` when a review loop follows), and the local checks',
+        );
 });
 
-test('claude code and codex both carry the fast checks before a push', function (): void {
+test('claude code and codex both carry the fast checks at convergence', function (): void {
     expect(packageSource('agents/donatello.md'))
-        ->toContain('Then run `<commands>/_shared/run-fast-checks.sh` on every repository: it runs the project\'s `fast-checks` on the changed files');
+        ->toContain('Run `<commands>/_shared/run-fast-checks.sh` only at the point part 2 of that section states')
+        ->toContain('Never run it before a push of the review loop.');
     expect(codexPackageHelper(packageSource('codex/agents/donatello.toml'), 'commands/_shared/run-validation.sh'))->toBe(
         '.codex/commands/_shared/run-validation.sh',
     );
@@ -187,13 +203,13 @@ test('claude code and codex both carry the fast checks before a push', function 
     );
     expect(codexPackageHelper(packageSource('codex/agents/donatello.toml'), 'commands/_shared/run-gate.sh'))->toBe('.codex/commands/_shared/run-gate.sh');
     expect(packageSource('CLAUDE.md'))->toContain(
-        'It then runs the project\'s `fast-checks` on the changed files through `commands/_shared/run-fast-checks.sh`',
+        'The project\'s `fast-checks` run once, on the head the code review converged on, through `commands/_shared/run-fast-checks.sh`, never before a push of the review loop',
     );
     expect(packageSource('AGENTS.md'))->toContain(
-        'Then run the project\'s `fast-checks` on the changed files through `<commands>/_shared/run-fast-checks.sh`',
+        'The project\'s `fast-checks` run once, on the head the code review converged on, through `<commands>/_shared/run-fast-checks.sh`, never before a push of the review loop',
     );
     expect(packageSource('commands/_shared/orchestration/batch-preparation.inc'))
-        ->toContain('- Run the `fast-checks` before a push only as `<commands>/_shared/run-fast-checks.sh`.');
+        ->toContain('- Run the `fast-checks` only as `<commands>/_shared/run-fast-checks.sh`. When they run is');
     expect(packageSource('CHANGELOG.md'))->toContain('(#605)');
 });
 
@@ -226,3 +242,39 @@ test('the fast checks of the package run the coding standard of CI on every chan
             ->and($matches($command, 'src/readme.md'))->toBeFalse();
     }
 });
+
+test('finalization runs the fast checks once on the converged head and every other place points to the rule instead of restating it', function (): void {
+    $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
+    $start = (int) strpos($finalization, '### Finalization (only after Review loop converged)');
+
+    expect(substr($finalization, $start))
+        ->toContain('- **Run the fast checks once, on the converged head, before the full gate.**')
+        ->toContain('*Gate placement — deferred to the merge boundary* part 2, which owns the rule, the exit codes, and the fix after a report')
+        ->toContain('A commit of verbatim fixer output reopens nothing, and a hand-written fix reopens the review')
+        ->toContain('A fix of a fast-check report counts as a gate fix here.')
+        ->and(strpos(substr($finalization, $start), 'Run the fast checks once'))
+        ->toBeLessThan((int) strpos(substr($finalization, $start), 'Run the full quality gate now'));
+
+    expect(packageSource('commands/_shared/orchestration/fast-run.inc'))
+        ->toContain('so `donatello` already ran the fast checks once before its last push');
+    expect(packageSource('skills/composer-update-pr/SKILL.md'))
+        ->toContain('the `fast-checks` once through `<commands>/_shared/run-fast-checks.sh` (no review loop follows, as part 2 of that section states)');
+    expect(packageSource('commands/_shared/orchestration/batch-preparation.inc'))
+        ->toContain('It runs no fast check: the resolved conflict reopens the code review, and the fast checks run at its convergence.');
+});
+
+test('no shipped text still runs the fast checks before every push', function (string $path): void {
+    expect(packageSource($path))->not->toMatch('/fast[- ]checks?[^.\n]{0,80}before (each|every|a) push/i');
+})->with([
+    'CLAUDE.md',
+    'AGENTS.md',
+    'agents/donatello.md',
+    'rules/general/general.md',
+    'rules/git/general.md',
+    'docs/installation.md',
+    'skills/resolve-issue/references/quality-gates.md',
+    'skills/composer-update-pr/SKILL.md',
+    'commands/_shared/orchestration/batch-preparation.inc',
+    'commands/_shared/orchestration/pr-gate-discovery.inc',
+    'commands/_shared/run-fast-checks.sh',
+]);

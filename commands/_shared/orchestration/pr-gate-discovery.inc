@@ -37,7 +37,7 @@ The `pr-gate` fixers run before every push, on every repository (`@skills/resolv
 
 ## The fast checks
 
-The `fast-checks` run before every push on the changed files (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary*). `krang` runs steps 1 to 4 a second time for them, beside the `pr-gate` run, with these differences:
+The `fast-checks` run once on the changed files, after the code review converged (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary* part 2). `krang` runs steps 1 to 4 a second time for them, beside the `pr-gate` run, with these differences:
 
 - **Step 1** runs `<commands>/_shared/discover-fixers.sh --key fast-checks` and writes `fast-checks: <status>` into `## Gathered context`. The script finds the static analysis, the coding-standard checker, and the linters the project already installs, each as a `{"command", "files"}` entry. It assumes no tool the dependency files do not name.
 - **Step 2 and step 3** use the branch `chore/ai-olympus-fast-checks`, the worktree `.claude/worktrees/agent-impl-fast-checks-donatello`, and the ledger role `donatello:fast-checks`. The change is `composer config --json extra.ai-olympus.fast-checks '<the commands array>'`, with the lock-hash step of step 3, and the commit is `chore(manifest): propose the fast checks`.
@@ -45,6 +45,6 @@ The `fast-checks` run before every push on the changed files (`@skills/resolve-i
 - **Step 4** runs `<commands>/_shared/discover-fixers.sh --key fast-checks --compare <base SHA> <head SHA>`, on the branch `chore/ai-olympus-fast-checks-<source-slug>`. A refresh keeps every entry the owner added by hand.
 - **A proposal never stops the delivery**, exactly as above. A project with no `fast-checks` keeps working as before: the implementer runs no fast check.
 
-When either pre-push manifest key is absent, krang owns the proposal on a separate pull request. A missing key takes effect only after its proposal merges. On a live lock, krang checks the lock and retries the manifest according to the bounded lock procedure; donatello retries affected fast checks.
+When either gate manifest key is absent, krang owns the proposal on a separate pull request. A missing key takes effect only after its proposal merges. On a live lock, krang checks the lock and retries the manifest according to the bounded lock procedure; donatello retries affected fast checks.
 
 **Helper agents forbidden.** When the project forbids helper agents, no step of this file starts an agent: the session performs each dispatch named here itself, in the role of that agent, or stops on a step it cannot perform, as `commands/_shared/orchestration/helper-agents.inc` states.

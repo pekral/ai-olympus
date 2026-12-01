@@ -5,7 +5,7 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 ### The `FAST` path of step 6
 
 **On a final tier of `FAST` the CR dispatch and its convergence loop are skipped, and nothing else in this step is**: record `stage|skipped|leonardo|tier FAST — <score and signals>` in the routing ledger, then continue at the *Post-convergence scoped pass* bullet below — which runs, unconditionally on this tier, because it is the deterministic validation the `FAST` pipeline rests on and there was no CR round whose head it could already have validated. `raphael` then runs alone after that pass, under the same skip question as in a CR round, and a failed scenario is a residual finding you dispatch `donatello` on; the step-6a reporting dispatch applies exactly as on any other tier, and *Closing a `FAST` run*
-(*Adaptive routing* above) promotes the pull request in place of the convergence loop that normally would. The skip rests on the **final** tier, never the initial one, so a task that grew into an authorization change is reviewed exactly like one that started as one.
+(*Adaptive routing* above) promotes the pull request in place of the convergence loop that normally would. No review loop follows on this tier, so `donatello` already ran the fast checks once before its last push (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary* part 2). The skip rests on the **final** tier, never the initial one, so a task that grew into an authorization change is reviewed exactly like one that started as one.
 
 ### Closing a `FAST` run
 
