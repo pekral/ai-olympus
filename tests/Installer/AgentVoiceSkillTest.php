@@ -317,3 +317,22 @@ test('no human-facing wording says the review loop escalated and the state ident
         )
         ->and(agentVoiceSource('commands/_shared/orchestration/review-review-state.inc'))->toContain('| `escalated` |');
 });
+
+test('the voice skill owns the two-sentence handoff comment to the next person', function (): void {
+    $skill = agentVoiceSource('skills/agent-voice/SKILL.md');
+
+    expect($skill)->toContain('## A handoff comment to the next person has two sentences')
+        ->and($skill)->toContain('Write it only for a named person.')
+        ->and($skill)->toContain('When no person is named, write no handoff comment and report the missing name.')
+        ->and($skill)->toContain('At most two sentences.')
+        ->and($skill)->toContain(
+            'no greeting, no heading, no label such as "TL;DR", no link to the pull request, no footer, no technical detail, and at most one emoji',
+        )
+        ->and($skill)->toContain('Start with the mention.')
+        ->and($skill)->toContain('JIRA: the mention of the account of the person, never the name as plain text.')
+        ->and($skill)->toContain('The first sentence says what is done and its state,')
+        ->and($skill)->toContain('The second sentence says what the mentioned person does next.')
+        ->and($skill)->toContain('Say every point that is not verified inside the two sentences.')
+        ->and($skill)->toContain('A handoff to the tester follows its own rule and is not covered here.')
+        ->and($skill)->toContain('A handoff comment to a named next person has at most two sentences');
+});

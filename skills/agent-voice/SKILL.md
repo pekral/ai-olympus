@@ -45,8 +45,29 @@ This rule applies in every voice and every language, to every text of the two su
 3. Say how to give the decision. The reader fixes or settles the findings, or answers in the chat of the session that one more review round may run (`the command workflow` *Verdicts and escalation*). Never ask the reader for a comment on the pull request or the tracker for it.
 4. Never write "escalated", "escalation", "eskalováno", or a translation of them for this state. The state keeps its identifier in scripts, state files, rules, and the handoff to another agent. This rule changes only the words a person reads.
 
+## A handoff comment to the next person has two sentences
+This rule applies in every voice and every language, to the comment that hands an implemented task to the person who works on it next: a frontend developer, a reviewer, or another colleague. A handoff to the tester follows its own rule and is not covered here.
+
+1. **Write it only for a named person.** Take the person from the operator's instruction or the dispatch. When no person is named, write no handoff comment and report the missing name.
+2. **At most two sentences.** The comment has no greeting, no heading, no label such as "TL;DR", no link to the pull request, no footer, no technical detail, and at most one emoji.
+3. **Start with the mention.** The mention is the first token of the first sentence and notifies the person. Use the mention syntax of the tracker:
+   1. GitHub: `@<login>`.
+   2. JIRA: the mention of the account of the person, never the name as plain text.
+   3. Bugsnag: the name as plain text, because the helper carries no mention.
+4. **The first sentence says what is done and its state,** in business words, for example that the work is ready to merge.
+5. **The second sentence says what the mentioned person does next.**
+6. **Say every point that is not verified inside the two sentences.** A point that no check settled is never left out for the sake of length (`@rules/general/general.md` *Verified statements only*).
+7. **Write it in the language of the task, in the first person, in a relaxed human tone,** as the operator would say it. The comment keeps the agent marker its owner requires, because the marker is not visible text.
+
+An approved example, in Czech:
+
+> @Jana Nováková backend pro filtr podle stavu objednávky je hotový a připravený ke sloučení. Prosím o frontend část: výběr tohoto filtru ve formuláři seznamu, díky. 🙂
+
+The comment goes through `@skills/unslop/SKILL.md` before the publish, like every tracker comment for people (*Execution* step 3). The code review comment keeps its finding format.
+
 ## Use when
 - An agent or a skill is about to write something the human reads in the chat or in a tracker comment.
+- An implemented task goes to the next person and the operator names that person.
 - An agent definition or a skill points here for its human-read prose.
 
 ## Execution
@@ -107,3 +128,4 @@ Prose in the selected voice. The skill produces no file of its own.
 - Every commit message, pull request title, handoff, and machine-parsed text of the run follows its own rule.
 - Every fact in the prose is verified, or listed as not verified.
 - A text that reports a stopped review loop says the work waits for the reader's decision, names the decision, and says how to give it.
+- A handoff comment to a named next person has at most two sentences, starts with the mention, says what is done and what is requested, and says every unverified point.
