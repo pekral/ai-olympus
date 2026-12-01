@@ -136,6 +136,12 @@ test('the trusted classifier section owns the per-step export, the fixed store, 
             '`mktemp -d` created directly below the run directory (`.claude/run/` or `.codex/run/`) with no group or other permission',
         )
         ->and($section)->toContain('A caller lists the exact helper files and every file they source, never a tree')
+        ->and($section)->toContain('3. Run the shell call below, with the two `export` lines of item 4 at its top')
+        ->and($section)->toContain(
+            'in a shell call that starts with the two `export` lines of item 4 (`GIT_NO_REPLACE_OBJECTS=1` and `GIT_CONFIG_COUNT=2` '
+            . 'with `core.hooksPath=/dev/null` and `core.fsmonitor=false`) and runs the fetch as `GIT_ALLOW_PROTOCOL=https git -C',
+        )
+        ->and($section)->not->toContain('with the protocol options of the call')
         ->and($section)->toContain('git init --quiet --bare --template= "<work>/store.git"')
         ->and($section)->toContain('printf \'[core]\n\trepositoryformatversion = 0\n\tbare = true\n\' >"<work>/store.git/config"')
         ->and($section)->toContain('GIT_ALLOW_PROTOCOL=https git -C "<work>/store.git" -c protocol.allow=never -c protocol.https.allow=always')
@@ -163,6 +169,20 @@ test('the trusted classifier section owns the per-step export, the fixed store, 
         ->and($section)->toContain('--config credential.helper= --config \'credential.helper=!gh auth git-credential\'')
         ->and($section)->toContain('and no export (item 7)')
         ->and($section)->toContain('Item 7 replaces the clone where it applies.');
+});
+
+test('the shell call of the export starts with the two export lines of item 4, before any git command', function (): void {
+    $document = exportTrustedCopySource('skills/merge-github-pr/references/merge-exemptions.md');
+    $call = substr($document, (int) strpos($document, "```bash\n   export GIT_NO_REPLACE_OBJECTS=1\n"));
+    $call = substr($call, 0, (int) strpos($call, "\n   ```\n", 10));
+
+    expect($call)->toStartWith("```bash\n   export GIT_NO_REPLACE_OBJECTS=1\n   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath")
+        ->and($call)->toContain('GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false')
+        ->and(strpos($call, 'GIT_NO_REPLACE_OBJECTS=1'))->toBeLessThan((int) strpos($call, 'git init --quiet --bare'))
+        ->and(strpos($call, 'GIT_CONFIG_KEY_0=core.hooksPath'))->toBeLessThan((int) strpos($call, 'git init --quiet --bare'))
+        ->and(strpos($call, 'git init --quiet --bare'))->toBeLessThan((int) strpos($call, 'fetch --quiet --depth=1'))
+        ->and(strpos($call, 'fetch --quiet --depth=1'))->toBeLessThan((int) strpos($call, 'show "${TIP:?}:<path of the script>"'))
+        ->and($call)->toContain('GIT_ALLOW_PROTOCOL=https git -C');
 });
 
 test('every reader of a trusted copy takes the export through the one owner and no brief records it', function (): void {
