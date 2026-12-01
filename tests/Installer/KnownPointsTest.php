@@ -449,7 +449,10 @@ test('the merge checks every known point again on the head it merges, fails clos
 
     expect($skill)
         ->toContain('- **Known points are checked again (hard gate; the low-risk path keeps it)**')
-        ->toContain('read `references/known-points-check.md` and run it before step 3 executes any code from the head.')
+        ->toContain(
+            'read `references/known-points-check.md` and run it before step 3 executes any code from the head, and again after the wait for CI, still before the gate.',
+        )
+        ->toContain('No trusted copy runs after the gate (`references/trusted-record-parser.md` *The procedure* item 4).')
         ->toContain('A refused point, a check that cannot run, and a known point that the review state does not hold stop the merge.')
         ->toContain('using the project\'s default strategy, on every path pinned to the gated head (`--match-head-commit`)')
         ->and(packageSource('skills/merge-github-pr/references/low-risk-path.md'))
@@ -461,6 +464,10 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('A report with decisions and no matching state stops the merge.')
         ->toContain('installed-copy-verdict=verified')
         ->toContain('commands/_shared/review-state.sh commands/_shared/skill-path.sh commands/_shared/state-path.sh')
+        ->toContain('commands/_shared/domain-vocabulary.sh commands/_shared/security-view.sh`')
+        ->toContain(
+            'and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). No trusted copy runs after the gate.',
+        )
         ->toContain('Use `--match-head-commit` with the verified head.')
         ->toContain('- **Full path:** yes.')
         ->toContain('- **Low-risk path:** yes.')
@@ -471,6 +478,9 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('item 3 omits `--record`')
         ->toContain('Item 1 states the case of a state without a record')
         ->toContain('skills/_shared/person-match-store.sh');
+    expect($reference)->not->toContain('refresh the review decisions on that exact head before merge');
+    expect(packageSource('skills/merge-github-pr/references/trusted-record-parser.md'))
+        ->toContain('A step after the gate never runs the loader or the parser again.');
     expect($reference)->not->toContain('Item 2 applies unchanged');
     expect(str_contains($reference, 'cd "<checkout>"'))->toBeFalse();
     expect(packageSource('commands/_shared/review-state.sh'))
