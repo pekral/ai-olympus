@@ -210,3 +210,14 @@ test('the package lists the skill in the README, the skill catalog, the installa
         ->and(mergeFastSource('CHANGELOG.md'))->toContain('the `merge-github-pr-fast` skill merges a hotfix pull request as fast as possible (#406)')
         ->and(mergeFastSource('commands/_shared/orchestration/specialized-reviews.inc'))->toContain('- `merge-github-pr-fast` —');
 });
+
+test('the fallback gate fetches the gated head into the checkout before it checks it out', function (): void {
+    $skill = mergeFastSource('skills/merge-github-pr-fast/SKILL.md');
+    $fallback = substr($skill, (int) strpos($skill, '**Fallback gate.**'));
+
+    expect($fallback)->toContain(
+        '1. Fetch the gated head into the checkout with `git fetch origin <gated head>` and no destination ref, '
+        . 'because step 1 item 6 fetched into the untouched clone. Check it out and confirm a clean tree:',
+    )
+        ->and(strpos($fallback, 'git fetch origin <gated head>'))->toBeLessThan((int) strpos($fallback, 'git status --porcelain'));
+});
