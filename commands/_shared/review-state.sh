@@ -356,8 +356,9 @@ def state_errors:
 
 # The verdict of the state under the effective configuration. A state without a review round never converges.
 # From the cap round on, the orchestrator judges every blocking finding. A hard blocker that is not security-relevant
-# (a Critical, or a severity at or above the threshold) is never deferred: it is fixed, in as many rounds as that
-# takes (`fix-round`). A security finding gets up to `security_rounds` more rounds, whose fix is limited to the
+# (a Critical, or a severity at or above the threshold) is never deferred: it is fixed (`fix-round`). No fixed round
+# limit applies, but a finding still open after `fix_rounds_limit` fix rounds that targeted it escalates to the operator
+# (`fix-rounds-spent`) and keeps blocking. A security finding gets up to `security_rounds` more rounds, whose fix is limited to the
 # security findings and whose review runs at full depth, and escalates to the operator when they are spent. Every
 # other blocking finding is deferrable: the orchestrator decides each one first (`deferral-required`), and what it
 # leaves open is fixed in the next round (`fix-round`). `judged` is the round whose decisions are complete.
