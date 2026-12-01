@@ -1499,7 +1499,8 @@ test('the full gate starts at the landing, never at the first mention of the mer
     $git = (string) file_get_contents($packageDir . '/rules/git/general.md');
     expect($git)->toContain('- **When the full gate starts — the five rules of `@skills/resolve-issue/references/quality-gates.md`');
     expect($git)->toContain(
-        '(1) A branch that changes Markdown only starts no checker and no test before a push, and no full gate on the agent\'s own initiative; the `pr-gate` fixers and the `fast-checks` still run before each push, and the operator\'s own request is the one exception.',
+        '(1) A branch that changes Markdown only starts no checker and no test before a push, and no full gate on the agent\'s own initiative; '
+        . 'the `pr-gate` fixers and the `fast-checks` still run before each push, and the operator\'s own request is the one exception.',
     );
     expect($git)->toContain('(2) A mention of merging never starts the gate');
     expect($git)->toContain('(3) The session the operator talks to says in one line');
