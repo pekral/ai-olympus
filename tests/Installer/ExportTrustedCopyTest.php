@@ -62,7 +62,9 @@ test('the verifier reads a tracked copy against its blob and keeps every other r
     $script = exportTrustedCopySource('skills/_shared/verify-installed-copy.sh');
 
     expect($script)->toContain('#   3. For a path below an installed `skills/` or `commands/` directory that the default branch does not track at that')
-        ->and($script)->toContain('#      A path that the default branch tracks at the installed path needs no recorded hash: its blob at the commit is the')
+        ->and($script)->toContain(
+            '#      A path that the default branch tracks at the installed path needs no recorded hash: its blob at the commit is the',
+        )
         ->and($script)->toContain('"$(git -C "$root" cat-file -t "$commit:$path" </dev/null 2>/dev/null)" != \'blob\' ]]; then');
 
     foreach ([
@@ -86,7 +88,9 @@ test('the trusted classifier section owns the export, the installs only for an u
 
     expect($section)->toContain('7. **The trusted export — no clone, no install, no gate lock.**')
         ->and($section)->toContain('`<skills>/_shared/export-trusted-copy.sh`, whose header owns the checks')
-        ->and($section)->toContain('comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins, fetched by object id')
+        ->and($section)->toContain(
+            'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins, fetched by object id',
+        )
         ->and($section)->toContain('An empty path list, a `TIP` that is not a full object id, a path with no blob, a blob that is a symbolic link')
         ->and($section)->toContain('A caller lists the exact helper files and every file they source, never a tree')
         ->and($section)->toContain('`git fetch --quiet origin "+refs/heads/<default branch>:refs/remotes/origin/<default branch>"`')
@@ -109,20 +113,30 @@ test('every reader of a trusted copy takes the export through the one owner and 
 
     expect($parser)->toContain('**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export')
         ->and($parser)->toContain('The export needs no clone, no install, and no gate lock, and one export serves every agent of the run.')
-        ->and($parser)->toContain('the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install')
-        ->and($delivery)->toContain('The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 replaces the clone and the verifier call')
+        ->and($parser)->toContain(
+            'the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install',
+        )
+        ->and($delivery)->toContain(
+            'The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 replaces the clone and the verifier call',
+        )
         ->and($delivery)->toContain('as `<export>/<adapter path>` when the trusted export serves the run')
         ->and($krang)->toContain('## Trusted copy       <the one trusted export (`export=<dir> tip=<TIP> package=<commit id or none>`)')
         ->and($krang)->toContain('every later agent of the run reads it and proves the copy again, and builds none for the same `TIP`')
-        ->and($leonardo)->toContain('reuse the one the brief\'s `## Trusted copy` records after your own verifier call, and build none for the same `TIP`');
+        ->and($leonardo)->toContain(
+            'reuse the one the brief\'s `## Trusted copy` records after your own verifier call, and build none for the same `TIP`',
+        );
 });
 
 test('the network exception and the consent table name the two fetches of the export', function (): void {
     $rule = exportTrustedCopySource('rules/compound-engineering/orchestration.md');
 
-    expect($rule)->toContain('The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 instead of the clone')
+    expect($rule)->toContain(
+        'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 instead of the clone',
+    )
         ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`. It runs no install and takes no gate lock')
-        ->and($rule)->toContain('| Build or re-prove the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7')
+        ->and($rule)->toContain(
+            '| Build or re-prove the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7',
+        )
         ->and($rule)->toContain('with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |');
 });
 
@@ -137,7 +151,9 @@ test('the history-exposure line never stands in the header block of the GitHub r
     $cr = exportTrustedCopySource('skills/_shared/cr-header.sh');
 
     expect($tldr)->not->toContain('History exposure:')
-        ->and($functional)->toContain('History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private, as the first line under this `## Functional Review` heading, never in the header block above and never under `## TL;DR`')
+        ->and($functional)->toContain(
+            'History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private, as the first line under this `## Functional Review` heading, never in the header block above and never under `## TL;DR`',
+        )
         ->and($publisher)->toContain('if cr_header_focused_marker <"$TMP_ROOT/meta.md" && [[ "$CR_FOCUSED_CANONICAL" -ne 1 ]]; then')
         ->and($publisher)->toContain('a full-review record with the history-exposure line in the header block publishes nothing')
         ->and($publisher)->toContain('a full-review record with the history-exposure line in the body publishes')
@@ -153,10 +169,14 @@ test('the merge-preparation draft runs beside the review round and only the verd
     $april = exportTrustedCopySource('agents/april.md');
 
     expect($readiness)->toContain('**Prepare the draft while the review round runs.**')
-        ->and($readiness)->toContain('In a run that starts its dispatches in the background (the operator batch of `commands/_shared/orchestration/batch-preparation.inc`)')
+        ->and($readiness)->toContain(
+            'In a run that starts its dispatches in the background (the operator batch of `commands/_shared/orchestration/batch-preparation.inc`)',
+        )
         ->and($readiness)->toContain('In a run that dispatches one agent at a time, skip the draft and run the dispatch below unchanged.')
         ->and($readiness)->toContain('The draft publishes nothing and deletes nothing.')
-        ->and($readiness)->toContain('It fills only the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block')
+        ->and($readiness)->toContain(
+            'It fills only the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block',
+        )
         ->and($readiness)->toContain('A head that moved after the draft was prepared discards the draft')
         ->and($april)->toContain('## Merge-preparation draft mode')
         ->and($april)->toContain('It publishes nothing and deletes nothing.')
