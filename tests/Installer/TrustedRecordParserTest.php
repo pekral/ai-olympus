@@ -114,11 +114,11 @@ test('the merge gate checks the gate record only with the verified copy of the r
         )
         ->and($section)->toContain('No verified copy accepts no record: handle it like exit `10`')
         ->and(trustedRecordParserSource('skills/merge-github-pr/SKILL.md'))->toContain(
-            'Run the trusted copy of `commands/_shared/verify-gate.sh --tier full <headRefOid>` '
+            'Run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <headRefOid>` '
             . '(`references/trusted-record-parser.md`) on the checked-out head',
         )
         ->and(trustedRecordParserSource('commands/_shared/orchestration/verify-merge-readiness.inc'))->toContain(
-            'run the trusted copy of `commands/_shared/verify-gate.sh --tier full <head SHA>`',
+            'run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <head SHA>`',
         );
 });
 
@@ -212,7 +212,7 @@ test('the fast merge loads the pull request and checks the gate record only with
         . installerDocsSection($skill, '### 2. Security check — one pass, inline')
         . installerDocsSection($skill, '### 3. The gate');
     $loader = '`skills/code-review-github/scripts/load-issue.sh';
-    $verifier = '`commands/_shared/verify-gate.sh';
+    $verifier = '`<commands>/_shared/verify-gate.sh';
 
     expect($section)->toContain('the path the verifier checks is `skills/code-review-github/scripts/load-issue.sh`')
         ->and($section)->toContain(

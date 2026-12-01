@@ -81,7 +81,7 @@ Source 2 of the approval check (`@rules/git/pull-requests.md` *Merging*) counts 
 
 ## The trusted gate-record check
 
-Step 3 item 1 runs the trusted copy of `commands/_shared/verify-gate.sh --tier full <headRefOid>`, never the copy of the checked-out head. Its verdict decides whether a recorded gate run stands in for the gate, so a head that edits the script would decide its own gate. `@skills/verify-merge-readiness/SKILL.md` step 3 and the *Fallback gate* of `@skills/merge-github-pr-fast/SKILL.md` run it the same way.
+Step 3 item 1 runs the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <headRefOid>`, never the copy of the checked-out head. Its verdict decides whether a recorded gate run stands in for the gate, so a head that edits the script would decide its own gate. `@skills/verify-merge-readiness/SKILL.md` step 3 and the *Fallback gate* of `@skills/merge-github-pr-fast/SKILL.md` run it the same way.
 
 1. Use the clone and the copies of items 1 and 2 of the procedure.
 2. Run the shell call of *The trusted classifier* item 4, with its two `export` lines, its ref check, and its `TIP` check, and change two points of it:

@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: a shipped text no longer starts a command with a bare `commands/_shared/<script>` path, which exists only in a clone of the package and never in a host project (#755). The commands name the installed copy as `<commands>/_shared/<script>`, and `rules/general/general.md` *Installed script paths* states once that `<commands>` is `.claude/command-support` for Composer Claude Code, `${CLAUDE_PLUGIN_ROOT}/commands` for the native plugin, and `.codex/commands` for Codex. The installer still copies every file unchanged, so the trusted-copy check of `verify-installed-copy.sh` is unaffected, and a trusted-copy step still runs the copy of the untouched clone.
+
 - 🔧 **Changed**: `/do-it` runs its queue without a progress report (#777). The run no longer schedules a recurring report (`CronCreate` on Claude Code) and no longer emits a report at a state change (Codex), and `commands/_shared/orchestration/queue-progress-report.inc`, `skills/do-it/references/progress-report.md`, and the `## Progress report` section of the queue brief are removed. The final report, with every item, its pull request, status, and blocker, stays as it is, and no other step of the queue changes.
 
 - 🔧 **Changed**: `/do-it` gives every item of its queue a kind. A `task` item, a new task from the issue tracker, runs the pipeline of `/prepare-issue-for-merge` without `--merge`, so its pull request ends merge-ready. A `review` item, which only processes the code-review comments of a named open pull request, runs the review-and-fix loop of `/process-code-review` on that pull request to convergence and creates no issue.

@@ -18,7 +18,7 @@ extract-findings.sh --self-test
 
 - Without `--store`, the script prints the extracted records, one JSON object per line.
 - With `--store`, the script merges the records into that JSON Lines file by `id` and replaces the file atomically. It prints one summary line. One writer uses a store at a time.
-- With `--round`, the script reads one round report of the review loop and prints one review-loop record (schema 2, see *Review-loop records* below) per finding identity. It writes nothing. `commands/_shared/review-state.sh` keeps the loop state.
+- With `--round`, the script reads one round report of the review loop and prints one review-loop record (schema 2, see *Review-loop records* below) per finding identity. It writes nothing. `<commands>/_shared/review-state.sh` keeps the loop state.
 - With `--validate`, the script checks a record file. A file holds records of one schema, and each record is checked against its schema.
 - With `--header`, the script reads one report and writes nothing. It prints `{"revision","time"}`: the `Reviewed revision` and the `Last updated` time in UTC, from the same parse the extraction uses. It refuses with exit `3` every report that the extraction refuses while reading it.
 - Exit `0` is success, `1` a usage error, `2` a missing tool, `3` a malformed or incomplete report or store. After exit `3` nothing is written.
@@ -119,7 +119,7 @@ The record carries what the next phases read, so they need no second extraction:
 - A prevention proposal cites `category`, `cause_key`, `subsystem`, `reproducer`, and `expected_behavior`.
 - Routing by tier reads `severity`.
 
-Phase 1 does not run the extractor from the review loop, store records anywhere by default, or group them. Issue #225 adds the round mode below: the review loop runs it through `commands/_shared/review-state.sh`, and it writes no store record. Phase 4 wires those steps: `commands/_shared/feedback-loop.sh` runs the extractor, and `feedback-loop.md` fixes the store and passes the canonical `nameWithOwner` as `--repo`.
+Phase 1 does not run the extractor from the review loop, store records anywhere by default, or group them. Issue #225 adds the round mode below: the review loop runs it through `<commands>/_shared/review-state.sh`, and it writes no store record. Phase 4 wires those steps: `<commands>/_shared/feedback-loop.sh` runs the extractor, and `feedback-loop.md` fixes the store and passes the canonical `nameWithOwner` as `--repo`.
 
 ## Review-loop records (schema 2)
 
@@ -169,7 +169,7 @@ The `finding_id` is the first 16 hex digits of the SHA-256 of these lines, joine
 
 - **The line number and the wording never enter the identity.** A finding repeated without change, reworded, or moved to another line of the same file keeps its `finding_id`.
 - **The file does.** Two defects of one rule section in two files are two findings, even in one subsystem, where the store fingerprint counts them once.
-- **Conservative fallback.** Two findings of one rule section in one file share an identity. `--round` merges them into one record: the higher severity, the more blocking status (`confirmed`, then `new`, then `needs-verification`, then `resolved`, then `dismissed`), and the security flag of either side win. The merge never lowers what blocks: a fix of one of the two leaves the identity open while the round still reports the other. `reports` counts the merged findings, and `commands/_shared/review-state.sh known` refuses a record that merges more than one.
+- **Conservative fallback.** Two findings of one rule section in one file share an identity. `--round` merges them into one record: the higher severity, the more blocking status (`confirmed`, then `new`, then `needs-verification`, then `resolved`, then `dismissed`), and the security flag of either side win. The merge never lowers what blocks: a fix of one of the two leaves the identity open while the round still reports the other. `reports` counts the merged findings, and `<commands>/_shared/review-state.sh known` refuses a record that merges more than one.
 - A renamed file gives a new identity. The old one leaves the loop only by the reviewer's re-read, like any other finding.
 
 ### Status from the round report
@@ -177,15 +177,15 @@ The `finding_id` is the first 16 hex digits of the SHA-256 of these lines, joine
 - A finding with an `Evidence` field is `new`.
 - A finding under `## Findings` without one is refused: `--round` exits 3 with `Evidence is required; move an unproven point under ## Needs verification`. Store mode still reads it, so reports written before the field existed keep their records.
 - Every entry under `## Needs verification` is `needs-verification`.
-- `confirmed`, `resolved`, `dismissed`, and `known` are never read from a report. `commands/_shared/review-state.sh` sets them, and `skills/process-code-review/references/review-state.md` owns who may.
+- `confirmed`, `resolved`, `dismissed`, and `known` are never read from a report. `<commands>/_shared/review-state.sh` sets them, and `skills/process-code-review/references/review-state.md` owns who may.
 
 ### Later rounds
 
-`--round` prints every finding of the report it reads and applies no round filter. The later-round rule of `@rules/code-review/general.md` *Later rounds raise only new Critical findings* belongs to the reviewer. `commands/_shared/review-state.sh record` records every finding the round reports.
+`--round` prints every finding of the report it reads and applies no round filter. The later-round rule of `@rules/code-review/general.md` *Later rounds raise only new Critical findings* belongs to the reviewer. `<commands>/_shared/review-state.sh record` records every finding the round reports.
 
 ### Security relevance
 
-A record is `security: true` when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its `Raised by` value names the independent security view (`security_lens` of `commands/_shared/security-view.sh`), when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers.
+A record is `security: true` when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its `Raised by` value names the independent security view (`security_lens` of `<commands>/_shared/security-view.sh`), when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers.
 The match is broad on purpose. A false positive keeps a finding blocking and shows a known point only as its link. A false negative would let a security finding be dismissed, deferred, or described in a known point.
 
 ### What `--validate` rejects in a schema-2 file

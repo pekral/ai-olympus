@@ -27,7 +27,7 @@ test('the consent table names krang as the only agent that closes a superseded p
         ->and($row)->toContain('the one owner of the `-vN` path')
         ->and($row)->toContain('L1 inside an orchestrated run that already owns the work unit')
         ->and($row)->toContain('The comment goes through `upsert-comment.sh` (`agent-note`)')
-        ->and($row)->toContain('the close through `commands/_shared/audit-trail.sh run --`')
+        ->and($row)->toContain('the close through `<commands>/_shared/audit-trail.sh run --`')
         ->and($row)->toContain('It is the only agent that closes a superseded pull request, and it closes no other pull request');
 });
 
@@ -58,7 +58,7 @@ test('the -vN path has one owner, and the other files point to it', function ():
         ->and($batch)->toContain('This is the one description of the `-vN` path, and every other file points here.')
         ->and($batch)->toContain('It never closes a pull request.')
         ->and($batch)->toContain(
-            'AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- gh pr close <replaced number>',
+            'AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr close <replaced number>',
         )
         ->and($batch)->toContain('A new pull request that is not open leaves the replaced one open.')
         ->and($batch)->toContain(

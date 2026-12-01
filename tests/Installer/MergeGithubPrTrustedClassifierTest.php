@@ -43,5 +43,5 @@ test('the FAST-tier exemption re-runs the trusted classifier', function (): void
 
     expect($fastSection)->toContain('1. **Re-run the trusted classifier over the PR\'s own file list.**')
         ->and($fastSection)->toContain('(*The trusted classifier* below)')
-        ->and($fastSection)->not->toContain('pipe it into `commands/_shared/classify-risk.sh --files -`');
+        ->and($fastSection)->not->toContain('pipe it into `<commands>/_shared/classify-risk.sh --files -`');
 });

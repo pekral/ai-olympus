@@ -31,7 +31,7 @@ How this differs from its neighbours:
 - `@skills/git-history-exposure-audit/SKILL.md` reads the git history and the GitHub texts for values that a later commit removed from the code, and in a review the commits a pull request adds. This skill audits the code at its security boundaries and never reads the history.
 - `composer security-audit` is this repository's Composer alias for `composer audit` (dependency advisories). It is a different thing in a different namespace and keeps its name.
 
-**Audit profiles are not risk tiers.** The profiles `quick`, `standard`, and `deep` set how deep the audit goes. The risk tiers `FAST`, `STANDARD`, and `CRITICAL` of `commands/_shared/classify-risk.sh` set how much review a change needs. The two never map onto each other, and an audit never reads or sets a risk tier.
+**Audit profiles are not risk tiers.** The profiles `quick`, `standard`, and `deep` set how deep the audit goes. The risk tiers `FAST`, `STANDARD`, and `CRITICAL` of `<commands>/_shared/classify-risk.sh` set how much review a change needs. The two never map onto each other, and an audit never reads or sets a risk tier.
 
 ---
 

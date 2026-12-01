@@ -230,7 +230,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
     foreach ([$github, $jira] as $skill) {
         expect($skill)->toContain('Every CR run **posts a new review**');
         expect($skill)->toContain(
-            'commands/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
+            '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
                 . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>',
         );
         expect($skill)->not->toContain('skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>');
@@ -1053,7 +1053,7 @@ test('code review verifies every Moderate finding by a real check before publish
     expect($rule)->toContain('Run the check that its `Evidence` kind names, in this run, and observe the result');
     expect($rule)->toContain('The CI result of the exact head that shows the failure, valid only under the *Staleness guard*');
     expect($rule)->toContain(
-        'through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource <name>` '
+        'through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource <name>` '
         . 'for the resource it uses (`test-services`, `cpu`, or `checkout`).',
     );
     expect($rule)->toContain('The trace of `logic-trace` below, when the reviewer cannot run the command');
@@ -2599,14 +2599,14 @@ test('the project instruction sources of a review are read through a default-bra
         ->and($manifest)->toContain('A failed read, an empty output, or invalid JSON gives `{}` and the review says why.')
         ->and($manifest)->toContain('This is the reader of the review gate because the gate runs after the head is checked out;')
         ->and($manifest)->toContain(
-            '`commands/_shared/read-manifest.sh` stays the reader everywhere else (`@rules/general/general.md` *Project manifest*).',
+            '`<commands>/_shared/read-manifest.sh` stays the reader everywhere else (`@rules/general/general.md` *Project manifest*).',
         )
         ->and($manifest)->not->toContain('trusted copy')
         ->and($manifest)->not->toContain('`cmp`')
         ->and($skill)->toContain($manifestRead)
         ->and($skill)->toContain('the project manifest by git ref in the same shell call')
         ->and($skill)->toContain('a failed read, an empty output, or invalid JSON gives `{}` and the review says why')
-        ->and($skill)->not->toContain('trusted copy of `commands/_shared/read-manifest.sh`');
+        ->and($skill)->not->toContain('trusted copy of `<commands>/_shared/read-manifest.sh`');
 
     // The accepted shape lives with the owner of the resolution, and no consumer restates it.
     $owner = (string) file_get_contents($packageDir . '/skills/merge-github-pr/references/merge-exemptions.md');
@@ -4722,7 +4722,7 @@ test('every code-review report is published as a new comment on each destination
     $rule = codeReviewRuleContents();
     $updateInPlace = '/\b(?:update|updates|updated|rewrites?)\b[^.\n]{0,60}\bin place\b(?! of)/i';
 
-    expect(substr_count($contract, 'commands/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
+    expect(substr_count($contract, '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
         . '<reviewed head SHA> --meta-file'))->toBe(1)
         ->and($contract)->not->toContain('skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>')
         ->and($contract)->toContain('posts it via `skills/code-review-github/scripts/upsert-comment.sh --create` on **each** entry in `closingIssues[]`')

@@ -64,7 +64,7 @@ test('the pre-push gate runs the pr-gate fixers on every repository and the chec
 
     expect($gates)->toContain('- **The one exception is the pre-push gate.** Before each push of a commit to a pull request')
         ->and($gates)->toContain('1. **The `pr-gate` fixers, on every repository.** `pr-gate` lists fixers only: checkers and tests never belong in it.')
-        ->and($gates)->toContain('run its commands in the listed order in one `commands/_shared/run-gate.sh --exclusive` call')
+        ->and($gates)->toContain('run its commands in the listed order in one `<commands>/_shared/run-gate.sh --exclusive` call')
         ->and($gates)->toContain('Commit every file they change, then push.')
         ->and($gates)->toContain('A second exit `4` is a problem the fixers cannot fix')
         ->and($gates)->toContain('Without `pr-gate` no fixer runs before a push.')
@@ -86,7 +86,7 @@ test('the pre-push gate runs the pr-gate fixers on every repository and the chec
     $concurrency = packageSource('rules/compound-engineering/concurrency.md');
     expect($concurrency)->toContain('The pre-push `pr-gate` fixers take a CPU slot through `run-gate.sh --exclusive` with `--resource cpu`.');
     expect($concurrency)->not->toContain('`run-gate.sh --tier pr` and `--tier full` hold it for the run.');
-    expect($gates)->not->toContain('`commands/_shared/run-gate.sh --tier pr` when the manifest sets `pr-gate`')
+    expect($gates)->not->toContain('`<commands>/_shared/run-gate.sh --tier pr` when the manifest sets `pr-gate`')
         ->and($gates)->not->toContain('Without `pr-gate` nothing runs before a push');
 });
 
@@ -96,15 +96,15 @@ test('krang discovers the fixers once, proposes the key through one pull request
 
     expect($krang)->toContain('→ load `commands/_shared/orchestration/pr-gate-discovery.inc`, run its step 1, then proceed to step 4.')
         ->and($krang)->toContain('Then run steps 3 and 4 of `commands/_shared/orchestration/pr-gate-discovery.inc`.')
-        ->and($krang)->toContain('`commands/_shared/discover-fixers.sh` (the project\'s fixers; reads dependency files from git, writes nothing)');
+        ->and($krang)->toContain('`<commands>/_shared/discover-fixers.sh` (the project\'s fixers; reads dependency files from git, writes nothing)');
     expect($discovery)->toContain('- `configured` → the manifest sets `pr-gate`. The script analysed nothing, and you analyse nothing either.')
         ->and($discovery)->toContain('`gh pr list --head chore/ai-olympus-pr-gate --state all --json number,state,url`')
         ->and($discovery)->toContain('A closed or merged one is the owner\'s decision, and a run never reopens it.')
         ->and($discovery)->toContain('`composer config --json extra.ai-olympus.pr-gate \'<the commands array>\'`')
-        ->and($discovery)->toContain('`commands/_shared/run-gate.sh --exclusive --command "composer update --lock --no-install"`')
+        ->and($discovery)->toContain('`<commands>/_shared/run-gate.sh --exclusive --command "composer update --lock --no-install"`')
         ->and($discovery)->toContain('The pull request states what the discovery searched (`searched`)')
         ->and($discovery)->toContain('The run does not review or merge the proposal: the owner decides it.')
-        ->and($discovery)->toContain('`commands/_shared/discover-fixers.sh --compare <base SHA> <head SHA>`')
+        ->and($discovery)->toContain('`<commands>/_shared/discover-fixers.sh --compare <base SHA> <head SHA>`')
         ->and($discovery)->toContain('the root session runs steps 1 to 3 once for the whole batch, never once per unit.')
         ->and($discovery)->toContain(
             '**Check again right before the dispatch:** run the `gh pr list` of step 2 and '
@@ -137,8 +137,8 @@ test('claude code and codex both carry the pr-gate rule', function (): void {
     );
     $donatello = packageSource('agents/donatello.md');
     expect($donatello)
-        ->toContain('Before each push, run the `pr-gate` fixers on every repository: read the key with `commands/_shared/read-manifest.sh`')
-        ->toContain('The checks run as `commands/_shared/run-gate.sh --tier full --actor donatello`.');
+        ->toContain('Before each push, run the `pr-gate` fixers on every repository: read the key with `<commands>/_shared/read-manifest.sh`')
+        ->toContain('The checks run as `<commands>/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($donatello)->not->toContain('--tier pr --actor donatello');
     expect(packageSource('rules/general/general.md'))->toContain('| `pr-gate` | string[] | The project\'s fixers, and fixers only.');
     expect(packageSource('docs/installation.md'))->toContain('"pr-gate": ["composer fix"]');
@@ -146,7 +146,7 @@ test('claude code and codex both carry the pr-gate rule', function (): void {
     expect(packageSource('AGENTS.md'))->toContain('- Before each push run the `pr-gate` fixers on every repository');
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
     expect($batch)->toContain(
-        '- Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
+        '- Run the `pr-gate` fixers before a push only as one `<commands>/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
     );
     expect($batch)->not->toContain('--tier pr --actor <your role>');
     expect(packageSource('CHANGELOG.md'))->toContain('(#555)');

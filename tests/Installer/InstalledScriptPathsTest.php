@@ -2,11 +2,13 @@
 
 declare(strict_types = 1);
 
-// A host project has no top-level `skills/` directory: the installer copies `skills/` to
-// `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex) and rewrites no content
+// A host project has no top-level `skills/` or `commands/` directory: the installer copies `skills/` to
+// `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex), and `commands/` to
+// `.claude/command-support/` (Claude Code) and `.codex/commands/` (Codex), and rewrites no content
 // (`rules/general/general.md` *Installed script paths*). A command that starts with a bare
-// `skills/_shared/<script>` therefore fails in every host project, and an agent that follows it
-// can skip a step silently (issue #749: the gate ran without the machine lock).
+// `skills/_shared/<script>` or `commands/_shared/<script>` therefore fails in every host project, and
+// an agent that follows it can skip a step silently (issues #749 and #755: the gate ran without the
+// machine lock).
 
 /**
  * A command is an inline code span, or a line of a fenced block, whose first word is the script,
@@ -21,7 +23,7 @@ function installedScriptPathsCommandPattern(): string
     $prefix = '(?:\$ )?(?:[A-Z][A-Z0-9_]*=(?:<[^>]*>|"[^"]*"|\S+) )*(?:(?:bash|sh|php) )?"?';
     $start = '(?:\A\s*|(?:&&|\|\||\||;|\$\(|\()\s*)';
 
-    return '/' . $start . $prefix . '\Kskills\/_shared\/[\w-]+\.(?:sh|php|jq|py)(?!\s+(?:skills|commands)\/)/';
+    return '/' . $start . $prefix . '\K(?:skills|commands)\/_shared\/(?:[\w-]+\/)?[\w-]+\.(?:sh|php|jq|py)(?!\s+(?:skills|commands)\/)/';
 }
 
 /**
@@ -31,19 +33,21 @@ function installedScriptPathsShippedTexts(): array
 {
     return array_filter(
         packageTextFiles(),
-        static fn (string $relativePath): bool => preg_match('#^(rules|agents|codex|commands|skills)/.*\.(md|inc|toml)$#', $relativePath) === 1,
+        static fn (string $relativePath): bool => $relativePath === 'AGENTS.md'
+            || preg_match('#^(rules|agents|codex|commands|skills)/.*\.(md|inc|toml)$#', $relativePath) === 1,
         ARRAY_FILTER_USE_KEY,
     );
 }
 
 /**
- * These lines state the bare form on purpose: the Codex mapping of a bare `skills/<path>`, and the
+ * These lines state the bare form on purpose: the Codex mapping of a bare `skills/<path>` or `commands/<path>`, and the
  * lines that hand the verifier a path relative to a clone that ships the package.
  */
 function installedScriptPathsStatesBareForm(string $line): bool
 {
     $markers = [
         'A bare `skills/<path>`',
+        'names a shipped script by a **bare** path',
         '| Default branch ships the package |',
         'The path the verifier checks is `skills/_shared/',
         '- **Verify the seven files the script reads:**',
@@ -120,14 +124,14 @@ function installedScriptPathsBareCommands(): array
 }
 
 /**
- * @return array<int, string> the file names of the scripts that a shipped text names as `<skills>/_shared/<name>`
+ * @return array<int, string> the paths below `_shared/` of the scripts that a shipped text names as `<$placeholder>/_shared/<name>`
  */
-function installedScriptPathsNamedScripts(): array
+function installedScriptPathsNamedScripts(string $placeholder = 'skills'): array
 {
     $names = [];
 
     foreach (installedScriptPathsShippedTexts() as $contents) {
-        preg_match_all('#<skills>/_shared/([\w-]+\.(?:sh|php|jq|py))#', $contents, $matches);
+        preg_match_all('#<' . $placeholder . '>/_shared/((?:[\w-]+/)?[\w-]+\.(?:sh|php|jq|py))#', $contents, $matches);
         $names = [...$names, ...$matches[1]];
     }
 
@@ -136,34 +140,38 @@ function installedScriptPathsNamedScripts(): array
 
 /**
  * @param array<int, string> $scripts
- * @return array<int, string> the installed paths below `$skillsRoot` that do not exist
+ * @return array<int, string> the installed paths below `$installedRoot` that do not exist
  */
-function installedScriptPathsMissing(string $root, array $scripts, string $skillsRoot): array
+function installedScriptPathsMissing(string $root, array $scripts, string $installedRoot): array
 {
-    $paths = array_map(static fn (string $script): string => $skillsRoot . '/_shared/' . $script, $scripts);
+    $paths = array_map(static fn (string $script): string => $installedRoot . '/_shared/' . $script, $scripts);
 
     return array_values(array_filter($paths, static fn (string $path): bool => !is_file($root . '/' . $path)));
 }
 
 /**
  * @param array<int, string> $scripts
- * @return array<int, string> the installed paths below `$skillsRoot` whose bytes differ from the package source
+ * @param string $sourceRoot the package directory the installed root is copied from (`skills` or `commands`)
+ * @return array<int, string> the installed paths below `$installedRoot` whose bytes differ from the package source
  */
-function installedScriptPathsRewritten(string $root, array $scripts, string $skillsRoot): array
+function installedScriptPathsRewritten(string $root, array $scripts, string $installedRoot, string $sourceRoot = 'skills'): array
 {
-    $paths = array_map(static fn (string $script): string => $skillsRoot . '/_shared/' . $script, $scripts);
     $packageDir = dirname(__DIR__, 2);
+    $rewritten = [];
 
-    return array_values(array_filter(
-        $paths,
-        static fn (string $path): bool => hash_file('sha256', $root . '/' . $path) !== hash_file(
-            'sha256',
-            $packageDir . '/skills/_shared/' . basename($path),
-        ),
-    ));
+    foreach ($scripts as $script) {
+        $installed = hash_file('sha256', $root . '/' . $installedRoot . '/_shared/' . $script);
+        $source = hash_file('sha256', $packageDir . '/' . $sourceRoot . '/_shared/' . $script);
+
+        if ($installed !== $source) {
+            $rewritten[] = $installedRoot . '/_shared/' . $script;
+        }
+    }
+
+    return $rewritten;
 }
 
-test('no shipped text starts a command with a bare skills/_shared script path', function (): void {
+test('no shipped text starts a command with a bare skills/_shared or commands/_shared script path', function (): void {
     expect(installedScriptPathsBareCommands())->toBe([]);
 });
 
@@ -171,6 +179,14 @@ test('the guard recognises a bare command and lets the path forms of the package
     $command = installedScriptPathsCommandPattern();
 
     expect(preg_match($command, 'skills/_shared/assert-current-repo.sh <URL>'))->toBe(1);
+    expect(preg_match($command, 'commands/_shared/run-gate.sh --exclusive --command "<command>"'))->toBe(1);
+    expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- gh pr close 5'))->toBe(1);
+    expect(preg_match($command, 'x=$(commands/_shared/state-path.sh --key a)'))->toBe(1);
+    expect(preg_match($command, '<commands>/_shared/run-gate.sh --exclusive'))->toBe(0);
+    expect(preg_match($command, '<clone>/commands/_shared/classify-risk.sh <arguments>'))->toBe(0);
+    expect(preg_match($command, 'git show "${TIP:?}:commands/_shared/read-manifest.sh"'))->toBe(0);
+    expect(preg_match($command, 'commands/_shared/read-manifest.sh skills/_shared/cr-header.sh'))->toBe(0);
+    expect(preg_match($command, 'commands/_shared/krang-workflow.inc'))->toBe(0);
     expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/cr-header.sh --report <file>'))->toBe(1);
     expect(preg_match($command, 'bash skills/_shared/quiet-run-check.sh verify'))->toBe(1);
     expect(preg_match($command, 'x=$(skills/_shared/state-path.sh --key a)'))->toBe(1);
@@ -189,6 +205,7 @@ test('the resolution rule of the installed script paths is stated once', functio
 
     expect($owners)->toBe(['rules/general/general.md']);
     expect(packageSource('rules/general/general.md'))->toContain('`<skills>` is the installed skills directory');
+    expect(packageSource('rules/general/general.md'))->toContain('`<commands>` is the installed command directory');
 });
 
 test('every script a shipped text names as <skills>/_shared is installed unchanged below both skills roots', function (): void {
@@ -223,24 +240,42 @@ test('a host project that keeps only one skills root still holds every named scr
     });
 });
 
+test('every script a shipped text names as <commands>/_shared is installed unchanged below both command roots', function (): void {
+    $scripts = installedScriptPathsNamedScripts('commands');
+
+    // Without this the walk could stop finding references and the checks would pass vacuously.
+    expect($scripts)->toContain('run-gate.sh');
+    expect(count($scripts))->toBeGreaterThan(20);
+
+    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
+        expect($result['exitCode'])->toBe(0);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.claude/command-support'))->toBe([]);
+        expect(installedScriptPathsMissing($result['root'], $scripts, '.codex/commands'))->toBe([]);
+        expect(installedScriptPathsRewritten($result['root'], $scripts, '.claude/command-support', 'commands'))->toBe([]);
+        expect(installedScriptPathsRewritten($result['root'], $scripts, '.codex/commands', 'commands'))->toBe([]);
+    });
+});
+
 test('a trusted-copy step never runs the host-root copy of a script', function (): void {
     $rule = packageSource('rules/general/general.md');
 
     expect($rule)->toContain('**A trusted copy is never the host-root copy.**')
         ->and($rule)->toContain('`<clone>/skills/...`, or `<clone>/<skills>/...` when the default branch ships no `skills/`')
         ->and($rule)->toContain('`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6')
-        ->and($rule)->toContain('never the copy of the other harness root');
+        ->and($rule)->toContain('never the copy of the other harness root')
+        ->and($rule)->toContain('`<clone>/commands/_shared/<name>`, or `<clone>/<commands>/_shared/<name>` when the default branch ships no `commands/`');
 });
 
-test('the Codex entry points map the <skills> placeholder to the installed Codex skills root', function (): void {
+test('the Codex entry points map the <skills> and <commands> placeholders to the installed Codex roots', function (): void {
     $mapping = '`<skills>/<path>` means `.agents/skills/<path>` (`.codex/rules/general/general.md` *Installed script paths*)';
+    $commandsMapping = '`<commands>/<path>` means `.codex/commands/<path>`';
     $found = glob(dirname(__DIR__, 2) . '/codex/agents/*.toml');
     $definitions = $found === false ? [] : $found;
 
-    expect(packageSource('AGENTS.md'))->toContain($mapping);
+    expect(packageSource('AGENTS.md'))->toContain($mapping)->toContain($commandsMapping);
     expect(count($definitions))->toBeGreaterThan(8);
 
     foreach ($definitions as $definition) {
-        expect((string) file_get_contents($definition))->toContain($mapping);
+        expect((string) file_get_contents($definition))->toContain($mapping)->toContain($commandsMapping);
     }
 });

@@ -17,4 +17,4 @@ item-2|medium|FAST|3|files-and-criteria|item-1|existing:41|instruction line 2 na
 
 The helper prints `order=`, `create=`, and `reuse=`. It creates nothing and reads nothing from the repository.
 
-`commands/_shared/plan-parallel.sh` reads `<item id>|<tier>|<depends-on>|<files>` in the same order. Its limit is the manifest key `parallel.max-units`.
+`<commands>/_shared/plan-parallel.sh` reads `<item id>|<tier>|<depends-on>|<files>` in the same order. Its limit is the manifest key `parallel.max-units`.

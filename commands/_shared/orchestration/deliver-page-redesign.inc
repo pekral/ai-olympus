@@ -52,7 +52,7 @@ redesign proposal for the page at `<path>`*. The task carries the proposal direc
 local base URL, and the acceptance criteria of `@skills/deliver-page-redesign/SKILL.md`. `krang` then:
 
 1. passes `--runtime-acceptance`, `--thorough`, and `--tracker no` to
-   `commands/_shared/plan-route.sh`. It does not pass `--redesign`, because the approved proposal is
+   `<commands>/_shared/plan-route.sh`. It does not pass `--redesign`, because the approved proposal is
    already the specification. The run has no tracker. `--thorough` gives the full pipeline on
    every tier, so the review and the `raphael` stage are always in the plan. When the project
    switched interactive testing off (@skills/interactive-testing/SKILL.md, Project setting), it

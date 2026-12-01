@@ -79,7 +79,7 @@ test('leonardo owns every code-review wrapper and the no-source fallback (issue 
     // It owns the convergence loop that argos used to drive.
     expect($content)->toContain('@skills/process-code-review/SKILL.md');
     expect($content)->toContain(
-        'the default-branch manifest key `review.max-iterations`, default 3, which `commands/_shared/review-state.sh` reads and enforces',
+        'the default-branch manifest key `review.max-iterations`, default 3, which `<commands>/_shared/review-state.sh` reads and enforces',
     );
     expect($content)->not->toContain('never raise the cap');
     // The inline security pass is leonardo's own, so the delegation flag must never be set.
@@ -171,7 +171,7 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
         ->and($pullRequest)->toContain('no byte of the body is ever part of a command text')
         ->and($boundary)->toContain('`@skills/resolve-issue/references/pull-request.md` *Refresh after the gate*')
         ->and($boundary)->toContain(
-            'commands/_shared/audit-trail.sh run -- gh pr edit <PR> --body-file "$file"`, '
+            '<commands>/_shared/audit-trail.sh run -- gh pr edit <PR> --body-file "$file"`, '
             . 'where `$file` is the name that `mktemp <top>/.claude/run/merge-risk/XXXXXXXX` prints',
         )
         ->and($boundary)->toContain(
@@ -202,7 +202,7 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
         ->and($boundary)->toContain('only while the `headRefOid` of the pull request equals the head whose gate result it uses')
         ->and($boundary)->toContain('changing only the `## Merge risk` heading and its two lines')
         ->and($orchestration)->toContain(
-            '`gh pr edit <PR> --body-file <file>` only as `commands/_shared/audit-trail.sh run --`, '
+            '`gh pr edit <PR> --body-file <file>` only as `<commands>/_shared/audit-trail.sh run --`, '
             . 'with two files that `mktemp` creates under `.claude/run/merge-risk/`',
         )
         ->and($orchestration)->not->toContain('.claude/run/merge-risk/<source-slug>.md')
@@ -737,7 +737,7 @@ test(
         // Validation is deterministic work — run the commands, read the exit codes — so it no longer
         // costs an agent session. The runner returns an explicit escalate verdict, and that verdict,
         // not the orchestrator's judgment, is what buys an LLM.
-        expect($krang)->toContain('commands/_shared/run-validation.sh');
+        expect($krang)->toContain('<commands>/_shared/run-validation.sh');
         expect($krang)->toContain('**Dispatch `donatello` only when the runner escalates**');
         expect($krang)->toContain('a green run needs no session at all');
         expect($krang)->toContain('A `passed` verdict closes the stage with no dispatch.');
@@ -1351,7 +1351,7 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     // The UI channel is a real capability, not an aspiration: the package ships a runner that
     // drives a browser without adding a config file or a dev-dependency to the project under
     // test, and a blocked run must quote the one command that unblocks it.
-    expect($content)->toContain('commands/_shared/browser-drive.sh');
+    expect($content)->toContain('<commands>/_shared/browser-drive.sh');
     expect($content)->toContain('no config file, no dev-dependency, and no `package.json` inside the project under test');
     expect($content)->toContain('npm install -g playwright && playwright install chromium');
     expect($content)->toContain('page.on(\'response\')');
@@ -2972,7 +2972,7 @@ test('krang labels the pull request ready to merge when it closes a FAST run (is
     expect($krang)->toContain('3. Then, and only then, promote the PR: `gh pr ready <PR>`, label it `gh pr edit <PR> --add-label "ready to merge"`');
     expect($krang)->toContain('those commands are this agent\'s sanctioned `gh` writes outside the three backlog skills');
     expect($rule)->toContain('owns that promotion and the `ready to merge` label on the pull request');
-    expect($krang)->toContain('Run both commands through `commands/_shared/audit-trail.sh run --`, which records their lines.');
+    expect($krang)->toContain('Run both commands through `<commands>/_shared/audit-trail.sh run --`, which records their lines.');
     expect((string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md'))
         ->toContain('| `krang` | Close a `FAST`-tier run: promote the pull request out of Draft (`gh pr ready`), add the `ready to merge` label to it');
 });
@@ -2983,7 +2983,7 @@ test('krang decides each step against the runs in progress through the one plann
 
     $rule = $read('rules/compound-engineering/concurrency.md');
     expect($rule)->toContain('## Parallel steps against the runs in progress');
-    expect($rule)->toContain('The decision has one owner: `commands/_shared/plan-parallel.sh --step`.');
+    expect($rule)->toContain('The decision has one owner: `<commands>/_shared/plan-parallel.sh --step`.');
     expect($rule)->toContain('`krang` never judges alone that a step may overlap another run.');
     expect($rule)->toContain('one `live|<id>|<kind>|<tree>|<branch>|<files>` line per run in progress, never one for its own run');
     expect($rule)->toContain(
@@ -3007,7 +3007,7 @@ test('krang decides each step against the runs in progress through the one plann
 
     $krang = krangContractText();
     expect($krang)->toContain('**Decide each step against the runs in progress.**');
-    expect($krang)->toContain('`commands/_shared/plan-parallel.sh --step`');
+    expect($krang)->toContain('`<commands>/_shared/plan-parallel.sh --step`');
     expect($krang)->toContain('`@rules/compound-engineering/concurrency.md` *Parallel steps against the runs in progress* owns the evidence');
     expect($krang)->toContain('On `decision=wait` never dispatch the step.');
     expect($krang)->not->toContain('over the live runs and the project memory');
@@ -3053,7 +3053,7 @@ test('krang treats unreadable evidence as a wait and gives every wait one end', 
 
     $krang = krangContractText();
     expect($krang)->toContain('owns the evidence, the input, the checks, the wait, and the gate worktree');
-    expect($krang)->toContain('Before you dispatch a step, run `commands/_shared/plan-parallel.sh --step`');
+    expect($krang)->toContain('Before you dispatch a step, run `<commands>/_shared/plan-parallel.sh --step`');
     expect($krang)->not->toContain('a step that writes or runs a heavy job');
     expect($read('docs/agents.md'))->toContain('Before it dispatches a step, `krang` also decides');
 });
@@ -3105,7 +3105,7 @@ test(
     
         $krang = krangContractText();
         expect($krang)->toContain('*Plan parallel batches*');
-        expect($krang)->toContain('commands/_shared/plan-parallel.sh');
+        expect($krang)->toContain('<commands>/_shared/plan-parallel.sh');
         expect($krang)->toContain('a unit with no named file stays empty, which keeps it out of every parallel batch');
         expect($krang)->toContain('dispatch the step-5 `donatello` runs as blocking `Task` calls in **one** message');
         expect($krang)->toContain('**A unit in a `mode.<k>=parallel` batch takes no write-lock**');
@@ -3114,7 +3114,7 @@ test(
         $concurrency = $read('rules/compound-engineering/concurrency.md');
         expect($concurrency)->toContain('## One gate lock per resource');
         expect($concurrency)->toContain('**3600** by default');
-        expect($concurrency)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"`');
+        expect($concurrency)->toContain('`<commands>/_shared/run-gate.sh --exclusive --command "<command>"`');
         expect($concurrency)->toContain(
             'Gate runs, dependency installs (`composer install`, `npm ci`), and full test suites never run beside another command that uses the same'
             . ' resource',
@@ -3181,7 +3181,7 @@ test('a parallel unit never switches a branch in the shared tree', function (): 
     );
     expect($reviewSkill)->toContain(
         'Run that `composer install` from inside the worktree through '
-        . '`commands/_shared/run-gate.sh --exclusive --command "composer install"`',
+        . '`<commands>/_shared/run-gate.sh --exclusive --command "composer install"`',
     );
     expect($reviewSkill)->not->toContain('switch and pull inside it');
     expect($read('agents/donatello.md'))->toContain('never switch a branch in the shared tree');

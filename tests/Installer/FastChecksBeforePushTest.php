@@ -71,7 +71,7 @@ test('the pre-push gate runs the fast checks on every repository and keeps ci an
     expect($gates)->toContain('the implementer runs it in three parts:')
         ->and($gates)->toContain('2. **The `fast-checks`, on every repository, on the changed files only.**')
         ->and($gates)->toContain(
-            'The package assumes no tool.' . "\n" . '     - After the fixer changes are committed, run `commands/_shared/run-fast-checks.sh`',
+            'The package assumes no tool.' . "\n" . '     - After the fixer changes are committed, run `<commands>/_shared/run-fast-checks.sh`',
         )
         ->and($gates)->toContain('A path is always its own argument, never part of a shell string.')
         ->and($gates)->toContain('Exit `0` → push; a passed run leaves no log.')
@@ -90,7 +90,7 @@ test('the pre-push gate runs the fast checks on every repository and keeps ci an
         ->toContain('Absent: no fast check runs before a push, and `krang` proposes the key');
     expect(packageSource('docs/installation.md'))->toContain('| `fast-checks` | `run-fast-checks.sh`, the implementer before each push;');
     expect(packageSource('rules/compound-engineering/concurrency.md'))
-        ->toContain('The pre-push `fast-checks` take it through `commands/_shared/run-fast-checks.sh`.');
+        ->toContain('The pre-push `fast-checks` take it through `<commands>/_shared/run-fast-checks.sh`.');
 });
 
 test('krang proposes the fast checks the way it proposes the fixers', function (): void {
@@ -98,7 +98,7 @@ test('krang proposes the fast checks the way it proposes the fixers', function (
     $script = packageSource('commands/_shared/discover-fixers.sh');
 
     expect($discovery)->toContain('## The fast checks')
-        ->and($discovery)->toContain('- **Step 1** runs `commands/_shared/discover-fixers.sh --key fast-checks`')
+        ->and($discovery)->toContain('- **Step 1** runs `<commands>/_shared/discover-fixers.sh --key fast-checks`')
         ->and($discovery)->toContain('`composer config --json extra.ai-olympus.fast-checks \'<the commands array>\'`')
         ->and($discovery)->toContain('use the branch `chore/ai-olympus-fast-checks`')
         ->and($discovery)->toContain('A refresh keeps every entry the owner added by hand.');
@@ -137,7 +137,7 @@ test('every list of machine lock wrappers names the fast checks', function (stri
     ],
     'orchestration machine directory' => [
         'rules/compound-engineering/orchestration.md',
-        '`commands/_shared/run-validation.sh`, `commands/_shared/run-fast-checks.sh`, and `<skills>/_shared/test-integrity.sh` create and remove them',
+        '`<commands>/_shared/run-validation.sh`, `<commands>/_shared/run-fast-checks.sh`, and `<skills>/_shared/test-integrity.sh` create and remove them',
     ],
     'quality-gates repair conditions' => [
         'skills/resolve-issue/references/quality-gates.md',
@@ -172,13 +172,13 @@ test('the script of the pre-push step is inside the implementer bash boundary an
     $start = (int) strpos($donatello, '## Bash boundary');
     $boundary = substr($donatello, $start, (int) strpos($donatello, '## Shared task brief') - $start);
 
-    expect($boundary)->toContain('`commands/_shared/run-fast-checks.sh` for the project\'s `fast-checks` before each push')
-        ->and($donatello)->toContain('the `fast-checks` result of `commands/_shared/run-fast-checks.sh`, and the local checks');
+    expect($boundary)->toContain('`<commands>/_shared/run-fast-checks.sh` for the project\'s `fast-checks` before each push')
+        ->and($donatello)->toContain('the `fast-checks` result of `<commands>/_shared/run-fast-checks.sh`, and the local checks');
 });
 
 test('claude code and codex both carry the fast checks before a push', function (): void {
     expect(packageSource('agents/donatello.md'))
-        ->toContain('Then run `commands/_shared/run-fast-checks.sh` on every repository: it runs the project\'s `fast-checks` on the changed files');
+        ->toContain('Then run `<commands>/_shared/run-fast-checks.sh` on every repository: it runs the project\'s `fast-checks` on the changed files');
     expect(codexPackageHelper(packageSource('codex/agents/donatello.toml'), 'commands/_shared/run-validation.sh'))->toBe(
         '.codex/commands/_shared/run-validation.sh',
     );
@@ -190,10 +190,10 @@ test('claude code and codex both carry the fast checks before a push', function 
         'It then runs the project\'s `fast-checks` on the changed files through `commands/_shared/run-fast-checks.sh`',
     );
     expect(packageSource('AGENTS.md'))->toContain(
-        'Then run the project\'s `fast-checks` on the changed files through `commands/_shared/run-fast-checks.sh`',
+        'Then run the project\'s `fast-checks` on the changed files through `<commands>/_shared/run-fast-checks.sh`',
     );
     expect(packageSource('commands/_shared/orchestration/batch-preparation.inc'))
-        ->toContain('- Run the `fast-checks` before a push only as `commands/_shared/run-fast-checks.sh`.');
+        ->toContain('- Run the `fast-checks` before a push only as `<commands>/_shared/run-fast-checks.sh`.');
     expect(packageSource('CHANGELOG.md'))->toContain('(#605)');
 });
 

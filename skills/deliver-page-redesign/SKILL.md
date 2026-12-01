@@ -38,7 +38,7 @@ Capture the requested local page, document the approved design and assess the im
 1. Map the URL path to its route, controller or Livewire component, views, and the components they
    render. Stop and report when the path matches no route in this repository.
 2. Open the path on the local instance and capture a desktop and a mobile screenshot with
-   `commands/_shared/browser-drive.sh`. These screenshots are the main screenshot that
+   `<commands>/_shared/browser-drive.sh`. These screenshots are the main screenshot that
    @skills/page-redesign/SKILL.md step 1 expects.
 3. When the local instance or the browser runtime is not available, continue without the
    screenshots. The proposal then records that it was built from the view source only.

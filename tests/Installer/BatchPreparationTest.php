@@ -24,7 +24,7 @@ test('the command accepts several references and an opt-in merge flag and keeps 
         ->and($command)->toContain('`commands/_shared/orchestration/batch-preparation.inc`')
         ->and($command)->toContain('each in its own git worktree')
         ->and($command)->toContain('`krang` only orchestrates and delegates every step to the specialists')
-        ->and($command)->toContain('`commands/_shared/run-gate.sh`')
+        ->and($command)->toContain('`<commands>/_shared/run-gate.sh`')
         ->and($command)->toContain('Without it the command stops before merge')
         ->and($command)->toContain('`@skills/merge-github-pr/SKILL.md`')
         ->and($command)->toContain("a blocker\non one issue never stops the others")
@@ -126,7 +126,7 @@ test('raphael serves from the unit worktree, installs through the lock, and runs
 
     expect($batch)->toContain('**`raphael` serves the application from the unit worktree.**')
         ->and($batch)->toContain(
-            'It installs dependencies only as `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource checkout`.',
+            'It installs dependencies only as `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource checkout`.',
         )
         ->and($batch)->toContain('At most one `raphael` runs at any moment across the batch');
 
@@ -135,11 +135,11 @@ test('raphael serves from the unit worktree, installs through the lock, and runs
             '**A dispatch that names a `Batch unit` worktree and carries the batch *Gate serialisation* block** changes two limits above.',
         )
         ->and($raphael)->toContain(
-            '`commands/_shared/run-gate.sh --exclusive --command "<command>"`; that command is part of your Bash grant for that case',
+            '`<commands>/_shared/run-gate.sh --exclusive --command "<command>"`; that command is part of your Bash grant for that case',
         )
         ->and($raphael)->toContain('`krang` runs at most one `raphael` at a time across the batch');
 
-    expect($toml)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"` is part of this role\'s shell grant');
+    expect($toml)->toContain('`<commands>/_shared/run-gate.sh --exclusive --command "<command>"` is part of this role\'s shell grant');
 });
 
 test('every brief carries the complete gate-serialisation block and names only the run-gate wrapper', function (): void {
@@ -148,10 +148,10 @@ test('every brief carries the complete gate-serialisation block and names only t
     expect($batch)->toContain('The root session puts this block into the dispatch of every specialist of every unit, verbatim.')
         ->and($batch)->toContain('`Too many connections`, `Deadlock`, `Table doesn\'t exist`')
         ->and($batch)->toContain(
-            'Run the `pr-gate` fixers before a push only as one `commands/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
+            'Run the `pr-gate` fixers before a push only as one `<commands>/_shared/run-gate.sh --exclusive` call with `--resource cpu`,',
         )
-        ->and($batch)->toContain('`commands/_shared/run-gate.sh --tier full`')
-        ->and($batch)->toContain('`commands/_shared/run-gate.sh --exclusive --command "<command>"`')
+        ->and($batch)->toContain('`<commands>/_shared/run-gate.sh --tier full`')
+        ->and($batch)->toContain('`<commands>/_shared/run-gate.sh --exclusive --command "<command>"`')
         ->and($batch)->toContain('a dependency install (`composer install`, `npm ci`)')
         ->and($batch)->toContain('`composer build` and `composer check`, the project\'s coverage command, every full test suite, and')
         ->and($batch)->toContain('every test run of the diff.')
@@ -159,7 +159,7 @@ test('every brief carries the complete gate-serialisation block and names only t
         ->and($batch)->toContain('- Never run a bare `vendor/bin/pest`, `vendor/bin/phpunit`, `vendor/bin/paratest`, `php artisan test`,')
         ->and($batch)->toContain('`composer build*`, `composer install`, `npm ci`, or `npm install`.')
         ->and($batch)->toContain('Exit `6` (the lock wait ran out) is `Blocked`.')
-        ->and($batch)->toContain('`commands/_shared/run-gate.sh` is the only entry for a command that a specialist composes.')
+        ->and($batch)->toContain('`<commands>/_shared/run-gate.sh` is the only entry for a command that a specialist composes.')
         ->and($batch)->not->toContain('ai-olympus-gate.lock');
 });
 
@@ -167,19 +167,19 @@ test('the root session runs a manifest file under the lock and never types a man
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
     $runner = packageSource('commands/_shared/run-validation.sh');
 
-    expect($batch)->toContain('`( cd <worktree> && <shared tree>/commands/_shared/run-validation.sh --manifest <file> --exclusive )`')
+    expect($batch)->toContain('`( cd <worktree> && <shared tree>/<commands>/_shared/run-validation.sh --manifest <file> --exclusive )`')
         ->and($batch)->toContain('`git -C <the unit worktree> rev-parse HEAD` prints the same SHA')
         ->and($batch)->toContain('Run it from inside the unit worktree, by the absolute path of the script in the shared tree, in a subshell:')
         ->and($batch)->toContain('The subshell leaves the working directory of the root session in the shared tree.')
         ->and($batch)->toContain('The manifest then tests the unit head and never the checkout of the shared tree.')
         ->and($batch)->toContain('The root session never types, copies, or interpolates a manifest command into a shell line.')
         ->and($batch)->toContain('A command that carries `$(`, a backtick, or another shell metacharacter is refused as `invalid`, and nothing runs.')
-        ->and($batch)->toContain('<the shared tree>/commands/_shared/run-validation.sh --manifest <the manifest file of the unit> --exclusive )`.')
+        ->and($batch)->toContain('<the shared tree>/<commands>/_shared/run-validation.sh --manifest <the manifest file of the unit> --exclusive )`.')
         ->and($batch)->not->toContain('`cd <the unit worktree> &&')
         ->and($batch)->toContain('Exit `6` (the lock wait ran out) is `Blocked`.')
         ->and($batch)->toContain('Dispatch `donatello` in *Fast scoped validation mode* only on exit `3` or `4`')
         ->and($batch)->not->toContain('commands/_shared/run-gate.sh --exclusive --command "<command>"` for the commands of a validation manifest')
-        ->and($batch)->not->toContain('one command at a time, as `commands/_shared/run-gate.sh --exclusive');
+        ->and($batch)->not->toContain('one command at a time, as `<commands>/_shared/run-gate.sh --exclusive');
 
     // The runner owns the lock, takes it after the validation, and shares the one gate lock with run-gate.sh.
     expect($runner)->toContain('--exclusive)')
@@ -268,7 +268,7 @@ test('every batch unit is brought to the default branch tip before the readiness
         . '`gh pr update-branch <PR> --rebase`, with or without `--merge` | L2 |',
     )
         ->and($orchestration)->toContain(
-            'runs through `commands/_shared/audit-trail.sh run --`, which records an `external-write` line for a successful update '
+            'runs through `<commands>/_shared/audit-trail.sh run --`, which records an `external-write` line for a successful update '
             . 'and a `note` line for a refused one.',
         )
         ->and($orchestration)->not->toContain('a refused update included');
@@ -285,7 +285,7 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
         ->and($batch)->toContain('On a repository with CI, step 2.2 force-pushes the rebased branch into its own pull request')
         ->and($batch)->toContain('`leonardo` cannot do this step, because it never pushes and never uses the unit worktree.')
         ->and($batch)->toContain('the root session runs `gh pr update-branch <PR> --rebase`.')
-        ->and($batch)->toContain('`gh pr update-branch <PR> --rebase`, through `commands/_shared/audit-trail.sh run --`')
+        ->and($batch)->toContain('`gh pr update-branch <PR> --rebase`, through `<commands>/_shared/audit-trail.sh run --`')
         ->and($batch)->toContain('dispatch `donatello` with the unit worktree path, the gate-serialisation block, and the head SHA confirmed above.')
         ->and($batch)->toContain('`git -C <worktree> switch -C "<branch>" "origin/<branch>"`')
         ->and($batch)->not->toContain('reset --keep')
@@ -304,9 +304,9 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
         ->and($batch)->toContain('With CI, it puts the worktree on the unit branch as step 2.1 states')
         ->and($batch)->toContain(
             '**With CI, the same pull request.** It runs the `pr-gate` fixers and commits what they change, then runs the `fast-checks` '
-            . 'through `commands/_shared/run-fast-checks.sh` and commits what it fixes. It pushes with `git -C <worktree> push '
+            . 'through `<commands>/_shared/run-fast-checks.sh` and commits what it fixes. It pushes with `git -C <worktree> push '
             . '--force-with-lease="refs/heads/<branch>:<head SHA confirmed above>" origin "HEAD:refs/heads/<branch>"`, '
-            . 'through `commands/_shared/audit-trail.sh run --`, and waits for CI on the new head with no other local checker and no local test.',
+            . 'through `<commands>/_shared/audit-trail.sh run --`, and waits for CI on the new head with no other local checker and no local test.',
         )
         ->and($batch)->toContain('No pull request is opened or closed, and the bullets below do not apply.')
         ->and($batch)->toContain('**Without CI, a new pull request.**')
@@ -314,11 +314,11 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
         ->and($batch)->not->toContain('No step of this path force-pushes a branch')
         ->and($batch)->not->toContain('dispatch `leonardo` for the pull-policy path')
         ->and($batch)->toContain(
-            '`( cd <the unit worktree> && <the shared tree>/commands/_shared/verify-gate.sh --tier full <the new head SHA> )`',
+            '`( cd <the unit worktree> && <the shared tree>/<commands>/_shared/verify-gate.sh --tier full <the new head SHA> )`',
         )
         ->and($batch)->toContain('so the check never runs in the shared tree.')
         ->and($batch)->toContain(
-            'On a non-zero exit, dispatch `donatello` for `commands/_shared/run-gate.sh --tier full`, then run `verify-gate.sh` again in the same form.',
+            'On a non-zero exit, dispatch `donatello` for `<commands>/_shared/run-gate.sh --tier full`, then run `verify-gate.sh` again in the same form.',
         )
         ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 3.')
         ->and($batch)->toContain('`@skills/verify-merge-readiness/SKILL.md` step 3 runs the same way for a batch unit.')
@@ -377,7 +377,7 @@ test('the batch is a named path in the concurrency, orchestration, and git rules
         ->and($concurrency)->toContain('`.claude/worktrees/agent-batch-<source-slug>-krang`')
         ->and($concurrency)->toContain('At most 3 units run at once, or the lower `parallel.max-units`')
         ->and($concurrency)->toContain('`plan-parallel.sh --step` ignores a sibling and the gate-lock holder as evidence')
-        ->and($concurrency)->toContain('goes through `commands/_shared/run-gate.sh` and the gate locks below')
+        ->and($concurrency)->toContain('goes through `<commands>/_shared/run-gate.sh` and the gate locks below')
         ->and($concurrency)->toContain('**Three sanctioned exceptions exist.**')
         ->and($concurrency)->not->toContain('Two sanctioned exceptions exist.')
         ->and($concurrency)->toContain('The third is the operator batch (*Parallel units* below)')
@@ -413,7 +413,7 @@ test('the grant runs every helper for a unit tree in a subshell, so the root ses
     $skill = packageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
 
-    expect($batch)->toContain('`( cd <worktree> && <shared tree>/commands/_shared/verify-gate.sh --tier full <sha> )`')
+    expect($batch)->toContain('`( cd <worktree> && <shared tree>/<commands>/_shared/verify-gate.sh --tier full <sha> )`')
         ->and($batch)->toContain('The parentheses are required: a bare `cd` persists in the main session')
         ->and($batch)->toContain('`git check-ref-format --branch`')
         ->and($skill)->toContain('tree runs as `( cd <the unit worktree> && … )`, because the unit worktree is the checked-out head')

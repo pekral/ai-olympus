@@ -81,7 +81,7 @@ When the project forbids helper agents, every dispatch of this skill is a stage 
 
 ### 5. Prove that nothing else broke
 
-- Assess the supplied final-head suite and gate evidence (`@skills/resolve-issue/references/quality-gates.md`). Every suite run uses `commands/_shared/run-gate.sh`. Nothing else may use the test databases or the local services during the run.
+- Assess the supplied final-head suite and gate evidence (`@skills/resolve-issue/references/quality-gates.md`). Every suite run uses `<commands>/_shared/run-gate.sh`. Nothing else may use the test databases or the local services during the run.
   - `fix` mode runs the full gate.
   - `report` mode runs the checkers and the whole suite without the fixers, and leaves the working tree unchanged.
 - Classify every failure once:

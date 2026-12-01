@@ -200,7 +200,7 @@ test('handoffs are bounded, structured, and keep evidence out of the document', 
 
     // The implementer's own contract points at the validator rather than restating the budget.
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-    expect($donatello)->toContain('commands/_shared/check-handoff.sh --role implementation');
+    expect($donatello)->toContain('<commands>/_shared/check-handoff.sh --role implementation');
     expect($donatello)->toContain('never paste a diff, never paste test output');
 });
 
@@ -224,7 +224,7 @@ test('the routine report is rendered from run data, and april is reserved for re
     // april states where the boundary is, and krang routes around it.
     expect($april)->toContain('## When a model is warranted — and when a template is');
     expect($april)->toContain('you are not dispatched for it');
-    expect($krang)->toContain('commands/_shared/render-report.sh');
+    expect($krang)->toContain('<commands>/_shared/render-report.sh');
     expect($krang)->toContain('**The completion report is rendered, not written by a model, and it goes to the user only.**');
     expect($krang)->toContain('**This is the run\'s one tracker report, and it is final.**');
     expect($krang)->toContain('state `tracker-report: deferred`');
@@ -251,7 +251,7 @@ test('metrics are persisted as counts only, outside the repository', function ()
 test('krang records the run metrics that make the next tuning decision evidence-based', function (): void {
     $krang = krangContractText();
 
-    expect($krang)->toContain('commands/_shared/record-metrics.sh');
+    expect($krang)->toContain('<commands>/_shared/record-metrics.sh');
     expect($krang)->toContain('It writes counts only — never source, diffs, prompts, tracker text, branch names, or URLs');
     expect($krang)->toContain('ai-olympus stats --last=7d');
 });
@@ -259,7 +259,7 @@ test('krang records the run metrics that make the next tuning decision evidence-
 test('krang may run the context relevance gate it is told to run first', function (): void {
     $krang = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc');
 
-    expect($krang)->toMatch('/^Bash is granted for one purpose:.*`commands\/_shared\/gate-context\.sh`/m');
+    expect($krang)->toMatch('/^Bash is granted for one purpose:.*`<commands>\/_shared\/gate-context\.sh`/m');
 });
 
 test('the deterministic helpers are mapped for Codex, not only for Claude Code', function (): void {

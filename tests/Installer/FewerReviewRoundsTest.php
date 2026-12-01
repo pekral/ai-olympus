@@ -295,10 +295,10 @@ test('the delta lists name a rename under both paths, and krang may compute the 
         ->toContain('step 2 against the round\'s head SHA in `${BRIEF%.md}.delta`');
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain(
-            '`commands/_shared/review-state.sh scope` (*Parallel CR round* step 1), `evaluate`, and `known` (step 3; '
+            '`<commands>/_shared/review-state.sh scope` (*Parallel CR round* step 1), `evaluate`, and `known` (step 3; '
             . '`known` reads the task, the linked issue, and the pull request through the loaders), each writing only the loop state that step names',
         )
-        ->toContain('From round 2 on, first run `commands/_shared/review-state.sh scope` on the loop state the last `leonardo` handoff names');
+        ->toContain('From round 2 on, first run `<commands>/_shared/review-state.sh scope` on the loop state the last `leonardo` handoff names');
 });
 
 test('an escalated loop takes one more round only on the operator\'s own instruction in the chat', function (): void {

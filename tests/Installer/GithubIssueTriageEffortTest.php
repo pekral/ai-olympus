@@ -279,7 +279,7 @@ test('the effort labels are seeded and the skill names the one-label-at-most rul
     expect($skill)->toContain('at most one per issue')
         ->and($skill)->toContain('A new analysis replaces the old label')
         ->and($skill)->toContain('A `CRITICAL` tier raises the size by one step')
-        ->and($skill)->toContain('`commands/_shared/classify-risk.sh --assignment <file>`')
+        ->and($skill)->toContain('`<commands>/_shared/classify-risk.sh --assignment <file>`')
         ->and($skill)->toContain('`large` means yes');
 });
 
