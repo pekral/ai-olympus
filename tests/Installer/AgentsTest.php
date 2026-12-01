@@ -79,7 +79,8 @@ test('leonardo owns every code-review wrapper and the no-source fallback (issue 
     // It owns the convergence loop that argos used to drive.
     expect($content)->toContain('@skills/process-code-review/SKILL.md');
     expect($content)->toContain(
-        'the default-branch manifest key `review.max-iterations`, default 2 (3 when no CI runs on the pull request), which `<commands>/_shared/review-state.sh` reads and enforces',
+        'the default-branch manifest key `review.max-iterations`, default 2 (3 when no CI runs on the pull request), '
+        . 'which `<commands>/_shared/review-state.sh` reads and enforces',
     );
     expect($content)->not->toContain('never raise the cap');
     // The inline security pass is leonardo's own, so the delegation flag must never be set.

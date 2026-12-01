@@ -127,8 +127,8 @@
 #             the verdict: {"verdict", "status", "escalation_reason", "iteration", "max_iterations",
 #             "blocking_threshold", "reason", "counts", "rounds", "blocking", "deferrable", "decisions", "carried"}
 #             Verdicts: continue, converged, deferral-required (the orchestrator decides the deferrable findings),
-#             fix-round (fix what is left in the next round), security-round, and escalated (only after the security
-#             rounds are spent).
+#             fix-round (fix what is left in the next round), security-round, and escalated (the security rounds are spent, or
+#             a finding is open after two fix rounds that targeted it: `fix-rounds-spent`).
 #   scope     {"scope": "delta"|"full", "reasons": [...], "baseline": <sha>|null, "depth": "light"|"full",
 #             "depth_reasons": [...], "delta": {"files", "lines"}}; the scope is also stored for the next
 #             `record`. A `light` depth runs only the lenses the delta can affect
@@ -144,7 +144,7 @@
 #      not converged
 #   4  the policy refused the operation (a security finding, an untrusted or unverifiable author, a deferral
 #      before the cap or of a hard blocker, an operator round before an escalation)
-#   5  the loop is closed: it escalated (the security rounds are spent), or the orchestrator has still to decide the
+#   5  the loop is closed: it escalated (`security-rounds-spent` or `fix-rounds-spent`), or the orchestrator has still to decide the
 #      deferrable findings of the last round. From the cap round on, `record` accepts a round when the verdict is
 #      `fix-round` or `security-round`, and with --operator-round after an escalation.
 set -euo pipefail
@@ -218,7 +218,12 @@ include "finding-defs";
 def isint($v; $min): ($v | type) == "number" and ($v | floor) == $v and $v >= $min;
 # The rounds after the cap round for a security finding: they fix only the security findings.
 def security_rounds: 2;
-def escalation_reasons: ["security-rounds-spent"];
+# A finding that two fix rounds targeted and that is still open: the orchestrator found no path, so the operator decides.
+def fix_rounds_limit: 2;
+# The escalation reasons a version before the judge wrote. They stay loadable as history: `load_state` reopens such a
+# loop, because nothing asks the operator for them any more.
+def retired_escalation_reasons: ["cap-reached-hard-blockers", "cap-reached-undeferred-blockers", "cap-spent-after-convergence"];
+def escalation_reasons: ["security-rounds-spent", "fix-rounds-spent"] + retired_escalation_reasons;
 def is_open: .status == "new" or .status == "confirmed" or .status == "needs-verification";
 # A finding blocks when it carries evidence, or when it is security-relevant even without evidence (the S1-S3 floor).
 def is_blocking: .status == "new" or .status == "confirmed" or (.status == "needs-verification" and .security);
@@ -249,9 +254,11 @@ def state_errors:
      "revision", "scope", "findings", "deferrals", "transitions", "rounds"] as $keys
     | (($s.findings // []) | if type == "array" then map(.finding_id) else [] end) as $ids
     | [
-        (($s | keys) - $keys - ["operator_rounds", "known_points", "judged", "ci"] | .[] | "unknown key \(.)"),
+        (($s | keys) - $keys - ["operator_rounds", "known_points", "judged", "ci", "fix_targets"] | .[] | "unknown key \(.)"),
         (if ($s | has("judged") | not) or isint($s.judged; 1) then empty else "judged must be a positive integer" end),
         (if ($s | has("ci") | not) or $s.ci == false then empty else "ci must be false when it is set" end),
+        (if ($s | has("fix_targets") | not) or (($s.fix_targets | type) == "object" and all($s.fix_targets | to_entries[]; (.key as $k | $ids | index([$k])) != null and isint(.value; 1)))
+         then empty else "fix_targets must count fix rounds for known findings" end),
         ($keys - ($s | keys) | .[] | "missing key \(.)"),
         (if $s.schema == 1 then empty else "schema must be 1" end),
         (if isstr($s.repo; "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") then empty else "repo must be owner/name" end),
@@ -295,10 +302,12 @@ def state_errors:
         (if ($s.findings | type) == "array" and all($s.findings[]; type == "object" and .repo == $s.repo and .pr == $s.pr)
          then empty else "every finding must belong to the pull request of the state" end),
         (if ($s.deferrals | type) == "array" and all($s.deferrals[];
-              type == "object" and keys == ["decision", "finding_id", "reason", "url"] and (.finding_id as $id | $ids | index([$id])) != null
-              and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
-              and (if .decision == "follow-up" then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                   else .decision == "outside-assignment" and .url == null end))
+              type == "object" and (.finding_id as $id | $ids | index([$id])) != null
+              and (if keys == ["finding_id", "url"] then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
+                   else keys == ["decision", "finding_id", "reason", "url"]
+                     and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
+                     and (if .decision == "follow-up" then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
+                          else .decision == "outside-assignment" and .url == null end) end))
          then empty else "a deferral is malformed or names an unknown finding" end),
         # The known points the orchestrator marked; an older state has none. Each names one finding of the state and
         # the task whose link list holds the issue, so every later round checks the link again. `marked` is the finding
@@ -360,18 +369,21 @@ def verdict($cap; $threshold):
   | ($open | map(select(is_hard($threshold) and (.security | not)))) as $hard
   | ($open | map(select(.security))) as $sec
   | ($open | map(select(is_hard($threshold) | not))) as $deferrable
+  | ($open | any(($s.fix_targets // {})[.finding_id] // 0 | . >= fix_rounds_limit)) as $spent_fix
   | (if $s.status == "escalated" then "escalated"
      elif $s.iteration == 0 then "continue"
      elif ($open | length) == 0 then "converged"
      elif $s.iteration < $cap then "continue"
      elif ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "escalated"
+     elif $spent_fix then "escalated"
      elif ($deferrable | length) > 0 and ($s.judged // 0) != $s.iteration then "deferral-required"
      elif ($hard | length) > 0 or ($deferrable | length) > 0 then "fix-round"
      else "security-round" end) as $v
   | {
       verdict: $v,
       escalation_reason: (if $s.status == "escalated" then $s.escalation_reason
-                          elif $v == "escalated" then "security-rounds-spent" else null end),
+                          elif $v == "escalated" and ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "security-rounds-spent"
+                          elif $v == "escalated" then "fix-rounds-spent" else null end),
       open: $open,
       security: $sec,
       deferrable: $deferrable
@@ -382,6 +394,7 @@ def brief: {finding_id, severity, security, status, file, line};
 def output($cap; $threshold; $carried):
   . as $s
   | verdict($cap; $threshold) as $v
+  | ($v.open | map(select(($s.fix_targets // {})[.finding_id] // 0 | . >= fix_rounds_limit))) as $fix_open
   | {
       verdict: $v.verdict,
       status: $s.status,
@@ -396,6 +409,7 @@ def output($cap; $threshold; $carried):
                elif $v.verdict == "fix-round" then "the round cap of \($cap) is reached and \($v.open | length) blocking finding(s) are left: round \($s.iteration + 1) fixes them and is reviewed at full depth"
                elif $v.verdict == "security-round" then "the round cap of \($cap) is reached and \($v.security | length) security finding(s) are left: round \($s.iteration + 1) of at most \($cap + security_rounds) fixes only them and is reviewed at full depth"
                elif $s.escalation_reason == "security-rounds-spent" then "the round cap of \($cap) and the \(security_rounds) security rounds after it are spent, and \($v.security | length) security finding(s) are left: the operator decides"
+               elif $s.escalation_reason == "fix-rounds-spent" then "\($fix_open | length) blocking finding(s) are still open after \(fix_rounds_limit) fix rounds that targeted them: the orchestrator found no path, so the operator decides"
                else "the loop is escalated" end),
       counts: {
         new: ($s.rounds | map(.new) | add // 0),
@@ -512,6 +526,9 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
 | ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
 | (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
 | (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope
+| ($s | verdict($cap; $threshold)) as $before
+| (reduce (if $before.verdict == "fix-round" then $before.open[] else empty end) as $f
+    (($s.fix_targets // {}); .[$f.finding_id] = ((.[$f.finding_id] // 0) + 1))) as $targets
 | [ $cur[] | merge_reported($prev; $marks) ]
   + [ $s.findings[] | select($now[.finding_id] == null) | . as $f
       | if ($f | is_open | not) then {rec: $f, from: $f.status, carried: false}
@@ -525,6 +542,7 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
   | .revision = $rev
   | .scope = null
   | .findings = ($merged | map(.rec) | sort_by(.finding_id))
+  | (if ($targets | length) > 0 then .fix_targets = $targets else . end)
   | keep_known_points($merged; .iteration)
   | .transitions += $moves
   | . as $next
@@ -628,7 +646,12 @@ load_state() {
     done <<<"$problems"
     fail 3 "the review state is invalid; the loop is not converged"
   fi
-  jq -c . "$file" >"$out"
+  # A state that an earlier version wrote loads as history only: a retired escalation reason no longer closes the loop,
+  # and a deferral without a decision reads as a follow-up.
+  jq -c -L "$SKILL_ROOT/_shared" "$JQ_STATE"'
+    (if .status == "escalated" and (.escalation_reason as $r | retired_escalation_reasons | index([$r])) != null
+     then .status = "open" | .escalation_reason = null else . end)
+    | .deferrals |= map(if has("decision") then . else {decision: "follow-up", finding_id, reason: "recorded before decisions carried a reason", url} end)' "$file" >"$out"
 }
 
 # write_state <json-file> <file> — replace the state atomically.
@@ -1858,13 +1881,10 @@ EOF
   report "$tmp/j3.md" 3 "$F_CRIT"
   run_case 'the third round is a round of the orchestrator' 0 -- record --state "$S" --input "$tmp/j3.md" --changed-files "$tmp/changed-both"
   check 'the third round keeps the Critical in a fix round' "$(q '.iteration == 3 and .verdict == "fix-round" and .rounds[2].verdict == "fix-round"')"
-  report "$tmp/j4.md" 4 "$F_CRIT"
-  run_case 'the fourth round is decided the same way' 0 -- record --state "$S" --input "$tmp/j4.md" --changed-files "$tmp/changed-both"
-  check 'a Critical is fixed in as many rounds as that takes' "$(q '.iteration == 4 and .verdict == "fix-round" and .status == "open"')"
-  report "$tmp/j5.md" 5
-  run_case 'the fifth round finds the Critical fixed' 0 -- record --state "$S" --input "$tmp/j5.md" --changed-files "$tmp/changed-total"
-  check 'the loop converges with the decision kept in the report data' "$(q '.verdict == "converged" and .counts.deferred == 1 and (.decisions | length) == 1')"
-  check 'the state keeps the round verdicts in order' "$(jq -e '[.rounds[].verdict] == ["continue", "deferral-required", "fix-round", "fix-round", "converged"]' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  report "$tmp/j4.md" 4
+  run_case 'the fourth round is decided the same way' 0 -- record --state "$S" --input "$tmp/j4.md" --changed-files "$tmp/changed-total"
+  check 'the second fix round closes the Critical, so the loop converges with the decision kept in the report data' "$(q '.iteration == 4 and .verdict == "converged" and .counts.deferred == 1 and (.decisions | length) == 1')"
+  check 'the state keeps the round verdicts in order' "$(jq -e '[.rounds[].verdict] == ["continue", "deferral-required", "fix-round", "converged"]' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   # The orchestrator that leaves a Moderate to be fixed closes its decisions with the final evaluation.
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
@@ -1877,6 +1897,48 @@ EOF
   check 'the final evaluation opens the fix round, never an escalation' "$(q '.verdict == "fix-round" and .status == "open" and .escalation_reason == null and .counts.deferred == 0')"
   run_case 'the third round fixes the Moderate' 0 -- record --state "$S" --input "$tmp/j7.md" --changed-files "$tmp/changed-none"
   check 'the next round decides the still open Moderate again, in the same way' "$(q '.iteration == 3 and .verdict == "deferral-required"')"
+  # A finding that two fix rounds targeted and that is still open: the orchestrator found no path, so the operator decides.
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/x1.md" 1 "$F_CRIT"
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/x1.md" >/dev/null)
+  report "$tmp/x2.md" 2 "$F_CRIT"
+  run_case 'the cap round leaves the Critical open' 0 -- record --state "$S" --input "$tmp/x2.md" --changed-files "$tmp/changed-none"
+  check 'the Critical at the cap opens the first fix round' "$(q '.verdict == "fix-round" and .status == "open"')"
+  report "$tmp/x3.md" 3 "$F_CRIT"
+  run_case 'the first fix round leaves the Critical open' 0 -- record --state "$S" --input "$tmp/x3.md" --changed-files "$tmp/changed-none"
+  check 'one fix round that targeted the Critical still leaves the loop in a fix round' "$(q '.verdict == "fix-round" and .status == "open" and .escalation_reason == null')"
+  report "$tmp/x4.md" 4 "$F_CRIT"
+  run_case 'the second fix round leaves the Critical open' 0 -- record --state "$S" --input "$tmp/x4.md" --changed-files "$tmp/changed-none"
+  check 'a finding open after two fix rounds that targeted it asks the operator and keeps blocking' "$(q '.verdict == "escalated" and .status == "escalated" and .escalation_reason == "fix-rounds-spent" and .counts.remaining_blocking == 1 and (.reason | test("the operator decides"))')"
+  run_case 'no round starts after the fix rounds are spent' 5 -- record --state "$S" --input "$tmp/x4.md" --changed-files "$tmp/changed-none"
+  run_case 'the operator decides one more round after fix-rounds-spent' 0 -- record --state "$S" --input "$tmp/x4.md" --changed-files "$tmp/changed-none" --operator-round
+  check 'an operator round never lifts the Critical from the gate' "$(q '.verdict == "escalated" and .escalation_reason == "fix-rounds-spent" and .counts.remaining_blocking == 1')"
+  # Two fix rounds that close the finding in the second one never escalate.
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/x1.md" >/dev/null)
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/x2.md" --changed-files "$tmp/changed-none" >/dev/null)
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/x3.md" --changed-files "$tmp/changed-none" >/dev/null)
+  report "$tmp/x5.md" 4
+  printf 'src/Foo/Total.php\n' >"$tmp/changed-total2"
+  run_case 'the second fix round closes the Critical' 0 -- record --state "$S" --input "$tmp/x5.md" --changed-files "$tmp/changed-total2"
+  check 'a finding the second fix round closes converges the loop' "$(q '.verdict == "converged" and .status == "converged"')"
+
+  # A state that the previous version wrote loads as history only.
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/h1.md" 1 "$F_STRUCT"
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/h1.md" >/dev/null)
+  cp "$repo/$S" "$tmp/history-base"
+  jq -c '.deferrals = [{finding_id: .findings[0].finding_id, url: "https://github.com/acme/shop/issues/9"}]' "$tmp/history-base" >"$repo/$S"
+  run_case 'a state with the old deferral shape is evaluated' 0 -- evaluate --state "$S"
+  check 'the old deferral reads as a follow-up and the Moderate stays deferred' "$(q '.counts.deferred == 1 and .decisions[0].decision == "follow-up" and .decisions[0].url == "https://github.com/acme/shop/issues/9"')"
+  jq -c '.status = "escalated" | .escalation_reason = "cap-reached-hard-blockers"' "$tmp/history-base" >"$repo/$S"
+  run_case 'a state with a retired escalation reason is evaluated' 0 -- evaluate --state "$S"
+  check 'a retired escalation reason is history only: the loop is open again' "$(q '.status == "open" and .escalation_reason == null and .verdict == "continue"')"
+  run_case 'a round after a retired escalation reason is recorded' 0 -- record --state "$S" --input "$tmp/h1.md" --changed-files "$tmp/changed-none"
+  check 'the round after a retired escalation reason is an ordinary round' "$(q '.iteration == 2 and .status == "open" and .escalation_reason == null')"
   manifest '{ "review": { "max-iterations": 3 } }'
 
   # --- scenarios 4 and 7: resolution, regression, and convergence before the cap ---------------------------
@@ -3076,10 +3138,9 @@ EOF
   cp "$tmp/security-round" "$repo/$S"
   run_case 'an operator round of a loop that did not escalate is refused' 4 -- record --state "$S" --input "$tmp/k1b.md" --changed-files "$tmp/changed-both" --operator-round
   check 'the refused operator round of an open loop leaves the state untouched' "$(cmp -s "$tmp/security-round" "$repo/$S" && echo 0 || echo 1)"
-  # An older state that records an escalation the loop no longer sets is invalid: nothing in it can be resumed.
-  cp "$tmp/escalated-spent" "$repo/$S"
-  jq -c '.escalation_reason = "cap-reached-hard-blockers"' "$tmp/escalated-spent" >"$repo/$S"
-  run_case 'a state that records a retired escalation reason is invalid' 3 -- evaluate --state "$S"
+  # An escalation reason that the state does not know is invalid.
+  jq -c '.escalation_reason = "made-up-reason"' "$tmp/escalated-spent" >"$repo/$S"
+  run_case 'a state that records an unknown escalation reason is invalid' 3 -- evaluate --state "$S"
 
   # --- scenario 11: recovery after an interrupted workflow -------------------------------------------------
   manifest '{ "review": { "max-iterations": 3 } }'

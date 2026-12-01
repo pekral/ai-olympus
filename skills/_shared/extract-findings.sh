@@ -244,6 +244,9 @@ def addline($l):
   | if .cur != null and $f != null then .cur.fields[$f] += "\n" + $l else . end;
 # A field value without its code fences, trimmed and capped. Null when it is empty.
 def body: split("\n") | map(select(test("^\\s*(```|~~~)") | not)) | join("\n") | trim | .[0:4000] | if . == "" then null else . end;
+# A decision of the orchestrator that the finding is outside the assignment: the phrase, a dash, and a reason. It is a
+# deferral that files no sub-issue, so it carries no URL.
+def outside_assignment: test("outside the assignment\\s*[-–—]+\\s*\\S"; "i");
 def slug: ascii_downcase | gsub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "") | if . == "" then "general" else . end;
 # The first path-like token of a text and the line number written after it. Null when the text has no path.
 def path_of($text):
@@ -310,7 +313,7 @@ def subsystem_of($text):
         error: ([
           (if ($v.dups | length) > 0 then "\($label): duplicate field(s): \($v.dups | unique | join(", "))" else empty end),
           (if ($absent | length) > 0 then "\($label): missing required field(s): \($absent | join(", "))" else empty end),
-          (if $deferred != null and ($deferred | test("https?://[^\\s]+") | not) then "\($label): Deferred field carries no sub-issue URL" else empty end),
+          (if $deferred != null and ($deferred | test("https?://[^\\s]+") | not) and ($deferred | outside_assignment | not) then "\($label): Deferred field carries neither a sub-issue URL nor an outside-assignment decision with its reason" else empty end),
           (if $level != null and ($level | test("^(high|medium|low)$") | not) then "\($label): Level must be High, Medium, or Low" else empty end)
         ] | join("; ")),
         finding: {
@@ -345,8 +348,8 @@ def subsystem_of($text):
     . as $e
     | ($e | cap("(?<url>https?://[^\\s)>\\]`]+)")) as $u
     | ($e | gsub("https?://[^\\s)>\\]`]+"; " ")) as $rest
-    | select($u != null)
-    | {subsystem: subsystem_of($rest), url: $u.url}
+    | select($u != null or ($e | outside_assignment))
+    | {subsystem: subsystem_of($rest), url: ($u.url // null)}
     | select(.subsystem != null))) as $deferrals
 | {
     revision: $rev,
@@ -953,6 +956,18 @@ self_test() {
   "$script" --repo acme/shop --pr 13 --input "$tmp/c3.md" --store "$tmp/mstore.jsonl" >/dev/null
   check 'a deferral entry without a sub-issue URL defers nothing' "$(jq -e '.disposition == "confirmed" and .status == "resolved"' "$tmp/mstore.jsonl" >/dev/null && echo 0 || echo 1)"
 
+  # A decision that the Moderate is outside the assignment defers it without a sub-issue URL, in the section and in the field.
+  converged "$tmp/c5.md" '- `src/Foo/Bar.php:1` — Moderate — copied step, outside the assignment — the step belongs to an older change'
+  rm -f "$tmp/mstore.jsonl"
+  "$script" --repo acme/shop --pr 13 --input "$tmp/m1.md" --store "$tmp/mstore.jsonl" >/dev/null
+  "$script" --repo acme/shop --pr 13 --input "$tmp/c5.md" --store "$tmp/mstore.jsonl" >/dev/null
+  check 'an entry that names an outside-assignment decision with its reason defers the record without a URL' "$(jq -e '.disposition == "deferred" and .status == "open"' "$tmp/mstore.jsonl" >/dev/null && echo 0 || echo 1)"
+  converged "$tmp/c6.md" '- `src/Foo/Bar.php:1` — Moderate — copied step, outside the assignment'
+  rm -f "$tmp/mstore.jsonl"
+  "$script" --repo acme/shop --pr 13 --input "$tmp/m1.md" --store "$tmp/mstore.jsonl" >/dev/null
+  "$script" --repo acme/shop --pr 13 --input "$tmp/c6.md" --store "$tmp/mstore.jsonl" >/dev/null
+  check 'an outside-assignment entry without a reason defers nothing' "$(jq -e '.disposition == "confirmed" and .status == "resolved"' "$tmp/mstore.jsonl" >/dev/null && echo 0 || echo 1)"
+
   report "$tmp/m2.md" "$SHA1" 2026-10-01T10:00:00Z "@rules/php/core-standards.md#structure" "src/Foo/Bar.php:1" "A step is copied." Critical
   rm -f "$tmp/mstore.jsonl"
   "$script" --repo acme/shop --pr 13 --input "$tmp/m2.md" --store "$tmp/mstore.jsonl" >/dev/null
@@ -1067,6 +1082,10 @@ self_test() {
   run_case 'a repeated field is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/dupfield.md"
   { cat "$tmp/r1.md"; printf -- '- **Deferred:** later\n'; } >"$tmp/baddefer.md"
   run_case 'a Deferred field without a sub-issue URL is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/baddefer.md"
+  { cat "$tmp/r1.md"; printf -- '- **Deferred:** outside the assignment — the step belongs to an older change\n'; } >"$tmp/outdefer.md"
+  run_case 'a Deferred field with an outside-assignment decision and its reason is accepted without a URL' 0 no -- --repo acme/shop --pr 7 --input "$tmp/outdefer.md"
+  { cat "$tmp/r1.md"; printf -- '- **Deferred:** outside the assignment\n'; } >"$tmp/outnoreason.md"
+  run_case 'a Deferred field with an outside-assignment decision and no reason is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/outnoreason.md"
   head -c 2000000 /dev/zero | tr '\0' 'a' >"$tmp/huge.md"
   run_case 'an input over 1 MiB is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/huge.md"
   run_case 'a missing input file is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/does-not-exist.md"
