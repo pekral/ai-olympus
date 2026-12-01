@@ -106,7 +106,7 @@ test('the merge step verifies a carried record from git and the loader, never fr
     $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
 
     expect(packageSource('skills/merge-github-pr/SKILL.md'))
-        ->toContain('A head that differs from `Reviewed revision:` is current only per `references/carried-review.md`.')
+        ->toContain('requires review, except an accepted carry record. A head differing from `Reviewed revision:` needs `references/carried-review.md`.')
         ->toContain('an accepted carry record, and the low-risk path (*Merge path* above), this gate is **never** waived');
     expect($reference)
         ->toContain('A carry record never stands for a review of the new head.')
@@ -203,12 +203,13 @@ test('the merge checks every head that differs from the reviewed head, not only 
     expect($reference)
         ->toContain('Loading trigger: `headRefOid` differs from the `Reviewed revision:` of the newest trusted report.')
         ->toContain('the recomputed `Reviewed diff fingerprint:` equals the recorded one')
-        ->toContain('**For every such head**, run the checks 1 to 3')
+        ->toContain('**For every such head**, the checks 1 to 3 apply')
         ->toContain('**A public repository is scanned.**')
         ->toContain('A finding, or a scan that did not finish, means the gate is unmet.');
     expect($rule)
         ->toContain(
-            'When the new fingerprint equals the recorded one, no carry record is published. The merge step still runs the commit pairing and the history scan for any head that differs from the `Reviewed revision:`',
+            'When the new fingerprint equals the recorded one, no carry record is published. '
+            . 'The merge step still runs the commit pairing and the history scan for any head that differs from the `Reviewed revision:`',
         );
     expect($rule)->not->toContain('When no carry record is needed, because the new fingerprint equals the recorded one');
 });
@@ -243,11 +244,21 @@ test('every git read of the carry check runs in the untouched clone, and the Bas
         ->toContain('that it ran in the untouched clone of the carry check below');
     expect($leonardo)
         ->toContain('3. Run the carry check of that section in the untouched clone, never in your review worktree')
-        ->toContain('`git merge-base`, `git merge-tree`, `git range-diff`, and `git rev-parse` in that clone only');
+        ->toContain('`git merge-base`, `git merge-tree`, `git range-diff`, `git diff`, and `git rev-parse` in that clone only');
     expect($leonardo)->not->toContain('carry check of that section in your review worktree');
     expect($krang)
         ->toContain(
-            'the `Rebase conflict:` evidence of `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* only in the untouched clone',
+            'the `Rebase conflict:` evidence of `@rules/code-review/review-rounds.md` '
+            . '*A rebase decides by its conflict (issue #738)* only in the untouched clone',
         )
         ->toContain('never in a worktree of the branch; and run `gh pr merge`');
+});
+
+test('every git read of the carried-review reference runs in the untouched clone', function (): void {
+    $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
+
+    expect($reference)
+        ->toContain('**Every git read of this file**, in the checks 1 to 3, 6, and 7, runs in the untouched clone')
+        ->toContain('with the two `export` lines of its item 4, never in a worktree of the branch.')
+        ->toContain('**For every such head**, the checks 1 to 3 apply:');
 });
