@@ -82,6 +82,7 @@ Check every item before the first scenario. When an item is not ready, prepare i
 5. **The application caches are current.** Clear a stale configuration, route, or view cache, for example with `php artisan optimize:clear`.
 6. **The front-end assets match the head commit.** Build them with the project's build command, or start its dev server. A stale dev-server hot file must not send the assets to a server the browser cannot reach.
 7. **The application answers on the project URL.** When it does not, start it with the project's documented serve or container command. Start the processes a scenario needs, such as queue workers or a websocket server. Restart a process that still runs older code.
+8. **The local logs hold no stale entries.** Clear them as *Stale log cleanup* states, after item 7 and before the first scenario.
 
 Preparing the environment is allowed only inside these limits:
 
@@ -91,6 +92,31 @@ Preparing the environment is allowed only inside these limits:
 - **Traceable.** Report every preparation step under **Scope**: the item, the command, and its result. At the end, stop the processes this run started and remove the test worktree this run created with `<skills>/_shared/branch-worktree.sh remove --path <path> --lock-pid $PPID`, which refuses a worktree with a change and never uses `--force`, unless the user needs them to reproduce a failure; then list them under **Cleanup**. Inside an orchestrated run, the worktree stays for *Run cleanup*, and the report names its path. Leave a process this run restarted running, and list it under **Cleanup**.
 
 When an item cannot be made ready inside these limits, every scenario that depends on it is `Blocked`. State the failing command, its error, and the exact step that unblocks it. Continue the scenarios that do not depend on it.
+
+## Stale log cleanup
+
+This section owns how a testing agent removes the entries that earlier processes left in the local logs. Other skills and agents reference it and do not restate it. Earlier test runs, background jobs, scheduled tasks, and manual work wrote those entries. After this step, every entry a scenario reads comes from this run.
+
+**Find the log kinds from the committed setup.** Never read a `.env*` file or an environment value to find a log or a connection, and never print a value (`@rules/security/general.md` *Environment values are never read*). Take the kinds from these sources only:
+
+- the framework default of the served tree, for example the Laravel files `storage/logs/*.log`;
+- the committed logging configuration, for example `config/logging.php`, read as source, for a channel that names a literal file path;
+- the packages that `composer.lock` or the JavaScript lock file lists and that record entries locally, for example Laravel Telescope;
+- the logs that the project's instructions document.
+
+**Clean each kind with one mechanism.**
+
+- **A log file:** truncate each regular file in place, for example with `truncate -s 0 <file>`. The file keeps its path, its owner, its permissions, and its writer. Never delete, rename, or rotate it. Skip a symbolic link and every file that git tracks.
+- **Telescope:** when `laravel/telescope` is in `composer.lock` and `php artisan list` shows `telescope:clear`, run `php artisan telescope:clear`.
+- **Another entry log that a tool stores in the database:** run only the clear command that the tool or the project documents for its entries. Use no SQL statement and no command that wipes a table or the database.
+- **A kind the project does not use is skipped without error.** The report names it with the reason, for example `Telescope is not installed`.
+
+**Limits.**
+
+- **Local target only.** Run nothing against a production, staging, or other shared remote environment, or against an environment whose kind cannot be shown (`@rules/security/general.md` *Production is never touched*). A log file is cleared only in the tree that this run serves. A command that writes to a database runs only when the database is shown to be a development or test database, as *Missing test data* states. When that is not shown, skip the kind and report `not shown to be a local instance`.
+- **Entries only.** Never delete application data, test data, a queue, a failed-job record, a cache, a session, a migration, or a configuration value, and never delete a log file or its directory. Logging works right after the cleanup.
+- **Read back.** After the cleanup, check that each truncated file still exists, is writable, and is empty. For a command, check its exit status. Report a result you did not check as not verified.
+- **A failed step never stops the testing.** Report the failed log, the command, and its error with every value redacted. Then continue with the next kind. Record the time when the cleanup ends. Read only the entries of a failed log that carry a later time, and report its earlier entries as possibly stale.
 
 ## Sign-in and test accounts
 
@@ -243,6 +269,7 @@ Return a concise report in the user's language:
 - **Affected parts:** one row per affected part with its source (`CR`, `blast radius`, or `own trace`), its regression scenario, and its verdict (`Passed`, `Failed`, `Blocked`, or `not testable through the UI`). A failure is linked to the change only with evidence, as *Findings* requires.
 - **Input probing:** one row for each input of the inventory, with the fields that `@skills/interactive-testing/references/input-probing.md` section 5 states, and a result of `protected`, `vulnerable`, or `not checked` with the evidence or the reason. Render a `vulnerable` input as `vulnerable — see Security` and keep its proof in the *Security* row only. A public tracker never receives that proof.
 - **Security:** checks exercised or skipped with reasons; candidates marked confirmed, rejected, or `needs validation`; redacted proof, affected boundary, impact, repair revision or handoff, regression-test result, and attack/legitimate-flow re-test verdict. Never publish secrets or exploitable details to a public tracker.
+- **Stale logs:** one row for each log kind with its result: `cleaned`, `skipped` with the reason, or `failed` with the command and the error. A `failed` log names its pre-run entries as possibly stale. The row states the time when the cleanup ended.
 - **Untested:** exact scenarios and missing prerequisites.
 - **Cleanup:** restored values, the cleanup mechanism that ran (project mechanism, scratch script, or browser fallback with its reason), the browser tabs this run closed and any tab that stayed open, the restored checkout, processes this run started or restarted and left running, any remaining test artifacts, every test account this run created, and every test record this run created or left in place.
 - **Next step:** implementation fixes, access/data preparation, or acceptance when all required rows passed.
@@ -261,5 +288,6 @@ Report in the current task by default. Do not post messages to external trackers
 - Applicable security boundaries were checked. Each candidate was verified or left explicitly unresolved. Every confirmed threat was repaired and re-tested, or remains `Failed` or `Blocked` with its repair handoff.
 - Changed test data and temporary browser settings are restored, or remaining effects are explicitly listed.
 - Test data cleanup ran as *Scripted cleanup* states, and its result was read back.
+- The stale log cleanup ran as *Stale log cleanup* states before the first scenario, and each log kind is `cleaned`, `skipped` with a reason, or `failed`.
 - Every browser tab this run opened is closed, and no other tab was closed.
 - The report makes no claim of full acceptance while a required scenario is failed, partial, or blocked.
