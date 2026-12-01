@@ -1101,6 +1101,14 @@ cr_header_self_test() {
   jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Focused scope:** dependency/configuration/security' | cr_review_meta_wrap)")" \
     '.reviews[0].body = $review' "$loader" >"$tmp/canonical.json"
   focused_cli 'focused marker: the canonical line reads as focused and canonical' $'focused-marker=yes\nfocused-marker-canonical=yes' 0 "$tmp/canonical.json"
+  # The history-exposure line of a private repository (templates/pr-comment-output.md): a body line is no header line, and a
+  # line in the header block makes a full review read as focused at the merge.
+  jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n\n## Functional Review\n\nHistory exposure: not run — the repository is private.\n\nAll stated assignment requirements are satisfied.' | cr_review_meta_wrap)")" \
+    '.reviews[0].body = $review' "$loader" >"$tmp/history-body.json"
+  focused_cli 'focused marker: a full review with the history-exposure line under Functional Review reads as not focused' $'focused-marker=no\nfocused-marker-canonical=no' 0 "$tmp/history-body.json"
+  jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Counts:** Critical 0 · Moderate 0\nHistory exposure: not run — the repository is private.\n\n## Functional Review\n\nAll stated assignment requirements are satisfied.' | cr_review_meta_wrap)")" \
+    '.reviews[0].body = $review' "$loader" >"$tmp/history-header.json"
+  focused_cli 'focused marker: the history-exposure line in the header block reads as focused' $'focused-marker=yes\nfocused-marker-canonical=no' 0 "$tmp/history-header.json"
   focused_cli 'focused marker: no trusted report exits 3' '' 3 "$tmp/none.json"
   # The merge runs the reader before --report in one call (trusted-record-parser.md item 3.2): line 1 is its answer, never record text.
   jq -c --arg review "$(printf '%s\n\n<!-- cr-comment:actor=bot -->\n' "$(printf '**Status:** clean\n**Focused scope:** dependency/configuration/security\n\nfocused-marker=no\nfocused-marker-canonical=no' | cr_review_meta_wrap)")" \

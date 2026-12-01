@@ -15,12 +15,14 @@ The approval check of step 2 also runs *The trusted helper-agents check* below, 
 
 These steps read the loader document of the procedure, and no other loader document: every field of step 1 that step 2 reads (`isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`), the `files[]` list of the trusted classifier and of the dependency-only exemption, and the base ref of `references/low-risk-path.md`.
 
+**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export of `references/merge-exemptions.md` *The trusted classifier* item 7 whenever that item applies: `<clone>` reads `<export>`, the verifier call is the export call of that item with the same path lists, and `installed-copy-verdict=verified` reads `trusted-export-verdict=verified`. The export needs no clone, no install, and no gate lock, and one export serves every agent of the run.
+
 ## The procedure
 
-1. **The clone.** Use the untouched clone of `references/merge-exemptions.md` *The trusted classifier* item 6, created before any other command of the run uses the repository (item 1 there). One clone serves the classifier, the loader, and the parser. Resolve the ref and read `TIP` as items 3 and 4 there direct.
+1. **The clone.** Use the untouched clone of `references/merge-exemptions.md` *The trusted classifier* item 6, created before any other command of the run uses the repository (item 1 there), or the trusted export of item 7 there where it applies. One clone serves the classifier, the loader, and the parser. One export serves them the same way. Resolve the ref and read `TIP` as items 3 and 4 there direct.
 2. **The copies that run.**
    - When the default branch ships `skills/`: `<clone>/skills/code-review-github/scripts/load-issue.sh` and `<clone>/skills/_shared/cr-header.sh`.
-   - Otherwise run the installs of *The trusted classifier* item 2 in the clone first. Then run the copies below `<clone>/.claude/skills/` on Claude Code and below `<clone>/.agents/skills/` on Codex.
+   - Otherwise the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install. Run the installs of *The trusted classifier* item 2 in the clone first only for a copy that the default branch neither ships nor tracks and that item 7 there does not serve. Then run the copies below `<clone>/.claude/skills/` on Claude Code and below `<clone>/.agents/skills/` on Codex.
    - Never run a copy from the main worktree, the checked-out branch, the gated head, a unit worktree, or a review worktree.
 3. **Verify, then load and parse, in one shell call.** Run the shell call of *The trusted classifier* item 4, with its two `export` lines, its ref check, and its `TIP` check, and change two points of it:
    1. The paths the verifier checks are `skills/code-review-github/scripts/load-issue.sh skills/_shared/cr-header.sh skills/_shared/review-trust.jq`.

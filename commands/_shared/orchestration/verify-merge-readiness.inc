@@ -203,6 +203,10 @@ gate to manufacture a ready verdict.
 
 ### 4. Publish one TL;DR, then remove superseded comments
 
+**Prepare the draft while the review round runs.** Most of the final comment does not depend on the review verdict. In a run that starts its dispatches in the background (the operator batch of `commands/_shared/orchestration/batch-preparation.inc`), dispatch `april` in *Merge-preparation draft mode* in step 2, in the same turn as the review round, when review work exists. In a run that dispatches one agent at a time, skip the draft and run the dispatch below unchanged. The draft publishes nothing and deletes nothing. It loads the source issue and the pull request, reads both comment sets, and renders the parts that need no verdict: `What changed`, `How to test`, the `Decisions before merge` section from the brief, and the deletion manifest candidates. It returns the draft to the brief with the head SHA it was prepared on.
+
+**Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It fills only the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block, and it reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
+
 Dispatch `april` in *Merge-preparation consolidation mode*. It must build the final comment from
 the verified brief and `@skills/pr-summary/SKILL.md`, using the template that matches the **source
 tracker** — `@skills/pr-summary/templates/pr-summary-github.md` for a GitHub issue,

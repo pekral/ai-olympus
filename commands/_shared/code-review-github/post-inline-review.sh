@@ -832,6 +832,12 @@ cmd_post() {
   cat "$meta_file" >"$TMP_ROOT/meta.md"
   "$CHECK_HEADER" --file "$TMP_ROOT/meta.md" >"$TMP_ROOT/meta-check.json" 2>/dev/null \
     || die 1 "the review record was refused by check-cr-header.sh, nothing was published: $(jq -r '.problems // [] | join("; ")' "$TMP_ROOT/meta-check.json" 2>/dev/null | head -c 300)"
+  # The merge gate reads a record as focused when the strict header view rejects a line of its header block. A full review
+  # that a rendering slip made look focused counts as absent at the merge, so only the canonical focused-scope record
+  # (a focused tooling merge run) may carry what the strict view rejects, and every other record is refused here.
+  if cr_header_focused_marker <"$TMP_ROOT/meta.md" && [[ "$CR_FOCUSED_CANONICAL" -ne 1 ]]; then
+    die 1 "the review record reads as a focused record (focused-marker=yes) but is not the canonical focused-scope record, a header line is rejected by the strict view of cr-header.sh or carries the label Focused scope, nothing was published"
+  fi
   if grep -Eq '^[[:space:]]*(```|~~~)[[:space:]]*suggestion' "$TMP_ROOT/meta.md"; then
     die 1 "the review record holds a suggestion block: a review carries no code, nothing was published"
   fi
@@ -1191,6 +1197,10 @@ MD
   awk '/^\*\*Last updated:\*\*/ { print "**Review independence:** not independent — helper agents are forbidden for this project" } { print }' "$tmp/meta.md" >"$tmp/meta-self-review.md"
   awk '/^\*\*Last updated:\*\*/ { print "**Review independence:** independent" } { print }' "$tmp/meta.md" >"$tmp/meta-self-review-forged.md"
   { cat "$tmp/meta.md"; printf '\n- **Suggested fix:**\n  ```suggestion\n  echo e($v);\n  ```\n'; } >"$tmp/meta-suggestion.md"
+  awk '/^\*\*Last updated:\*\*/ { print "History exposure: not run — the repository is private." } { print }' "$tmp/meta.md" >"$tmp/meta-history-in-header.md"
+  { cat "$tmp/meta.md"; printf '\n## Functional Review\n\nHistory exposure: not run — the repository is private.\n\nAll stated assignment requirements are satisfied.\n'; } >"$tmp/meta-history-in-body.md"
+  awk '/^\*\*Last updated:\*\*/ { print "**Focused scope:** dependency/configuration/security" } { print }' "$tmp/meta.md" >"$tmp/meta-focused.md"
+  awk '/^\*\*Last updated:\*\*/ { print "**Focused scope:** everything" } { print }' "$tmp/meta.md" >"$tmp/meta-focused-other.md"
   local walk_head=$'\n## Interactive testing\n\n| Scenario | Viewport | Verdict | Observation |\n|---|---|---|---|\n'
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Blocked | No browser was available. |\n| Open the page | mobile | Blocked | No browser was available. |\n'; } >"$tmp/meta-walk-blocked.md"
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Met | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-ran.md"
@@ -1752,6 +1762,14 @@ Outside the diff.
   check 'a record with another Review independence line publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'Review independence line' "$tmp/stderr" && echo yes || echo no)"
   run_post "[$f_in]"
   check 'a review with no Review independence line shows none' "$([[ $rc -eq 0 ]] && ! visible_of | grep -qF 'Review independence' && echo yes || echo no)"
+  META_FILE="$tmp/meta-history-in-header.md" run_post "[$f_in]"
+  check 'a full-review record with the history-exposure line in the header block publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'reads as a focused record' "$tmp/stderr" && echo yes || echo no)"
+  META_FILE="$tmp/meta-history-in-body.md" run_post "[$f_in]"
+  check 'a full-review record with the history-exposure line in the body publishes' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  META_FILE="$tmp/meta-focused.md" run_post "[$f_in]"
+  check 'the canonical focused-scope record of a focused tooling merge run publishes' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  META_FILE="$tmp/meta-focused-other.md" run_post "[$f_in]"
+  check 'a focused-scope line with another value publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'reads as a focused record' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-suggestion.md" run_post "[$f_in]"
   check 'a record that holds a suggestion block publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'holds a suggestion block' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-blocked.md" run_post "[$f_in]"
