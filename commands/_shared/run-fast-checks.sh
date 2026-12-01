@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# run-fast-checks.sh — run the project's own fast checks on the files the branch changes, before a push.
+# run-fast-checks.sh — run the project's own fast checks on the files the branch changes, once, on the head the code review converged on.
 #
 # Why this exists
 #   An implementer pushed a change and only then learned from the full CI run that a cheap check
 #   failed: a static-analysis error, a coding-standard violation, a line that is too long, or a pin
 #   test. Each such failure cost one more push and one more full CI wait. The project declares its
 #   fast checks once, as the manifest key `fast-checks` (rules/general/general.md *Project manifest*),
-#   and this script runs them on the changed files before every push
-#   (skills/resolve-issue/references/quality-gates.md *Gate placement — deferred to the merge boundary*).
+#   and this script runs them on the changed files once, after the code review converged
+#   (skills/resolve-issue/references/quality-gates.md *Gate placement — deferred to the merge boundary*
+#   part 2 owns when it runs; never before a push of the review loop).
 #   They never replace CI or the pre-merge quality gate.
 #
 # What it runs
@@ -184,7 +185,7 @@ main() {
     || stop refused 3 'the default-branch composer.json cannot be read as a manifest; the declared fast checks are unknown'
   load_project_manifest || stop refused 3 "$PROJECT_REFUSAL"
   printf '%s' "$PROJECT_MANIFEST" | jq -e 'has("fast-checks")' >/dev/null 2>&1 \
-    || stop not-configured 5 'the default-branch manifest sets no fast-checks; no fast check runs before a push'
+    || stop not-configured 5 'the default-branch manifest sets no fast-checks; no fast check runs'
 
   # --- Validate every entry before any of them runs ------------------------------------------------
   local entries
