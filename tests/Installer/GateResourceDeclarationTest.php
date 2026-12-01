@@ -42,8 +42,8 @@ test('every shipped text that runs a command through run-gate.sh --exclusive dec
 test('the flows the issue names declare checkout for an install, test-services for a test run, and cpu for static analysis', function (): void {
     expect(packageSource('skills/merge-github-pr/references/merge-exemptions.md'))
         ->toContain(
-            '`<commands>/_shared/run-gate.sh --exclusive --command "composer install --no-interaction --no-scripts --no-plugins"` '
-            . 'with `--resource checkout`',
+            '`<clone>/.claude/command-support/_shared/run-gate.sh --exclusive --command "composer install --no-interaction --no-scripts --no-plugins"` '
+            . '(`<clone>/.codex/commands/_shared/run-gate.sh` on Codex) with `--resource checkout`',
         );
     expect(packageSource('rules/code-review/review-process.md'))
         ->toContain('through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services`');
