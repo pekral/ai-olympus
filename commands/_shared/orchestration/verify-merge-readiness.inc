@@ -138,8 +138,7 @@ Record in the shared brief:
 
 ### 2. Rebase and decide whether review work exists
 
-Before the first review round, the root session builds the trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7, or the clone of item 6 where item 7 does not apply, and writes `## Trusted copy` in the brief itself. `leonardo` and `splinter` only read that line and prove their own paths again, each time after `git fsck` passed on the store. The same session builds the one clone per `TIP` that the scans need, and records it next to the export.
-
+Each step that runs a trusted copy builds its own, uses it, and removes it within that step (`@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* items 6 and 7). No copy is shared between agents or kept for a later step, because code of the pull request runs as the same account between steps.
 Dispatch `leonardo` to run the pull-policy and preparation path in
 `@skills/process-code-review/SKILL.md`. In a batch, `leonardo` runs only the fingerprint decision
 below, because it never pushes. For every unit of a batch, with or without `--merge`, the root

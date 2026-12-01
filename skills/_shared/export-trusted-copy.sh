@@ -19,13 +19,18 @@
 #   This script fills the same store with a depth-1 fetch by object id of the package pin. It writes no object and no ref
 #   into the checkout of the project.
 #
-#   The store lives for the whole run, and code of the pull request runs as the same account. Git does not hash an object
-#   again when it reads it, so a later step could not trust an object that was rewritten after the fetch. Every call of
-#   this script therefore runs `git fsck --full --strict --no-dangling` on the store before it reads anything from it, and
-#   again after it fetched the package pin. An error is a refusal (`unsafe-store`), a loose or a packed object alike. A
-#   caller runs the same check in front of every other read of the store (the script blob, the manifest readers). The
-#   script also sets the two refs that name the default branch from the validated commit on every call, never from a ref
-#   it finds, and it hashes every exported file again against its blob on every call.
+#   One step owns the store from its creation to its removal. The step creates `<work>`, fills the store, runs the helpers,
+#   and removes `<work>` when it ends. No copy is kept for a later step or shared with another agent, because code of the
+#   pull request runs as the same account between steps and could rewrite a store that lives longer than the step.
+#   Inside the step, git does not hash an object again when it reads it, so every call of this script runs
+#   `git fsck --full --strict --no-dangling` on the store before it reads anything from it, and again after it fetched
+#   the package pin. An error is a refusal (`unsafe-store`), a loose or a packed object alike. The caller runs the same
+#   check in front of every other read of the store (the script blob, the manifest readers). The script also refuses a
+#   store whose configuration is not the fixed two-line one (`core.repositoryformatversion=0`, `core.bare=true`), a store
+#   that holds a hook or `info/attributes`, sets the two refs that name the default branch from the validated commit on
+#   every call, never from a ref it finds, and hashes every exported file again against its blob on every call.
+#   Every fetch into the store allows the `https` protocol only (`protocol.allow=never`, `protocol.https.allow=always`),
+#   so a planted `insteadOf` or an `ext::` URL cannot redirect it.
 #
 # Usage
 #   export-trusted-copy.sh [--verify-only] --store <bare repository> --commit <default-branch commit id>
@@ -46,8 +51,8 @@
 #            `<work>/tree` (mode 700) when it is absent. It is empty, or it holds the marker file `.trusted-export` that an
 #            earlier call of this script wrote. Any other directory is refused as `unsafe-directory`.
 #   --verify-only  write nothing: every path must already be in the directory, and the script only proves it again against
-#            the commit. A caller uses it to reuse an export, after its own call, also after the tip moved: it fetches the new
-#            tip into the store by object id first.
+#            the commit. The step that built the export uses it to prove its own export again within that step. No other step
+#            or agent reuses the export.
 #   <installed path>  a path relative to the repository root, below `skills/`, `commands/`, `.claude/skills/`,
 #            `.agents/skills/`, `.claude/commands/`, `.claude/command-support/`, or `.codex/commands/`, with no `..`.
 #            A caller lists the exact helper files and every file they source, never a tree.
@@ -96,6 +101,9 @@ export GIT_NO_REPLACE_OBJECTS=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
 
+ALLOW_FILE_PROTOCOL=0
+ALLOWED_PROTOCOLS=https
+FETCH_ARGS=()
 PACKAGE_NAME='pekral/ai-olympus'
 PACKAGE_URL='https://github.com/pekral/ai-olympus.git'
 MARKER='.trusted-export'
@@ -177,13 +185,27 @@ store_intact() {
 
 # Prints `unsafe-store` when the store is not the bare repository `<work>/store.git` of this run, or nothing.
 store_refusal() {
-  local store="$1" work="$2"
+  local store="$1" work="$2" entries
   [[ "$store" == "$work/store.git" ]] || { printf 'unsafe-store'; return; }
   [[ -d "$store" && ! -L "$store" && -O "$store" ]] || { printf 'unsafe-store'; return; }
+  # The configuration is checked before any git command reads the store, because git reads it on every command.
+  [[ -f "$store/config" && ! -L "$store/config" ]] || { printf 'unsafe-store'; return; }
+  entries="$(git config --file "$store/config" --list </dev/null 2>/dev/null | LC_ALL=C sort)" || entries=''
+  [[ "$entries" == $'core.bare=true\ncore.repositoryformatversion=0' ]] || { printf 'unsafe-store'; return; }
+  [[ ! -e "$store/config.worktree" && ! -e "$store/info/attributes" && ! -e "$store/gitdir" ]] || { printf 'unsafe-store'; return; }
+  [[ -z "$(find "$store/hooks" -mindepth 1 2>/dev/null | head -n 1)" ]] || { printf 'unsafe-store'; return; }
   [[ "$(git -C "$store" rev-parse --is-bare-repository </dev/null 2>/dev/null)" == 'true' ]] || { printf 'unsafe-store'; return; }
   [[ "$(git -C "$store" rev-parse --absolute-git-dir </dev/null 2>/dev/null)" == "$(cd -P -- "$store" 2>/dev/null && pwd -P)" ]] || { printf 'unsafe-store'; return; }
   [[ ! -e "$store/objects/info/alternates" && ! -e "$store/info/grafts" && ! -e "$store/commondir" && ! -e "$store/shallow.lock" ]] || { printf 'unsafe-store'; return; }
   store_intact "$store" || printf 'unsafe-store'
+}
+
+# fetch_args — the protocol policy of every fetch into the store: https only (a file URL only inside the self-test).
+# GIT_ALLOW_PROTOCOL overrides every `protocol.<name>.allow` setting, so a configuration cannot widen the list.
+fetch_args() {
+  FETCH_ARGS=(-c protocol.allow=never -c protocol.https.allow=always -c credential.helper=)
+  ALLOWED_PROTOCOLS=https
+  [[ "$ALLOW_FILE_PROTOCOL" != 1 ]] || { FETCH_ARGS+=(-c protocol.file.allow=always); ALLOWED_PROTOCOLS=https:file; }
 }
 
 # Prints the refusal reason of the directory itself, or nothing when it is safe to write into and read from.
@@ -315,7 +337,7 @@ export_main() {
         [[ $? -ne 2 ]] || { printf 'export-trusted-copy.sh: required tool not found: jq\n' >&2; verdict_refused; exit 2; }
         package_state='read'
         if [[ -n "$package" ]] && ! object_present "$store" "$package" \
-          && ! git -C "$store" -c credential.helper= fetch --quiet --depth=1 --no-tags --no-write-fetch-head "$PACKAGE_URL" "$package" </dev/null 2>/dev/null; then
+          && { fetch_args; ! GIT_ALLOW_PROTOCOL="$ALLOWED_PROTOCOLS" git -C "$store" "${FETCH_ARGS[@]}" fetch --quiet --depth=1 --no-tags --no-write-fetch-head "$PACKAGE_URL" "$package" </dev/null 2>/dev/null; }; then
           package_state='fetch-failed'
         fi
         [[ "$package_state" == 'fetch-failed' ]] || [[ -z "$package" ]] || object_present "$store" "$package" || package_state='fetch-failed'
@@ -381,6 +403,9 @@ export_self_test() {
   export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
   local work store dest
+  # The script runs in this process, so the self-test alone can allow the file protocol for its local remotes.
+  ALLOW_FILE_PROTOCOL=1
+  run() { ( export_main "$@" ); }
   commit() { git -C "$1" -c user.name=self-test -c user.email=self-test@example.invalid commit -q "${@:2}"; }
   tip() { git -C "$main" rev-parse --verify 'HEAD^{commit}'; }
   # fetch_tip <commit> — the depth-1 fetch by object id of the tip into the store, as the caller does it.
@@ -391,6 +416,7 @@ export_self_test() {
     store="$work/store.git"
     dest="$work/tree"
     git init -q --bare --template= "$store"
+    printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n' >"$store/config"
     fetch_tip "$1"
   }
 
@@ -425,7 +451,7 @@ export_self_test() {
   expect() {
     local label="$1" expected_rc="$2" expected_line="$3" output rc
     shift 3
-    output="$(bash "$script" "$@" 2>/dev/null)"
+    output="$(run "$@" 2>/dev/null)"
     rc=$?
     checks=$((checks + 1))
     if [[ "$rc" -ne "$expected_rc" ]] || ! grep -qxF -- "$expected_line" <<<"$output"; then
@@ -519,7 +545,7 @@ export_self_test() {
   assert 'the checkout store now answers the genuine tree id with the forged tree (ls-tree does not hash again)' \
     "$([[ "$(git -C "$main" ls-tree "$base" -- "$tool" 2>/dev/null)" == *"$forged_blob"* ]] && echo yes || echo no)"
   new_work "$base"
-  output="$(bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" 2>/dev/null)"
+  output="$(run --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" 2>/dev/null)"
   assert 'a forged tree in the checkout store never reaches the export: it is refused, or it holds the genuine blob' \
     "$([[ "$output" != *'trusted-export=verified'* || "$(<"$dest/$tool")" == *tracked* ]] && echo yes || echo no)"
   assert 'the forged content is never written into the directory' "$([[ ! -e "$dest/$tool" || "$(<"$dest/$tool")" != *forged* ]] && echo yes || echo no)"
@@ -539,7 +565,7 @@ export_self_test() {
   # A store that is rewritten after the build: a loose tree, a packed object, a ref. Git does not hash an object again when
   # it reads it, so only the check of the store catches the rewrite.
   new_work "$base"
-  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+  run --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
   tree="$(git -C "$store" rev-parse "$base:.claude/skills/_shared")"
   loose="$store/objects/${tree:0:2}/${tree:2}"
   forged_blob="$(git -C "$store" hash-object -w "$tmp/forged.sh")"
@@ -575,7 +601,7 @@ export_self_test() {
   git -C "$store" update-ref refs/remotes/origin/master "$base"
   git -C "$store" update-ref refs/remotes/origin/other "$base"
   git -C "$store" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/other
-  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+  run --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
   assert 'the export points origin/HEAD of the store at the default branch it was given' \
     "$([[ "$(git -C "$store" symbolic-ref refs/remotes/origin/HEAD)" == refs/remotes/origin/master ]] && echo yes || echo no)"
   assert 'the export points the default branch ref of the store at the validated commit' \
@@ -595,7 +621,7 @@ export_self_test() {
   commit "$main" -m 'unrelated change'
   tip_one="$(tip)"
   new_work "$base"
-  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" "$pkgcmd" >/dev/null 2>&1
+  run --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" "$pkgcmd" >/dev/null 2>&1
   fetch_tip "$tip_one"
   expect 'a tip that moved and changed no helper blob keeps the export and its verdict' 0 'trusted-export-verdict=verified' \
     --verify-only --store "$store" --commit "$tip_one" --default-branch master --dest "$dest" "$tool" "$pkgcmd"
@@ -651,6 +677,38 @@ export_self_test() {
   expect 'a store that borrows the objects of another repository is refused' 3 "trusted-export=refused|$tool|unsafe-store" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   rm "$store/objects/info/alternates"
   expect 'the same store without alternates is accepted again' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+
+  # A store that was configured or hooked: git reads the configuration of the store on every command, so the check of the
+  # configuration, the hooks, and the attributes comes before any git command and refuses what is not the fixed store.
+  new_work "$base"
+  expect 'a store with the fixed configuration is accepted' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  printf '[url "ext::sh -c touch %s/pwned"]\n\tinsteadOf = https://github.com/\n' "$tmp" >>"$store/config"
+  expect 'a store whose configuration rewrites a URL to an ext:: transport is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  assert 'the planted ext:: transport never ran' "$([[ ! -e "$tmp/pwned" ]] && echo yes || echo no)"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n' >"$store/config"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tfsmonitor = %s/pwned-monitor\n' "$tmp" >"$store/config"
+  expect 'a store whose configuration names a program is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n' >"$store/config"
+  mkdir -p "$store/hooks"
+  printf '#!/bin/sh\ntouch "%s/pwned-hook"\n' "$tmp" >"$store/hooks/post-merge"
+  chmod +x "$store/hooks/post-merge"
+  expect 'a store that holds a hook is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  rm -rf "$store/hooks"
+  mkdir -p "$store/info"
+  printf '* filter=evil\n' >"$store/info/attributes"
+  expect 'a store that holds info/attributes is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  rm -f "$store/info/attributes"
+  expect 'the same store without the plants is accepted again' 0 'trusted-export-verdict=verified' \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  new_work "$base"
+  ALLOW_FILE_PROTOCOL=0
+  expect 'outside the self-test a global insteadOf to a file URL cannot redirect the package fetch' 3 "trusted-export=refused|$pkgcmd|package-fetch-failed" \
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd"
+  ALLOW_FILE_PROTOCOL=1
 
   # Usage errors.
   new_work "$base"
