@@ -1481,7 +1481,7 @@ test('the full gate starts at the landing, never at the first mention of the mer
     expect($gates)->toContain('5. **A redirect stops the step and gives the lock back.**');
     expect($gates)->toContain('never with `kill` or `pkill`');
     expect($gates)->toContain('runs only the read-only `commands/_shared/gate-lock.sh status`');
-    expect($gates)->toContain('which follows `commands/_shared/orchestration/stale-lock-repair.inc`');
+    expect($gates)->toContain('goes to the orchestrator for repair, as *A stuck lock — heartbeat and repair* states');
 
     // It changes timing only: the merge boundary and the gate content stay as they were.
     expect($gates)->toContain('It changes timing only: the gate still runs once on the exact head before the merge');
