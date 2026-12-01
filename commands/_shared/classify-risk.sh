@@ -1888,6 +1888,16 @@ TEXT
   expect_tier 'the working tree cannot remove a project critical path' CRITICAL \
     --files "$(writefiles 'serverless-bref2.yml')" --assignment "$tmp/clear.txt"
 
+  # The trusted export keeps the tip in a bare repository, and the classifier runs there with its refs.
+  git clone -q --bare "$tmp/project" "$tmp/project-bare.git"
+  git -C "$tmp/project-bare.git" update-ref refs/remotes/origin/master HEAD
+  git -C "$tmp/project-bare.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  cd "$tmp/project-bare.git"
+  expect_tier 'a project critical path is CRITICAL in a bare repository too' CRITICAL \
+    --files "$(writefiles 'serverless-bref2.yml')" --assignment "$tmp/clear.txt"
+  expect_line 'a bare repository names the project force' 'forced=project-critical-path' \
+    --files "$(writefiles 'serverless-bref2.yml')" --assignment "$tmp/clear.txt"
+
   manifest_repo "$tmp/broken" '{ "extra": { "ai-olympus": { "risk": { "critical-paths": ["(["] } } } }'
   cd "$tmp/broken"
   expect_tier 'an invalid project regex fails towards CRITICAL' CRITICAL \

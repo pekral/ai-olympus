@@ -120,7 +120,7 @@ test('the validation runner extends its allow-list only from the default-branch 
         expect($runner)->toContain('\'' . $label . '\'');
     }
 
-    expect($reader)->toContain('git show "$ref:./composer.json"');
+    expect($reader)->toContain('git show "$ref:$(git rev-parse --show-prefix 2>/dev/null)composer.json"');
 
     foreach ([
         'without a default-branch ref the manifest is empty',
