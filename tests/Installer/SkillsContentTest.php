@@ -1481,6 +1481,10 @@ test('the full gate starts at the landing, never at the first mention of the mer
     expect($gates)->toContain('5. **A redirect stops the step and gives the lock back.**');
     expect($gates)->toContain('never with `kill` or `pkill`');
     expect($gates)->toContain('runs only the read-only `commands/_shared/gate-lock.sh status`');
+    expect($gates)->toContain(
+        'Its report says the step was stopped, that the stopped step wrote no gate record, and whether the locks are free or which one stays.',
+    );
+    expect($gates)->not->toContain('that no gate record exists for the tree');
     expect($gates)->toContain('goes to the orchestrator for repair, as *A stuck lock — heartbeat and repair* states');
 
     // It changes timing only: the merge boundary and the gate content stay as they were.
@@ -1494,7 +1498,9 @@ test('the full gate starts at the landing, never at the first mention of the mer
     // The always-loaded rule carries all five rules and the link, because the session that talks to the operator never loads the reference.
     $git = (string) file_get_contents($packageDir . '/rules/git/general.md');
     expect($git)->toContain('- **When the full gate starts — the five rules of `@skills/resolve-issue/references/quality-gates.md`');
-    expect($git)->toContain('(1) A branch that changes Markdown only starts no checker, no test, and no full gate on the agent\'s own initiative');
+    expect($git)->toContain(
+        '(1) A branch that changes Markdown only starts no checker and no test before a push, and no full gate on the agent\'s own initiative; the `pr-gate` fixers and the `fast-checks` still run before each push, and the operator\'s own request is the one exception.',
+    );
     expect($git)->toContain('(2) A mention of merging never starts the gate');
     expect($git)->toContain('(3) The session the operator talks to says in one line');
     expect($git)->toContain('(4) The task the operator waits on is finished first.');
