@@ -14,7 +14,7 @@ test('shredder ships on both platforms as a read-only agent with its own Codex t
 
     expect($claude)->toMatch('/^name: shredder$/m')
         ->and($claude)->toMatch('/^tools: Read, Glob, Grep, Bash$/m')
-        ->and($claude)->toMatch('/^disallowedTools: Write, Edit$/m')
+        ->and($claude)->toMatch('/^disallowedTools: Write, Edit, WebSearch, WebFetch$/m')
         ->and($codex)->toContain('name = "shredder"')
         ->and($codex)->toContain('model = "gpt-6.1-sol"')
         ->and($codex)->toContain('model_reasoning_effort = "high"')

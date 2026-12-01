@@ -263,11 +263,17 @@ test('every agent declares its own model tiers, per platform, in its own definit
         expect(codexPackageHelper($toml, 'commands/_shared/classify-risk.sh'))->toBe('.codex/commands/_shared/classify-risk.sh');
     }
 
-    // The three roles that derive no new fact must say they never escalate, not leave it open.
-    foreach (['krang', 'raphael', 'april'] as $agent) {
+    // The two roles that derive no new fact must say they never escalate, not leave it open.
+    foreach (['krang', 'raphael'] as $agent) {
         $toml = (string) file_get_contents($packageDir . '/codex/agents/' . $agent . '.toml');
         expect($toml)->toContain('- Escalated tier: none —');
     }
+
+    // `april` decides which comments a merge-preparation summary replaces and deletes them, so a failed or
+    // unreliable step of it moves up like the other roles (issue #752).
+    $april = (string) file_get_contents($packageDir . '/codex/agents/april.toml');
+    expect($april)->toContain('- Escalated tier: the strongest model this session can select;');
+    expect($april)->not->toContain('- Escalated tier: none —');
 });
 
 test('the routing contract is documented for humans, not only for agents', function (): void {

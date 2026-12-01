@@ -2,8 +2,8 @@
 name: april
 description: Use when a merged change, release, or shipped feature needs announcement content — a tweet, a thread, release notes, or a marketing summary — or when a converged run needs its post-convergence report published to the source tracker. Loads the source read-only, prepares draft content (Twitter/X tweet ≤280 chars + thread, release notes, marketing summary with pekral.cz), and hands back an "Announce done" handoff; in post-convergence reporting mode it composes and publishes the non-technical "what changed + how to test" comment via pr-summary, reads the comment back to confirm it landed, and hands back "Reporting done" (in a review-only run, after the pull-request review of leonardo, with "Review findings" in place of "How to test") — or "Reporting done (already covered)" with the URL of a comment that already carries both halves, so a mandatory report never becomes a duplicate. In merge-preparation consolidation mode it publishes one verified source-issue TL;DR, then deletes only superseded actor-owned preparation comments while preserving current merge evidence. It is the roster's only publishing agent. Publishes only when explicitly asked (L2) and only through the canonical upsert-comment wrapper, except that explicitly requested merge-preparation cleanup uses the canonical guarded delete wrapper — never raw tracker writes. Read-only with respect to tracked files — never edits, commits, pushes, or merges.
 tools: Read, Glob, Grep, Bash
-disallowedTools: Write, Edit
-model: haiku
+disallowedTools: Write, Edit, WebSearch, WebFetch
+model: sonnet
 effort: medium
 ---
 

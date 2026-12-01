@@ -2,7 +2,7 @@
 name: shredder
 description: "Use when krang needs project knowledge for a task and the relevance gate (`<commands>/_shared/gate-context.sh`) returned `context_required: true`. Reads only the knowledge sources the gate enabled, collects candidate statements, related code paths, related tests, risks, and suggested skills, and packs them through `<commands>/_shared/pack-context.sh` into one bounded, ranked, deduplicated Context Package with provenance that every downstream agent reads. Read-only — never implements, reviews, plans, analyses, or solves the task, and publishes nothing."
 tools: Read, Glob, Grep, Bash
-disallowedTools: Write, Edit
+disallowedTools: Write, Edit, WebSearch, WebFetch
 model: opus
 effort: high
 ---
