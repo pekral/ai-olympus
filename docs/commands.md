@@ -36,7 +36,7 @@ shape of an existing command. Put any new shared routing instruction below
 
 | Existing operation | Command protocol in `commands/_shared/` | Input and result at the skill boundary |
 | --- | --- | --- |
-| Queue a set of changes, run dependency batches and report progress | `orchestration/do-it.inc`, `orchestration/batch-preparation.inc` | `do-it` returns trusted issue matches, ordering evidence and blocked items. |
+| Queue a set of changes, run dependency batches and report the result | `orchestration/do-it.inc`, `orchestration/batch-preparation.inc` | `do-it` returns trusted issue matches, ordering evidence and blocked items. |
 | Test a task in report or fix mode | `orchestration/test-assignment.inc` | `test-assignment` returns the input map, test matrix, observed results and decisions. |
 | Approve a design, implement it and walk through the resulting page | `orchestration/deliver-page-redesign.inc` | `deliver-page-redesign` records the route, local captures and design criteria. Delivery requires the explicit approval record. |
 | Run independent review, fix, converge and finalize | `krang-workflow.inc`, `orchestration/process-code-review.inc` | `process-code-review` returns per-finding fixes, test evidence, revision and remaining blockers. |
