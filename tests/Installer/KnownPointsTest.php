@@ -342,15 +342,19 @@ test('a linked issue counts only where the task lives, and every round checks ea
 test('the cap round is compared before its verdict and its triage take effect', function (): void {
     $rule = knownPointsRule();
 
-    expect($rule)->toContain('The cap round is compared too: `known` still marks a point when the cap verdict of that round escalated the loop')
-        ->and($rule)->toContain('on a hard blocker, and the cap-round triage runs only after the comparison.')
+    expect($rule)->toContain('The cap round is compared too: `known` marks a point of that round and settles its verdict again')
+        ->and($rule)->toContain('and the decisions of the orchestrator from the cap round on run only after the comparison.')
         ->and($rule)->not->toContain('stays a finding, because an escalated loop is closed');
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('- **Run the cap-round triage after the comparison.** At the cap round, when the verdict of the round is `deferral-required`')
-        ->toContain('dispatch `leonardo` once with your own line `cap triage: <head SHA>`');
+        ->toContain(
+            '- **Run the cap-round triage after the comparison.** From the cap round on (`iteration >= maxIterations`), '
+                . 'in every round whose verdict is `deferral-required`',
+        )
+        ->toContain('dispatch `leonardo` with your own line `cap triage: <head SHA>`');
     expect(packageSource('agents/leonardo.md'))
         ->toContain(
-            'the cap-round triage, *Review loop* step 6 of `commands/_shared/orchestration/process-code-review.inc`, runs only after `krang` compared',
+            'the cap-round triage, *Review loop* step 6 of `commands/_shared/orchestration/process-code-review.inc`, '
+                . 'runs in every round whose verdict is `deferral-required`, and only after `krang` compared',
         )
         ->toContain('Run it only in a dispatch whose own `krang` line reads `cap triage: <head SHA>`');
     expect(packageSource('commands/_shared/orchestration/review-review-state.inc'))

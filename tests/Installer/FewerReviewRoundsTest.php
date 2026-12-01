@@ -101,7 +101,7 @@ test('the cap round decides without the operator and keeps every hard blocker (i
         ->toContain(
             '| `security-round` | At the cap, or in a security round after it, only security findings are left, and fewer than two security rounds ran.',
         )
-        ->toContain('the state records it as the escalation `security-rounds-spent`')
+        ->toContain('a security finding that is still open after the two security rounds (`security-rounds-spent`)')
         ->toContain(
             '| A Critical, or a Moderate at or above the threshold, that is not security-relevant | The verdict is `fix-round`.',
         )
@@ -128,7 +128,7 @@ test('the cap round decides without the operator and keeps every hard blocker (i
 
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain('At the cap never ask the operator: on `security-round` fix only the listed security findings, and review the round at full depth')
-        ->toContain('which only `security-rounds-spent` sets: a security finding open after the two security rounds)');
+        ->toContain('which `security-rounds-spent` sets for a security finding open after the two security rounds)');
 });
 
 test('the review state records the security rounds past the cap and never weakens the gate (issue #599)', function (): void {

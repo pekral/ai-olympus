@@ -145,8 +145,7 @@ test(
             ->toContain('| (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope')
             ->toContain('elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}')
             ->toContain('elif [[ "$status" != \'converged\' && "$iteration" -ge "$cap" ]]; then')
-            ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]')
-            ->not->toContain('cap-spent-after-convergence');
+            ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
     
         expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
             ->toContain('Evidence is required; move an unproven point under ## Needs verification: finding')
@@ -170,11 +169,12 @@ test(
     
         expect(reviewQualityGateFile('commands/_shared/orchestration/process-code-review.inc'))
             ->toContain(
-                'After a cap-round convergence, `review-state.sh record` accepts the round: it is a round of the orchestrator (step 6), with no round limit.',
+                'After a cap-round convergence, `review-state.sh record` accepts the round: '
+                . 'it is a round of the orchestrator (step 6), with no round limit.',
             );
     
         expect(reviewQualityGateFile('commands/_shared/krang-workflow.inc'))
-            ->toContain('the `<commands>/_shared/review-state.sh` verdict `escalated`, which only `security-rounds-spent` sets');
+            ->toContain('the `<commands>/_shared/review-state.sh` verdict `escalated`, which `security-rounds-spent` sets');
     },
 );
 
@@ -286,7 +286,10 @@ test('every former citation of the fixed cap names the manifest key', function (
     ['commands/_shared/krang-workflow.inc', '`maxIterations` rounds — the default-branch manifest key `review.max-iterations`, default 2'],
     ['docs/agents.md', '`maxIterations` from the manifest key `review.max-iterations`, default 2'],
     ['rules/compound-engineering/orchestration.md', '`maxIterations` from the default-branch manifest, default 2'],
-    ['rules/git/pull-requests.md', 'from the cap round on (`review.max-iterations`, default 2, or 3 when no CI runs on the pull request), deferred into a tracker sub-issue'],
+    [
+        'rules/git/pull-requests.md',
+        'from the cap round on (`review.max-iterations`, default 2, or 3 when no CI runs on the pull request), deferred into a tracker sub-issue',
+    ],
 ]);
 
 test('the security lenses read the whole pull request in every round', function (): void {

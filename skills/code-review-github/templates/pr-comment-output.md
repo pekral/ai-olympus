@@ -21,7 +21,7 @@
 > **Minor findings are not detected.** The review raises Critical and Moderate findings only (`@rules/code-review/general.md` *Minor findings are not detected*). There is no exception: a security lens publishes its `Critical` as Critical and its `High` / `Medium` / `Low` as Moderate, and does not publish `Info`. No severity sub-heading and no `Counts:` or `Summary:` slot exists for any other tier.
 
 **Overview:** {one or two sentences on what the change does, in plain language, derived from the assignment and the diff}  *(not rendered in the GitHub record; elsewhere always rendered, as the first line of the header block — `@rules/code-review/general.md` *Quick overview*. It stays on one line: the header block takes no table and no list.)*
-**Status:** clean / needs-fix  *(`clean` when the run converged — no Critical, no unfulfilled reviewer comment, and every remaining Moderate carrying a `Deferred:` field. A Moderate without that field is outstanding, so the status is `needs-fix`.)*
+**Status:** clean / needs-fix  *(`clean` when the run converged — no Critical, no unfulfilled reviewer comment, and every remaining Moderate carrying a `Deferred:` field, a sub-issue URL or an outside-assignment decision with its reason. A Moderate without that field is outstanding, so the status is `needs-fix`.)*
 **Counts:** Critical {n} · Moderate {n}  *(always the real detected counts)*
 **Merge verdict:** {yes | no} — assignment met: {yes | no | no linked issue} · open Critical: {n} · {when no: every blocker in one short clause each — the open Critical findings, the unmet criteria, an unfulfilled reviewer comment, an undeferred Moderate, or a missing green quality gate}  *(always rendered — the one-line answer to "can we merge, and is the assignment met with no Critical finding?". `yes` only when all of `@rules/code-review/general.md` *Merge verdict* holds. It never replaces the merge gate.)*
 **Input consistency:** {yes | no | not applicable — the diff writes no persisted data} — {when no: every entry point that bypasses the change, with its `file:line`}  *(always rendered — answers "is the data stored consistently whatever input in the application writes it?" per `@rules/code-review/general.md` *Input consistency and reuse*)*
@@ -97,7 +97,7 @@ History exposure: not run — the repository is private.  *(render this one body
 (same fields as Critical, Provenance and Author included, plus `Level` and one field that renders only on a cap-round deferral)
 
 - **Level:** `High` | `Medium` | `Low` — the lens's own level of a Moderate a security lens raised. *(Omit it on every other Moderate, which reads as `Medium`.)*
-- **Deferred:** `<sub-issue URL>` — filed as a sub-issue of the source tracker item per `@skills/process-code-review/references/round-three-deferral.md`; the finding is recorded, not resolved. *(Omit this field entirely unless the finding was deferred.)*
+- **Deferred:** `<sub-issue URL>` — filed as a sub-issue of the source tracker item per `@skills/process-code-review/references/round-three-deferral.md`; the finding is recorded, not resolved. Or `outside the assignment — <reason>` when the orchestrator judged the finding outside the assignment and filed nothing. *(Omit this field entirely unless the finding was deferred.)*
 
 ## Needs verification
 
@@ -237,7 +237,7 @@ History exposure: not run — the repository is private.  *(render this one body
 
 (same fields as Critical, Provenance included, plus `Level` and one field that renders only on a cap-round deferral)
 
-- **Deferred:** `<sub-issue URL>` — filed as a sub-issue of the source tracker item per `@skills/process-code-review/references/round-three-deferral.md`; the finding is recorded, not resolved. *(Omit this field entirely unless the finding was deferred.)*
+- **Deferred:** `<sub-issue URL>` — filed as a sub-issue of the source tracker item per `@skills/process-code-review/references/round-three-deferral.md`; the finding is recorded, not resolved. Or `outside the assignment — <reason>` when the orchestrator judged the finding outside the assignment and filed nothing. *(Omit this field entirely unless the finding was deferred.)*
 
 ---
 
