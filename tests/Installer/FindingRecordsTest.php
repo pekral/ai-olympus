@@ -5,7 +5,7 @@ declare(strict_types = 1);
 // Structured review findings (issue #186, phase 1 of #185).
 //
 // Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the behavioural proof
-// lives in the script's own `--self-test` (the precedent is `commands/_shared/check-handoff.sh`). The
+// lives in the script's own `--self-test` (the precedent is `<commands>/_shared/check-handoff.sh`). The
 // pins below fix the contract that self-test enforces, the wiring that makes it run in the build,
 // and the promise that the existing review output and the review loop stay as they were.
 

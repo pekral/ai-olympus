@@ -1480,7 +1480,7 @@ test('the full gate starts at the landing, never at the first mention of the mer
     expect($gates)->toContain('4. **The task the operator waits on goes first.**');
     expect($gates)->toContain('5. **A redirect stops the step and gives the lock back.**');
     expect($gates)->toContain('never with `kill` or `pkill`');
-    expect($gates)->toContain('runs only the read-only `commands/_shared/gate-lock.sh status`');
+    expect($gates)->toContain('runs only the read-only `<commands>/_shared/gate-lock.sh status`');
     expect($gates)->toContain(
         'Its report says the step was stopped, that the stopped step wrote no gate record, and whether the locks are free or which one stays.',
     );

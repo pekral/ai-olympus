@@ -25,7 +25,7 @@ test('krang reads the memory only through the Critical-finding procedure and nev
             'Exit `2` (memory unavailable) or exit `1` (usage error): append a `note` line to the audit ledger and continue without memory.',
         )
         ->and($procedure)->toContain(
-            'commands/_shared/pack-context.sh pack --request <request> --candidates <candidates> --output ${BRIEF%.md}.memory-package.json',
+            '<commands>/_shared/pack-context.sh pack --request <request> --candidates <candidates> --output ${BRIEF%.md}.memory-package.json',
         )
         ->and($procedure)->toContain(
             'A non-zero exit of `pack-context.sh` (for example a candidate text over its 500-character limit): '
@@ -114,7 +114,7 @@ test('only a resolved Critical code-review finding becomes a TL;DR entry that kr
         ->and($procedure)->toContain('you decide alone, with no human approval, whether the lesson becomes one TL;DR entry')
         ->and($procedure)->toContain('Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*.')
         ->and($procedure)->toContain(
-            '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh record '
+            '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
             . '--target "code-review memory: ai-olympus memory add <slug>" --status $?` in one Bash call.',
         )
         ->and($procedure)->not->toContain('audit-trail.sh append --class external-write --target "code-review memory')
@@ -150,7 +150,7 @@ test(
         $safeguard = codeReviewMemoryFile('skills/resolve-issue/references/safeguard-implementation.md');
     
         expect($loop)->toContain(
-            'The second list** is every class that `commands/_shared/promote-learning.sh status --dir <dir>` lists with `memory.eligible` true '
+            'The second list** is every class that `<commands>/_shared/promote-learning.sh status --dir <dir>` lists with `memory.eligible` true '
             . 'and `awaiting: "analysis"`, unless its key',
         )
             ->and($loop)->not->toContain('`eligible` false')
@@ -173,7 +173,7 @@ test(
             ->and($loop)->toContain('Write `${BRIEF%.md}.memory-entry.json` from the `Change:` block')
             ->and($loop)->toContain(
                 'In one Bash call, `krang` runs `ai-olympus memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> '
-                . 'AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh record --target "code-review memory: ai-olympus memory add <slug>" --status $?`',
+                . 'AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record --target "code-review memory: ai-olympus memory add <slug>" --status $?`',
             )
             ->and($loop)->toContain('run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
             ->and($loop)->toContain('A refusal for an existing slug means that an earlier run wrote this text and did not record it')
@@ -183,12 +183,12 @@ test(
             ->and($loop)->toContain('skills/code-review-github/scripts/upsert-comment.sh <url> <comment-file> agent-note`')
             ->and($loop)->toContain('gh issue close <number> --reason completed`')
             ->and($loop)->toContain(
-                '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- '
+                '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- '
                 . 'gh issue close <number> --reason completed`',
             )
             ->and($loop)->not->toContain('AUDIT_TRAIL_FILE=${BRIEF%.md}.audit')
             ->and($loop)->toContain('The wrapper appends the `external-write` line of the comment itself.')
-            ->and($loop)->toContain('Run the write that creates the issue through `commands/_shared/audit-trail.sh run --`.')
+            ->and($loop)->toContain('Run the write that creates the issue through `<commands>/_shared/audit-trail.sh run --`.')
             ->and($loop)->toContain('Append no audit line by hand for the comment or for the close')
             ->and($loop)->not->toContain('No audit helper script exists yet')
             ->and($loop)->toContain('The one exception is the close of the proposal of a written `memory` candidate in step 5.')

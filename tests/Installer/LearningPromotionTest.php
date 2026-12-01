@@ -202,7 +202,7 @@ test('no promotion command writes a tracker, a label, a commit, a push, or a mer
 test('the contract is written once and names the states, the facts, the history, and the limits', function (): void {
     expect(workflowWithWorkContract('learning-promotion', 'skills/code-review/references/learning-promotion.md'))
         ->toStartWith('# Learning promotion — from a repeated learning to permanent knowledge, with a human in between')
-        ->toContain('`commands/_shared/promote-learning.sh` is the only implementation.')
+        ->toContain('`<commands>/_shared/promote-learning.sh` is the only implementation.')
         ->toContain(
             '| `observation` | The class rests on one task. `awaiting: "analysis"` marks a class with a resolved Critical record '
             . 'and no `memory` candidate yet. |',

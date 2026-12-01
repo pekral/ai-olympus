@@ -283,7 +283,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
-        'rules/php/core-standards.md' => 'c27cbab1809f0a1cc1360ef3d5e241b2b517ef010c9f0736c57ae7cb4df40989',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/php/core-standards.md' => '8e6f53e3133f6ba8411d445d24cac6e68365bac62f65a2017daf8d1c4480ffcf',
         // Re-baselined: `## Query Analysis` gained the connection and blast-radius statement a
         // review of a changed query makes, and the per-row exception is justified in the PR
         // description instead of a code comment. Nothing else in the file moved.
@@ -513,7 +514,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the focused scope line is the canonical form, and the merge gate reads the record through `cr-header.sh --focused-marker` (#676).
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
-        'rules/code-review/general.md' => 'eb59c4f3813705a2c792c4b578ed1de2e99419c69dc23626b5fdf2fc7ba1632f',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/code-review/general.md' => 'c841fb263b5773831f27b20ecb9019ac0c3a8e8e0017e32bd97d4a402f4f4fbd',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -543,7 +545,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the affected tests run through `run-gate.sh --exclusive` (issue #409).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
-        'rules/code-testing/general.md' => '1f05676534aed68a0022e36481d6ccbf3359ba5788ee90641aef01e2a57b5e98',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/code-testing/general.md' => '5df61dd8bcd4c6d4f7cbb62d1fdf0fd62c53363222a8ebb492ada47bb74ce310',
         // Re-baselined: the JIRA publisher now updates the comment it already owns. It appends the
         // visible marker line `_cr-comment:actor=<acli-email>_`, converts the source to ADF, and
         // applies that ADF to the existing marker-carrying comment, creating one only when none
@@ -603,7 +606,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: a CR summary is known by its shape and its final marker block, not by a byline (#712).
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
-        'rules/jira/general.md' => 'feb4413820581da54d3278ac898db7d1772eb9ac4682d3c22ff75a5f86c7830a',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/jira/general.md' => '1f0ba44f1fbbc1a7531afccdaff3db0f9c87bfe718e66afb03d0fbab68dcc4f9',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history
@@ -622,7 +626,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the prompt audit of 2026-11-18 rewrote migration-relative phrasing ("no longer", "used to") as present-tense statements.
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
-        'rules/refactoring/general.md' => 'd1719d5bd8cf11e5beeb7595037afab32c5e5bf72997bb83a06447229da7ff02',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/refactoring/general.md' => 'e8db8d77ef1f033fbba361a7a902a3705480bcb4c3cec5ff91b4712502e80a3a',
         // Re-baselined: the file gained `## A JIRA comment is written for a non-technical
         // reader` — the banned-content list, its two exceptions, the 3 000-character cap, and
         // the sentence naming the pull-request comment as where the technical evidence moves
@@ -654,7 +659,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // #712 changes the JIRA review shape and screenshot boundaries.
         // Re-baselined: exception 2 keeps the line under the findings heading that links the whole change (#712 review round 1).
-        'rules/reports/general.md' => 'e729d3ca7f68550b222ab041184a811744c52a0c2f131b54bf7a3c9a5f70d195',
+        // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
+        'rules/reports/general.md' => '96885f95e5ad03efe6b74566ea995db93d122d119ba47c45cde1600ab84e35aa',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {

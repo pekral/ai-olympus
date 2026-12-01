@@ -35,7 +35,7 @@ test('both review templates name the project own command and keep the package wr
         ->and($source)->toContain('**Quality gate:** {the project\'s gate command as the project runs it, never the package wrapper that ran it}')
         ->and($source)->toContain('Name each step in plain words, never by a script or a path of this package')
         ->and($source)->toContain('*Visible review text names none of the package\'s own tooling*')
-        ->and($source)->not->toContain('`<exact command run — e.g. `commands/_shared/run-gate.sh --exclusive');
+        ->and($source)->not->toContain('`<exact command run — e.g. `<commands>/_shared/run-gate.sh --exclusive');
 })->with([
     'code-review' => ['skills/code-review/templates/review-output.md'],
     'code-review-github' => ['skills/code-review-github/templates/pr-comment-output.md'],

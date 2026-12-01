@@ -160,16 +160,16 @@ test('donatello and krang name the helper in their Bash boundary and run the che
     $krang = auditTrailSource('commands/_shared/krang-workflow.inc');
 
     expect($donatello)
-        ->toContain('`commands/_shared/audit-trail.sh run -- <write command>`')
-        ->toContain('Before the hand-off run `commands/_shared/audit-trail.sh verify --file')
+        ->toContain('`<commands>/_shared/audit-trail.sh run -- <write command>`')
+        ->toContain('Before the hand-off run `<commands>/_shared/audit-trail.sh verify --file')
         ->toContain('*Record the line at the moment of the write*')
         ->toContain('`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=donatello`');
     expect($donatello)->not->toContain('exported: it appends');
 
     expect($krang)
-        ->toContain('`commands/_shared/audit-trail.sh run -- <write command>`')
+        ->toContain('`<commands>/_shared/audit-trail.sh run -- <write command>`')
         ->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang`')
-        ->toContain('run `commands/_shared/audit-trail.sh` (`run` only for the `gh` writes above');
+        ->toContain('run `<commands>/_shared/audit-trail.sh` (`run` only for the `gh` writes above');
 });
 
 test('the changelog records the audit line written at the moment of the write', function (): void {
@@ -189,16 +189,16 @@ test('leonardo runs gh pr ready and the label writes through the helper and appe
     $step = substr($step, 0, (int) strpos($step, "\n", 1));
 
     expect($leonardo)
-        ->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo commands/_shared/audit-trail.sh run -- gh pr ready <PR>`')
-        ->toContain('each only as `commands/_shared/audit-trail.sh run -- <command>`');
+        ->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR>`')
+        ->toContain('each only as `<commands>/_shared/audit-trail.sh run -- <command>`');
     expect($step)
         ->toContain('Each external write leaves exactly one line, written at the moment of the write by the package and never by hand')
         ->toContain('Append by hand');
     expect($step)->not->toContain('append one line per action you actually performed');
     expect($skill)->toContain(
-        '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo commands/_shared/audit-trail.sh run -- gh pr ready <PR-NUMBER|URL>`',
+        '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR-NUMBER|URL>`',
     );
-    expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo commands/_shared/audit-trail.sh run -- <command>`');
+    expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- <command>`');
 });
 
 test('krang.md stays under the size limit with the per-call ledger form', function (): void {
@@ -247,13 +247,13 @@ test('no agent or skill appends by hand a line the package already writes', func
     expect($krang)->not->toContain('each write of *Closing a `FAST` run* step 3');
     expect($krang)
         ->toContain('never a write `run` already records, so each write has one line')
-        ->toContain('Run both commands through `commands/_shared/audit-trail.sh run --`, which records their lines.');
+        ->toContain('Run both commands through `<commands>/_shared/audit-trail.sh run --`, which records their lines.');
     expect($proposal)->not->toContain('`external-write` line of the comment, when one was published');
     expect($proposal)->toContain('Append no line for the comment: `upsert-comment.sh` writes its');
     expect($april)->not->toContain('and an authorized publish or deletion. You never run');
     expect($april)->toContain('writes its own `external-write` line, so you append none for it');
     expect($leonardoStep4)
-        ->toContain('`commands/_shared/audit-trail.sh run -- gh issue create`')
+        ->toContain('`<commands>/_shared/audit-trail.sh run -- gh issue create`')
         ->toContain('`run` appends the `external-write` line of this issue itself');
     expect($leonardoStep12)->not->toContain('(or, in analysis mode, the plan-artifact issue from step 4)');
     expect($leonardoStep12)->toContain('In analysis mode, `run -- gh issue create` appends the line for the plan-artifact issue from step 4.');
@@ -292,7 +292,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
     $followUp = auditTrailSource('skills/merge-github-pr/references/interactive-testing-follow-up.md');
 
     expect($followUp)->toContain(
-        '`commands/_shared/audit-trail.sh run --`, which appends the `external-write` line of the issue itself; append none by hand',
+        '`<commands>/_shared/audit-trail.sh run --`, which appends the `external-write` line of the issue itself; append none by hand',
     );
     expect($followUp)->not->toContain('and record an `external-write` line in the run\'s audit ledger');
 });
@@ -303,6 +303,6 @@ test('the consent inventory carries one L2 row for publishing a GitHub release t
 
     expect($inventory)->toContain(
         '| top-level session | Publish a GitHub release (`gh release create`) | L2 | only on the operator\'s explicit request in this run, '
-        . 'only through `commands/_shared/audit-trail.sh run --`, which records the line; every other `gh release` write stays refused |',
+        . 'only through `<commands>/_shared/audit-trail.sh run --`, which records the line; every other `gh release` write stays refused |',
     );
 });

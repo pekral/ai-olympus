@@ -184,7 +184,7 @@ test('the contract is written once, in the code-review skill', function (): void
     expect($reference)
         ->toContain('This file is the one contract for turning a recurring defect class into a prevention proposal.')
         ->toContain('It adds no record, no fingerprint, no report format, no store, and no agent.')
-        ->toContain('`commands/_shared/propose-prevention.sh` is the only implementation.')
+        ->toContain('`<commands>/_shared/propose-prevention.sh` is the only implementation.')
         ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
         ->toContain('It files nothing, comments nothing, and changes no rule, no configuration, and no safeguard of any project.')
         ->toContain('- **A finding that does not recur gets no proposal.**')

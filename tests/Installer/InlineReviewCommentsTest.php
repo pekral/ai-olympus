@@ -238,7 +238,7 @@ test('the contract publishes one review whose body carries the hidden record and
     expect($section)->toContain('A CR run on GitHub publishes exactly one pull-request review and no pull-request comment')
         ->and($section)->toContain('A round with no finding still posts the review, so the merge gate and the carry-forward always find the round.')
         ->and($section)->toContain(
-            'commands/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
+            '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
                 . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>',
         )
         ->and($section)->toContain('Never write a review with a raw `gh api` call or the GitHub MCP server, and never post '
@@ -331,7 +331,7 @@ test('the agent marker family keeps cr-inline for the threads of an earlier rele
 
     expect($rule)->toContain(
         '`cr-inline` (the inline review comments that an earlier release of '
-        . '`commands/_shared/code-review-github/post-inline-review.sh` posted on the changed lines of a pull request)',
+        . '`<commands>/_shared/code-review-github/post-inline-review.sh` posted on the changed lines of a pull request)',
     )
         ->and($trust)->toContain('def agent_marker: type == "string" and test("[a-z][a-z0-9-]*:actor=");');
 });
@@ -367,11 +367,11 @@ test('leonardo publishes the review through the wrapper only, with no inline com
 
     expect($leonardo)->toContain(
         'publish the one pull-request review of a round, and resolve the inline thread an earlier release opened for a fixed finding, '
-        . 'only through `commands/_shared/code-review-github/post-inline-review.sh`',
+        . 'only through `<commands>/_shared/code-review-github/post-inline-review.sh`',
     )
         ->and($leonardo)->toContain(
             'post every finding as an entry of the Actionable comments block of one pull-request review, with no inline comment, '
-            . 'through `commands/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> '
+            . 'through `<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> '
                 . '--commit-id <reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`',
         )
         ->and($leonardo)->toContain('That one review is the whole publish: no `cr-comment` pull-request comment is posted.')
@@ -393,7 +393,7 @@ test('the review loop reads an inline thread of an earlier release as the agent 
         ->and($reference)->toContain('A review publishes no inline comment, so only a review of an earlier release opened such a thread.')
         ->and($skill)->toContain('every other comment, a reply included, is a reviewer comment')
         ->and($reference)->toContain('**A thread of the agent\'s own finding is resolved through the wrapper.**')
-        ->and($reference)->toContain('commands/_shared/code-review-github/post-inline-review.sh resolve <PR-NUMBER|URL> --fixed <finding id>')
+        ->and($reference)->toContain('<commands>/_shared/code-review-github/post-inline-review.sh resolve <PR-NUMBER|URL> --fixed <finding id>')
         ->and($reference)->toContain('Give it the ids that `review-state.sh` reports as resolved.')
         ->and($reference)->toContain('is listed under `has_reply` and not resolved');
 });

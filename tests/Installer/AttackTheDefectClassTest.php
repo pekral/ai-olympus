@@ -465,7 +465,7 @@ test('every attack run takes the machine lock (issue #608)', function (): void {
 
     expect($section)->toContain(
         'Run every attack, in this step and in step 4, with the project\'s test command '
-            . 'through `commands/_shared/run-gate.sh --exclusive --command "<command>"`',
+            . 'through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"`',
     );
 });
 

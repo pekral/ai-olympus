@@ -124,7 +124,7 @@ test('the lookup refuses a result of another repository and the proposal contrac
 
     expect(workflowWithWorkContract('prevention-proposal', 'skills/code-review/references/prevention-proposal.md'))
         ->toContain('and its URL belongs to the repository of the key (compared without regard to case).')
-        ->toContain('3. Run `commands/_shared/feedback-loop.sh lookup --key <key>`.')
+        ->toContain('3. Run `<commands>/_shared/feedback-loop.sh lookup --key <key>`.')
         ->toContain('The number of proposals in the repository therefore never blocks the lookup.');
 });
 
@@ -184,7 +184,7 @@ test('the earlier contracts hand their open points to the wiring contract', func
     expect($proposal)->not->toContain('belongs to the wiring phase (#189)');
 
     expect(feedbackFile('skills/code-review/references/finding-records.md'))
-        ->toContain('Phase 4 wires those steps: `commands/_shared/feedback-loop.sh` runs the extractor');
+        ->toContain('Phase 4 wires those steps: `<commands>/_shared/feedback-loop.sh` runs the extractor');
 });
 
 test('leonardo records each round on instruction, writes the analysis file in a third mode, and stays read-only', function (): void {
@@ -203,7 +203,7 @@ test('leonardo records each round on instruction, writes the analysis file in a 
         ->toContain('`Feedback analysis done` (feedback analysis mode)')
         ->toContain('Instruct it also to record each round and the published report for the feedback loop')
         ->toContain('The recording is best effort and gates nothing.')
-        ->toContain('run `commands/_shared/feedback-loop.sh` (`record` and `collect`) only as')
+        ->toContain('run `<commands>/_shared/feedback-loop.sh` (`record` and `collect`) only as')
         ->toContain('write the one analysis file the dispatch names under that directory with `cat >`')
         ->toContain('disallowedTools: Write, Edit');
 
@@ -274,7 +274,7 @@ test('an approved proposal is implemented by the ordinary pipeline under four pr
         ->toContain('taken from CI on the head commit or from the pre-merge gate, never from the pull request body.')
         ->toContain('It runs only the project\'s own test and coverage command, discovered from the default branch per')
         ->toContain(
-            '`@skills/resolve-issue/references/quality-gates.md`, through `commands/_shared/run-gate.sh --exclusive` with `--resource test-services`.',
+            '`@skills/resolve-issue/references/quality-gates.md`, through `<commands>/_shared/run-gate.sh --exclusive` with `--resource test-services`.',
         );
     expect($reference)->not->toContain('it runs the commands of the proofs');
     expect($reference)->not->toContain('applies this section when the pull request body carries a `## Safeguard` section (');

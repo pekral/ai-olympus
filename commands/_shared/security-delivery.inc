@@ -4,7 +4,7 @@ The root session selects the inline security pass by default. Only when a separa
 
 For the completed separate pass, render the literal summary suffix ` · security: owned by leonardo (<url of leonardo's security comment>)` with the verified URL. Supply that suffix to the report template. Missing delivery blocks publication as covered.
 
-Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php commands/_shared/security-delivery.php` from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with three fields:
+Before a normal merge, read the newest trusted PR review and the linked security comment through the established trusted parser. Verify that the URL identifies that comment on this PR and that the security review was actually delivered by the expected trusted actor. Run `php <commands>/_shared/security-delivery.php` from the same untouched default-branch distribution used for the merge, after verifying its file as prescribed for the installed helpers. Pass JSON on stdin with three fields:
 
 - `summary`: the summary line of the report.
 - `head_sha`: the exact head SHA that the merge passes to `gh pr merge --match-head-commit`.

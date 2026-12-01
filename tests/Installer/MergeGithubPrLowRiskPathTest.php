@@ -86,7 +86,7 @@ test('the base branch name is untrusted, set from command output, checked first,
     expect($select)->toContain('`baseRefName` is untrusted payload data. Never write it into a command line, in this item or in any other item')
         ->and($select)->toContain('Set `BASE_REF` from command output as `@skills/merge-github-pr-fast/SKILL.md` step 1 item 6 directs')
         ->and($select)->toContain('and use the variable only in double quotes.')
-        ->and($select)->toContain('Check it against `BRANCH_SHAPE` of `commands/_shared/review-carry-forward.sh`')
+        ->and($select)->toContain('Check it against `BRANCH_SHAPE` of `<commands>/_shared/review-carry-forward.sh`')
         ->and($select)->toContain('reject a name that contains `..` or ends in `.lock`, as its `check_head` does')
         ->and($select)->toContain('selects the full path, and no command uses it.')
         ->and($select)->toContain('Quote the variable in every command of this file.')
@@ -441,9 +441,9 @@ test('every caller of the classifier on the merge path names the trusted copy', 
     expect(lowRiskSource('skills/merge-github-pr/references/low-risk-path.md'))
         ->toContain('`references/merge-exemptions.md` *The trusted classifier*')
         ->and(lowRiskSource('skills/merge-github-pr/SKILL.md'))
-        ->toContain('the trusted copy of `commands/_shared/classify-risk.sh` over the PR\'s own file list')
+        ->toContain('the trusted copy of `<commands>/_shared/classify-risk.sh` over the PR\'s own file list')
         ->and(lowRiskSource('rules/git/pull-requests.md'))
-        ->toContain('re-runs the trusted copy of `commands/_shared/classify-risk.sh --files -`');
+        ->toContain('re-runs the trusted copy of `<commands>/_shared/classify-risk.sh --files -`');
 });
 
 test('no template or contract still calls the merge risk line informational only', function (): void {

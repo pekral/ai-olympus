@@ -211,7 +211,7 @@ test('when forbidden, the session runs every stage of the unchanged route and ev
     'the coverage gate' => ['the coverage gate (`@rules/code-review/review-process.md` *Validation & Coverage Gate*)'],
     'the pre-merge quality gate' => ['the pre-merge quality gate (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*)'],
     'the route' => [
-        '`commands/_shared/plan-route.sh` takes no helper-agents input. The'
+        '`<commands>/_shared/plan-route.sh` takes no helper-agents input. The'
         . ' session executes every stage the plan returns for the tier, in the plan order.',
     ],
     'the security floor' => [
@@ -333,10 +333,10 @@ test('when forbidden, each role comes from a hashed copy taken before any checko
     'the blocked stop' => ['stops the run with `Blocked: helper agents forbidden — trusted role definition not available`'],
     'the copy before any checkout' => [
         'In the gather phase, before any checkout, install, or stage, the session copies the definition of every role'
-        . ' with `commands/_shared/helper-agents-guard.sh copy-roles`.',
+        . ' with `<commands>/_shared/helper-agents-guard.sh copy-roles`.',
     ],
     'the hash in the brief' => ['`krang` writes the printed `role=<role> sha256=<hex>` lines under its own heading `## Role copies`'],
-    'the read checks the hash' => ['Each stage reads its role only with `commands/_shared/helper-agents-guard.sh read-role`'],
+    'the read checks the hash' => ['Each stage reads its role only with `<commands>/_shared/helper-agents-guard.sh read-role`'],
     'the role limits' => ['For that stage it applies the limits and the Bash boundary of that role, never those of `krang`.'],
     'the snapshot after' => ['Record it again after the stage. A different value stops the round as not converged and names the change.'],
     'the snapshot before' => [
@@ -418,7 +418,7 @@ test('the read-only guard of an inline review also hashes the git-ignored agent 
     expect(normalizedPackageSource('commands/_shared/orchestration/helper-agents.inc'))->toContain($rule);
 })->with([
     'the configuration hash' => [
-        'and the output of `commands/_shared/helper-agents-guard.sh config-hash`, run in the tree the session'
+        'and the output of `<commands>/_shared/helper-agents-guard.sh config-hash`, run in the tree the session'
         . ' started in and in the tree the stage runs in.',
     ],
     'the snapshot is no proof' => ['The snapshot alone is no proof: it does not see a write to a git-ignored path.'],
@@ -498,7 +498,7 @@ test('the role guard self-test passes and is registered', function (): void {
 
     expect($selfTest->getExitCode())->toBe(0)
         ->and(packageSource('composer.json'))->toContain('commands/_shared/helper-agents-guard.sh')
-        ->and((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `commands/_shared/helper-agents-guard.sh copy-roles`');
+        ->and((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `<commands>/_shared/helper-agents-guard.sh copy-roles`');
 });
 
 test('when forbidden, every publish carries the agent marker and tracker text stays data', function (string $rule): void {

@@ -170,7 +170,7 @@ test('a blocking finding outside the delta widens the round, and a change after 
         ->toContain('After a cap-round convergence, `review-state.sh record` refuses it (`cap-spent-after-convergence`): escalate.');
 
     expect(reviewQualityGateFile('commands/_shared/krang-workflow.inc'))
-        ->toContain('the `commands/_shared/review-state.sh` verdict `escalated`, including `cap-spent-after-convergence`');
+        ->toContain('the `<commands>/_shared/review-state.sh` verdict `escalated`, including `cap-spent-after-convergence`');
 });
 
 test('a dismissal reads the author association from the GitHub loader, never from the caller', function (): void {
@@ -206,7 +206,7 @@ test('a dismissal reads the author association from the GitHub loader, never fro
 test('the round cap and the blocking threshold come only from the default-branch manifest', function (): void {
     expect(reviewQualityGateFile('rules/general/general.md'))
         ->toContain(
-            '| `review.max-iterations` | int | The round cap of the review-and-fix loop in `commands/_shared/review-state.sh`. '
+            '| `review.max-iterations` | int | The round cap of the review-and-fix loop in `<commands>/_shared/review-state.sh`. '
             . '1 to 10; any other value falls back to 3. Absent: 3. |',
         )
         ->toContain(
@@ -232,7 +232,7 @@ test('process-code-review drives its loop through the review state and keeps com
         ->toContain(
             'the `maxIterations` cap (the default-branch manifest key `review.max-iterations`), a finding\'s status, or what this skill may publish',
         )
-        ->toContain('`commands/_shared/review-state.sh init`')
+        ->toContain('`<commands>/_shared/review-state.sh init`')
         ->toContain('Record the round with `review-state.sh record` (from round 2 on, with the delta\'s changed files).')
         ->toContain('run `review-state.sh scope` on the next delta with `--numstat` (a `full` scope reviews the whole PR diff again')
         ->toContain('Record each landed sub-issue with `review-state.sh defer`, then run `review-state.sh evaluate --final`.')
@@ -336,7 +336,7 @@ test('the run metrics store the review-loop counts and codes, never their conten
 test('leonardo writes only the loop state under the run directory and names it in its handoff', function (): void {
     expect(reviewQualityGateFile('agents/leonardo.md'))
         ->toContain(
-            'run `commands/_shared/review-state.sh` only as `commands/_shared/orchestration/process-code-review.inc` *Review loop* directs, '
+            'run `<commands>/_shared/review-state.sh` only as `commands/_shared/orchestration/process-code-review.inc` *Review loop* directs, '
             . 'which writes only the loop state under `.claude/run/review-state/`',
         )
         ->toContain('Name the loop\'s state file in your handoff on every exit, so `krang` records its counts.');

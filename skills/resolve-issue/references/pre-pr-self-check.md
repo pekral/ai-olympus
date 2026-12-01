@@ -16,7 +16,7 @@ The pre-PR self-check verifies deterministic evidence. Its result records the ch
 ## The boundary
 
 - **It is not a review.** It invokes no review skill, produces no severity-graded findings, and gates nothing on a finding count. List judgments requiring independent review separately.
-- **It does not run the build.** The project's full gate runs once immediately before the merge (`references/quality-gates.md` *Gate placement — deferred to the merge boundary*); this pass runs the diff-targeted tests and the static analysis for the changed files, each through `commands/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services` for the tests and `--resource cpu` for the static analysis (`@skills/resolve-issue/references/quality-gates.md` *Targeted checks take the machine lock too*).
+- **It does not run the build.** The project's full gate runs once immediately before the merge (`references/quality-gates.md` *Gate placement — deferred to the merge boundary*); this pass runs the diff-targeted tests and the static analysis for the changed files, each through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services` for the tests and `--resource cpu` for the static analysis (`@skills/resolve-issue/references/quality-gates.md` *Targeted checks take the machine lock too*).
 - **It never claims a verdict it did not produce.** The technical report says what this pass checked, never "code review clean" or "security review passed".
 
 PR-comment processing via `@skills/process-code-review/SKILL.md` remains the path used **after** a PR exists; it is not part of this pre-PR pass because it requires an open PR to operate on.

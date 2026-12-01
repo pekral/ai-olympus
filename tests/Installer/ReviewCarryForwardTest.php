@@ -114,7 +114,7 @@ test('review-only mode decides the carry-forward with the script before it dispa
     expect($krang)
         ->toContain(
             '2. **Check whether the newest trusted review still holds, before any dispatch.** '
-                . 'For each linked pull request, run `commands/_shared/review-carry-forward.sh decide --pr-url <PR> '
+                . 'For each linked pull request, run `<commands>/_shared/review-carry-forward.sh decide --pr-url <PR> '
                 . '--scratch .claude/run/review-carry-forward`',
         )
         ->toContain('**Any other exit code or any other decision starts the round**')
@@ -129,7 +129,7 @@ test('review-only mode decides the carry-forward with the script before it dispa
         ->toContain('Report the reason, both fingerprints, and the URL of the carried review: the `review_url` the script prints, '
             . 'or the pull-request URL when the carried report is the hidden record of a pull-request review (`review_url` is `null` there).')
         ->toContain('one `outbound-request` audit line for each entry of its `reads` list.')
-        ->toContain('`commands/_shared/review-carry-forward.sh decide` (*Review-only mode* step 2;')
+        ->toContain('`<commands>/_shared/review-carry-forward.sh decide` (*Review-only mode* step 2;')
         ->toContain('`Review carried forward` when review-only mode found every linked pull request unchanged and dispatched nobody');
     expect(codexPackageHelper(reviewCarryForwardSource('codex/agents/krang.toml'), 'commands/_shared/record-metrics.sh'))->toBe(
         '.codex/commands/_shared/record-metrics.sh',
@@ -169,7 +169,7 @@ test('the rule states the carry-forward security guarantee, and the rejection ab
         )
         ->toContain('**The review-only path decides it with a script.**')
         ->toContain(
-            '- `**Reviewed assignment fingerprint:** <sha256>` — the value `commands/_shared/review-carry-forward.sh assignment-fingerprint` prints',
+            '- `**Reviewed assignment fingerprint:** <sha256>` — the value `<commands>/_shared/review-carry-forward.sh assignment-fingerprint` prints',
         );
 });
 
@@ -209,7 +209,7 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
         )
         ->toContain('It adds no round number, no provenance value, no severity label, and no count.')
         ->toContain('The sentence never quotes or paraphrases the answering comment, and it names no account with a mention')
-        ->toContain('The caller passes the `github_allowed` value that `commands/_shared/review-carry-forward.sh answer` printed with each answer.')
+        ->toContain('The caller passes the `github_allowed` value that `<commands>/_shared/review-carry-forward.sh answer` printed with each answer.')
         ->toContain('On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words');
     $jiraTemplate = reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md');
     expect($jiraTemplate)->toContain('Never write a heading for the points of an earlier review.');
@@ -295,7 +295,7 @@ test('answer requires --after, derives github_allowed from repo.isPrivate, and b
 
     foreach (['skills/code-review-github/templates/pr-comment-output.md', 'skills/code-review/templates/review-output.md'] as $template) {
         expect(reviewCarryForwardSource($template))
-            ->toContain('`commands/_shared/review-carry-forward.sh answer … --after <time>` verified with `"github_allowed": true`');
+            ->toContain('`<commands>/_shared/review-carry-forward.sh answer … --after <time>` verified with `"github_allowed": true`');
     }
 });
 

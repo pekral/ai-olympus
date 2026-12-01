@@ -266,7 +266,7 @@ test('the merge and the readiness check keep CI and never merge on a non-zero ve
     $readiness = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
 
     expect($merge)->toContain(
-        'Run the trusted copy of `commands/_shared/verify-gate.sh --tier full <headRefOid>` '
+        'Run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <headRefOid>` '
         . '(`references/trusted-record-parser.md`) on the checked-out head',
     );
     expect($merge)->toContain(
@@ -274,7 +274,7 @@ test('the merge and the readiness check keep CI and never merge on a non-zero ve
     );
     expect($merge)->toContain('Never accept the textual record in its place, and never merge on a non-zero verdict.');
     expect($merge)->toContain('A refusal is never a pass, and the textual record never stands in for it.');
-    expect($merge)->toContain('Run it through `commands/_shared/run-gate.sh --tier full` and act on its exit code');
+    expect($merge)->toContain('Run it through `<commands>/_shared/run-gate.sh --tier full` and act on its exit code');
     expect($merge)->toContain(
         '- **Any other non-zero exit** — `1`, `2`, or a code the table does not list: handled like `3`. Report the reason and stop.',
     );
@@ -299,14 +299,14 @@ test('the merge and the readiness check keep CI and never merge on a non-zero ve
         '1. the record\'s `commands` hold every command of the tier, and only the last one has a non-zero `exit_code`',
     );
     expect($gates)->toContain(
-        '2. `commands/_shared/verify-gate.sh --tier full <sha>`, run after the gate, reports `fresh_exit_code` `0`',
+        '2. `<commands>/_shared/verify-gate.sh --tier full <sha>`, run after the gate, reports `fresh_exit_code` `0`',
     );
 
     // The four textual conditions stay for a project without a machine record (backward compatible).
     expect($merge)->toContain('**The record is authentic.**');
 
-    expect($readiness)->toContain('`commands/_shared/verify-gate.sh --tier full <head SHA>` first');
-    expect($readiness)->toContain('`donatello` to run `commands/_shared/run-gate.sh --tier full`, or stops; the PR is never reported');
+    expect($readiness)->toContain('`<commands>/_shared/verify-gate.sh --tier full <head SHA>` first');
+    expect($readiness)->toContain('`donatello` to run `<commands>/_shared/run-gate.sh --tier full`, or stops; the PR is never reported');
     expect($readiness)->toContain('Exit `3` stops with the reason, and any other non-zero exit is handled like `3`.');
     expect($readiness)->toContain('Required CI stays a separate condition below.');
 });
@@ -315,9 +315,9 @@ test('every agent and skill in the issue table uses the gate scripts', function 
     $packageDir = dirname(__DIR__, 2);
     $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
 
-    expect($read('agents/donatello.md'))->toContain('The checks run as `commands/_shared/run-gate.sh --tier full --actor donatello`.');
+    expect($read('agents/donatello.md'))->toContain('The checks run as `<commands>/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($read('agents/donatello.md'))->toContain(
-        '`commands/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, `commands/_shared/run-fast-checks.sh`',
+        '`<commands>/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, `<commands>/_shared/run-fast-checks.sh`',
     );
     expect($read('agents/donatello.md'))->toContain('unless CI on the PR head is green and the push follows no rebase that resolved a conflict');
 
@@ -330,7 +330,7 @@ test('every agent and skill in the issue table uses the gate scripts', function 
     expect($read('agents/donatello.md'))->toContain('Exit `3` or `6` → do not push; return `Blocked` with the reason.');
     expect($read('agents/donatello.md'))->toContain('Any other non-zero exit is handled like `3`: do not push.');
     expect(workflowWithWorkContract('process-code-review', 'skills/process-code-review/SKILL.md'))->toContain(
-        'Run the gate through `commands/_shared/run-gate.sh --tier full --actor donatello`',
+        'Run the gate through `<commands>/_shared/run-gate.sh --tier full --actor donatello`',
     );
     expect(workflowWithWorkContract('process-code-review', 'skills/process-code-review/SKILL.md'))->toContain(
         'Exit `3` is a hard stop, like a gate that cannot be run.',
@@ -343,7 +343,7 @@ test('every agent and skill in the issue table uses the gate scripts', function 
     expect($read('commands/_shared/krang-workflow.inc'))->toContain(
         'Exit `3` is a blocker: stop and report the reason. Any other non-zero exit is handled like `3`.',
     );
-    expect($read('commands/_shared/krang-workflow.inc'))->toContain('and `commands/_shared/verify-gate.sh` (the machine gate record check;');
+    expect($read('commands/_shared/krang-workflow.inc'))->toContain('and `<commands>/_shared/verify-gate.sh` (the machine gate record check;');
     expect($read('commands/_shared/orchestration/merge-preparation.inc'))->toContain(
         '`0` skip the dispatch and record `gate skipped — record <path> valid for tree <tree>` in the brief.',
     );
@@ -537,10 +537,10 @@ test('krang checks the machine lock and repairs it only through gate-lock.sh', f
     expect($krang)
         ->toContain('Check the machine lock once the brief and its `.audit` ledger exist')
         ->toContain('load `commands/_shared/orchestration/stale-lock-repair.inc`**')
-        ->toContain('run `commands/_shared/gate-lock.sh status|repair`');
+        ->toContain('run `<commands>/_shared/gate-lock.sh status|repair`');
     expect($reference)
-        ->toContain('commands/_shared/gate-lock.sh status')
-        ->toContain('commands/_shared/gate-lock.sh repair --audit')
+        ->toContain('<commands>/_shared/gate-lock.sh status')
+        ->toContain('<commands>/_shared/gate-lock.sh repair --audit')
         ->toContain('never run `kill` or `pkill`')
         ->toContain('Blocked: the machine lock is held by a process this package did not start')
         ->toContain('never a pipe stage')
@@ -707,7 +707,7 @@ test('no rule, skill, or agent line tells the reader to run a dependency install
         'skills/git-workflow/SKILL.md',
         'agents/raphael.md',
     ] as $file) {
-        expect($read($file))->toContain('commands/_shared/run-gate.sh --exclusive --command "');
+        expect($read($file))->toContain('<commands>/_shared/run-gate.sh --exclusive --command "');
     }
 });
 
@@ -721,20 +721,20 @@ test('every instruction that runs the tests of a change names the wrapper', func
             'Run affected-area tests (`run-gate.sh --exclusive` with `--resource test-services`) and confirm correctness',
         ],
         'skills/test-driven-development/SKILL.md' => [
-            'Run the test through `commands/_shared/run-gate.sh --exclusive',
-            'Run the relevant tests through `commands/_shared/run-gate.sh --exclusive',
+            'Run the test through `<commands>/_shared/run-gate.sh --exclusive',
+            'Run the relevant tests through `<commands>/_shared/run-gate.sh --exclusive',
         ],
-        'skills/create-test/SKILL.md' => ['through `commands/_shared/run-gate.sh --exclusive'],
+        'skills/create-test/SKILL.md' => ['through `<commands>/_shared/run-gate.sh --exclusive'],
         'skills/process-code-review/SKILL.md' => [
-            'rerun the test, through `commands/_shared/run-gate.sh --exclusive',
-            'Run only relevant tests for changed files, through `commands/_shared/run-gate.sh --exclusive',
+            'rerun the test, through `<commands>/_shared/run-gate.sh --exclusive',
+            'Run only relevant tests for changed files, through `<commands>/_shared/run-gate.sh --exclusive',
         ],
-        'commands/_shared/orchestration/review-answering-reviewer-questions.inc' => ['a test through `commands/_shared/run-gate.sh --exclusive'],
+        'commands/_shared/orchestration/review-answering-reviewer-questions.inc' => ['a test through `<commands>/_shared/run-gate.sh --exclusive'],
         'skills/laravel-architecture-guard/SKILL.md' => ['run-gate.sh --exclusive --command "vendor/bin/pest --group=arch"'],
-        'skills/resolve-issue/references/security-remediation-checklist.md' => ['through `commands/_shared/run-gate.sh --exclusive'],
+        'skills/resolve-issue/references/security-remediation-checklist.md' => ['through `<commands>/_shared/run-gate.sh --exclusive'],
         'skills/security-bounty-hunter/SKILL.md' => ['run-gate.sh --exclusive --command "vendor/bin/phpstan analyse --no-progress"'],
-        'rules/code-review/general.md' => ['run that test, through `commands/_shared/run-gate.sh --exclusive'],
-        'rules/code-testing/general.md' => ['always through `commands/_shared/run-gate.sh --exclusive'],
+        'rules/code-review/general.md' => ['run that test, through `<commands>/_shared/run-gate.sh --exclusive'],
+        'rules/code-testing/general.md' => ['always through `<commands>/_shared/run-gate.sh --exclusive'],
     ] as $path => $needles) {
         foreach ($needles as $needle) {
             expect($read($path))->toContain($needle);

@@ -4,7 +4,7 @@ Return one evidenced mechanism for the selected recurring defect class. Keep the
 
 ## Command
 
-`commands/_shared/propose-prevention.sh` is the only implementation. It is a plain shell script that needs `jq`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding. It reuses `<skills>/_shared/extract-findings.sh --validate` for the store check and duplicates nothing of the earlier phases.
+`<commands>/_shared/propose-prevention.sh` is the only implementation. It is a plain shell script that needs `jq`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding. It reuses `<skills>/_shared/extract-findings.sh --validate` for the store check and duplicates nothing of the earlier phases.
 
 ```text
 propose-prevention.sh --report <file|-> --store <file> --analysis <file> --out <file>

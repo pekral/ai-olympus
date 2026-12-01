@@ -173,7 +173,7 @@ test('the manifest row owns the one limit of concurrent pipelines and every othe
         ->and($manifest)->toContain('Absent: 2 for `plan-parallel.sh` and 3 for the cap of the batch file.')
         ->and($manifest)->toContain('The gate locks stay per resource: a command that declares none waits for every other heavy job.')
         ->and($concurrency)->toContain(
-            'The limit is the manifest key `parallel.max-units`, which `plan-parallel.sh` reads through `commands/_shared/read-manifest.sh`.',
+            'The limit is the manifest key `parallel.max-units`, which `plan-parallel.sh` reads through `<commands>/_shared/read-manifest.sh`.',
         )
         ->and($concurrency)->toContain('The row of *Project manifest* in `@rules/general/general.md` owns its range and defaults.')
         ->and($concurrency)->not->toContain('An absent key gives **2**.')
@@ -217,7 +217,7 @@ test('the skill reuses an existing issue, creates a flat issue only for the rest
 test('the skill orders and batches only through the two helpers and publishes no number without a method', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`.')
+    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `<commands>/_shared/plan-parallel.sh`.')
         ->and($skill)->toContain('Never order or overlap items by your own judgement.')
         ->and($skill)->toContain('Publish no number that this run did not derive by a stated method.')
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('Method `files-and-criteria`')
@@ -260,7 +260,7 @@ test('the communication plan names who hands what to whom through which channel 
 test('the run reads the shared memory only through the existing protocols', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Run `commands/_shared/gate-context.sh` on the instructions.')
+    expect($skill)->toContain('Run `<commands>/_shared/gate-context.sh` on the instructions.')
         ->and($skill)->toContain('request one Context Package from `shredder`')
         ->and($skill)->toContain('Read the code-review memory only when a review round opens a Critical finding')
         ->and($skill)->toContain('The queue run reads no memory at its start.')
@@ -284,7 +284,7 @@ test(
             ->and($skill)->toContain('The root session implements, reviews, and tests nothing.')
             ->and($skill)->toContain(
                 'Run every gate, dependency install, full test suite, and test run of the diff through '
-                . '`commands/_shared/run-gate.sh` or `commands/_shared/run-validation.sh --exclusive`.',
+                . '`<commands>/_shared/run-gate.sh` or `<commands>/_shared/run-validation.sh --exclusive`.',
             );
     },
 );
@@ -392,7 +392,9 @@ test('the skill writes only the issues of its items, triages only those, and the
 test('the Bash boundary of krang says what both helpers read and stays under the instruction size guard', function (): void {
     $krang = normalizedPackageSource('commands/_shared/krang-workflow.inc');
 
-    expect($krang)->toContain('`commands/_shared/plan-parallel.sh` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)')
+    expect($krang)->toContain(
+        '`<commands>/_shared/plan-parallel.sh` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)',
+    )
         ->and($krang)->toContain('`<skills>/_shared/order-work-queue.sh` (queue order; reads stdin, writes nothing)')
         ->and($krang)->not->toContain('both reading stdin only')
         ->and(strlen((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc')))->toBeLessThan(135_000);

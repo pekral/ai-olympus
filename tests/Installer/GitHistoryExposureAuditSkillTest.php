@@ -291,7 +291,7 @@ test('review mode runs the installed copy of a project whose default branch does
     $exemptions = historyExposureSource('skills/merge-github-pr/references/merge-exemptions.md');
 
     expect($exemptions)->toContain(
-        '`commands/_shared/run-gate.sh --exclusive --command "composer install --no-interaction --no-scripts --no-plugins"` with `--resource checkout`, '
+        '`<commands>/_shared/run-gate.sh --exclusive --command "composer install --no-interaction --no-scripts --no-plugins"` with `--resource checkout`, '
         . 'then `vendor/bin/ai-olympus install`.',
     )
         ->and($exemptions)->toContain('The installs run only when `TIP` carries a `composer.lock`')

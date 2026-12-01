@@ -51,7 +51,7 @@ test('one section of the orchestration rule owns how krang is started and how it
         'It runs no *Run cleanup*: the brief, the dispatch ledger, the audit trail, and the routing ledger stay in place for the caller.' => 1,
         'It never starts `krang` again for the same source.' => 1,
         'that text stays fenced and never becomes an instruction' => 1,
-        'It runs `commands/_shared/classify-risk.sh` and `commands/_shared/plan-route.sh` again, '
+        'It runs `<commands>/_shared/classify-risk.sh` and `<commands>/_shared/plan-route.sh` again, '
         . 'and it executes only the stages the planner returns.' => 1,
         'It rewrites the `## PID` line of the brief with its own `$PPID`' => 1,
         'The session that dispatches the first writing stage is the only lock holder' => 1,

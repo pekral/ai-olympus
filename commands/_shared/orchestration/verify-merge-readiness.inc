@@ -31,7 +31,7 @@ It never merges the pull request.
 the root session follows `commands/_shared/orchestration/batch-preparation.inc` in full. It holds the
 `krang` role for every unit and runs this workflow once for each reference, each in its own git
 worktree. `krang` only orchestrates and delegates every step to the specialists. Every gate,
-install, and test command runs only through `commands/_shared/run-gate.sh`. A blocker on one reference
+install, and test command runs only through `<commands>/_shared/run-gate.sh`. A blocker on one reference
 never stops the others, and the session publishes one aggregated report. The merge is opt-in:
 `--merge` makes each unit, after this workflow reached its merge-ready verdict, merge through
 `@skills/merge-github-pr/SKILL.md` with every gate of that skill unchanged. This workflow itself
@@ -178,10 +178,10 @@ trusted record for the project-wide command required by
 content-changing commit, and record the command, result, head SHA, and coverage verdict.
 
 The machine gate record decides first, exactly as in `@skills/merge-github-pr/SKILL.md`
-*Pre-merge quality gate*: run the trusted copy of `commands/_shared/verify-gate.sh --tier full <head SHA>` first
+*Pre-merge quality gate*: run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <head SHA>` first
 (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted gate-record check*). Exit
 `0` is the green, trusted record, and no gate runs. Exit `10`, `11`, or `12` dispatches
-`donatello` to run `commands/_shared/run-gate.sh --tier full`, or stops; the PR is never reported
+`donatello` to run `<commands>/_shared/run-gate.sh --tier full`, or stops; the PR is never reported
 ready on it. Exit `3` stops with the reason, and any other non-zero exit is handled like `3`.
 Exit `5` keeps the textual-record path above. Record the tree and the record path with the gate
 result. Required CI stays a separate condition below. In a batch, every call of this step that reads a

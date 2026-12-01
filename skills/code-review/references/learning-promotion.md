@@ -13,7 +13,7 @@ This section is the one owner of what may become a candidate of the `memory` tar
 
 ## Command
 
-`commands/_shared/promote-learning.sh` is the only implementation. It is a plain shell script that needs `git` and `jq`, so it runs the same on Claude Code and on Codex. It runs from the project root.
+`<commands>/_shared/promote-learning.sh` is the only implementation. It is a plain shell script that needs `git` and `jq`, so it runs the same on Claude Code and on Codex. It runs from the project root.
 
 ```text
 promote-learning.sh status  --dir <dir>
@@ -24,7 +24,7 @@ promote-learning.sh written --dir <dir> --key <key> --digest <sha256> --slug <sl
 promote-learning.sh --self-test
 ```
 
-- `--dir` is the store directory of the feedback loop. It must be relative to the project root, git-ignored, free of tracked files, and free of symbolic links (the path guard of `commands/_shared/gate-record.sh`). `propose` reads `<dir>/merged.jsonl`, which `feedback-loop.sh analyze` writes.
+- `--dir` is the store directory of the feedback loop. It must be relative to the project root, git-ignored, free of tracked files, and free of symbolic links (the path guard of `<commands>/_shared/gate-record.sh`). `propose` reads `<dir>/merged.jsonl`, which `feedback-loop.sh analyze` writes.
 - Every command prints one JSON line. Exit `0` is a command that ran, `1` a usage error, `2` a missing tool, `3` a directory, store, history, issue, or pull request that cannot be used, `4` a request that breaks this contract. After exit `4` nothing is written.
 
 ## Patterns and evidence

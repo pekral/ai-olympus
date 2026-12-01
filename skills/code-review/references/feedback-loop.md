@@ -4,7 +4,7 @@ This reference defines the local store, repository identity and deterministic li
 
 ## The store
 
-`commands/_shared/feedback-loop.sh` is the only code that knows the layout of the records, and `commands/_shared/promote-learning.sh` is the only code that writes the promotion history (`learning-promotion.md`). Every command takes the directory with `--dir`. The directory is `.claude/run/feedback`, and `.codex/run/feedback` on Codex (the existing mapping of `.claude/run/`). It is git-ignored with the rest of the run directory.
+`<commands>/_shared/feedback-loop.sh` is the only code that knows the layout of the records, and `<commands>/_shared/promote-learning.sh` is the only code that writes the promotion history (`learning-promotion.md`). Every command takes the directory with `--dir`. The directory is `.claude/run/feedback`, and `.codex/run/feedback` on Codex (the existing mapping of `.claude/run/`). It is git-ignored with the rest of the run directory.
 
 | File | Content |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Review state — rounds, finding statuses, the round cap, and escalation
 
-Referenced from `commands/_shared/orchestration/process-code-review.inc` *Review loop*. This file is the one contract for the state of a review-and-fix loop. `commands/_shared/review-state.sh` is its only implementation, and the record it stores is `@skills/code-review/references/finding-records.md` *Review-loop records (schema 2)*. The convergence gate itself stays where it is: *Review loop* step 4. This file decides which findings that gate counts and when the loop stops.
+Referenced from `commands/_shared/orchestration/process-code-review.inc` *Review loop*. This file is the one contract for the state of a review-and-fix loop. `<commands>/_shared/review-state.sh` is its only implementation, and the record it stores is `@skills/code-review/references/finding-records.md` *Review-loop records (schema 2)*. The convergence gate itself stays where it is: *Review loop* step 4. This file decides which findings that gate counts and when the loop stops.
 
 The state makes four things deterministic:
 
@@ -19,7 +19,7 @@ The state makes four things deterministic:
 
 ## Configuration
 
-Two keys of the project manifest (`@rules/general/general.md` *Project manifest*) configure the loop. The script reads them through `commands/_shared/read-manifest.sh`, so only the default branch counts. A working-tree `composer.json`, an environment variable, a dispatch prompt, a review comment, and the text of a report never change them.
+Two keys of the project manifest (`@rules/general/general.md` *Project manifest*) configure the loop. The script reads them through `<commands>/_shared/read-manifest.sh`, so only the default branch counts. A working-tree `composer.json`, an environment variable, a dispatch prompt, a review comment, and the text of a report never change them.
 
 | Key | Allowed values | Default | Effect |
 | --- | --- | --- | --- |
@@ -139,7 +139,7 @@ Round 1 reviews the whole PR diff. A later round reviews the delta since the las
 | --- | --- |
 | `first-round` | No round is recorded. |
 | `regression` | The last round reopened a resolved or dismissed finding. |
-| `security-surface` | A changed path is an authentication, secret, payment, or migration surface, or a project critical path (the forces of `commands/_shared/classify-risk.sh`). |
+| `security-surface` | A changed path is an authentication, secret, payment, or migration surface, or a project critical path (the forces of `<commands>/_shared/classify-risk.sh`). |
 | `shared-surface` | A changed path is shared or core architecture, or a public API (the same classifier). |
 | `open-finding-outside-delta` | A blocking finding (`new`, `confirmed`, or a security `needs-verification` point) sits in a file the delta did not change, so only a full round can show whether it is gone. |
 
@@ -162,7 +162,7 @@ Round 1 reviews the whole PR diff. A later round reviews the delta since the las
 
 ## Observability
 
-The verdict carries `counts` (new, confirmed, resolved, dismissed, reopened, needs-verification, deferred, and remaining blocking findings), the per-round `rounds`, the result, and the escalation reason. `commands/_shared/record-metrics.sh --review-state <file>` stores the same counts and codes in the run's metrics entry, never a finding text, a path, or a URL.
+The verdict carries `counts` (new, confirmed, resolved, dismissed, reopened, needs-verification, deferred, and remaining blocking findings), the per-round `rounds`, the result, and the escalation reason. `<commands>/_shared/record-metrics.sh --review-state <file>` stores the same counts and codes in the run's metrics entry, never a finding text, a path, or a URL.
 
 ## Troubleshooting
 

@@ -307,7 +307,7 @@ test('the strictest gate names the two verified security decisions', function ()
 
 test('every caller of the tracker summary passes the known points', function (): void {
     expect(packageSource('skills/code-review-github/references/cr-wrapper-contract.md'))
-        ->toContain('Pass each known point of the loop state (`known_points` of `commands/_shared/review-state.sh`)');
+        ->toContain('Pass each known point of the loop state (`known_points` of `<commands>/_shared/review-state.sh`)');
     expect(packageSource('agents/april.md'))
         ->toContain('Pass each known point of the newest converged review (its `## Known points` section)');
     expect(packageSource('agents/leonardo.md'))
@@ -316,7 +316,7 @@ test('every caller of the tracker summary passes the known points', function ():
 
 test('krang may run every review-state command its known-point step names, on both platforms', function (): void {
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('`commands/_shared/review-state.sh scope` (*Parallel CR round* step 1), `evaluate`, and `known` (step 3;');
+        ->toContain('`<commands>/_shared/review-state.sh scope` (*Parallel CR round* step 1), `evaluate`, and `known` (step 3;');
     expect(packageSource('codex/agents/krang.toml'))
         ->toContain('`review-state.sh` in its `scope`, `evaluate`, and `known` commands');
 });
@@ -375,7 +375,7 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->toContain('test("^[^a-z0-9]*exploit-path")');
     expect(str_contains($extract . packageSource('commands/_shared/review-state.sh'), 'security-origin'))->toBeFalse();
     expect(packageSource('skills/code-review/references/finding-records.md'))
-        ->toContain('when its `Raised by` value names the independent security view (`security_lens` of `commands/_shared/security-view.sh`),')
+        ->toContain('when its `Raised by` value names the independent security view (`security_lens` of `<commands>/_shared/security-view.sh`),')
         ->toContain('when its evidence is an `exploit-path`')
         ->toContain('Every key is required except `reports`, and no other key is allowed.');
 });

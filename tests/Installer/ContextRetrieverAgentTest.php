@@ -48,7 +48,7 @@ test('krang requests context through the structured interface instead of reading
         ->and($krang)->toContain('Exit `3` is a miss: continue. Any other exit is also a miss: continue without a package.')
         ->and($krang)->toContain('omit `--retrieval-seconds` alone when `metadata.retrieval_seconds` is `null`')
         ->and($krang)->toContain('**No package is not a blocker.**')
-        ->and($krang)->toMatch('/^Bash is granted for one purpose:.*`commands\/_shared\/pack-context\.sh lookup`/m');
+        ->and($krang)->toMatch('/^Bash is granted for one purpose:.*`<commands>\/_shared\/pack-context\.sh lookup`/m');
 });
 
 test('the context package is ranked, deduplicated, bounded, provenanced, and cached by repository state (issue #133)', function (): void {

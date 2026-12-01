@@ -8,7 +8,7 @@ A proposal is implemented only when a human approved it: the caller's own instru
 
 A proposal whose `## Promotion target` section has the type `Code-review memory` is not implemented here, approved or not: stop `Blocked: memory candidate — command writes it`, release the claim, and write nothing. Return the linked candidate and release the claim. The memory write is outside this work contract.
 
-A proposal with a `## Promotion target` section is a promotion candidate, and its approval holds only for the text it was given for. Before the first file write, run `commands/_shared/promote-learning.sh decide --dir .claude/run/feedback --key <key> --decision approve` with `--fact instruction` when the caller's instruction names the issue, or with `--fact tracker --issue-url <URL>` for the label. Implement only when it prints the state `approved`. Any other state or a non-zero exit stops `Blocked: proposal awaiting re-approval`, with the same release of the claim (`the command workflow` *Approval and rejection*).
+A proposal with a `## Promotion target` section is a promotion candidate, and its approval holds only for the text it was given for. Before the first file write, run `<commands>/_shared/promote-learning.sh decide --dir .claude/run/feedback --key <key> --decision approve` with `--fact instruction` when the caller's instruction names the issue, or with `--fact tracker --issue-url <URL>` for the label. Implement only when it prints the state `approved`. Any other state or a non-zero exit stops `Blocked: proposal awaiting re-approval`, with the same release of the claim (`the command workflow` *Approval and rejection*).
 
 ## 2. Read the proposal
 
