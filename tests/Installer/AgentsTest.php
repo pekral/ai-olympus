@@ -1278,6 +1278,39 @@ test('the local environment is prepared before the walkthrough inside fixed limi
     expect($auto)->not->toContain('The queue workers run the current code');
 });
 
+test('stale local log entries are cleared before the first scenario by one owner section', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
+    $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
+
+    // The readiness list ends with the cleanup, and one section owns the rule.
+    expect($skill)->toContain('8. **The local logs hold no stale entries.** Clear them as *Stale log cleanup* states');
+    expect($skill)->toContain('## Stale log cleanup');
+
+    // The log kinds come from the committed setup, never from an environment value.
+    expect($skill)->toContain('Never read a `.env*` file or an environment value to find a log or a connection');
+    expect($skill)->toContain('`storage/logs/*.log`');
+    expect($skill)->toContain('`php artisan telescope:clear`');
+
+    // The cleanup removes entries only, and only on a shown local instance.
+    expect($skill)->toContain('truncate each regular file in place');
+    expect($skill)->toContain('Never delete, rename, or rotate it.');
+    expect($skill)->toContain('an environment whose kind cannot be shown');
+    expect($skill)->toContain('never delete a log file or its directory');
+
+    // A skipped kind and a failed step are reported, and a failure never stops the testing.
+    expect($skill)->toContain('A kind the project does not use is skipped without error.');
+    expect($skill)->toContain('**A failed step never stops the testing.**');
+    expect($skill)->toContain('report its earlier entries as possibly stale');
+    expect($skill)->toContain('- **Stale logs:** one row for each log kind');
+
+    // The agent and the auto skill reference the owner section and do not restate it.
+    expect($raphael)->toContain('`@skills/interactive-testing/SKILL.md` *Stale log cleanup*');
+    expect($auto)->not->toContain('telescope:clear');
+    expect($raphael)->not->toContain('telescope:clear');
+});
+
 test('agents directory ships the raphael acceptance-tester subagent with required frontmatter', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $agentPath = $packageDir . '/agents/raphael.md';
