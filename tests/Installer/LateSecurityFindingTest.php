@@ -61,5 +61,8 @@ test('the review-state contract owns the late rule and leonardo points at it (is
         ->toContain('When the `splinter` handoff of the previous round reported `Clean: no`, pass `review depth: full` whatever `scope` printed');
 
     expect(lateSecurityFindingFile('agents/leonardo.md'))
-        ->toContain('record it first with `review-state.sh late`');
+        ->toContain(
+            'Use `review-state.sh late` (`commands/_shared/orchestration/review-review-state.inc` '
+            . '*From the cap round on, the orchestrator decides*) only for a `splinter` report that arrived after its round closed',
+        );
 });

@@ -206,7 +206,6 @@ test('both render templates carry the settled point format', function (string $p
 })->with(['skills/code-review/templates/review-output.md', 'skills/code-review-github/templates/pr-comment-output.md']);
 
 test('leonardo runs the settle step and its Bash boundary names the scratch directory', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $leonardo = packageSource('agents/leonardo.md');
     $boundary = installerDocsSection($leonardo, '## Bash boundary');
 

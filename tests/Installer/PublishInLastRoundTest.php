@@ -19,7 +19,8 @@ test('one rule owns the three conditions of a publish in the last round (issue #
 
     expect($section)
         ->toContain(
-            'dispatches `leonardo` with `publish: when-final` after the barrier of the views, and `leonardo` merges the reports of the round and publishes at the end of its own run when all three conditions hold:',
+            'dispatches `leonardo` with `publish: when-final` after the barrier of the views, and `leonardo` '
+            . 'merges the reports of the round and publishes at the end of its own run when all three conditions hold:',
         )
         ->toContain('1. **The round converged.**')
         ->toContain('2. **Every other view of the round already reported for the same head SHA, and each one is clean.**')

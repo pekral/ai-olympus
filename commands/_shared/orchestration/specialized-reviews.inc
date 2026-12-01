@@ -15,7 +15,7 @@ Referenced from `@skills/code-review/SKILL.md` *Specialized Reviews*. The sets b
 | Security | `splinter` | this file | every security lens below |
 
 - **The security lenses belong to `splinter` in a round where it runs.** `security-review`, `security-audit` in its *Diff mode*, `laravel-security`, `security-bounty-hunter`, `security-threat-analysis`, `laravel-authorization-review`, and `git-history-exposure-audit` in its *Review mode* run in `splinter` (`agents/splinter.md`), and `leonardo` runs none of them in that round (`commands/_shared/orchestration/splinter-not-run.inc` owns the one exception).
-- **One lens, one view.** A lens never runs in two views, so the same line never lands two findings from one lens. Two views can still read one line for different dimensions. Merge those findings by the rule *Merging the views into the one CR comment* of `@rules/code-review/review-process.md`.
+- **One lens, one view.** A lens never runs in two views, so the same line never lands two findings from one lens. Two views can still read one line for different dimensions. Merge those findings by the rule *Merging the round views into the one CR comment* of `@rules/code-review/review-process.md`.
 - **A standalone review runs every lens file itself.** Without a round, `leonardo` reads the four lens files and this file and runs the lenses one after another (`commands/_shared/orchestration/tracker-review-lenses.inc`).
 
 - Always run (security lenses; `splinter` runs each of them in a round, `leonardo` runs them on a standalone review and on the fallback of `commands/_shared/orchestration/splinter-not-run.inc`):

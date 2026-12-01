@@ -266,8 +266,6 @@ test('composer check actually runs the shared shell self-tests', function (): vo
 });
 
 test('CR wrappers keep the opt-in inline-security-pass skip, which no shipped agent sets', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-
     foreach (['specialized-reviews', 'tracker-review-lenses'] as $protocol) {
         $content = packageSource('commands/_shared/orchestration/' . $protocol . '.inc');
         expect($content)->toContain('SECURITY_OWNER=leonardo');

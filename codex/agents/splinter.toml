@@ -1,5 +1,5 @@
 name = "splinter"
-description = "Read-only independent security reviewer that reads the same pull-request head as leonardo for security only, never reads the findings of leonardo for the round, publishes nothing, and returns its own security view for leonardo to merge into the one review comment."
+description = "Read-only security view of a code review round that reads the same pull-request head as the other views for security only, runs every security lens, never reads the findings of another view, publishes nothing, and returns its security view for leonardo to merge into the one review comment."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 

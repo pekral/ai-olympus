@@ -4071,7 +4071,6 @@ test('the three domain lenses are conditional only, so an ordinary diff fires no
     // same findings and the same run time as before this change. That holds only while the three
     // lenses sit under "Run conditionally" — an entry in the always-run set would run them on every
     // diff, and the CR would pay for all three on a change that has nothing for them to read.
-    $packageDir = dirname(__DIR__, 2);
     $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
 
     // Split on the two markers rather than offsetting on strpos(): explode() returns strings, so no
@@ -4311,7 +4310,6 @@ test('every shipped skill is either in the CR set or classified as deliberately 
 test('the not-run section classifies by rule, not by inventory (issue #65)', function (): void {
     // An inventory goes stale on the first new skill; a rule does not. The section must therefore
     // carry an ordered decision procedure that answers for a skill the repository does not ship.
-    $packageDir = dirname(__DIR__, 2);
     $section = explode(
         "\n## Skills deliberately not run\n",
         packageSource('commands/_shared/orchestration/specialized-reviews.inc'),
@@ -4482,7 +4480,6 @@ test('the JIRA CR wrapper keeps technical findings off the ticket (issue #118)',
 });
 
 test('a standalone leonardo review on a JIRA source publishes its findings to the pull request (issue #118)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $leonardo = packageSource('agents/leonardo.md');
 
     // On the base branch a JIRA source routed the severity-sorted findings, with their counts and

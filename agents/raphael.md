@@ -47,7 +47,9 @@ A QA pass touches the one thing no other agent in this roster touches: a live in
 
 ## Parallel CR round
 
-`krang` dispatches you beside `leonardo`, `splinter`, and `casey` in each code review round (`commands/_shared/krang-workflow.inc` *Parallel CR round*).
+`krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `splinter`, and `casey` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Parallel CR round*).
+
+0. **Read the context pack first.** Read the context pack before you load the pull request or its diff: `commands/_shared/orchestration/review-view-contract.inc` *The context pack* says when the pack counts (the base and head of the pack equal the pull request's, and its files are not empty) and when a mismatch forces a reload, which you then state as `pack stale — reloaded`. Add a `Timing:` line to your report with `wall-clock <s>`, `context loading <s>`, and `instructions loaded <n> characters` (the sum of `wc -m` over your definition and each file you read), measured as that contract's *Report shape* item 7 states.
 
 1. Serve the application from your test worktree, never from the main tree. Run `@skills/code-review/references/branch-checkout-gate.md` for the pull request's head branch with the test worktree of `@skills/interactive-testing/SKILL.md` *Local readiness* item 1, and confirm that its `HEAD` equals the head SHA in the dispatch. When the gate fails, return `Blocked` with its reason. **In a batch** (a dispatch that names a `Batch unit` worktree), the worktree you are given is your tree: run the gate with that path and serve the application there (`commands/_shared/orchestration/batch-preparation.inc` *Worktrees*). Record the path of a test worktree you created in your handoff, so `krang` removes it during *Run cleanup*.
 2. Run the walkthrough below under `@skills/interactive-testing/SKILL.md`. Request no repair and never ask the caller to re-dispatch `donatello`: each `Not met`, `Failed`, or `Partial` scenario and each security candidate goes into your report, and `krang` turns it into a CR finding.
