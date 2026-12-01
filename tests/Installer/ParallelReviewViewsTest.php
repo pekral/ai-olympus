@@ -323,3 +323,31 @@ test('the instructions a view loads stay far below the instructions leonardo loa
         expect($loaded)->toBeLessThan($leonardoBefore / 2);
     }
 });
+
+test('the Bash capability boundary names the web, read-only, worktree, and audit rosters of the views (issue #763)', function (): void {
+    $rule = parallelViewsRaw('rules/compound-engineering/orchestration.md');
+
+    expect($rule)->toContain('(granted only to `leonardo`, `splinter`, and `rocksteady`)')
+        ->and($rule)->toContain('**Read-only agents (`leonardo`, `splinter`, `bebop`, `rocksteady`, `baxter`, `april`, `krang`, `casey`, `shredder`)')
+        ->and($rule)->toContain(
+            'for `leonardo`, `splinter`, `bebop`, `rocksteady`, and `baxter` only, a review worktree under `.claude/worktrees/agent-cr-*-<view>`',
+        )
+        ->and($rule)->toContain('(`leonardo`, `splinter`, and `rocksteady` only) its `WebFetch` / `WebSearch` calls');
+});
+
+test(
+    'rocksteady skips the impact walk that bebop owns, the fetch takes digits only, and one copy of the Bash boundary exists (issue #763)',
+    function (): void {
+        $quality = parallelViewsRaw('commands/_shared/orchestration/review-lenses-quality.inc');
+    
+        expect(parallelViewsRaw('agents/rocksteady.md'))->toContain('the impact walk *Behaviour changed outside the diff* of *Core Analysis*')
+            ->and(parallelViewsRaw('skills/code-review/SKILL.md'))->toContain(
+                'the impact walk *Behaviour changed outside the diff* of *Core Analysis*, which another dimension owns',
+            )
+            ->and(parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc'))->toContain('digits only: check it against `^[0-9]+$`')
+            ->and($quality)->not->toContain('## Bash boundary')
+            ->and($quality)->not->toContain('## Output — handoff to the caller')
+            ->and(parallelViewsRaw('agents/rocksteady.md'))->toContain('- **Security findings outside the assignment:**')
+            ->and(parallelViewsRaw('docs/agents.md'))->toContain('- **How the views merge:**');
+    },
+);
