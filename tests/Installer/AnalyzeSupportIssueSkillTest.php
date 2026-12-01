@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function analyzeSupportSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the local-run guard compares the head with the default-branch ref that git alone resolves', function (): void {

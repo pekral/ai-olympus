@@ -21,7 +21,7 @@ Bind these two fields before rendering either review output template. The truste
 
 Independent security view not run — dispatch splinter  *(render this line only on a review-only run whose brief holds no `splinter` report for the head SHA, or a report without a `Clean` field — `@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*. Omit it on every other run, and on `Clean: no`.)*
 
-- **Raised by:** `splinter` | `leonardo` | `both` *(render it on every finding of a comment whose round carries a `splinter` report, and on none otherwise — `@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*)*
+- **Raised by:** `splinter` | `leonardo` | `both`, or one or more of `bebop`, `rocksteady`, `baxter`, `splinter`, `leonardo` joined with ` + ` *(render it on every finding of a comment whose round carries a `splinter` report, and on none otherwise — `@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*)*
 
 ## Trusted executable
 

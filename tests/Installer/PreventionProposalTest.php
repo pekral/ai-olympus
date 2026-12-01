@@ -293,7 +293,7 @@ test('no existing workflow names the proposal script, so an unavailable proposal
 });
 
 test('the script and its contract are platform-neutral and name no path of one platform\'s install tree', function (string $relativePath): void {
-    $content = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    $content = packageSource($relativePath);
 
     foreach (['.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
         expect($content)->not->toContain($needle);

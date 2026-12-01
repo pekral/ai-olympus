@@ -7,7 +7,7 @@ test('every code review comment answers whether input is stored consistently and
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $analysis = (string) file_get_contents($packageDir . '/rules/code-review/core-analysis.md');
     $contract = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
-    $agent = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $agent = packageSource('agents/leonardo.md');
 
     expect($rule)->toContain('**Input consistency and reuse — two questions every review answers.**')
         ->and($rule)->toContain('`Merge verdict:`, `Input consistency:`, `Reuse (DRY):`');

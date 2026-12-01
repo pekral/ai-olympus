@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function securityAuditSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 function securityAuditSchemaValue(string $name, string $path): mixed
@@ -82,6 +82,7 @@ test('only the code review wires security-audit into its pipeline', function ():
         'agents/leonardo.md',
         'agents/splinter.md',
         'commands/_shared/orchestration/specialized-reviews.inc',
+        'commands/_shared/orchestration/splinter-not-run.inc',
     ]);
     expect(securityAuditSource('rules/code-review/general.md'))
         ->toContain('**The security audit runs on every review too.** `@skills/security-audit/SKILL.md` runs in its *Diff mode*');

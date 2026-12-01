@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function trustedClassifierSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the merge gate runs the classifier from the default branch, never from the branch under review', function (): void {

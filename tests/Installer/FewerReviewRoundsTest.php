@@ -6,7 +6,7 @@ use Pekral\AiOlympus\Installer;
 
 function fewerRoundsFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 /**
@@ -194,7 +194,7 @@ test('a round after a small delta runs only the lenses the delta can affect (iss
         ->toContain("SMALL_DELTA_FILES=5\nSMALL_DELTA_LINES=100\n");
 
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
-        ->toContain('Pass its `depth` to `leonardo` and `splinter` as `review depth: <depth>`');
+        ->toContain('Pass its `depth` to every view (`bebop`, `rocksteady`, `baxter`, `splinter`) and to `leonardo` as `review depth: <depth>`');
     expect(fewerRoundsFile('agents/leonardo.md'))
         ->toContain(
             'When the dispatch carries `review depth: light`, run only the lenses of `@rules/code-review/general.md` *A light round after a small delta*',

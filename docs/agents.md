@@ -24,7 +24,7 @@ The strategic sentinel and **the roster's only code-review agent**, named after 
 
 ### <a href="../assets/agents/splinter.png"><img src="../assets/agents/thumbnails/splinter.png" alt="splinter avatar" width="48" align="left"></a> `splinter` — independent security reviewer
 
-The wise sensei, named after **Splinter**, who sees the danger the Turtles miss. In each code review round, beside `leonardo`, it reads the same pull-request head for **security only** and returns one report: a second, independent view of the security of the change. It runs `security-review`, `security-audit` in its *Diff mode*, `security-bounty-hunter`, `security-threat-analysis`, `laravel-security`, `laravel-authorization-review` where they apply, `laravel-public-files-audit` in its *Review mode* on every review of a Laravel project, and `git-history-exposure-audit` in its *Review mode* on a public repository, and it applies every rule under `rules/security/`. Read-only: it never edits a file, commits, pushes, merges, or publishes.
+The wise sensei, named after **Splinter**, who sees the danger the Turtles miss. In each code review round, beside the other views, it reads the same pull-request head for **security only** and returns one report: the independent view of the security of the change. It runs `security-review`, `security-audit` in its *Diff mode*, `security-bounty-hunter`, `security-threat-analysis`, `laravel-security`, `laravel-authorization-review` where they apply, `laravel-public-files-audit` in its *Review mode* on every review of a Laravel project, and `git-history-exposure-audit` in its *Review mode* on a public repository, and it applies every rule under `rules/security/`. Read-only: it never edits a file, commits, pushes, merges, or publishes.
 
 - **Trigger:** dispatched by `krang` in every parallel CR round (`commands/_shared/krang-workflow.inc` *Parallel CR round*), against the same head SHA as `leonardo`, on every tier that runs a CR round.
 - **Why it is a separate agent:** the independence. `leonardo` reviews the whole change, so every security verdict used to rest on one reading that started from its own conclusions. `splinter` never reads the findings of `leonardo` for the round and never waits for them, so the two readings stay independent.
@@ -34,6 +34,19 @@ The wise sensei, named after **Splinter**, who sees the danger the Turtles miss.
 - **Safety:** read-only and publishes nothing. It writes only the shared brief and the audit trail under `.claude/run/*` and its own review worktree under `.claude/worktrees/agent-cr-*-splinter`. In that worktree it writes only the `security-audit` *Diff mode* run directory under `.claude/run/security-audit/`, and it never uses a base run it did not write itself. It performs no external write, so it has no consent row above L1 (`@rules/compound-engineering/orchestration.md` *Externally-visible actions & consent levels*).
 - **Registration dependency:** dispatchable only after the installer copies `agents/splinter.md` to `.claude/agents/`, or installs its adapter in `.codex/agents/`. An unregistered `splinter` stops a full run `Blocked` with the remediation, because no other agent stands in for an independent view. A review-only run reports `Independent security view not run — dispatch splinter`.
 - **Why `model: opus` at `high` effort.** A security reading that misses a defect costs a production incident, and a weaker second reading buys no independence worth having. The roster therefore pays for the stronger model outright, like `leonardo`. `codex/agents/splinter.toml` declares the Codex tiers.
+
+### <a href="../assets/agents/bebop.png"><img src="../assets/agents/thumbnails/bebop.png" alt="bebop avatar" width="48" align="left"></a> `bebop`, `rocksteady`, and `baxter` — the independent review views
+
+Named after **Bebop**, **Rocksteady**, and **Baxter Stockman**. Each reads one pull-request head for one dimension of the change and returns one report. `leonardo` merges the reports and publishes the one review (issue #763).
+
+- **`bebop` — the assignment view.** `prepare-issue-context` (`MODE=cr`) as the pre-flight, `assignment-compliance-check`, `analyze-problem` scoped to assignment conformance, and the *Affected behaviour outside the diff* walk. Lens file: `commands/_shared/orchestration/review-lenses-assignment.inc`.
+- **`rocksteady` — the quality view.** `code-review` (architecture, DRY, `rules/**`), `simplification-audit` (`MODE=cr`), `api-review`, and the conditional frontend, cache, container, build, latency, memory, SEO, payment, and database lenses. Lens files: `commands/_shared/orchestration/review-lenses-quality.inc`, and `review-lenses-database.inc` only when the diff matches the database trigger.
+- **`baxter` — the test view.** The changed-line coverage gate, the acceptance-criteria test mapping, the test-integrity scan with the regression proof, and the test-value lens of `test-audit`. Lens file: `commands/_shared/orchestration/review-lenses-tests.inc`.
+- **Trigger:** dispatched by `krang` in every parallel CR round, in the same message as `splinter`, `raphael`, and `casey` (`commands/_shared/krang-workflow.inc` *Parallel CR round*), against the same head SHA and the shared context pack of that head.
+- **What they share:** `commands/_shared/orchestration/review-view-contract.inc` holds the input, the context pack, the scope, the review worktree, the report shape, the verdict file, and the Bash boundary, so no view loads `agents/leonardo.md`. A size budget pins each definition and each lens file.
+- **Safety:** read-only. A view publishes nothing, writes only the shared brief, its verdict file, the audit trail, and its own review worktree under `.claude/worktrees/agent-cr-*-<view>`, and runs no wrapper skill.
+- **Registration dependency:** a `Blocked` or unregistered view keeps the round from converging, the same way a missing `splinter` does. The remediation is `vendor/bin/ai-olympus install`.
+- **Model tiers:** `bebop` and `baxter` run at `sonnet`, `rocksteady` at `opus`. `codex/agents/bebop.toml`, `baxter.toml`, and `rocksteady.toml` declare the Codex tiers.
 
 ### <a href="../assets/agents/donatello.png"><img src="../assets/agents/thumbnails/donatello.png" alt="donatello avatar" width="48" align="left"></a> `donatello` — code-writing implementer
 
@@ -164,8 +177,11 @@ The English character names match each agent’s function. Use the lowercase ide
 |---|---|---|
 | `krang` | Krang | Commander who coordinates specialists and runs the workflow |
 | `donatello` | Donatello | Technical expert who implements changes and writes tests |
-| `leonardo` | Leonardo | Disciplined reviewer responsible for quality, architecture, and security |
-| `splinter` | Splinter | Sensei who gives every review a second, independent view of its security |
+| `leonardo` | Leonardo | Disciplined reviewer who merges the independent views into the one review and publishes it |
+| `splinter` | Splinter | Sensei who gives every review an independent view of its security |
+| `bebop` | Bebop | Warthog who keeps the review on what the assignment asked for |
+| `rocksteady` | Rocksteady | Rhino who charges through the quality of a change: architecture, reuse, simplicity |
+| `baxter` | Baxter Stockman | Scientist who trusts only what the tests of a change prove |
 | `raphael` | Raphael | Tenacious tester who challenges behaviour in the running application |
 | `michelangelo` | Michelangelo | Creative designer who makes pages clear and usable |
 | `april` | April O’Neil | Reporter who explains changes and publishes the team’s results |
@@ -232,6 +248,9 @@ Every agent's declared capability sits on one of two footings — **harness-enfo
 |---|---|---|---|---|---|
 | `leonardo` | `Read, Glob, Grep, Bash, WebSearch, WebFetch` | `Write, Edit` | loaders, `gh` reads, publishing via `upsert-comment.sh`, `git worktree` on its own review checkout | no `Write`/`Edit` tool at all; `disallowedTools` blocks them a second way | never running a Bash write / network call outside its declared purpose |
 | `splinter` | `Read, Glob, Grep, Bash, WebSearch, WebFetch` | `Write, Edit` | loaders, `gh` reads, read-only `git`, `git worktree` on its own review checkout, appending its report to the brief; it publishes nothing | no `Write`/`Edit` tool at all; `disallowedTools` blocks them a second way | never a Bash write / network call outside its declared purpose, never a tracker publish |
+| `bebop` | `Read, Glob, Grep, Bash` | `Write, Edit` | loaders, `gh` reads, read-only `git`, `git worktree` on its own review checkout, appending its report to the brief; it publishes nothing | no `Write`/`Edit` tool at all | never a `git` write op, never a tracker write |
+| `rocksteady` | `Read, Glob, Grep, Bash, WebSearch, WebFetch` | `Write, Edit` | loaders, `gh` reads, read-only `git`, `git worktree` on its own review checkout, appending its report to the brief; it publishes nothing | no `Write`/`Edit` tool at all | never a `git` write op, never a tracker write; `WebFetch` only public `https://` vendor hosts |
+| `baxter` | `Read, Glob, Grep, Bash` | `Write, Edit` | loaders, `gh` reads, read-only `git`, `git worktree` on its own review checkout, the read-only scan of `test-integrity.sh`, appending its report to the brief; it publishes nothing | no `Write`/`Edit` tool at all | never a `git` write op, never a tracker write |
 | `donatello` | `Read, Write, Edit, Glob, Grep, Bash` | `WebSearch, WebFetch` | `gh`/`acli` via `resolve-issue`, write `git` on the feature branch, running the diff-scoped tests, the project's full gate only when running the quality gate itself | no `WebSearch`/`WebFetch` tool at all | never `git push --force*`, never a raw network call via Bash, never a tracker publish (that is `april`'s) |
 | `krang` | `Task, Read, Glob, Grep, Bash` | `Write, Edit, WebSearch, WebFetch` | resolving the source, maintaining the brief/ledgers under `.claude/run/*`, and the backlog tier's tracker writes (`gh label` / `gh issue create`, and the backlog sweep's close / re-parent / `agent-note` writes) via `github-issue-triage` / `create-issues-from-text` / `create-issue` | no `Write`/`Edit` tool at all | never writing any tracked file through Bash redirection, never a bare `gh` write it composed itself |
 | `april` | `Read, Glob, Grep, Bash` | `Write, Edit, WebSearch, WebFetch` | loaders, `gh` reads, publishing via `upsert-comment.sh` / `pr-summary` when explicitly asked (a reporting-mode dispatch being that ask) | no `Write`/`Edit` tool at all | never a `git` write op, never publishing without an explicit ask |
@@ -319,7 +338,8 @@ user → krang                                         (top-level; resolves sour
          ▼
        FAST tier? ── yes ─→ no CR pass: krang promotes the PR out of Draft after the scoped pass below, records stage|skipped|leonardo
          │     │ no
-       Task ▶ leonardo ∥ splinter ∥ raphael ∥ casey   (one parallel CR round, each appends to the brief; leonardo: quality / architecture / optimisation / security, splinter: independent security view, raphael: interactive testing, casey: database report)
+       Task ▶ bebop ∥ rocksteady ∥ baxter ∥ splinter ∥ raphael ∥ casey   (one parallel CR round, each appends to the brief; bebop: assignment, rocksteady: quality, baxter: tests, splinter: security, raphael: interactive testing, casey: database report)
+         │        └─ barrier → Task ▶ leonardo (merges the views, publishes)
          │        └─ barrier → findings (incl. failed test scenarios) → Task ▶ donatello fixes → next round (maxIterations default 2)
          │        └─ converged, every other view already reported clean → leonardo publishes in its own round run; krang promotes the PR after Finalization
          │        └─ converged otherwise (both security views clean) → Task ▶ leonardo (publish) → one CR review with the merged security view + Interactive testing + database report

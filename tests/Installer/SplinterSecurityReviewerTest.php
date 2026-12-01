@@ -70,7 +70,7 @@ test('splinter never reads the findings of leonardo for the round and never wait
 
     expect($splinter)->toContain('**Never read the findings of `leonardo` for the round.**')
         ->and($splinter)->toContain('Do not read its `### leonardo — CR round <n>` section of the shared brief')
-        ->and($splinter)->toContain('**Never wait for `leonardo`.**')
+        ->and($splinter)->toContain('**Never wait for another view.**')
         ->and($splinter)->toContain('A disagreement with `leonardo` is not yours to resolve.')
         ->and($krang)->toContain('Its dispatch prompt never carries a `leonardo` section or finding.');
 });
@@ -89,14 +89,14 @@ test('splinter publishes nothing and appends only its report to the shared brief
 test('krang dispatches splinter in every parallel CR round and converges only when both views are clean (issue #379)', function (): void {
     $krang = krangContractText();
 
-    expect($krang)->toContain('## Parallel CR round — `leonardo`, `splinter`, `raphael`, and `casey` together')
-        ->and($krang)->toContain('1. **Dispatch the four agents at once.**')
+    expect($krang)->toContain('## Parallel CR round — the views together, then `leonardo`')
+        ->and($krang)->toContain('1. **Write the context pack, then dispatch the views at once.**')
         ->and($krang)->toContain('`agents/splinter.md` *Parallel CR round*')
         ->and($krang)->toContain('A `splinter` that is `Blocked`, unregistered, or without `Clean` leaves the round not converged')
-        ->and($krang)->toContain('`leonardo` and `splinter` review in isolated read-only git worktrees');
+        ->and($krang)->toContain('the views and `leonardo` (when it runs a lens itself) review in isolated read-only git worktrees');
 
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc'))
-        ->toContain('it holds only when the handoffs of `leonardo` and `splinter` are both clean')
+        ->toContain('it holds only when the handoffs of `leonardo`, `splinter`, `bebop`, `rocksteady`, and `baxter` are all clean')
         ->toContain('   - **Convergence gate:**');
 
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc'))->toContain(
@@ -110,14 +110,17 @@ test('krang dispatches splinter in every parallel CR round and converges only wh
 
 test('leonardo merges the splinter view under one owner rule and the security agenda names the new owner (issue #379)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $reviewProcess = (string) file_get_contents($packageDir . '/rules/code-review/review-process.md');
     $owner = '`@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*';
 
     expect($leonardo)->not->toContain('there is no separate security agent')
         ->and($leonardo)->not->toContain('Single-reviewer dispatch model')
-        ->and($leonardo)->toContain('`splinter` runs the independent second security view in parallel (`agents/splinter.md`)')
-        ->and($leonardo)->toContain('3. **Merge the `splinter` view into your review body.** Apply ' . $owner)
+        ->and($leonardo)->toContain('security is owned by `splinter` in a *Parallel CR round* (issue #763)')
+        ->and($leonardo)->toContain(
+            '3. **Merge the views into your review body.** Apply `@rules/code-review/review-process.md` *Merging the round views into the one CR comment*',
+        )
+        ->and($leonardo)->toContain('*Merging the `splinter` view into the one CR comment* for `splinter`')
         ->and($leonardo)->not->toContain('is a view that ran')
         ->and($leonardo)->not->toContain('as open only when its cited')
         ->and($leonardo)->toContain('Record the `splinter` findings of the previous round under ' . $owner)
@@ -174,7 +177,7 @@ test('splinter limits its Bash boundary to its own worktree and an independent a
             'create, use, and remove the untouched clone of `skills/merge-github-pr/references/merge-exemptions.md` '
             . '*The trusted classifier* item 6 for the history scan',
         )
-        ->and((string) file_get_contents($packageDir . '/agents/leonardo.md'))->toContain(
+        ->and(packageSource('agents/leonardo.md'))->toContain(
             'create, use, and remove the untouched clone of `skills/merge-github-pr/references/merge-exemptions.md` '
             . '*The trusted classifier* item 6 for the history scan',
         )

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
 <title id="title">AI Olympus — one development team</title>
-<desc id="description">Nine AI Olympus portraits. Original PHP, Laravel, GitHub, Jira, Playwright, MySQL and BugSnag logos appear in one right-aligned header row without captions.</desc>
+<desc id="description">Twelve AI Olympus portraits. Original PHP, Laravel, GitHub, Jira, Playwright, MySQL and BugSnag logos appear in one right-aligned header row without captions.</desc>
 <metadata>AI Olympus banner composition, CC BY-SA 4.0. Original agent portraits and technology logos retain their colours and proportions. Portraits and Laravel/PHP logos use repository-relative paths. Additional logo artwork is embedded. Sources and rendering: assets/ATTRIBUTION.md.</metadata>
 <defs>
  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#172c31" /><stop offset="1" stop-color="#09161c" /></linearGradient>
@@ -18,64 +18,85 @@
 <text x="58" y="213" font-size="25" fill="#c1d0cd">An AI development team for Laravel &amp; PHP</text>
 
 <path d="M58 244H1222" stroke="#344d51" /><path d="M58 244H132" stroke="#6be1c6" stroke-width="3" />
-<rect x="58" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M100 278H136" stroke="#be8d69" stroke-width="3" stroke-linecap="round" />
-<circle cx="118" cy="366" r="52" fill="#be8d69" fill-opacity=".065" />
-<image x="43" y="294" width="150" height="150" xlink:href="agents/krang.png" />
-<text data-agent="krang" x="118" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">krang</text>
-<text x="118" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Orchestration</text>
-<rect x="188.5" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M230.5 278H266.5" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" />
-<circle cx="248.5" cy="366" r="52" fill="#a78bfa" fill-opacity=".065" />
-<image x="173.5" y="294" width="150" height="150" xlink:href="agents/donatello.png" />
-<text data-agent="donatello" x="248.5" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">donatello</text>
-<text x="248.5" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Implementation</text>
-<rect x="319" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M361 278H397" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" />
-<circle cx="379" cy="366" r="52" fill="#60a5fa" fill-opacity=".065" />
-<image x="304" y="294" width="150" height="150" xlink:href="agents/leonardo.png" />
-<text data-agent="leonardo" x="379" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">leonardo</text>
-<text x="379" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Code review</text>
-<text x="379" y="513" text-anchor="middle" font-size="13" fill="#b8cccb">&amp; security</text>
-<rect x="449.5" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M491.5 278H527.5" stroke="#a3be8c" stroke-width="3" stroke-linecap="round" />
-<circle cx="509.5" cy="366" r="52" fill="#a3be8c" fill-opacity=".065" />
-<image x="434.5" y="294" width="150" height="150" xlink:href="agents/splinter.png" />
-<text data-agent="splinter" x="509.5" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">splinter</text>
-<text x="509.5" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Security review</text>
-<text x="509.5" y="513" text-anchor="middle" font-size="13" fill="#b8cccb">(upcoming)</text>
-<rect x="580" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M622 278H658" stroke="#fb923c" stroke-width="3" stroke-linecap="round" />
-<circle cx="640" cy="366" r="52" fill="#fb923c" fill-opacity=".065" />
-<image x="565" y="294" width="150" height="150" xlink:href="agents/michelangelo.png" />
-<text data-agent="michelangelo" x="640" y="466" text-anchor="middle" font-size="15" font-weight="700" fill="#fbf3e4">michelangelo</text>
-<text x="640" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Design</text>
-<rect x="710.5" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M752.5 278H788.5" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
-<circle cx="770.5" cy="366" r="52" fill="#fb7185" fill-opacity=".065" />
-<image x="695.5" y="294" width="150" height="150" xlink:href="agents/raphael.png" />
-<text data-agent="raphael" x="770.5" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">raphael</text>
-<text x="770.5" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Acceptance</text>
-<text x="770.5" y="513" text-anchor="middle" font-size="13" fill="#b8cccb">testing</text>
-<rect x="841" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M883 278H919" stroke="#facc15" stroke-width="3" stroke-linecap="round" />
-<circle cx="901" cy="366" r="52" fill="#facc15" fill-opacity=".065" />
-<image x="826" y="294" width="150" height="150" xlink:href="agents/april.png" />
-<text data-agent="april" x="901" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">april</text>
-<text x="901" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Communication</text>
-<rect x="971.5" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M1013.5 278H1049.5" stroke="#8fbcbb" stroke-width="3" stroke-linecap="round" />
-<circle cx="1031.5" cy="366" r="52" fill="#8fbcbb" fill-opacity=".065" />
-<image x="956.5" y="294" width="150" height="150" xlink:href="agents/casey.png" />
-<text data-agent="casey" x="1031.5" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">casey</text>
-<text x="1031.5" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Database report</text>
-<rect x="1102" y="278" width="120" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
-<path d="M1144 278H1180" stroke="#88c0d0" stroke-width="3" stroke-linecap="round" />
-<circle cx="1162" cy="366" r="52" fill="#88c0d0" fill-opacity=".065" />
-<image x="1087" y="294" width="150" height="150" xlink:href="agents/shredder.png" />
-<text data-agent="shredder" x="1162" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#fbf3e4">shredder</text>
-<text x="1162" y="494" text-anchor="middle" font-size="13" fill="#b8cccb">Context</text>
-<text x="1162" y="513" text-anchor="middle" font-size="13" fill="#b8cccb">retrieval</text>
+<rect x="58" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M87.0 278H115.0" stroke="#be8d69" stroke-width="3" stroke-linecap="round" />
+<circle cx="101.0" cy="340" r="38" fill="#be8d69" fill-opacity=".065" />
+<image x="59.0" y="298" width="84" height="84" xlink:href="agents/krang.png" />
+<text data-agent="krang" x="101.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">krang</text>
+<text x="101.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Orchestration</text>
+<rect x="156" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M185.0 278H213.0" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" />
+<circle cx="199.0" cy="340" r="38" fill="#a78bfa" fill-opacity=".065" />
+<image x="157.0" y="298" width="84" height="84" xlink:href="agents/donatello.png" />
+<text data-agent="donatello" x="199.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">donatello</text>
+<text x="199.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Implementation</text>
+<rect x="254" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M283.0 278H311.0" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" />
+<circle cx="297.0" cy="340" r="38" fill="#60a5fa" fill-opacity=".065" />
+<image x="255.0" y="298" width="84" height="84" xlink:href="agents/leonardo.png" />
+<text data-agent="leonardo" x="297.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">leonardo</text>
+<text x="297.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Code review</text>
+<text x="297.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">&amp; security</text>
+<rect x="352" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M381.0 278H409.0" stroke="#a3be8c" stroke-width="3" stroke-linecap="round" />
+<circle cx="395.0" cy="340" r="38" fill="#a3be8c" fill-opacity=".065" />
+<image x="353.0" y="298" width="84" height="84" xlink:href="agents/splinter.png" />
+<text data-agent="splinter" x="395.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">splinter</text>
+<text x="395.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Security review</text>
+<text x="395.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">(upcoming)</text>
+<rect x="450" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M479.0 278H507.0" stroke="#e879f9" stroke-width="3" stroke-linecap="round" />
+<circle cx="493.0" cy="340" r="38" fill="#e879f9" fill-opacity=".065" />
+<image x="451.0" y="298" width="84" height="84" xlink:href="agents/bebop.png" />
+<text data-agent="bebop" x="493.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">bebop</text>
+<text x="493.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Assignment</text>
+<text x="493.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">view</text>
+<rect x="548" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M577.0 278H605.0" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
+<circle cx="591.0" cy="340" r="38" fill="#94a3b8" fill-opacity=".065" />
+<image x="549.0" y="298" width="84" height="84" xlink:href="agents/rocksteady.png" />
+<text data-agent="rocksteady" x="591.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">rocksteady</text>
+<text x="591.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Quality</text>
+<text x="591.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">view</text>
+<rect x="646" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M675.0 278H703.0" stroke="#4ade80" stroke-width="3" stroke-linecap="round" />
+<circle cx="689.0" cy="340" r="38" fill="#4ade80" fill-opacity=".065" />
+<image x="647.0" y="298" width="84" height="84" xlink:href="agents/baxter.png" />
+<text data-agent="baxter" x="689.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">baxter</text>
+<text x="689.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Test</text>
+<text x="689.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">view</text>
+<rect x="744" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M773.0 278H801.0" stroke="#fb923c" stroke-width="3" stroke-linecap="round" />
+<circle cx="787.0" cy="340" r="38" fill="#fb923c" fill-opacity=".065" />
+<image x="745.0" y="298" width="84" height="84" xlink:href="agents/michelangelo.png" />
+<text data-agent="michelangelo" x="787.0" y="418" text-anchor="middle" font-size="11" font-weight="700" fill="#fbf3e4">michelangelo</text>
+<text x="787.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Design</text>
+<rect x="842" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M871.0 278H899.0" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+<circle cx="885.0" cy="340" r="38" fill="#fb7185" fill-opacity=".065" />
+<image x="843.0" y="298" width="84" height="84" xlink:href="agents/raphael.png" />
+<text data-agent="raphael" x="885.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">raphael</text>
+<text x="885.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Acceptance</text>
+<text x="885.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">testing</text>
+<rect x="940" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M969.0 278H997.0" stroke="#facc15" stroke-width="3" stroke-linecap="round" />
+<circle cx="983.0" cy="340" r="38" fill="#facc15" fill-opacity=".065" />
+<image x="941.0" y="298" width="84" height="84" xlink:href="agents/april.png" />
+<text data-agent="april" x="983.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">april</text>
+<text x="983.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Communication</text>
+<rect x="1038" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M1067.0 278H1095.0" stroke="#8fbcbb" stroke-width="3" stroke-linecap="round" />
+<circle cx="1081.0" cy="340" r="38" fill="#8fbcbb" fill-opacity=".065" />
+<image x="1039.0" y="298" width="84" height="84" xlink:href="agents/casey.png" />
+<text data-agent="casey" x="1081.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">casey</text>
+<text x="1081.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Database report</text>
+<rect x="1136" y="278" width="86" height="262" rx="18" fill="#13292f" stroke="#2d474c" />
+<path d="M1165.0 278H1193.0" stroke="#88c0d0" stroke-width="3" stroke-linecap="round" />
+<circle cx="1179.0" cy="340" r="38" fill="#88c0d0" fill-opacity=".065" />
+<image x="1137.0" y="298" width="84" height="84" xlink:href="agents/shredder.png" />
+<text data-agent="shredder" x="1179.0" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#fbf3e4">shredder</text>
+<text x="1179.0" y="442" text-anchor="middle" font-size="11" fill="#b8cccb">Context</text>
+<text x="1179.0" y="459" text-anchor="middle" font-size="11" fill="#b8cccb">retrieval</text>
 <path d="M58 571H1222" stroke="#344d51" />
 <text x="58" y="608" font-size="12" letter-spacing="1.65" fill="#8dafa9">FROM ISSUE TO REVIEWED PULL REQUEST</text>
 <text x="1222" y="608" text-anchor="end" font-size="17" fill="#d8e5df">pekral/ai-olympus</text>

@@ -6,7 +6,7 @@ use Pekral\AiOlympus\Installer;
 
 function attackClassFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 function attackClassSection(string $content, string $heading): string

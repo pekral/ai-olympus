@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function judgeRoundsFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the round cap defaults to two rounds, and three only when no CI runs on the pull request (issue #754)', function (): void {

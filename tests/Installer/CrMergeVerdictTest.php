@@ -6,7 +6,7 @@ test('every code review comment answers whether the change can be merged with th
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $contract = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
-    $agent = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $agent = packageSource('agents/leonardo.md');
 
     expect($rule)->toContain('**Merge verdict — the direct answer to "can we merge, and is the assignment met with no Critical finding?".**')
         ->and($rule)->toContain('1. the header block — `Overview:` (*Quick overview* below), `Status:`, `Counts:`, `Merge verdict:`')

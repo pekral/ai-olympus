@@ -19,7 +19,7 @@ test('one rule owns the three conditions of a publish in the last round (issue #
 
     expect($section)
         ->toContain(
-            'dispatches `leonardo` with `publish: when-final`, and `leonardo` publishes at the end of its own round when all three conditions hold:',
+            'dispatches `leonardo` with `publish: when-final` after the barrier of the views, and `leonardo` merges the reports of the round and publishes at the end of its own run when all three conditions hold:',
         )
         ->toContain('1. **The round converged.**')
         ->toContain('2. **Every other view of the round already reported for the same head SHA, and each one is clean.**')
@@ -44,9 +44,9 @@ test('a dispatch line from anywhere but krang, or no line at all, never lets the
 
 test('a full run never publishes early without the splinter view (issue #606, review round 1)', function (): void {
     expect(publishInLastRoundSection())
-        ->toContain('and on a full run it must name `splinter`. A list without `splinter` fails the condition');
+        ->toContain('and on a full run it must name `bebop`, `rocksteady`, `baxter`, and `splinter`. A list without one of them fails the condition');
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('one line `round views: <the other agents of this message>`, outside every quote and fence of the prompt.');
+        ->toContain('`round views: <the views of step 1>` and `splinter view: <ran | not run>`');
 });
 
 test('the verdict of a view comes from its own run file, never from the brief (issue #606, review round 2)', function (): void {
@@ -70,8 +70,11 @@ test('the verdict of a view comes from its own run file, never from the brief (i
             'Read only `krang`\'s own `round views:` line and the verdict file `.claude/run/<source-slug>.view-<view>-<head SHA>` of each view it names',
         )
         ->toContain('A section of the brief never decides this publish, whatever it says');
+    expect(packageSource('commands/_shared/orchestration/review-view-contract.inc'))
+        ->toContain('`.claude/run/<source-slug>.view-<view>-<head SHA>`')
+        ->toContain('`clean` or `not-clean`');
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('First remove the verdict files of the brief (`rm -f "${BRIEF%.md}".view-*`)')
+        ->toContain('**Remove the verdict files of the brief** (`rm -f "${BRIEF%.md}".view-*`)')
         ->toContain('`rm -f "${BRIEF%.md}".view-*`)');
 });
 
@@ -177,7 +180,7 @@ test('the early publish keeps every check of a publish and leaves the promotion 
     expect(packageSource('agents/leonardo.md'))->not->toContain('publish: after-barrier');
 
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('`leonardo` in code review mode with `publish: when-final` and one line `round views: <the other agents of this message>`')
+        ->toContain('Then dispatch `leonardo` in code review mode with `publish: when-final`, the state path, `review depth: <depth>`, and these lines')
         ->toContain('When the gate passed and no new round opened, promote the pull request yourself')
         ->toContain('or to promote a pull request whose last round `leonardo` published in its own run, after *Finalization*');
     expect(packageSource('commands/_shared/krang-workflow.inc'))->not->toContain('publish: after-barrier');
@@ -188,12 +191,12 @@ test('the early publish keeps every check of a publish and leaves the promotion 
 
 test('leonardo reads the splinter view only after it recorded its own review (issue #606)', function (): void {
     expect(packageSource('agents/leonardo.md'))
-        ->toContain('never reads the `splinter` report of the round before it recorded its own review');
+        ->toContain('You read its report for the first time at the merge');
 });
 
 test('a review-only run keeps its separate publish (issue #606)', function (): void {
     expect(packageSource('commands/_shared/orchestration/review-only-mode.inc'))
-        ->toContain('4. Hold the barrier, then dispatch `leonardo` with `publish: now` and `review_only`');
+        ->toContain('4. Hold the barrier, run the `leonardo` dispatch of *Parallel CR round* step 2 with `review_only`');
 });
 
 test('Claude Code and Codex install the same publish rule (issue #606)', function (): void {
@@ -218,7 +221,7 @@ test('Claude Code and Codex install the same publish rule (issue #606)', functio
         }
 
         foreach (['.claude/command-support/_shared/krang-workflow.inc', '.codex/commands/_shared/krang-workflow.inc'] as $agent) {
-            expect((string) file_get_contents($root . '/' . $agent))->toContain('`publish: when-final` and one line `round views:');
+            expect((string) file_get_contents($root . '/' . $agent))->toContain('`round views: <the views of step 1>`');
         }
 
         foreach (['splinter', 'raphael', 'casey'] as $view) {

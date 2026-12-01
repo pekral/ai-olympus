@@ -59,7 +59,7 @@ The roster has no agent dedicated to the analysis of an issue, so two agents sha
      nobody asked for. It reuses an existing part where one fits.
 3. **`leonardo` analyses the issue and audits the proposal.** Dispatch `leonardo` through the Task
    tool in its *Security analysis mode*, with the resolved source, the shared brief path, and the
-   instruction to run the proposal audit (`agents/leonardo.md` *Security analysis mode* → *Proposal
+   instruction to run the proposal audit (`commands/_shared/orchestration/leonardo-analysis-modes.inc` *Security analysis mode* → *Proposal
    audit — every task*). The audit runs for every task, and a task that is not security-focused
    is no reason to skip it. Wait for its `Security analysis done` handoff before step 4.
 4. **Keep only the Critical findings of the proposal review.** A finding is Critical when the
@@ -95,7 +95,7 @@ The roster has no agent dedicated to the analysis of an issue, so two agents sha
        wrapper takes no namespace and no `--create`, and it always creates a new comment.
    - **Disclosure.** A Critical finding about an unfixed vulnerability of the existing code is
      never filed on a public tracker (L3). `leonardo` marks each such finding `do not file
-     publicly` with the reason (`agents/leonardo.md` *Proposal audit — every task*). `krang`
+     publicly` with the reason (`commands/_shared/orchestration/leonardo-analysis-modes.inc` *Proposal audit — every task*). `krang`
      withholds every marked finding, and every finding of that kind of its own, from the comment.
      It carries them in the brief and names them in its handoff for a human decision, per the
      guard of `agents/leonardo.md` step 9, *Never disclose an unfixed vulnerability on a public

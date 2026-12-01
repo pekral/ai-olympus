@@ -230,7 +230,7 @@ test('no existing workflow names the analysis script, so an unavailable analysis
 });
 
 test('the scripts are platform-neutral and name no path of one platform\'s install tree', function (string $relativePath): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    $script = packageSource($relativePath);
 
     foreach (['.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
         expect($script)->not->toContain($needle);

@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function lateSecurityFindingFile(string $path): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $path);
+    return packageSource($path);
 }
 
 test('review-state ships a late command that counts a late security finding for the recorded round (issue #620)', function (): void {

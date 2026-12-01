@@ -5,7 +5,7 @@ declare(strict_types = 1);
 use Symfony\Component\Process\Process;
 
 test('skills contain no team-role names', function (): void {
-    $roles = '/\\b(krang|donatello|leonardo|splinter|michelangelo|raphael|april|casey|shredder)\\b/i';
+    $roles = '/\\b(krang|donatello|leonardo|splinter|bebop|rocksteady|baxter|michelangelo|raphael|april|casey|shredder)\\b/i';
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/skills', FilesystemIterator::SKIP_DOTS));
 
     foreach ($files as $file) {

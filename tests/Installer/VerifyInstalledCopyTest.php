@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function verifyInstalledCopySource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the verifier is an executable bash script whose self-test the build runs once', function (): void {

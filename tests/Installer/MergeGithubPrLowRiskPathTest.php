@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function lowRiskSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the merge path is opt-in and selected by the verdict of the trusted classifier on the exact head', function (): void {

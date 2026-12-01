@@ -2669,7 +2669,7 @@ test('content-identical history rewrites preserve the converged code review verd
     );
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
     $gitRule = gitRuleContents();
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $krang = krangContractText();
 
     $fingerprintCommand = 'git diff --binary --full-index --no-color --no-ext-diff --no-renames '
@@ -2943,7 +2943,7 @@ test('every CR wrapper and template renders the Database Analysis section for ei
 
     // The reviewer agent lists the conditional lenses it lets the wrapper drive; since issue #180 it
     // runs no MySQL query lens and points at the advisory `casey` report instead.
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('the engine-resolved DB lens (`postgres-patterns` with `MODE=cr` on PostgreSQL)');
     expect($leonardo)->toContain(
         '`mysql-problem-solver`, the PostgreSQL query plan, and the NoSQL analysis belong to the `casey` agent\'s advisory database report',
@@ -4072,9 +4072,7 @@ test('the three domain lenses are conditional only, so an ordinary diff fires no
     // lenses sit under "Run conditionally" — an entry in the always-run set would run them on every
     // diff, and the CR would pay for all three on a change that has nothing for them to read.
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents(
-        $packageDir . '/commands/_shared/orchestration/specialized-reviews.inc',
-    );
+    $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
 
     // Split on the two markers rather than offsetting on strpos(): explode() returns strings, so no
     // int|false union reaches the arithmetic, and the two count assertions carry the same facts the
@@ -4167,7 +4165,7 @@ test('every carrier of the latency boundary states its dimensions half (issue #6
     $carriers = [
         'rules/code-review/general.md',
         'rules/code-review/core-analysis.md',
-        'commands/_shared/orchestration/specialized-reviews.inc',
+        'commands/_shared/orchestration/review-lenses-quality.inc',
         'skills/latency-critical-systems/SKILL.md',
         'skills/mysql-problem-solver/SKILL.md',
     ];
@@ -4264,9 +4262,7 @@ test('every shipped skill is either in the CR set or classified as deliberately 
     // purpose or forgotten. A skill that answers neither question is the defect - most recently
     // `frontend-design-direction`, which the issue's own four lists did not name at all.
     $packageDir = dirname(__DIR__, 2);
-    $reference = (string) file_get_contents(
-        $packageDir . '/commands/_shared/orchestration/specialized-reviews.inc',
-    );
+    $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
 
     $parts = explode("\n## Skills deliberately not run\n", $reference);
     expect($parts)->toHaveCount(2);
@@ -4281,7 +4277,7 @@ test('every shipped skill is either in the CR set or classified as deliberately 
 
     // The CR set is read from the two carriers that name what a review runs, never from a list
     // maintained here - a lens added there must not have to be added to a test as well.
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     preg_match_all('#@skills/([a-z0-9-]+)/SKILL\.md#', $parts[0] . $leonardo, $named);
     $crSet = array_unique($named[1]);
     expect(count($crSet))->toBeGreaterThan(20);
@@ -4318,7 +4314,7 @@ test('the not-run section classifies by rule, not by inventory (issue #65)', fun
     $packageDir = dirname(__DIR__, 2);
     $section = explode(
         "\n## Skills deliberately not run\n",
-        (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc'),
+        packageSource('commands/_shared/orchestration/specialized-reviews.inc'),
     )[1];
 
     expect($section)->toContain('**Read the groups below as a rule, never as an inventory.**');
@@ -4487,7 +4483,7 @@ test('the JIRA CR wrapper keeps technical findings off the ticket (issue #118)',
 
 test('a standalone leonardo review on a JIRA source publishes its findings to the pull request (issue #118)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
 
     // On the base branch a JIRA source routed the severity-sorted findings, with their counts and
     // code references, straight onto the ticket — the one remaining path that bypassed the split.
@@ -4721,7 +4717,7 @@ test('every code-review report is published as a new comment on each destination
     $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
     $severalPullRequests = (string) file_get_contents($packageDir . '/skills/pr-summary/references/several-pull-requests.md');
     $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $rule = codeReviewRuleContents();
     $updateInPlace = '/\b(?:update|updates|updated|rewrites?)\b[^.\n]{0,60}\bin place\b(?! of)/i';
 
@@ -4815,7 +4811,7 @@ test('a run that only processes the owner answers and lands no change publishes 
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
 
     expect($rule)->toContain('**A run that only processes the owner\'s answers and lands no change publishes nothing.**')
         ->and($rule)->toContain('The run publishes no pull-request review, no pull-request comment, and no tracker mirror')

@@ -172,7 +172,9 @@ test('the principles are stated in the owner only and the review skill and agent
         1,
     )
         ->and(substr_count($files['skills/code-review/SKILL.md'], 'the four findings of *Architecture principles*'))->toBe(1)
-        ->and(substr_count($files['agents/leonardo.md'], 'it is raised by the owner that ' . $pointer . ' names for its principle, never by two.'))->toBe(
+        ->and(
+            substr_count($files['agents/rocksteady.md'], 'it is raised by the owner that ' . $pointer . ' names for its principle, never by two.'),
+        )->toBe(
             1,
         );
 });

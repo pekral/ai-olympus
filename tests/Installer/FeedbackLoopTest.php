@@ -26,7 +26,7 @@ function feedbackAgentFiles(): array
 
 function feedbackFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the loop script is shipped, executable, self-testing, and run by the build', function (): void {

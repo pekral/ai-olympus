@@ -1010,7 +1010,7 @@ test('the audit ledger states its own line shape inline, distinct from the dispa
 test('the audit-ledger malformed-line severity is reconciled between orchestration.md and leonardo.md (issue #285)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $krang = krangContractText();
 
     $auditSection = installerDocsSection($rule, '## Audit trail for memory reads, outbound requests, and external writes');
@@ -1103,7 +1103,7 @@ test('an inventory of externally-visible actions and consent levels exists (issu
     $krang = krangContractText();
     expect($krang)->toContain('Merging stays a separate, explicit step (L2,');
 
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('publishes one consolidated review to the tracker (L1)');
     expect($leonardo)->toContain('so a human owns the disclosure decision (L3)');
 
@@ -1219,7 +1219,7 @@ test('the filing bar files exactly three things and ignores everything else (iss
 
 test('leonardo and the deferred-follow-up procedure both route filing through the bar (issue #225)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $deferred = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/deferred-follow-up.md');
 
     // leonardo's step 9 was the package's main producer of low-value issues: it filed every
@@ -1300,7 +1300,7 @@ test('issues are cut as vertical slices, and a wide refactor as expand, migrate,
 test('the Bash capability boundary names the .env.example read exception the skills rely on (issue #62)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    $trigger = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/specialized-reviews.inc');
+    $trigger = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
 
     // The ban was written as an unqualified glob over every `.env*` spelling, so a skill reading
     // the committed template was violating an absolute the rule states. A sanctioned exception a
@@ -1712,7 +1712,7 @@ test('orchestration rule batches independent reads into one round and every read
     }
 
     // leonardo carries it in both modes — code review and pre-implementation security analysis.
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     expect(substr_count($leonardo, '*Batch independent reads*'))->toBe(2);
 });
 

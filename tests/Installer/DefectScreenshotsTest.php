@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function defectShotRead(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the reference shows errors only, one screenshot per state, and two for a regression', function (): void {

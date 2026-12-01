@@ -8,7 +8,7 @@ declare(strict_types = 1);
 
 function exportTrustedCopySource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the export script is executable, runs once in the shell self-tests, and reads no file beside itself', function (): void {

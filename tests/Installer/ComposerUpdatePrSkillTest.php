@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 function composerUpdateSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 /**

@@ -243,7 +243,9 @@ test('the templates that restate a disclosure guard point to its owner', functio
     $review = $read('skills/_shared/templates/proposal-review-comment.md');
 
     expect($plan)->toContain('the disclosure guard of the command workflow Security analysis mode step 4');
-    expect($read('agents/leonardo.md'))->toContain('**Publishing the plan is itself a disclosure decision — subject it to step 9\'s guard.**');
+    expect($read('commands/_shared/orchestration/leonardo-analysis-modes.inc'))->toContain(
+        '**Publishing the plan is itself a disclosure decision — subject it to step 9\'s guard.**',
+    );
     expect($plan)->toContain('Security-risk analysis section and the Success criteria');
     expect($plan)->toContain('An unfixed Critical is never published by rewording alone');
     expect($plan)->not->toContain('phrase each item as the invariant');

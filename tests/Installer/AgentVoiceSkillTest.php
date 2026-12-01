@@ -6,7 +6,7 @@ use Symfony\Component\Process\Process;
 
 function agentVoiceSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 /**
@@ -109,8 +109,8 @@ test('every Claude agent and every Codex agent points to the skill and none rest
     $claude = agentVoiceGlob('agents/*.md');
     $codex = agentVoiceGlob('codex/agents/*.toml');
 
-    expect($claude)->toHaveCount(9)
-        ->and($codex)->toHaveCount(9);
+    expect($claude)->toHaveCount(12)
+        ->and($codex)->toHaveCount(12);
 
     foreach ($claude as $path) {
         $content = installedRoleInstructions(basename($path, '.md'));

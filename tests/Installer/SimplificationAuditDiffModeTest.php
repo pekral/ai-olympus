@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function diffModeSource(string $path): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $path);
+    return packageSource($path);
 }
 
 test('the skill owns one diff mode whose findings anchor only to a changed line', function (): void {
