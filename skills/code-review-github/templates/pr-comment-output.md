@@ -61,8 +61,6 @@
 
 - {what changed, in one sentence}
 
-History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private: under `## TL;DR` on a converged run, and directly under `## Technical Review` otherwise — `@skills/git-history-exposure-audit/SKILL.md` *Review mode*. Omit it on a public repository, where the lens ran and its findings are security findings.)*
-
 ---
 
 ## Technical Review
@@ -254,6 +252,8 @@ History exposure: not run — the repository is private.  *(render this one body
 ## Functional Review
 
 > Always rendered — never omitted, the one exception to the omit-empty-section convention that governs `## Technical Review` above (see `@rules/code-review/general.md` *Two-Part CR Output — Technical & Functional Review*). Computed from the same Assignment Conformance Gate direction 1 already behind the `assignment conformance:` token on the Summary line below — no new analysis, only this explicit, always-present placement. Direction 2 (changes → requirements traceability / scope-creep) stays in `## Findings` above — it is diff hygiene, not "did the code satisfy the requirement".
+
+History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private, as the first line under this `## Functional Review` heading, never in the header block above and never under `## TL;DR`, which this record does not render. The strict header view of `<skills>/_shared/cr-header.sh` rejects a line in the header block, so a line there reads as a focused record at the merge, and the publisher refuses the record (`@skills/code-review-github/references/cr-wrapper-contract.md` *Findings in the review body*). Omit it on a public repository, where the lens ran and its findings are security findings — `@skills/git-history-exposure-audit/SKILL.md` *Review mode*.)*
 
 {conformant → "All stated assignment requirements are satisfied." | gaps → list every Critical functional / business-logic gap below — still counted in the Counts line above}
 

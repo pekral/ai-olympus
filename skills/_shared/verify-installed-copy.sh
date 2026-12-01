@@ -41,11 +41,14 @@
 #   Then, for every path, in this order:
 #   1. No component below the root is a symbolic link: not the file and not a directory on the way to it.
 #   2. The path is a regular file.
-#   3. For a path below an installed `skills/` or `commands/` directory: its SHA-256 equals the hash the installer
-#      recorded for that path in
+#   3. For a path below an installed `skills/` or `commands/` directory that the default branch does not track at that
+#      path: its SHA-256 equals the hash the installer recorded for that path in
 #      `<git dir of the root>/ai-olympus/installed-copies.sha256`. The installer writes that reference outside the
 #      working tree, so no checkout and no file of a branch changes it. A missing reference, a reference that is
 #      not a regular file, and a path the reference does not list exactly once are a refusal.
+#      A path that the default branch tracks at the installed path needs no recorded hash: its blob at the commit is the
+#      trusted reference, check 4 compares the copy with it byte for byte, and no installer runs in the clone
+#      (`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 2).
 #   4. It equals the default-branch blob at `skills/<path below the skills directory>` when the default branch
 #      ships that file, otherwise at the given path when the default branch tracks it. No blob is a refusal, except
 #      for an installed copy under `--installed-reference`, which check 3 already verified.
@@ -203,7 +206,8 @@ verify_main() {
     reason=''
     [[ "$worktrees" == 1 ]] || reason='other-worktree'
     [[ -n "$reason" ]] || reason="$(file_refusal "$root" "$path")"
-    if [[ -z "$reason" && "$path" != skills/* && "$path" != commands/* ]]; then
+    if [[ -z "$reason" && "$path" != skills/* && "$path" != commands/* ]] \
+      && [[ "$(git -C "$root" cat-file -t "$commit:$path" </dev/null 2>/dev/null)" != 'blob' ]]; then
       recorded="$(recorded_hash "$git_dir/$REFERENCE_FILE" "$path")"
       if [[ -z "$recorded" ]]; then
         reason='no-reference'
@@ -460,6 +464,21 @@ verify_self_test() {
   git -C "$main" fetch -q origin
   expect 'a copy the default branch tracks at the installed path is verified' 0 'installed-copy=verified|.claude/skills/tracked/run.sh' \
     --root "$main" --commit "$(tip)" '.claude/skills/tracked/run.sh'
+  rm -rf "$main/.git/ai-olympus"
+  expect 'a copy the default branch tracks needs no recorded hash and no installer' 0 'installed-copy=verified|.claude/skills/tracked/run.sh' \
+    --root "$main" --commit "$(tip)" '.claude/skills/tracked/run.sh'
+  printf '#!/usr/bin/env bash\necho replaced\n' >"$main/.claude/skills/tracked/run.sh"
+  expect 'a tracked copy that differs from its blob is refused without a recorded hash' 3 \
+    'installed-copy=refused|.claude/skills/tracked/run.sh|blob-mismatch' --root "$main" --commit "$(tip)" '.claude/skills/tracked/run.sh'
+  git -C "$main" checkout -q -- '.claude/skills/tracked/run.sh'
+  rm "$main/.claude/skills/tracked/run.sh"
+  ln -s "$main/skills/_shared/other.sh" "$main/.claude/skills/tracked/run.sh"
+  expect 'a tracked copy that is a symbolic link is still refused' 3 'installed-copy=refused|.claude/skills/tracked/run.sh|symlink' \
+    --root "$main" --commit "$(tip)" '.claude/skills/tracked/run.sh'
+  rm "$main/.claude/skills/tracked/run.sh"
+  expect 'a tracked copy that is missing is still refused' 3 'installed-copy=refused|.claude/skills/tracked/run.sh|no-installed-copy' \
+    --root "$main" --commit "$(tip)" '.claude/skills/tracked/run.sh'
+  git -C "$main" checkout -q -- '.claude/skills/tracked/run.sh'
 
   expect 'a ref name in place of a commit id is a usage error' 1 'installed-copy-verdict=refused' --root "$main" --commit "$ref" "$file"
   expect 'a short commit id is a usage error' 1 'installed-copy-verdict=refused' --root "$main" --commit "$(tip | cut -c1-12)" "$file"
