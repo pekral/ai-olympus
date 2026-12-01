@@ -19,15 +19,27 @@
 #   This script fills the same store with a depth-1 fetch by object id of the package pin. It writes no object and no ref
 #   into the checkout of the project.
 #
+#   The store lives for the whole run, and code of the pull request runs as the same account. Git does not hash an object
+#   again when it reads it, so a later step could not trust an object that was rewritten after the fetch. Every call of
+#   this script therefore runs `git fsck --full --strict --no-dangling` on the store before it reads anything from it, and
+#   again after it fetched the package pin. An error is a refusal (`unsafe-store`), a loose or a packed object alike. A
+#   caller runs the same check in front of every other read of the store (the script blob, the manifest readers). The
+#   script also sets the two refs that name the default branch from the validated commit on every call, never from a ref
+#   it finds, and it hashes every exported file again against its blob on every call.
+#
 # Usage
-#   export-trusted-copy.sh [--verify-only] --store <bare repository> --commit <default-branch commit id> --dest <directory>
-#                          <installed path>...
+#   export-trusted-copy.sh [--verify-only] --store <bare repository> --commit <default-branch commit id>
+#                          --default-branch <name> --dest <directory> <installed path>...
 #   export-trusted-copy.sh --self-test
 #
 #   --store  the absolute path of `<work>/store.git`, a bare repository that the caller created in this run and that holds
 #            the commit. It has no alternates file, no grafts file, and no linked worktree.
 #   --commit the full object id of the default-branch tip commit, as GitHub names it; never a ref name. The caller fetched it
 #            into the store by object id. A commit that the store lacks is refused, and the script fetches nothing for it.
+#   --default-branch  the name of the default branch, as GitHub names it together with the commit. It matches
+#            `^[A-Za-z0-9._/-]{1,200}$` and `git check-ref-format --branch` accepts it. The script points
+#            `refs/remotes/origin/<name>` and `refs/remotes/origin/HEAD` of the store at the commit, so a manifest reader that
+#            stands in the store reads the manifest of that commit.
 #   --dest   the absolute path `<work>/tree`, where `<work>` is a directory that `mktemp -d` created in this run as
 #            `trusted-export.XXXXXX` directly below the run directory (`.claude/run/` or `.codex/run/`). `<work>` is owned by
 #            the caller and carries no group or other permission, and `<work>/store.git` is the store. The script creates
@@ -41,7 +53,8 @@
 #            A caller lists the exact helper files and every file they source, never a tree.
 #
 #   The script reads no file beside itself, so a caller runs it from the blob of the commit in the store:
-#   `git -C "<store>" show "${TIP:?}:<path of the script>" | bash -s -- --store ... --commit "${TIP:?}" --dest ... <path>...`
+#   `git -C "<store>" fsck --full --strict --no-dangling && git -C "<store>" show "${TIP:?}:<path of the script>" | bash -s -- --store ...
+#   --commit "${TIP:?}" --default-branch <name> --dest ... <path>...`
 #   Every git command of the script reads the objects the commit names, with replacement objects, hooks, and the
 #   file-system monitor off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`, `core.fsmonitor=false`).
 #
@@ -69,7 +82,7 @@
 #   `trusted-export-commit=<commit>`, `trusted-export-package=<package commit id|none>`, and the last line
 #   `trusted-export-verdict=verified|refused`. The reason is one of `symlink`, `not-regular`, `no-default-branch-blob`,
 #   `blob-mismatch`, `mode-mismatch`, `missing`, `no-package-pin`, `package-fetch-failed`, `write-failed`,
-#   `not-an-export`, `unsafe-directory`, `unsafe-store`, `commit-unavailable`. A caller runs a file of the directory only
+#   `not-an-export`, `unsafe-directory`, `unsafe-store` (also a store that `git fsck` refuses), `commit-unavailable`. A caller runs a file of the directory only
 #   after it read the verified verdict line: an empty output is a refusal too.
 #
 # Exit codes
@@ -157,6 +170,11 @@ private_directory() {
     && [[ -z "$(find "$1" -maxdepth 0 \( -perm -010 -o -perm -020 -o -perm -040 -o -perm -001 -o -perm -002 -o -perm -004 \) 2>/dev/null)" ]]
 }
 
+# store_intact <store> — the store passes `git fsck`, which hashes every object and checks every pack.
+store_intact() {
+  git -C "$1" fsck --full --strict --no-dangling </dev/null >/dev/null 2>&1
+}
+
 # Prints `unsafe-store` when the store is not the bare repository `<work>/store.git` of this run, or nothing.
 store_refusal() {
   local store="$1" work="$2"
@@ -164,7 +182,8 @@ store_refusal() {
   [[ -d "$store" && ! -L "$store" && -O "$store" ]] || { printf 'unsafe-store'; return; }
   [[ "$(git -C "$store" rev-parse --is-bare-repository </dev/null 2>/dev/null)" == 'true' ]] || { printf 'unsafe-store'; return; }
   [[ "$(git -C "$store" rev-parse --absolute-git-dir </dev/null 2>/dev/null)" == "$(cd -P -- "$store" 2>/dev/null && pwd -P)" ]] || { printf 'unsafe-store'; return; }
-  [[ ! -e "$store/objects/info/alternates" && ! -e "$store/info/grafts" && ! -e "$store/commondir" && ! -e "$store/shallow.lock" ]] || printf 'unsafe-store'
+  [[ ! -e "$store/objects/info/alternates" && ! -e "$store/info/grafts" && ! -e "$store/commondir" && ! -e "$store/shallow.lock" ]] || { printf 'unsafe-store'; return; }
+  store_intact "$store" || printf 'unsafe-store'
 }
 
 # Prints the refusal reason of the directory itself, or nothing when it is safe to write into and read from.
@@ -224,12 +243,13 @@ write_file() {
 }
 
 export_main() {
-  local store='' commit='' dest='' verify_only=0 paths=()
+  local store='' commit='' dest='' branch='' verify_only=0 paths=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --verify-only) verify_only=1; shift ;;
       --store) [[ $# -ge 2 ]] || usage_error '--store needs a value'; store="$2"; shift 2 ;;
       --commit) [[ $# -ge 2 ]] || usage_error '--commit needs a value'; commit="$2"; shift 2 ;;
+      --default-branch) [[ $# -ge 2 ]] || usage_error '--default-branch needs a value'; branch="$2"; shift 2 ;;
       --dest) [[ $# -ge 2 ]] || usage_error '--dest needs a value'; dest="$2"; shift 2 ;;
       --) shift; paths+=("$@"); break ;;
       -*) usage_error "unknown option: $1" ;;
@@ -240,6 +260,8 @@ export_main() {
   [[ "$store" == /* && "$store" != */ ]] || usage_error '--store must be an absolute path without a trailing slash'
   [[ "$dest" == /* && "$dest" != */ ]] || usage_error '--dest must be an absolute path without a trailing slash'
   [[ "$commit" =~ $OID_RE ]] || usage_error '--commit must be a full hexadecimal commit object id'
+  [[ "$branch" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || usage_error '--default-branch must be a branch name that matches ^[A-Za-z0-9._/-]{1,200}$'
+  git check-ref-format --branch "$branch" >/dev/null 2>&1 || usage_error '--default-branch is not a valid branch name'
   [[ ${#paths[@]} -gt 0 ]] || usage_error 'no installed path given'
   local path
   for path in "${paths[@]}"; do
@@ -256,6 +278,13 @@ export_main() {
   [[ -n "$reason" ]] || object_present "$store" "$commit" || reason='commit-unavailable'
   if [[ -n "$reason" ]]; then
     for path in "${paths[@]}"; do printf 'trusted-export=refused|%s|%s\n' "$path" "$reason"; done
+    printf 'trusted-export-commit=%s\ntrusted-export-package=none\n' "$commit"
+    verdict_refused
+    exit 3
+  fi
+  if ! git -C "$store" update-ref "refs/remotes/origin/$branch" "$commit" </dev/null 2>/dev/null \
+    || ! git -C "$store" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$branch" </dev/null 2>/dev/null; then
+    for path in "${paths[@]}"; do printf 'trusted-export=refused|%s|unsafe-store\n' "$path"; done
     printf 'trusted-export-commit=%s\ntrusted-export-package=none\n' "$commit"
     verdict_refused
     exit 3
@@ -290,11 +319,14 @@ export_main() {
           package_state='fetch-failed'
         fi
         [[ "$package_state" == 'fetch-failed' ]] || [[ -z "$package" ]] || object_present "$store" "$package" || package_state='fetch-failed'
+        [[ "$package_state" == 'fetch-failed' ]] || [[ -z "$package" ]] || store_intact "$store" || package_state='unsafe-store'
       fi
       if [[ -z "$package" ]]; then
         reason='no-package-pin'
       elif [[ "$package_state" == 'fetch-failed' ]]; then
         reason='package-fetch-failed'
+      elif [[ "$package_state" == 'unsafe-store' ]]; then
+        reason='unsafe-store'
       else
         info="$(blob_info "$store" "$package" "$source")"
         if [[ -n "$info" ]]; then
@@ -410,57 +442,57 @@ export_self_test() {
 
   local tool='.claude/skills/_shared/tool.sh' pkgcmd='.claude/command-support/_shared/pkg.sh' pkgskill='.claude/skills/_shared/psk.sh'
   new_work "$base"
-  expect 'a tracked file is exported and verified' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a tracked file is exported and verified' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   assert 'the exported file keeps its executable bit and its content' "$([[ -x "$dest/$tool" && "$(<"$dest/$tool")" == *tracked* ]] && echo yes || echo no)"
   assert 'the checkout is not the store: the store holds only the fetched tip' "$([[ ! -e "$store/objects/info/alternates" ]] && echo yes || echo no)"
   expect 'a helper the project does not track comes from the pinned package commit, fetched into the store' 0 "trusted-export=verified|$pkgcmd" \
-    --store "$store" --commit "$base" --dest "$dest" "$pkgcmd" "$pkgskill"
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd" "$pkgskill"
   assert 'the package helper lands at its installed path with its mode' "$([[ -x "$dest/$pkgcmd" && -f "$dest/$pkgskill" && ! -x "$dest/$pkgskill" ]] && echo yes || echo no)"
-  expect 'the package commit is named in the output' 0 "trusted-export-package=$pkg_oid" --store "$store" --commit "$base" --dest "$dest" "$pkgcmd"
+  expect 'the package commit is named in the output' 0 "trusted-export-package=$pkg_oid" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd"
   expect 'a file of a project that ships skills/ is exported from its own commit' 0 'trusted-export=verified|skills/_shared/shipped.sh' \
-    --store "$store" --commit "$base" --dest "$dest" 'skills/_shared/shipped.sh'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" 'skills/_shared/shipped.sh'
 
   local output
-  output="$(bash -s -- --store "$store" --commit "$base" --dest "$dest" "$tool" <"$script" 2>/dev/null)"
+  output="$(bash -s -- --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" <"$script" 2>/dev/null)"
   assert 'the script runs from standard input, as a caller runs the default-branch blob' \
     "$([[ "$(tail -n 1 <<<"$output")" == 'trusted-export-verdict=verified' ]] && echo yes || echo no)"
-  expect 'verify-only re-proves an existing export' 0 'trusted-export-verdict=verified' --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool" "$pkgcmd"
+  expect 'verify-only re-proves an existing export' 0 'trusted-export-verdict=verified' --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" "$pkgcmd"
 
   # A difference in the directory.
   printf 'changed\n' >"$dest/$tool"
-  expect 'a changed exported file is refused by verify-only' 3 "trusted-export=refused|$tool|blob-mismatch" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
-  expect 'a changed exported file is never overwritten by a second export' 3 "trusted-export=refused|$tool|blob-mismatch" --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a changed exported file is refused by verify-only' 3 "trusted-export=refused|$tool|blob-mismatch" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  expect 'a changed exported file is never overwritten by a second export' 3 "trusted-export=refused|$tool|blob-mismatch" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   git -C "$store" cat-file blob "$base:$tool" >"$dest/$tool"
   chmod 644 "$dest/$tool"
-  expect 'a file that lost its executable bit is refused' 3 "trusted-export=refused|$tool|mode-mismatch" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a file that lost its executable bit is refused' 3 "trusted-export=refused|$tool|mode-mismatch" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   chmod 755 "$dest/$tool"
   rm "$dest/$tool"
-  expect 'verify-only refuses a path that is not in the directory' 3 "trusted-export=refused|$tool|missing" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'verify-only refuses a path that is not in the directory' 3 "trusted-export=refused|$tool|missing" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   mkdir "$dest/$tool"
-  expect 'an exported path that is a directory is not a regular file' 3 "trusted-export=refused|$tool|not-regular" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'an exported path that is a directory is not a regular file' 3 "trusted-export=refused|$tool|not-regular" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   rmdir "$dest/$tool"
   ln -s "$main/$tool" "$dest/$tool"
-  expect 'a symbolic link in the directory is refused' 3 "trusted-export=refused|$tool|symlink" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a symbolic link in the directory is refused' 3 "trusted-export=refused|$tool|symlink" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   rm "$dest/$tool"
   mv "$dest/.claude" "$tmp/claude-elsewhere"
   ln -s "$tmp/claude-elsewhere" "$dest/.claude"
-  expect 'a symbolically linked directory in the directory is refused' 3 "trusted-export=refused|$pkgcmd|symlink" --verify-only --store "$store" --commit "$base" --dest "$dest" "$pkgcmd"
+  expect 'a symbolically linked directory in the directory is refused' 3 "trusted-export=refused|$pkgcmd|symlink" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd"
   rm "$dest/.claude"
 
   # Refusals of the source side.
   new_work "$base"
   expect 'a path with no entry anywhere is refused' 3 'trusted-export=refused|.claude/skills/_shared/absent.sh|no-default-branch-blob' \
-    --store "$store" --commit "$base" --dest "$dest" "$tool" '.claude/skills/_shared/absent.sh'
-  expect 'one refused path refuses the whole export' 3 'trusted-export-verdict=refused' --store "$store" --commit "$base" --dest "$dest" "$tool" '.claude/skills/_shared/absent.sh'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" '.claude/skills/_shared/absent.sh'
+  expect 'one refused path refuses the whole export' 3 'trusted-export-verdict=refused' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" '.claude/skills/_shared/absent.sh'
   expect 'a path of the project that ships no such file has no package fallback' 3 'trusted-export=refused|skills/_shared/absent.sh|no-default-branch-blob' \
-    --store "$store" --commit "$base" --dest "$dest" 'skills/_shared/absent.sh'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" 'skills/_shared/absent.sh'
   expect 'a project skill that is a symbolic link is refused' 3 'trusted-export=refused|.claude/skills/proj|symlink' \
-    --store "$store" --commit "$base" --dest "$dest" '.claude/skills/proj'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" '.claude/skills/proj'
   expect 'a file below a symbolically linked directory of the commit is refused' 3 'trusted-export=refused|.claude/skills/proj/run.sh|no-default-branch-blob' \
-    --store "$store" --commit "$base" --dest "$dest" '.claude/skills/proj/run.sh'
-  expect 'a directory is no file' 3 'trusted-export=refused|.claude/skills/_shared|not-regular' --store "$store" --commit "$base" --dest "$dest" '.claude/skills/_shared'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" '.claude/skills/proj/run.sh'
+  expect 'a directory is no file' 3 'trusted-export=refused|.claude/skills/_shared|not-regular' --store "$store" --commit "$base" --default-branch master --dest "$dest" '.claude/skills/_shared'
   expect 'a package file the pinned commit lacks is refused' 3 'trusted-export=refused|.claude/command-support/_shared/none.sh|no-default-branch-blob' \
-    --store "$store" --commit "$base" --dest "$dest" '.claude/command-support/_shared/none.sh'
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" '.claude/command-support/_shared/none.sh'
 
   # A tracked symbolic link (mode 120000) and a submodule (mode 160000).
   ln -s tool.sh "$main/.claude/skills/_shared/alias.sh"
@@ -469,9 +501,9 @@ export_self_test() {
   commit "$main" -m 'link and module'
   new_work "$(tip)"
   expect 'a blob that is a symbolic link is refused' 3 'trusted-export=refused|.claude/skills/_shared/alias.sh|symlink' \
-    --store "$store" --commit "$(tip)" --dest "$dest" '.claude/skills/_shared/alias.sh'
+    --store "$store" --commit "$(tip)" --default-branch master --dest "$dest" '.claude/skills/_shared/alias.sh'
   expect 'a submodule entry is not a regular file' 3 'trusted-export=refused|.claude/skills/_shared/module|not-regular' \
-    --store "$store" --commit "$(tip)" --dest "$dest" '.claude/skills/_shared/module'
+    --store "$store" --commit "$(tip)" --default-branch master --dest "$dest" '.claude/skills/_shared/module'
 
   # A forged tree in the object store of the checkout: the export never reads that store.
   local tree forged_tree forged_blob loose forged_loose
@@ -487,7 +519,7 @@ export_self_test() {
   assert 'the checkout store now answers the genuine tree id with the forged tree (ls-tree does not hash again)' \
     "$([[ "$(git -C "$main" ls-tree "$base" -- "$tool" 2>/dev/null)" == *"$forged_blob"* ]] && echo yes || echo no)"
   new_work "$base"
-  output="$(bash "$script" --store "$store" --commit "$base" --dest "$dest" "$tool" 2>/dev/null)"
+  output="$(bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" 2>/dev/null)"
   assert 'a forged tree in the checkout store never reaches the export: it is refused, or it holds the genuine blob' \
     "$([[ "$output" != *'trusted-export=verified'* || "$(<"$dest/$tool")" == *tracked* ]] && echo yes || echo no)"
   assert 'the forged content is never written into the directory' "$([[ ! -e "$dest/$tool" || "$(<"$dest/$tool")" != *forged* ]] && echo yes || echo no)"
@@ -501,8 +533,57 @@ export_self_test() {
   printf 'replaced\n' >"$tmp/replaced"
   replacement="$(git -C "$store" hash-object -w "$tmp/replaced")"
   git -C "$store" replace "$original" "$replacement"
-  expect 'a replacement object for the blob does not change the exported content' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a replacement object for the blob does not change the exported content' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   assert 'the exported content is the blob, not its replacement' "$([[ "$(<"$dest/$tool")" == *tracked* ]] && echo yes || echo no)"
+
+  # A store that is rewritten after the build: a loose tree, a packed object, a ref. Git does not hash an object again when
+  # it reads it, so only the check of the store catches the rewrite.
+  new_work "$base"
+  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+  tree="$(git -C "$store" rev-parse "$base:.claude/skills/_shared")"
+  loose="$store/objects/${tree:0:2}/${tree:2}"
+  forged_blob="$(git -C "$store" hash-object -w "$tmp/forged.sh")"
+  forged_tree="$(printf '100755 blob %s\ttool.sh\n' "$forged_blob" | git -C "$store" mktree)"
+  forged_loose="$store/objects/${forged_tree:0:2}/${forged_tree:2}"
+  cp "$loose" "$tmp/genuine-store-tree"
+  chmod u+w "$loose"
+  cp "$forged_loose" "$loose"
+  assert 'the store now answers the genuine tree id with the forged tree (ls-tree does not hash again)' \
+    "$([[ "$(git -C "$store" ls-tree "$base" -- "$tool" 2>/dev/null)" == *"$forged_blob"* ]] && echo yes || echo no)"
+  expect 'a loose tree rewritten after the build is refused by verify-only' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  expect 'a loose tree rewritten after the build is refused by a second export' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  assert 'the plain read of the rewritten store does not notice, so the check is what refuses' \
+    "$([[ -n "$(git -C "$store" ls-tree "$base" -- "$tool" 2>/dev/null)" ]] && echo yes || echo no)"
+  cp "$tmp/genuine-store-tree" "$loose"
+  expect 'the same store with the genuine tree is accepted again' 0 'trusted-export-verdict=verified' \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  git -C "$store" repack -a -d -q
+  expect 'a repacked store is accepted' 0 'trusted-export-verdict=verified' \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+  local pack
+  pack="$(find "$store/objects/pack" -name '*.pack' | head -n 1)"
+  assert 'the repack produced a pack' "$([[ -n "$pack" ]] && echo yes || echo no)"
+  chmod u+w "$pack"
+  printf 'X' | dd of="$pack" bs=1 seek=60 conv=notrunc 2>/dev/null
+  expect 'a packed object rewritten after the build is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
+    --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
+
+  # The refs of the store come from the validated commit on every call, never from a ref the store holds.
+  new_work "$base"
+  git -C "$store" update-ref refs/remotes/origin/master "$base"
+  git -C "$store" update-ref refs/remotes/origin/other "$base"
+  git -C "$store" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/other
+  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+  assert 'the export points origin/HEAD of the store at the default branch it was given' \
+    "$([[ "$(git -C "$store" symbolic-ref refs/remotes/origin/HEAD)" == refs/remotes/origin/master ]] && echo yes || echo no)"
+  assert 'the export points the default branch ref of the store at the validated commit' \
+    "$([[ "$(git -C "$store" rev-parse refs/remotes/origin/master)" == "$base" ]] && echo yes || echo no)"
+  expect 'a default branch name with a dot-dot is a usage error' 1 'trusted-export-verdict=refused' \
+    --store "$store" --commit "$base" --default-branch 'a..b' --dest "$dest" "$tool"
+  expect 'a missing default branch name is a usage error' 1 'trusted-export-verdict=refused' \
+    --store "$store" --commit "$base" --dest "$dest" "$tool"
 
   # The tip moves.
   local tip_one tip_two
@@ -514,72 +595,72 @@ export_self_test() {
   commit "$main" -m 'unrelated change'
   tip_one="$(tip)"
   new_work "$base"
-  bash "$script" --store "$store" --commit "$base" --dest "$dest" "$tool" "$pkgcmd" >/dev/null 2>&1
+  bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" "$pkgcmd" >/dev/null 2>&1
   fetch_tip "$tip_one"
   expect 'a tip that moved and changed no helper blob keeps the export and its verdict' 0 'trusted-export-verdict=verified' \
-    --verify-only --store "$store" --commit "$tip_one" --dest "$dest" "$tool" "$pkgcmd"
+    --verify-only --store "$store" --commit "$tip_one" --default-branch master --dest "$dest" "$tool" "$pkgcmd"
   printf '#!/usr/bin/env bash\necho tracked again\n' >"$main/$tool"
   git -C "$main" add -A
   commit "$main" -m 'helper change'
   tip_two="$(tip)"
   fetch_tip "$tip_two"
   expect 'a tip that moved and changed a helper blob refuses the export' 3 "trusted-export=refused|$tool|blob-mismatch" \
-    --verify-only --store "$store" --commit "$tip_two" --dest "$dest" "$tool" "$pkgcmd"
+    --verify-only --store "$store" --commit "$tip_two" --default-branch master --dest "$dest" "$tool" "$pkgcmd"
   expect 'a tip that was never fetched into the store is refused' 3 "trusted-export=refused|$tool|commit-unavailable" \
-    --verify-only --store "$store" --commit '0123456789abcdef0123456789abcdef01234567' --dest "$dest" "$tool"
+    --verify-only --store "$store" --commit '0123456789abcdef0123456789abcdef01234567' --default-branch master --dest "$dest" "$tool"
 
   # The package pin.
   git -C "$main" rm -q --cached composer.lock
   commit "$main" -m 'no lock'
   new_work "$(tip)"
-  expect 'a package helper with no composer.lock pin is refused' 3 "trusted-export=refused|$pkgcmd|no-package-pin" --store "$store" --commit "$(tip)" --dest "$dest" "$pkgcmd"
+  expect 'a package helper with no composer.lock pin is refused' 3 "trusted-export=refused|$pkgcmd|no-package-pin" --store "$store" --commit "$(tip)" --default-branch master --dest "$dest" "$pkgcmd"
   printf '{"packages":[{"name":"pekral/ai-olympus","source":{"reference":"main"}}]}\n' >"$main/composer.lock"
   git -C "$main" add -A
   commit "$main" -m 'ref lock'
   new_work "$(tip)"
-  expect 'a package pin that is not a full object id is refused' 3 "trusted-export=refused|$pkgcmd|no-package-pin" --store "$store" --commit "$(tip)" --dest "$dest" "$pkgcmd"
+  expect 'a package pin that is not a full object id is refused' 3 "trusted-export=refused|$pkgcmd|no-package-pin" --store "$store" --commit "$(tip)" --default-branch master --dest "$dest" "$pkgcmd"
   printf '{"packages":[{"name":"pekral/ai-olympus","source":{"reference":"%s"}}]}\n' "$(printf '%040d' 2)" >"$main/composer.lock"
   git -C "$main" add -A
   commit "$main" -m 'missing pin'
   new_work "$(tip)"
   expect 'a package pin whose commit cannot be fetched is refused' 3 "trusted-export=refused|$pkgcmd|package-fetch-failed" \
-    --store "$store" --commit "$(tip)" --dest "$dest" "$pkgcmd"
+    --store "$store" --commit "$(tip)" --default-branch master --dest "$dest" "$pkgcmd"
 
   # The directory and the store.
   new_work "$base"
   mkdir -p "$tmp/elsewhere/tree"
-  expect 'a directory outside the run directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --dest "$tmp/elsewhere/tree" "$tool"
+  expect 'a directory outside the run directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --default-branch master --dest "$tmp/elsewhere/tree" "$tool"
   mkdir -p "$run/other-name"
-  expect 'a directory that is not a trusted-export work directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --dest "$run/other-name/tree" "$tool"
-  expect 'a directory that is not named tree is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --dest "$work/other" "$tool"
+  expect 'a directory that is not a trusted-export work directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --default-branch master --dest "$run/other-name/tree" "$tool"
+  expect 'a directory that is not named tree is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --default-branch master --dest "$work/other" "$tool"
   mkdir -m 700 "$dest"
   printf 'foreign\n' >"$dest/file"
-  expect 'a directory that holds foreign files is not an export' 3 "trusted-export=refused|$tool|not-an-export" --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a directory that holds foreign files is not an export' 3 "trusted-export=refused|$tool|not-an-export" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   new_work "$base"
-  expect 'verify-only on a directory that does not exist is refused' 3 "trusted-export=refused|$tool|not-an-export" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'verify-only on a directory that does not exist is refused' 3 "trusted-export=refused|$tool|not-an-export" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   mkdir -m 700 "$dest"
-  expect 'verify-only on an empty directory is refused' 3 "trusted-export=refused|$tool|not-an-export" --verify-only --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'verify-only on an empty directory is refused' 3 "trusted-export=refused|$tool|not-an-export" --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   chmod 770 "$work"
-  expect 'a work directory that others can write is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a work directory that others can write is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   chmod 700 "$work"
   ln -s "$work" "$run/trusted-export.linked"
-  expect 'a symbolic link as the work directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --dest "$run/trusted-export.linked/tree" "$tool"
+  expect 'a symbolic link as the work directory is refused' 3 "trusted-export=refused|$tool|unsafe-directory" --store "$store" --commit "$base" --default-branch master --dest "$run/trusted-export.linked/tree" "$tool"
   rm "$run/trusted-export.linked"
-  expect 'a store that is not the one of the work directory is refused' 3 "trusted-export=refused|$tool|unsafe-store" --store "$tmp/main/.git" --commit "$base" --dest "$dest" "$tool"
+  expect 'a store that is not the one of the work directory is refused' 3 "trusted-export=refused|$tool|unsafe-store" --store "$tmp/main/.git" --commit "$base" --default-branch master --dest "$dest" "$tool"
   printf '%s\n' "$main/.git/objects" >"$store/objects/info/alternates"
-  expect 'a store that borrows the objects of another repository is refused' 3 "trusted-export=refused|$tool|unsafe-store" --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'a store that borrows the objects of another repository is refused' 3 "trusted-export=refused|$tool|unsafe-store" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   rm "$store/objects/info/alternates"
-  expect 'the same store without alternates is accepted again' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --dest "$dest" "$tool"
+  expect 'the same store without alternates is accepted again' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
 
   # Usage errors.
   new_work "$base"
-  expect 'an empty path list is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --dest "$dest"
-  expect 'a ref name in place of a commit id is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit master --dest "$dest" "$tool"
-  expect 'a short commit id is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$(printf '%s' "$base" | cut -c1-12)" --dest "$dest" "$tool"
-  expect 'a path outside the skills directories is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --dest "$dest" 'src/tool.sh'
-  expect 'a path with a parent component is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --dest "$dest" '.claude/skills/../../skills/_shared/shipped.sh'
-  expect 'a relative directory is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --dest 'dest' "$tool"
-  expect 'a relative store is a usage error' 1 'trusted-export-verdict=refused' --store 'store.git' --commit "$base" --dest "$dest" "$tool"
+  expect 'an empty path list is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --default-branch master --dest "$dest"
+  expect 'a ref name in place of a commit id is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit master --default-branch master --dest "$dest" "$tool"
+  expect 'a short commit id is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$(printf '%s' "$base" | cut -c1-12)" --default-branch master --dest "$dest" "$tool"
+  expect 'a path outside the skills directories is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --default-branch master --dest "$dest" 'src/tool.sh'
+  expect 'a path with a parent component is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --default-branch master --dest "$dest" '.claude/skills/../../skills/_shared/shipped.sh'
+  expect 'a relative directory is a usage error' 1 'trusted-export-verdict=refused' --store "$store" --commit "$base" --default-branch master --dest 'dest' "$tool"
+  expect 'a relative store is a usage error' 1 'trusted-export-verdict=refused' --store 'store.git' --commit "$base" --default-branch master --dest "$dest" "$tool"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "export-trusted-copy self-test: $failures failure(s) ($checks checks)" >&2

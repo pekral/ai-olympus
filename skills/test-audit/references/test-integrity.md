@@ -108,7 +108,7 @@ A runner that collects files with a documentation extension (`.md`, `.rst`) as i
 
 ## The trusted copy
 
-- **`verify` and `scan` run only from the untouched clone** of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6, after `<skills>/_shared/verify-installed-copy.sh` printed `installed-copy-verdict=verified` in the same shell call.
+- **`verify` and `scan` run only from the untouched clone** of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6, the one that the root session built for this `TIP` and recorded under `## Trusted copy`, after `<skills>/_shared/verify-installed-copy.sh` printed `installed-copy-verdict=verified` in the same shell call.
 - **Verify the seven files the script reads:** `skills/_shared/test-integrity.sh`, `skills/_shared/resolve-command-helper.sh`, `commands/_shared/gate-record.sh`, `commands/_shared/project-commands.sh`, `commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`.
 - **Use the shell call of `@skills/git-history-exposure-audit/SKILL.md` *Review mode* step 2 with these paths.** That step owns the resolution of the default branch, the installed form of a project whose default branch does not ship `skills/` (`.claude/skills/` on Claude Code and `.agents/skills/` on Codex, with `--installed-reference`), and the refusal reasons. Fetch the base and the head into the clone by object id first, as its step 3 does.
 - **The reviewer never runs `prove`.** It executes the code of the branch.

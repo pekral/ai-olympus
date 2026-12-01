@@ -32,7 +32,8 @@
 #                  caller that reads other files from the default branch resolves the same ref (no jq)
 #
 #   composer.json is resolved relative to the current directory, which is the
-#   project root the caller stands in.
+#   project root the caller stands in. The path carries no `./`, which git refuses in a
+#   bare repository, so the script works in a worktree and in a bare repository alike.
 #
 # Output (stdout)
 #   The manifest as one line of JSON. `{}` when there is no default-branch ref,
@@ -189,7 +190,7 @@ read_manifest() {
     [[ "$mode" == "json" ]] && printf '{}\n'
     return 0
   fi
-  if ! listing="$(git ls-tree "$ref" -- ./composer.json 2>/dev/null)"; then
+  if ! listing="$(git ls-tree "$ref" -- composer.json 2>/dev/null)"; then
     echo "$PROG: the tree of $ref cannot be read, so its composer.json is not read as a manifest" >&2
     [[ "$mode" == "json" ]] && printf '{}\n'
     return 3
@@ -198,7 +199,7 @@ read_manifest() {
     [[ "$mode" == "json" ]] && printf '{}\n'
     return 0
   fi
-  if ! composer="$(git show "$ref:./composer.json" 2>/dev/null)"; then
+  if ! composer="$(git show "$ref:$(git rev-parse --show-prefix 2>/dev/null)composer.json" 2>/dev/null)"; then
     echo "$PROG: composer.json on $ref exists but cannot be read — the project manifest is not read as an empty one" >&2
     [[ "$mode" == "json" ]] && printf '{}\n'
     return 3
@@ -308,6 +309,14 @@ self_test() {
   git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/heads/master
   expect_output 'an origin/HEAD that names a ref outside refs/remotes/origin is refused' "$repo" '' 5 --default-ref
   git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+
+  # A bare repository, as the trusted export keeps the tip: the manifest is read from the same ref, and a path of
+  # `./composer.json` would be refused there.
+  git clone -q --bare "$repo" "$tmp/bare.git"
+  git -C "$tmp/bare.git" update-ref refs/remotes/origin/master HEAD
+  git -C "$tmp/bare.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  expect_output 'a bare repository reads the manifest of the default branch' "$tmp/bare.git" '{"gate":["make check"]}' 0
+  expect_output 'a bare repository prints the default-branch ref' "$tmp/bare.git" 'refs/remotes/origin/master' 0 --default-ref
 
   # --default-ref needs only git: a machine without jq still resolves the ref.
   mkdir -p "$tmp/nojq"
