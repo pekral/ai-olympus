@@ -29,7 +29,7 @@ Return an ordered queue of issues with the evidence for every match, dependency 
 2. Draft each item as the issue it would become, as a business-only assignment (`@rules/compound-engineering/assignment.md`) with the structure of `@skills/create-issues-from-text/templates/issue-structure.md` and a conventional-commits title (`feat(...)`, `fix(...)`). The technical detail of the instructions stays in the verbatim text under `## Queue source`, never in the issue, and a security requirement of the instructions is restated as a business rule in the issue.
 3. Give each item an id `item-<n>`, in the order of the instructions. Record the drafts under `## Items`.
 4. Give each item a kind, and record it under `## Items`:
-   - **`review`** — the item only asks to process the code-review comments of a pull request that the instructions name (`#<number>`, or a pull-request URL of this repository). It needs no issue draft, and it runs the review-and-fix loop of `/process-code-review` (`commands/_shared/orchestration/process-code-review.inc`) on that pull request.
+   - **`review`** — the item only asks to process the code-review comments of a pull request that the instructions name (`#<number>`, or a pull-request URL of this repository). It needs no issue draft, and it runs the review-and-fix loop of `/process-code-review` on that pull request.
    - **`task`** — every other item. It is a task from the issue tracker, and it runs the pipeline of `/prepare-issue-for-merge` on its issue.
 
 Done when every instruction line belongs to an item, every item has a kind, and no item needs another item to deliver a working result unless its `## Dependencies` names it.
