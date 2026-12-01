@@ -1,5 +1,5 @@
 ---
-description: Turn free-form instructions into a prioritised work queue of GitHub issues and execute it to converged pull requests
+description: Turn free-form instructions into a prioritised work queue of GitHub issues and code-review items, and execute it to converged pull requests
 argument-hint: [free-form instructions]
 ---
 

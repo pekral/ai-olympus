@@ -19,7 +19,7 @@ The root session writes one report each time the trigger of the platform fires. 
 
 States:
 
-- **done** — the unit ended with a converged pull request, promoted out of Draft and linked to its issue.
+- **done** — the unit ended with a converged pull request, promoted out of Draft and linked to its issue. A `review` unit has no issue, so its pull request needs no link.
 - **in progress** — a unit is running. Name its current stage: the role of the last `dispatched` line of the unit ledger `.claude/run/<source-slug>.dispatches` that has no `delivered`, `failed`, or `skipped` line after it.
 - **parked** — the item or its unit is `Blocked`, waits for an answer of the operator, or waits for a dependency. Name which of the three, and name the dependency.
 - **queued** — the batch of the unit has not started.

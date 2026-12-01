@@ -4,7 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- 🔧 **Changed**: `/do-it` gives every item of its queue a kind. A `task` item, a new task from the issue tracker, runs the pipeline of `/prepare-issue-for-merge` without `--merge`, so its pull request ends merge-ready. A `review` item, which only processes the code-review comments of a named open pull request, runs `/process-code-review` on that pull request and creates no issue.
+- 🔧 **Changed**: `/do-it` gives every item of its queue a kind. A `task` item, a new task from the issue tracker, runs the pipeline of `/prepare-issue-for-merge` without `--merge`, so its pull request ends merge-ready. A `review` item, which only processes the code-review comments of a named open pull request, runs the review-and-fix loop of `/process-code-review` on that pull request to convergence and creates no issue.
 
 - ✨ **Added**: the heavy-command lock is one lock per resource (#764). A command declares what it uses with `commands/_shared/run-gate.sh --exclusive --resource <name>`: `test-services` (exclusive per project), `checkout` (exclusive per checkout), or `cpu` (a semaphore of `lock.cpu-slots` slots, 2 by default), and it waits only for a command that uses the same resource. The locks are taken in the fixed order checkout, test services, CPU slot. A command that declares no resource keeps the machine-wide lock and waits for every other heavy command. `gate-lock.sh status` and `repair` work on each lock and name its resource.
 
