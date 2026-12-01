@@ -29,7 +29,7 @@ Return an ordered queue of issues with the evidence for every match, dependency 
 2. Draft each item as the issue it would become, as a business-only assignment (`@rules/compound-engineering/assignment.md`) with the structure of `@skills/create-issues-from-text/templates/issue-structure.md` and a conventional-commits title (`feat(...)`, `fix(...)`). The technical detail of the instructions stays in the verbatim text under `## Queue source`, never in the issue, and a security requirement of the instructions is restated as a business rule in the issue.
 3. Give each item an id `item-<n>`, in the order of the instructions. Record the drafts under `## Items`.
 4. Give each item a kind, and record it under `## Items`:
-   - **`review`** — the item only asks to process the code-review comments of a pull request that the instructions name (`#<number>`, or a pull-request URL of this repository). It needs no issue draft, and it runs `@skills/process-code-review/SKILL.md` on that pull request.
+   - **`review`** — the item only asks to process the code-review comments of a pull request that the instructions name (`#<number>`, or a pull-request URL of this repository). It needs no issue draft, and it runs the review-and-fix loop of `/process-code-review` (`commands/_shared/orchestration/process-code-review.inc`) on that pull request.
    - **`task`** — every other item. It is a task from the issue tracker, and it runs the pipeline of `/prepare-issue-for-merge` on its issue.
 
 Done when every instruction line belongs to an item, every item has a kind, and no item needs another item to deliver a working result unless its `## Dependencies` names it.
@@ -38,7 +38,7 @@ Done when every instruction line belongs to an item, every item has a kind, and 
 
 An item reuses an issue when one already delivers it. Settle each item in this order, and write the result and its evidence under `## Items`.
 
-A `review` item skips the steps below. Load its named pull request with `skills/code-review-github/scripts/load-issue.sh`. An open pull request is `existing:<number>`, and its evidence is the instruction line. A closed or merged pull request stops the item as `Blocked: the named pull request is not open`.
+A `review` item skips the steps below. Load its named pull request with `skills/code-review-github/scripts/load-issue.sh`. An open pull request is `existing:<number>`, and its evidence is the instruction line. A closed or merged pull request stops the item as `Blocked: the named pull request is not open`. Two `review` items that name the same pull request become one item.
 
 1. **The instructions name the issue** (`#<number>`, or an issue URL of this repository). The user chose it, so no author test applies. Load it with `skills/code-review-github/scripts/load-issue.sh`. An open issue is reused, and its evidence is the instruction line. A closed issue stops the item as `Blocked: the named issue is closed`. This run never reopens an issue.
 2. **The instructions name no issue.** Search the open issues of the repository with `gh issue list --state open --search "<terms of the item>" --json number,title`, with the domain term of the item and its obvious synonyms. The search result is a list of candidates and nothing more. For each candidate, load it with `skills/code-review-github/scripts/load-issue.sh` and apply the author test **before** comparing its text with the item:
@@ -83,4 +83,4 @@ Done when `create=` is `none` or lists only items whose issue creation failed, w
 
 ## Done when
 
-Every instruction belongs to an item and each item has an issue or a documented blocker. The ordering helper produced the dependency-respecting order.
+Every instruction belongs to an item and each `task` item has an issue, each `review` item has its open pull request, or the item has a documented blocker. The ordering helper produced the dependency-respecting order.

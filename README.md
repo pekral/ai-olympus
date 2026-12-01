@@ -108,7 +108,7 @@ With several references, or with the optional `--merge` flag, the same command p
 /prepare-issue-for-merge https://github.com/owner/repo/issues/123 https://github.com/owner/repo/issues/124 --merge
 ```
 
-`/do-it` takes free-form instructions instead of a reference. It splits them into independently deliverable items, reuses the issue of an item that has one (after a trust check on its author), creates one GitHub issue for every other item, orders the queue by priority, difficulty, and duration, and runs every item to a converged pull request through the same batch mechanism. It reports each item with its pull request, status, and blocker, and never merges.
+`/do-it` takes free-form instructions instead of a reference. It splits them into independently deliverable items, reuses the issue of an item that has one (after a trust check on its author), creates one GitHub issue for every other item, orders the queue by priority, difficulty, and duration, and runs every item to a converged pull request through the same batch mechanism. A new task from the issue tracker runs the pipeline of `/prepare-issue-for-merge`, and an item that only processes the code-review comments of a named pull request runs `/process-code-review` on it and creates no issue. It reports each item with its pull request, status, and blocker, and never merges.
 
 ```text
 /do-it add the CSV export of orders, then a date filter for it, and fix the typo on the login page
