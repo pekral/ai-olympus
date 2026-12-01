@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function laterRoundsFile(string $path): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $path);
+    return packageSource($path);
 }
 
 test('the code-review rule owns the later-round filter with the security floor and carry-over (issue #455)', function (): void {

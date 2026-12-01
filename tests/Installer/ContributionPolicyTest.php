@@ -10,7 +10,7 @@ declare(strict_types = 1);
 
 function contributionPolicySource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the policy check is shipped, executable, self-testing, and run by the build', function (): void {

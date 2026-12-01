@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function reviewQualityGateFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the review-state helper is shipped, executable, self-testing, and run by the build', function (): void {

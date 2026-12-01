@@ -29,7 +29,7 @@ test('a review-only run mentions the author of the changes on each missing-test 
         ->toContain('When the review has no point to resolve, render one sentence that says so, and no bullets.');
     expect($prSummary)->not->toContain('## Missing tests added');
 
-    expect((string) file_get_contents($packageDir . '/agents/leonardo.md'))
+    expect(packageSource('agents/leonardo.md'))
         ->toContain('Tell the wrapper to mention the author on each missing-test and DRY finding, so the author writes the missing test');
 
     expect($donatello)->not->toContain('Missing-tests mode');

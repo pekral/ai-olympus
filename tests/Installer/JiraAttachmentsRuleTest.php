@@ -185,7 +185,7 @@ test('every agent whose skills fetch a JIRA attachment is allowed the fetch on b
             ->and($codex)->toContain('`.claude/run/` means `.codex/run/`.');
     }
 
-    $leonardoBrief = installerDocsSection((string) file_get_contents($packageDir . '/agents/leonardo.md'), '## Shared task brief');
+    $leonardoBrief = installerDocsSection(packageSource('agents/leonardo.md'), '## Shared task brief');
 
     expect($leonardoBrief)->toContain('and the folder of each JIRA attachment fetch under `.claude/run/` (*Bash boundary*), and the one body file');
 

@@ -82,7 +82,7 @@ test('the executors carry the mode: implementer, review loop, and route plan', f
     $loop = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-review-loop-scope.inc');
     $planner = (string) file_get_contents($packageDir . '/commands/_shared/plan-route.sh');
     $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
 
     // One home for every gate behaviour both skills share. Knowing the bug is gone survives there;
     // the committed test is what becomes optional.

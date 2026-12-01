@@ -189,7 +189,7 @@ test('the title step lists every character that the converter reads as a line en
 });
 
 test('no stack text lets a pull request of another repository become a named part (security attack set)', function (string $file): void {
-    $text = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $file);
+    $text = packageSource($file);
 
     expect($text)->not->toContain('not in this repository')
         ->and($text)->not->toContain('outside this repository');

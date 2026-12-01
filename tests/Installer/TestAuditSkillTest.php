@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function testAuditRead(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('test-audit ships authoring, cr, and audit modes with the audit on explicit request only', function (): void {

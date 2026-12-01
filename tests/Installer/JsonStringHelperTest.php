@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function jsonStringSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the json-string helper is an executable bash script with a --self-test entry point', function (): void {

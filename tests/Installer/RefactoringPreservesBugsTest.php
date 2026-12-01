@@ -90,7 +90,7 @@ test('a review of a refactoring-only change checks first that the logic stayed t
         ->toContain('behaviour preservation is the primary check, and the review compares the old and the new logic of every restructured unit first')
         ->toContain('a behaviour change in it is a Moderate finding');
 
-    expect((string) file_get_contents($packageDir . '/agents/leonardo.md'))
+    expect(packageSource('agents/leonardo.md'))
         ->toContain('**Refactoring agenda:** when the assignment is refactoring-only')
         ->toContain('is a **Moderate** finding whose Suggested Fix restores the old behaviour');
 

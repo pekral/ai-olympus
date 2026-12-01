@@ -5,7 +5,7 @@ declare(strict_types = 1);
 test('the code review reports every untouched part of the application whose behaviour the diff changes', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $walk = (string) file_get_contents($packageDir . '/rules/code-review/core-analysis.md');
-    $agent = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $agent = packageSource('agents/leonardo.md');
     $contract = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
     $loop = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');

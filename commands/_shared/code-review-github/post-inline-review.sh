@@ -42,7 +42,8 @@
 #                    rule, provenance, evidence, expected_behavior, test_hint, answered
 #                                          optional text (4000 characters at most); accepted and never rendered: the
 #                                          full finding lives in the hidden record
-#                    raised_by             optional, `splinter`, `leonardo`, or `both`; never rendered
+#                    raised_by             optional, `splinter`, `leonardo`, `both`, or one or more view names (`bebop`,
+#                                          `rocksteady`, `baxter`, `splinter`, `leonardo`) joined with ` + `; never rendered
 #                    level                 optional, `High`, `Medium`, or `Low`; a Moderate only; never rendered
 #                  A review carries no other code, so `faulty_example` and `faulty_example_lang` are refused, and so is
 #                  a title, problem, impact, fix, or existing value that holds a fenced block.
@@ -331,7 +332,7 @@ req(type == "array"; "the findings document must be a JSON array")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
     | req([.title, .problem, .impact, .fix, .existing] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, and existing hold no fenced block")
     | req((.rule | if . == null then null else codespan | printable end) | marker_free; "rule must not contain an agent marker")
-    | req(.raised_by == null or .raised_by == "splinter" or .raised_by == "leonardo" or .raised_by == "both"; "raised_by must be splinter, leonardo, or both")
+    | req(.raised_by == null or .raised_by == "both" or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
     | req(.level == null or (.severity == "Moderate" and (.level == "High" or .level == "Medium" or .level == "Low")); "level must be High, Medium, or Low and belongs to a Moderate")
     | req(.author == null or ((.author | type) == "string" and (.author | test("^@[A-Za-z0-9][A-Za-z0-9-]{0,38}$"))); "author must be an @login")
     | {
@@ -703,7 +704,7 @@ publish_screenshots() {
       | select([$cls[0][] | select(.f.finding_id == $e.finding_id)] as $found |
           ($found|length) == 1 and ($found | all(.class == "listed" and .f.withhold == false and .f.type == $e.finding_type)))
       | select([$raw[0][] | select(.finding_id == $e.finding_id)] | all(.type == $e.finding_type and .do_not_file_publicly != true
-          and (.raised_by != "splinter" and .raised_by != "both") and ((.rule // "") | contains("rules/security/") | not)))
+          and ((.raised_by // "") | test("splinter|both") | not) and ((.rule // "") | contains("rules/security/") | not)))
       | select(($qa | length) == 1 and $qa[0].target == $pr and $qa[0].reviewed_head == $head)
       | [$qa[0].approved[] | select(.finding_id == $e.finding_id and .state == $e.state)] as $captures
       | select(($captures|length) == 1)
@@ -1875,7 +1876,9 @@ Outside the diff.
     "[{\"finding_id\":\"$id1\",\"severity\":\"Critical\",\"title\":\"t\",\"path\":\"src/A.php\",\"line\":11,\"problem\":\"~~~\\ncode\\n~~~\",\"impact\":\"i\",\"fix\":\"f\"}]" \
     "[{\"finding_id\":\"$id1\",$base,\"rule\":\"<!\`-- cr-inline:finding=$id2 --\`>\"}]" \
     "[{\"finding_id\":\"$id1\",$base,\"level\":\"High\"}]" \
-    "[{\"finding_id\":\"$id1\",$base,\"raised_by\":\"someone\"}]"; do
+    "[{\"finding_id\":\"$id1\",$base,\"raised_by\":\"someone\"}]" \
+    "[{\"finding_id\":\"$id1\",$base,\"raised_by\":\"bebop + someone\"}]" \
+    "[{\"finding_id\":\"$id1\",$base,\"raised_by\":\"bebop +rocksteady\"}]"; do
     run_post "$bad"
     check "invalid document is refused: ${bad:0:60}" "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   done
@@ -2216,6 +2219,17 @@ REPORT
     POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg by "$view_by" '. + {raised_by: $by}' <<<"$f_shot_a")]"
     check "a finding raised by the independent security view ($view_by) publishes text only although its capture is approved" \
       "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && jq -e '.body | contains("Cannot save form")' "$tmp/review.json" >/dev/null && echo yes || echo no)"
+  done
+  # a finding that several views raised names each of them, joined with ` + `; the security view in the list is enough
+  for view_by in 'rocksteady + splinter' 'splinter + leonardo'; do
+    POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg by "$view_by" '. + {raised_by: $by}' <<<"$f_shot_a")]"
+    check "a finding raised by several views including the security view ($view_by) publishes text only" \
+      "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && echo yes || echo no)"
+  done
+  for view_by in 'bebop' 'bebop + rocksteady' 'rocksteady + baxter'; do
+    POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg by "$view_by" '. + {raised_by: $by}' <<<"$f_shot_a")]"
+    check "a finding raised by views without the security view ($view_by) is accepted and keeps its approved screenshot" \
+      "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 ]] && echo yes || echo no)"
   done
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c '. + {raised_by: "leonardo"}' <<<"$f_shot_a")]"
   check 'a finding raised by the other view keeps its approved screenshot' \

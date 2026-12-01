@@ -11,7 +11,7 @@ declare(strict_types = 1);
 
 function promotionFile(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 function promotionProductionCode(string $script): string

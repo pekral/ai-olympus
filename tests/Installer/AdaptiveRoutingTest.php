@@ -149,7 +149,7 @@ test('the implementer runs at the default model tier and the reviewer carries th
     // the stronger model outright instead of escalating into it. The escalation contract itself is
     // unchanged on both, which is what the three pins below assert.
     expect(file_get_contents($packageDir . '/agents/donatello.md'))->toContain("\nmodel: sonnet\n");
-    expect(file_get_contents($packageDir . '/agents/leonardo.md'))->toContain("\nmodel: opus\n");
+    expect(packageSource('agents/leonardo.md'))->toContain("\nmodel: opus\n");
 
     foreach (['donatello', 'leonardo'] as $agent) {
         $content = (string) file_get_contents($packageDir . '/agents/' . $agent . '.md');
@@ -242,7 +242,7 @@ test('every agent declares its own model tiers, per platform, in its own definit
     expect($donatello)->toContain('**On Claude Code:** default tier `sonnet`');
     expect($donatello)->toContain('Escalated tier `opus`');
 
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('**On Claude Code:** default tier `opus`');
     expect($leonardo)->toContain('no higher tier to escalate to on this platform');
 

@@ -26,7 +26,7 @@ test('the settle step has exactly one owner section, in the review-process rule'
 });
 
 test('the agent, its Codex adapter, and the review skill reference the owner without restating its lists', function (string $path): void {
-    $contents = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $path);
+    $contents = packageSource($path);
 
     expect($contents)->toContain('`@rules/code-review/review-process.md` *Settle open points before publishing — procedure*')
         ->and($contents)->not->toContain('--method GET')
@@ -207,7 +207,7 @@ test('both render templates carry the settled point format', function (string $p
 
 test('leonardo runs the settle step and its Bash boundary names the scratch directory', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $boundary = installerDocsSection($leonardo, '## Bash boundary');
 
     expect($boundary)

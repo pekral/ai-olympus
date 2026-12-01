@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function affectedPartsRead(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the affected-parts reference takes its sources in order and points to their owners', function (): void {

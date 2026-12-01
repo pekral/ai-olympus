@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('the code review reads every jira and pull request comment and never re-asks an answered question', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $agent = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $agent = packageSource('agents/leonardo.md');
     $walk = (string) file_get_contents($packageDir . '/skills/code-review-jira/references/clarifying-questions.md');
     $contract = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');

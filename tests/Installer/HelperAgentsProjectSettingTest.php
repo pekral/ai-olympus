@@ -318,10 +318,10 @@ test('the route planner takes no helper-agents input', function (): void {
         ->and(packageSource('commands/_shared/plan-route.sh'))->not->toContain('helper agents');
 });
 
-test('when forbidden, both security views run and a missing view leaves the round not converged', function (): void {
+test('when forbidden, every view runs and a missing view leaves the round not converged', function (): void {
     expect(normalizedPackageSource('commands/_shared/orchestration/helper-agents.inc'))->toContain(
-        'The review stage of `leonardo` and the view of `splinter` each run and each'
-        . ' write their own verdict file. A missing view still leaves the round not converged',
+        'The views of `bebop`, `rocksteady`, `baxter`, and `splinter` each run and each'
+        . ' write their own verdict file',
     )
         ->and(normalizedPackageSource('rules/code-review/review-process.md'))->toContain('- **A missing view is stated, never assumed clean.**');
 });

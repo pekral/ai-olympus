@@ -1130,12 +1130,71 @@ function packageTextFiles(): array
 }
 
 /**
+ * The text that `specialized-reviews.inc` held before issue #763 split its lenses by view: the index and the four lens
+ * files put back in the order of the original file, with one "Always run" list and one "Run conditionally" list. The
+ * rules did not change, so a pin on one of them reads this text.
+ */
+function specializedReviewsText(): string
+{
+    $read = static fn (string $name): string => (string) file_get_contents(__DIR__ . '/../commands/_shared/orchestration/' . $name . '.inc');
+    $after = static fn (string $text, string $marker): string => substr($text, (int) strpos($text, $marker) + strlen($marker));
+    $before = static fn (string $text, string $marker): string => substr($text, 0, (int) strpos($text, $marker));
+    $index = $read('specialized-reviews');
+    $quality = $read('review-lenses-quality');
+    $securityAlwaysMarker = '- Always run (security lenses';
+    $securityConditionalMarker = '- Run conditionally (security lenses';
+    $stub = '## Database report — the `casey` agent';
+    $securityBlock = $after($index, $securityAlwaysMarker);
+    $securityBlock = substr($securityBlock, (int) strpos($securityBlock, "\n") + 1);
+    $securityAlways = $before($securityBlock, $securityConditionalMarker);
+    $securityConditional = $after($before($securityBlock, $stub), $securityConditionalMarker);
+    $securityConditional = substr($securityConditional, (int) strpos($securityConditional, "\n") + 1);
+    $qualityAlways = $before($after($quality, "- Always run:\n"), "\n- Run conditionally:\n");
+
+    return $before($index, $securityAlwaysMarker)
+        . "- Always run:\n"
+        . $after($read('review-lenses-assignment'), "- Always run:\n") . "\n"
+        . $securityAlways
+        . $qualityAlways . "\n"
+        . "- Run conditionally:\n"
+        . $after($read('review-lenses-database'), "- Run conditionally:\n") . "\n"
+        . $after($quality, "\n- Run conditionally:\n") . "\n"
+        . $securityConditional
+        . $after($read('review-lenses-tests'), "- Run conditionally:\n") . "\n"
+        . substr($securityBlock, (int) strpos($securityBlock, $stub));
+}
+
+/**
  * The content of one package file, read by its package-relative path. Shared by the content tests
  * that pin a sentence of a rule, a skill, or an agent file.
  */
 function packageSource(string $relativePath): string
 {
-    return (string) file_get_contents(__DIR__ . '/../' . $relativePath);
+    $source = (string) file_get_contents(__DIR__ . '/../' . $relativePath);
+
+    // Issue #763 moved text out of two files without changing a rule: the lenses of `specialized-reviews.inc` into one
+    // lens file for each view, and the lens agendas and analysis modes of `leonardo.md` into the view definitions, the
+    // shared view contract, and an on-demand include. A pin on one of those rules reads the whole contract, as
+    // `crContractText()` does for a skill. The size budgets pin the files themselves, so the text cannot grow back.
+    if ($relativePath === 'commands/_shared/orchestration/specialized-reviews.inc') {
+        return specializedReviewsText();
+    }
+
+    $moved = [
+        'agents/leonardo.md' => [
+            'commands/_shared/orchestration/leonardo-analysis-modes.inc',
+            'commands/_shared/orchestration/review-view-contract.inc',
+            'agents/bebop.md',
+            'agents/rocksteady.md',
+            'agents/baxter.md',
+        ],
+    ];
+
+    foreach ($moved[$relativePath] ?? [] as $part) {
+        $source .= "\n" . (string) file_get_contents(__DIR__ . '/../' . $part);
+    }
+
+    return $source;
 }
 
 /**

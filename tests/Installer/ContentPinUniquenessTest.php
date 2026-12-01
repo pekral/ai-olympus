@@ -183,7 +183,7 @@ function contentPinFileCorpus(string $loader, string $path): ?array
     }
 
     if ($loader === 'file_get_contents' || $loader === 'packageSource') {
-        return ['name' => $relative, 'text' => (string) file_get_contents($absolute)];
+        return ['name' => $relative, 'text' => packageSource($relative)];
     }
 
     if ($loader === 'crContractText') {

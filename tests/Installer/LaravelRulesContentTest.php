@@ -605,7 +605,7 @@ test('simple logic that does not repeat gets no new class and DRY is a moderate 
     $standards = (string) file_get_contents($packageDir . '/rules/php/core-standards.md');
     $architecture = (string) file_get_contents($packageDir . '/rules/laravel/architecture.md');
     $review = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
 
     expect($standards)->toContain('- **Do not create a class for simple logic that does not repeat.**');

@@ -279,7 +279,7 @@ test('CR wrappers keep the opt-in inline-security-pass skip, which no shipped ag
     // security pass IS her security pass and suppressing it would skip the review with nothing
     // behind it. The flag stays in the wrappers for an external caller that genuinely runs a
     // second, concurrent security pass (issue #179).
-    $leonardo = (string) file_get_contents($packageDir . '/agents/leonardo.md');
+    $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('Never set `SECURITY_OWNER=leonardo`');
     expect($leonardo)->toContain('setting it here would skip the pass with nothing behind it');
 });

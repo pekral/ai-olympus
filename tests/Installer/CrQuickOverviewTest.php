@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 function quickOverviewSource(string $relativePath): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relativePath);
+    return packageSource($relativePath);
 }
 
 test('the rule owns the quick overview once and defines its three parts', function (): void {
