@@ -263,7 +263,12 @@ test('a trusted-copy step never runs the host-root copy of a script', function (
         ->and($rule)->toContain('`<clone>/skills/...`, or `<clone>/<skills>/...` when the default branch ships no `skills/`')
         ->and($rule)->toContain('`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6')
         ->and($rule)->toContain('never the copy of the other harness root')
-        ->and($rule)->toContain('`<clone>/commands/_shared/<name>`, or `<clone>/<commands>/_shared/<name>` when the default branch ships no `commands/`');
+        ->and($rule)->toContain('The untouched clone runs `<clone>/commands/_shared/<name>`. When the default branch ships no `commands/`, it runs')
+        ->and($rule)->toContain(
+            '`<clone>/.claude/command-support/_shared/<name>` or `<clone>/.codex/commands/_shared/<name>`, chosen by the layout the clone holds',
+        )
+        ->and($rule)->toContain('never by the `<commands>` of the running harness')
+        ->and($rule)->toContain('except a trusted-copy step, which never uses `<commands>`');
 });
 
 test('the Codex entry points map the <skills> and <commands> placeholders to the installed Codex roots', function (): void {
@@ -278,4 +283,13 @@ test('the Codex entry points map the <skills> and <commands> placeholders to the
     foreach ($definitions as $definition) {
         expect((string) file_get_contents($definition))->toContain($mapping)->toContain($commandsMapping);
     }
+});
+
+test('no shipped text resolves a trusted copy through the placeholder of the running harness', function (): void {
+    $found = array_keys(array_filter(
+        installedScriptPathsShippedTexts(),
+        static fn (string $contents): bool => str_contains($contents, '<clone>/<commands>'),
+    ));
+
+    expect($found)->toBe([]);
 });
