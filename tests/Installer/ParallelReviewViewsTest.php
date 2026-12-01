@@ -203,7 +203,7 @@ test('the pre-flight runs alone before the round, and its gap report reaches eve
     $bebop = parallelViewsRaw('agents/bebop.md');
 
     expect($round)->toContain('**Run the pre-flight alone, then build the context pack.**')
-        ->and($round)->toContain('first send one Task call to `bebop` alone, with the line `pre-flight: only`')
+        ->and($round)->toContain('first send one Task call to `bebop` alone with the line `pre-flight: only`')
         ->and($lenses)->toContain('and only when the brief holds no `### bebop — gap report <head SHA>` for this head')
         ->and($lenses)->toContain('Every view of the round reads the gap report from the brief.')
         ->and($bebop)->toContain('In the full run of the round, read the gap report from the brief and run no pre-flight.')

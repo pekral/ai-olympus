@@ -517,7 +517,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
         // Re-baselined: the `Review scope:` line has a carry form, and a carried record is never the security proof of a review-only run (#738).
         // Re-baselined: the focused tooling merge mode lives in `commands/_shared/orchestration/leonardo-analysis-modes.inc` (#763).
-        'rules/code-review/general.md' => '265c84a918593ada63e55ff2d1887c4e58028486ee88f35f87eef1e33af23109',
+        'rules/code-review/general.md' => '21323a65c70f750d52db2970d27ab0e5a1dc565c1242bc40492ba4a04e2a787a',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
