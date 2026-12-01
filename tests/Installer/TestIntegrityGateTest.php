@@ -94,7 +94,7 @@ test('leonardo verifies the proof only from the trusted copy and never runs the 
     $agent = packageSource('agents/leonardo.md');
 
     expect($agent)->toContain('**Test-integrity agenda:**')
-        ->and($agent)->toContain('A check that did not run returns `not converged — test-integrity check incomplete: <reason>`, never a clean review.')
+        ->and($agent)->toContain('`leonardo` returns `not converged — test-integrity check incomplete: <reason>`, never a clean review.')
         ->and($agent)->toContain(
             'of that clone in its `verify` and `scan` modes only, after `<skills>/_shared/verify-installed-copy.sh` '
             . 'printed `installed-copy-verdict=verified` in the same shell call',

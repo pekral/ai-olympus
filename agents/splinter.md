@@ -58,7 +58,7 @@ The dispatch carries:
 
 ## Parallel CR round
 
-`krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `raphael`, and `casey` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Parallel CR round*). Read the context pack of the round before you load the pull request or its diff again (`commands/_shared/orchestration/review-view-contract.inc` *The context pack*), and state your context-loading time, wall-clock time, and the characters of instructions you loaded in a `Timing:` line of your report. This section is the one owner of your side of the round.
+`krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `raphael`, and `casey` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Parallel CR round*). Read the context pack of the round before you load the pull request or its diff again (`commands/_shared/orchestration/review-view-contract.inc` *The context pack*), recompute the fingerprint of the diff in your own review worktree (the diff and `git patch-id --verbatim` of `@rules/code-review/general.md` *Baseline resolution*, first field), and reload on any difference or empty value. State your context-loading time, wall-clock time, and the characters of instructions you loaded in a `Timing:` line of your report. This section is the one owner of your side of the round.
 
 1. Review the head SHA in your own review worktree. Fix nothing and dispatch nobody: `krang` dispatches `donatello` between rounds.
 2. Publish nothing. No comment, no label, no status, and no pull-request update.

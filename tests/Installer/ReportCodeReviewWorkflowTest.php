@@ -177,7 +177,8 @@ test('report-code-review runs leonardo, splinter, raphael, and casey in one para
         ->toContain('Hold the barrier, run the `leonardo` dispatch of *Parallel CR round* step 2 with `review_only`');
     expect(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))
         ->toContain(
-            '`commands/_shared/krang-workflow.inc` dispatches `casey` in every *Parallel CR round*, beside the views `bebop`, `rocksteady`, `baxter`, `splinter`, and `raphael`',
+            '`commands/_shared/krang-workflow.inc` dispatches `casey` in every *Parallel CR round*, beside the '
+            . 'views `bebop`, `rocksteady`, `baxter`, `splinter`, and `raphael`',
         )
         ->toContain('A review-only run (`/report-code-review`) is one such round.');
     expect((string) file_get_contents($packageDir . '/agents/casey.md'))->not->toContain('--create');

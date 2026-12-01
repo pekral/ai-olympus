@@ -72,7 +72,7 @@ test('splinter never reads the findings of leonardo for the round and never wait
         ->and($splinter)->toContain('Do not read its `### leonardo — CR round <n>` section of the shared brief')
         ->and($splinter)->toContain('**Never wait for another view.**')
         ->and($splinter)->toContain('A disagreement with `leonardo` is not yours to resolve.')
-        ->and($krang)->toContain('Its dispatch prompt never carries a `leonardo` section or finding.');
+        ->and($krang)->toContain('Its prompt never carries a `leonardo` finding.');
 });
 
 test('splinter publishes nothing and appends only its report to the shared brief (issue #379)', function (): void {
@@ -123,7 +123,7 @@ test('leonardo merges the splinter view under one owner rule and the security ag
         ->and($leonardo)->toContain('*Merging the `splinter` view into the one CR comment* for `splinter`')
         ->and($leonardo)->not->toContain('is a view that ran')
         ->and($leonardo)->not->toContain('as open only when its cited')
-        ->and($leonardo)->toContain('Record the `splinter` findings of the previous round under ' . $owner)
+        ->and($leonardo)->toContain('Record only the reports of the same round: a view report of an earlier round')
         ->and($reviewProcess)->toContain('## Merging the `splinter` view into the one CR comment (issue #379)')
         ->and($reviewProcess)->toContain('- **A finding that one view raises stays.**')
         ->and($reviewProcess)->toContain('- **A duplicate becomes one finding.**')
@@ -195,8 +195,8 @@ test('the convergence gate counts the splinter findings and never defers a secur
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))
         ->toContain('the Critical and Moderate findings of the independent `splinter` security view count in `criticalCount` and `moderateCount`')
         ->and((string) file_get_contents($packageDir . '/rules/code-review/general.md'))
-        ->toContain('**A second, independent view runs in every round.**')
-        ->toContain('a security finding of either view is never deferred');
+        ->toContain('**The security view runs in every round.**')
+        ->toContain('a security finding of any view is never deferred');
 });
 
 test('splinter has consent and Bash boundary rows that allow no publish (issue #379)', function (): void {

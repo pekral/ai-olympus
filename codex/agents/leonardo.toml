@@ -1,5 +1,5 @@
 name = "leonardo"
-description = "Read-only senior reviewer for correctness, architecture, security, optimization, and test risk that drives the existing review workflow to convergence."
+description = "Read-only reviewer that merges the reports of the independent views of a code review round (assignment, quality, tests, security, acceptance, database) into the one review, publishes it, and drives the existing review workflow to convergence; on a standalone review it runs the lenses of every view itself."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 

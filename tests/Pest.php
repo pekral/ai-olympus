@@ -1187,6 +1187,9 @@ function packageSource(string $relativePath): string
             'agents/bebop.md',
             'agents/rocksteady.md',
             'agents/baxter.md',
+            'commands/_shared/orchestration/review-lenses-assignment.inc',
+            'commands/_shared/orchestration/review-lenses-quality.inc',
+            'commands/_shared/orchestration/review-lenses-tests.inc',
         ],
     ];
 

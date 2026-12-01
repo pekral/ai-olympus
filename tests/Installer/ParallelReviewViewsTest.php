@@ -83,7 +83,8 @@ test('only leonardo publishes and no view publishes anything (issue #763)', func
 
     expect(parallelViewsRaw('rules/code-review/review-process.md'))
         ->toContain(
-            'It is the only publisher of the trusted record: the header, the fingerprint, and the counts that the merge gate reads. A view publishes nothing.',
+            'It is the only publisher of the trusted record: the header, the fingerprint, and the counts that '
+            . 'the merge gate reads. A view publishes nothing.',
         );
 });
 
@@ -92,7 +93,8 @@ test('the merge rules of the views name the duplicate rule, Raised by, and the m
     $section = packageSection($rule, '## Merging the round views into the one CR comment (issue #763)', '## Known points');
 
     expect($section)->toContain(
-        '- **One finding per line and defect.** When two views report the same defect on the same `file:line`, the merged review carries it once, at the stricter severity',
+        '- **One finding per line and defect.** When two views report the same defect on the same '
+        . '`file:line`, the merged review carries it once, at the stricter severity',
     )
         ->and($section)->toContain(
             '`Raised by` names every view that raised it, joined with ` + ` in this order: `bebop`, `rocksteady`, `baxter`, `splinter`, `leonardo`.',
@@ -137,33 +139,121 @@ test('leonardo runs no security lens while splinter runs, and gets the full set 
         ->and($notRun)->toContain('A round must never run with no security view')
         ->and($notRun)->toContain('hands the whole security lens set to `leonardo` for that round');
 
-    foreach (['security-review', 'security-audit', 'laravel-security', 'security-bounty-hunter', 'security-threat-analysis', 'laravel-authorization-review', 'git-history-exposure-audit'] as $lens) {
+    $lenses = [
+        'security-review',
+        'security-audit',
+        'laravel-security',
+        'security-bounty-hunter',
+        'security-threat-analysis',
+        'laravel-authorization-review',
+        'git-history-exposure-audit',
+    ];
+
+    foreach ($lenses as $lens) {
         expect($notRun)->toContain('@skills/' . $lens . '/SKILL.md');
     }
 });
 
-test('krang writes the context pack once for each head and a view reloads only on a head mismatch (issue #763)', function (): void {
+test('the context pack is keyed by base and head, written atomically, and a view reloads on any mismatch (issue #763)', function (): void {
     $round = packageSection(parallelViewsRaw('commands/_shared/krang-workflow.inc'), '## Parallel CR round', '## Review-only mode');
     $contract = parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc');
+    $splinter = parallelViewsRaw('agents/splinter.md');
 
-    // The write path.
-    expect($round)->toContain('**Write the context pack once for the round head**')
-        ->and($contract)->toContain('It writes it only when `${BRIEF%.md}.pack/<head SHA>/head` does not already hold that head')
-        ->and($contract)->toContain('| `head` | the head SHA the pack was built for |')
-        ->and($contract)->toContain('| `diff.patch` | the canonical diff `<base>...<head>` |')
-        ->and($contract)->toContain('| `review.md` | the newest trusted review record, as `<skills>/_shared/cr-header.sh --report` printed it');
-
-    // Path 1: the head of the pack equals the pull-request head, so a view loads nothing again.
-    expect($contract)->toContain('Run `gh pr view <PR-URL> --json headRefOid` once and compare it with `head` of the pack.')
+    // The build path: fetch first, temporary directory, `head` last, rename at the end.
+    expect($round)->toContain('with `git fetch origin "pull/<n>/head"` first in round 1')
+        ->and(parallelViewsRaw('commands/_shared/krang-workflow.inc'))->toContain('with its `git fetch origin "pull/<n>/head"` of step 1')
+        ->and(parallelViewsRaw('rules/compound-engineering/orchestration.md'))->toContain(
+            'Fetch `pull/<n>/head` of `origin` into the repository\'s own object store',
+        )
+        ->and($contract)->toContain('in `${BRIEF%.md}.pack/<base SHA>-<head SHA>/`')
+        ->and($contract)->toContain('so a retargeted base is a new pack')
         ->and($contract)->toContain(
-            '**The head equals the pack.** Read the pack. Run no pull-request loader, no diff command for the pull request, and no review-record parser.',
+            '`diff.patch` (the canonical diff `<base>...<head>`, with the flags of `@rules/code-review/general.md` *Baseline resolution*',
+        )
+        ->and($contract)->toContain('and last `head` (the head SHA)')
+        ->and($contract)->toContain('with every command in one `&&` chain');
+
+    // Case 1: a failed command or an empty diff leaves no pack.
+    expect($contract)->toContain('A pack is complete only when every command exited 0 and `diff.patch` and `diff.fingerprint` are not empty.')
+        ->and($contract)->toContain('On any failure remove the temporary directory and build no pack');
+
+    // Case 2: a pack with an empty file is a reload.
+    expect($contract)->toContain('and `diff.patch` and `diff.fingerprint` are not empty.')
+        ->and($contract)->toContain(
+            '**Anything else** (a different head or base, a missing pack, an empty or unreadable file, an empty value) **forces a reload.**',
         );
 
-    // Path 2: a head mismatch forces a reload.
+    // Case 3: a retargeted base never reuses the pack of another pair, and the head still decides.
+    expect($contract)->toContain('Run `gh pr view <PR-URL> --json headRefOid,baseRefOid` once.')
+        ->and($contract)->toContain('its directory name is `<baseRefOid>-<headRefOid>`')
+        ->and($contract)->toContain('The pack of another pair never counts.')
+        ->and($contract)->toContain('write `pack stale — reloaded` in your report');
+
+    // `splinter` recomputes the fingerprint itself.
     expect($contract)->toContain(
-        '**The head differs, the pack is missing, or a file is unreadable.** Reload what you need with the loaders and the diff command, and write `pack stale — reloaded` in your report.',
+        '**`splinter` also recomputes the fingerprint** of the diff in its own worktree and reloads on any difference or empty value.',
     )
-        ->and($contract)->toContain('A `gh pr view` that fails counts as a mismatch.');
+        ->and($splinter)->toContain('recompute the fingerprint of the diff in your own review worktree')
+        ->and($splinter)->toContain('empty value');
+});
+
+test('the pre-flight runs alone before the round, and its gap report reaches every view through the brief (issue #763)', function (): void {
+    $round = packageSection(parallelViewsRaw('commands/_shared/krang-workflow.inc'), '## Parallel CR round', '## Review-only mode');
+    $lenses = parallelViewsRaw('commands/_shared/orchestration/review-lenses-assignment.inc');
+    $bebop = parallelViewsRaw('agents/bebop.md');
+
+    expect($round)->toContain('**Run the pre-flight alone, then build the context pack.**')
+        ->and($round)->toContain('first send one Task call to `bebop` alone, with the line `pre-flight: only`')
+        ->and($lenses)->toContain('and only when the brief holds no `### bebop — gap report <head SHA>` for this head')
+        ->and($lenses)->toContain('Every view of the round reads the gap report from the brief.')
+        ->and($bebop)->toContain('In the full run of the round, read the gap report from the brief and run no pre-flight.')
+        ->and(parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc'))->toContain('read it as context');
+});
+
+test('the view contract is self-contained and never names the definition of leonardo (issue #763)', function (): void {
+    $contract = parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc');
+
+    expect($contract)->not->toContain('agents/leonardo.md')
+        ->and($contract)->toContain('2. Create the worktree detached at the head and lock it at once:')
+        ->and($contract)->toContain('3. **A later round reuses the worktree.**')
+        ->and($contract)->toContain('under the per-brief append lock, because several agents append at once: `tries=0; until mkdir "$BRIEF.lock"')
+        ->and($contract)->toContain('## Security defects a view meets');
+});
+
+test('a view reports a security defect it meets and baxter holds the untouched-clone grant (issue #763)', function (): void {
+    $contract = parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc');
+
+    expect($contract)->toContain('Report it as a finding that cites the `rules/security/**` rule it breaks')
+        ->and($contract)->toContain('- **Security findings outside the assignment:** as *Security defects a view meets* states, or `none`.')
+        ->and($contract)->toContain(
+            '(`baxter` only: the untouched clone of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6',
+        )
+        ->and(parallelViewsRaw('rules/code-review/general.md'))->toContain(
+            '`bebop`, `rocksteady`, and `baxter` run no security lens, and each of them reports a security defect it meets on a changed line as a finding',
+        )
+        ->and(parallelViewsRaw('rules/compound-engineering/orchestration.md'))->toContain('| `leonardo`, `splinter`, `baxter`, the session that runs');
+
+    foreach (['bebop', 'rocksteady', 'baxter'] as $view) {
+        expect(parallelViewsRaw('agents/' . $view . '.md'))->toContain('- **Security findings outside the assignment:**');
+    }
+});
+
+test('each view keeps one copy of its lens text, in the lens file, and rocksteady skips the gates of other views (issue #763)', function (): void {
+    $rocksteady = parallelViewsRaw('agents/rocksteady.md');
+
+    expect($rocksteady)->not->toContain('**DRY agenda')
+        ->and($rocksteady)->toContain(
+            'Skip the gates that belong to other views: the *Acceptance-Criteria Gate*, the *Assignment '
+            . 'Conformance Gate*, *Validation* (the coverage gate)',
+        )
+        ->and(parallelViewsRaw('commands/_shared/orchestration/review-lenses-quality.inc'))->toContain('**DRY agenda')
+        ->and(parallelViewsRaw('agents/bebop.md'))->not->toContain('**Impact agenda:**')
+        ->and(parallelViewsRaw('commands/_shared/orchestration/review-lenses-assignment.inc'))->toContain('**Impact agenda:**')
+        ->and(parallelViewsRaw('agents/baxter.md'))->not->toContain('**Test-integrity agenda:**')
+        ->and(substr_count(parallelViewsRaw('commands/_shared/orchestration/review-lenses-tests.inc'), 'test-integrity check incomplete'))->toBe(2)
+        ->and(parallelViewsRaw('skills/code-review/SKILL.md'))->toContain(
+            'skips the *Acceptance-Criteria Gate*, the *Assignment Conformance Gate*, *Validation*',
+        );
 });
 
 test('each view reports its wall-clock time, its context-loading time, and the characters of instructions it loaded (issue #763)', function (): void {
@@ -202,17 +292,17 @@ test('no view loads leonardo or the whole specialized-reviews file, and each rea
 });
 
 dataset('instruction size budgets', [
-    'assignment lens file' => ['commands/_shared/orchestration/review-lenses-assignment.inc', 5_500],
+    'assignment lens file' => ['commands/_shared/orchestration/review-lenses-assignment.inc', 7_000],
     'baxter definition' => ['agents/baxter.md', 7_500],
     'bebop definition' => ['agents/bebop.md', 7_500],
     'database lens file' => ['commands/_shared/orchestration/review-lenses-database.inc', 20_000],
     'leonardo analysis modes' => ['commands/_shared/orchestration/leonardo-analysis-modes.inc', 15_000],
     'leonardo definition' => ['agents/leonardo.md', 88_000],
-    'quality lens file' => ['commands/_shared/orchestration/review-lenses-quality.inc', 45_000],
+    'quality lens file' => ['commands/_shared/orchestration/review-lenses-quality.inc', 46_000],
     'rocksteady definition' => ['agents/rocksteady.md', 10_500],
     'specialized reviews index' => ['commands/_shared/orchestration/specialized-reviews.inc', 29_000],
-    'test lens file' => ['commands/_shared/orchestration/review-lenses-tests.inc', 3_500],
-    'view contract' => ['commands/_shared/orchestration/review-view-contract.inc', 12_000],
+    'test lens file' => ['commands/_shared/orchestration/review-lenses-tests.inc', 4_500],
+    'view contract' => ['commands/_shared/orchestration/review-view-contract.inc', 15_500],
 ]);
 
 test('a size budget in characters keeps each view definition and lens file from growing back (issue #763)', function (string $path, int $budget): void {

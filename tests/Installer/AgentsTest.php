@@ -64,7 +64,6 @@ test('the roster ships exactly one code-review agent and it is leonardo (issue #
 });
 
 test('leonardo owns every code-review wrapper and the no-source fallback (issue #179)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     expect($content)->toContain('@skills/code-review-github/SKILL.md');
@@ -216,7 +215,6 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
 });
 
 test('leonardo grants the round-3 sub-issue write its step-10 obligation assigns it (issue #194)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $leonardo = packageSource('agents/leonardo.md');
     $boundary = installerDocsSection($leonardo, '## Bash boundary');
 
@@ -371,7 +369,6 @@ test('agents directory ships the leonardo security-CR subagent with required fro
 });
 
 test('leonardo scopes every review pass to the current diff only (issue #179)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     expect($content)->toContain('## Review scope — the current diff only');
@@ -408,7 +405,6 @@ test('leonardo scopes every review pass to the current diff only (issue #179)', 
 });
 
 test('leonardo hands a security vulnerability found outside the assignment over instead of filing it itself', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
     $krang = krangContractText();
 
@@ -444,7 +440,6 @@ test('leonardo hands a security vulnerability found outside the assignment over 
 });
 
 test('leonardo also runs a pre-implementation security-analysis mode that feeds donatello', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     // Dual-mode contract: security analysis (pre-implementation) plus the full code review (post-implementation).
@@ -494,7 +489,6 @@ test('the CR itself runs the broken-object-level-authorization lens leonardo use
 });
 
 test('leonardo references the laravel security audit workflow for existing-app audits', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     // The 7-area audit workflow lives in a references file; leonardo links to it, not re-implements it.
@@ -502,7 +496,6 @@ test('leonardo references the laravel security audit workflow for existing-app a
 });
 
 test('leonardo standalone publishing routes to the tracker-matching CR channel, not always GitHub (issue #691)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     // Standalone mode must route to the tracker-specific publish channel, not always GitHub.
@@ -518,7 +511,6 @@ test('leonardo standalone publishing routes to the tracker-matching CR channel, 
 });
 
 test('leonardo never runs the CR wrapper standalone before the fix loop gates it', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $leonardo = packageSource('agents/leonardo.md');
 
     // Step 3 selects the wrapper; running it to completion there publishes an un-gated,
@@ -1003,7 +995,6 @@ test('krang keeps the default writing path on the shared tree, allows a worktree
 });
 
 test('the read-only CR agent documents an optional review worktree it hands back for krang cleanup', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     // The CR agent may isolate its review in a read-only worktree when needed.
@@ -1469,7 +1460,6 @@ test('agents directory ships the raphael acceptance-tester subagent with require
 });
 
 test('parallel agents share their split output through the brief under an append lock with a barrier before consolidation', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $krang = krangContractText();
 
     // Every CR round dispatches leonardo, splinter, raphael, and casey at once, so the mechanism is active.
@@ -2116,7 +2106,6 @@ test(
 test(
     'leonardo locks every CR worktree at creation with a parseable pid token, under the required path convention (PR #150 CR fix)',
     function (): void {
-        $packageDir = dirname(__DIR__, 2);
         $content = packageSource('agents/leonardo.md');
 
         expect($content)->toContain('.claude/worktrees/agent-cr-<slug>-leonardo');
@@ -2183,7 +2172,6 @@ test('krang probes the same-slug brief before overwriting it, so a live peer sur
 });
 
 test('leonardo subjects the security plan publication to its own disclosure guard (issue #228)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
     $content = packageSource('agents/leonardo.md');
 
     // Step 4 published the whole analysis while the disclosure rule sat in step 9, unreferenced.
@@ -2218,6 +2206,8 @@ test('the read-only CR agent carries the web tools the third-party documentation
         // Without these two the ordered source walk's step 2 is unperformable, so the agent either
         // guesses the contract or emits an unactionable Moderate — the failure mode issue #151 fixes.
         expect($content)->toContain('tools: Read, Glob, Grep, Bash, WebSearch, WebFetch');
+        $content .= packageSource('commands/_shared/orchestration/review-lenses-quality.inc');
+
         expect($content)->toContain('**Documentation agenda:**');
         expect($content)->toContain('*Third-Party API & Service Analysis*, step 2');
 
@@ -2479,8 +2469,6 @@ test('the reviewer delivers incrementally and treats the handoff as authoritativ
 });
 
 test('the remediation-conformance verdict is derived once, by the single reviewer (issue #174, issue #179)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-
     // krang still states whether a plan exists — it is the only participant that knows whether
     // step 4 ran — but there is no owner to assign and no non-owner to hold back any more.
     $krang = krangContractText();
@@ -2548,6 +2536,9 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
         'shredder' => 'Write, Edit, WebSearch, WebFetch',
         'raphael' => 'Write, Edit, WebSearch, WebFetch',
         'splinter' => 'Write, Edit',
+        'rocksteady' => 'Write, Edit',
+        'bebop' => 'Write, Edit, WebSearch, WebFetch',
+        'baxter' => 'Write, Edit, WebSearch, WebFetch',
         'donatello' => 'WebSearch, WebFetch',
     ];
 
@@ -2761,7 +2752,6 @@ test('leonardo points at the not-run section once and never restates its list (i
     // The issue's concrete risk: nothing stopped a write-capable skill from being added to a
     // review leonardo performs read-only. The agent therefore has to name where that boundary is
     // written, and the boundary itself stays in one carrier so the two can never disagree.
-    $packageDir = dirname(__DIR__, 2);
     $leonardo = packageSource('agents/leonardo.md');
 
     expect(substr_count($leonardo, 'Which skills the review deliberately does **not** run as a lens'))->toBe(1);
