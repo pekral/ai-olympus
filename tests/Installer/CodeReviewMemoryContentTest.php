@@ -173,7 +173,8 @@ test(
             ->and($loop)->toContain('Write `${BRIEF%.md}.memory-entry.json` from the `Change:` block')
             ->and($loop)->toContain(
                 'In one Bash call, `krang` runs `ai-olympus memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> '
-                . 'AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record --target "code-review memory: ai-olympus memory add <slug>" --status $?`',
+                . 'AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
+                . '--target "code-review memory: ai-olympus memory add <slug>" --status $?`',
             )
             ->and($loop)->toContain('run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
             ->and($loop)->toContain('A refusal for an existing slug means that an earlier run wrote this text and did not record it')
