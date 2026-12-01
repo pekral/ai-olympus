@@ -104,7 +104,8 @@ test('the trusted classifier section owns the export, the installs only for an u
         ->and($section)->toContain('A tree planted in that store under the id of the real tree would make the export print `verified` for foreign code.')
         ->and($section)->toContain('It writes no object and no ref into the checkout, and it reads no file of the checkout.')
         ->and($section)->toContain(
-            'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins. The script fetches that commit into the same store',
+            'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins. '
+            . 'The script fetches that commit into the same store',
         )
         ->and($section)->toContain(
             'An empty path list, a `TIP` that is not a full object id, a `TIP` that the store lacks, a path with no entry, a tree, a submodule',
@@ -209,7 +210,8 @@ test('the merge-preparation draft is one more blocking dispatch of the first rev
 
     expect($readiness)->toContain('**Prepare the draft while the review round runs.**')
         ->and($readiness)->toContain(
-            'dispatch `april` in *Merge-preparation draft mode* as one more blocking `Task` in the first message that dispatches the review round, on every path',
+            'dispatch `april` in *Merge-preparation draft mode* as one more blocking `Task` '
+            . 'in the first message that dispatches the review round, on every path',
         )
         ->and($readiness)->not->toContain('skip the draft and run the dispatch below unchanged')
         ->and($readiness)->toContain('The draft publishes nothing and deletes nothing.')
