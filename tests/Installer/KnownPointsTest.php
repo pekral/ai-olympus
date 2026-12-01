@@ -450,7 +450,8 @@ test('the merge checks every known point again on the head it merges, fails clos
     expect($skill)
         ->toContain('- **Known points are checked again (hard gate; the low-risk path keeps it)**')
         ->toContain(
-            'read `references/known-points-check.md` and run it before step 3 executes any code from the head, and again after the wait for CI, still before the gate.',
+            'read `references/known-points-check.md` and run it before step 3 executes any code from the head, '
+            . 'and again after the wait for CI, still before the gate.',
         )
         ->toContain('No trusted copy runs after the gate (`references/trusted-record-parser.md` *The procedure* item 4).')
         ->toContain('A refused point, a check that cannot run, and a known point that the review state does not hold stop the merge.')
@@ -466,7 +467,8 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('commands/_shared/review-state.sh commands/_shared/skill-path.sh commands/_shared/state-path.sh')
         ->toContain('commands/_shared/domain-vocabulary.sh commands/_shared/security-view.sh`')
         ->toContain(
-            'and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). No trusted copy runs after the gate.',
+            'and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). '
+            . 'No trusted copy runs after the gate.',
         )
         ->toContain('Use `--match-head-commit` with the verified head.')
         ->toContain('- **Full path:** yes.')
