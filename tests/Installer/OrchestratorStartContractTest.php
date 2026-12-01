@@ -84,7 +84,7 @@ test('krang applies the dispatch-tool test and hands over only without a dispatc
         '`Status: Handed over — nested`, `Brief:`, `Lock: not acquired`, `Tier:`, `Remaining stages:` '
         . '(every stage with agent, mode, and model tier, in order), and `Do not start krang again for this source`' => 1,
         '— `Handed over — nested` when you had no dispatch tool (*Delegation model* case (b))' => 1,
-        "tools: Task, Read, Glob, Grep, Bash\ndisallowedTools: Write, Edit\n" => 1,
+        "tools: Task, Read, Glob, Grep, Bash\ndisallowedTools: Write, Edit, WebSearch, WebFetch\n" => 1,
         'cannot spawn their own subagents' => 0,
         'Headless / nested caller' => 0,
         '`Route: leonardo`' => 0,

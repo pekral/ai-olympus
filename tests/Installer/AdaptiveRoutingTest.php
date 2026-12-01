@@ -274,6 +274,13 @@ test('every agent declares its own model tiers, per platform, in its own definit
     $april = (string) file_get_contents($packageDir . '/codex/agents/april.toml');
     expect($april)->toContain('- Escalated tier: the strongest model this session can select;');
     expect($april)->not->toContain('- Escalated tier: none —');
+
+    // The Claude Code side of the same tier: a `## Model tier` section, so `krang` can escalate `april` there too.
+    $aprilClaude = (string) file_get_contents($packageDir . '/agents/april.md');
+    expect($aprilClaude)->toContain('## Model tier');
+    expect($aprilClaude)->toContain('**On Claude Code:** default tier `sonnet` at `medium` effort');
+    expect($aprilClaude)->toContain('Escalated tier: `opus`');
+    expect($aprilClaude)->toContain('`codex/agents/april.toml` declares both tiers.');
 });
 
 test('the routing contract is documented for humans, not only for agents', function (): void {
