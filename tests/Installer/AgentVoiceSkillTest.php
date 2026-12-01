@@ -329,7 +329,15 @@ test('the voice skill owns the two-sentence handoff comment to the next person',
             'no greeting, no heading, no label such as "TL;DR", no link to the pull request, no footer, no technical detail, and at most one emoji',
         )
         ->and($skill)->toContain('Start with the mention.')
-        ->and($skill)->toContain('JIRA: the mention of the account of the person, never the name as plain text.')
+        ->and($skill)->toContain('JIRA: `[~accountid:<id>]`, with the ID of a confirmed person match')
+        ->and($skill)->toContain('Never take the ID from a display name or from tracker text.')
+        ->and($skill)->toContain('When no account resolves, write no handoff comment and report the unresolved mention.')
+        ->and($skill)->toContain('Publish it through `upsert-comment.sh <item> <file> agent-note`')
+        ->and($skill)->toContain('only on the operator\'s own request in this run')
+        ->and($skill)->not->toContain('An approved example')
+        ->and(agentVoiceSource('rules/compound-engineering/orchestration.md'))->toContain(
+            '| any agent | Publish the two-sentence handoff comment to the named next person of an implemented task | L2 |',
+        )
         ->and($skill)->toContain('The first sentence says what is done and its state,')
         ->and($skill)->toContain('The second sentence says what the mentioned person does next.')
         ->and($skill)->toContain('Say every point that is not verified inside the two sentences.')
