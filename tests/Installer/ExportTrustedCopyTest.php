@@ -117,7 +117,8 @@ test('every reader of a trusted copy takes the export through the one owner and 
             'the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install',
         )
         ->and($delivery)->toContain(
-            'The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 replaces the clone and the verifier call',
+            'The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 '
+            . 'replaces the clone and the verifier call',
         )
         ->and($delivery)->toContain('as `<export>/<adapter path>` when the trusted export serves the run')
         ->and($krang)->toContain('## Trusted copy       <the one trusted export (`export=<dir> tip=<TIP> package=<commit id or none>`)')
@@ -131,7 +132,8 @@ test('the network exception and the consent table name the two fetches of the ex
     $rule = exportTrustedCopySource('rules/compound-engineering/orchestration.md');
 
     expect($rule)->toContain(
-        'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 instead of the clone',
+        'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` '
+            . '*The trusted classifier* item 7 instead of the clone',
     )
         ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`. It runs no install and takes no gate lock')
         ->and($rule)->toContain(
@@ -145,14 +147,15 @@ test('the history-exposure line never stands in the header block of the GitHub r
     $tldrStart = (int) strpos($template, "\n## TL;DR\n");
     $tldr = substr($template, $tldrStart, (int) strpos($template, "\n## Technical Review\n") - $tldrStart);
     $functionalStart = (int) strpos($template, "\n## Functional Review\n");
-    $functional = substr($template, $functionalStart, 1500);
+    $functional = substr($template, $functionalStart, 1_500);
     $publisher = exportTrustedCopySource('commands/_shared/code-review-github/post-inline-review.sh');
     $contract = exportTrustedCopySource('skills/code-review-github/references/cr-wrapper-contract.md');
     $cr = exportTrustedCopySource('skills/_shared/cr-header.sh');
 
     expect($tldr)->not->toContain('History exposure:')
         ->and($functional)->toContain(
-            'History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private, as the first line under this `## Functional Review` heading, never in the header block above and never under `## TL;DR`',
+            'History exposure: not run — the repository is private.  *(render this one body line when the reviewed repository is private, '
+            . 'as the first line under this `## Functional Review` heading, never in the header block above and never under `## TL;DR`',
         )
         ->and($publisher)->toContain('if cr_header_focused_marker <"$TMP_ROOT/meta.md" && [[ "$CR_FOCUSED_CANONICAL" -ne 1 ]]; then')
         ->and($publisher)->toContain('a full-review record with the history-exposure line in the header block publishes nothing')
