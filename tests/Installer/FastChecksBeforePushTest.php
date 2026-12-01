@@ -264,6 +264,7 @@ test('finalization runs the fast checks once on the converged head and every oth
     expect(packageSource('commands/_shared/orchestration/fast-run.inc'))
         ->toContain('1a. **The fast checks, once, on the final head.** Dispatch `donatello` once (ledger role `donatello:fast-checks`)')
         ->toContain('No earlier push of this run ran a fast check, because the tier could still rise.')
+        ->toContain('then the scoped validation of step 2 on that head: the pull request is never promoted on a head that was not validated.')
         ->toContain('so *Closing a `FAST` run* step 1a below runs the fast checks once on the final head');
     expect(packageSource('skills/composer-update-pr/SKILL.md'))
         ->toContain(
@@ -275,7 +276,7 @@ test('finalization runs the fast checks once on the converged head and every oth
 });
 
 test('no shipped text still runs the fast checks before every push', function (string $path): void {
-    expect(packageSource($path))->not->toMatch('/fast[- ]checks?[^.\n]{0,80}before (each|every|a) push/i');
+    expect(packageSource($path))->not->toMatch('/(fast[- ]checks?|the checks)[^.\n]{0,80}before (each|every|a) push/i');
 })->with([
     'CLAUDE.md',
     'AGENTS.md',
