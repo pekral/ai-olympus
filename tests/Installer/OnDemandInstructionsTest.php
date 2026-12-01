@@ -234,7 +234,6 @@ function onDemandMovedCitationTargets(): array
         'skills/code-review/references/specialized-reviews.md',
         'skills/deliver-page-redesign/SKILL.md',
         'skills/do-it/SKILL.md',
-        'skills/do-it/references/progress-report.md',
         'skills/do-it/references/queue-brief.md',
         'skills/github-issue-triage/references/pending-analysis.md',
         'skills/mysql-problem-solver/references/tinker-explain.md',

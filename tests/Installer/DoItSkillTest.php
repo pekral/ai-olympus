@@ -299,53 +299,35 @@ test('the command hands the instructions to the skill, holds the krang role, and
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('name: do-it');
 });
 
-test('on Claude Code the run schedules the recurring report at its start and cancels it on every terminating path', function (): void {
+test('the queue schedules no recurring progress report and emits no state-change report', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
+    $brief = normalizedPackageSource('commands/_shared/orchestration/queue-queue-brief.inc');
+    $root = dirname(__DIR__, 2);
 
-    expect($skill)->toContain('create the recurring job with `CronCreate` (every 5 minutes unless the instructions name another interval)')
-        ->and($skill)->toContain('cancel the `CronCreate` job with `CronDelete` on Claude Code')
-        ->and($report)->toContain('create the job with `CronCreate`. The schedule is `*/<minutes> * * * *`.')
-        ->and($report)->toContain('The job is not the only trigger.')
-        ->and($report)->toContain('The job fires during those waits.')
-        ->and($report)->toContain('Cancel the job with `CronDelete` on every terminating path')
-        ->and($report)->toContain('the final report, a `Blocked` stop of the whole run, and an abort')
-        ->and($report)->toContain('When `CronDelete` fails, record its message and name the job id in the final report')
-        ->and($report)->toContain('When `CronCreate` is not available or refuses the schedule, record `scheduler: unavailable`');
+    expect($skill)->not->toContain('CronCreate')
+        ->and($skill)->not->toContain('CronDelete')
+        ->and($skill)->not->toContain('progress report')
+        ->and($skill)->not->toContain('state change')
+        ->and($skill)->not->toContain('queue-progress-report.inc')
+        ->and($brief)->not->toContain('## Progress report')
+        ->and($brief)->not->toContain('CronCreate')
+        ->and(is_file($root . '/commands/_shared/orchestration/queue-progress-report.inc'))->toBeFalse()
+        ->and(is_file($root . '/skills/do-it/references/progress-report.md'))->toBeFalse()
+        ->and(normalizedPackageSource('docs/workflows.md'))->not->toContain('a recurring report');
 });
 
-test('on Codex the same report is emitted at every queue state change because there is no scheduler', function (): void {
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
+test('the final report stays unchanged: one table row per item with its pull request, status, and blocker', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($report)->toContain('Codex has no session scheduler. The session emits the same report at every queue state change:')
-        ->and($report)->toContain('A unit becomes `Blocked`, or a question for the operator appears.')
-        ->and($report)->toContain('Record `scheduler: none (state-change reports)`')
-        ->and($report)->toContain('The content of the report is the same on both platforms. Only the trigger differs.')
-        ->and($skill)->toContain('On Codex, record that the report is emitted at every queue state change.');
-});
-
-test('every report lists done, in progress, and parked items with pull request, CI, and the open questions', function (): void {
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
-
-    expect($report)->toContain('The number of items that are done, in progress, and parked.')
-        ->and($report)->toContain('the id, the title, the state, the pull request link, the CI state, and the reason when the item is parked')
-        ->and($report)->toContain('Every question that waits for the operator, with its item and its source. `none` when no question waits.')
-        ->and($report)->toContain('`gh pr checks <number>`, run for this report.')
-        ->and($report)->toContain('Copy the text and name the source.')
-        ->and($report)->toContain('A question is copied from its source. The root session never invents one.')
-        ->and($report)->toContain('A report is read-only. It dispatches nobody and writes nothing to the tracker.');
-});
-
-test('a report states verified values only and the interval defaults to 5 minutes within 1 to 59', function (): void {
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
-
-    expect($report)->toContain('Only verified state goes into a report')
-        ->and($report)->toContain('A value that cannot be read is written `not verified`, with the step that settles it.')
-        ->and($report)->toContain('The report contains no estimate, no time to finish, and no guess about a cause.')
-        ->and($report)->toContain('The default is every 5 minutes.')
-        ->and($report)->toContain('The interval is a whole number of minutes from 1 to 59. Any other value keeps 5, and the first report says so.')
-        ->and(normalizedPackageSource('commands/_shared/orchestration/queue-queue-brief.inc'))->toContain('| `## Progress report` |');
+    expect($skill)->toContain('Write one report as the final reply, in the language of the user.')
+        ->and($skill)->toContain('| Item | the id and the title |')
+        ->and($skill)->toContain('| Kind | `task` or `review` |')
+        ->and($skill)->toContain('| Pull request | the link, or `none` |')
+        ->and($skill)->toContain('| Status | `Converged`, or `Blocked` |')
+        ->and($skill)->toContain('| Blocker | what stopped the item and its remediation, or `none` |')
+        ->and($skill)->toContain(
+            'After the table, list what is not verified, with the step that settles each point. A report that leaves out an item is wrong.',
+        );
 });
 
 test('an issue the instructions did not name is reused only when its author is trusted, and a stranger issue is listed as related', function (): void {
@@ -419,15 +401,14 @@ test('the Bash boundary of krang says what both helpers read and stays under the
 test('the Codex entry point carries the name of the command and the wording says a converged, promoted pull request', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     $command = normalizedPackageSource('commands/do-it.md');
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
 
     expect(is_file(dirname(__DIR__, 2) . '/skills/do-it/SKILL.md'))->toBeTrue()
         ->and(is_dir(dirname(__DIR__, 2) . '/skills/run-work-queue'))->toBeFalse()
         ->and($skill)->toContain('- Codex: `$do-it` with the same instructions.')
         ->and($command)->toContain('For Codex, invoke `$do-it` with the same instructions.')
         ->and($command)->not->toContain('converged Draft pull request')
-        ->and($report)->toContain('**done** — the unit ended with a converged pull request, promoted out of Draft and linked to its issue.')
-        ->and($report)->not->toContain('converged Draft pull request');
+        ->and($skill)->toContain('a converged pull request, promoted out of Draft and linked to its issue, for a `task` item')
+        ->and($skill)->not->toContain('converged Draft pull request');
 });
 
 test(
@@ -506,7 +487,6 @@ test('a Blocked item is no unit: the queue runs only the items that have an issu
 test('an item that depends on a Blocked item is Blocked too, and the Blocked items with their blockers are recorded', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     $brief = normalizedPackageSource('commands/_shared/orchestration/queue-queue-brief.inc');
-    $report = normalizedPackageSource('commands/_shared/orchestration/queue-progress-report.inc');
     $doIt = normalizedPackageSource('skills/do-it/SKILL.md');
 
     expect($skill)->toContain('A unit that depends on a `Blocked` item or unit is `Blocked` too and names it.')
@@ -532,8 +512,7 @@ test('an item that depends on a Blocked item is Blocked too, and the Blocked ite
         ->and($skill)->toContain('1. Write one line per item that is not `Blocked`, in queue order:')
         ->and($skill)->toContain('Done when every item that is not `Blocked` sits in exactly one batch.')
         ->and($skill)->not->toContain('- Every item has one issue')
-        ->and($brief)->toContain('Also one entry per `Blocked` item that has no unit, with its blocker.')
-        ->and($report)->toContain('the item or its unit is `Blocked`');
+        ->and($brief)->toContain('Also one entry per `Blocked` item that has no unit, with its blocker.');
 });
 
 test('a new tracker task runs the prepare-issue-for-merge pipeline and a code-review-only item runs process-code-review', function (): void {

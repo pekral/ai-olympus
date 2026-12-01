@@ -24,7 +24,6 @@ The skill builds the queue and executes it in one run. No approval stop sits bet
 - Order and batch only through `<skills>/_shared/order-work-queue.sh` and `commands/_shared/plan-parallel.sh`. Never order or overlap items by your own judgement.
 - Publish no number that this run did not derive by a stated method. The duration key is a count with its method named. It is never a time.
 - Run every gate, dependency install, full test suite, and test run of the diff through `commands/_shared/run-gate.sh` or `commands/_shared/run-validation.sh --exclusive`. The machine keeps one heavy job at a time, whatever the concurrency limit is (`@rules/compound-engineering/concurrency.md` *One gate lock for the machine*).
-- Report the progress of the queue while it runs, as `commands/_shared/orchestration/queue-progress-report.inc` states. A report lists verified state only and never replaces the final report.
 - Never merge. A merge stays a separate, explicit request through `@skills/merge-github-pr/SKILL.md`.
 
 ## Use when
@@ -45,9 +44,7 @@ The brief of the run is `.claude/run/queue-<UTC timestamp>.md` (`.codex/run/` on
    - Run `commands/_shared/gate-context.sh` on the instructions. When the verdict is `context_required: true`, request one Context Package from `shredder` (`commands/_shared/krang-workflow.inc` *Context retrieval*) and record its path under `## Retrieved context`.
    - Read the code-review memory only when a review round opens a Critical finding, inside the pipeline of the item that owns the round (`@rules/compound-engineering/memory.md` *Read protocol*). The queue run reads no memory at its start.
 
-5. Start the progress report, as `commands/_shared/orchestration/queue-progress-report.inc` states. On Claude Code, create the recurring job with `CronCreate` (every 5 minutes unless the instructions name another interval) and record its id under `## Progress report`. On Codex, record that the report is emitted at every queue state change.
-
-Done when the brief exists with the source, the language, and the context path or the recorded `context_required: false` verdict, and `## Progress report` names the schedule or the state-change trigger.
+Done when the brief exists with the source, the language, and the context path or the recorded `context_required: false` verdict.
 
 ### 2–5. Prepare the ordered queue
 
@@ -58,7 +55,6 @@ Apply `@skills/do-it/SKILL.md` to split the instructions, match trusted issues, 
 1. Write one line per item that is not `Blocked`, in queue order: `<item id>|<tier>|<depends-on>|<files>`.
 2. Run `commands/_shared/plan-parallel.sh`. It reads `parallel.max-units` itself, so the one concurrency limit stays with the manifest row. Record the output under `## Batches`.
 3. Check that worktrees are allowed. They are allowed when `git worktree list` exits `0` and no project instruction of the default branch (`CLAUDE.md`, `AGENTS.md`) forbids them. The command of the user is the explicit request that `@rules/git/general.md` *Worktrees / Workspaces* requires. When worktrees are not allowed, run every unit alone on the shared tree, one after the other, as the end-to-end run of `commands/_shared/krang-workflow.inc` does for one source, and record `worktrees: not allowed` with the evidence under `## Concurrency`.
-4. Emit the first progress report.
 
 Done when every item that is not `Blocked` sits in exactly one batch.
 
@@ -74,16 +70,15 @@ Execute the queue as *A `/do-it` queue as the batch* of `commands/_shared/orches
 
 1. For each item that is not `Blocked`, in queue order, run the unit as that file states: for a `task` item the pipeline of `/prepare-issue-for-merge` on the issue URL of the item, and for a `review` item the review-and-fix loop of `/process-code-review` (`commands/_shared/orchestration/process-code-review.inc`) on the pull-request URL of the item. Start the units of a batch with `mode.<k>=parallel` together, in the background. Every other unit starts alone. Finish a batch before the next one starts. Every dispatch carries the unit marker of `commands/_shared/orchestration/queue-queue-brief.inc`, the path of the queue brief, and the Context Package path.
 2. Before the dispatch of a unit that depends on an item, copy the hand-off row of the communication plan into the brief of the unit (`## Handoff log`). The dispatch of the unit names the dependency, its pull request, and `Base branch` when the dependency pull request is not merged.
-3. When every unit of the queue waits for a running dispatch, end the turn, as the batch file states. The scheduled progress report of Claude Code fires while the session waits.
+3. When every unit of the queue waits for a running dispatch, end the turn, as the batch file states.
 4. After each unit ends, append its status to `## Unit status`: the pull request, the convergence verdict, and the blocker. A blocker on one unit never stops another unit. A unit that depends on a `Blocked` item or unit is `Blocked` too and names it. This holds for a reused (`existing:<n>`) item, which keeps its issue and gets no unit.
-5. Emit a progress report as `commands/_shared/orchestration/queue-progress-report.inc` states.
-6. Run `commands/_shared/krang-workflow.inc` *Run cleanup* for every unit, remove the unit worktrees as the batch file states, and remove the files of the queue run at the end.
+5. Run `commands/_shared/krang-workflow.inc` *Run cleanup* for every unit, remove the unit worktrees as the batch file states, and remove the files of the queue run at the end.
 
 Done when every unit has a terminal status: a converged pull request, promoted out of Draft and linked to its issue, for a `task` item, a converged pull request, promoted out of Draft, for a `review` item, or `Blocked` with its remediation.
 
 ### 9. Report
 
-End the progress report first, on every terminating path: cancel the `CronCreate` job with `CronDelete` on Claude Code, and emit the last state-change report on Codex (`commands/_shared/orchestration/queue-progress-report.inc` *Ending the report*). Then write one report as the final reply, in the language of the user. Identifiers stay verbatim. It states facts from the brief and the handoffs, and it names the source of each one.
+Write one report as the final reply, in the language of the user. Identifiers stay verbatim. It states facts from the brief and the handoffs, and it names the source of each one.
 
 | Field | Content |
 | --- | --- |
@@ -104,6 +99,5 @@ After the table, list what is not verified, with the step that settles each poin
 - `<skills>/_shared/order-work-queue.sh` produced the order, and `commands/_shared/plan-parallel.sh` produced the batches.
 - The units ran through `commands/_shared/orchestration/batch-preparation.inc`.
 - The communication plan exists when items depend on each other.
-- The progress report ran during the queue and ended: the Claude Code job is cancelled, or the Codex state-change reports stopped.
 - Every `task` item ends as a converged pull request, out of Draft and linked to its issue, every `review` item ends as a converged pull request, out of Draft, or the item is `Blocked`, and the report lists every item.
 - The run merged nothing.
