@@ -207,6 +207,47 @@ test('the merge checks every head that differs from the reviewed head, not only 
         ->toContain('**A public repository is scanned.**')
         ->toContain('A finding, or a scan that did not finish, means the gate is unmet.');
     expect($rule)
-        ->toContain('When the new fingerprint equals the recorded one, no carry record is published. The merge step still runs the commit pairing and the history scan for any head that differs from the `Reviewed revision:`');
+        ->toContain(
+            'When the new fingerprint equals the recorded one, no carry record is published. The merge step still runs the commit pairing and the history scan for any head that differs from the `Reviewed revision:`',
+        );
     expect($rule)->not->toContain('When no carry record is needed, because the new fingerprint equals the recorded one');
+});
+
+test('a review with a known point is never carried, and the limit is stated once', function (): void {
+    $rule = rebaseConflictRule();
+    $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
+    $leonardo = packageSource('agents/leonardo.md');
+
+    expect($rule)
+        ->toContain(
+            '**The limit of the carry.** A review whose record carries a `Review decisions:` line or a `## Known points` section is never carried.',
+        )
+        ->toContain('because known points are bound to the reviewed head')
+        ->toContain('and the limit of the carry below allows it.');
+    expect(substr_count($rule, 'because known points are bound to the reviewed head'))->toBe(1);
+    expect($reference)->toContain(
+        'A report with a `Review decisions:` line or a known point is never carried (*The limit of the carry* in the owner section)',
+    );
+    expect($leonardo)->toContain('or when its record holds a `Review decisions:` line or a known point (*The limit of the carry* in the owner section)');
+});
+
+test('every git read of the carry check runs in the untouched clone, and the Bash boundaries grant it', function (): void {
+    $rule = rebaseConflictRule();
+    $leonardo = packageSource('agents/leonardo.md');
+    $krang = packageSource('commands/_shared/krang-workflow.inc');
+
+    expect($rule)
+        ->toContain('Every git read of it runs in the untouched clone of the default branch')
+        ->toContain('with the two `export` lines of its item 4, after a fetch of the reviewed head and the new head by object id')
+        ->toContain('It never runs in a worktree of the branch, because the `.gitattributes` of the branch can choose a textconv driver.')
+        ->toContain('that it ran in the untouched clone of the carry check below');
+    expect($leonardo)
+        ->toContain('3. Run the carry check of that section in the untouched clone, never in your review worktree')
+        ->toContain('`git merge-base`, `git merge-tree`, `git range-diff`, and `git rev-parse` in that clone only');
+    expect($leonardo)->not->toContain('carry check of that section in your review worktree');
+    expect($krang)
+        ->toContain(
+            'the `Rebase conflict:` evidence of `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* only in the untouched clone',
+        )
+        ->toContain('never in a worktree of the branch; and run `gh pr merge`');
 });
