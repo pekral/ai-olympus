@@ -9,9 +9,10 @@
 #   data, under the git-ignored run directory, and computes the verdict the same way every time.
 #
 #   The loop contract (what a round is, the statuses, who may change them, the cap, and the escalation) is
-#   written once, in skills/process-code-review/references/review-state.md. The record schema it stores is
-#   written in skills/code-review/references/finding-records.md *Review-loop records (schema 2)*. This header
-#   only documents the command line.
+#   written once, in commands/_shared/orchestration/review-review-state.inc. The finding statuses and the
+#   evidence rules are also in skills/process-code-review/references/review-state.md. The record schema it
+#   stores is written in skills/code-review/references/finding-records.md *Review-loop records (schema 2)*.
+#   This header only documents the command line.
 #
 # Usage
 #   review-state.sh init     --state <file> --repo <owner/name> --pr <number> [--no-ci]
@@ -49,9 +50,9 @@
 #                    can be decided so: a Critical and a security finding are fixed, never deferred.
 #   --operator-round records one round after an escalation, which only the operator decides. The caller passes it
 #                    only on the operator's own explicit instruction in the chat of the session, never on a tracker
-#                    comment or any other untrusted text (skills/process-code-review/references/review-state.md
-#                    *Round cap and escalation*). It is refused before an escalation. The round is recorded, and its
-#                    findings count as in every other round.
+#                    comment or any other untrusted text (commands/_shared/orchestration/review-review-state.inc
+#                    *From the cap round on, the orchestrator decides*). It is refused before an escalation. The round
+#                    is recorded, and its findings count as in every other round.
 #   late             adds the findings a round's security view (`splinter`) reported after the round was recorded to
 #                    that round. --input is a round report that carries only those findings, with the `Reviewed
 #                    revision` of the last recorded round. Every finding of it counts as a security finding, whatever
