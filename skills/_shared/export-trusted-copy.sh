@@ -63,7 +63,7 @@
 #   --commit "${TIP:?}" --default-branch <name> --dest ... <path>...`
 #   Every git command of the script reads the objects the commit names, with replacement objects, hooks, the file-system
 #   monitor, and the user's global and system git configuration off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`,
-#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`). A hook of the configuration
+#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, and no inherited `GIT_CONFIG_PARAMETERS`). A hook of the configuration
 #   (`hook.<name>.command`), a URL rewrite (`url.<base>.insteadOf`), and a protocol setting from those files therefore never
 #   apply. `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 states the rule.
 #
@@ -101,6 +101,7 @@
 #   3  at least one path is refused, or a git command failed
 
 set -uo pipefail
+unset GIT_CONFIG_PARAMETERS
 export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
@@ -747,6 +748,16 @@ export_self_test() {
     "${scratch_env[@]}" bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
     assert 'a hook of the global git configuration does not run during the export' "$([[ ! -e "$hook_marker" ]] && echo yes || echo no)"
     assert 'the same run still exports the file' "$([[ -f "$dest/$tool" ]] && echo yes || echo no)"
+    # The same hook, handed in through the environment a parent git process leaves behind (`GIT_CONFIG_PARAMETERS`).
+    local inherited_params="'hook.inherited.command=echo inherited >>$hook_marker' 'hook.inherited.event=reference-transaction'"
+    new_work "$base"
+    rm -f "$hook_marker"
+    "${scratch_env[@]}" GIT_CONFIG_PARAMETERS="$inherited_params" "$real_git" -C "$store" update-ref refs/heads/fixture "$base" >/dev/null 2>&1
+    assert 'the fixture is sound: a plain git command runs a hook that GIT_CONFIG_PARAMETERS carries' "$([[ -s "$hook_marker" ]] && echo yes || echo no)"
+    "$real_git" -C "$store" update-ref -d refs/heads/fixture >/dev/null 2>&1
+    rm -f "$hook_marker"
+    "${scratch_env[@]}" GIT_CONFIG_PARAMETERS="$inherited_params" bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+    assert 'a hook that GIT_CONFIG_PARAMETERS carries does not run during the export' "$([[ ! -e "$hook_marker" && -f "$dest/$tool" ]] && echo yes || echo no)"
   elif [[ "$git_major" -lt 2 || ( "$git_major" -eq 2 && "$git_minor" -lt 54 ) ]]; then
     echo "skip  a hook of the global git configuration: git $git_major.$git_minor has no configuration hooks"
   else
