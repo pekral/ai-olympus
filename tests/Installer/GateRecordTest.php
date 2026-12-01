@@ -317,7 +317,8 @@ test('every agent and skill in the issue table uses the gate scripts', function 
 
     expect($read('agents/donatello.md'))->toContain('The checks run as `<commands>/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($read('agents/donatello.md'))->toContain(
-        '`<commands>/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, `<commands>/_shared/run-fast-checks.sh`',
+        '`<commands>/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, '
+        . '`<commands>/_shared/run-fast-checks.sh`',
     );
     expect($read('agents/donatello.md'))->toContain('unless CI on the PR head is green and the push follows no rebase that resolved a conflict');
 
