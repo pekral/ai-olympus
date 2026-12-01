@@ -157,6 +157,11 @@
 #                                                      a line from step 3 is missing or off its pattern, or Counts
 #                                                      disagrees with Merge verdict
 #   security assessment missing                        check-cr-header.sh rejects Merge verdict / Security assessment
+#   newest review is a carry                           the `Review scope:` line starts with `carried to `: a
+#                                                      `publish: carry` record (review-rounds.md *A rebase decides by
+#                                                      its conflict*) names the head it was carried to and keeps the
+#                                                      revision and fingerprint of the head that was reviewed, so no
+#                                                      security lens ran over the diff it names
 #   narrowed review                                    the header block has a canonical `Mode:` line (a HOTFIX
 #                                                      review) or `Focused scope:` line (a focused tooling
 #                                                      review), whatever its value
@@ -660,6 +665,7 @@ read_review_header() {
     'Reviewed revision') revision="$value" ;;
     'Reviewed diff fingerprint') recorded_fp="$value" ;;
     'Reviewed assignment fingerprint') recorded_afp="$value" ;;
+    'Review scope') [[ "$value" != 'carried to '* ]] || reason 'newest review is a carry' ;;
     esac
   done
   for required in "${REQUIRED_LABELS[@]}"; do
@@ -1107,6 +1113,10 @@ EOF
   header_case 'a narrowed HOTFIX review runs the round' "$(round_for 'narrowed review')" "$fx/h.md"
   review "$head" "$fp" "$afp" '**Focused scope:** dependency/configuration/security' >"$fx/h.md"
   header_case 'a focused tooling review runs the round as narrowed' "$(round_for 'narrowed review')" "$fx/h.md"
+  review "$head" "$fp" "$afp" | awk -v h="$head" '/^\*\*Review scope:\*\*/ { print "**Review scope:** carried to " h " from " h " \342\200\224 rebase without conflict (Rebase conflict: none, recorded by the root session)"; next } { print }' >"$fx/h.md"
+  header_case 'a carried record with a matching fingerprint runs the round: it is no fresh security review' "$(round_for 'newest review is a carry')" "$fx/h.md"
+  review "$head" "$fp" "$afp" | awk '/^\*\*Review scope:\*\*/ { print "**Review scope:** delta since " "'"$head"'" " (round 2) \342\200\224 carried-over findings re-reported"; next } { print }' >"$fx/h.md"
+  header_case 'a delta review that carries findings over is no carried record and carries forward' '.decision == "carry-forward"' "$fx/h.md"
 
   # The shape classes below, none of them the exact canonical form of a header line, start the round.
   # shape_case <label> <jq-condition> <awk-program> — rewrite the canonical review with <awk-program>, then decide.

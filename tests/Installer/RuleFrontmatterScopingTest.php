@@ -515,7 +515,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
-        'rules/code-review/general.md' => 'c841fb263b5773831f27b20ecb9019ac0c3a8e8e0017e32bd97d4a402f4f4fbd',
+        // Re-baselined: the `Review scope:` line has a carry form, and a carried record is never the security proof of a review-only run (#738).
+        'rules/code-review/general.md' => '265c84a918593ada63e55ff2d1887c4e58028486ee88f35f87eef1e33af23109',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
