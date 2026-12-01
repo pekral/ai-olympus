@@ -627,7 +627,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
-        'rules/refactoring/general.md' => 'e8db8d77ef1f033fbba361a7a902a3705480bcb4c3cec5ff91b4712502e80a3a',
+        // Re-baselined: from the cap round on the orchestrator decides, so a behaviour change is never judged outside the assignment either (#754).
+        'rules/refactoring/general.md' => 'c1ed35b301cee5dec8a85ac1ea2ba3a0eed037ee09f1621f35e236c86166f1ce',
         // Re-baselined: the file gained `## A JIRA comment is written for a non-technical
         // reader` — the banned-content list, its two exceptions, the 3 000-character cap, and
         // the sentence naming the pull-request comment as where the technical evidence moves

@@ -97,38 +97,38 @@ test('the cap round decides without the operator and keeps every hard blocker (i
     $state = fewerRoundsFile('commands/_shared/orchestration/review-review-state.inc');
 
     expect($state)
-        ->toContain('### The cap round decides automatically')
+        ->toContain('### From the cap round on, the orchestrator decides')
         ->toContain(
             '| `security-round` | At the cap, or in a security round after it, only security findings are left, and fewer than two security rounds ran.',
         )
-        ->toContain('a security finding is still open after the two security rounds (`security-rounds-spent`)')
+        ->toContain('the state records it as the escalation `security-rounds-spent`')
         ->toContain(
-            '| A Critical, or a Moderate at or above the threshold, that is not security-relevant | Escalates at once (`cap-reached-hard-blockers`).',
+            '| A Critical, or a Moderate at or above the threshold, that is not security-relevant | The verdict is `fix-round`.',
         )
-        ->toContain('The loop defers first, before any security round.')
-        ->toContain('`record` accepts these rounds and no other automatic round past the cap.')
+        ->toContain('| `deferral-required` | At or after the cap, at least one blocking finding is non-security and below the threshold')
+        ->toContain('`record` accepts these rounds and no other round past the cap whose verdict is neither `fix-round` nor `security-round`.')
         ->toContain('- **Nothing about the gate changes.** A security finding is never deferred and never dismissed, a Critical is never deferred')
-        ->toContain('- **The operator still decides beyond.**');
+        ->toContain('- **The operator is asked only when no path meets the task.**');
 
     expect(fewerRoundsFile('commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('   - **Critical outside security → hard stop.** Never deferred, never filed as a sub-issue.')
+        ->toContain('   - **Critical outside security → fixed in this pull request**, in as many rounds as that takes.')
         ->toContain('   - **Security finding (the S1–S3 carve-out, at any severity) → up to two more rounds, fixing only the security findings.**')
-        ->toContain('   - **Every other Moderate → deferred automatically as a sub-issue, or blocking.**');
+        ->toContain('   - **Every other Moderate → fixed, filed as a follow-up, or judged outside the assignment.**');
 
     expect(fewerRoundsFile('commands/_shared/orchestration/review-round-three-deferral.inc'))
         ->toContain('| **Critical outside security** (including every not-fulfilled reviewer instruction')
         ->toContain(
             '| **Up to two more rounds that fix only the security findings**, each reviewed at full depth, with no operator question.',
         )
-        ->toContain('| **Deferred automatically**, with no operator question');
+        ->toContain('| **Deferred**, when the judge chooses it over a fix');
 
     expect(fewerRoundsFile('rules/git/pull-requests.md'))
         ->toContain('The loop files that sub-issue itself and asks the operator nothing.')
-        ->toContain('At the cap round a security finding gets up to two more rounds that fix only the security findings,');
+        ->toContain('From the cap round on a security finding gets up to two more rounds that fix only the security findings,');
 
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain('At the cap never ask the operator: on `security-round` fix only the listed security findings, and review the round at full depth')
-        ->toContain('and `security-rounds-spent`: a security finding open after the two security rounds)');
+        ->toContain('which only `security-rounds-spent` sets: a security finding open after the two security rounds)');
 });
 
 test('the review state records the security rounds past the cap and never weakens the gate (issue #599)', function (): void {
@@ -137,14 +137,14 @@ test('the review state records the security rounds past the cap and never weaken
     expect($script)
         ->toContain('def security_rounds: 2;')
         ->toContain('elif ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "escalated"')
-        ->toContain('[[ "$current" == \'security-round\' ]] || fail 5');
+        ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
     expect($script)->not->toContain('[[ "$iteration" -lt "$cap" ]] || fail 5');
 });
 
 test('the review-state self-test covers every cap behaviour of issue #599', function (string $label): void {
     expect(fewerRoundsFile('commands/_shared/review-state.sh'))->toContain('\'' . $label . '\'');
 })->with([
-    'a Critical that is not security-relevant escalates at the cap without a security round',
+    'scenario 8: the third unsuccessful round at the cap does not escalate: the orchestrator decides the Moderate first',
     'at cap 1 an open security low finding is never deferred and never converged: it gets a security round',
     'a security finding is never deferred at the cap',
     'the first security round past the cap is round 2 and continues as a security round',
@@ -152,11 +152,11 @@ test('the review-state self-test covers every cap behaviour of issue #599', func
     'the state lists every round past the cap in order',
     'no round starts after the security rounds are spent',
     'a security finding fixed in a security round converges the loop',
-    'a change after a convergence in a security round escalates with cap-spent-after-convergence',
+    'a change after a convergence in a security round is a round of the orchestrator, never an escalation',
     'a security Critical at the cap gets the security rounds and is never deferrable',
     'a security Critical is never deferred',
-    'a new Critical that is not security-relevant in a security round escalates at once',
-    'a Critical outside security at the cap escalates without a security round',
+    'a new Critical that is not security-relevant in a security round is fixed in the next round, never escalated',
+    'a Critical outside security at the cap is fixed in the next round, together with the security finding',
     'a Critical outside security is never deferred',
     'the Moderate outside security is deferred first, before any security round',
     'no security round starts while a deferrable finding is not deferred',
@@ -187,7 +187,7 @@ test('a round after a small delta runs only the lenses the delta can affect (iss
             '| `delta-size-unknown` | No `--numstat` list was passed, or it is empty, holds a binary entry, a rename, or a line in another shape, '
                 . 'or names other paths than the changed files. |',
         )
-        ->toContain('| `past-the-cap` | The round comes after the cap round: a security round or a round the operator decided. |')
+        ->toContain('| `past-the-cap` | The round comes after the cap round: a fix round, a security round, or a round the operator decided. |')
         ->toContain('| `open-security-finding` | A blocking security finding is open, so the next delta is a security fix. |');
 
     expect(fewerRoundsFile('commands/_shared/review-state.sh'))
@@ -320,7 +320,6 @@ test('an escalated loop takes one more round only on the operator\'s own instruc
         )
         ->toContain('an operator round came for a loop that did not escalate')
         ->toContain('Every finding the round reports counts in the gate as in every other round, so a security finding and a Critical still block.')
-        ->toContain('**One exception:** a round whose blocking findings are all security findings')
         ->and($reference)->not->toContain('authoris');
 
     $leonardo = fewerRoundsFile('agents/leonardo.md');
@@ -343,18 +342,14 @@ test('the review-state self-test covers every finding of CR round 1 of issue #59
 })->with([
     'a security round runs every lens, however small the delta',
     'a round after a convergence at the cap runs every lens',
-    'the operator decides a round after cap-reached-hard-blockers',
     'the operator decides a round after security-rounds-spent',
-    'the operator decides a round after cap-spent-after-convergence',
-    'the operator decides a round after cap-reached-undeferred-blockers',
-    'an operator round never lifts a Critical from the convergence gate',
     'an operator round never lifts a security finding from the convergence gate',
     'a round after an escalation without the operator round is refused',
     'the retired comment authorisation is a usage error',
     'an operator round of a loop that did not escalate is refused',
     'an operator round with another actor is invalid',
     'a security finding reported after a convergence at the cap escalates when the security rounds are spent',
-    'a security finding after a convergence in the last security round escalates with cap-spent-after-convergence',
+    'a security finding after a convergence in the last security round escalates with security-rounds-spent',
     'a renamed security file read with --no-renames runs every lens',
 ]);
 
@@ -519,7 +514,7 @@ test('Claude Code and Codex install the same rules, skills, and agent instructio
             '.codex/agent-instructions/donatello.md' => '## Fix round — close the whole class of defect',
             '.codex/agent-instructions/splinter.md' => '- `review depth: light` or `review depth: full` from round 2 on.',
             '.codex/commands/_shared/krang-workflow.inc' => '  - **A `CRITICAL` run is escalated from its first dispatch:**',
-            '.codex/commands/_shared/orchestration/review-review-state.inc' => '### The cap round decides automatically',
+            '.codex/commands/_shared/orchestration/review-review-state.inc' => '### From the cap round on, the orchestrator decides',
             '.codex/commands/_shared/plan-route.sh' => 'printf \'  "loop_model_tier": "%s",\n\' "$loop_model_tier"',
             '.codex/commands/_shared/review-state.sh' => 'def security_rounds: 2;',
             '.codex/rules/code-review/review-rounds.md' => '### A light round after a small delta (issue #599)',

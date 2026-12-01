@@ -313,7 +313,7 @@ test('no human-facing wording says the review loop escalated and the state ident
         ->and(agentVoiceSource('commands/_shared/orchestration/review-round-three-deferral.inc'))->not->toContain('escalate to the user')
         ->and(agentVoiceSource('commands/_shared/orchestration/review-review-state.inc'))->not->toContain('| Report the escalation.')
         ->and(agentVoiceSource('commands/_shared/review-state.sh'))->toContain(
-            '"continue", "converged", "deferral-required", "security-round", "escalated"',
+            '"continue", "converged", "deferral-required", "fix-round", "security-round", "escalated"',
         )
         ->and(agentVoiceSource('commands/_shared/orchestration/review-review-state.inc'))->toContain('| `escalated` |');
 });

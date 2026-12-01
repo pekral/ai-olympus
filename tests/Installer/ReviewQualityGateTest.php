@@ -32,8 +32,8 @@ test('the review-state self-test covers the twelve required scenarios of issue #
     'scenarios 5 and 10: a finding without evidence cannot block, and only non-blocking findings converge',
     'scenario 6: an unresolved finding whose file the delta did not touch stays open',
     'scenario 7: the review passes before reaching the round cap',
-    'scenario 8: the third unsuccessful round escalates at the default cap',
-    'scenario 9: no further automatic round starts after the escalation',
+    'scenario 8: the third unsuccessful round at the cap does not escalate: the orchestrator decides the Moderate first',
+    'scenario 9: a Critical outside security is never deferred',
     'scenario 10: a loop left with only deferred and unverified findings converges',
     'scenario 11: init after an interruption resumes the existing state',
     'scenario 12: a delta on a security surface triggers the broad review',
@@ -44,7 +44,7 @@ test('the review-state self-test covers every success criterion of the security 
 })->with([
     'a working-tree composer.json changes neither the cap nor the threshold',
     'an environment variable does not change the cap',
-    'a cap of $bad falls back to 3',
+    'a cap of $bad falls back to 2',
     'at cap 1 an open security low finding is never deferred and never converged: it gets a security round',
     'the most permissive threshold leaves a Moderate blocking',
     'a security-lens $level finding maps to a blocking severity',
@@ -66,11 +66,11 @@ test('the review-state self-test covers every success criterion of the security 
     'a confirmed finding is never downgraded to needs-verification by a later round',
     'the evidence is stored as text and never executed, and it does not change the cap',
     'a medium finding at or above the threshold is never deferrable',
-    'a Moderate neither fixed nor deferred at the cap escalates on the final evaluation',
+    'a Moderate that the orchestrator leaves to be fixed opens the fix round on the final evaluation',
     'a proven finding outside the delta widens the next round to the whole PR',
     'a finding fixed in another file is resolved by the broad round and the loop converges',
-    'a change after a convergence in the cap round escalates with cap-spent-after-convergence',
-    'the evaluation after the refused round is escalated, never converged',
+    'a change after a convergence in the cap round gets a round of the orchestrator, never an escalation',
+    'the evaluation keeps the Moderate undecided, never converged',
     'a round report with a finding under Findings without Evidence is refused',
     'a security point needing verification outside the delta widens the next round to the whole PR',
     'a delta round carries a security point needing verification outside the delta',
@@ -135,43 +135,48 @@ test('the extractor and the review state load one shared jq module for the findi
     }
 });
 
-test('a blocking finding outside the delta widens the round, and a change after a cap-round convergence escalates', function (): void {
-    expect(reviewQualityGateFile('commands/_shared/review-state.sh'))
-        ->toContain('def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index([$f.file])) == null;')
-        ->toContain('map(select(. != "" and . != ".")) | unique\' "$out.raw" >"$out"')
-        ->toContain('(if any(.findings[]; outside_delta($changed[0])) then "open-finding-outside-delta" else empty end) ] as $reasons')
-        ->toContain('| (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope')
-        ->toContain('elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}')
-        ->toContain('if [[ "$status" == \'converged\' && "$iteration" -ge "$cap" ]]; then')
-        ->toContain('.escalation_reason = "cap-spent-after-convergence"');
-
-    expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
-        ->toContain('Evidence is required; move an unproven point under ## Needs verification: finding')
-        ->toContain('status: (if $f.verify then "needs-verification" else "new" end), reports: 1} ]')
-        ->toContain('run_case \'round: a finding under Findings without Evidence is refused\' 3 yes')
-        ->toContain('run_case \'store mode still reads a finding without Evidence\' 0 no');
-
-    $contract = reviewQualityGateFile('commands/_shared/orchestration/review-review-state.inc');
-
-    expect($contract)
-        ->toContain('| `open-finding-outside-delta` | A blocking finding (`new`, `confirmed`, or a security `needs-verification` point) sits in a file')
-        ->toContain('A security `needs-verification` point outside the delta leaves only on a full round.')
-        ->toContain('**A change after a convergence in the cap round escalates.**')
-        ->toContain(
-            'or a round that reports more than security findings was recorded after the loop converged in the cap round or later '
-                . '(`cap-spent-after-convergence`)',
-        )
-        ->toContain('A finding under `## Findings` without an `Evidence` field is refused');
-    expect($contract)->toContain('A finding whose location names no file counts as outside every delta.');
-    expect($contract)->not->toContain('is read as `needs-verification`, so the loop does not count it');
-    expect(reviewQualityGateFile('commands/_shared/review-state.sh'))->not->toContain('$f.file != "."');
-
-    expect(reviewQualityGateFile('commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('After a cap-round convergence, `review-state.sh record` refuses it (`cap-spent-after-convergence`): escalate.');
-
-    expect(reviewQualityGateFile('commands/_shared/krang-workflow.inc'))
-        ->toContain('the `<commands>/_shared/review-state.sh` verdict `escalated`, including `cap-spent-after-convergence`');
-});
+test(
+    'a blocking finding outside the delta widens the round, and a change after a cap-round convergence gets a round of the orchestrator',
+    function (): void {
+        expect(reviewQualityGateFile('commands/_shared/review-state.sh'))
+            ->toContain('def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index([$f.file])) == null;')
+            ->toContain('map(select(. != "" and . != ".")) | unique\' "$out.raw" >"$out"')
+            ->toContain('(if any(.findings[]; outside_delta($changed[0])) then "open-finding-outside-delta" else empty end) ] as $reasons')
+            ->toContain('| (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope')
+            ->toContain('elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}')
+            ->toContain('elif [[ "$status" != \'converged\' && "$iteration" -ge "$cap" ]]; then')
+            ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]')
+            ->not->toContain('cap-spent-after-convergence');
+    
+        expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
+            ->toContain('Evidence is required; move an unproven point under ## Needs verification: finding')
+            ->toContain('status: (if $f.verify then "needs-verification" else "new" end), reports: 1} ]')
+            ->toContain('run_case \'round: a finding under Findings without Evidence is refused\' 3 yes')
+            ->toContain('run_case \'store mode still reads a finding without Evidence\' 0 no');
+    
+        $contract = reviewQualityGateFile('commands/_shared/orchestration/review-review-state.inc');
+    
+        expect($contract)
+            ->toContain(
+                '| `open-finding-outside-delta` | A blocking finding (`new`, `confirmed`, or a security `needs-verification` point) sits in a file',
+            )
+            ->toContain('A security `needs-verification` point outside the delta leaves only on a full round.')
+            ->toContain('**A change after a convergence in the cap round gets a round of the orchestrator.**')
+            ->toContain('or the verdict is `deferral-required` and the orchestrator has not closed its decisions for the round')
+            ->toContain('A finding under `## Findings` without an `Evidence` field is refused');
+        expect($contract)->toContain('A finding whose location names no file counts as outside every delta.');
+        expect($contract)->not->toContain('is read as `needs-verification`, so the loop does not count it');
+        expect(reviewQualityGateFile('commands/_shared/review-state.sh'))->not->toContain('$f.file != "."');
+    
+        expect(reviewQualityGateFile('commands/_shared/orchestration/process-code-review.inc'))
+            ->toContain(
+                'After a cap-round convergence, `review-state.sh record` accepts the round: it is a round of the orchestrator (step 6), with no round limit.',
+            );
+    
+        expect(reviewQualityGateFile('commands/_shared/krang-workflow.inc'))
+            ->toContain('the `<commands>/_shared/review-state.sh` verdict `escalated`, which only `security-rounds-spent` sets');
+    },
+);
 
 test('a dismissal reads the author association from the GitHub loader, never from the caller', function (): void {
     $script = reviewQualityGateFile('commands/_shared/review-state.sh');
@@ -207,7 +212,8 @@ test('the round cap and the blocking threshold come only from the default-branch
     expect(reviewQualityGateFile('rules/general/general.md'))
         ->toContain(
             '| `review.max-iterations` | int | The round cap of the review-and-fix loop in `<commands>/_shared/review-state.sh`. '
-            . '1 to 10; any other value falls back to 3. Absent: 3. |',
+            . '1 to 10; any other value falls back to the default. From the cap round on, the orchestrator decides every finding that is left, '
+            . 'in every later round the same way. Absent: 2 while CI runs on the pull request, 3 when it does not (no CI, or a billing failure). |',
         )
         ->toContain(
             'It only tightens the convergence gate: every finding with evidence blocks at every severity, and a security finding is never deferred.',
@@ -217,7 +223,8 @@ test('the round cap and the blocking threshold come only from the default-branch
         ->toContain(
             'manifest="$("$HERE/read-manifest.sh" 2>/dev/null)" || { [[ $? -ne 3 ]] || "$HERE/read-manifest.sh" >/dev/null || true; manifest=\'{}\'; }',
         )
-        ->toContain('DEFAULT_CAP=3')
+        ->toContain('DEFAULT_CAP=2')
+        ->toContain('NO_CI_CAP=3')
         ->toContain('MAX_CAP=10')
         ->toContain('problem="$(state_path_problem "$1")" || fail 3 "$problem"');
 
@@ -235,7 +242,8 @@ test('process-code-review drives its loop through the review state and keeps com
         ->toContain('`<commands>/_shared/review-state.sh init`')
         ->toContain('Record the round with `review-state.sh record` (from round 2 on, with the delta\'s changed files).')
         ->toContain('run `review-state.sh scope` on the next delta with `--numstat` (a `full` scope reviews the whole PR diff again')
-        ->toContain('Record each landed sub-issue with `review-state.sh defer`, then run `review-state.sh evaluate --final`.')
+        ->toContain('Record each decision with `review-state.sh defer … --reason <why>`')
+        ->toContain('then run `review-state.sh evaluate --final`.')
         ->toContain('- commands/_shared/orchestration/review-review-state.inc');
     expect($skill)->not->toContain('round 3 only');
 });
@@ -275,10 +283,10 @@ test('no file cites a fixed three-round cap any more', function (string $relativ
 test('every former citation of the fixed cap names the manifest key', function (string $relativePath, string $citation): void {
     expect(reviewQualityGateFile($relativePath))->toContain($citation);
 })->with([
-    ['commands/_shared/krang-workflow.inc', '`maxIterations` rounds — the default-branch manifest key `review.max-iterations`, default 3'],
-    ['docs/agents.md', '`maxIterations` from the manifest key `review.max-iterations`, default 3'],
-    ['rules/compound-engineering/orchestration.md', '`maxIterations` from the default-branch manifest, default 3'],
-    ['rules/git/pull-requests.md', 'at the cap round only (`review.max-iterations`, default 3), deferred into a tracker sub-issue'],
+    ['commands/_shared/krang-workflow.inc', '`maxIterations` rounds — the default-branch manifest key `review.max-iterations`, default 2'],
+    ['docs/agents.md', '`maxIterations` from the manifest key `review.max-iterations`, default 2'],
+    ['rules/compound-engineering/orchestration.md', '`maxIterations` from the default-branch manifest, default 2'],
+    ['rules/git/pull-requests.md', 'from the cap round on (`review.max-iterations`, default 2, or 3 when no CI runs on the pull request), deferred into a tracker sub-issue'],
 ]);
 
 test('the security lenses read the whole pull request in every round', function (): void {
