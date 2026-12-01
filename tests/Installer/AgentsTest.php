@@ -2496,7 +2496,7 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
     expect($rule)->toContain('Bash is granted for a named, closed purpose per agent');
     expect($rule)->toContain('No outbound network request of any kind');
     expect($rule)->toContain(
-        'Read-only agents (`leonardo`, `splinter`, `april`, `krang`, `casey`, `shredder`) never create, modify, or delete a tracked file through Bash',
+        'Read-only agents (`leonardo`, `splinter`, `bebop`, `rocksteady`, `baxter`, `april`, `krang`, `casey`, `shredder`) never create, modify, or delete a tracked file through Bash',
     );
     expect($rule)->toContain('**Residual risk — stated plainly, never assumed away.**');
     expect($rule)->toContain('not expressible');

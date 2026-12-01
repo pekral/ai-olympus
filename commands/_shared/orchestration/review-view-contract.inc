@@ -16,7 +16,7 @@ The dispatch carries the pull request URL and its head SHA, the shared brief pat
 
 **How `krang` builds it, and why it is atomic.**
 
-1. In the first round, and whenever the head object is missing, fetch the head: `git fetch origin "pull/<n>/head"`.
+1. In the first round, and whenever the head object is missing, fetch the head: `git fetch origin "pull/<n>/head"`. `<n>` is the pull-request number, digits only: check it against `^[0-9]+$` before it reaches the command.
 2. Create a temporary directory beside the final one with `mktemp -d`. Write into it, in this order, with every command in one `&&` chain: `pr.json` (the output of `skills/code-review-github/scripts/load-issue.sh`), `diff.patch` (the canonical diff `<base>...<head>`, with the flags of `@rules/code-review/general.md` *Baseline resolution*, paragraph *Fingerprint the effective PR diff*), `diff.fingerprint` (the first field of `git patch-id --verbatim` over `diff.patch`), `review.md` (the output of `<skills>/_shared/cr-header.sh --report` on `pr.json`, or an empty file when none exists), and last `head` (the head SHA).
 3. A pack is complete only when every command exited 0 and `diff.patch` and `diff.fingerprint` are not empty. Then rename the temporary directory to the final name. On any failure remove the temporary directory and build no pack: the views load the pull request themselves.
 
