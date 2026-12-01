@@ -29,9 +29,9 @@ test('from the cap round on the orchestrator decides every finding in every roun
         ->toContain('The orchestrator takes the same decisions in the third round, the fourth round, and every later round')
         ->toContain('The operator is asked only when no path meets the task.')
         ->toContain('the question says what it tried and why each failed.')
-        ->toContain('| `fix-round` |')
-        ->not->toContain('cap-reached-hard-blockers')
-        ->not->toContain('cap-spent-after-convergence');
+        ->toContain('| `fix-round` |');
+    expect($contract)->not->toContain('cap-reached-hard-blockers');
+    expect($contract)->not->toContain('cap-spent-after-convergence');
 
     expect(judgeRoundsFile('commands/_shared/orchestration/process-code-review.inc'))
         ->toContain('**The cap round — the deferral boundary, decided by the orchestrator.**')
