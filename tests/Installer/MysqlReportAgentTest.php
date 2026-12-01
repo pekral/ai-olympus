@@ -8,7 +8,7 @@ test('casey ships on both platforms as a read-only agent (issue #180)', function
     $codex = (string) file_get_contents($packageDir . '/codex/agents/casey.toml');
 
     expect($claude)->toMatch('/^name: casey$/m')
-        ->and($claude)->toMatch('/^disallowedTools: Write, Edit$/m')
+        ->and($claude)->toMatch('/^disallowedTools: Write, Edit, WebSearch, WebFetch$/m')
         ->and($claude)->toContain('Run `@skills/mysql-problem-solver/SKILL.md` with `MODE=cr-report`')
         ->and($codex)->toContain('name = "casey"')
         ->and($codex)->toContain('First read `.codex/agent-instructions/casey.md` in full');

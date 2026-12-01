@@ -594,7 +594,7 @@ test('every dispatched agent reads and appends to the shared task brief', functi
 test('every agent definition declares the model its role calls for', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $expected = [
-        'april' => 'haiku',
+        'april' => 'sonnet',
         'casey' => 'sonnet',
         'donatello' => 'sonnet',
         'krang' => 'opus',
@@ -1051,7 +1051,7 @@ test('agents directory ships the april release-announcer subagent with required 
     $content = (string) file_get_contents($agentPath);
     expect($content)->toContain('name: april');
     expect($content)->toContain('tools: Read, Glob, Grep, Bash');
-    expect($content)->toContain('model: haiku');
+    expect($content)->toContain('model: sonnet');
     expect($content)->toContain('no-hollow-AI-phrasing contract');
     expect($content)->toContain('@skills/resolve-issue/references/source-detection.md');
     // Read-only stance: never edits, commits, pushes, or merges.
@@ -1162,6 +1162,11 @@ test('raphael runs the project interactive-testing skill for its sandbox rules',
     expect($interactiveTesting)->toContain('In Claude Code, use Claude in Chrome (the `mcp__claude-in-chrome__*` tools).');
     expect($raphael)->toMatch('/^tools: Read, Glob, Grep, Bash, .*mcp__claude-in-chrome__navigate.*mcp__claude-in-chrome__computer/m');
     expect($raphael)->toContain('**Drive the UI in the interactive web browser available to this session**');
+    // When Claude in Chrome is not connected, the testing rules allow the desktop app's built-in browser, so raphael holds those tools and names the fallback (issue #752).
+    expect($raphael)->toMatch(
+        '/^tools: .*mcp__Claude_Browser__tabs_create.*mcp__Claude_Browser__tabs_close.*mcp__Claude_Browser__navigate.*mcp__Claude_Browser__computer/m',
+    );
+    expect($raphael)->toContain('the desktop app\'s built-in browser (the `mcp__Claude_Browser__*` tools)');
     expect($raphael)->toContain('Shell-driven automation supplies supplementary evidence only, never the verdict.');
     expect($interactiveTesting)->not->toContain('wait for them to log in');
     expect($interactiveTesting)->toContain('Use the project URL supplied by the user');
@@ -2531,10 +2536,11 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
     // file) — disallowedTools is always a new, additive line, never a replacement.
     $expectedDisallowed = [
         'leonardo' => 'Write, Edit',
-        'april' => 'Write, Edit',
-        'krang' => 'Write, Edit',
-        'casey' => 'Write, Edit',
-        'shredder' => 'Write, Edit',
+        'april' => 'Write, Edit, WebSearch, WebFetch',
+        'krang' => 'Write, Edit, WebSearch, WebFetch',
+        'casey' => 'Write, Edit, WebSearch, WebFetch',
+        'shredder' => 'Write, Edit, WebSearch, WebFetch',
+        'raphael' => 'Write, Edit, WebSearch, WebFetch',
         'splinter' => 'Write, Edit',
         'donatello' => 'WebSearch, WebFetch',
     ];
