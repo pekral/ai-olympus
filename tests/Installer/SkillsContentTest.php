@@ -2234,8 +2234,8 @@ test('the round-3 deferral boundary triages every remaining finding into exactly
     expect(is_executable($scriptPath))->toBeTrue();
 
     // Round 3 defers instead of failing, but only for a non-security Moderate.
-    expect($skill)->toContain('6. **The cap round — the deferral boundary.**');
-    expect($skill)->toContain('**Critical outside security → hard stop.** Never deferred, never filed as a sub-issue.');
+    expect($skill)->toContain('6. **The cap round — the deferral boundary, decided by the orchestrator.**');
+    expect($skill)->toContain('**Critical outside security → fixed in this pull request**, in as many rounds as that takes.');
     expect($skill)->toContain('**Security finding (the S1–S3 carve-out, at any severity) → up to two more rounds');
     expect($skill)->toContain('`commands/_shared/orchestration/review-round-three-deferral.inc`');
 
@@ -2245,8 +2245,8 @@ test('the round-3 deferral boundary triages every remaining finding into exactly
     expect($reference)->not->toContain('It blocks or materially complicates a planned capability');
 
     // A Moderate that satisfies neither criterion blocks — it never silently vanishes.
-    expect($reference)->toContain('## A Moderate that satisfies neither criterion still blocks');
-    expect($reference)->toContain('Exactly one of *deferred* or *blocking* always applies to every non-security Moderate');
+    expect($reference)->toContain('## A Moderate that satisfies neither criterion is fixed');
+    expect($reference)->toContain('Exactly one of *deferred*, *judged outside the assignment*, or *fixed* always applies to every non-security Moderate');
 
     // GitHub attaches under any parent; the EPIC label is another skill's convention.
     expect($reference)->toContain('**The parent needs no `EPIC` label.**');

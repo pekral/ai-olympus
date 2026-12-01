@@ -30,7 +30,7 @@ test('the review-state self-test proves each rule of a late security finding (is
     'a finding the classifier does not tag as security:F_STRUCT',
     'a finding of the history-exposure lens:F_HIST',
     'a point that needs verification:F_SEC_NOEV',
-    'the next round of a late finding the classifier did not tag never escalates with cap-spent-after-convergence',
+    'the next round of a late finding the classifier did not tag never escalates',
     'a late finding open in the state makes the next round run every lens',
     'a late report without a finding is refused',
     'a late finding below the cap continues the loop',
@@ -50,8 +50,7 @@ test('the review-state contract owns the late rule and leonardo points at it (is
     expect(lateSecurityFindingFile('commands/_shared/orchestration/review-review-state.inc'))
         ->toContain('**A security finding reported late counts for its round.**')
         ->toContain('`review-state.sh late --state <file> --input <report>`')
-        ->toContain('No late finding escalates with `cap-spent-after-convergence`')
-        ->toContain('The round limit and the two security rounds stay as they are.')
+        ->toContain('The two security rounds stay as they are.')
         ->toContain('**Every finding of a late report is a security finding.**')
         ->toContain('so `krang` passes `review depth: full` to the round that fixes it');
 

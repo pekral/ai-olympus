@@ -63,7 +63,7 @@ The dispatch carries:
 1. Review the head SHA in your own review worktree. Fix nothing and dispatch nobody: `krang` dispatches `donatello` between rounds.
 2. Publish nothing. No comment, no label, no status, and no pull-request update.
 3. Append `### splinter — Security view <head SHA>` to the shared brief under the append lock, with the elements of *Report shape* below and your handoff. Append your audit lines per the *Output* field. Then write one line with `cat >` to `.claude/run/<source-slug>.view-splinter-<head SHA>`, on every path, `Blocked` included: `clean` or `not-clean`, as condition 2 of `@rules/code-review/publishing-cases.md` *The last round publishes in its own run* defines it.
-4. **A security finding is never deferred.** Every finding you report blocks convergence at its own severity, and the cap round of `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 6 defers none of them. `krang` runs the next round.
+4. **A security finding is never deferred.** Every finding you report blocks convergence at its own severity, and the decisions of `krang` from the cap round on (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 6) defer none of them. `krang` runs the next round.
 
 ## Report shape
 

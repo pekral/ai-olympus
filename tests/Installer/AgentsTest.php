@@ -79,7 +79,7 @@ test('leonardo owns every code-review wrapper and the no-source fallback (issue 
     // It owns the convergence loop that argos used to drive.
     expect($content)->toContain('@skills/process-code-review/SKILL.md');
     expect($content)->toContain(
-        'the default-branch manifest key `review.max-iterations`, default 3, which `<commands>/_shared/review-state.sh` reads and enforces',
+        'the default-branch manifest key `review.max-iterations`, default 2 (3 when no CI runs on the pull request), which `<commands>/_shared/review-state.sh` reads and enforces',
     );
     expect($content)->not->toContain('never raise the cap');
     // The inline security pass is leonardo's own, so the delegation flag must never be set.
@@ -222,7 +222,7 @@ test('leonardo grants the round-3 sub-issue write its step-10 obligation assigns
     // Step 10 assigns leonardo the round-3 deferral outcome, whose write is a `gh issue create`, an
     // `addSubIssue` mutation, and an `acli jira workitem create` — none of them a wrapper the
     // boundary named. Obligation and permission must always agree.
-    expect($leonardo)->toContain('a non-security Moderate that clears the filing bar becomes a sub-issue of the source tracker item');
+    expect($leonardo)->toContain('a non-security Moderate that clears the filing bar may become a sub-issue of the source tracker item');
     expect($boundary)->toContain('skills/process-code-review/scripts/file-deferred-moderate.sh');
     // The grant is the script, never a hand-typed equivalent of what it runs.
     expect($boundary)->toContain('never a hand-typed `gh issue create` / `addSubIssue` / `acli jira workitem create`');
