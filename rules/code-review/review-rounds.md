@@ -1,5 +1,5 @@
 ---
-description: Code Review — a round after the first: what the delta scopes, the light round, later rounds that raise only new Critical findings, how a finding is settled, and whether another round runs at all. Companion to code-review/general.md, read on demand.
+description: Code Review — a round after the first: what the delta scopes, the light round, later rounds that raise only new Critical findings, how a finding is settled, whether another round runs at all, and how a rebase decides it. Companion to code-review/general.md, read on demand.
 paths:
   - ".claude/rules/code-review/review-rounds.md"
 ---
@@ -82,6 +82,7 @@ Another round runs only when one of exactly two things changed since the reviewe
 - a commit carrying only the verbatim output of the project's fixers — code style, import order, normalisation,
 - a comment-only, docblock-only, README-only, or CHANGELOG-only change,
 - a content-identical history rewrite — a rebase, squash, amend, or force-push, already covered by the diff fingerprint of *Baseline resolution* in `@rules/code-review/general.md`,
+- a rebase that resolved no conflict, decided by *A rebase decides by its conflict (issue #738)* below,
 - a reviewer comment that asks for nothing actionable.
 
 **Three things this never relaxes.** A new **actionable reviewer comment** is unfulfilled feedback and keeps its own gate, unchanged. A finding still open from the previous round blocks exactly as before, because carrying a verdict forward carries its open findings with it. And **an unclear classification counts as business logic**: an unclear commit gets the round. This trigger never converts an unexamined change into an examined one.
@@ -89,3 +90,27 @@ Another round runs only when one of exactly two things changed since the reviewe
 **The review-only path decides it with a script.** A review-only run (`/report-code-review`) classifies nothing by reading a diff or a comment. `<commands>/_shared/review-carry-forward.sh decide` compares the recomputed diff fingerprint and assignment fingerprint with the newest trusted review, and only an identical diff and an identical assignment carry the verdict forward (`commands/_shared/krang-workflow.inc` *Review-only mode — `/report-code-review`*).
 
 **Who classifies, and from what.** The agent holding the new head commit classifies it from the **commit's own diff**, never from its subject line — a `chore(gate):` subject is not evidence of what the commit contains. It records the classification next to the carried-forward verdict, so a reader can disagree with it.
+
+### A rebase decides by its conflict (issue #738)
+
+A rebase onto the default branch gives the head a new SHA and can shift the context lines around the branch's own hunks. That moves the effective-diff fingerprint although the branch's own change is identical. This section decides, for every rebase, whether a new round runs. It is the one owner of that decision, and every other file points here.
+
+The executor that rebases records one fact in its handoff and in the brief: `Rebase conflict: none` or `Rebase conflict: resolved`. The executor is `donatello` (`commands/_shared/orchestration/batch-preparation.inc` *Bring a unit to the default branch tip*) or the session that runs `git rebase` itself (`commands/_shared/orchestration/process-code-review.inc` *Steps*).
+
+- **`none`** means no conflict stopped the rebase: `git rebase` exited `0` without a `git rebase --continue`, or `gh pr update-branch --rebase` succeeded (GitHub refuses it on a conflict).
+- **`resolved`** means a conflict stopped the rebase and the executor resolved it.
+- **A missing, unreadable, or unclear record counts as `resolved`.** The decision never reads the conflict from the fingerprint, a commit message, or a comment.
+
+The decision, for a pull request whose newest trusted review is converged (0 Critical, no undeferred Moderate):
+
+1. **`Rebase conflict: none`, and the converged review covered the head before the rebase.** The review covers it when its `Reviewed revision:` equals that head, or its `Reviewed diff fingerprint:` equals the fingerprint of that head. No new round runs, whatever the new fingerprint is. The carried verdict keeps its findings and their dispositions. The run records `CR skipped — rebase without conflict, verdict carried from <old head> to <new head>` in the brief and in the final report.
+2. **`Rebase conflict: resolved`.** A new round runs. It reviews at least the places the conflict resolution changed, which the executor names by file in its record. The three whole-PR gates of *Incremental Review Scope* in `@rules/code-review/general.md` stay whole. A baseline that the rebase detached keeps its fallback to the whole PR diff.
+3. **No converged review exists.** The pull request is reviewed as before. This section only decides whether an existing approval carries over.
+
+**The carried verdict is published as a record for the new head.** The merge step accepts a record only when its `Reviewed revision:` equals the head, or its `Reviewed diff fingerprint:` equals the recomputed one (`@skills/merge-github-pr/SKILL.md` step 2 *Pre-checks*). After a carry under item 1, `krang` starts a `publish: now` run of `leonardo`. That run reviews nothing. It republishes the counts and findings of the carried report unchanged, with the new head, the recomputed fingerprint, and `Review scope: carried over from <old head> — rebase without conflict`. When the new fingerprint equals the recorded one, no record is published.
+
+**What this never relaxes.**
+
+- CI and the pre-merge quality gate run on the new head in every case (`@skills/resolve-issue/references/quality-gates.md` *Rebase that moves the head — analyse the incoming changes first*, `@rules/git/general.md` *A history rewrite re-runs the gate*).
+- A new actionable reviewer comment, an unresolved carried-over finding, and a changed assignment keep their own gates, as *When another review round runs at all* states.
+- A commit that the rebase did not replay, such as a fix pushed after the review, is not a rebase. It follows *When another review round runs at all*.

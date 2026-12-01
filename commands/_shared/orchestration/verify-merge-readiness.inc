@@ -155,6 +155,15 @@ Compare it with the newest trusted converged review. Trust means the author asso
 `OWNER`, `MEMBER`, or `COLLABORATOR`, its hidden actor marker matches its author, and its recorded
 fingerprint is present.
 
+When this run moved the head with a rebase, the `Rebase conflict:` record decides first
+(`@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)*).
+`none` with a converged review that covered the head before the rebase carries the
+review forward even when the fingerprint differs: record
+`CR skipped — rebase without conflict, verdict carried` with both heads, publish the record for
+the new head as that section states, and go to step 3.
+`resolved`, or a missing record, starts a round over at least the resolved files. The comparison
+below decides every other case.
+
 - When the fingerprints match, the effective PR diff is content-identical. Preserve the prior
   finding dispositions and do not dispatch another code-review round solely because the head SHA
   changed.
