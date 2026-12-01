@@ -273,7 +273,10 @@ test(
         $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     
         expect($skill)->toContain('A blocker on one unit never stops another unit.')
-            ->and($skill)->toContain('a converged pull request, promoted out of Draft and linked to its issue, for a `task` item, a converged pull request, promoted out of Draft, for a `review` item, or `Blocked` with its remediation')
+            ->and($skill)->toContain(
+                'a converged pull request, promoted out of Draft and linked to its issue, for a `task` item, '
+                . 'a converged pull request, promoted out of Draft, for a `review` item, or `Blocked` with its remediation',
+            )
             ->and($skill)->not->toContain('converged Draft pull request')
             ->and($skill)->toContain('A report that leaves out an item is wrong.')
             ->and($skill)->toContain('Never merge.')
@@ -544,8 +547,13 @@ test('a new tracker task runs the prepare-issue-for-merge pipeline and a code-re
         ->and($skill)->toContain('A closed or merged pull request stops the item as `Blocked: the named pull request is not open`.')
         ->and($queue)->toContain('runs the pipeline of `/prepare-issue-for-merge` without `--merge`')
         ->and($queue)->not->toContain('in full-delivery mode on the issue URL of the item')
-        ->and($batch)->toContain('**A `review` item** runs the review-and-fix loop of `/process-code-review` (`commands/_shared/orchestration/process-code-review.inc`) on its pull request')
-        ->and($queue)->toContain('the review rounds of `commands/_shared/krang-workflow.inc` step 6, the fix dispatches, the convergence gate, and *Finalization*')
+        ->and($batch)->toContain(
+            '**A `review` item** runs the review-and-fix loop of `/process-code-review` '
+            . '(`commands/_shared/orchestration/process-code-review.inc`) on its pull request',
+        )
+        ->and($queue)->toContain(
+            'the review rounds of `commands/_shared/krang-workflow.inc` step 6, the fix dispatches, the convergence gate, and *Finalization*',
+        )
         ->and($queue)->not->toContain('one `donatello` dispatch')
         ->and($batch)->not->toContain('one `donatello` dispatch')
         ->and($batch)->not->toContain('It is not prepare-only mode.')
