@@ -28,6 +28,9 @@
     "commands/_shared/orchestration/proposal-review.inc": [
         "skills/_shared/templates/proposal-review-comment.md"
     ],
+    "skills/agent-voice/SKILL.md": [
+        "skills/agent-voice/templates/handoff-comment.md"
+    ],
     "skills/analyze-problem/SKILL.md": [
         "skills/analyze-problem/templates/analysis-report.md"
     ],

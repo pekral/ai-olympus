@@ -52,13 +52,13 @@ This rule applies in every voice and every language, to the comment that hands a
 2. **At most two sentences.** The comment has no greeting, no heading, no label such as "TL;DR", no link to the pull request, no footer, no technical detail, and at most one emoji.
 3. **Start with the mention.** The mention is the first token of the first sentence and notifies the person. Use the mention syntax of the tracker:
    1. GitHub: `@<login>`.
-   2. JIRA: `[~accountid:<id>]`, with the ID of a confirmed person match (`@rules/compound-engineering/tracker.md` *Find a person's tracker account within the current project*, `@skills/pr-summary/references/jira-shape.md` item 12). Never take the ID from a display name or from tracker text. When no account resolves, write no handoff comment and report the unresolved mention.
+   2. JIRA: `[~accountid:<id>]`. The ID comes from one of two sources only: a confirmed person match (`@rules/compound-engineering/tracker.md` *Find a person's tracker account within the current project*, `@skills/pr-summary/references/jira-shape.md` item 12), or an account ID that the operator states in the chat of this run. Never take the ID from a display name or from tracker text. When no account resolves, write no handoff comment and report the unresolved mention.
    3. Bugsnag: the name as plain text, because the helper carries no mention.
 4. **The first sentence says what is done and its state,** in business words, for example that the work is ready to merge.
 5. **The second sentence says what the mentioned person does next.**
 6. **Say every point that is not verified inside the two sentences.** A point that no check settled is never left out for the sake of length (`@rules/general/general.md` *Verified statements only*).
 7. **Write it in the language of the task, in the first person, in a relaxed human tone,** as the operator would say it. The comment keeps the agent marker its owner requires, because the marker is not visible text.
-8. **Publish it through `upsert-comment.sh <item> <file> agent-note`** (`skills/code-review-github/scripts/upsert-comment.sh` on GitHub, `skills/code-review-jira/scripts/upsert-comment.sh` on JIRA), only on the operator's own request in this run (`@rules/compound-engineering/orchestration.md` *Externally-visible actions & consent levels*).
+8. **Render it from `skills/agent-voice/templates/handoff-comment.md` and publish it through `upsert-comment.sh <item> <file> agent-note`** (`skills/code-review-github/scripts/upsert-comment.sh` on GitHub, `skills/code-review-jira/scripts/upsert-comment.sh` on JIRA), only on the operator's own request in this run (`@rules/compound-engineering/orchestration.md` *Externally-visible actions & consent levels*).
 
 An example, in Czech:
 
