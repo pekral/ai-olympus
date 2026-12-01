@@ -15,7 +15,7 @@ The approval check of step 2 also runs *The trusted helper-agents check* below, 
 
 These steps read the loader document of the procedure, and no other loader document: every field of step 1 that step 2 reads (`isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`), the `files[]` list of the trusted classifier and of the dependency-only exemption, and the base ref of `references/low-risk-path.md`.
 
-**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export of `references/merge-exemptions.md` *The trusted classifier* item 7 whenever that item applies: `<clone>` reads `<export>`, the verifier call is the export call of that item with the same path lists, and `installed-copy-verdict=verified` reads `trusted-export-verdict=verified`. The export needs no clone, no install, and no gate lock, and one export serves every agent of the run.
+**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export of `references/merge-exemptions.md` *The trusted classifier* item 7 whenever that item applies: `<clone>` reads `<work>/tree`, the verifier call is the export call of that item with the same path lists, and `installed-copy-verdict=verified` reads `trusted-export-verdict=verified`. The export builds its own bare store below the run directory and reads nothing from the checkout. It needs no clone, no install, and no gate lock, and the root session builds one export that every agent of the run proves again.
 
 ## The procedure
 

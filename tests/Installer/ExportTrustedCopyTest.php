@@ -19,7 +19,7 @@ test('the export script is executable, runs once in the shell self-tests, and re
 
     expect(is_executable($path))->toBeTrue()
         ->and($script)->toStartWith('#!/usr/bin/env bash')
-        ->and($script)->toContain('#   The script reads no file beside itself, so a caller runs it from the blob of the commit:')
+        ->and($script)->toContain('#   The script reads no file beside itself, so a caller runs it from the blob of the commit in the store:')
         ->and($script)->toContain('export GIT_NO_REPLACE_OBJECTS=1')
         ->and($script)->toContain('GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null')
         ->and($script)->not->toContain('composer install')
@@ -33,7 +33,17 @@ test('the export self-test pins every refusal of the issue and the tip that move
     foreach ([
         'a changed exported file is refused by verify-only',
         'a changed exported file is never overwritten by a second export',
-        'a path with no blob anywhere is refused',
+        'a path with no entry anywhere is refused',
+        'a directory is no file',
+        'a submodule entry is not a regular file',
+        'an exported path that is a directory is not a regular file',
+        'a forged tree in the checkout store never reaches the export: it is refused, or it holds the genuine blob',
+        'the forged content is never written into the directory',
+        'a directory outside the run directory is refused',
+        'a directory that is not a trusted-export work directory is refused',
+        'a store that borrows the objects of another repository is refused',
+        'a store that is not the one of the work directory is refused',
+        'a tip that was never fetched into the store is refused',
         'one refused path refuses the whole export',
         'a project skill that is a symbolic link is refused',
         'a file below a symbolically linked directory of the commit is refused',
@@ -52,7 +62,7 @@ test('the export self-test pins every refusal of the issue and the tip that move
         'a tip that moved and changed no helper blob keeps the export and its verdict',
         'a tip that moved and changed a helper blob refuses the export',
         'a directory that holds foreign files is not an export',
-        'a directory that others can write is refused',
+        'a work directory that others can write is refused',
     ] as $label) {
         expect($script)->toContain($label);
     }
@@ -87,15 +97,25 @@ test('the trusted classifier section owns the export, the installs only for an u
     );
 
     expect($section)->toContain('7. **The trusted export — no clone, no install, no gate lock.**')
-        ->and($section)->toContain('`<skills>/_shared/export-trusted-copy.sh`, whose header owns the checks')
+        ->and($section)->toContain('The run executes its blob of `TIP` from the store of step 3 and never a file of a worktree, and its header owns the checks.')
+        ->and($section)->toContain('**The object store is the export\'s own, never the checkout\'s.**')
+        ->and($section)->toContain('A tree planted in that store under the id of the real tree would make the export print `verified` for foreign code.')
+        ->and($section)->toContain('It writes no object and no ref into the checkout, and it reads no file of the checkout.')
         ->and($section)->toContain(
-            'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins, fetched by object id',
+            'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins. The script fetches that commit into the same store',
         )
-        ->and($section)->toContain('An empty path list, a `TIP` that is not a full object id, a path with no blob, a blob that is a symbolic link')
+        ->and($section)->toContain('An empty path list, a `TIP` that is not a full object id, a `TIP` that the store lacks, a path with no entry, a tree, a submodule')
+        ->and($section)->toContain('`mktemp -d` created directly below the run directory (`.claude/run/` or `.codex/run/`) with no group or other permission')
         ->and($section)->toContain('A caller lists the exact helper files and every file they source, never a tree')
-        ->and($section)->toContain('`git fetch --quiet origin "+refs/heads/<default branch>:refs/remotes/origin/<default branch>"`')
-        ->and($section)->toContain('`export=<export> tip=<TIP> package=<commit id or none>` under `## Trusted copy` in the brief')
-        ->and($section)->toContain('A second export or clone for the same `TIP` is never built.')
+        ->and($section)->toContain('git init --quiet --bare --template= "<work>/store.git"')
+        ->and($section)->toContain('fetch --quiet --depth=1 --no-tags --no-write-fetch-head "https://github.com/<owner>/<name>.git" "${TIP:?}"')
+        ->and($section)->toContain('| bash -s -- --store "<work>/store.git" --commit "${TIP:?}" --dest "<work>/tree" <paths>)')
+        ->and($section)->not->toContain('git fetch --quiet origin')
+        ->and($section)->not->toContain('--repo "<checkout>"')
+        ->and($section)->toContain('**The root session builds it once, before the first review round.**')
+        ->and($section)->toContain('`export=<work> tip=<TIP> package=<commit id or none>` under `## Trusted copy` in the header of the brief itself')
+        ->and($section)->toContain('The reviewers and every later agent of the run only read that line and prove their own paths again with `--verify-only`')
+        ->and($section)->toContain('and none is built a second time for the same `TIP`.')
         ->and($section)->toContain('A move that changes no listed blob keeps the export and its verdict. A move that changes one refuses it')
         ->and($section)->toContain('`run-gate.sh` is not involved')
         ->and($section)->toContain('so the clone runs no install for a tracked file')
@@ -112,7 +132,7 @@ test('every reader of a trusted copy takes the export through the one owner and 
     $leonardo = exportTrustedCopySource('agents/leonardo.md');
 
     expect($parser)->toContain('**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export')
-        ->and($parser)->toContain('The export needs no clone, no install, and no gate lock, and one export serves every agent of the run.')
+        ->and($parser)->toContain('The export builds its own bare store below the run directory and reads nothing from the checkout.')
         ->and($parser)->toContain(
             'the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install',
         )
@@ -120,11 +140,12 @@ test('every reader of a trusted copy takes the export through the one owner and 
             'The trusted export of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7 '
             . 'replaces the clone and the verifier call',
         )
-        ->and($delivery)->toContain('as `<export>/<adapter path>` when the trusted export serves the run')
+        ->and($delivery)->toContain('as `<work>/tree/<adapter path>` when the trusted export serves the run')
         ->and($krang)->toContain('## Trusted copy       <the one trusted export (`export=<dir> tip=<TIP> package=<commit id or none>`)')
-        ->and($krang)->toContain('every later agent of the run reads it and proves the copy again, and builds none for the same `TIP`')
+        ->and($krang)->toContain('written by the root session, which builds the export before the first review round and records it itself')
+        ->and($krang)->toContain('**The merge-preparation draft joins the first round.**')
         ->and($leonardo)->toContain(
-            'reuse the one the brief\'s `## Trusted copy` records after your own verifier call, and build none for the same `TIP`',
+            'read the one the root session recorded under the brief\'s `## Trusted copy`, prove your own paths again with `--verify-only`, and build none',
         );
 });
 
@@ -133,13 +154,15 @@ test('the network exception and the consent table name the two fetches of the ex
 
     expect($rule)->toContain(
         'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` '
-            . '*The trusted classifier* item 7 instead of the clone',
+            . '*The trusted classifier* item 7 instead of the clone. The export creates a new bare repository below the run directory',
     )
-        ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`. It runs no install and takes no gate lock')
+        ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`. It writes no object and no ref into the checkout and reads nothing from it')
         ->and($rule)->toContain(
-            '| Build or re-prove the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 7',
+            '| Build (the root session) or re-prove (`leonardo`, `splinter`) the trusted export of `skills/merge-github-pr/references/merge-exemptions.md`',
         )
-        ->and($rule)->toContain('with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |');
+        ->and($rule)->toContain('Nothing is written into the checkout; the root session removes it at the end')
+        ->and($rule)->toContain('like the clone above, with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |')
+        ->and($rule)->toContain('**The `april` draft of merge preparation is one more exception, and it adds no fan-out of its own.**');
 });
 
 test('the history-exposure line never stands in the header block of the GitHub record', function (): void {
@@ -167,21 +190,26 @@ test('the history-exposure line never stands in the header block of the GitHub r
         ->and($cr)->toContain('focused marker: the history-exposure line in the header block reads as focused');
 });
 
-test('the merge-preparation draft runs beside the review round and only the verdict fields wait for the barrier', function (): void {
+test('the merge-preparation draft is one more blocking dispatch of the first review round and the decisions wait for the barrier', function (): void {
     $readiness = exportTrustedCopySource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $april = exportTrustedCopySource('agents/april.md');
+    $preparation = exportTrustedCopySource('commands/_shared/orchestration/merge-preparation.inc');
 
     expect($readiness)->toContain('**Prepare the draft while the review round runs.**')
         ->and($readiness)->toContain(
-            'In a run that starts its dispatches in the background (the operator batch of `commands/_shared/orchestration/batch-preparation.inc`)',
+            'dispatch `april` in *Merge-preparation draft mode* as one more blocking `Task` in the first message that dispatches the review round, on every path',
         )
-        ->and($readiness)->toContain('In a run that dispatches one agent at a time, skip the draft and run the dispatch below unchanged.')
+        ->and($readiness)->not->toContain('skip the draft and run the dispatch below unchanged')
         ->and($readiness)->toContain('The draft publishes nothing and deletes nothing.')
+        ->and($readiness)->toContain('It renders no `Decisions before merge`, because the round can open or settle a decision.')
         ->and($readiness)->toContain(
-            'It fills only the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block',
+            'It renders `Decisions before merge` again from the brief\'s `## Open decisions` and `## Decided before merge`, and it fills the verdict',
         )
         ->and($readiness)->toContain('A head that moved after the draft was prepared discards the draft')
+        ->and($readiness)->toContain('Before the first review round, the root session builds the trusted export')
+        ->and($preparation)->toContain('`Task` in the first message of the review round, on every path')
         ->and($april)->toContain('## Merge-preparation draft mode')
-        ->and($april)->toContain('It publishes nothing and deletes nothing.')
-        ->and($april)->toContain('it discards the draft when the head moved');
+        ->and($april)->toContain('as one more blocking `Task` in the first message of the review round')
+        ->and($april)->toContain('Render no `Decisions before merge`: the round can change the decisions.')
+        ->and($april)->toContain('renders `Decisions before merge` again from the brief after the barrier');
 });
