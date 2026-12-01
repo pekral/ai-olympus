@@ -105,7 +105,9 @@ test('leonardo owns the one carry publish, and krang and the merge request start
 test('the merge step verifies a carried record from git and the loader, never from the record claim', function (): void {
     $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
 
-    expect(packageSource('skills/merge-github-pr/SKILL.md'))->toContain('A carry record counts only per `references/carried-review.md`.');
+    expect(packageSource('skills/merge-github-pr/SKILL.md'))
+        ->toContain('requires review, except an accepted carry record (`references/carried-review.md`).')
+        ->toContain('an accepted carry record, and the low-risk path (*Merge path* above), this gate is **never** waived');
     expect($reference)
         ->toContain('A carry record never stands for a review of the new head.')
         ->toContain('Its `<new head>` equals `headRefOid`')
@@ -168,4 +170,28 @@ test('the preparation step decides a rebase by the owner section before the fing
     $comparisonAt = rebaseTextPosition($readiness, 'When the fingerprints match, the effective PR diff is content-identical.');
 
     expect($ruleAt)->toBeLessThan($comparisonAt);
+});
+
+test('a carry needs every commit of the new range paired with a reviewed commit, and a history scan on a public repository', function (): void {
+    $rule = rebaseConflictRule();
+    $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
+
+    expect($rule)
+        ->toContain('**Every commit is a reviewed commit.**')
+        ->toContain(
+            '`git range-diff <old base>..<old head> <new base>..<new head>` pairs every commit of the new range with a commit of the reviewed range',
+        )
+        ->toContain('A reviewed commit that the new range drops may be empty.')
+        ->toContain('An unpaired, added, or unclear commit means `resolved`')
+        ->toContain('a pair of commits that adds and then removes a secret leaves the same tree')
+        ->toContain('On a public repository (an unreadable visibility counts as public), it also runs the `history-scan.sh range` step')
+        ->toContain('with `--base <new base> --head <new head>`')
+        ->toContain('when the scan finds anything or cannot finish');
+    expect($reference)
+        ->toContain('git range-diff "$OLD_BASE..<reviewed head>" "$NEW_BASE..<headRefOid>"')
+        ->toContain('Every commit of the new range must be paired with a commit of the reviewed range.')
+        ->toContain('An unpaired, added, or unclear commit means the gate is unmet')
+        ->toContain('the `history-scan.sh range` scan over the carried-to commits of a public repository');
+    expect(packageSource('agents/leonardo.md'))
+        ->toContain('the `git range-diff` pairing of every commit, then the one security-only check, with the history scan on a public repository');
 });
