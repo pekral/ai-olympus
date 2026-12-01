@@ -97,15 +97,21 @@ test('the trusted classifier section owns the export, the installs only for an u
     );
 
     expect($section)->toContain('7. **The trusted export — no clone, no install, no gate lock.**')
-        ->and($section)->toContain('The run executes its blob of `TIP` from the store of step 3 and never a file of a worktree, and its header owns the checks.')
+        ->and($section)->toContain(
+            'The run executes its blob of `TIP` from the store of step 3 and never a file of a worktree, and its header owns the checks.',
+        )
         ->and($section)->toContain('**The object store is the export\'s own, never the checkout\'s.**')
         ->and($section)->toContain('A tree planted in that store under the id of the real tree would make the export print `verified` for foreign code.')
         ->and($section)->toContain('It writes no object and no ref into the checkout, and it reads no file of the checkout.')
         ->and($section)->toContain(
             'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins. The script fetches that commit into the same store',
         )
-        ->and($section)->toContain('An empty path list, a `TIP` that is not a full object id, a `TIP` that the store lacks, a path with no entry, a tree, a submodule')
-        ->and($section)->toContain('`mktemp -d` created directly below the run directory (`.claude/run/` or `.codex/run/`) with no group or other permission')
+        ->and($section)->toContain(
+            'An empty path list, a `TIP` that is not a full object id, a `TIP` that the store lacks, a path with no entry, a tree, a submodule',
+        )
+        ->and($section)->toContain(
+            '`mktemp -d` created directly below the run directory (`.claude/run/` or `.codex/run/`) with no group or other permission',
+        )
         ->and($section)->toContain('A caller lists the exact helper files and every file they source, never a tree')
         ->and($section)->toContain('git init --quiet --bare --template= "<work>/store.git"')
         ->and($section)->toContain('fetch --quiet --depth=1 --no-tags --no-write-fetch-head "https://github.com/<owner>/<name>.git" "${TIP:?}"')
@@ -114,7 +120,9 @@ test('the trusted classifier section owns the export, the installs only for an u
         ->and($section)->not->toContain('--repo "<checkout>"')
         ->and($section)->toContain('**The root session builds it once, before the first review round.**')
         ->and($section)->toContain('`export=<work> tip=<TIP> package=<commit id or none>` under `## Trusted copy` in the header of the brief itself')
-        ->and($section)->toContain('The reviewers and every later agent of the run only read that line and prove their own paths again with `--verify-only`')
+        ->and($section)->toContain(
+            'The reviewers and every later agent of the run only read that line and prove their own paths again with `--verify-only`',
+        )
         ->and($section)->toContain('and none is built a second time for the same `TIP`.')
         ->and($section)->toContain('A move that changes no listed blob keeps the export and its verdict. A move that changes one refuses it')
         ->and($section)->toContain('`run-gate.sh` is not involved')
@@ -156,12 +164,16 @@ test('the network exception and the consent table name the two fetches of the ex
         'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` '
             . '*The trusted classifier* item 7 instead of the clone. The export creates a new bare repository below the run directory',
     )
-        ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`. It writes no object and no ref into the checkout and reads nothing from it')
+        ->and($rule)->toContain(
+            'from `https://github.com/pekral/ai-olympus.git`. It writes no object and no ref into the checkout and reads nothing from it',
+        )
         ->and($rule)->toContain(
             '| Build (the root session) or re-prove (`leonardo`, `splinter`) the trusted export of `skills/merge-github-pr/references/merge-exemptions.md`',
         )
         ->and($rule)->toContain('Nothing is written into the checkout; the root session removes it at the end')
-        ->and($rule)->toContain('like the clone above, with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |')
+        ->and($rule)->toContain(
+            'like the clone above, with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |',
+        )
         ->and($rule)->toContain('**The `april` draft of merge preparation is one more exception, and it adds no fan-out of its own.**');
 });
 
