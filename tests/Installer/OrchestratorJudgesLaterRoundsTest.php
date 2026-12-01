@@ -46,7 +46,8 @@ test('the judge never lowers a check and files no weakness on a public repositor
     expect($table)
         ->toContain(
             '| **Critical outside security** (including every not-fulfilled reviewer instruction, which the fulfillment gate already raises as Critical) '
-            . '| **Fixed in this pull request**, in as many rounds as that takes. Never filed as a follow-up, never judged outside the assignment.',
+            . '| **Fixed in this pull request**, in as many rounds as that takes. A finding that is still open after two fix rounds that targeted it '
+            . 'goes to the operator (`fix-rounds-spent`) and keeps blocking. Never filed as a follow-up, never judged outside the assignment.',
         )
         ->toContain('Never deferred, never filed as a follow-up, never judged outside the assignment. Still open after them')
         ->toContain('**On a public repository a follow-up issue never describes an unfixed weakness.**')
