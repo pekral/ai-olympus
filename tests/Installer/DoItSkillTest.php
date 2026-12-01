@@ -273,7 +273,7 @@ test(
         $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     
         expect($skill)->toContain('A blocker on one unit never stops another unit.')
-            ->and($skill)->toContain('a converged pull request, promoted out of Draft and linked to its issue, or `Blocked` with its remediation')
+            ->and($skill)->toContain('a converged pull request, promoted out of Draft and linked to its issue, for a `task` item')
             ->and($skill)->not->toContain('converged Draft pull request')
             ->and($skill)->toContain('A report that leaves out an item is wrong.')
             ->and($skill)->toContain('Never merge.')
@@ -437,7 +437,7 @@ test(
     
         expect($batch)->toContain('git -C <worktree> switch -c "<branch>" "origin/<Base branch>"')
             ->and($batch)->toContain('**This item is the one statement of the start point of such a unit.**')
-            ->and($batch)->toContain('or from its checked `Base branch` (item 4)')
+            ->and($batch)->toContain('A unit with a `Base branch` (item 4) skips *Bring a unit to the default branch tip*')
             ->and($batch)->not->toContain('because the pull request of a unit is opened from the default branch tip.')
             ->and($parallelUnits[1] ?? '')->not->toBe('')
             ->and($parallelUnits[1] ?? '')->not->toContain('do-it')
@@ -495,8 +495,8 @@ test('a Blocked item is no unit: the queue runs only the items that have an issu
 
     expect($skill)->toContain('1. For each item that is not `Blocked`, in queue order, run the unit as that file states')
         ->and($batch)->toContain(
-            'every item that is not `Blocked` after step 5 of the skill has an issue; '
-            . 'a `Blocked` item, and an item that depends on one, is no unit and keeps its blocker in `## Unit status`',
+            'Every item that is not `Blocked` after step 5 of the skill has one. '
+            . 'A `Blocked` item, and an item that depends on one, is no unit and keeps its blocker in `## Unit status`.',
         );
 });
 
@@ -531,4 +531,20 @@ test('an item that depends on a Blocked item is Blocked too, and the Blocked ite
         ->and($skill)->not->toContain('- Every item has one issue')
         ->and($brief)->toContain('Also one entry per `Blocked` item that has no unit, with its blocker.')
         ->and($report)->toContain('the item or its unit is `Blocked`');
+});
+
+test('a new tracker task runs the prepare-issue-for-merge pipeline and a code-review-only item runs process-code-review', function (): void {
+    $skill = normalizedPackageSource('skills/do-it/SKILL.md');
+    $queue = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
+    $batch = normalizedPackageSource('commands/_shared/orchestration/batch-preparation.inc');
+    $command = normalizedPackageSource('commands/do-it.md');
+
+    expect($skill)->toContain('it runs `@skills/process-code-review/SKILL.md` on that pull request')
+        ->and($skill)->toContain('it runs the pipeline of `/prepare-issue-for-merge` on its issue')
+        ->and($skill)->toContain('A closed or merged pull request stops the item as `Blocked: the named pull request is not open`.')
+        ->and($queue)->toContain('runs the pipeline of `/prepare-issue-for-merge` without `--merge`')
+        ->and($queue)->not->toContain('in full-delivery mode on the issue URL of the item')
+        ->and($batch)->toContain('**A `review` item** runs `@skills/process-code-review/SKILL.md` on its pull request')
+        ->and($batch)->not->toContain('It is not prepare-only mode.')
+        ->and($command)->toContain('An item that only processes code-review comments runs `/process-code-review` on its pull request.');
 });

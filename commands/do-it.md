@@ -15,8 +15,9 @@ If the instructions are empty, stop and ask for them. Follow the queue protocol 
 instructions into independently deliverable items. Reuse the issue of an item that has one, under
 the author test of the skill, and create one GitHub issue for every other item. Order the queue with
 `<skills>/_shared/order-work-queue.sh`, plan the parallel batches with `commands/_shared/plan-parallel.sh`,
-and run every item to a converged pull request through the batch mechanism of
-`commands/_shared/orchestration/batch-preparation.inc`. Then publish one report that lists every item
+and run every item through the batch mechanism of `commands/_shared/orchestration/batch-preparation.inc`.
+A new task from the issue tracker runs the pipeline of `/prepare-issue-for-merge`. An item that only
+processes code-review comments runs `/process-code-review` on its pull request. Then publish one report that lists every item
 with its pull request, its status, and its blocker. Do not merge.
 
 Change only what the assignment of each item requires. Do not implement an optimization, a
