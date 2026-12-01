@@ -321,7 +321,8 @@ test('the global and system git configuration is off for every trusted-copy git 
     $document = exportTrustedCopySource('skills/merge-github-pr/references/merge-exemptions.md');
     $section = installerDocsSection($document, '## The trusted classifier — the default-branch copy');
     $exportLines = "unset GIT_CONFIG_PARAMETERS; export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
-        . "   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false\n";
+        . '   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null '
+        . "GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false\n";
 
     expect($section)->toContain(
         'Run every git command of the check and of the run with replacement objects, hooks, the file-system monitor, '
