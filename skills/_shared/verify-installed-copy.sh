@@ -33,8 +33,10 @@
 #   `git show "${TIP:?}:skills/_shared/verify-installed-copy.sh" | bash -s -- --root ... --commit "${TIP:?}" ...`
 #   Under `--installed-reference` the default branch carries no blob of this script: the caller runs the installed copy
 #   of the clone and lists its path among the paths, so the script checks its own copy against the recorded hash.
-#   Every git command of the script reads the objects the commit names, with replacement objects, hooks, and the
-#   file-system monitor off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`, `core.fsmonitor=false`).
+#   Every git command of the script reads the objects the commit names, with replacement objects, hooks, the file-system
+#   monitor, and the user's global and system git configuration off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`,
+#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`).
+#   `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 states the rule.
 #
 # What it checks
 #   0. The git directory of the root has one worktree. Otherwise every path is refused with `other-worktree`.
@@ -67,7 +69,7 @@
 #   3  at least one path is refused, or a git command failed
 
 set -uo pipefail
-export GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
 
@@ -341,22 +343,25 @@ verify_self_test() {
   git -C "$main" update-ref "$ref" "$default_tip"
   git -C "$main" branch -q -D moved
 
-  # Every git command of the check runs with hooks and the file-system monitor off.
+  # Every git command of the check runs with hooks, the file-system monitor, and the user's global and system configuration off.
+  # The global configuration of this check is a scratch file: the real configuration of the user is never read or written.
   reset_install
-  mkdir -p "$tmp/fakebin"
+  mkdir -p "$tmp/fakebin" "$tmp/home"
+  printf '[hook "global"]\n\tcommand = touch %s/global-hook-ran\n\tevent = reference-transaction\n' "$tmp" >"$tmp/global.cfg"
   # shellcheck disable=SC2016 # the fake git expands the variables when it runs
-  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" "${GIT_CONFIG_KEY_1:-}" "${GIT_CONFIG_VALUE_1:-}" >>"%s"\nexec "%s" "$@"\n' \
+  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s|%%s|%%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" "${GIT_CONFIG_KEY_1:-}" "${GIT_CONFIG_VALUE_1:-}" "${GIT_CONFIG_GLOBAL:-unset}" "${GIT_CONFIG_NOSYSTEM:-unset}" >>"%s"\nexec "%s" "$@"\n' \
     "$tmp/git-env" "$(command -v git)" >"$tmp/fakebin/git"
   chmod +x "$tmp/fakebin/git"
-  PATH="$tmp/fakebin:$PATH" bash "$script" --root "$main" --commit "$(tip)" "$file" >/dev/null 2>&1
+  HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.cfg" GIT_CONFIG_SYSTEM="$tmp/global.cfg" PATH="$tmp/fakebin:$PATH" \
+    bash "$script" --root "$main" --commit "$(tip)" "$file" >/dev/null 2>&1
   checks=$((checks + 1))
-  if [[ -s "$tmp/git-env" ]] && ! grep -qvxF '2|core.hooksPath|/dev/null|core.fsmonitor|false' "$tmp/git-env"; then
-    echo 'ok    every git command runs with hooks and the file-system monitor off'
+  if [[ -s "$tmp/git-env" ]] && ! grep -qvxF '2|core.hooksPath|/dev/null|core.fsmonitor|false|/dev/null|1' "$tmp/git-env"; then
+    echo 'ok    every git command runs with hooks, the file-system monitor, and the global and system configuration off'
   else
-    echo "FAIL: a git command ran without hooks and the file-system monitor off: $(sort -u "$tmp/git-env" 2>/dev/null | tr '\n' ' ')" >&2
+    echo "FAIL: a git command ran with hooks, the file-system monitor, or the global or system configuration on: $(sort -u "$tmp/git-env" 2>/dev/null | tr '\n' ' ')" >&2
     failures=$((failures + 1))
   fi
-  rm -rf "$tmp/fakebin" "$tmp/git-env"
+  rm -rf "$tmp/fakebin" "$tmp/git-env" "${tmp:?}/home" "$tmp/global.cfg"
 
   # A root that shares its git directory with another worktree.
   reset_install

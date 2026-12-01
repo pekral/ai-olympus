@@ -30,7 +30,8 @@
 #   that holds a hook or `info/attributes`, sets the two refs that name the default branch from the validated commit on
 #   every call, never from a ref it finds, and hashes every exported file again against its blob on every call.
 #   Every fetch into the store allows the `https` protocol only (`protocol.allow=never`, `protocol.https.allow=always`),
-#   so a planted `insteadOf` or an `ext::` URL cannot redirect it.
+#   so a planted `insteadOf` or an `ext::` URL cannot redirect it, and the global and system configuration are off, so an
+#   `insteadOf` of the user's own configuration does not apply either.
 #
 # Usage
 #   export-trusted-copy.sh [--verify-only] --store <bare repository> --commit <default-branch commit id>
@@ -60,8 +61,11 @@
 #   The script reads no file beside itself, so a caller runs it from the blob of the commit in the store:
 #   `git -C "<store>" fsck --full --strict --no-dangling && git -C "<store>" show "${TIP:?}:<path of the script>" | bash -s -- --store ...
 #   --commit "${TIP:?}" --default-branch <name> --dest ... <path>...`
-#   Every git command of the script reads the objects the commit names, with replacement objects, hooks, and the
-#   file-system monitor off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`, `core.fsmonitor=false`).
+#   Every git command of the script reads the objects the commit names, with replacement objects, hooks, the file-system
+#   monitor, and the user's global and system git configuration off (`GIT_NO_REPLACE_OBJECTS=1`, `core.hooksPath=/dev/null`,
+#   `core.fsmonitor=false`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`). A hook of the configuration
+#   (`hook.<name>.command`), a URL rewrite (`url.<base>.insteadOf`), and a protocol setting from those files therefore never
+#   apply. `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 states the rule.
 #
 # Where a file comes from (the first source that has an entry wins)
 #   1. The commit, at `skills/<rest>` or `commands/<rest>` when the path is an installed copy of that source, then at the
@@ -97,7 +101,7 @@
 #   3  at least one path is refused, or a git command failed
 
 set -uo pipefail
-export GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
 
@@ -396,11 +400,11 @@ export_self_test() {
   tmp="$(cd -P -- "$tmp" && pwd -P)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
-  # The package URL is redirected to a local repository, so no check of this test reaches the network.
-  local run="$tmp/.claude/run" main="$tmp/main" pkg="$tmp/package"
+  # The package URL is redirected to a local repository, so no check of this test reaches the network. The redirect is the
+  # variable of this process: the user's global configuration is off for the script, so an `insteadOf` there cannot do it.
+  local run="$tmp/.claude/run" main="$tmp/main" pkg="$tmp/package" real_package_url="$PACKAGE_URL"
   mkdir -p "$run"
-  printf '[url "file://%s"]\n\tinsteadOf = %s\n[protocol "file"]\n\tallow = always\n' "$pkg" "$PACKAGE_URL" >"$tmp/gitconfig"
-  export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  PACKAGE_URL="file://$pkg"
 
   local work store dest
   # The script runs in this process, so the self-test alone can allow the file protocol for its local remotes.
@@ -706,9 +710,65 @@ export_self_test() {
     --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   new_work "$base"
   ALLOW_FILE_PROTOCOL=0
-  expect 'outside the self-test a global insteadOf to a file URL cannot redirect the package fetch' 3 "trusted-export=refused|$pkgcmd|package-fetch-failed" \
+  expect 'outside the self-test a file URL cannot be the source of the package fetch' 3 "trusted-export=refused|$pkgcmd|package-fetch-failed" \
     --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd"
   ALLOW_FILE_PROTOCOL=1
+
+  # The user's global and system configuration never apply. Every check runs the script as a new process, because the script
+  # sets the two variables when it starts. The configuration files and the home directories are scratch files of this test:
+  # the real configuration of the user is never read or written.
+  local scratch_home="$tmp/home" scratch_xdg="$tmp/xdg" hook_marker="$tmp/global-hook-ran"
+  mkdir -p "$scratch_home" "$scratch_xdg/git"
+  # The user's files are `$HOME/.gitconfig` and `$XDG_CONFIG_HOME/git/config`, and the system file is a third scratch path.
+  # The hook is a configuration hook of git 2.54 and later (`hook.<name>.command` and `.event`). The reference-transaction hook
+  # runs for the ref update of the script, the post-checkout hook for a checkout.
+  printf '[hook "global-ref"]\n\tcommand = echo ref >>%s\n\tevent = reference-transaction\n[hook "global-checkout"]\n\tcommand = echo checkout >>%s\n\tevent = post-checkout\n' \
+    "$hook_marker" "$hook_marker" >"$tmp/global-hooks.cfg"
+  cp "$tmp/global-hooks.cfg" "$scratch_home/.gitconfig"
+  cp "$tmp/global-hooks.cfg" "$scratch_xdg/git/config"
+  printf '[url "file:///nonexistent-global-redirect/"]\n\tinsteadOf = %s\n[protocol]\n\tallow = always\n' "$real_package_url" >"$tmp/global-rewrite.cfg"
+  # This process exports the safe variables of the script, so the scratch environment unsets them: a plain git command and the
+  # new script process then see the configuration of a user who set nothing.
+  local scratch_env=(env -u GIT_CONFIG_GLOBAL -u GIT_CONFIG_NOSYSTEM -u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0
+    -u GIT_CONFIG_KEY_1 -u GIT_CONFIG_VALUE_1 -u GIT_NO_REPLACE_OBJECTS
+    "HOME=$scratch_home" "XDG_CONFIG_HOME=$scratch_xdg" "GIT_CONFIG_SYSTEM=$tmp/global-hooks.cfg")
+  local real_git git_major git_minor
+  real_git="$(command -v git)"
+  read -r git_major git_minor < <("$real_git" --version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')
+
+  # A global configuration hook. The fixture is sound only when a plain git command runs the hook.
+  new_work "$base"
+  rm -f "$hook_marker"
+  "${scratch_env[@]}" "$real_git" -C "$store" update-ref refs/heads/fixture "$base" >/dev/null 2>&1
+  if [[ -s "$hook_marker" ]]; then
+    assert 'the fixture is sound: a plain git command runs the hook of the global configuration' yes
+    "$real_git" -C "$store" update-ref -d refs/heads/fixture >/dev/null 2>&1
+    rm -f "$hook_marker"
+    "${scratch_env[@]}" bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool" >/dev/null 2>&1
+    assert 'a hook of the global git configuration does not run during the export' "$([[ ! -e "$hook_marker" ]] && echo yes || echo no)"
+    assert 'the same run still exports the file' "$([[ -f "$dest/$tool" ]] && echo yes || echo no)"
+  elif [[ "$git_major" -lt 2 || ( "$git_major" -eq 2 && "$git_minor" -lt 54 ) ]]; then
+    echo "skip  a hook of the global git configuration: git $git_major.$git_minor has no configuration hooks"
+  else
+    assert 'the fixture is sound: a plain git command runs the hook of the global configuration' no
+  fi
+
+  # A global URL rewrite. A fake git records, for every git command of the script, the variables it runs with and where the
+  # package URL leads under that environment. It stops every fetch, so the check reaches no network.
+  mkdir -p "$tmp/fakebin"
+  # shellcheck disable=SC2016 # the fake git expands the variables when it runs
+  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s\\n" "${GIT_CONFIG_GLOBAL:-unset}" "${GIT_CONFIG_NOSYSTEM:-unset}" "$("%s" ls-remote --get-url "%s" 2>&1)" >>"%s"\nfor a in "$@"; do [ "$a" = fetch ] && exit 1; done\nexec "%s" "$@"\n' \
+    "$real_git" "$real_package_url" "$tmp/git-env" "$real_git" >"$tmp/fakebin/git"
+  chmod +x "$tmp/fakebin/git"
+  rm -f "$tmp/git-env"
+  assert 'the fixture is sound: a plain git command follows the global rewrite of the package URL' \
+    "$([[ "$("${scratch_env[@]}" GIT_CONFIG_GLOBAL="$tmp/global-rewrite.cfg" "$real_git" ls-remote --get-url "$real_package_url" 2>&1)" == 'file:///nonexistent-global-redirect/' ]] && echo yes || echo no)"
+  new_work "$base"
+  "${scratch_env[@]}" GIT_CONFIG_GLOBAL="$tmp/global-rewrite.cfg" PATH="$tmp/fakebin:$PATH" \
+    bash "$script" --store "$store" --commit "$base" --default-branch master --dest "$dest" "$pkgcmd" >/dev/null 2>&1
+  assert 'a global URL rewrite and a global protocol setting do not change where the package fetch goes' \
+    "$([[ -s "$tmp/git-env" ]] && ! grep -qvxF "/dev/null|1|$real_package_url" "$tmp/git-env" && echo yes || echo no)"
+  rm -rf "$tmp/fakebin" "$tmp/git-env"
 
   # Usage errors.
   new_work "$base"
