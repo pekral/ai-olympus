@@ -10,7 +10,8 @@
 #   the fixer commands it found. `krang` proposes them through a pull request
 #   (commands/_shared/orchestration/pr-gate-discovery.inc). The manifest governs only after that pull
 #   request merges.
-#   The fast checks run before every push on the changed files (commands/_shared/run-fast-checks.sh).
+#   The fast checks run once on the changed files, after the code review converged
+#   (skills/resolve-issue/references/quality-gates.md *Gate placement* part 2; commands/_shared/run-fast-checks.sh).
 #   `--key fast-checks` finds the static analysis, the coding-standard checker, and the linters the
 #   project already installs, each as a `{"command", "files"}` entry that receives the changed files
 #   matching `files`. A project's own fast tests (a pin of text, size, or structure) have no package
