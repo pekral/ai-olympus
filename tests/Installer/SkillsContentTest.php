@@ -1463,6 +1463,44 @@ test('analyze-problem enforces inventory -> download -> security gate -> safe-on
     expect($content)->toContain('Read only files under `safe/`');
 });
 
+test('the full gate starts at the landing, never at the first mention of the merge (issue #765)', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $gates = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/quality-gates.md');
+
+    // One owner section, with the five rules.
+    expect($gates)->toContain('### When the full gate starts — at the landing, never at the first mention');
+    expect($gates)->toContain(
+        '1. **A branch that changes Markdown only starts no checker and no test before a push, and no full gate on the agent\'s own initiative.**',
+    );
+    expect($gates)->toContain('every path the branch changes ends in `.md`');
+    expect($gates)->toContain('The operator\'s own request for the gate is the one exception.');
+    expect($gates)->toContain('2. **A mention of merging never starts the full gate.**');
+    expect($gates)->toContain('3. **Say it first.**');
+    expect($gates)->toContain('says in one line what it starts, why, and when');
+    expect($gates)->toContain('4. **The task the operator waits on goes first.**');
+    expect($gates)->toContain('5. **A redirect stops the step and gives the lock back.**');
+    expect($gates)->toContain('never with `kill` or `pkill`');
+    expect($gates)->toContain('runs only the read-only `commands/_shared/gate-lock.sh status`');
+    expect($gates)->toContain('which follows `commands/_shared/orchestration/stale-lock-repair.inc`');
+
+    // It changes timing only: the merge boundary and the gate content stay as they were.
+    expect($gates)->toContain('It changes timing only: the gate still runs once on the exact head before the merge');
+    expect($gates)->toContain('No agent skips a verification on its own judgment.');
+
+    // The pre-push part 3 and the billing step of the CI section point to it in one line each.
+    expect($gates)->toContain('A branch that changes Markdown only starts none of them: *When the full gate starts');
+    expect($gates)->toContain('A branch that changes Markdown only runs none of them (*When the full gate starts');
+
+    // The always-loaded rule carries all five rules and the link, because the session that talks to the operator never loads the reference.
+    $git = (string) file_get_contents($packageDir . '/rules/git/general.md');
+    expect($git)->toContain('- **When the full gate starts — the five rules of `@skills/resolve-issue/references/quality-gates.md`');
+    expect($git)->toContain('(1) A branch that changes Markdown only starts no checker, no test, and no full gate on the agent\'s own initiative');
+    expect($git)->toContain('(2) A mention of merging never starts the gate');
+    expect($git)->toContain('(3) The session the operator talks to says in one line');
+    expect($git)->toContain('(4) The task the operator waits on is finished first.');
+    expect($git)->toContain('(5) A redirected agent stops the step with its harness tool');
+});
+
 test('the quality gate runs once at the merge boundary, not during the branch (issue #65, revised)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $gates = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/quality-gates.md');
