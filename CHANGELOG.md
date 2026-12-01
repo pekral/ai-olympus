@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: `agent-voice` states the handoff comment to the next person (#774). When the operator names the person who works on an implemented task next, the comment has at most two sentences, starts with the mention of that person, says what is done and its state, says what is requested, and says every point that was not verified. It has no greeting, heading, label, pull request link, footer, or technical detail, and at most one emoji. The handoff to the tester (#769) keeps its own rules.
+
 - 🐛 **Fixed**: a shipped text no longer starts a command with a bare `commands/_shared/<script>` path, which exists only in a clone of the package and never in a host project (#755). The commands name the installed copy as `<commands>/_shared/<script>`, and `rules/general/general.md` *Installed script paths* states once that `<commands>` is `.claude/command-support` for Composer Claude Code, `${CLAUDE_PLUGIN_ROOT}/commands` for the native plugin, and `.codex/commands` for Codex. The installer still copies every file unchanged, so the trusted-copy check of `verify-installed-copy.sh` is unaffected, and a trusted-copy step still runs the copy of the untouched clone.
 
 - 🔧 **Changed**: `/do-it` runs its queue without a progress report (#777). The run no longer schedules a recurring report (`CronCreate` on Claude Code) and no longer emits a report at a state change (Codex), and `commands/_shared/orchestration/queue-progress-report.inc`, `skills/do-it/references/progress-report.md`, and the `## Progress report` section of the queue brief are removed. The final report, with every item, its pull request, status, and blocker, stays as it is, and no other step of the queue changes.
