@@ -113,6 +113,30 @@ CASES
     fi
   done
 
+  # The manifest of a bare repository, as the trusted export keeps the tip: the switch is read from the default branch there,
+  # with the repository as the working directory and the helpers addressed by their own path.
+  local tmp
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064
+  trap "rm -rf '$tmp'" RETURN
+  git init -q "$tmp/source"
+  printf '{"extra":{"ai-olympus":{"helper-agents":false,"interactive-testing":true}}}\n' >"$tmp/source/composer.json"
+  git -C "$tmp/source" add composer.json
+  git -C "$tmp/source" -c user.name=t -c user.email=t@t commit -q -m manifest
+  git clone -q --bare "$tmp/source" "$tmp/store.git"
+  git -C "$tmp/store.git" update-ref refs/remotes/origin/master "$(git -C "$tmp/source" rev-parse HEAD)"
+  git -C "$tmp/store.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  got="$(cd "$tmp/store.git" && "$SELF" --key helper-agents 2>/dev/null | paste -sd ' ' -)"
+  if [[ "$got" != 'helper-agents=forbidden source=manifest' ]]; then
+    echo "FAIL bare store: expected helper-agents=forbidden source=manifest, got $got" >&2
+    failed=1
+  fi
+  got="$(cd "$tmp/store.git" && "$SELF" --key interactive-testing 2>/dev/null | paste -sd ' ' -)"
+  if [[ "$got" != 'interactive-testing=on source=manifest' ]]; then
+    echo "FAIL bare store: expected interactive-testing=on source=manifest, got $got" >&2
+    failed=1
+  fi
+
   [[ "$failed" -eq 0 ]] && echo "resolve-project-switch.sh self-test passed"
   return "$failed"
 }

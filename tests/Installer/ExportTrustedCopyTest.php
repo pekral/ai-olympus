@@ -52,6 +52,13 @@ test('the export self-test pins every refusal of the issue and the tip that move
         'the export points origin/HEAD of the store at the default branch it was given',
         'the export points the default branch ref of the store at the validated commit',
         'a missing default branch name is a usage error',
+        'a store with the fixed configuration is accepted',
+        'a store whose configuration rewrites a URL to an ext:: transport is refused',
+        'the planted ext:: transport never ran',
+        'a store whose configuration names a program is refused',
+        'a store that holds a hook is refused',
+        'a store that holds info/attributes is refused',
+        'outside the self-test a global insteadOf to a file URL cannot redirect the package fetch',
         'one refused path refuses the whole export',
         'a project skill that is a symbolic link is refused',
         'a file below a symbolically linked directory of the commit is refused',
@@ -98,7 +105,7 @@ test('the verifier reads a tracked copy against its blob and keeps every other r
     }
 });
 
-test('the trusted classifier section owns the export, the installs only for an untracked file, and the credential helper', function (): void {
+test('the trusted classifier section owns the per-step export, the fixed store, and the credential helper', function (): void {
     $section = installerDocsSection(
         exportTrustedCopySource('skills/merge-github-pr/references/merge-exemptions.md'),
         '## The trusted classifier — the default-branch copy',
@@ -108,9 +115,16 @@ test('the trusted classifier section owns the export, the installs only for an u
         ->and($section)->toContain(
             'The run executes its blob of `TIP` from the store of step 3 and never a file of a worktree, and its header owns the checks.',
         )
+        ->and($section)->toContain('**One step owns the copy, and no step shares it.**')
+        ->and($section)->toContain('The step that needs a trusted copy builds `<work>`, uses it, and removes it when the step ends.')
+        ->and($section)->toContain('A run-long copy shared between agents is therefore not available (security decision of issue #761).')
         ->and($section)->toContain('**The object store is the export\'s own, never the checkout\'s.**')
         ->and($section)->toContain('A tree planted in that store under the id of the real tree would make the export print `verified` for foreign code.')
         ->and($section)->toContain('It writes no object and no ref into the checkout, and it reads no file of the checkout.')
+        ->and($section)->toContain('**The store is fixed and checked before every read.**')
+        ->and($section)->toContain('every call of the script runs `git fsck --full --strict --no-dangling` on the store first and refuses on any error')
+        ->and($section)->toContain('the script refuses any other entry, a hook, and an `info/attributes` file before any git command reads the store')
+        ->and($section)->toContain('Every fetch into the store allows `https` only, whatever a configuration says.')
         ->and($section)->toContain(
             'comes from the package commit that the `pekral/ai-olympus` entry of `composer.lock` at `TIP` pins. '
             . 'The script fetches that commit into the same store',
@@ -123,29 +137,26 @@ test('the trusted classifier section owns the export, the installs only for an u
         )
         ->and($section)->toContain('A caller lists the exact helper files and every file they source, never a tree')
         ->and($section)->toContain('git init --quiet --bare --template= "<work>/store.git"')
+        ->and($section)->toContain('printf \'[core]\n\trepositoryformatversion = 0\n\tbare = true\n\' >"<work>/store.git/config"')
+        ->and($section)->toContain('GIT_ALLOW_PROTOCOL=https git -C "<work>/store.git" -c protocol.allow=never -c protocol.https.allow=always')
         ->and($section)->toContain('fetch --quiet --depth=1 --no-tags --no-write-fetch-head "https://github.com/<owner>/<name>.git" "${TIP:?}"')
         ->and($section)->toContain(
             '| bash -s -- --store "<work>/store.git" --commit "${TIP:?}" --default-branch "<default branch>" --dest "<work>/tree" <paths>)',
         )
         ->and($section)->toContain('git -C "<work>/store.git" fsck --full --strict --no-dangling')
-        ->and($section)->toContain('**The store is checked before every read.**')
-        ->and($section)->toContain('Every call of the script runs `git fsck --full --strict --no-dangling` on the store first and refuses on any error.')
-        ->and($section)->toContain('The script also sets the two refs of the default branch from the validated `TIP` on every call')
+        ->and($section)->toContain('&& ( cd "<work>/store.git" && "<work>/tree/<path>" <arguments> )')
+        ->and($section)->toContain('runs with `<work>/store.git` as its working directory, after `git fsck` passed on the store in the same shell call')
+        ->and($section)->toContain('It never runs with `<work>/tree` or the checkout as its working directory')
         ->and($section)->toContain('`read-manifest.sh` reads `<ref>:composer.json`, which works in a bare repository.')
         ->and($section)->toContain('A `git merge-base` of the base and the head fails in the depth-1 store when the base is older than `TIP`')
-        ->and($section)->toContain('The scans read the history range of the pull request, which the depth-1 store lacks, so they keep the clone of item 6')
-        ->and($section)->toContain('The root session also builds the one clone per `TIP` that the scans need, as item 6 directs')
-        ->and($section)->toContain('A scan proves its script copies against the recorded clone with the verifier of item 4 and reads the clone read-only.')
+        ->and($section)->toContain('The scans of the review keep the clone of item 6')
+        ->and($section)->toContain('7. The step removes `<work>` when it ends, on every path, like the clone.')
         ->and($section)->not->toContain('git fetch --quiet origin')
         ->and($section)->not->toContain('--repo "<checkout>"')
-        ->and($section)->toContain('**The root session builds it once, before the first review round.**')
-        ->and($section)->toContain('`export=<work> tip=<TIP> package=<commit id or none>` under `## Trusted copy` in the header of the brief itself')
-        ->and($section)->toContain(
-            'The reviewers and every later agent of the run only read that line and prove their own paths again, '
-            . 'after `git fsck` passed on the store, with `--verify-only`',
-        )
-        ->and($section)->toContain('and none is built a second time for the same `TIP`.')
-        ->and($section)->toContain('A move that changes no listed blob keeps the export and its verdict. A move that changes one refuses it')
+        ->and($section)->not->toContain('## Trusted copy')
+        ->and($section)->not->toContain('--verify-only')
+        ->and($section)->not->toContain('The root session builds it once')
+        ->and($section)->not->toContain('A move that changes no listed blob keeps the export')
         ->and($section)->toContain('`run-gate.sh` is not involved')
         ->and($section)->toContain('so the clone runs no install for a tracked file')
         ->and($section)->toContain('The installs run only when the list holds a file that the default branch neither ships nor tracks')
@@ -154,14 +165,19 @@ test('the trusted classifier section owns the export, the installs only for an u
         ->and($section)->toContain('Item 7 replaces the clone where it applies.');
 });
 
-test('every reader of a trusted copy takes the export through the one owner and the brief records it once', function (): void {
+test('every reader of a trusted copy takes the export through the one owner and no brief records it', function (): void {
     $parser = exportTrustedCopySource('skills/merge-github-pr/references/trusted-record-parser.md');
     $delivery = exportTrustedCopySource('commands/_shared/security-delivery.inc');
     $krang = exportTrustedCopySource('commands/_shared/krang-workflow.inc');
+    $readiness = exportTrustedCopySource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $leonardo = exportTrustedCopySource('agents/leonardo.md');
 
     expect($parser)->toContain('**The export replaces the clone.** Wherever this file names `<clone>` for a trusted copy, it reads the trusted export')
-        ->and($parser)->toContain('The export builds its own bare store below the run directory and reads nothing from the checkout.')
+        ->and($parser)->toContain('The step that needs the copy builds it, uses it, and removes it within that step.')
+        ->and($parser)->toContain('**The working directory is the one exception.**')
+        ->and($parser)->toContain('runs with `<work>/store.git` as its working directory and by its absolute path below `<work>/tree`')
+        ->and($parser)->toContain('( cd "<work>/store.git" && "<work>/tree/<path>/resolve-project-switch.sh" --key helper-agents )')
+        ->and($parser)->toContain('`helper-agents=forbidden` with `source=manifest`')
         ->and($parser)->toContain(
             'the verifier compares each copy that the default branch tracks at its installed path with that blob and needs no install',
         )
@@ -170,34 +186,26 @@ test('every reader of a trusted copy takes the export through the one owner and 
             . 'replaces the clone and the verifier call',
         )
         ->and($delivery)->toContain('as `<work>/tree/<adapter path>` when the trusted export serves the run')
-        ->and($krang)->toContain('## Trusted copy       <the one trusted export (`export=<dir> tip=<TIP> package=<commit id or none>`)')
-        ->and($krang)->toContain('written by the root session, which builds the export before the first review round and records it itself')
+        ->and($krang)->not->toContain('## Trusted copy')
         ->and($krang)->toContain('**The merge-preparation draft joins the first round.**')
-        ->and($leonardo)->toContain(
-            'read the one the root session recorded under the brief\'s `## Trusted copy`, prove your own paths again with `--verify-only`, and build none',
-        );
+        ->and($readiness)->not->toContain('## Trusted copy')
+        ->and($readiness)->toContain('Each step that runs a trusted copy builds its own, uses it, and removes it within that step')
+        ->and($leonardo)->toContain('from an untouched clone or the trusted export that this step builds and removes itself');
 });
 
-test('the network exception and the consent table name the two fetches of the export', function (): void {
+test('the network exception and the consent table name the fetches of the per-step export', function (): void {
     $rule = exportTrustedCopySource('rules/compound-engineering/orchestration.md');
 
     expect($rule)->toContain(
         'The same readers may take the trusted export of `skills/merge-github-pr/references/merge-exemptions.md` '
             . '*The trusted classifier* item 7 instead of the clone. The export creates a new bare repository below the run directory',
     )
-        ->and($rule)->toContain(
-            'from `https://github.com/pekral/ai-olympus.git`.',
-        )
-        ->and($rule)->toContain(
-            '`git fsck` checks the store before every read. The export writes no object and no ref into the checkout and reads nothing from it',
-        )
-        ->and($rule)->toContain(
-            'for the merge scope the pull-request head and base history from the same URL',
-        )
-        ->and($rule)->toContain(
-            '| Build (the root session) or re-prove (`leonardo`, `splinter`) the trusted export of `skills/merge-github-pr/references/merge-exemptions.md`',
-        )
-        ->and($rule)->toContain('Nothing is written into the checkout; the root session removes it at the end')
+        ->and($rule)->toContain('from `https://github.com/pekral/ai-olympus.git`.')
+        ->and($rule)->toContain('The step that needs the export builds it, uses it, and removes it within that step')
+        ->and($rule)->toContain('every fetch into it allows `https` only, and `git fsck` checks it before every read')
+        ->and($rule)->toContain('for the merge scope the pull-request head and base history from the same URL')
+        ->and($rule)->toContain('| Build, use, and remove within one step the trusted export of `skills/merge-github-pr/references/merge-exemptions.md`')
+        ->and($rule)->toContain('no copy is shared or kept for a later step')
         ->and($rule)->toContain(
             'like the clone above, with no install and no gate lock; one `outbound-request` audit line per fetch; nothing is published |',
         )
@@ -246,7 +254,6 @@ test('the merge-preparation draft is one more blocking dispatch of the first rev
             'It renders `Decisions before merge` again from the brief\'s `## Open decisions` and `## Decided before merge`, and it fills the verdict',
         )
         ->and($readiness)->toContain('A head that moved after the draft was prepared discards the draft')
-        ->and($readiness)->toContain('Before the first review round, the root session builds the trusted export')
         ->and($preparation)->toContain('`Task` in the first message of the review round, on every path')
         ->and($april)->toContain('## Merge-preparation draft mode')
         ->and($april)->toContain('as one more blocking `Task` in the first message of the review round')
@@ -257,23 +264,27 @@ test('the merge-preparation draft is one more blocking dispatch of the first rev
 test('the manifest reader works in a bare repository and the classifier is pinned there', function (): void {
     $reader = exportTrustedCopySource('commands/_shared/read-manifest.sh');
     $classifier = exportTrustedCopySource('commands/_shared/classify-risk.sh');
+    $switch = exportTrustedCopySource('skills/_shared/resolve-project-switch.sh');
 
     expect($reader)->toContain('git ls-tree "$ref" -- composer.json')
         ->and($reader)->toContain('git show "$ref:$(git rev-parse --show-prefix 2>/dev/null)composer.json"')
         ->and($reader)->not->toContain('"$ref:./composer.json"')
         ->and($reader)->toContain('a bare repository reads the manifest of the default branch')
         ->and($reader)->toContain('a bare repository prints the default-branch ref')
+        ->and($switch)->toContain('FAIL bare store: expected helper-agents=forbidden source=manifest')
+        ->and($switch)->toContain('The manifest of a bare repository, as the trusted export keeps the tip')
         ->and($classifier)->toContain('a project critical path is CRITICAL in a bare repository too')
         ->and($classifier)->toContain('a bare repository names the project force');
 });
 
-test('the scans reuse the one clone that the root session recorded', function (): void {
+test('the scans keep their own per-review clone and no text records a shared copy', function (): void {
     $history = exportTrustedCopySource('skills/git-history-exposure-audit/SKILL.md');
     $integrity = exportTrustedCopySource('skills/test-audit/references/test-integrity.md');
     $public = exportTrustedCopySource('skills/laravel-public-files-audit/SKILL.md');
 
-    expect($history)->toContain('the one clone per `TIP` that the root session built and recorded under `## Trusted copy` (item 7 there)')
-        ->and($history)->not->toContain('which the review creates itself before its first scan command')
-        ->and($integrity)->toContain('the one that the root session built for this `TIP` and recorded under `## Trusted copy`')
-        ->and($public)->toContain('The review uses the clone that the root session recorded under `## Trusted copy`, and builds none.');
+    expect($history)->toContain('which the review creates itself before its first scan command')
+        ->and($history)->not->toContain('## Trusted copy')
+        ->and($integrity)->not->toContain('## Trusted copy')
+        ->and($public)->toContain('A review that already made that clone for the history scan uses it. A review without it creates the clone first.')
+        ->and($public)->not->toContain('## Trusted copy');
 });
