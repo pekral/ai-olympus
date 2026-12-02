@@ -38,26 +38,18 @@ test('the body check is the one owner of the count, and no rule or skill counts 
     expect(array_keys(array_filter(packageTextFiles(), $countsItself, ARRAY_FILTER_USE_BOTH)))->toBe([]);
 });
 
-test('verbatim audit, security, and package content moves to an overflow comment instead of being shortened', function (): void {
+test('verbatim security and package content moves to an overflow comment instead of being shortened', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
-    $reference = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/pull-request.md');
-
     $verbatim = '**Verbatim content never shrinks; it moves to an overflow comment.** Shortening never rewrites, merges, or drops '
-        . 'a line of the Audit block, its incompleteness statement, an item of the Security acceptance checklist, '
-        . 'or a package row of a dependency-update body.';
+        . 'an item of the Security acceptance checklist or a package row of a dependency-update body.';
     $publish = '`skills/code-review-github/scripts/upsert-comment.sh <PR-URL> <file> pr-body-overflow`, '
         . 'headed `## Pull-request body overflow`';
-    $section = 'the count per event class and every distinct host and external-write target), '
-        . 'the incompleteness statement verbatim, and a pointer to that comment';
 
     expect($rule)->toContain($verbatim)
         ->and($rule)->toContain('move that content unchanged into one comment published on the pull request after the body')
         ->and($rule)->toContain($publish)
-        ->and($rule)->toContain($section);
-    expect($reference)->toContain(
-        'the transcript moves unchanged to the overflow comment of `@rules/git/pull-requests.md` *PR Content Requirements*',
-    );
+        ->and($rule)->not->toContain('the count per event class and every distinct host and external-write target');
 });
 
 test('the overflow comment is updated in place, so a changed body never leaves an older copy behind', function (): void {
@@ -82,7 +74,7 @@ test('the overflow comment is a durable copy that merge preparation never delete
     $helper = (string) file_get_contents($packageDir . '/skills/_shared/delete-owned-github-comment.sh');
     $reports = (string) file_get_contents($packageDir . '/rules/reports/general.md');
 
-    expect($rule)->toContain('It is the durable copy of that content, so merge preparation never deletes it.')
+    expect($rule)->toContain('It is the durable copy of that body content, so merge preparation never deletes it.')
         ->and($skill)->toContain(
             'A `## Pull-request body overflow` comment never enters the manifest: '
             . 'it holds the durable copy of the pull-request body\'s verbatim content',

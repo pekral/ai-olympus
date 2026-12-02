@@ -101,15 +101,18 @@ test('the always-present sections are the ones the resolve-issue template marks 
     $script = prBodyCheckSource('skills/_shared/check-pr-body.sh');
     $template = prBodyCheckSource('skills/resolve-issue/templates/pull-request-body.md');
 
-    expect(str_contains($template, 'Merge risk, Summary, Walkthrough, Testing, and Audit are always present.'))->toBeTrue();
+    expect(str_contains($template, 'Merge risk, Summary, Walkthrough, and Testing are always present.'))->toBeTrue();
 
-    foreach (['Merge risk', 'Summary', 'Walkthrough', '✅ Testing', 'Audit'] as $section) {
+    foreach (['Merge risk', 'Summary', 'Walkthrough', '✅ Testing'] as $section) {
         expect(substr_count($script, 'always|' . $section . "\n"))->toBeGreaterThanOrEqual(1);
     }
 
     foreach (['Open decisions for the operator', 'Security acceptance checklist', 'Safeguard', 'TODO'] as $section) {
         expect(substr_count($script, 'optional|' . $section . "\n"))->toBe(1);
     }
+
+    expect($template)->not->toContain("\n## Audit\n")
+        ->and($script)->not->toContain('always|Audit');
 });
 
 test('every step that writes a pull-request body runs the check first', function (): void {
