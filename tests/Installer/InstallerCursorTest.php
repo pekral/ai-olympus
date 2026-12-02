@@ -21,7 +21,7 @@ test('install generates Cursor rule files from canonical rules', function (): vo
 
         expect($exitCode)->toBe(0);
         expect(preg_match('/^description: (?<value>".*")$/m', $phpRule, $matches))->toBe(1);
-        expect(json_decode($matches['value'], true, 512, JSON_THROW_ON_ERROR))
+        expect(json_decode($matches['value'], associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
             ->toBe('Unified coding standards for PHP/Laravel projects');
         expect($phpRule)->toContain('alwaysApply: false');
         expect($phpRule)->toContain('globs: "**/*.php"');
