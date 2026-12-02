@@ -98,6 +98,8 @@ Reading, mapping, and verifying come first; implementing comes last. This pre-fl
 
 Only after Read, Map, and Verify are complete may implementation begin.
 
+For repeated work across files or scenarios, follow `@rules/compound-engineering/orchestration.md` *Batch a whole change set — one phase, one set*: map the whole set before the phase, batch it through the existing edit, generation, validation, and review paths, and leave gate placement, TDD ordering, regression proof, and public-safe batch reporting to their owning contracts.
+
 ### Committing
 
 How the in-scope work is divided into commits is your judgment (`@rules/git/general.md` *Commit granularity*).

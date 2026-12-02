@@ -116,6 +116,7 @@ A dispatch test owns exactly one fact: **the caller dispatched the job**. What t
 
 ## Execution
 - Run tests in parallel whenever possible (e.g. `php artisan test --parallel` or `pest --parallel`), always through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services`: the wrapper holds the machine lock, so only one heavy run starts workers at a time.
+- In the validation phase that owns the test selection, give one existing runner command the whole relevant test set. Repetitions repeat that batch; a single test runs only to isolate a named failure. Keep the runner's availability, locks, coverage, TDD base/head proof, CI matrix, and gate placement unchanged (`@rules/compound-engineering/orchestration.md` *Batch a whole change set — one phase, one set*).
 
 ## Quality
 - Prefer simple, readable tests over complex setups.

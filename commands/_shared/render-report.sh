@@ -35,6 +35,7 @@
 #     "tier": "STANDARD",
 #     "pr_url": "https://github.com/owner/repo/pull/42",
 #     "source_url": "https://github.com/owner/repo/issues/7",
+#     "batch_steps": ["Edited 3 files in one pass", "Ran one test batch"],
 #     "how_to_test": ["Post an empty payload to /api/import", "Expect 422 and no rows created"]
 #   }
 #
@@ -77,6 +78,7 @@ label() {
   en:pr) printf 'Pull request' ;;
   en:source) printf 'Source' ;;
   en:howto) printf 'How to test' ;;
+  en:batchsteps) printf 'Batched steps' ;;
   en:passed) printf 'PASS' ;;
   en:failed) printf 'FAIL' ;;
   en:skipped) printf 'not required at this tier' ;;
@@ -89,6 +91,7 @@ label() {
   cs:pr) printf 'Pull request' ;;
   cs:source) printf 'Zadání' ;;
   cs:howto) printf 'Jak to otestovat' ;;
+  cs:batchsteps) printf 'Dávkové kroky' ;;
   cs:passed) printf 'PROŠLO' ;;
   cs:failed) printf 'SELHALO' ;;
   cs:skipped) printf 'na této úrovni se nevyžaduje' ;;
@@ -186,6 +189,17 @@ render() {
   [[ -n "$pr" ]] && printf -- '- %s: %s\n' "$(label pr)" "$pr"
   [[ -n "$source" ]] && printf -- '- %s: %s\n' "$(label source)" "$source"
 
+  local batch_steps
+  batch_steps="$(printf '%s' "$data" | jq -r 'if (.batch_steps? | type) == "array" then .batch_steps[] | strings else empty end')"
+  if [[ -n "$batch_steps" ]]; then
+    printf '\n### %s\n\n' "$(label batchsteps)"
+    local batch_step
+    while IFS= read -r batch_step; do
+      [[ -n "$batch_step" ]] || continue
+      printf -- '- %s\n' "$batch_step"
+    done <<<"$batch_steps"
+  fi
+
   local steps
   steps="$(printf '%s' "$data" | jq -r '.how_to_test // [] | .[]')"
   if [[ -n "$steps" ]]; then
@@ -209,6 +223,7 @@ self_test() {
   trap "rm -rf '$tmp'" EXIT
 
   local FULL='{ "status": "completed", "summary": "Rejects an empty import payload.", "changed_files": 3, "validation": "passed", "review": "passed", "tier": "STANDARD", "pr_url": "https://example.test/pr/42", "source_url": "https://example.test/issue/7", "how_to_test": ["Post an empty payload", "Expect 422"] }'
+  local BATCHED='{ "status": "completed", "summary": "Batched a repeated change.", "batch_steps": ["Edited 3 files in one pass", "Ran 2 whole test batches"] }'
 
   expect_contains() {
     local label="$1" json="$2" language="$3"
@@ -276,6 +291,13 @@ self_test() {
   expect_contains 'a failed run reports the failure, not a success' \
     '{ "status": "blocked", "summary": "Tests fail on the changed surface.", "validation": "failed" }' en \
     '## Blocked' 'Validation: FAIL'
+
+  expect_contains 'observed public batch steps render in English' "$BATCHED" en \
+    '### Batched steps' '- Edited 3 files in one pass' '- Ran 2 whole test batches'
+  expect_contains 'observed public batch steps render in Czech' "$BATCHED" cs \
+    '### Dávkové kroky' '- Edited 3 files in one pass'
+  expect_absent 'absent or malformed batch steps claim no work' \
+    '{ "status": "completed", "summary": "Docs only.", "batch_steps": "not measured" }' 'Batched steps'
 
   # A line reading "PR: none" is noise; an absent fact is simply absent.
   expect_absent 'absent fields render no empty lines' \

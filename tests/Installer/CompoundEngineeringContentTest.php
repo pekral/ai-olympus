@@ -1716,6 +1716,30 @@ test('orchestration rule batches independent reads into one round and every read
     expect(substr_count($leonardo, '*Batch independent reads*'))->toBe(2);
 });
 
+test('one canonical contract batches whole change sets without moving gates or publishing private audit evidence', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
+    $helpers = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/helper-agents.inc');
+    $krang = krangContractText();
+    $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $review = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
+    $testing = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
+
+    expect($rule)->toContain('## Batch a whole change set — one phase, one set')
+        ->and($rule)->toContain('one multi-file patch or one existing generator invocation')
+        ->and($rule)->toContain('A requested repetition repeats the whole batch.')
+        ->and($rule)->toContain('only failure isolation after a named suspect')
+        ->and($rule)->toContain('full effective diff for its round and head in one logical pass')
+        ->and($rule)->toContain('Preserve the runner, locks, coverage, CI matrix, and gate placement')
+        ->and($rule)->toContain(
+            '`batch_steps` never transcribe or summarize the private audit ledger, audit counts, hosts, targets, raw audit lines, or log paths',
+        );
+
+    foreach ([$helpers, $krang, $resolve, $review, $testing] as $entry) {
+        expect($entry)->toContain('*Batch a whole change set — one phase, one set*');
+    }
+});
+
 test('the operator trust value is defined once, in Authorship trust, never in tracker.md (issue #156)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $codeReview = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
