@@ -50,10 +50,10 @@ test('the rendered PNG is bound to the SVG it was rendered from (issue #193)', f
     $svg = (string) file_get_contents($packageDir . '/assets/social-preview.svg');
 
     expect(hash('sha256', str_replace("\r\n", "\n", $svg)))
-        ->toBe('6803d94a00d8132d670c5fe0629c4ec6a70b661080a4b0cf7f865b82749de479');
+        ->toBe('e0c6f9f1f9447fbbd2cb2e5d5d6d45157e6c973d9a0ee4b133363337445c41cd');
 
     expect(hash_file('sha256', $packageDir . '/assets/social-preview.png'))
-        ->toBe('be99e05dad2a6475670905aea97f6ba63acb08158c3683096d2255a44f2d4138');
+        ->toBe('41f8ebbc07a9349b338eeb6671f0bdfbf1c93629d1297e207bd32b8a9571a046');
 
     // The dimensions GitHub renders a social preview at; a re-render at the wrong size would
     // otherwise pass the digest check the moment someone updated it without looking.
