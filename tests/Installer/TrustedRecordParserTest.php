@@ -122,21 +122,26 @@ test('the merge gate checks the gate record only with the verified copy of the r
         );
 });
 
-test('the merge gate confirms the repository ownership only with the verified copy of the ownership check', function (): void {
+test('the ownership check is one git-only comparison that names no clone and no confirming copy', function (): void {
     $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
     $section = installerDocsSection($owner, '## The trusted ownership check');
     $guard = '`<skills>/_shared/assert-current-repo.sh';
 
-    expect($section)->toContain('The copy of the checkout never stands in for it.')
-        ->and($section)->toContain('1. The path the verifier checks is `skills/_shared/assert-current-repo.sh`.')
+    expect($section)->toContain('creates no clone, no export, and no other copy of any repository')
+        ->and($section)->toContain('1. **Compare with the remotes of the checkout.**')
+        ->and($section)->toContain('2. **The verdict is final.**')
+        ->and($section)->toContain('Exit `4` and exit `5` stop the run, and exit `0` continues it.')
+        ->and($section)->toContain('No path confirms or replaces the verdict with a second check.')
         ->and($section)->toContain(
-            '`( cd "<checkout>" && "<clone>/skills/_shared/assert-current-repo.sh" "<URL>" )`',
+            'no run executes `assert-current-repo.sh` from the checkout, from the branch under review, '
+            . 'or from a copy of the default branch as the verdict of this check',
         )
-        ->and($section)->toContain('No verified copy proves no ownership: handle it like exit `5` and stop.');
-
-    foreach (['skills/merge-github-pr/SKILL.md', 'skills/merge-github-pr-fast/SKILL.md'] as $file) {
-        expect(trustedRecordParserSource($file))->toContain('before any clone');
-    }
+        ->and($section)->not->toContain('<clone>')
+        ->and($section)->not->toContain('installed-copy-verdict')
+        ->and($section)->not->toContain('verify-installed-copy')
+        ->and($section)->not->toContain('Confirm with the verified copy')
+        ->and($section)->not->toContain('No verified copy proves no ownership')
+        ->and($section)->not->toContain('Create the clone only after');
 
     foreach ([
         'skills/merge-github-pr/SKILL.md',
@@ -146,43 +151,96 @@ test('the merge gate confirms the repository ownership only with the verified co
         $content = trustedRecordParserSource($file);
 
         expect($content)->toContain('*The trusted ownership check*')
-            ->and(substr_count($content, $guard))->toBeGreaterThan(0)
-            ->and(substr_count($content, $guard))->toBe(substr_count($content, 'the trusted copy of ' . $guard));
+            ->and($content)->toContain('`git` only')
+            ->and($content)->not->toContain($guard);
     }
+
+    expect(trustedRecordParserSource('skills/merge-github-pr/SKILL.md'))
+        ->toContain('Exit code `4` means the PR lives in a different repository')
+        ->toContain('Exit code `5` means ownership could not be proven')
+        ->and(trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md'))
+        ->not->toContain('the ownership check, the loader');
 });
 
-test('the ownership check compares the URL with the remotes of the checkout before it creates any clone', function (): void {
+test('a clone or an export is created only after the ownership check matched and only for the matched pair', function (): void {
     $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
+    $procedure = installerDocsSection($owner, '## The procedure');
     $section = installerDocsSection($owner, '## The trusted ownership check');
-    $compare = strpos($section, '1. **Compare with the remotes of the checkout first, before any clone.**');
-    $clone = strpos($section, '2. **Create the clone only after item 1 matched.**');
-    $verified = strpos($section, '3. **Confirm with the verified copy.**');
 
-    expect($compare)->toBeInt()
-        ->and($clone)->toBeInt()
-        ->and($verified)->toBeInt()
-        ->and($compare < $clone)->toBeTrue()
-        ->and($clone < $verified)->toBeTrue()
+    expect($procedure)->toContain(
+        'Create the clone or the export only after *The trusted ownership check* below matched, '
+        . 'and only for the `<owner>/<name>` pair that it matched, never for another pair.',
+    )
+        ->and(trustedRecordParserSource('skills/merge-github-pr-fast/SKILL.md'))->toContain(
+            'Only after a match, create the untouched clone',
+        )
         ->and($section)->toContain('`git -C "<checkout>" remote get-url --all "<remote>"`')
         ->and($section)->toContain('`git -C "<checkout>" remote get-url --push --all "<remote>"`')
         ->and($section)->toContain('No URL matches: the pull request belongs to another repository. Stop as exit `4`.')
         ->and($section)->toContain('or a `git` command that failed: the ownership is not resolved. Stop as exit `5`.')
         ->and($section)->toContain('Run no script of the repository, and no code of any other repository, in this item.')
-        ->and($section)->toContain('Never create a clone for a pair that item 1 did not match.');
+        ->and($section)->toContain('no weaker check takes over when item 1 cannot decide');
 });
 
-test('the remote comparison strips the userinfo of every URL and never quotes a raw URL', function (): void {
+test('the ownership comparison reads every URL by the rules of the ownership script', function (): void {
     $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
     $section = installerDocsSection($owner, '## The trusted ownership check');
-    $read = strpos($section, '2. List the remotes of `<checkout>`');
-    $compare = strpos($section, '3. Count a URL of item 2');
+
+    expect($section)->toContain('reproduce `github_nwo_from_url` of `<skills>/_shared/assert-current-repo.sh`')
+        ->and($section)->toContain('A case that these rules do not state is a refusal.')
+        ->and($section)->toContain('Refuse a URL with a line break, a `%`, or a `\`.')
+        ->and($section)->toContain('The scheme is the text before the first `://`, in lower case, without a leading `git+`.')
+        ->and($section)->toContain('The authority is the text after `://` up to the first `/`, `?`, or `#`.')
+        ->and($section)->toContain('is scp-style only when a `:` comes before any `/`')
+        ->and($section)->toContain(
+            'The host is the authority after its last `@`, cut at its first `:`, so a port never counts, for any scheme. '
+            . 'Write it in lower case and drop one leading `www.`.',
+        )
+        ->and($section)->toContain('Refuse it when any `/`-separated segment is `.` or `..`.')
+        ->and($section)->toContain('is neither `.` nor `..`')
+        ->and($section)->toContain('Its scheme must be `https` or `http`, and its host must be exactly `github.com`.')
+        ->and($section)->toContain('and its scheme is empty, `ssh`, `git`, `https`, or `http`.')
+        ->and($section)->toContain('when its scheme is empty or `ssh` and `ssh -G` resolves its host to `github.com`');
+});
+
+test('the remote reads run under the trusted git environment and name its owner', function (): void {
+    $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
+    $section = installerDocsSection($owner, '## The trusted ownership check');
+    $exemptions = trustedRecordParserSource('skills/merge-github-pr/references/merge-exemptions.md');
+    $exports = installerDocsSection($exemptions, '## The trusted classifier');
+
+    expect($section)->toContain('**Run every read under the trusted git environment.**')
+        ->and($section)->toContain(
+            'Start the shell call with the two `export` lines of `references/merge-exemptions.md` '
+            . '*The trusted classifier* item 4.',
+        )
+        ->and($section)->toContain('an inherited `GIT_CONFIG_PARAMETERS`, and replacement objects then rewrite no URL.')
+        ->and($section)->not->toContain('GIT_CONFIG_GLOBAL')
+        ->and($exports)->toContain('GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1')
+        ->and($exports)->toContain('unset GIT_CONFIG_PARAMETERS; export GIT_NO_REPLACE_OBJECTS=1');
+});
+
+test('the remote comparison strips the userinfo inside the authority only and never quotes a raw URL', function (): void {
+    $owner = trustedRecordParserSource('skills/merge-github-pr/references/trusted-record-parser.md');
+    $section = installerDocsSection($owner, '## The trusted ownership check');
+    $read = strpos($section, '3. List the remotes of `<checkout>`');
+    $compare = strpos($section, '4. Count a URL of item 1.3');
 
     expect($read)->toBeInt()
         ->and($compare)->toBeInt()
         ->and($section)->toContain('so no raw URL reaches the context of the run')
         ->and($section)->toContain('set -o pipefail; <the git command> 2>/dev/null | sed -E')
-        ->and($section)->toContain('\'s#^([A-Za-z][A-Za-z0-9+.-]*://)?[^/]*@#\\1#\'')
-        ->and($section)->toContain('The output keeps the scheme and drops the userinfo')
+        ->and($section)->toContain(
+            '-e \'s|.*[%\\\\].*|%|\' -e \'s|^([^/]*://)[^/?#]*@|\\1|\' -e \'\\#://#!s|^[^:/]*@||\'',
+        )
+        ->and($section)->toContain('replaces a line with a `%` or a `\` by `%`, which item 1.1 refuses')
+        ->and($section)->toContain('strips the userinfo only inside the authority of a URL with `://`')
+        ->and($section)->toContain('The third runs only on a line without `://`')
+        ->and($section)->toContain('so `<host>:<token>@github.com:<owner>/<name>` stays unchanged and its host stays `<host>`')
+        ->and($section)->toContain('The output keeps the scheme')
+        ->and($section)->not->toContain('[^/]*@#')
+        ->and($section)->toContain('its path is a `/` followed by the text after that `:`')
+        ->and($section)->toContain('has an empty owner and is refused')
         ->and($section)->toContain(
             'A raw remote URL is never quoted in a report, a note, or a handoff, in the report of an exit `4` or `5` stop included.',
         )
@@ -194,8 +252,7 @@ test('the remote comparison counts an ssh host alias that resolves to github.com
     $section = installerDocsSection($owner, '## The trusted ownership check');
     $script = trustedRecordParserSource('skills/_shared/assert-current-repo.sh');
 
-    expect($section)->toContain('Use `git` only, and the one `ssh -G` of item 3.')
-        ->and($section)->toContain('or an ssh-style URL whose host `ssh -G` resolves to `github.com`')
+    expect($section)->toContain('Use `git` only, and the one `ssh -G` of item 1.4.')
         ->and($section)->toContain('`ssh -G -- "<host>" 2>/dev/null | awk \'$1 == "hostname" { print tolower($2); exit }\'`')
         ->and($section)->toContain('`^[A-Za-z0-9][A-Za-z0-9._-]*$`, so it never starts with a dash')
         ->and($section)->toContain('The host is counted only when the output is exactly `github.com`.')
@@ -229,9 +286,12 @@ test('the fast merge loads the pull request and checks the gate record only with
         ->and(substr_count($steps, $loader))->toBe(substr_count($steps, 'the trusted copy of ' . $loader))
         ->and(substr_count($steps, $verifier))->toBe(substr_count($steps, 'the trusted copy of ' . $verifier))
         ->and($steps)->toContain(
-            'First compare the URL with the remotes of the checkout using `git` only, before any clone exists. '
-            . 'Only after a match, create the untouched clone of `@skills/merge-github-pr/references/merge-exemptions.md` '
-            . '*The trusted classifier* item 6',
+            'Compare the URL with the remotes of the checkout using `git` only: no clone exists yet, '
+            . 'and none is created for this check.',
+        )
+        ->and($steps)->toContain(
+            'Only after a match, create the untouched clone of `@skills/merge-github-pr/references/merge-exemptions.md` '
+            . '*The trusted classifier* item 6.',
         )
         ->and(installerDocsSection($skill, '### 6. Merge'))
         ->toContain(

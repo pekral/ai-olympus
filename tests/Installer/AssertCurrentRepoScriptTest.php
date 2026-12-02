@@ -178,7 +178,6 @@ test('every skill that acts on a GitHub reference wires the repository-ownership
     // These skills implement, review, comment on, merge, seed data from, or
     // publish a report derived from a GitHub reference.
     $guarded = [
-        'merge-github-pr',
         'code-review-github',
         'process-code-review',
         'prepare-issue-context',
@@ -188,6 +187,10 @@ test('every skill that acts on a GitHub reference wires the repository-ownership
         'tester-cookbook',
         'analyze-problem',
     ];
+
+    // The merge skill proves the same ownership with the git-only comparison of
+    // `references/trusted-record-parser.md`, which creates no clone, so it names that check instead.
+    expect(crContractText('skills/merge-github-pr/SKILL.md'))->toContain('*The trusted ownership check*');
 
     foreach ($guarded as $skill) {
         expect(
