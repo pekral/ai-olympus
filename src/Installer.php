@@ -124,7 +124,8 @@ final class Installer
         }
 
         $root = InstallerPath::resolveProjectRoot();
-        $syncCounts = self::runAllSyncs(self::collectSyncPayloads($root, $options->global), $options->force, $options->symlink, $options->prune);
+        $syncCounts = self::runAllSyncs(self::collectSyncPayloads($root, $options->global), $options->force, $options->symlink, $options->prune)
+            ->add(InstallerCursor::install($root, $options->force, $options->prune));
 
         InstallerCopyReference::record($root);
         $copied = $syncCounts->copied + self::installRootInstructions($root);

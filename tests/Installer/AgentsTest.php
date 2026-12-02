@@ -39,7 +39,7 @@ test('install copies the leonardo agent to .claude/agents', function (): void {
         expect(is_file($root . '/.claude/agents/donatello.md'))->toBeTrue();
         expect(is_file($root . '/.codex/agents/leonardo.toml'))->toBeTrue();
         expect(is_file($root . '/.codex/agent-instructions/leonardo.md'))->toBeTrue();
-        expect(is_dir($root . '/.cursor/agents'))->toBeFalse();
+        expect(is_file($root . '/.cursor/agents/leonardo.md'))->toBeTrue();
     } finally {
         installerRestoreEnvAndCleanup($homeBefore, $originalCwd, $root);
     }

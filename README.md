@@ -1,5 +1,5 @@
 <div align="left">
-    <img alt="AI Olympus — twelve AI agents for Laravel and PHP, available in Claude Code and Codex" src="assets/logo.webp" width="960" height="480">
+    <img alt="AI Olympus — twelve AI agents for Laravel and PHP, available in Claude Code, Codex, and Cursor" src="assets/logo.webp" width="960" height="480">
 
 <h1>AI Olympus</h1>
 
@@ -10,15 +10,15 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and nine specialist agents for Claude Code and Codex. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and nine specialist agents for Claude Code, Codex, and Cursor. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
 - PHP 8.2 or newer and Composer 2, for the Composer installer
-- Claude Code or Codex, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
+- Claude Code, Codex, or Cursor, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
 - Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
 
-CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5, and 8.6 and checks that the Claude Code and Codex files are written. The full quality checks run on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4; on PHP 8.2 and 8.3 CI lints every tracked PHP file, including the scripts under `skills/`, and `bin/ai-olympus`. It does not run the agents inside Claude Code or Codex, so agent availability and permissions still depend on your agent host. The Claude Code plugin channel needs no PHP; CI checks its manifests but does not install it into Claude Code.
+CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5, and 8.6 and checks that the Claude Code, Codex, and Cursor files are written. The full quality checks run on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4; on PHP 8.2 and 8.3 CI lints every tracked PHP file, including the scripts under `skills/`, and `bin/ai-olympus`. It does not run the agents inside Claude Code, Codex, or Cursor, so agent availability and permissions still depend on your agent host. The Claude Code plugin channel needs no PHP; CI checks its manifests but does not install it into Claude Code.
 
 ## Installation
 
@@ -36,13 +36,15 @@ vendor/bin/ai-olympus install --force
 
 The constraint pins release `0.5.4`; commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin; see the [plugin trust model](SECURITY.md#plugin-trust-model).
 
-The installer writes, for Claude Code and Codex:
+The installer writes, for Claude Code, Codex, and Cursor:
 
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
 - `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the nine agents and their Codex adapters
 - `.claude/commands` — the five Claude Code slash commands; their shared support is in `.claude/command-support`
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
+- `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
+- `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
 - `AGENTS.md` in the project root, unless one already exists
 
 `--global` additionally writes the skills to `~/.claude/skills` and `~/.agents/skills`. Every other switch, the installer flow, and the distribution contents are in [`docs/installation.md`](docs/installation.md).
@@ -94,6 +96,10 @@ In Codex, invoke the matching skill with `$`:
 $verify-merge-readiness https://github.com/owner/repo/issues/123
 ```
 
+In Cursor, restart after installation and invoke the matching workflow from the shared `.agents/skills` directory. Generated `.cursor/rules`, including the always-apply `.cursor/rules/ai-olympus-compatibility.mdc`, and `.cursor/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`.
+
+Cursor has no documented native project command menu for these workflows, so use the matching skill. The compatibility rule uses the existing `.codex/run` private runtime; immediately before every private write it requires a pure gate-record preflight for the whole run root and concrete target. The preflight refuses a non-ignored, tracked, or symlinked path without reading private data or writing files. No native read-only field is declared because it does not prove that private run, audit, and trusted-copy writes remain available. The installer and CI verify generated files, not interactive Cursor loading.
+
 The installer puts the same 79 skills, including their scripts and references, in `.claude/skills` and `.agents/skills`. Select the installed name offered by Codex if it includes a namespace. If newly installed skills do not appear, restart Codex.
 
 To resolve an issue through the full pipeline, ask the root session to take the `krang` role and spawn the specialists itself:
@@ -136,10 +142,10 @@ A batch unit first tries `gh pr update-branch --rebase` to reach the latest defa
 
 | Layer | What it is | Installed into |
 |---|---|---|
-| Rules | Project standards for PHP, Laravel, security, SQL, APIs, tests, git, and code review | `.claude/rules`, `.codex/rules` |
-| Skills | Reusable workflows, from `resolve-issue` to `security-review` | `.claude/skills`, `.agents/skills` |
-| Agents | Shared role definitions with Codex TOML adapters | `.claude/agents`, `.codex/agents`, `.codex/agent-instructions` |
-| Commands | `/do-it`, `/prepare-issue-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` | `.claude/commands` (support: `.claude/command-support`); `.codex/commands` |
+| Rules | Project standards for PHP, Laravel, security, SQL, APIs, tests, git, and code review | `.claude/rules`, `.codex/rules`, `.cursor/rules` |
+| Skills | Reusable workflows, from `resolve-issue` to `security-review` | `.claude/skills`, `.agents/skills` (also read by Cursor) |
+| Agents | Shared role definitions with Codex and Cursor adapters | `.claude/agents`, `.codex/agents`, `.codex/agent-instructions`, `.cursor/agents` |
+| Commands | `/do-it`, `/prepare-issue-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` | `.claude/commands` (support: `.claude/command-support`); `.codex/commands`; Cursor uses the matching shared skill |
 
 The Markdown files in `.codex/rules` are an instruction library, **not native Codex command-approval rules**: the root `AGENTS.md` tells Codex which of them to read. The five slash commands are installed for Claude Code only. Codex loads the matching command contracts before it invokes the corresponding skill.
 

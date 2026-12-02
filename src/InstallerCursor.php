@@ -1,0 +1,320 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Pekral\AiOlympus;
+
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+
+final class InstallerCursor
+{
+
+    public static function install(string $root, bool $force, bool $prune): SyncCounts
+    {
+        $target = $root . '/.cursor';
+        self::ensureDirectory($root, $target);
+
+        $rules = self::rules(InstallerPath::resolveRulesSource($root));
+        $compatibility = ['rules/ai-olympus-compatibility.mdc' => self::compatibilityRule()];
+        $agentsSource = InstallerPath::resolveAgentsSource();
+        $agents = $agentsSource === null ? [] : self::agents($agentsSource);
+        $files = $rules + $compatibility + $agents;
+        $copied = self::writeFiles($root, $target, $files, $force);
+        $pruned = $prune ? self::prune($root, $target, array_keys($files)) : 0;
+        $orphans = $prune ? [] : self::orphans($root, $target, array_keys($files));
+
+        return new SyncCounts(
+            copied: $copied,
+            pruned: $pruned,
+            orphaned: count($orphans),
+            orphanedTargets: $orphans === [] ? [] : [$target],
+        );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function rules(string $source): array
+    {
+        $rules = [];
+
+        foreach (InstallerPruner::listSourceFiles($source) as $relativePath) {
+            if (!str_ends_with($relativePath, '.md')) {
+                continue;
+            }
+
+            $content = file_get_contents($source . '/' . $relativePath);
+
+            if ($content === false) {
+                throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
+            }
+
+            $rules['rules/' . substr($relativePath, 0, -3) . '.mdc'] = self::cursorRule($content, $relativePath);
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function agents(string $source): array
+    {
+        $agents = [];
+
+        foreach (InstallerPruner::listSourceFiles($source) as $relativePath) {
+            if (dirname($relativePath) !== '.' || !str_ends_with($relativePath, '.md')) {
+                continue;
+            }
+
+            $content = file_get_contents($source . '/' . $relativePath);
+
+            if ($content === false) {
+                throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
+            }
+
+            $agents['agents/' . $relativePath] = self::cursorAgent($content, $relativePath);
+        }
+
+        return $agents;
+    }
+
+    private static function cursorRule(string $content, string $relativePath): string
+    {
+        [$frontMatter, $body] = self::splitFrontMatter($content, $relativePath);
+        $description = self::frontMatterValue($frontMatter, 'description', $relativePath);
+        $globs = self::cursorGlobs(self::paths($frontMatter));
+        $metadata = ['description: ' . json_encode($description, JSON_THROW_ON_ERROR)];
+
+        if ($globs === []) {
+            $metadata[] = 'alwaysApply: true';
+        } else {
+            $metadata[] = 'alwaysApply: false';
+            $metadata[] = 'globs: ' . json_encode(implode(',', $globs), JSON_THROW_ON_ERROR);
+        }
+
+        return "---\n" . implode("\n", $metadata) . "\n---\n\n" . $body;
+    }
+
+    private static function cursorAgent(string $content, string $relativePath): string
+    {
+        [$frontMatter, $body] = self::splitFrontMatter($content, $relativePath);
+        $name = self::frontMatterValue($frontMatter, 'name', $relativePath);
+        $description = self::frontMatterValue($frontMatter, 'description', $relativePath);
+
+        return "---\nname: " . json_encode($name, JSON_THROW_ON_ERROR)
+            . "\ndescription: " . json_encode($description, JSON_THROW_ON_ERROR)
+            . "\nmodel: inherit\n---\n\n"
+            . self::cursorBootstrap()
+            . self::cursorPaths($body);
+    }
+
+    private static function cursorBootstrap(): string
+    {
+        return "## Cursor compatibility\n\n"
+            . "The installed always-apply rule `.cursor/rules/ai-olympus-compatibility.mdc` defines the aliases and private-write preflight for this wrapper and every imported shared contract.\n\n";
+    }
+
+    private static function compatibilityRule(): string
+    {
+        return "---\ndescription: \"AI Olympus Cursor compatibility aliases\"\nalwaysApply: true\n---\n\n"
+            . "# AI Olympus Cursor compatibility\n\n"
+            . "Apply these aliases in native Cursor entries and every imported shared role, skill, rule, or command contract:\n"
+            . "- `agents/<name>.md` → `.cursor/agents/<name>.md`\n"
+            . "- `@rules/<path>.md`, `<rules>/<path>.md`, `.claude/rules/<path>.md`, and `.codex/rules/<path>.md` → `.cursor/rules/<path>.mdc`; replace a terminal `.md` once and keep a terminal `.mdc` unchanged, for example `@rules/code-review/general.md` → `.cursor/rules/code-review/general.mdc`\n"
+            . "- `@skills/<path>`, `<skills>/<path>`, `skills/<path>`, and `.claude/skills/<path>` → `.agents/skills/<path>`\n"
+            . "- `@commands/<path>`, `<commands>/<path>`, `commands/<path>`, `.claude/commands/<path>`, and `.claude/command-support/<path>` → `.codex/commands/<path>`\n"
+            . "- `.claude/run/` and `.codex/run/` → `.codex/run/`\n\n"
+            . "Cursor has no documented native project command menu for these workflows; invoke the matching shared skill.\n\n"
+            . "## Private run-write preflight\n\n"
+            . 'Immediately before every write below `.codex/run`, replace `<target>` with the concrete relative write target and, from the consumer repository root, run `bash -c \'. .codex/commands/_shared/gate-record.sh; gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" && gate_no_symlink "$1"\' -- .codex/run/<target>`. '
+            . "This pure guard performs no data access or write and fails unless the root and target are git-ignored, the root has no tracked descendant, and neither path has a symbolic-link component. On failure, do not write private artifacts.\n";
+    }
+
+    private static function cursorPaths(string $body): string
+    {
+        $body = str_replace(
+            [
+                '.claude/run/', '.codex/run/',
+                '.claude/rules/', '.codex/rules/', '@rules/', '<rules>/',
+                '.claude/skills/', '@skills/', '<skills>/',
+                '.claude/commands/', '.claude/command-support/', '@commands/', '<commands>/',
+                'agents/<name>.md',
+            ],
+            [
+                '.codex/run/', '.codex/run/',
+                '.cursor/rules/', '.cursor/rules/', '.cursor/rules/', '.cursor/rules/',
+                '.agents/skills/', '.agents/skills/', '.agents/skills/',
+                '.codex/commands/', '.codex/commands/', '.codex/commands/', '.codex/commands/',
+                '.cursor/agents/<name>.md',
+            ],
+            $body,
+        );
+        $body = preg_replace('~(?<![./@])skills/~', '.agents/skills/', $body) ?? $body;
+        $body = preg_replace('~(?<![./@])commands/~', '.codex/commands/', $body) ?? $body;
+        $body = preg_replace('~(?<![./])agents/([A-Za-z0-9_-]+\\.md)~', '.cursor/agents/$1', $body) ?? $body;
+
+        return preg_replace_callback(
+            '~\.cursor/rules/([A-Za-z0-9_./-]+)\.md~',
+            static fn (array $matches): string => '.cursor/rules/' . $matches[1] . '.mdc',
+            $body,
+        ) ?? $body;
+    }
+
+    /**
+     * @param array<int, string> $globs
+     * @return array<int, string>
+     */
+    private static function cursorGlobs(array $globs): array
+    {
+        return array_map(
+            static fn (string $glob): string => str_replace(
+                ['.claude/run/', '.codex/run/', '.claude/rules/', '.codex/rules/'],
+                ['.codex/run/', '.codex/run/', '.cursor/rules/', '.cursor/rules/'],
+                $glob,
+            ),
+            $globs,
+        );
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private static function splitFrontMatter(string $content, string $relativePath): array
+    {
+        if (preg_match('/\A---\R(.*?)\R---\R(.*)\z/s', $content, $matches) !== 1) {
+            throw InstallerFailure::generatedMetadataInvalid($relativePath);
+        }
+
+        return [$matches[1], $matches[2]];
+    }
+
+    private static function frontMatterValue(string $frontMatter, string $key, string $relativePath): string
+    {
+        if (preg_match('/^' . preg_quote($key, '/') . ':\\s*(.+)$/m', $frontMatter, $matches) !== 1) {
+            throw InstallerFailure::generatedMetadataInvalid($relativePath);
+        }
+
+        return trim($matches[1], " \t\\\"");
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function paths(string $frontMatter): array
+    {
+        if (preg_match('/^paths:\R((?:[ \t]+-.*\R?)*)/m', $frontMatter, $matches) !== 1) {
+            return [];
+        }
+
+        preg_match_all('/^[ \t]+-\s*["\']?(.+?)["\']?\s*$/m', $matches[1], $paths);
+
+        return array_map(static fn (string $path): string => trim($path), $paths[1]);
+    }
+
+    /**
+     * @param array<string, string> $files
+     */
+    private static function writeFiles(string $root, string $target, array $files, bool $force): int
+    {
+        $copied = 0;
+
+        foreach ($files as $relativePath => $content) {
+            $destination = $target . '/' . $relativePath;
+            self::ensureDirectory($root, dirname($destination));
+
+            if ((file_exists($destination) || is_link($destination)) && !$force) {
+                continue;
+            }
+
+            if (is_dir($destination)) {
+                throw InstallerFailure::removalFailed($destination);
+            }
+
+            if (file_exists($destination) || is_link($destination)) {
+                if (!unlink($destination)) {
+                    throw InstallerFailure::removalFailed($destination);
+                }
+            }
+
+            if (file_put_contents($destination, $content) === false) {
+                throw InstallerFailure::generatedWriteFailed($destination);
+            }
+
+            $copied++;
+        }
+
+        return $copied;
+    }
+
+    /**
+     * @param array<int, string> $expected
+     */
+    private static function prune(string $root, string $target, array $expected): int
+    {
+        $pruned = 0;
+
+        foreach (self::orphans($root, $target, $expected) as $relativePath) {
+            $destination = $target . '/' . $relativePath;
+
+            if (!unlink($destination)) {
+                throw InstallerFailure::removalFailed($destination);
+            }
+
+            $pruned++;
+        }
+
+        return $pruned;
+    }
+
+    /**
+     * @param array<int, string> $expected
+     * @return array<int, string>
+     */
+    private static function orphans(string $root, string $target, array $expected): array
+    {
+        $files = [];
+
+        foreach (['rules', 'agents'] as $directory) {
+            $path = $target . '/' . $directory;
+
+            if (!is_dir($path)) {
+                continue;
+            }
+
+            self::ensureDirectory($root, $path);
+            $iterator = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::LEAVES_ONLY,
+            );
+
+            foreach ($iterator as $file) {
+                if ($file instanceof SplFileInfo && ($file->isFile() || $file->isLink())) {
+                    $files[] = $directory . '/' . ltrim(str_replace($path, '', $file->getPathname()), '/');
+                }
+            }
+        }
+
+        return array_values(array_diff($files, $expected));
+    }
+
+    private static function ensureDirectory(string $root, string $directory): void
+    {
+        $relative = ltrim(substr($directory, strlen($root)), '/');
+        $current = rtrim($root, '/');
+
+        foreach (explode('/', $relative) as $segment) {
+            $current .= '/' . $segment;
+
+            if (is_link($current)) {
+                throw InstallerFailure::unsafeTarget($current);
+            }
+
+            InstallerPath::ensureDirectory($current);
+        }
+    }
+
+}

@@ -24,9 +24,29 @@ final class InstallerFailure extends RuntimeException
         return new self(sprintf('Unable to copy %s to %s.', $source, $destination));
     }
 
+    public static function generatedReadFailed(string $path): self
+    {
+        return new self(sprintf('Cannot read generated Cursor source: %s.', $path));
+    }
+
+    public static function generatedMetadataInvalid(string $path): self
+    {
+        return new self(sprintf('Invalid generated Cursor metadata: %s.', $path));
+    }
+
+    public static function generatedWriteFailed(string $path): self
+    {
+        return new self(sprintf('Cannot write generated Cursor target: %s.', $path));
+    }
+
     public static function removalFailed(string $path): self
     {
         return new self(sprintf('Cannot remove: %s', $path));
+    }
+
+    public static function unsafeTarget(string $path): self
+    {
+        return new self(sprintf('Refusing to write Cursor files through symlinked target path: %s.', $path));
     }
 
     public static function settingsJsonInvalid(string $path, string $reason): self

@@ -139,7 +139,7 @@ test('installation docs document every InstallOptions flag in both the command l
     }
 });
 
-test('install without any flags succeeds and targets Claude Code and Codex', function (): void {
+test('install without any flags succeeds and targets Claude Code, Codex, and Cursor', function (): void {
     $root = installerCreateProjectRoot();
     $cwd = getcwd();
     $originalCwd = $cwd !== false ? $cwd : '';
@@ -154,7 +154,7 @@ test('install without any flags succeeds and targets Claude Code and Codex', fun
         expect(is_dir($root . '/.claude/rules'))->toBeTrue();
         expect(is_dir($root . '/.codex/rules'))->toBeTrue();
         expect(is_dir($root . '/.agents/skills'))->toBeTrue();
-        expect(is_dir($root . '/.cursor'))->toBeFalse();
+        expect(is_dir($root . '/.cursor'))->toBeTrue();
     } finally {
         if ($originalCwd !== '') {
             chdir($originalCwd);
