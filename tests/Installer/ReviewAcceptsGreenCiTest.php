@@ -141,7 +141,7 @@ test('the review-only mode runs no gate and the code-review rules name the basis
 
     expect(packageSource('rules/code-review/review-process.md'))
         ->toContain('- **Quality gate — green CI on the exact reviewed head carries it.**')
-        ->toContain('(at least one check, every check `SUCCESS`; a `SKIPPED` or `NEUTRAL` check counts as not run), the branch changes no CI definition')
+        ->toContain('(every check `SUCCESS`, at least one; `SKIPPED` and `NEUTRAL` count as not run), the branch changes no CI definition')
         ->toContain('writes a `Gate basis:` header line with the count of passing checks and the head SHA, copies no check name')
         ->toContain('writes no `Quality gate:` line')
         ->toContain('Any other CI state, a billing failure included, keeps the gate. A review-only run never runs it.')
