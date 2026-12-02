@@ -40,12 +40,12 @@ final class InstallerCursor
     private static function rules(string $source): array
     {
         $rules = [];
+        $ruleFiles = array_filter(
+            InstallerPruner::listSourceFiles($source),
+            static fn (string $relativePath): bool => str_ends_with($relativePath, '.md'),
+        );
 
-        foreach (InstallerPruner::listSourceFiles($source) as $relativePath) {
-            if (!str_ends_with($relativePath, '.md')) {
-                continue;
-            }
-
+        foreach ($ruleFiles as $relativePath) {
             $content = file_get_contents($source . '/' . $relativePath);
 
             if ($content === false) {
@@ -64,12 +64,12 @@ final class InstallerCursor
     private static function agents(string $source): array
     {
         $agents = [];
+        $agentFiles = array_filter(
+            InstallerPruner::listSourceFiles($source),
+            static fn (string $relativePath): bool => dirname($relativePath) === '.' && str_ends_with($relativePath, '.md'),
+        );
 
-        foreach (InstallerPruner::listSourceFiles($source) as $relativePath) {
-            if (dirname($relativePath) !== '.' || !str_ends_with($relativePath, '.md')) {
-                continue;
-            }
-
+        foreach ($agentFiles as $relativePath) {
             $content = file_get_contents($source . '/' . $relativePath);
 
             if ($content === false) {
