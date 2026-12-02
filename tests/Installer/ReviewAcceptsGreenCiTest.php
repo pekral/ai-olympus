@@ -84,12 +84,10 @@ test('the finalization of a review accepts green CI before it runs the gate (iss
         ->and($accept)->toBeLessThan($gate);
     expect($finalization)
         ->toContain(greenCiTitle())
-        ->toContain('When all three of its conditions hold, run no gate')
+        ->toContain('run no gate: *PR update* renders its `not run` line')
         ->toContain('the handoff reports `gate: passed — CI basis, no local run`')
-        ->toContain(
-            'In every other state, including a billing failure of CI and a commit of this run that changed the diff, the next bullet runs as written.',
-        )
-        ->toContain('After a CI acceptance it is the ' . greenCiLine());
+        ->toContain('Otherwise the next bullet runs as written.')
+        ->toContain('After a CI acceptance it is the `not run` line.');
 });
 
 test('leonardo states the skip and never runs the gate in a review-only run (issue #759)', function (): void {
@@ -101,7 +99,7 @@ test('leonardo states the skip and never runs the gate in a review-only run (iss
         ->toContain('render the `Quality gate:` line as ' . greenCiLine())
         ->toContain('In every other CI state render no `Quality gate:` line.')
         ->toContain('(after a CI acceptance, `quality gate not run — CI passed on <head SHA>`)')
-        ->toContain('When *Finalization* accepted green CI in its place, cite that line as the gate result.');
+        ->toContain('When *Finalization* accepted green CI in place of a run, cite that line as the gate result.');
 });
 
 test('the review-only mode runs no gate and the code-review rules name the skip (issue #759)', function (): void {
@@ -117,12 +115,13 @@ test('the review-only mode runs no gate and the code-review rules name the skip 
         ->toContain('A review-only run never runs it.')
         ->toContain('The pre-merge gate of `@skills/merge-github-pr/SKILL.md` stays as it is.');
 
-    expect(packageSource('rules/code-review/general.md'))->toContain(greenCiTitle());
+    expect(packageSource('rules/code-review/general.md'))
+        ->toContain('or `not run — every CI check passed on <head SHA>: <checks>` when green CI on the head carried the gate');
 });
 
 test('both report templates render the skip line without a command, a record, or the word green (issue #759)', function (string $template): void {
     expect(packageSource($template))
-        ->toContain('render `not run — every CI check passed on {full head SHA}: {each check name}` instead, with no command, no record, and no `green`');
+        ->toContain('render `not run — every CI check passed on {full head SHA}: {each check name}` with no command, record, or `green`');
 })->with([
     'GitHub pull-request review' => ['skills/code-review-github/templates/pr-comment-output.md'],
     'standalone review' => ['skills/code-review/templates/review-output.md'],
