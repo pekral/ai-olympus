@@ -68,9 +68,13 @@ test('install generates native Cursor agent wrappers from canonical role prompts
         expect($compatibility)->toContain('keep a terminal `.mdc` unchanged');
         expect($compatibility)->toContain('`@skills/<path>`');
         expect($compatibility)->toContain('`@commands/<path>`');
-        expect($compatibility)->toContain('`@commands/<path>`, `<commands>/<path>`, `commands/<path>`, `.claude/commands/<path>`, and `.claude/command-support/<path>` → `.codex/commands/<path>`');
+        expect($compatibility)->toContain(
+            '`@commands/<path>`, `<commands>/<path>`, `commands/<path>`, `.claude/commands/<path>`, and `.claude/command-support/<path>` → `.codex/commands/<path>`',
+        );
         expect($compatibility)->toContain('`.claude/run/` and `.codex/run/` → `.codex/run/`');
-        expect($compatibility)->toContain('gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" && gate_no_symlink "$1"');
+        expect($compatibility)->toContain(
+            'gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" && gate_no_symlink "$1"',
+        );
         expect($compatibility)->not->toContain('→ `.cursor/run/`');
     } finally {
         if ($originalCwd !== '') {
