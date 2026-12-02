@@ -233,15 +233,15 @@ final class InstallerCursor
         $copied = 0;
 
         foreach ($files as $relativePath => $content) {
-            $copied += self::writeFile($root, $target, $relativePath, $content, $force) ? 1 : 0;
+            $destination = $target . '/' . $relativePath;
+            $copied += self::writeFile($root, $destination, $content, $force) ? 1 : 0;
         }
 
         return $copied;
     }
 
-    private static function writeFile(string $root, string $target, string $relativePath, string $content, bool $force): bool
+    private static function writeFile(string $root, string $destination, string $content, bool $force): bool
     {
-        $destination = $target . '/' . $relativePath;
         self::ensureDirectory($root, dirname($destination));
 
         if ((file_exists($destination) || is_link($destination)) && !$force) {
