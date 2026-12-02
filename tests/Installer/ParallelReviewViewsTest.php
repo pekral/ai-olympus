@@ -46,7 +46,7 @@ test('krang dispatches the views at once and leonardo after the barrier (issue #
 
     expect($round)->toContain('1. **Write the context pack, then dispatch the views at once.**')
         ->and($round)->toContain('- `bebop`, `rocksteady`, and `baxter`, each with the assignment')
-        ->and($round)->toContain('- `splinter` (`agents/splinter.md` *Parallel CR round*).')
+        ->and($round)->toContain('- `splinter` with its own report of the previous round (`agents/splinter.md` *Parallel CR round*).')
         ->and($round)->toContain('- `casey`. It reads the diff by git ref')
         ->and($round)->toContain('**Send one message with blocking Task calls**')
         ->and($round)->toContain('2. **Hold the barrier, then dispatch `leonardo` once.**')
@@ -351,3 +351,13 @@ test(
             ->and(parallelViewsRaw('docs/agents.md'))->toContain('- **How the views merge:**');
     },
 );
+
+test('the splinter dispatch carries its own report of the previous round and no finding of leonardo (issue #763)', function (): void {
+    $round = packageSection(parallelViewsRaw('commands/_shared/krang-workflow.inc'), '## Parallel CR round', '## Review-only mode');
+
+    expect($round)->toContain(
+        '- `splinter` with its own report of the previous round (`agents/splinter.md` *Parallel CR round*). '
+        . 'Its prompt never carries a `leonardo` finding.',
+    )
+        ->and(parallelViewsRaw('agents/splinter.md'))->toContain('your report of the previous round');
+});
