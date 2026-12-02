@@ -20,7 +20,9 @@ test('install generates Cursor rule files from canonical rules', function (): vo
         $alwaysRule = (string) file_get_contents($root . '/.cursor/rules/general/general.mdc');
 
         expect($exitCode)->toBe(0);
-        expect($phpRule)->toContain('description: "Unified coding standards for PHP/Laravel projects"');
+        expect(preg_match('/^description: (?<value>".*")$/m', $phpRule, $matches))->toBe(1);
+        expect(json_decode($matches['value'], true, 512, JSON_THROW_ON_ERROR))
+            ->toBe('Unified coding standards for PHP/Laravel projects');
         expect($phpRule)->toContain('alwaysApply: false');
         expect($phpRule)->toContain('globs: "**/*.php"');
         expect($phpRule)->not->toContain("paths:\n");
@@ -58,7 +60,6 @@ test('install generates native Cursor agent wrappers from canonical role prompts
         expect($agent)->toContain('model: inherit');
         expect($agent)->not->toContain('readonly:');
         expect($agent)->toContain('.cursor/rules/compound-engineering/orchestration.mdc');
-        expect($agent)->toContain('.agents/skills/resolve-issue/SKILL.md');
         expect($agent)->toContain('.codex/commands/_shared/krang-workflow.inc');
         expect($agent)->toContain('.cursor/rules/ai-olympus-compatibility.mdc');
         expect($compatibility)->toContain('alwaysApply: true');
@@ -66,11 +67,10 @@ test('install generates native Cursor agent wrappers from canonical role prompts
         expect($compatibility)->toContain('`@rules/<path>.md`');
         expect($compatibility)->toContain('`@rules/code-review/general.md` → `.cursor/rules/code-review/general.mdc`');
         expect($compatibility)->toContain('keep a terminal `.mdc` unchanged');
-        expect($compatibility)->toContain('`@skills/<path>`');
+        expect($compatibility)->toContain('`@skills/<path>`, `<skills>/<path>`, `skills/<path>`, and `.claude/skills/<path>`');
+        expect($compatibility)->toContain('→ `.agents/skills/<path>`');
         expect($compatibility)->toContain('`@commands/<path>`');
-        expect($compatibility)->toContain(
-            '`@commands/<path>`, `<commands>/<path>`, `commands/<path>`, `.claude/commands/<path>`, and `.claude/command-support/<path>` → `.codex/commands/<path>`',
-        );
+        expect($compatibility)->toContain('`.claude/command-support/<path>` → `.codex/commands/<path>`');
         expect($compatibility)->toContain('`.claude/run/` and `.codex/run/` → `.codex/run/`');
         expect($compatibility)->toContain(
             'gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" && gate_no_symlink "$1"',

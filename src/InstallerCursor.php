@@ -115,7 +115,8 @@ final class InstallerCursor
     private static function cursorBootstrap(): string
     {
         return "## Cursor compatibility\n\n"
-            . "The installed always-apply rule `.cursor/rules/ai-olympus-compatibility.mdc` defines the aliases and private-write preflight for this wrapper and every imported shared contract.\n\n";
+            . "The installed always-apply rule `.cursor/rules/ai-olympus-compatibility.mdc` defines aliases and the private-write preflight.\n"
+            . "It applies to this wrapper and every imported shared contract.\n\n";
     }
 
     private static function compatibilityRule(): string
@@ -124,14 +125,23 @@ final class InstallerCursor
             . "# AI Olympus Cursor compatibility\n\n"
             . "Apply these aliases in native Cursor entries and every imported shared role, skill, rule, or command contract:\n"
             . "- `agents/<name>.md` → `.cursor/agents/<name>.md`\n"
-            . "- `@rules/<path>.md`, `<rules>/<path>.md`, `.claude/rules/<path>.md`, and `.codex/rules/<path>.md` → `.cursor/rules/<path>.mdc`; replace a terminal `.md` once and keep a terminal `.mdc` unchanged, for example `@rules/code-review/general.md` → `.cursor/rules/code-review/general.mdc`\n"
-            . "- `@skills/<path>`, `<skills>/<path>`, `skills/<path>`, and `.claude/skills/<path>` → `.agents/skills/<path>`\n"
-            . "- `@commands/<path>`, `<commands>/<path>`, `commands/<path>`, `.claude/commands/<path>`, and `.claude/command-support/<path>` → `.codex/commands/<path>`\n"
+            . "- `@rules/<path>.md` and `<rules>/<path>.md` → `.cursor/rules/<path>.mdc`\n"
+            . "  `.claude/rules/<path>.md` and `.codex/rules/<path>.md` use the same target.\n"
+            . "  Replace a terminal `.md` once and keep a terminal `.mdc` unchanged.\n"
+            . "  For example, `@rules/code-review/general.md` → `.cursor/rules/code-review/general.mdc`.\n"
+            . "- `@skills/<path>`, `<skills>/<path>`, `skills/<path>`, and `.claude/skills/<path>`\n"
+            . "  → `.agents/skills/<path>`\n"
+            . "- `@commands/<path>`, `<commands>/<path>`, `commands/<path>`, and `.claude/commands/<path>`\n"
+            . "  or `.claude/command-support/<path>` → `.codex/commands/<path>`\n"
             . "- `.claude/run/` and `.codex/run/` → `.codex/run/`\n\n"
             . "Cursor has no documented native project command menu for these workflows; invoke the matching shared skill.\n\n"
             . "## Private run-write preflight\n\n"
-            . 'Immediately before every write below `.codex/run`, replace `<target>` with the concrete relative write target and, from the consumer repository root, run `bash -c \'. .codex/commands/_shared/gate-record.sh; gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" && gate_no_symlink "$1"\' -- .codex/run/<target>`. '
-            . "This pure guard performs no data access or write and fails unless the root and target are git-ignored, the root has no tracked descendant, and neither path has a symbolic-link component. On failure, do not write private artifacts.\n";
+            . 'Immediately before every write below `.codex/run`, replace `<target>` with the concrete relative write target. '
+            . 'From the consumer repository root, run `bash -c \'. .codex/commands/_shared/gate-record.sh; '
+            . 'gate_scratch_path cursor-private-run .codex/run .codex/run .codex/run/.cursor-private-probe "$1" '
+            . '&& gate_no_symlink "$1"\' -- .codex/run/<target>`. '
+            . "This pure guard performs no data access or write. It requires git-ignored root and target paths.\n"
+            . "It also requires an untracked root and no symbolic-link component. On failure, do not write private artifacts.\n";
     }
 
     private static function cursorPaths(string $body): string
@@ -223,31 +233,39 @@ final class InstallerCursor
         $copied = 0;
 
         foreach ($files as $relativePath => $content) {
-            $destination = $target . '/' . $relativePath;
-            self::ensureDirectory($root, dirname($destination));
-
-            if ((file_exists($destination) || is_link($destination)) && !$force) {
-                continue;
-            }
-
-            if (is_dir($destination)) {
-                throw InstallerFailure::removalFailed($destination);
-            }
-
-            if (file_exists($destination) || is_link($destination)) {
-                if (!unlink($destination)) {
-                    throw InstallerFailure::removalFailed($destination);
-                }
-            }
-
-            if (file_put_contents($destination, $content) === false) {
-                throw InstallerFailure::generatedWriteFailed($destination);
-            }
-
-            $copied++;
+            $copied += self::writeFile($root, $target, $relativePath, $content, $force) ? 1 : 0;
         }
 
         return $copied;
+    }
+
+    private static function writeFile(string $root, string $target, string $relativePath, string $content, bool $force): bool
+    {
+        $destination = $target . '/' . $relativePath;
+        self::ensureDirectory($root, dirname($destination));
+
+        if ((file_exists($destination) || is_link($destination)) && !$force) {
+            return false;
+        }
+
+        self::removeFile($destination);
+
+        if (file_put_contents($destination, $content) === false) {
+            throw InstallerFailure::generatedWriteFailed($destination);
+        }
+
+        return true;
+    }
+
+    private static function removeFile(string $destination): void
+    {
+        if (is_dir($destination)) {
+            throw InstallerFailure::removalFailed($destination);
+        }
+
+        if ((file_exists($destination) || is_link($destination)) && !unlink($destination)) {
+            throw InstallerFailure::removalFailed($destination);
+        }
     }
 
     /**
@@ -276,29 +294,41 @@ final class InstallerCursor
      */
     private static function orphans(string $root, string $target, array $expected): array
     {
+        $files = array_merge(
+            self::generatedFiles($root, $target, 'rules'),
+            self::generatedFiles($root, $target, 'agents'),
+        );
+
+        return array_values(array_diff($files, $expected));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function generatedFiles(string $root, string $target, string $directory): array
+    {
+        $path = $target . '/' . $directory;
+
+        if (!is_dir($path)) {
+            return [];
+        }
+
+        self::ensureDirectory($root, $path);
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY,
+        );
         $files = [];
 
-        foreach (['rules', 'agents'] as $directory) {
-            $path = $target . '/' . $directory;
-
-            if (!is_dir($path)) {
+        foreach ($iterator as $file) {
+            if (!$file instanceof SplFileInfo || (!$file->isFile() && !$file->isLink())) {
                 continue;
             }
 
-            self::ensureDirectory($root, $path);
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
-                RecursiveIteratorIterator::LEAVES_ONLY,
-            );
-
-            foreach ($iterator as $file) {
-                if ($file instanceof SplFileInfo && ($file->isFile() || $file->isLink())) {
-                    $files[] = $directory . '/' . ltrim(str_replace($path, '', $file->getPathname()), '/');
-                }
-            }
+            $files[] = $directory . '/' . ltrim(str_replace($path, '', $file->getPathname()), '/');
         }
 
-        return array_values(array_diff($files, $expected));
+        return $files;
     }
 
     private static function ensureDirectory(string $root, string $directory): void

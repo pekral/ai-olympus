@@ -418,6 +418,7 @@ test('install copies all files to every rule, skill, agent, and command director
     $supportTargets = InstallerPath::resolveCommandSupportTargetDirectories($root);
     $codexCommands = InstallerPath::resolveCodexCommandsTargetDirectories($root);
     $agentsMdCount = InstallerPath::resolveAgentsMdSource() !== null ? 1 : 0;
+    $expectedCursorFiles = $expectedRulesCount + 1 + $expectedAgentsCount;
     $expectedTotalFiles = $expectedRulesCount * count($rulesTargets)
         + $expectedSkillsCount * count($skillTargets)
         + $expectedAgentsCount * count($agentTargets)
@@ -425,7 +426,8 @@ test('install copies all files to every rule, skill, agent, and command director
         + $publicCount * count($commandTargets)
         + $supportCount * count($supportTargets)
         + $expectedCommandsCount * count($codexCommands)
-        + $agentsMdCount;
+        + $agentsMdCount
+        + $expectedCursorFiles;
     $cwd = getcwd();
     $originalCwd = $cwd !== false ? $cwd : '';
 

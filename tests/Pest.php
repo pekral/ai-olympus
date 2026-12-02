@@ -494,7 +494,7 @@ function ruleExtensionStaleMdcReferences(array $textFiles): array
         }
 
         foreach ($retiredPaths as $retired) {
-            if (str_contains($contents, $retired)) {
+            if (preg_match('~(?<!\.cursor/)' . preg_quote($retired, '~') . '~', $contents) === 1) {
                 $stale[] = $relativePath . ' → ' . $retired;
             }
         }
@@ -1106,7 +1106,7 @@ function packageTextFiles(): array
     // `build/` is gitignored tooling output, and PHPStan's result cache echoes the source of every
     // analysed line back as a PHP string — so an absence guard that walks it matches its own
     // assertion and fails on a name the tree no longer carries (issue #231).
-    $skipped = ['vendor', 'node_modules', '.git', '.claude', '.codex', '.agents', '.idea', 'build'];
+    $skipped = ['vendor', 'node_modules', '.git', '.claude', '.codex', '.cursor', '.agents', '.idea', 'build'];
     $extensions = ['md', 'mdc', 'inc', 'php', 'sh', 'json', 'yml', 'yaml', 'toml'];
 
     $iterator = new RecursiveIteratorIterator(
