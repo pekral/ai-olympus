@@ -13,6 +13,7 @@ paths:
 - Before reviewing, understand the expected outcome from the issue and PR discussion.
 - Load existing review comments and reports when available.
 - Do not repeat already reported findings. On a pull request that has already been reviewed once, *Incremental Review Scope — Diff Since the Last Reviewed Revision* below defines what "already reported" means: which findings a later round drops, which it must carry over, and how the round's scope is resolved.
+- Review the full effective diff of the assigned round and head as one logical scope, under `@rules/compound-engineering/orchestration.md` *Batch a whole change set — one phase, one set*. Context chunks and required independent views do not become per-file mini-reviews.
 
 ## What a code review checks, and nothing else (issue #455)
 

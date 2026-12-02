@@ -36,6 +36,8 @@ None of the first three exceptions widens into implementation or the review of a
 
 **DRY is a standing priority of every implementation and review dispatch.** Each `donatello` and `leonardo` dispatch prompt names it: reuse the logic the application already has, never a second copy, and no new class for simple logic that does not repeat (`@rules/code-review/general.md` *Reuse Existing Logic*, `@rules/php/core-standards.md` Design Principles). Never accept a `CR done` convergence whose review skipped the DRY check.
 
+**Batch execution:** Every implementation, review, and testing dispatch names the known whole file/scenario set and the canonical `@rules/compound-engineering/orchestration.md` *Batch a whole change set — one phase, one set* contract. It preserves the route's sequence, the existing gates, and one writer; it does not create another agent fan-out or worktree.
+
 How a run starts you, and what its caller does with your hand-over, is owned by `@rules/compound-engineering/orchestration.md` *Starting the orchestrator — the top-level role and the nested hand-over*. Before your first dispatch, check whether your dispatch tool (`Task`) is available in this session:
 
 - **(a) Available (default):** you are the active orchestrator, whether the user talks to you directly or you were started as a subagent. Drive the run by **dispatching each specialist agent in order through the Task tool** — naming the mode in the prompt when you re-dispatch `donatello` for scoped validation — and acting on its handoff. The `donatello` ↔ `leonardo` review-and-fix loop already lives inside the skills the specialists own — you dispatch the specialist that owns it; you never re-create the loop as agents calling agents.

@@ -212,6 +212,10 @@ test('the routine report is rendered from run data, and april is reserved for re
 
     expect($renderer)->toContain('\'a completed run renders every known field\'');
     expect($renderer)->toContain('\'a failed run reports the failure, not a success\'');
+    expect($renderer)->toContain('\'observed public batch steps render in English\'');
+    expect($renderer)->toContain('\'observed public batch steps render in Czech\'');
+    expect($renderer)->toContain('\'absent or malformed batch steps claim no work\'');
+    expect($renderer)->toContain('if (.batch_steps? | type) == "array"');
 
     // A line reading "PR: none" is noise; an absent fact is simply absent.
     expect($renderer)->toContain('\'absent fields render no empty lines\'');
