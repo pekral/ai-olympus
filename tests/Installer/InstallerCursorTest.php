@@ -18,20 +18,27 @@ test('install generates Cursor rule files from canonical rules', function (): vo
 
         $phpRule = (string) file_get_contents($root . '/.cursor/rules/php/core-standards.mdc');
         $alwaysRule = (string) file_get_contents($root . '/.cursor/rules/general/general.mdc');
+        $orchestrationRule = (string) file_get_contents($root . '/.cursor/rules/compound-engineering/orchestration.mdc');
+        $codeReviewRule = (string) file_get_contents($root . '/.cursor/rules/code-review/general.mdc');
+        $metadataValue = static function (string $content, string $key): string {
+            expect(preg_match('/^' . preg_quote($key, '/') . ': (?<value>".*")$/m', $content, $matches))->toBe(1);
+
+            return $matches['value'] ?? throw new RuntimeException("Generated Cursor {$key} metadata is missing.");
+        };
 
         expect($exitCode)->toBe(0);
-        expect(preg_match('/^description: (?<value>".*")$/m', $phpRule, $matches))->toBe(1);
-        expect(json_decode($matches['value'], associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+        expect(json_decode($metadataValue($phpRule, 'description'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
             ->toBe('Unified coding standards for PHP/Laravel projects');
         expect($phpRule)->toContain('alwaysApply: false');
-        expect($phpRule)->toContain('globs: "**/*.php"');
+        expect(json_decode($metadataValue($phpRule, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+            ->toBe('**/*.php');
         expect($phpRule)->not->toContain("paths:\n");
         expect($phpRule)->toContain('## Naming');
         expect($alwaysRule)->toContain('alwaysApply: true');
-        expect((string) file_get_contents($root . '/.cursor/rules/compound-engineering/orchestration.mdc'))
-            ->toContain('globs: ".codex/run/**"');
-        expect((string) file_get_contents($root . '/.cursor/rules/code-review/general.mdc'))
-            ->toContain('globs: ".cursor/rules/code-review/**"');
+        expect(json_decode($metadataValue($orchestrationRule, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+            ->toBe('.codex/run/**');
+        expect(json_decode($metadataValue($codeReviewRule, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+            ->toBe('.cursor/rules/code-review/**');
     } finally {
         if ($originalCwd !== '') {
             chdir($originalCwd);
