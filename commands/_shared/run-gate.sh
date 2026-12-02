@@ -472,6 +472,41 @@ self_test() {
   check 'a lock left by a dead holder is reclaimed' \
     "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 2 && ! -e "$MLOCK" ]] && echo pass)"
 
+  # Release the fixture lock after a real EEXIST error, before the waiter can inspect its path.
+  local race_attempt
+  mkdir -p "$tmp/mkdir-race-bin"
+  cat >"$tmp/mkdir-race-bin/mkdir" <<'SH'
+#!/usr/bin/env bash
+if [[ "$#" -eq 2 && "$1" == -- && "$2" == "$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock" ]]; then
+  attempt=0
+  [[ ! -f "$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts" ]] || read -r attempt <"$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts"
+  attempt=$((attempt + 1))
+  printf '%s\n' "$attempt" >"$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts"
+  if [[ "$attempt" -eq "$GATE_SELFTEST_MKDIR_RACE_AT" ]]; then
+    [[ -d "$2" ]] || /bin/mkdir -- "$2" || exit 1
+    code=0
+    /bin/mkdir "$@" || code=$?
+    rmdir -- "$2" || exit 1
+    : >"$AI_OLYMPUS_LOCK_DIR/mkdir-race-released"
+    exit "$code"
+  fi
+fi
+exec /bin/mkdir "$@"
+SH
+  chmod +x "$tmp/mkdir-race-bin/mkdir"
+  for race_attempt in 1 2; do
+    rm -f "$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts" "$AI_OLYMPUS_LOCK_DIR/mkdir-race-released"
+    mkdir -p "$MLOCK"
+    if [[ "$race_attempt" -eq 2 ]]; then
+      printf 'PID=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(date +%s)" >"$MLOCK/holder"
+    fi
+    : >"$GATE_SELFTEST_CALLS"
+    code=0
+    PATH="$tmp/mkdir-race-bin:$PATH" GATE_SELFTEST_MKDIR_RACE_AT="$race_attempt" run_in "$project" --exclusive --command 'vendor/bin/gate-ok' || code=$?
+    check "a lock released after EEXIST on mkdir attempt $race_attempt is acquired without a false refusal" \
+      "$([[ "$code" -eq 0 && "$(jq -r .status <<<"$OUT")" == passed && -f "$AI_OLYMPUS_LOCK_DIR/mkdir-race-released" && ! -e "$MLOCK" && "$(gate_selftest_calls gate-ok)" -eq 1 ]] && echo pass)"
+  done
+
   # A usable machine directory can still deny creating a resource lock in it. That is not a busy slot.
   local refused_lock
   refused_lock="$(gate_resource_lock_path cpu 1)"

@@ -813,19 +813,20 @@ gate_lock_noun() {
 # the run holds every lock of its set, so a run that still waits for a later lock is never read as stuck.
 #   returns 0 when this run holds the lock, 1 when a live holder keeps it, 3 when lock creation is refused
 gate_lock_try_dir() {
+  local mkdir_error
   if [[ -L "$GATE_LOCK" ]]; then
     GATE_REASON="refused: $(safe_display "$GATE_LOCK") is a symlink"
     return 3
   fi
-  if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then
-    if [[ ! -d "$GATE_LOCK" ]]; then
-      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"); check write access"
+  if ! mkdir_error="$(umask 077 && LC_ALL=C mkdir -- "$GATE_LOCK" 2>&1)"; then
+    if [[ "$mkdir_error" != *': File exists' ]]; then
+      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"): $(safe_display "$mkdir_error")"
       return 3
     fi
     gate_lock_reclaim_stale || return 1
-    if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then
-      [[ -d "$GATE_LOCK" ]] && return 1
-      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"); check write access"
+    if ! mkdir_error="$(umask 077 && LC_ALL=C mkdir -- "$GATE_LOCK" 2>&1)"; then
+      [[ "$mkdir_error" == *': File exists' ]] && return 1
+      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"): $(safe_display "$mkdir_error")"
       return 3
     fi
   fi
