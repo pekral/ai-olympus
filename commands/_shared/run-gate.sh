@@ -477,7 +477,8 @@ self_test() {
   mkdir -p "$tmp/mkdir-race-bin"
   cat >"$tmp/mkdir-race-bin/mkdir" <<'SH'
 #!/usr/bin/env bash
-if [[ "$#" -eq 2 && "$1" == -- && "$2" == "$AI_OLYMPUS_LOCK_DIR/ai-olympus-gate.lock" ]]; then
+expected_lock_dir="$(cd "$AI_OLYMPUS_LOCK_DIR" && pwd -P)" || exit 1
+if [[ "$#" -eq 2 && "$1" == -- && "$2" == "$expected_lock_dir/ai-olympus-gate.lock" ]]; then
   attempt=0
   [[ ! -f "$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts" ]] || read -r attempt <"$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts"
   attempt=$((attempt + 1))
