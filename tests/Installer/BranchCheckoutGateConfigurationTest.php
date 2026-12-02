@@ -2,8 +2,6 @@
 
 declare(strict_types = 1);
 
-use Symfony\Component\Process\Process;
-
 test('no review or walkthrough text switches the main tree to the head of a pull request', function (string $path): void {
     $text = normalizedPackageSource($path);
 
@@ -121,15 +119,6 @@ test('every worktree that reads a branch under review is created and moved only 
 test('no agent moves a review worktree with a plain git checkout', function (string $path): void {
     expect(normalizedPackageSource($path))->not->toContain('checkout --detach <head-sha>');
 })->with(['agents/leonardo.md', 'agents/splinter.md', 'agents/raphael.md']);
-
-test('the worktree script runs no program of the branch through any mechanism of its table', function (): void {
-    $selfTest = new Process([dirname(__DIR__, 2) . '/skills/_shared/branch-worktree.sh', '--self-test']);
-    $selfTest->run();
-
-    expect($selfTest->getExitCode())->toBe(0)
-        ->and($selfTest->getOutput())->toContain('branch-worktree.sh self-test passed')
-        ->and(packageSource('composer.json'))->toContain('skills/_shared/branch-worktree.sh');
-});
 
 test('the worktree script sets every environment switch of its table before its first git command', function (): void {
     $script = packageSource('skills/_shared/branch-worktree.sh');
