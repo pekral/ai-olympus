@@ -1711,7 +1711,7 @@ x')"
     "$(printf 'Closes #42\n\n<details>\n<summary>Intro</summary>\n\nx\n\n</details>\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nok\n' "$risk_ok")" 'cannot be verified; remove it'
 
   scenario 'an Audit section is not a section of the template' 3 \
-    "$(render '' '## Audit\n\nprivate ledger')" 'is not a section of the template'
+    "$(render '' $'## Audit\n\nprivate ledger')" 'is not a section of the template'
 
   # Only a tag that renders opens a block: the text of a list item that names `<details>` and an inline code span do not.
   # shellcheck disable=SC2016
