@@ -120,6 +120,19 @@ When the repository has CI, CI checks every push, so local checkers and tests on
 
 This section changes only the pre-push gate and the push of a rebased branch. The full gate at the merge boundary keeps its own rules above.
 
+### A code review accepts green CI on the reviewed head as its gate result
+
+This section is the one owner of when a code review skips the project's full gate because CI already ran it. It applies to the gate run of *Finalization* (`the command workflow`) and to a review-only run (`/report-code-review`). It never changes the pre-push gate above, and it never changes the pre-merge gate of `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*: that step reads a `Quality gate:` line only when it names the head SHA a gate ran on and states a green outcome, so the line below is no gate record and the merge accepts a record or runs the gate itself, as before.
+
+1. **The skip holds only when all three conditions hold.**
+   - **CI is Green on the exact head.** The result is *Green* in the table of *Skip the pre-push gate when CI is green*, read from the pull request's current `headRefOid`, with at least one check, no check `pending`, and every check `pass` or `skipping`. The staleness guard of `@rules/code-review/review-process.md` *Reuse CI results when available* applies: a run that did not check out this exact head proves nothing.
+   - **The run changed no diff.** The effective PR diff fingerprint of the head (`@rules/code-review/general.md` *Baseline resolution*) equals the fingerprint of the head the run started on. A commit this run landed that changes the diff, whether a review fix, a scoped-pass fix, or a gate fix, ends the skip: the gate runs on the final head as before. A commit that leaves the fingerprint unchanged, such as a content-identical rebase, keeps it.
+   - **Every check of the head ran.** A check that failed only on a billing or spending-limit message (the *GitHub Actions billing exception* of `@skills/merge-github-pr/SKILL.md`) is not red, but it never ran either, so it proves nothing about the code. CI that did not run in full means the gate runs locally, as step 5 of *A repository with CI waits for CI instead of a local pre-push gate* states.
+2. **Any other state keeps the gate.** A failed check, a pending check, a missing check, no CI, a head the CI run did not check out, and a state that cannot be read all run the gate, as *Finalization* states. The decision is never made on a guess.
+3. **A review-only run never runs the gate.** It lands no commit, so the second condition holds. Green CI on the head gives the line below. Any other CI state gives no `Quality gate:` line, as before.
+4. **The review states the skip.** Instead of the gate command, the `Quality gate:` line reads `not run — every CI check passed on <full head SHA>: <each check name>`. It names no record and no `green`. `leonardo` and *PR update* render it, and the handoff of *Finalization* reports `gate: passed — CI basis, no local run` with the same SHA. `<commands>/_shared/run-gate.sh` writes no record for it, so the merge runs its own gate unless a record covers the head.
+5. **The start head is the first round's head.** It is the `Reviewed revision:` of the first review round of this run, which that round's handoff in the brief carries. A run with no such round has no start head, so the second condition fails and the gate runs.
+
 ## Machine gate record — one run per tree
 
 The textual `Quality gate:` line proves a run only to the extent its author is trusted. Two scripts back it with a record a script can check, so later steps need not run the gate again on the same bytes.
