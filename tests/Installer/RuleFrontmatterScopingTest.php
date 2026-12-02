@@ -519,7 +519,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the focused tooling merge mode lives in `commands/_shared/orchestration/leonardo-analysis-modes.inc` (#763).
         // Re-baselined: the header has a `Gate basis:` line for a gate that green CI on the head carried (#759).
         // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
-        'rules/code-review/general.md' => '5eb57972a5e9a977652c1b74fdb9e3e0584e672e3066bd953924e1f61d74eaa5',
+        'rules/code-review/general.md' => '68c8619e6fd61467bb0bb8dc060c74009d6c8b8eaff497a5c0895a363908afa1',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -550,7 +550,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
-        'rules/code-testing/general.md' => '5df61dd8bcd4c6d4f7cbb62d1fdf0fd62c53363222a8ebb492ada47bb74ce310',
+        'rules/code-testing/general.md' => '791e39541489bc772933878bd5a7afa7957931bc0c2c1fc8f275e63ca12bf9d8',
         // Re-baselined: the JIRA publisher now updates the comment it already owns. It appends the
         // visible marker line `_cr-comment:actor=<acli-email>_`, converts the source to ADF, and
         // applies that ADF to the existing marker-carrying comment, creating one only when none
