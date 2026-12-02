@@ -44,8 +44,8 @@ test('one section owns the four conditions of a gate skip on green CI (issue #75
 
 test('a skipped or neutral check is no evidence and a green run needs one passing check (issue #759)', function (): void {
     expect(greenCiSection())
-        ->toContain('At least one check has the conclusion `SUCCESS` in `statusCheckRollup[]`.')
-        ->toContain('A `SKIPPED` or `NEUTRAL` check counts as not run, never as a pass.')
+        ->toContain('At least one check exists, and every check has the conclusion `SUCCESS` in `statusCheckRollup[]`.')
+        ->toContain('A `SKIPPED` or `NEUTRAL` check counts as not run, never as a pass, so it keeps the gate.')
         ->toContain('no check with a `SUCCESS` conclusion')
         ->toContain('The repository has CI by step 1 of *A repository with CI waits for CI instead of a local pre-push gate*')
         ->toContain('read from the default branch');
@@ -74,17 +74,17 @@ test('a CI acceptance writes no Quality gate line and copies no check name (issu
         ->toContain('A CI acceptance writes no `Quality gate:` line at all')
         ->toContain('The header line reads `Gate basis: CI — <n> checks passed on <full head SHA>, project gate not run`.')
         ->toContain('`<n>` is the number of checks with a `SUCCESS` conclusion.')
-        ->toContain('The line copies no check name, because the branch controls those names.')
-        ->not->toContain('<each check name>')
-        ->not->toContain('not run — every CI check');
+        ->toContain('The line copies no check name, because the branch controls those names.');
+    expect(greenCiSection())->not->toContain('<each check name>');
+    expect(greenCiSection())->not->toContain('not run — every CI check');
 
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
 
     expect($merge)
         ->toContain('The `Quality gate:` line must state the gate\'s outcome and it must be green.')
-        ->toContain('**The record names this exact commit.**')
-        ->not->toContain('Gate basis')
-        ->not->toContain('CI basis');
+        ->toContain('**The record names this exact commit.**');
+    expect($merge)->not->toContain('Gate basis');
+    expect($merge)->not->toContain('CI basis');
 });
 
 test('the finalization of a review accepts green CI before it runs the gate (issue #759)', function (): void {
@@ -93,15 +93,15 @@ test('the finalization of a review accepts green CI before it runs the gate (iss
     $gate = strpos($finalization, '- **Run the full quality gate now');
 
     expect($accept)->not->toBeFalse()
-        ->and($gate)->not->toBeFalse()
-        ->and($accept)->toBeLessThan($gate);
+        ->and($gate)->not->toBeFalse();
+    expect((int) $accept)->toBeLessThan((int) $gate);
     expect($finalization)
         ->toContain(greenCiTitle())
         ->toContain('run no gate: *PR update* renders its `Gate basis:` line and no `Quality gate:` line')
         ->toContain('the handoff reports `gate: passed — CI basis, no local run`')
         ->toContain('Otherwise the next bullet runs as written.')
-        ->toContain('A CI acceptance writes none.')
-        ->not->toContain('not run — every CI check');
+        ->toContain('A CI acceptance writes none.');
+    expect($finalization)->not->toContain('not run — every CI check');
 });
 
 test('the review loop keeps the pre-push gate exception and stays under its word cap (issue #759)', function (): void {
@@ -141,7 +141,7 @@ test('the review-only mode runs no gate and the code-review rules name the basis
 
     expect(packageSource('rules/code-review/review-process.md'))
         ->toContain('- **Quality gate — green CI on the exact reviewed head carries it.**')
-        ->toContain('(at least one `SUCCESS` check, none failed or pending), the branch changes no CI definition')
+        ->toContain('(at least one check, every check `SUCCESS`; a `SKIPPED` or `NEUTRAL` check counts as not run), the branch changes no CI definition')
         ->toContain('writes a `Gate basis:` header line with the count of passing checks and the head SHA, copies no check name')
         ->toContain('writes no `Quality gate:` line')
         ->toContain('Any other CI state, a billing failure included, keeps the gate. A review-only run never runs it.')
@@ -158,9 +158,9 @@ test('both report templates render a Gate basis line instead of the Quality gate
         ->toContain('**Gate basis:** CI — {n} checks passed on {full head SHA}, project gate not run')
         ->toContain('render this line only when green CI on the head carried the gate, in place of the `Quality gate:` line')
         ->toContain('Copy no check name into it.')
-        ->toContain('and on a run whose gate green CI carried (the `Gate basis:` line stands instead)')
-        ->not->toContain('not run — every CI check')
-        ->not->toContain('{each check name}');
+        ->toContain('and on a run whose gate green CI carried (the `Gate basis:` line stands instead)');
+    expect($source)->not->toContain('not run — every CI check');
+    expect($source)->not->toContain('{each check name}');
 })->with([
     'GitHub pull-request review' => ['skills/code-review-github/templates/pr-comment-output.md'],
     'standalone review' => ['skills/code-review/templates/review-output.md'],
@@ -173,8 +173,8 @@ test('no record that CI accepted carries a Quality gate line (issue #759)', func
         ARRAY_FILTER_USE_KEY,
     ));
 
-    expect($corpus)->not->toContain('not run — every CI check')
-        ->and($corpus)->not->toContain('`Quality gate:` line as `not run');
+    expect($corpus)->not->toContain('not run — every CI check');
+    expect($corpus)->not->toContain('`Quality gate:` line as `not run');
     expect(packageSource('skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('or `Gate basis:` instead of it when green CI carried the gate');
 });
