@@ -6,6 +6,7 @@ composer.phar
 /node_modules/
 
 # PHPUnit
+/.test-redundancy/
 .phpunit.cache/
 coverage/
 .phpunit.result.cache

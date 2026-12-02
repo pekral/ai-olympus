@@ -131,3 +131,37 @@ test('each required quality check passes only when every quality job passed', fu
     expect($job)->toContain('RESULT: ${{ needs.quality-checks.result }}');
     expect($job)->toContain('test "$RESULT" = success');
 });
+
+test('coverage collects worker coverage in parallel and retains the full coverage gate', function (string $script): void {
+    /** @var array{scripts: array<string, list<string>>} $composer */
+    $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
+    $command = implode(' ', $composer['scripts'][$script]);
+
+    expect($command)->toContain('vendor/bin/pest --parallel')
+        ->toContain('--passthru-php="-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off"')
+        ->toContain('--coverage tests')
+        ->toContain('--min=100');
+})->with(['coverage', 'test:coverage']);
+
+test('the complete check retains each native shell self-test owner once', function (): void {
+    /** @var array{scripts: array<string, list<string>>} $composer */
+    $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
+    $shell = implode(' ', $composer['scripts']['shell-self-tests']);
+    $scripts = explode(' ', $shell);
+
+    expect($composer['scripts']['check'])->toContain('@shell-self-tests')
+        ->and(array_count_values($scripts))->toMatchArray([
+            'skills/_shared/resolve-project-switch.sh' => 1,
+            'commands/_shared/helper-agents-guard.sh' => 1,
+            'skills/_shared/branch-worktree.sh' => 1,
+            'commands/_shared/code-review-github/post-inline-review.sh' => 1,
+        ])
+        ->and($scripts)->not->toContain('skills/_shared/resolve-interactive-testing.sh');
+});
+
+test('long test scripts disable the Composer process timeout before starting tests', function (string $script): void {
+    /** @var array{scripts: array<string, list<string>>} $composer */
+    $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
+
+    expect($composer['scripts'][$script][0])->toBe('Composer\\Config::disableProcessTimeout');
+})->with(['coverage', 'shell-self-tests', 'test:coverage', 'test-redundancy', 'test-redundancy:check', 'test-redundancy:map', 'test-redundancy:verify']);

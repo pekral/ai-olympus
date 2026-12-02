@@ -92,16 +92,12 @@ test('a manifest that cannot be parsed keeps the default and is named', function
         ->toBe(['source' => 'source=unreadable', 'state' => 'interactive-testing=on']);
 });
 
-test('the script self-test passes and an unknown option is a usage error', function (): void {
+test('the interactive-testing entry rejects an unknown option', function (): void {
     $script = dirname(__DIR__, 2) . '/skills/_shared/resolve-interactive-testing.sh';
-    $selfTest = new Process([$script, '--self-test']);
-    $selfTest->run();
     $usage = new Process([$script, '--bogus']);
     $usage->run();
 
-    expect($selfTest->getExitCode())->toBe(0)
-        ->and($usage->getExitCode())->toBe(1)
-        ->and(packageSource('composer.json'))->toContain('skills/_shared/resolve-interactive-testing.sh');
+    expect($usage->getExitCode())->toBe(1);
 });
 
 test('the manifest table and the documentation state the key, its default, and how to change it', function (): void {

@@ -2,8 +2,6 @@
 
 declare(strict_types = 1);
 
-use Symfony\Component\Process\Process;
-
 function inlineReviewSource(string $relativePath): string
 {
     return packageSource($relativePath);
@@ -17,24 +15,8 @@ function inlineReviewContract(): string
     );
 }
 
-test('the inline review wrapper exists, is executable, and its self-test passes under the system bash', function (): void {
-    $script = dirname(__DIR__, 2) . '/commands/_shared/code-review-github/post-inline-review.sh';
-    $process = new Process(['/bin/bash', $script, '--self-test'], timeout: 300);
-    $process->run();
-
-    expect(is_executable($script))->toBeTrue()
-        ->and($process->getExitCode())->toBe(0)
-        ->and($process->getErrorOutput())->toBe('')
-        ->and($process->getOutput())->toMatch('/^self-test: \d+ checks passed$/m');
-});
-
-test('the build runs the wrapper self-test exactly once', function (): void {
-    $composer = (array) json_decode(inlineReviewSource('composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    /** @var array<string, array<int, string>> $scripts */
-    $scripts = $composer['scripts'];
-
-    expect(substr_count(implode(' ', $scripts['shell-self-tests']), ' commands/_shared/code-review-github/post-inline-review.sh'))->toBe(1);
+test('the inline review wrapper is executable', function (): void {
+    expect(is_executable(dirname(__DIR__, 2) . '/commands/_shared/code-review-github/post-inline-review.sh'))->toBeTrue();
 });
 
 dataset('wrapper self-test scenarios', [

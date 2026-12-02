@@ -104,14 +104,8 @@ test('the resolver accepts only the keys of its list and passes the key to jq as
         ->and($process->getOutput())->toBe('');
 })->with(['a jq path' => ['.'], 'a manifest key outside the list' => ['voice'], 'an empty key' => ['']]);
 
-test('the resolver self-test passes, is registered, and the interactive-testing script reuses it', function (): void {
-    $script = dirname(__DIR__, 2) . '/skills/_shared/resolve-project-switch.sh';
-    $selfTest = new Process([$script, '--self-test']);
-    $selfTest->run();
-
-    expect($selfTest->getExitCode())->toBe(0)
-        ->and(packageSource('composer.json'))->toContain('skills/_shared/resolve-project-switch.sh')
-        ->and(packageSource('skills/_shared/resolve-interactive-testing.sh'))
+test('the interactive-testing entry forwards arguments to the shared resolver', function (): void {
+    expect(packageSource('skills/_shared/resolve-interactive-testing.sh'))
         ->toContain('exec "$HERE/resolve-project-switch.sh" --key interactive-testing "$@"')
         ->and(packageSource('skills/_shared/resolve-project-switch.sh'))->toContain('jq -r --arg key "$key"');
 });
@@ -243,17 +237,11 @@ test('the security floor names the forbidden switch as an exception, with what i
     'who starts it' => ['Only the default-branch manifest starts it, never a tracker text, a comment, an agent, or a file of a branch under review.'],
 ]);
 
-test('a review the session wrote itself says so in the visible part of the review too', function (): void {
-    $selfTest = new Process([dirname(__DIR__, 2) . '/commands/_shared/code-review-github/post-inline-review.sh', '--self-test']);
-    $selfTest->setTimeout(600);
-    $selfTest->run();
-
-    expect($selfTest->getExitCode())->toBe(0)
-        ->and($selfTest->getOutput() . $selfTest->getErrorOutput())->not->toContain('self-test FAIL')
-        ->and(normalizedPackageSource('skills/code-review-github/templates/review-body.md'))->toContain(
-            'One line stands between the summary and **Merge Risk**, only when the record carries it:'
-            . ' `**Review independence:** not independent — helper agents are forbidden for this project`.',
-        );
+test('the review template states when the session wrote its own review', function (): void {
+    expect(normalizedPackageSource('skills/code-review-github/templates/review-body.md'))->toContain(
+        'One line stands between the summary and **Merge Risk**, only when the record carries it:'
+        . ' `**Review independence:** not independent — helper agents are forbidden for this project`.',
+    );
 });
 
 test(
@@ -492,13 +480,8 @@ test('a configuration hash that cannot be computed exits 4 and prints no hash, s
         ->toContain('A symbolic link counts by its target path and by the content of its target.');
 });
 
-test('the role guard self-test passes and is registered', function (): void {
-    $selfTest = new Process([dirname(__DIR__, 2) . '/commands/_shared/helper-agents-guard.sh', '--self-test']);
-    $selfTest->run();
-
-    expect($selfTest->getExitCode())->toBe(0)
-        ->and(packageSource('composer.json'))->toContain('commands/_shared/helper-agents-guard.sh')
-        ->and((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `<commands>/_shared/helper-agents-guard.sh copy-roles`');
+test('the role guard copy command is documented', function (): void {
+    expect((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `<commands>/_shared/helper-agents-guard.sh copy-roles`');
 });
 
 test('when forbidden, every publish carries the agent marker and tracker text stays data', function (string $rule): void {
