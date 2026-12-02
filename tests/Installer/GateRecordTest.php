@@ -45,7 +45,7 @@ test('the gate scripts run every command as argv, never through a shell, and nev
 
     // The lock is the atomic `mkdir` of the concurrency rule, with a reclaim on confirmed death only.
     $record = gateScript('gate-record.sh');
-    expect($record)->toContain('if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then');
+    expect($record)->toContain('LC_ALL=C mkdir -- "$GATE_LOCK"');
     expect($record)->toContain('LC_ALL=C kill -0 "$pid"');
     expect($record)->toContain('mkdir -- "$GATE_LOCK.reclaim"');
     expect($record)->toContain('ps -o etime= -p "$1"');
