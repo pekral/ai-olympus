@@ -244,7 +244,7 @@ VERDICT_SHAPE=$'^(yes|no) \xe2\x80\x94 assignment met: (yes|no|no linked issue) 
 # tracker-mirror labels of the three wrappers). A label outside this list starts the round.
 KNOWN_LABELS='|Overview|Status|Counts|Merge verdict|Input consistency|Reuse (DRY)|Security assessment|Merge risk|Mode|Focused scope|'
 KNOWN_LABELS+='Reviewed revision|Reviewed diff fingerprint|Review scope|Reviewed assignment fingerprint|Coverage|'
-KNOWN_LABELS+='Last updated|Review independence|Quality gate|Settled points|Not verified|Issue tracker summary|Linked-tracker mirror|'
+KNOWN_LABELS+='Last updated|Review independence|Quality gate|Gate basis|Settled points|Not verified|Issue tracker summary|Linked-tracker mirror|'
 REQUIRED_LABELS=('Status' 'Counts' 'Merge verdict' 'Security assessment' 'Reviewed revision' 'Reviewed diff fingerprint'
   'Review scope' 'Last updated')
 # The labels a carried review's meaning depends on. After the header block, a line the line rule does not skip that holds
@@ -1117,6 +1117,9 @@ EOF
   header_case 'a carried record with a matching fingerprint runs the round: it is no fresh security review' "$(round_for 'newest review is a carry')" "$fx/h.md"
   review "$head" "$fp" "$afp" | awk '/^\*\*Review scope:\*\*/ { print "**Review scope:** delta since " "'"$head"'" " (round 2) \342\200\224 carried-over findings re-reported"; next } { print }' >"$fx/h.md"
   header_case 'a delta review that carries findings over is no carried record and carries forward' '.decision == "carry-forward"' "$fx/h.md"
+
+  review "$head" "$fp" "$afp" "**Gate basis:** CI — 3 checks passed on $head, project gate not run" >"$fx/h.md"
+  header_case 'a review whose gate green CI carried (a Gate basis line) carries forward' '.decision == "carry-forward"' "$fx/h.md"
 
   # The shape classes below, none of them the exact canonical form of a header line, start the round.
   # shape_case <label> <jq-condition> <awk-program> — rewrite the canonical review with <awk-program>, then decide.
