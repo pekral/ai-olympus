@@ -4,27 +4,75 @@ declare(strict_types = 1);
 
 namespace Pekral\AiOlympus;
 
+use Closure;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
+class InstallerCursorAdapter
+{
+
+    public function rulesSource(string $root): string
+    {
+        return InstallerPath::resolveRulesSource($root);
+    }
+
+    public function agentsSource(): ?string
+    {
+        return InstallerPath::resolveAgentsSource();
+    }
+
+    public function read(string $filename): string|false
+    {
+        return file_get_contents($filename);
+    }
+
+    public function write(string $filename, string $content): int|false
+    {
+        return file_put_contents($filename, $content);
+    }
+
+    public function directoryExists(string $path): bool
+    {
+        return is_dir($path);
+    }
+
+    public function delete(string $path): bool
+    {
+        return unlink($path);
+    }
+}
+
 final class InstallerCursor
 {
 
-    public static function install(string $root, bool $force, bool $prune): SyncCounts
+    public static function install(string $root, bool $force, bool $prune, ?InstallerCursorAdapter $adapter = null): SyncCounts
     {
+        $adapter ??= new InstallerCursorAdapter();
         $target = $root . '/.cursor';
         self::ensureDirectory($root, $target);
 
-        $rules = self::rules(InstallerPath::resolveRulesSource($root));
+        $rules = self::rules($adapter->rulesSource($root), $adapter);
         $compatibility = ['rules/ai-olympus-compatibility.mdc' => self::compatibilityRule()];
-        $agentsSource = InstallerPath::resolveAgentsSource();
-        $agents = $agentsSource === null ? [] : self::agents($agentsSource);
+        $agentsSource = $adapter->agentsSource();
+        $agents = $agentsSource === null ? [] : self::agents($agentsSource, $adapter);
         $files = $rules + $compatibility + $agents;
-        $copied = self::writeFiles($root, $target, $files, $force);
-        $pruned = $prune ? self::prune($root, $target, array_keys($files)) : 0;
-        $orphans = $prune ? [] : self::orphans($root, $target, array_keys($files));
+        $copied = self::writeFiles(
+            $files,
+            static function (string $relativePath, string $content) use ($root, $target, $force, $adapter): bool {
+                $destination = $target . '/' . $relativePath;
+                self::ensureDirectory($root, dirname($destination));
+
+                if ((file_exists($destination) || is_link($destination)) && !$force) {
+                    return false;
+                }
+
+                return self::writeFile($destination, $content, $adapter);
+            },
+        );
+        $pruned = $prune ? self::prune($root, $target, array_keys($files), $adapter) : 0;
+        $orphans = $prune ? [] : self::orphans($root, $target, array_keys($files), $adapter);
 
         return new SyncCounts(
             copied: $copied,
@@ -37,7 +85,7 @@ final class InstallerCursor
     /**
      * @return array<string, string>
      */
-    private static function rules(string $source): array
+    private static function rules(string $source, InstallerCursorAdapter $adapter): array
     {
         $rules = [];
         $ruleFiles = array_filter(
@@ -46,7 +94,7 @@ final class InstallerCursor
         );
 
         foreach ($ruleFiles as $relativePath) {
-            $content = file_get_contents($source . '/' . $relativePath);
+            $content = $adapter->read($source . '/' . $relativePath);
 
             if ($content === false) {
                 throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
@@ -61,7 +109,7 @@ final class InstallerCursor
     /**
      * @return array<string, string>
      */
-    private static function agents(string $source): array
+    private static function agents(string $source, InstallerCursorAdapter $adapter): array
     {
         $agents = [];
         $agentFiles = array_filter(
@@ -70,7 +118,7 @@ final class InstallerCursor
         );
 
         foreach ($agentFiles as $relativePath) {
-            $content = file_get_contents($source . '/' . $relativePath);
+            $content = $adapter->read($source . '/' . $relativePath);
 
             if ($content === false) {
                 throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
@@ -228,42 +276,35 @@ final class InstallerCursor
     /**
      * @param array<string, string> $files
      */
-    private static function writeFiles(string $root, string $target, array $files, bool $force): int
+    private static function writeFiles(array $files, Closure $writeFile): int
     {
         $copied = 0;
 
         foreach ($files as $relativePath => $content) {
-            $destination = $target . '/' . $relativePath;
-            $copied += self::writeFile($root, $destination, $content, $force) ? 1 : 0;
+            $copied += $writeFile($relativePath, $content) ? 1 : 0;
         }
 
         return $copied;
     }
 
-    private static function writeFile(string $root, string $destination, string $content, bool $force): bool
+    private static function writeFile(string $destination, string $content, InstallerCursorAdapter $adapter): bool
     {
-        self::ensureDirectory($root, dirname($destination));
+        self::removeFile($destination, $adapter);
 
-        if ((file_exists($destination) || is_link($destination)) && !$force) {
-            return false;
-        }
-
-        self::removeFile($destination);
-
-        if (file_put_contents($destination, $content) === false) {
+        if ($adapter->write($destination, $content) === false) {
             throw InstallerFailure::generatedWriteFailed($destination);
         }
 
         return true;
     }
 
-    private static function removeFile(string $destination): void
+    private static function removeFile(string $destination, InstallerCursorAdapter $adapter): void
     {
-        if (is_dir($destination)) {
+        if ($adapter->directoryExists($destination)) {
             throw InstallerFailure::removalFailed($destination);
         }
 
-        if ((file_exists($destination) || is_link($destination)) && !unlink($destination)) {
+        if ((file_exists($destination) || is_link($destination)) && !$adapter->delete($destination)) {
             throw InstallerFailure::removalFailed($destination);
         }
     }
@@ -271,14 +312,14 @@ final class InstallerCursor
     /**
      * @param array<int, string> $expected
      */
-    private static function prune(string $root, string $target, array $expected): int
+    private static function prune(string $root, string $target, array $expected, InstallerCursorAdapter $adapter): int
     {
         $pruned = 0;
 
-        foreach (self::orphans($root, $target, $expected) as $relativePath) {
+        foreach (self::orphans($root, $target, $expected, $adapter) as $relativePath) {
             $destination = $target . '/' . $relativePath;
 
-            if (!unlink($destination)) {
+            if (!$adapter->delete($destination)) {
                 throw InstallerFailure::removalFailed($destination);
             }
 
@@ -292,11 +333,11 @@ final class InstallerCursor
      * @param array<int, string> $expected
      * @return array<int, string>
      */
-    private static function orphans(string $root, string $target, array $expected): array
+    private static function orphans(string $root, string $target, array $expected, InstallerCursorAdapter $adapter): array
     {
         $files = array_merge(
-            self::generatedFiles($root, $target, 'rules'),
-            self::generatedFiles($root, $target, 'agents'),
+            self::generatedFiles($root, $target, 'rules', $adapter),
+            self::generatedFiles($root, $target, 'agents', $adapter),
         );
 
         return array_values(array_diff($files, $expected));
@@ -305,11 +346,11 @@ final class InstallerCursor
     /**
      * @return array<int, string>
      */
-    private static function generatedFiles(string $root, string $target, string $directory): array
+    private static function generatedFiles(string $root, string $target, string $directory, InstallerCursorAdapter $adapter): array
     {
         $path = $target . '/' . $directory;
 
-        if (!is_dir($path)) {
+        if (!$adapter->directoryExists($path)) {
             return [];
         }
 
