@@ -518,7 +518,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the `Review scope:` line has a carry form, and a carried record is never the security proof of a review-only run (#738).
         // Re-baselined: the focused tooling merge mode lives in `commands/_shared/orchestration/leonardo-analysis-modes.inc` (#763).
         // Re-baselined: the header has a `Gate basis:` line for a gate that green CI on the head carried (#759).
-        'rules/code-review/general.md' => '07a840e543b66a5ee49fc69147b507723b025c4d1f5506f759b926d5bed2a45e',
+        // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
+        'rules/code-review/general.md' => '5eb57972a5e9a977652c1b74fdb9e3e0584e672e3066bd953924e1f61d74eaa5',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

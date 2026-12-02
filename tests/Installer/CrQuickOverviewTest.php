@@ -27,11 +27,12 @@ test('the rule owns the quick overview once and defines its three parts', functi
 test('the merge risk line keeps the script grade, adds one sentence derived from facts, and names the reviewed head', function (): void {
     $rule = quickOverviewSource('rules/code-review/general.md');
 
-    expect($rule)->toContain('`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <tier>')
+    expect($rule)->toContain('`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <low | medium | high> (<signal names>)')
         ->and($rule)->toContain('· up to <short SHA>`')
         ->and($rule)->toContain('5. **The sentence says why, in plain words.**')
         ->and($rule)->toContain(
-            'It restates facts that the script output (`tier`, `verification`, `rollback`) and the diff already show, and adds no fact of its own.',
+            'It restates facts that the script output (`merge-risk-rule`, `impact`, `verification`, `rollback`)'
+            . ' and the diff already show, and adds no fact of its own.',
         )
         ->and($rule)->toContain(
             '6. **The line names the head it was computed for.** It ends with `· up to <short SHA>`, '

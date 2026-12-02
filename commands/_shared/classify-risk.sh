@@ -160,30 +160,72 @@
 #                  compare the supplied patch with the real triple-dot diff.
 #   --assignment, --floor, --override go to the tier classification unchanged.
 #
-#   impact        the tier and its signal= lines, classified from the same diff.
+#   The grade reads the diff and the default-branch manifest only. Verification and
+#   the assignment never change it, so the same diff gets the same grade in every
+#   review round. The routing tier (the block above) still matches substrings on
+#   purpose; the grade does not reuse its score, because a broad match that costs
+#   routing one extra review costs a human reader the meaning of `high`.
+#
+#   impact        high when a forced area changed, medium when a shared surface
+#                 changed or the change is not small, low otherwise. Forced areas
+#                 are matched against whole words of a material path (a path split
+#                 at `/`, `_`, `-`, `.`, and every upper-case letter):
+#                   auth-security      MR_AUTH_WORDS, or a directory in MR_AUTH_DIRS
+#                   payments-billing   MR_PAY_WORDS
+#                   schema-data        DATA_PATH_RE
+#                 A DTO, a `*Data.php`, and an exception class (MR_LOGICLESS_RE) carry
+#                 no logic, so they force nothing. Two forces read added lines:
+#                   middleware-bypass  `withoutMiddleware(` in a .php file
+#                   bulk-call          a line that matches the manifest key
+#                                      `risk.bulk-calls` (EREs, e.g. a call that walks
+#                                      every tenant); an invalid entry forces too
+#                 and `risk.critical-paths` forces as `project-critical-path`.
+#                 Shared surfaces: queues-concurrency (MR_QUEUE_WORDS outside a root
+#                 dot-directory), shared-core (CORE_RE), public-api (API_RE).
+#                 Small: at most MR_SMALL_FILES material files and MR_SMALL_LINES
+#                 changed lines in them.
 #   verification  poor when coverage or the gate is not ok or was not supplied,
-#                 or when a walkthrough scenario was not met. ok otherwise.
-#   rollback      costly when the added lines carry a rollback signal: a
-#                 destructive migration (a drop, a truncate, or a column change
-#                 outside down(), or an empty down()), a persisted-data write,
-#                 an external side effect
-#                 (mail, notification, HTTP client, queue dispatch), or a
-#                 configuration or infrastructure file (INFRA_RE). cheap otherwise.
+#                 or when a walkthrough scenario was not met. ok otherwise. It is
+#                 printed for the reader and read by the low-risk merge, never by
+#                 the grade.
+#   rollback      costly when the diff carries a rollback signal, cheap otherwise:
+#                   destructive-migration    a drop, a truncate, or a column change
+#                                            outside down(), or an empty down()
+#                   persisted-data-write     an ORM, storage, or SQL write
+#                   external-side-effect     a one-way effect (EFFECT_RE): mail, a
+#                                            notification, an HTTP write, a message
+#                                            send, a write request of an SDK
+#                   outbound-call            a queued job or a call that leaves the
+#                                            process but is no one-way effect
+#                                            (OUTBOUND_RE): a dispatch, an HTTP read,
+#                                            an alert routed to Slack, a moved line
+#                   bulk-operation           a new console command, or a write or a
+#                                            dispatch added to one
+#                   config-infrastructure    a file under config/
+#                   deployment-infrastructure a deployment file (DEPLOY_RE)
 #                 A write or side effect counts in a .php file, an SQL write in a
 #                 .php or .sql file. Every changed path counts, including a rename, a
-#                 binary file, and a mode-only change.
-#                 A column change is ->change() or a raw ALTER TABLE statement
-#                 with MODIFY, CHANGE, or ALTER COLUMN, in a migration file.
+#                 binary file, and a mode-only change. A column change is ->change()
+#                 or a raw ALTER TABLE statement with MODIFY, CHANGE, or ALTER COLUMN,
+#                 in a migration file. An added line whose call the diff also removes
+#                 is a moved line: it is never a one-way effect, a bulk-operation, or
+#                 a force, and it stays an outbound-call.
+#   one-way       destructive-migration, external-side-effect, bulk-operation, and
+#                 deployment-infrastructure: a revert does not take them back.
 #
-#   low     tier FAST, verification ok, rollback cheap
-#   high    tier CRITICAL, and verification poor or rollback costly
+#   high    a forced area, or a one-way rollback signal
+#   low     no material file changed, or impact low and rollback cheap; never with
+#           a --floor or --override above FAST. A focused-tooling scope that the
+#           merge scope marks eligible is low too.
 #   medium  everything else
 #
-#   Output: merge-risk=, merge-risk-rule=, verification=, one
-#   verification-signal=<input>|<value> per failed input, rollback=, one
-#   rollback-signal=<signal>|<first file> per signal, low-risk-merge=,
-#   low-risk-merge-rule=, the first low-risk-excluded=<reason>|<path> when there
-#   is one, then the tier block above.
+#   Output: merge-risk=, merge-risk-rule=, merge-risk-segments= (the impact,
+#   verification, and rollback segments of the review line, rendered verbatim),
+#   impact=, one impact-signal=<signal>|<first file> per signal, size=,
+#   verification=, one verification-signal=<input>|<value> per failed input,
+#   rollback=, one rollback-signal=<signal>|<first file> per signal,
+#   low-risk-merge=, low-risk-merge-rule=, the first
+#   low-risk-excluded=<reason>|<path> when there is one, then the tier block above.
 #
 # Merge scope (--merge-scope)
 #   Classifies the actual patch before a merge dispatch selects a reviewer. A
@@ -295,7 +337,9 @@ PAY_RE='payment|billing|invoice|subscription|checkout|stripe|paypal|braintree|ad
 API_RE='(^|/)routes/api|(^|/)api/|api[a-z0-9_-]*controller|openapi|swagger|graphql|\.proto$'
 # INFRA_RE is the configuration and infrastructure part of CORE_RE. The merge-risk
 # mode reads it as a rollback signal, so it is defined once and composed into CORE_RE.
-INFRA_RE='(^|/)config/|\.github/workflows/|dockerfile|docker-compose'
+# DEPLOY_RE is the deployment part of it: a revert of the code does not undo what applying it did.
+DEPLOY_RE='\.github/workflows/|dockerfile|docker-compose|(^|/)serverless[^/]*\.ya?ml$|\.tf$|(^|/)\.ebextensions/'
+INFRA_RE='(^|/)config/|'"$DEPLOY_RE"
 CORE_RE="$INFRA_RE"'|serviceprovider|(^|/)bootstrap/|(^|/)routes/|kernel\.php$|(^|/)composer\.json$|(^|/)package\.json$|(^|/)providers?/|(^|/)middleware/|(^|/)src/(support|core|foundation)/'
 
 # Markers that prove the assignment states what "done" means. Both project
@@ -317,7 +361,27 @@ AC_RE='acceptance criteria|acceptance-criteria|expected behaviou?r|expected resu
 DESTRUCTIVE_RE='drop(column|columns|ifexists|morphs|timestamps|softdeletes|remembertoken)?[[:space:]]*\(|drop[[:space:]]+(table|column|database|schema)|(^|[^a-z0-9_])truncate([[:space:]]*\(|[[:space:]]+[`"a-z_])|->change[[:space:]]*\(|alter[[:space:]]+table[^;]*[[:space:]](modify|change|alter[[:space:]]+column)[[:space:]]'
 WRITE_RE='->(save|savequietly|update|updatequietly|updateorcreate|updateorinsert|create|createmany|insert|insertorignore|insertgetid|upsert|delete|forcedelete|increment|decrement|sync|attach|detach|restore)[[:space:]]*\(|::(create|insert|upsert|updateorcreate|updateorinsert|firstorcreate|destroy)[[:space:]]*\(|storage::([a-z_]+\([^)]*\)->)?(put|putfile|putfileas|writestream|delete|move|copy|append|prepend)[[:space:]]*\(|file_put_contents[[:space:]]*\('
 SQL_WRITE_RE='insert[[:space:]]+into|update[[:space:]]+[^[:space:]]+[[:space:]]+set[[:space:]]|delete[[:space:]]+from'
-EFFECT_RE='mail::|->notify(now)?[[:space:]]*\(|notification::(send|sendnow)|http::|guzzlehttp|curl_(init|exec)|dispatch(sync|now|afterresponse)?[[:space:]]*\(|queue::(push|pushon|later|bulk)|bus::(dispatch|chain|batch|bulk)|->(queue|later)[[:space:]]*\('
+# EFFECT_RE is a one-way effect: mail, a notification, an HTTP write, a message send, or a
+# write request of an SDK (`->send(new CreateOrderRequest(...))`). OUTBOUND_RE is every other
+# call that leaves the process: a queued job, an HTTP read, and an SDK call. Together they
+# cover every call the rollback scan has ever read as a side effect.
+EFFECT_RE='(^|[^a-z0-9_])mail::|->notify(now)?[[:space:]]*\(|notification::(send|sendnow)|http::.*->(post|put|patch|delete)[[:space:]]*\(|guzzlehttp|curl_(init|exec)|->send(message|messages|sms|mail|email|push|notification|chunk)[a-z]*[[:space:]]*\(|->send(async|collection)?[[:space:]]*\([[:space:]]*new[[:space:]]+(create|update|delete|post|put|patch|cancel|set|add|remove|upsert|send)[a-z]*request'
+OUTBOUND_RE='dispatch(sync|now|afterresponse)?[[:space:]]*\(|queue::(push|pushon|later|bulk)|bus::(dispatch|chain|batch|bulk)|->(queue|later)[[:space:]]*\(|http::|->send(async|collection)?[[:space:]]*\('
+# A notification routed to Slack is an alert for the team, not an effect on a customer.
+OPS_ALERT_RE="notification::route[[:space:]]*\\([[:space:]]*['\"]slack['\"]"
+BYPASS_RE='withoutmiddleware[[:space:]]*\('
+# A console command runs once over many records: what it writes is a bulk operation.
+COMMAND_RE='(^|/)console/commands/'
+
+# The merge-risk grade vocabulary: whole words of a path, never substrings. A word list is
+# space-separated; the routing tier keeps its broad substring patterns above.
+MR_AUTH_WORDS='auth authenticate authentication authorization authorize login logout password passwords credential credentials secret secrets jwt oauth saml crypt encrypt decrypt encryption cipher permission permissions privilege privileges acl csrf cors sanctum passport 2fa mfa token tokens session sessions'
+MR_AUTH_DIRS='policies gates gate roles'
+MR_PAY_WORDS='payment payments billing invoice invoices checkout stripe paypal braintree adyen gopay refund refunds pricing currency charge'
+MR_QUEUE_WORDS='job jobs queue queues worker workers listener listeners lock locks mutex semaphore concurrency concurrent schedule scheduler cron broadcast'
+MR_LOGICLESS_RE='(^|/)dtos?/|data\.php$|dto\.php$|(^|/)exceptions?/|exception\.php$'
+MR_SMALL_FILES=3
+MR_SMALL_LINES=60
 
 # The low-risk merge allow-list: the one list and its only owner. LOW_RISK_ALLOWED_RE is the
 # closed set of paths that may take the path, LOW_RISK_EXCLUDED_RE the exclusions that still
@@ -364,11 +428,11 @@ assignment_prose() {
   '
 }
 
-# Print the project's critical-path regexes, one per line. Returns 2 when the
-# manifest cannot be read at all, and 3 when it cannot be parsed although the
-# default-branch composer.json declares critical paths.
+# Print the regexes of one `risk.<key>` list of the project manifest, one per line,
+# `critical-paths` by default. Returns 2 when the manifest cannot be read at all, and 3
+# when it cannot be parsed although the default-branch composer.json declares the key.
 project_critical_paths() {
-  local reader manifest status=0
+  local key="${1:-critical-paths}" reader manifest status=0
   reader="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-manifest.sh"
   [[ -f "$reader" ]] || return 0
   command -v git >/dev/null 2>&1 || return 2
@@ -380,13 +444,13 @@ project_critical_paths() {
   fi
 
   if [[ "$status" -ne 0 ]]; then
-    if bash "$reader" --raw 2>/dev/null | grep '"critical-paths"' >/dev/null; then
+    if bash "$reader" --raw 2>/dev/null | grep "\"$key\"" >/dev/null; then
       return 3
     fi
     return 2
   fi
 
-  printf '%s' "$manifest" | jq -r '(.risk // {}) | if type == "object" then (.["critical-paths"] // []) else [] end | if type == "array" then .[] | tostring else empty end'
+  printf '%s' "$manifest" | jq -r --arg key "$key" '(.risk // {}) | if type == "object" then (.[$key] // []) else [] end | if type == "array" then .[] | tostring else empty end'
 }
 
 # Render untrusted text safely: file paths and assignment text come from a
@@ -707,23 +771,52 @@ classify() {
   return 0
 }
 
-# Read a `git diff` on stdin. Print `F|<path>` for every changed path and
-# `S|<signal>|<path>` for the first file of each rollback signal found in the
-# added lines. A drop inside a migration's down() is its rollback, not a signal;
-# a down() whose body is empty is the signal itself. A `Schema::` call changes the
-# schema, not the data, so it is never a persisted-data write.
+# Read a `git diff` on stdin. Print `F|<path>` for every changed path,
+# `S|<signal>|<path>` for the first file of each rollback signal, `X|<force>|<path>`
+# for the first file of each force that an added line carries, and `L|<count>` for the
+# changed lines of material files. A drop inside a migration's down() is its rollback,
+# not a signal; a down() whose body is empty is the signal itself. A `Schema::` call
+# changes the schema, not the data, so it is never a persisted-data write. The whole
+# diff is read first, so an added line whose call the diff also removes is known as a
+# moved line before any signal is decided.
 diff_rollback_scan() {
-  MR_DOC_RE="$DOC_RE" MR_TEST_RE="$TEST_RE" MR_DATA_RE="$DATA_PATH_RE" MR_DESTRUCTIVE_RE="$DESTRUCTIVE_RE" \
-    MR_WRITE_RE="$WRITE_RE" MR_SQL_WRITE_RE="$SQL_WRITE_RE" MR_EFFECT_RE="$EFFECT_RE" awk '
+  MR_DOC_RE="$DOC_RE" MR_TEST_RE="$TEST_RE" MR_FORMAT_RE="$FORMAT_RE" MR_DATA_RE="$DATA_PATH_RE" \
+    MR_DESTRUCTIVE_RE="$DESTRUCTIVE_RE" MR_WRITE_RE="$WRITE_RE" MR_SQL_WRITE_RE="$SQL_WRITE_RE" \
+    MR_EFFECT_RE="$EFFECT_RE" MR_OUTBOUND_RE="$OUTBOUND_RE" MR_OPS_ALERT_RE="$OPS_ALERT_RE" \
+    MR_BYPASS_RE="$BYPASS_RE" MR_COMMAND_RE="$COMMAND_RE" MR_BULK_CALLS_RE="${1:-}" awk '
     function hit(name) {
       if (!(name in seen)) {
         seen[name] = 1
         print "S|" name "|" file
       }
     }
+    function force(name) {
+      if (!(("X" name) in seen)) {
+        seen["X" name] = 1
+        print "X|" name "|" file
+      }
+    }
     function count(text, brace,    copy) {
       copy = text
       return gsub(brace, "", copy)
+    }
+    function norm(text) {
+      text = tolower(text)
+      gsub(/[[:space:]]+/, "", text)
+      sub(/[;,]+$/, "", text)
+      return text
+    }
+    # An added line is moved when the diff removes the same line, or a removed line holds
+    # the same method call with the same arguments.
+    function moved(text,    key, call, j) {
+      key = norm(text)
+      if (key in removed) { return 1 }
+      if (!match(key, /->[a-z_][a-z0-9_]*\(.*/) || RLENGTH <= 20) { return 0 }
+      call = substr(key, RSTART, RLENGTH)
+      for (j = 1; j <= removed_count; j++) {
+        if (index(removed_list[j], call) > 0) { return 1 }
+      }
+      return 0
     }
     # Record the path of the current diff entry. A pure rename, a binary file, and a
     # mode-only change have no `+++` line, so the `diff --git` header and the
@@ -733,45 +826,57 @@ diff_rollback_scan() {
       print "F|" file
       lowered = tolower(file)
       skip = (lowered ~ ENVIRON["MR_DOC_RE"] || lowered ~ ENVIRON["MR_TEST_RE"])
+      material = !skip && lowered !~ ENVIRON["MR_FORMAT_RE"]
       migration = (lowered ~ ENVIRON["MR_DATA_RE"])
+      command = (lowered ~ ENVIRON["MR_COMMAND_RE"])
       php = (lowered ~ /\.php$/)
       sql = (lowered ~ /\.sql$/)
       method = ""
       tracking = 0
+      recent1 = recent2 = recent3 = ""
     }
-    BEGIN { header = 1 }
-    /^diff / {
-      header = 1
-      file = ""
-      skip = 0
-      migration = 0
-      php = 0
-      sql = 0
-      rest = substr($0, 12)
-      if ($0 ~ /^diff --git / && rest !~ /"/ && (length(rest) - 5) % 2 == 0) {
-        half = (length(rest) - 5) / 2
-        if (substr(rest, 1, 2) == "a/" && substr(rest, half + 4, 2) == "b/" && substr(rest, 3, half) == substr(rest, half + 6)) {
-          setfile(substr(rest, half + 6))
+    function process() {
+      if ($0 ~ /^diff /) {
+        header = 1
+        file = ""
+        skip = 0
+        material = 0
+        migration = 0
+        command = 0
+        created = 0
+        php = 0
+        sql = 0
+        rest = substr($0, 12)
+        if ($0 ~ /^diff --git / && rest !~ /"/ && (length(rest) - 5) % 2 == 0) {
+          half = (length(rest) - 5) / 2
+          if (substr(rest, 1, 2) == "a/" && substr(rest, half + 4, 2) == "b/" && substr(rest, 3, half) == substr(rest, half + 6)) {
+            setfile(substr(rest, half + 6))
+          }
         }
+        return
       }
-      next
-    }
-    header && /^--- / { old = substr($0, 5); sub(/^a\//, "", old); next }
-    header && /^rename to / { setfile(substr($0, 11)); next }
-    header && /^\+\+\+ / {
-      path = substr($0, 5)
-      if (path == "/dev/null") { path = old } else { sub(/^b\//, "", path) }
-      if (path != file) { setfile(path) }
-      next
-    }
-    /^@@/ { header = 0; next }
-    header || file == "" || skip { next }
-    {
+      if (header && $0 ~ /^new file mode/) { created = 1; return }
+      if (header && $0 ~ /^--- /) { old = substr($0, 5); sub(/^a\//, "", old); return }
+      if (header && $0 ~ /^rename to /) { setfile(substr($0, 11)); return }
+      if (header && $0 ~ /^\+\+\+ /) {
+        path = substr($0, 5)
+        if (path == "/dev/null") { path = old } else { sub(/^b\//, "", path) }
+        if (path != file) { setfile(path) }
+        return
+      }
+      if ($0 ~ /^@@/) {
+        header = 0
+        if (file != "" && !skip && command && created) { hit("bulk-operation") }
+        return
+      }
+      if (header || file == "" || skip) { return }
+
       kind = substr($0, 1, 1)
-      if (kind != "+" && kind != " ") { next }
+      if (material && (kind == "+" || kind == "-")) { lines++ }
+      if (kind != "+" && kind != " ") { return }
       code = tolower(substr($0, 2))
       sub(/^[[:space:]]+/, "", code)
-      if (code ~ /^(\/\/|#|\*|\/\*|--)/) { next }
+      if (code ~ /^(\/\/|#|\*|\/\*|--)/) { return }
 
       if (migration) {
         body = ""
@@ -800,13 +905,42 @@ diff_rollback_scan() {
         if (kind == "+" && method != "down" && code ~ ENVIRON["MR_DESTRUCTIVE_RE"]) { hit("destructive-migration") }
       }
 
-      if (kind != "+") { next }
+      if (kind != "+") { return }
+      candidate = (php && (code ~ ENVIRON["MR_EFFECT_RE"] || code ~ ENVIRON["MR_BYPASS_RE"] || command)) || (ENVIRON["MR_BULK_CALLS_RE"] != "" && code ~ ENVIRON["MR_BULK_CALLS_RE"])
+      is_moved = candidate ? moved(code) : 0
+      alert = (recent1 ~ ENVIRON["MR_OPS_ALERT_RE"] || recent2 ~ ENVIRON["MR_OPS_ALERT_RE"] || recent3 ~ ENVIRON["MR_OPS_ALERT_RE"] || code ~ ENVIRON["MR_OPS_ALERT_RE"])
+      recent3 = recent2
+      recent2 = recent1
+      recent1 = code
       data = code
       gsub(/schema::[a-z]+/, "", data)
       gsub(/(^|[^a-z0-9_])(carbon|carbonimmutable|date)::create/, "", data)
-      if (php && data ~ ENVIRON["MR_WRITE_RE"]) { hit("persisted-data-write") }
-      if ((php || sql) && data ~ ENVIRON["MR_SQL_WRITE_RE"]) { hit("persisted-data-write") }
-      if (php && code ~ ENVIRON["MR_EFFECT_RE"]) { hit("external-side-effect") }
+      written = (php && data ~ ENVIRON["MR_WRITE_RE"]) || ((php || sql) && data ~ ENVIRON["MR_SQL_WRITE_RE"])
+      if (written) { hit("persisted-data-write") }
+      if (php && code ~ ENVIRON["MR_EFFECT_RE"] && !is_moved && !alert) {
+        hit("external-side-effect")
+      } else if (php && (code ~ ENVIRON["MR_EFFECT_RE"] || code ~ ENVIRON["MR_OUTBOUND_RE"])) {
+        hit("outbound-call")
+      }
+      if (is_moved || !material) { return }
+      if (php && command && (written || code ~ ENVIRON["MR_OUTBOUND_RE"])) { hit("bulk-operation") }
+      if (php && code ~ ENVIRON["MR_BYPASS_RE"]) { force("middleware-bypass") }
+      if (ENVIRON["MR_BULK_CALLS_RE"] != "" && code ~ ENVIRON["MR_BULK_CALLS_RE"]) { force("bulk-call") }
+    }
+    BEGIN { header = 1; lines = 0; removed_count = 0 }
+    {
+      all[++total] = $0
+      if ($0 ~ /^-/ && $0 !~ /^--- /) {
+        key = norm(substr($0, 2))
+        if (key != "" && !(key in removed)) { removed[key] = 1; removed_list[++removed_count] = key }
+      }
+    }
+    END {
+      for (i = 1; i <= total; i++) {
+        $0 = all[i]
+        process()
+      }
+      print "L|" lines
     }
   '
 }
@@ -1332,6 +1466,90 @@ merge_scope() {
   printf 'merge-scope-full-application-review=no\n'
 }
 
+# Print the signal names of `<name>|<evidence>` entries, comma-separated.
+signal_names() {
+  local item out=""
+  for item in "$@"; do out+="${out:+, }${item%%|*}"; done
+  printf '%s' "$out"
+}
+
+# Read changed paths on stdin. Print `M|<path>` for every material path, `X|<force>|<path>`
+# for the first path of each forced area, and `I|<signal>|<path>` for the first path of each
+# shared surface. A path is split into whole words (*Merge-risk mode*, impact).
+merge_path_signals() {
+  LC_ALL=C MP_DOC_RE="$DOC_RE" MP_TEST_RE="$TEST_RE" MP_FORMAT_RE="$FORMAT_RE" MP_DATA_RE="$DATA_PATH_RE" \
+    MP_CORE_RE="$CORE_RE" MP_API_RE="$API_RE" MP_LOGICLESS_RE="$MR_LOGICLESS_RE" MP_AUTH_WORDS="$MR_AUTH_WORDS" \
+    MP_AUTH_DIRS="$MR_AUTH_DIRS" MP_PAY_WORDS="$MR_PAY_WORDS" MP_QUEUE_WORDS="$MR_QUEUE_WORDS" awk '
+    function set(list, out,    parts, n, i) {
+      n = split(list, parts, " ")
+      for (i = 1; i <= n; i++) { out[parts[i]] = 1 }
+    }
+    function emit(kind, name, path) {
+      if (!((kind name) in seen)) {
+        seen[kind name] = 1
+        print kind "|" name "|" path
+      }
+    }
+    function any_word(path, vocabulary,    spaced, parts, n, i) {
+      spaced = path
+      gsub(/[A-Z]/, " &", spaced)
+      n = split(tolower(spaced), parts, /[^a-z0-9]+/)
+      for (i = 1; i <= n; i++) {
+        if (parts[i] != "" && (parts[i] in vocabulary)) { return 1 }
+      }
+      return 0
+    }
+    function any_dir(path, names,    parts, n, i) {
+      n = split(tolower(path), parts, "/")
+      for (i = 1; i < n; i++) {
+        if (parts[i] in names) { return 1 }
+      }
+      return 0
+    }
+    BEGIN {
+      set(ENVIRON["MP_AUTH_WORDS"], auth)
+      set(ENVIRON["MP_AUTH_DIRS"], authdirs)
+      set(ENVIRON["MP_PAY_WORDS"], pay)
+      set(ENVIRON["MP_QUEUE_WORDS"], queue)
+    }
+    NF {
+      path = $0
+      lowered = tolower(path)
+      if (lowered ~ ENVIRON["MP_DOC_RE"] || lowered ~ ENVIRON["MP_TEST_RE"] || lowered ~ ENVIRON["MP_FORMAT_RE"]) { next }
+      print "M|" path
+      logicless = (lowered ~ ENVIRON["MP_LOGICLESS_RE"])
+      if (!logicless && (any_word(path, auth) || any_dir(path, authdirs))) { emit("X", "auth-security", path) }
+      if (!logicless && any_word(path, pay)) { emit("X", "payments-billing", path) }
+      if (lowered ~ ENVIRON["MP_DATA_RE"]) { emit("X", "schema-data", path) }
+      if (lowered !~ /^\./ && any_word(path, queue)) { emit("I", "queues-concurrency", path) }
+      if (lowered ~ ENVIRON["MP_CORE_RE"]) { emit("I", "shared-core", path) }
+      if (lowered ~ ENVIRON["MP_API_RE"]) { emit("I", "public-api", path) }
+    }
+  '
+}
+
+# Print the `risk.bulk-calls` EREs of the project manifest joined into one ERE, each entry
+# in its own group. Print `!invalid` when an entry is not a valid ERE, and `!unreadable`
+# when the manifest declares the key but cannot be parsed: either one forces the grade high.
+project_bulk_calls() {
+  local entries status=0 entry joined=""
+  entries="$(project_critical_paths bulk-calls)" || status=$?
+  if [[ "$status" -eq 3 ]]; then
+    printf '!unreadable'
+    return 0
+  fi
+  [[ "$status" -eq 0 ]] || return 0
+  while IFS= read -r entry; do
+    [[ -n "$entry" ]] || continue
+    if ! MR_ENTRY="$entry" awk 'BEGIN { if ("" ~ ENVIRON["MR_ENTRY"]) {} }' 2>/dev/null; then
+      printf '!invalid'
+      return 0
+    fi
+    joined+="${joined:+|}($(lower "$entry"))"
+  done <<<"$entries"
+  printf '%s' "$joined"
+}
+
 # The merge-risk mode: one deterministic low / medium / high grade for a human
 # who triages many pull requests, with every fact behind it printed. The grade
 # selects the merge path (low-risk-merge=). It lifts no merge gate by itself.
@@ -1394,13 +1612,20 @@ merge_risk() {
     }
   fi
 
-  local scan files="" line path lowered
-  local -a hits=()
-  scan="$(diff_rollback_scan <<<"$diff_text")"
+  local scan files="" line path lowered bulk_calls lines_changed=0 config_hit="" deploy_hit=""
+  local -a hits=() forces=() surfaces=() materials=()
+  bulk_calls="$(project_bulk_calls)"
+  case "$bulk_calls" in
+  '!invalid') forces+=('bulk-call|invalid-pattern'); bulk_calls="" ;;
+  '!unreadable') forces+=('bulk-call|manifest-unreadable'); bulk_calls="" ;;
+  esac
+  scan="$(diff_rollback_scan "$bulk_calls" <<<"$diff_text")"
   while IFS= read -r line; do
     case "$line" in
     F\|*) files+="${line#F|}"$'\n' ;;
     S\|*) hits+=("${line#S|}") ;;
+    X\|*) forces+=("${line#X|}") ;;
+    L\|*) lines_changed="${line#L|}" ;;
     esac
   done <<<"$scan"
 
@@ -1408,11 +1633,22 @@ merge_risk() {
     [[ -n "$path" ]] || continue
     lowered="$(lower "$path")"
     [[ "$lowered" =~ $DOC_RE || "$lowered" =~ $TEST_RE ]] && continue
-    if [[ "$lowered" =~ $INFRA_RE ]]; then
-      hits+=("config-infrastructure|$path")
-      break
+    if [[ -z "$deploy_hit" && "$lowered" =~ $DEPLOY_RE ]]; then
+      deploy_hit="deployment-infrastructure|$path"
+    elif [[ -z "$config_hit" && "$lowered" =~ $INFRA_RE ]]; then
+      config_hit="config-infrastructure|$path"
     fi
   done <<<"$files"
+  [[ -z "$config_hit" ]] || hits+=("$config_hit")
+  [[ -z "$deploy_hit" ]] || hits+=("$deploy_hit")
+
+  while IFS= read -r line; do
+    case "$line" in
+    M\|*) materials+=("${line#M|}") ;;
+    X\|*) forces+=("${line#X|}") ;;
+    I\|*) surfaces+=("${line#I|}") ;;
+    esac
+  done < <(awk 'NF && !seen[$0]++' <<<"$files" | merge_path_signals)
 
   # Scope is derived from the actual patch before its risk is consumed by a
   # merge route. It does not select the low-risk merge allow-list.
@@ -1425,16 +1661,15 @@ merge_risk() {
   scope_name="$(awk -F= '$1 == "merge-scope" { print $2; exit }' <<<"$scope")"
   scope_low_eligible="$(awk -F= '$1 == "merge-scope-low-risk-eligible" { print $2; exit }' <<<"$scope")"
 
-  # The impact is the tier of the same diff, classified by the same function.
-  local classification tier forced floor override
+  # The tier block of the same diff, classified by the same function. It routes the pipeline
+  # and is printed after the grade; the grade itself never reads it.
+  local classification forced floor override
   classification="$(classify --files - ${pass[@]+"${pass[@]}"} <<<"$files")" || return 1
-  tier="$(awk -F= '$1 == "tier" { print $2; exit }' <<<"$classification")"
   forced="$(awk -F= '$1 == "forced" { print $2; exit }' <<<"$classification")"
   floor="$(awk -F= '$1 == "floor" { print $2; exit }' <<<"$classification")"
   override="$(awk -F= '$1 == "override" { print $2; exit }' <<<"$classification")"
   if [[ "$scope_name" == "focused-tooling" && "$scope_low_eligible" == "yes" && "$forced" == "none" && "$floor" == "none" && "$override" == "none" ]]; then
     classification="$(printf 'tier=FAST\nscore=-2\nbasis=diff\nfiles=%s\noverride=none\nforced=none\nfloor=none\nsignal=-2|static-analysis-tooling-only|%s focused tooling file(s)\n' "$(awk 'NF { count++ } END { print count + 0 }' <<<"$files")" "$(awk 'NF { count++ } END { print count + 0 }' <<<"$files")")"
-    tier=FAST
   fi
 
   local -a verification=()
@@ -1448,28 +1683,81 @@ merge_risk() {
   esac
   [[ "$interactive" == "gap" ]] && verification+=('interactive|gap')
 
-  local verified="ok" rollback="cheap" grade
+  local verified="ok" rollback="cheap" grade impact reason entry name
+  local -a one_way=()
   [[ "${#verification[@]}" -eq 0 ]] || verified="poor"
   [[ "${#hits[@]}" -eq 0 ]] || rollback="costly"
+  grep -q '^signal=+3|project-critical-path|' <<<"$classification" && forces+=('project-critical-path|risk.critical-paths')
+  for entry in ${hits[@]+"${hits[@]}"}; do
+    case "${entry%%|*}" in
+    destructive-migration | external-side-effect | bulk-operation | deployment-infrastructure) one_way+=("$entry") ;;
+    esac
+  done
 
-  if [[ "$tier" == "FAST" && "$verified" == "ok" && "$rollback" == "cheap" ]]; then
-    grade="low"
-  elif [[ "$tier" == "CRITICAL" && ("$verified" == "poor" || "$rollback" == "costly") ]]; then
+  local small=no material_count="${#materials[@]}"
+  [[ "$material_count" -le "$MR_SMALL_FILES" && "$lines_changed" -le "$MR_SMALL_LINES" ]] && small=yes
+  if [[ "${#forces[@]}" -gt 0 ]]; then
+    impact="high"
+  elif [[ "${#surfaces[@]}" -gt 0 || "$small" == "no" ]]; then
+    impact="medium"
+  else
+    impact="low"
+  fi
+
+  if [[ "${#forces[@]}" -gt 0 || "${#one_way[@]}" -gt 0 ]]; then
     grade="high"
+    local forced_names one_way_names
+    forced_names="$(signal_names ${forces[@]+"${forces[@]}"})"
+    one_way_names="$(signal_names ${one_way[@]+"${one_way[@]}"})"
+    reason="forced area: ${forced_names:-none}; one-way rollback: ${one_way_names:-none}"
+  elif [[ "$floor" != "none" && "$floor" != "FAST" ]] || [[ "$override" != "none" && "$override" != "fast" ]]; then
+    grade="medium"
+    reason="the caller set a floor or an override above FAST"
+  elif [[ "$material_count" -eq 0 ]]; then
+    grade="low"
+    reason="no material file changed"
+  elif [[ "$scope_name" == "focused-tooling" && "$scope_low_eligible" == "yes" ]]; then
+    grade="low"
+    reason="a focused tooling change the merge scope verified"
+  elif [[ "$impact" == "low" && "$rollback" == "cheap" ]]; then
+    grade="low"
+    reason="a small change ($material_count material file(s), $lines_changed line(s)) with no shared surface and no rollback signal"
   else
     grade="medium"
+    reason="impact $impact, rollback $rollback, no forced area and no one-way rollback signal"
   fi
+
+  local segments impact_list="" rollback_list="" verification_list=""
+  for entry in ${forces[@]+"${forces[@]}"} ${surfaces[@]+"${surfaces[@]}"}; do
+    impact_list+="${impact_list:+, }${entry%%|*}"
+  done
+  [[ "$small" == "yes" ]] || impact_list+="${impact_list:+, }size $material_count file(s) $lines_changed line(s)"
+  for entry in ${verification[@]+"${verification[@]}"}; do
+    verification_list+="${verification_list:+, }${entry%%|*} ${entry#*|}"
+  done
+  local -a rollback_order=(destructive-migration external-side-effect bulk-operation deployment-infrastructure persisted-data-write outbound-call config-infrastructure)
+  for name in "${rollback_order[@]}"; do
+    for entry in ${hits[@]+"${hits[@]}"}; do
+      [[ "${entry%%|*}" == "$name" ]] && rollback_list+="${rollback_list:+, }$name $(safe_display "${entry#*|}")"
+    done
+  done
+  segments="impact: $impact (${impact_list:-none}) · verification: $verified (${verification_list:-all inputs ok}) · rollback: $rollback (${rollback_list:-no rollback signal})"
 
   printf '%s\n' "$scope"
   printf 'merge-risk=%s\n' "$grade"
-  printf 'merge-risk-rule=%s: tier %s, verification %s, rollback %s\n' "$grade" "$tier" "$verified" "$rollback"
+  printf 'merge-risk-rule=%s: %s\n' "$grade" "$(safe_display "$reason")"
+  printf 'merge-risk-segments=%s\n' "$segments"
+  printf 'impact=%s\n' "$impact"
+  for entry in ${forces[@]+"${forces[@]}"} ${surfaces[@]+"${surfaces[@]}"}; do
+    printf 'impact-signal=%s\n' "$(safe_display "$entry")"
+  done
+  printf 'size=%s material file(s), %s changed line(s)\n' "$material_count" "$lines_changed"
   printf 'verification=%s\n' "$verified"
-  local entry name
   for entry in ${verification[@]+"${verification[@]}"}; do
     printf 'verification-signal=%s\n' "$entry"
   done
   printf 'rollback=%s\n' "$rollback"
-  for name in destructive-migration persisted-data-write external-side-effect config-infrastructure; do
+  for name in "${rollback_order[@]}"; do
     for entry in ${hits[@]+"${hits[@]}"}; do
       [[ "${entry%%|*}" == "$name" ]] && printf 'rollback-signal=%s\n' "$(safe_display "$entry")"
     done
@@ -1536,6 +1824,8 @@ cleanup_self_test() {
   return 0
 }
 
+# The merge-risk fixtures are PHP source lines, so their `$` stays literal in single quotes.
+# shellcheck disable=SC2016
 self_test() {
   local failures=0 script
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
@@ -2304,7 +2594,8 @@ TEXT
   expect_line 'a small tested fix with green checks is low risk' 'merge-risk=low' \
     --merge-risk --diff "$fix" "${verified[@]}"
   expect_line 'the grade prints the rule that decided it' \
-    'merge-risk-rule=low: tier FAST, verification ok, rollback cheap' --merge-risk --diff "$fix" "${verified[@]}"
+    'merge-risk-rule=low: a small change (1 material file(s), 2 line(s)) with no shared surface and no rollback signal' \
+    --merge-risk --diff "$fix" "${verified[@]}"
   expect_line 'a write in a test file is no rollback signal' 'rollback=cheap' \
     --merge-risk --diff "$fix" "${verified[@]}"
   expect_line 'a destructive migration with poor verification is high risk' 'merge-risk=high' \
@@ -2347,15 +2638,15 @@ TEXT
     --merge-risk --diff "$(newfile 'app/DoctrineMigrations/Version20260101120000.php' \
       "public function up(Schema \$schema): void" '{' "    \$this->addSql('DROP TABLE users');" '}' \
       "public function down(Schema \$schema): void" '{' '}' | writediff)" "${verified[@]}"
-  expect_line 'a verified CRITICAL change that is cheap to roll back is medium risk' 'merge-risk=medium' \
+  expect_line 'an additive migration is a forced area and high risk' 'merge-risk=high' \
     --merge-risk --diff "$migration_create" "${verified[@]}"
   expect_line 'the tier block of the same diff follows the grade' 'forced=migrations-data-loss' \
     --merge-risk --diff "$migration_create" "${verified[@]}"
   expect_line 'a persisted-data write makes rollback costly' \
     'rollback-signal=persisted-data-write|app/Actions/Order/CloseOrder.php' \
     --merge-risk --diff "$(newfile 'app/Actions/Order/CloseOrder.php' "\$order->update([\"closed\" => true]);" | writediff)" "${verified[@]}"
-  expect_line 'a queue dispatch is an external side effect' \
-    'rollback-signal=external-side-effect|app/Actions/Order/SendInvoice.php' \
+  expect_line 'a queue dispatch is an outbound call' \
+    'rollback-signal=outbound-call|app/Actions/Order/SendInvoice.php' \
     --merge-risk --diff "$(newfile 'app/Actions/Order/SendInvoice.php' "SendInvoiceJob::dispatch(\$orderId);" | writediff)" "${verified[@]}"
   expect_line 'a mail send is an external side effect' \
     'rollback-signal=external-side-effect|app/Actions/User/Welcome.php' \
@@ -2375,6 +2666,96 @@ TEXT
     --merge-risk --diff "$fix" "${verified[@]}" --interactive gap
   expect_line 'untrusted diff paths are rendered safely' 'rollback-signal=persisted-data-write|app/[2JEvil.php' \
     --merge-risk --diff "$(newfile "$(printf 'app/\033[2JEvil.php')" "\$model->delete();" | writediff)" "${verified[@]}"
+  # The grade reads whole words of a material path, never a substring, and never verification.
+  expect_line 'the grade renders the segments of the review line' \
+    'merge-risk-segments=impact: low (none) · verification: ok (all inputs ok) · rollback: cheap (no rollback signal)' \
+    --merge-risk --diff "$fix" "${verified[@]}"
+  expect_line 'the grade ignores a poor verification' 'merge-risk=low' \
+    --merge-risk --diff "$fix" --coverage gap --gate not-green --interactive gap
+  expect_line 'the grade ignores a missing assignment' 'merge-risk=low' \
+    --merge-risk --diff "$fix" --coverage ok --gate green
+  expect_line 'an authentication middleware forces the grade high' \
+    'impact-signal=auth-security|app/Http/Middleware/Authenticate.php' \
+    --merge-risk --diff "$(newfile 'app/Http/Middleware/Authenticate.php' 'return $next($request);' | writediff)" "${verified[@]}"
+  expect_line 'a payment word forces the grade high' 'impact-signal=payments-billing|app/Actions/ChargePaymentAction.php' \
+    --merge-risk --diff "$(newfile 'app/Actions/ChargePaymentAction.php' 'return $amount;' | writediff)" "${verified[@]}"
+  expect_line 'a policy word inside a class name forces nothing' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile 'app/Services/Lists/StatusHistoryUpdatePolicy.php' 'return $status;' | writediff)" "${verified[@]}"
+  expect_line 'a newsletter subscription forces nothing' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile 'app/Services/Forms/FormSubscriptionService.php' 'return $form;' | writediff)" "${verified[@]}"
+  expect_line 'an admin controller forces nothing' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile 'app/Http/Controllers/Admin/AccountsController.php' 'return $account;' | writediff)" "${verified[@]}"
+  expect_line 'a DTO named for a token forces nothing' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile 'app/Dto/Integrations/AccessTokenData.php' 'public string $value;' | writediff)" "${verified[@]}"
+  expect_line 'a lock word inside another word is no shared surface' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile 'app/Services/BlockedDomainService.php' 'return $domain;' | writediff)" "${verified[@]}"
+  expect_line 'a job is a shared surface' 'impact-signal=queues-concurrency|app/Jobs/SyncOrders.php' \
+    --merge-risk --diff "$(newfile 'app/Jobs/SyncOrders.php' 'return $orders;' | writediff)" "${verified[@]}"
+  expect_line 'a CI directory named semaphore is no shared surface' 'merge-risk=low' \
+    --merge-risk --diff "$(newfile '.semaphore/semaphore.yml' 'version: v1.0' | writediff)" "${verified[@]}"
+  expect_line 'tests do not count towards the size' 'size=1 material file(s), 2 changed line(s)' \
+    --merge-risk --diff "$fix" "${verified[@]}"
+  expect_line 'a change of more than three material files is medium' 'impact=medium' \
+    --merge-risk --diff "$({
+      newfile 'src/A.php' 'return 1;'
+      newfile 'src/B.php' 'return 2;'
+      newfile 'src/C.php' 'return 3;'
+      newfile 'src/D.php' 'return 4;'
+    } | writediff)" "${verified[@]}"
+  expect_line 'withoutMiddleware forces the grade high' 'impact-signal=middleware-bypass|routes/web.php' \
+    --merge-risk --diff "$(newfile 'routes/web.php' "Route::post('/public/submit', SubmitController::class)->withoutMiddleware([VerifyCsrfToken::class]);" | writediff)" "${verified[@]}"
+  expect_line 'Email::isEmail is no mail send' 'rollback=cheap' \
+    --merge-risk --diff "$(newfile 'app/Services/Contacts.php' 'return Email::isEmail($value);' | writediff)" "${verified[@]}"
+  expect_line 'an HTTP read is an outbound call' 'rollback-signal=outbound-call|app/Services/Keys.php' \
+    --merge-risk --diff "$(newfile 'app/Services/Keys.php' 'return Http::timeout(3)->get($url)->body();' | writediff)" "${verified[@]}"
+  expect_no_line 'an HTTP read is no one-way effect' 'merge-risk=high' \
+    --merge-risk --diff "$(newfile 'app/Services/Keys.php' 'return Http::timeout(3)->get($url)->body();' | writediff)" "${verified[@]}"
+  expect_line 'an HTTP post is a one-way effect' 'rollback-signal=external-side-effect|app/Services/Orders.php' \
+    --merge-risk --diff "$(newfile 'app/Services/Orders.php' 'Http::withToken($token)->post($url, $order);' | writediff)" "${verified[@]}"
+  expect_line 'a message send is a one-way effect' 'merge-risk=high' \
+    --merge-risk --diff "$(newfile 'app/Actions/SendBatch.php' '$this->sender->sendMessages($messages);' | writediff)" "${verified[@]}"
+  expect_line 'a write request of an SDK is a one-way effect' 'rollback-signal=external-side-effect|app/Services/Shop.php' \
+    --merge-risk --diff "$(newfile 'app/Services/Shop.php' '$this->connector->send(new CreateOrderRequest($order));' | writediff)" "${verified[@]}"
+  expect_line 'a read request of an SDK is an outbound call' 'rollback-signal=outbound-call|app/Services/Shop.php' \
+    --merge-risk --diff "$(newfile 'app/Services/Shop.php' '$this->connector->sendCollection(new GetGroupsRequest($page));' | writediff)" "${verified[@]}"
+  expect_line 'an alert routed to Slack is an outbound call' 'rollback-signal=outbound-call|app/Http/Controllers/Install.php' \
+    --merge-risk --diff "$(newfile 'app/Http/Controllers/Install.php' "Notification::route('slack', null)" '    ->notify(new InstallFailed($shop));' | writediff)" "${verified[@]}"
+  expect_no_line 'an alert routed to Slack is no one-way effect' 'rollback-signal=external-side-effect' \
+    --merge-risk --diff "$(newfile 'app/Http/Controllers/Install.php' "Notification::route('slack', null)" '    ->notify(new InstallFailed($shop));' | writediff)" "${verified[@]}"
+  moved_send="$(printf '%s\n' 'diff --git a/app/Old.php b/app/Old.php' '--- a/app/Old.php' '+++ b/app/Old.php' '@@ -1 +0,0 @@' \
+    '-        $this->smsService->sendMessageForPipelineAction($account, $action, $connection, $user),' \
+    'diff --git a/app/New.php b/app/New.php' '--- a/app/New.php' '+++ b/app/New.php' '@@ -0,0 +1 @@' \
+    '+        $sent = $this->smsService->sendMessageForPipelineAction($account, $action, $connection, $user);' | writediff)"
+  expect_line 'a moved send is an outbound call' 'rollback-signal=outbound-call|app/New.php' \
+    --merge-risk --diff "$moved_send" "${verified[@]}"
+  expect_line 'a moved send is no one-way effect' 'merge-risk=medium' \
+    --merge-risk --diff "$moved_send" "${verified[@]}"
+  expect_line 'a new console command is a bulk operation' 'rollback-signal=bulk-operation|app/Console/Commands/RepairNames.php' \
+    --merge-risk --diff "$(newfile 'app/Console/Commands/RepairNames.php' '$this->info("done");' | writediff)" "${verified[@]}"
+  expect_line 'a write added to a console command is a bulk operation' 'rollback-signal=bulk-operation|app/Console/Commands/Repair.php' \
+    --merge-risk --diff "$(printf '%s\n' 'diff --git a/app/Console/Commands/Repair.php b/app/Console/Commands/Repair.php' \
+      '--- a/app/Console/Commands/Repair.php' '+++ b/app/Console/Commands/Repair.php' '@@ -1 +1,2 @@' ' return 0;' '+$template->save();' | writediff)" "${verified[@]}"
+  expect_line 'a deployment file is a one-way rollback' 'rollback-signal=deployment-infrastructure|infra/sqs.tf' \
+    --merge-risk --diff "$(newfile 'infra/sqs.tf' 'resource "aws_sqs_queue" "orders" {}' | writediff)" "${verified[@]}"
+  expect_line 'a deployment file grades high' 'merge-risk=high' \
+    --merge-risk --diff "$(newfile 'infra/sqs.tf' 'resource "aws_sqs_queue" "orders" {}' | writediff)" "${verified[@]}"
+  expect_line 'a configuration file alone is medium' 'merge-risk=medium' \
+    --merge-risk --diff "$(newfile 'config/queue.php' "'default' => 'sqs'," | writediff)" "${verified[@]}"
+  # risk.bulk-calls names the project's own calls that walk every tenant; a broken entry forces too.
+  local fan_out
+  fan_out="$(newfile 'app/Actions/DispatchRecounts.php' 'return $this->accounts->getAllActiveAccounts(500);' | writediff)"
+  manifest_repo "$tmp/bulk" '{ "extra": { "ai-olympus": { "risk": { "bulk-calls": ["->getallactive[a-z]*accounts\\("] } } } }'
+  cd "$tmp/bulk"
+  expect_line 'a declared bulk call forces the grade high' 'impact-signal=bulk-call|app/Actions/DispatchRecounts.php' \
+    --merge-risk --diff "$fan_out" "${verified[@]}"
+  manifest_repo "$tmp/bulk-broken" '{ "extra": { "ai-olympus": { "risk": { "bulk-calls": ["(["] } } } }'
+  cd "$tmp/bulk-broken"
+  expect_line 'an invalid bulk-call entry forces the grade high' 'impact-signal=bulk-call|invalid-pattern' \
+    --merge-risk --diff "$(newfile 'src/A.php' 'return 1;' | writediff)" "${verified[@]}"
+  cd "$tmp"
+  expect_line 'without the manifest key no call is a bulk call' 'merge-risk=low' \
+    --merge-risk --diff "$fan_out" "${verified[@]}"
+
   # A header-only entry of a diff carries no `+++` line: a pure rename, a binary
   # file, and a mode-only change still reach the impact tier and the rollback signals.
   renamediff() {
@@ -2534,9 +2915,9 @@ TEXT
   expect_line 'an empty diff takes the full path' 'low-risk-merge-rule=no: the diff has no entry' \
     "${lowrisk[@]}" --diff "$tmp/empty.diff"
   expect_line 'a medium grade takes the full path' 'low-risk-merge=no' \
-    "${lowrisk[@]}" --diff "$migration_create"
+    "${lowrisk[@]}" --diff "$(newfile 'src/Store.php' "\$record->save();" | writediff)"
   expect_line 'the medium grade is not hidden by the allow-list' 'merge-risk=medium' \
-    "${lowrisk[@]}" --diff "$migration_create"
+    "${lowrisk[@]}" --diff "$(newfile 'src/Store.php' "\$record->save();" | writediff)"
   expect_line 'a high grade takes the full path' 'low-risk-merge=no' \
     --merge-risk --base "$lr_base" --ignore-assignment --diff "$migration_drop" --coverage gap --gate green
   expect_line 'a gate that is not green takes the full path' 'low-risk-merge-rule=no: verification poor' \
