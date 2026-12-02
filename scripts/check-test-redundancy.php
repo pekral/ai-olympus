@@ -7,9 +7,8 @@ use Symfony\Component\Process\Process;
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $root = dirname(__DIR__);
-/** @var list<string> $arguments */
-$arguments = $_SERVER['argv'] ?? [];
-$process = new Process([PHP_BINARY, $root . '/vendor/bin/test-redundancy', 'analyse', '--', ...array_slice($arguments, 1)], $root, timeout: null);
+$arguments = array_slice($argv ?? [], 1);
+$process = new Process([PHP_BINARY, $root . '/vendor/bin/test-redundancy', 'analyse', '--', ...$arguments], $root, timeout: null);
 $process->run(static function (string $type, string $output): void {
     if ($type === Process::ERR) {
         fwrite(STDERR, $output);
