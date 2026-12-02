@@ -15,9 +15,7 @@ test(
     function (string $template): void {
         $content = mergeRiskSource($template);
         $line = '**Merge risk:** {low | medium | high} — {one plain-language sentence on why, derived from the script output and the diff}'
-            . ' · impact: {tier} ({each `signal=` name})'
-            . ' · verification: {ok | poor} ({each `verification-signal=`})'
-            . ' · rollback: {cheap | costly} ({each `rollback-signal=` with its file})'
+            . ' · {the `merge-risk-segments=` value, verbatim}'
             . ' · error detection: {ok | poor — each blanket or empty catch with its `file:line` | not checked — <reason>}'
             . ' · up to {short SHA}';
 
@@ -86,18 +84,19 @@ test('the risk classifier grades the merge risk in its own mode and self-tests e
         ->and($classifier)->toContain('classification="$(classify --files - ${pass[@]+"${pass[@]}"} <<<"$files")"')
         ->and($classifier)->toContain('CORE_RE="$INFRA_RE"')
         ->and($classifier)->toContain('printf \'merge-risk=%s\n\'')
-        ->and($classifier)->toContain('printf \'merge-risk-rule=%s: tier %s, verification %s, rollback %s\n\'');
+        ->and($classifier)->toContain('printf \'merge-risk-rule=%s: %s\n\'')
+        ->and($classifier)->toContain('printf \'merge-risk-segments=%s\n\'');
 
     foreach ([
         'a small tested fix with green checks is low risk',
         'a destructive migration with poor verification is high risk',
-        'a verified CRITICAL change that is cheap to roll back is medium risk',
+        'an additive migration is a forced area and high risk',
         'a FAST change with costly rollback is medium risk',
         'a dropColumn in up() is a destructive migration',
         'an empty down() is a destructive migration',
         'a drop inside down() is the rollback, not a signal',
         'a persisted-data write makes rollback costly',
-        'a queue dispatch is an external side effect',
+        'a queue dispatch is an outbound call',
         'a mail send is an external side effect',
         'a configuration file makes rollback costly',
         'a write in a test file is no rollback signal',
@@ -105,6 +104,21 @@ test('the risk classifier grades the merge risk in its own mode and self-tests e
         'a red quality gate is poor verification',
         'a walkthrough scenario that was not met is poor verification',
         'untrusted diff paths are rendered safely',
+        'the grade ignores a poor verification',
+        'the grade ignores a missing assignment',
+        'a policy word inside a class name forces nothing',
+        'a newsletter subscription forces nothing',
+        'a DTO named for a token forces nothing',
+        'tests do not count towards the size',
+        'withoutMiddleware forces the grade high',
+        'Email::isEmail is no mail send',
+        'an HTTP read is an outbound call',
+        'an alert routed to Slack is an outbound call',
+        'a moved send is no one-way effect',
+        'a new console command is a bulk operation',
+        'a deployment file grades high',
+        'a declared bulk call forces the grade high',
+        'an invalid bulk-call entry forces the grade high',
     ] as $label) {
         expect(substr_count($classifier, '\'' . $label . '\''))->toBe(1);
     }
@@ -318,7 +332,7 @@ test('the code review rule renders the merge risk line with the error detection 
     $rule = mergeRiskSource('rules/code-review/general.md');
 
     expect($rule)->toContain(
-        '`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <tier> (<signal names>)'
+        '`**Merge risk:** <low | medium | high> — <one plain-language sentence> · impact: <low | medium | high> (<signal names>)'
         . ' · verification: <ok | poor> (<failed inputs>) · rollback: <cheap | costly> (<rollback signals with their files>)'
         . ' · error detection: <ok | poor | not checked> (<file:line>) · up to <short SHA>`',
     );
