@@ -280,7 +280,7 @@ test('install copies nested directories', function (): void {
     }
 });
 
-test('install creates Claude and Codex directories but never Cursor', function (): void {
+test('install creates Claude, Codex, and Cursor directories', function (): void {
     $root = installerCreateProjectRoot();
     $cwd = getcwd();
     $originalCwd = $cwd !== false ? $cwd : '';
@@ -297,7 +297,9 @@ test('install creates Claude and Codex directories but never Cursor', function (
         expect(is_file($root . '/.agents/skills/code-review/SKILL.md'))->toBeTrue();
         expect(is_file($root . '/.codex/agents/krang.toml'))->toBeTrue();
         expect(is_file($root . '/.codex/agent-instructions/krang.md'))->toBeTrue();
-        expect(is_dir($root . '/.cursor'))->toBeFalse();
+        expect(is_file($root . '/.cursor/rules/php/core-standards.mdc'))->toBeTrue();
+        expect(is_file($root . '/.cursor/agents/krang.md'))->toBeTrue();
+        expect(is_dir($root . '/.cursor/skills'))->toBeFalse();
     } finally {
         if ($originalCwd !== '') {
             chdir($originalCwd);
