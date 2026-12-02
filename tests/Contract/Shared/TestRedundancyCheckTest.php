@@ -69,12 +69,16 @@ test('the redundancy check rejects unreadable reports', function (string $report
     'missing files' => ['{}', 'expected files'],
 ]);
 
-test('the redundancy check delegates default changed-test selection or passes explicit paths', function (array $paths, array $expected): void {
-    $result = runTestRedundancyCheck('{"files":[]}', paths: $paths);
+test('the redundancy check delegates default changed-test selection', function (): void {
+    $result = runTestRedundancyCheck('{"files":[]}');
 
     expect($result['exit'])->toBe(0)
-        ->and($result['arguments'])->toBe($expected);
-})->with([
-    'changed tests by default' => [[], ['analyse', '--']],
-    'explicit changed paths' => [['tests/ChangedTest.php', 'tests/A fileTest.php'], ['analyse', '--', 'tests/ChangedTest.php', 'tests/A fileTest.php']],
-]);
+        ->and($result['arguments'])->toBe(['analyse', '--']);
+});
+
+test('the redundancy check passes explicit paths', function (): void {
+    $result = runTestRedundancyCheck('{"files":[]}', paths: ['tests/ChangedTest.php', 'tests/A fileTest.php']);
+
+    expect($result['exit'])->toBe(0)
+        ->and($result['arguments'])->toBe(['analyse', '--', 'tests/ChangedTest.php', 'tests/A fileTest.php']);
+});
