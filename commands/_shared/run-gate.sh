@@ -472,6 +472,16 @@ self_test() {
   check 'a lock left by a dead holder is reclaimed' \
     "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 2 && ! -e "$MLOCK" ]] && echo pass)"
 
+  # A usable machine directory can still deny creating a resource lock in it. That is not a busy slot.
+  local refused_lock
+  refused_lock="$(gate_resource_lock_path cpu 1)"
+  : >"$GATE_SELFTEST_CALLS"
+  chmod 500 "$AI_OLYMPUS_LOCK_DIR"
+  code=0; run_in "$project" --exclusive --resource cpu --command 'vendor/bin/gate-ok' || code=$?
+  chmod 700 "$AI_OLYMPUS_LOCK_DIR"
+  check 'a failed lock mkdir with no lock directory is refused without running the command' \
+    "$([[ "$code" -eq 3 && "$(jq -r .status <<<"$OUT")" == refused && "$(jq -r .reason <<<"$OUT")" == *'cannot create lock directory'* && ! -e "$refused_lock" && "$(gate_selftest_calls gate-ok)" -eq 0 ]] && echo pass)"
+
   # The probe reads a holder silently: a holder that cannot be read is inconclusive, and the probe prints nothing.
   local probe_dir="$tmp/probe-unread" probe_err probe_code
   mkdir -p "$probe_dir"
