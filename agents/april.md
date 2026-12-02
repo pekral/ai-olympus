@@ -58,6 +58,8 @@ When the source is a tracker reference, detect and load it read-only using `@ski
 
 **Input:** the brief path (`.claude/run/<source-slug>.md`), the PR / assignment-source link, and the language instruction (from the brief's `## Language`).
 
+Neither an announce-only run nor a reporting run opens a PR.
+
 **A stack of pull requests on JIRA.** When the dispatch names the parts of a stack (`commands/_shared/orchestration/reporting-exceptions.inc` *A stack of pull requests — one JIRA report*), you publish one JIRA comment for the whole stack and no other. Read the brief of every part, pass `pr-summary` the findings of each reviewed part with the part they belong to, and give it the parts that were not reviewed with their reasons, as `@skills/pr-summary/references/several-pull-requests.md` *A stack on JIRA* states. Steps 4 to 7 below then apply to that one comment, and the already-covered check of step 4 reads for a comment that carries every part.
 
 **How to run:**

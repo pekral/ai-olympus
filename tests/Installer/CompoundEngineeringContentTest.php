@@ -1061,14 +1061,23 @@ test('the audit trail remains private while every agent retains private handoff 
     expect($rule)->toContain('no pull-request description, overflow comment, issue/JIRA/Bugsnag comment, or final human report may transcribe it');
     expect($rule)->not->toContain('the durable copy is the run\'s own final output instead');
 
-    // DERIVED from the live roster, not a literal list: every agent's own handoff section carries
-    // the mandatory item, so a new agent cannot ship a run shape whose trail evaporates.
+    // Internal specialist handoffs keep their private ledger evidence. Krang's output is the
+    // human-facing final report, so its public contract intentionally has no Audit field.
     $globResult = glob($packageDir . '/agents/*.md');
     $agentFiles = $globResult !== false ? $globResult : [];
     expect($agentFiles)->not->toBeEmpty();
 
+    $krangHandoff = installerDocsSection(installedRoleInstructions('krang'), '## Output — handoff to the user');
+    expect($krangHandoff)->not->toContain('- **Audit:**');
+
     foreach ($agentFiles as $agentFile) {
-        $handoff = installerDocsSection(installedRoleInstructions(basename($agentFile, '.md')), '## Output — handoff to the');
+        $agent = basename($agentFile, '.md');
+
+        if ($agent === 'krang') {
+            continue;
+        }
+
+        $handoff = installerDocsSection(installedRoleInstructions($agent), '## Output — handoff to the');
 
         expect($handoff)->toContain('- **Audit:**');
     }
