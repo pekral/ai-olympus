@@ -811,15 +811,23 @@ gate_lock_noun() {
 # Take the lock directory $GATE_LOCK once: an atomic `mkdir`, a stale holder reclaimed first. The
 # holder file is written through a temporary file and a rename, and the `acquiring` marker stays until
 # the run holds every lock of its set, so a run that still waits for a later lock is never read as stuck.
-#   returns 0 when this run holds the lock, 1 when a live holder keeps it, 3 when the path is a symlink
+#   returns 0 when this run holds the lock, 1 when a live holder keeps it, 3 when lock creation is refused
 gate_lock_try_dir() {
   if [[ -L "$GATE_LOCK" ]]; then
     GATE_REASON="refused: $(safe_display "$GATE_LOCK") is a symlink"
     return 3
   fi
   if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then
+    if [[ ! -d "$GATE_LOCK" ]]; then
+      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"); check write access"
+      return 3
+    fi
     gate_lock_reclaim_stale || return 1
-    (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null || return 1
+    if ! (umask 077 && mkdir -- "$GATE_LOCK") 2>/dev/null; then
+      [[ -d "$GATE_LOCK" ]] && return 1
+      GATE_REASON="refused: cannot create lock directory $(safe_display "$GATE_LOCK"); check write access"
+      return 3
+    fi
   fi
   GATE_HELD_LOCKS+=("$GATE_LOCK")
   : >"$GATE_LOCK/acquiring"
