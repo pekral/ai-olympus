@@ -6,6 +6,7 @@ namespace Pekral\AiOlympus;
 
 use RuntimeException;
 use Tests\Support\StderrCapture;
+
 use function file_get_contents as nativeFileGetContents;
 use function file_put_contents as nativeFilePutContents;
 use function is_dir as nativeIsDir;
@@ -16,18 +17,24 @@ class_exists(InstallerCursor::class);
 final class CursorFilesystemFixture extends InstallerCursorAdapter
 {
 
-    /** @var array<string, string|false> */
+    /**
+     * @var array<string, string|false>
+     */
     private array $readResponses = [];
 
-    /** @var array<string, int|false> */
+    /**
+     * @var array<string, int|false>
+     */
     private array $writeResponses = [];
 
-    /** @var array<string, bool> */
+    /**
+     * @var array<string, bool>
+     */
     private array $deleteResponses = [];
 
     private ?string $agentsSource;
 
-    public function __construct(private string $rulesSource, string $agentsSource)
+    public function __construct(private readonly string $rulesSource, string $agentsSource)
     {
         $this->agentsSource = $agentsSource;
     }
@@ -86,6 +93,7 @@ final class CursorFilesystemFixture extends InstallerCursorAdapter
     {
         return $this->deleteResponses[$path] ?? nativeUnlink($path);
     }
+
 }
 
 test('install generates Cursor rule files from canonical rules', function (): void {
@@ -296,6 +304,7 @@ function cursorInstallerTest(callable $scenario): void
         if ($originalCwd !== '') {
             chdir($originalCwd);
         }
+
         installerRemoveDirectory($root);
     }
 }
@@ -309,24 +318,24 @@ test('install reports inaccessible Cursor sources', function (string $source): v
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem) use ($source): void {
         $filesystem->failRead($source);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, false, false, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Cannot read generated Cursor source: ' . $source . '.');
     });
 })->with([
-    'rule' => [dirname(__DIR__, 2) . '/rules/php/core-standards.md'],
     'agent' => [dirname(__DIR__, 2) . '/agents/krang.md'],
+    'rule' => [dirname(__DIR__, 2) . '/rules/php/core-standards.md'],
 ]);
 
 test('install rejects invalid Cursor rule metadata', function (string $content): void {
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem) use ($content): void {
         $filesystem->replaceRead(dirname(__DIR__, 2) . '/rules/php/core-standards.md', $content);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, false, false, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Invalid generated Cursor metadata: php/core-standards.md.');
     });
 })->with([
-    'missing front matter' => ['invalid'],
     'missing description' => ["---\npaths:\n  - \"**/*.php\"\n---\n\nbody"],
+    'missing front matter' => ['invalid'],
 ]);
 
 test('install reports a Cursor target write failure', function (): void {
@@ -334,7 +343,7 @@ test('install reports a Cursor target write failure', function (): void {
         $target = $root . '/.cursor/rules/api/general.mdc';
         $filesystem->failWrite($target);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, false, false, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Cannot write generated Cursor target: ' . $target . '.');
     });
 });
@@ -342,10 +351,10 @@ test('install reports a Cursor target write failure', function (): void {
 test('install leaves an existing Cursor target when force cannot remove it', function (): void {
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem): void {
         $target = $root . '/.cursor/rules/api/general.mdc';
-        cursorInstallerRun($root, false, false, $filesystem);
+        cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem);
         $filesystem->failDelete($target);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, true, false, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: true, prune: false, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Cannot remove: ' . $target);
         expect(is_file($target))->toBeTrue();
     });
@@ -356,7 +365,7 @@ test('install refuses to replace a Cursor target directory with force', function
         $target = $root . '/.cursor/rules/api/general.mdc';
         installerEnsureDirectory($target);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, true, false, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: true, prune: false, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Cannot remove: ' . $target);
         expect(is_dir($target))->toBeTrue();
     });
@@ -365,11 +374,11 @@ test('install refuses to replace a Cursor target directory with force', function
 test('install reports an orphaned Cursor target that prune cannot remove', function (): void {
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem): void {
         $orphan = $root . '/.cursor/rules/obsolete.mdc';
-        cursorInstallerRun($root, false, false, $filesystem);
+        cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem);
         installerWriteFile($orphan, 'obsolete');
         $filesystem->failDelete($orphan);
 
-        expect(static fn (): SyncCounts => cursorInstallerRun($root, false, true, $filesystem))
+        expect(static fn (): SyncCounts => cursorInstallerRun($root, force: false, prune: true, adapter: $filesystem))
             ->toThrow(InstallerFailure::class, 'Cannot remove: ' . $orphan);
         expect(is_file($orphan))->toBeTrue();
     });
@@ -378,7 +387,7 @@ test('install reports an orphaned Cursor target that prune cannot remove', funct
 test('install accepts a package without Cursor agent sources', function (): void {
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem): void {
         $filesystem->withoutAgents();
-        cursorInstallerRun($root, false, true, $filesystem);
+        cursorInstallerRun($root, force: false, prune: true, adapter: $filesystem);
 
         expect(is_dir($root . '/.cursor/rules'))->toBeTrue();
         expect(is_dir($root . '/.cursor/agents'))->toBeFalse();
@@ -388,9 +397,9 @@ test('install accepts a package without Cursor agent sources', function (): void
 test('install preserves an empty user Cursor directory during prune', function (): void {
     cursorInstallerTest(function (string $root, CursorFilesystemFixture $filesystem): void {
         $directory = $root . '/.cursor/rules/user-directory';
-        cursorInstallerRun($root, false, false, $filesystem);
+        cursorInstallerRun($root, force: false, prune: false, adapter: $filesystem);
         installerEnsureDirectory($directory);
-        cursorInstallerRun($root, false, true, $filesystem);
+        cursorInstallerRun($root, force: false, prune: true, adapter: $filesystem);
 
         expect(is_dir($directory))->toBeTrue();
     });

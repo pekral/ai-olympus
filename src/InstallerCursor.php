@@ -42,6 +42,7 @@ class InstallerCursorAdapter
     {
         return unlink($path);
     }
+
 }
 
 final class InstallerCursor
