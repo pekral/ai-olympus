@@ -6,8 +6,11 @@ namespace Pekral\AiOlympus {
     final class CursorFilesystemFixture
     {
         public static array $directoryResponses = [];
+
         public static array $readResponses = [];
+
         public static array $unlinkResponses = [];
+
         public static array $writeResponses = [];
 
         public static function reset(): void
@@ -259,6 +262,9 @@ function cursorInstallerTest(callable $scenario): void
     }
 }
 
+/**
+ * @return array<int, int|string>
+ */
 function cursorInstallerRun(array $arguments): array
 {
     ob_start();
