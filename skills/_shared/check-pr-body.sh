@@ -202,7 +202,6 @@ always|✅ Testing
 optional|Security acceptance checklist
 optional|Safeguard
 optional|TODO
-always|Audit
 EOF
     ;;
   composer-update)
@@ -215,7 +214,6 @@ always|Other updates
 always|Manifest changes
 optional|Other changed files
 always|✅ Testing
-always|Audit
 EOF
     ;;
   *)
@@ -1449,7 +1447,7 @@ self_test() {
   }
 
   # Render a body of the resolve-issue template. $1 replaces the Merge risk block, $2 is
-  # appended before the Audit section, and a non-empty $3 leaves the Summary section out. The
+  # appended after Testing, and a non-empty $3 leaves the Summary section out. The
   # environment variables SUMMARY and WALKTHROUGH replace those two sections as a whole.
   render() {
     printf 'Closes #42\n\n%s\n\n' "${1:-$risk_ok}"
@@ -1465,7 +1463,6 @@ self_test() {
     fi
     printf '## ✅ Testing\n\nPost an empty payload.\nEvidence: ImportTest, vendor/bin/pest\n\n'
     [[ -z "${2:-}" ]] || printf '%s\n\n' "$2"
-    printf '## Audit\n\nNo ledger was produced.\n'
   }
 
   # Render a body of the composer-update template. $1 non-empty leaves the Other updates section
@@ -1481,7 +1478,6 @@ self_test() {
     fi
     printf '## Manifest changes\n\nnone\n\n'
     printf '## ✅ Testing\n\nThe CI result of the pull request.\n\n'
-    printf '## Audit\n\nNo ledger was produced.\n'
   }
 
   # Run the script on a body and compare the exit code; a non-empty $4 must also appear in
@@ -1517,7 +1513,7 @@ self_test() {
   scenario 'a body that misses an always-present section is refused' 3 "$(render '' '' skip-summary)" \
     'always-present section \"Summary\" is missing'
   scenario 'sections out of the template order are refused' 3 \
-    "$(printf 'Closes #42\n\n## Summary\n\n* a\n\n%s\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nhow\n\n## Audit\n\nnone\n' "$risk_ok")" \
+    "$(printf 'Closes #42\n\n## Summary\n\n* a\n\n%s\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nhow\n' "$risk_ok")" \
     'comes after a section the template places later'
   scenario 'a Merge risk heading without its grade is refused' 3 \
     "$(render '## Merge risk
@@ -1576,7 +1572,7 @@ self_test() {
   scenario 'a folded section just under 600 characters is refused' 3 \
     "$(WALKTHROUGH="$(section Walkthrough folded "$f599")" render)" 'has 599 characters, at most 600'
   scenario 'a long Testing section folds under its emoji summary' 0 \
-    "$(printf 'Closes #42\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n%s\n\n## Audit\n\nnone\n' "$risk_ok" "$(section '✅ Testing' folded "$f601")")" '"valid": true'
+    "$(printf 'Closes #42\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n%s\n' "$risk_ok" "$(section '✅ Testing' folded "$f601")")" '"valid": true'
   scenario 'a long Merge risk section stays open and is valid' 0 \
     "$(render "$(printf '## Merge risk 🟡 medium\n\n**Door:** one-way %s\n**Blast radius:** STANDARD (production-code-changed)' "$f601")")" \
     '"valid": true'
@@ -1611,7 +1607,7 @@ $(filler 300)")" render)" 'has 601 characters'
 
 $f601" render)" 'Folding: line 20 holds text outside every section'
   scenario 'text after the last </details> of the body is refused' 3 \
-    "$(printf 'Closes #42\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nok\n\n%s\n\ntrailing text\n' "$risk_ok" "$(section Audit folded "$f601")")" 'Folding: line 27 holds text outside every section'
+    "$(printf 'Closes #42\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nok\n\n%s\n\ntrailing text\n' "$risk_ok" "$(section '✅ Testing' folded "$f601")")" 'Folding: line 27 holds text outside every section'
   scenario 'a blank line and the next opener after a </details> are no text' 0 \
     "$(WALKTHROUGH="$(section Walkthrough folded "$f601")" SUMMARY="$(section Summary folded "$f601")" render)" '"valid": true'
 
@@ -1662,8 +1658,8 @@ $f601" render)" 'Folding: line 20 holds text outside every section'
     fi
   }
   refold_scenario 'the refold folds a long open section and opens a short folded one' 0 \
-    "$(printf 'Closes #42\n\n%s\n\n%s\n\n## Walkthrough\n\nrow\n\n%s\n\n## Audit\n\nnone\n' "$risk_ok" "$(section Summary open "$f601")" "$(section '✅ Testing' folded ok)")" \
-    "$(printf 'Closes #42\n\n%s\n\n%s\n\n## Walkthrough\n\nrow\n\n%s\n\n## Audit\n\nnone\n' "$risk_ok" "$(section Summary folded "$f601")" "$(section '✅ Testing' open ok)")"
+    "$(printf 'Closes #42\n\n%s\n\n%s\n\n## Walkthrough\n\nrow\n\n%s\n' "$risk_ok" "$(section Summary open "$f601")" "$(section '✅ Testing' folded ok)")" \
+    "$(printf 'Closes #42\n\n%s\n\n%s\n\n## Walkthrough\n\nrow\n\n%s\n' "$risk_ok" "$(section Summary folded "$f601")" "$(section '✅ Testing' open ok)")"
   refold_scenario 'the refold folds a long open section and keeps every other line' 0 \
     "$(SUMMARY="$(section Summary open "$f601")" render)" "$(SUMMARY="$(section Summary folded "$f601")" render)"
   refold_scenario 'the refold opens a short folded section and keeps every other line' 0 \
@@ -1712,7 +1708,10 @@ x')"
   # A <details> block above the Merge risk heading is hand-written HTML the check cannot verify: it is refused
   # even when the block is closed, because no part of the HTML handling of GitHub is modelled for that region.
   scenario 'a closed <details> above the Merge risk heading is refused as unverifiable' 3 \
-    "$(printf 'Closes #42\n\n<details>\n<summary>Intro</summary>\n\nx\n\n</details>\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nok\n\n## Audit\n\nnone\n' "$risk_ok")" 'cannot be verified; remove it'
+    "$(printf 'Closes #42\n\n<details>\n<summary>Intro</summary>\n\nx\n\n</details>\n\n%s\n\n## Summary\n\n* a\n\n## Walkthrough\n\nrow\n\n## ✅ Testing\n\nok\n' "$risk_ok")" 'cannot be verified; remove it'
+
+  scenario 'an Audit section is not a section of the template' 3 \
+    "$(render '' '## Audit\n\nprivate ledger')" 'is not a section of the template'
 
   # Only a tag that renders opens a block: the text of a list item that names `<details>` and an inline code span do not.
   # shellcheck disable=SC2016

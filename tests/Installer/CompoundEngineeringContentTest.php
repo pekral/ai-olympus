@@ -197,7 +197,7 @@ test('the pull request body states the merge danger from the merge-risk script a
 });
 
 test(
-    'the pull request body template renders a TL;DR layout with a merge risk first and open Walkthrough, Testing, and Audit sections',
+    'the pull request body template renders a TL;DR layout with a merge risk first and open Walkthrough and Testing sections',
     function (): void {
         $template = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/resolve-issue/templates/pull-request-body.md');
         $order = [
@@ -207,7 +207,6 @@ test(
             '## Open decisions for the operator',
             '## Walkthrough',
             '## ✅ Testing',
-            '## Audit',
         ];
         $positions = array_map(static fn (string $needle): int|false => strpos($template, $needle), $order);
         $sorted = $positions;
@@ -918,23 +917,17 @@ test('an audit trail obligation exists for memory reads, outbound requests, and 
     $hygieneSection = substr($hygieneSection, 0, (int) strpos($hygieneSection, "\n## ", 1));
     expect($hygieneSection)->toContain('.claude/run/<source-slug>.audit');
 
-    // resolve-issue's PR body template renders a mandatory Audit section, folded only over the limit.
+    // The audit record remains private; new body templates do not render it or a placeholder.
     $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/pull-request.md');
     $template = (string) file_get_contents($packageDir . '/skills/resolve-issue/templates/pull-request-body.md');
-    expect($template)->toContain("\n## Audit\n");
-    expect($template)->toContain('Merge risk, Summary, Walkthrough, Testing, and Audit are always present');
-    expect($resolveIssue)->toContain('**Audit** — transcribe the accumulated');
-    expect($resolveIssue)->toContain('self-reported; a raw `curl` via `Bash` produces no automatic line');
+    expect($template)->not->toContain("\n## Audit\n");
+    expect($template)->toContain('Merge risk, Summary, Walkthrough, and Testing are always present');
+    expect($resolveIssue)->toContain('**Private evidence.** The run still records and verifies its audit ledger.');
+    expect($resolveIssue)->not->toContain('**Audit** — transcribe the accumulated');
 
-    // The standalone-run fallback must not assert a boundary restriction `donatello` no longer has:
-    // since issue #194 granted the `.audit` append, `donatello`'s Bash boundary no longer "forbids
-    // creating one itself" (`cat >>` creates the file when absent) — the fallback's stated reason
-    // must instead be that donatello is not asked to bootstrap a ledger nothing else will read.
+    // The private evidence instruction keeps the existing append boundary intact.
     expect($resolveIssue)->not->toContain('donatello`\'s own Bash boundary forbids creating one itself');
-    expect($resolveIssue)->toContain(
-        '**Standalone-run fallback.** Without an existing audit ledger, return the external-write evidence in the handoff. '
-            . 'Do not invent a ledger or claim an audit entry.',
-    );
+    expect($resolveIssue)->toContain('never render it, an `Audit` summary, or a placeholder in a pull request or tracker payload');
 });
 
 test('an agent that carries the audit-trail append obligation also grants the append permission in its own Bash boundary (issue #194)', function (): void {
@@ -1059,16 +1052,14 @@ test('the audit-ledger malformed-line severity is reconciled between orchestrati
     expect($krang)->toContain('resolvable within the same run only by an appended `note` line');
 });
 
-test('the audit trail has a durable copy on a run that opens no PR (issue #160)', function (): void {
+test('the audit trail remains private while every agent retains private handoff evidence (issue #781)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     // Moved to orchestration.md by issue #275.
     $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    // Issue #160 finding: the PR body was the only durable copy the rule named, so an analysis-only
-    // run, an announce-only run, and a `Blocked` stop all deleted the ledger leaving no record.
-    expect($rule)->toContain(
-        '**On a run that opens no PR there is no PR body to transcribe into, so the durable copy is the run\'s own final output instead**',
-    );
+    expect($rule)->toContain('**Keep the ledger private.**');
+    expect($rule)->toContain('no pull-request description, overflow comment, issue/JIRA/Bugsnag comment, or final human report may transcribe it');
+    expect($rule)->not->toContain('the durable copy is the run\'s own final output instead');
 
     // DERIVED from the live roster, not a literal list: every agent's own handoff section carries
     // the mandatory item, so a new agent cannot ship a run shape whose trail evaporates.

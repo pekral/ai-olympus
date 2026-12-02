@@ -131,7 +131,7 @@ Your final message is returned to the caller as the result, so make it a clean h
 - **Coverage:** the executed changed-lines coverage result and the command that produced it, or `deferred by leonardo (isolated worktree) — now executed here` when this run took over an unmeasured verdict per *Own the coverage verdict when the CR pass deferred it* above.
 - **Acceptance criteria:** each criterion with its covering test and `covered / uncovered` status.
 - **Attacks tried:** in a fix round, the attacks of each finding with their result before and after the fix, as `@skills/process-code-review/references/close-the-defect-class.md` *The handoff* states, or the reason the step was skipped. Omit outside a fix round.
-- **Audit:** your own audit-trail lines for this run — the memory slice or file you read, the `gh` / `acli` hosts you contacted, and the PR you opened — or `none` when the run performed none of the three action classes. This mirrors the PR body's `## Audit` section and is what survives on a run that never got as far as opening one (`@rules/compound-engineering/orchestration.md` *Audit trail for memory reads, outbound requests, and external writes* → *Who reads it, and when*).
+- **Audit:** your own audit-trail lines for this run — the memory slice or file you read, the `gh` / `acli` hosts you contacted, and the PR you opened — or `none` when the run performed none of the three action classes. This is private handoff evidence; never copy it to a PR body, overflow comment, tracker comment, or human report (`@rules/compound-engineering/orchestration.md` *Audit trail for memory reads, outbound requests, and external writes*).
 
 Omit the items a mode does not produce — a scoped validation pass has no `Branch` of its own and authors no tests.
 
