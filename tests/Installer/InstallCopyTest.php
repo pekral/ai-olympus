@@ -419,15 +419,6 @@ test('install copies all files to every rule, skill, agent, and command director
     $codexCommands = InstallerPath::resolveCodexCommandsTargetDirectories($root);
     $agentsMdCount = InstallerPath::resolveAgentsMdSource() !== null ? 1 : 0;
     $expectedCursorFiles = $expectedRulesCount + 1 + $expectedAgentsCount;
-    $expectedTotalFiles = $expectedRulesCount * count($rulesTargets)
-        + $expectedSkillsCount * count($skillTargets)
-        + $expectedAgentsCount * count($agentTargets)
-        + $expectedCodexAgentsCount * count($codexAgentTargets)
-        + $publicCount * count($commandTargets)
-        + $supportCount * count($supportTargets)
-        + $expectedCommandsCount * count($codexCommands)
-        + $agentsMdCount
-        + $expectedCursorFiles;
     $cwd = getcwd();
     $originalCwd = $cwd !== false ? $cwd : '';
 
@@ -447,6 +438,21 @@ test('install copies all files to every rule, skill, agent, and command director
         installerExpectFileCount($supportTargets, $supportCount, 'Claude command support');
         installerExpectFileCount($codexCommands, $expectedCommandsCount, 'Codex commands');
 
+        $expectedAntigravityFiles = installerCountFiles($root . '/.agents/rules')
+            + installerCountFiles($root . '/.agents/agents')
+            + (is_file($root . '/.agents/rules.json') ? 1 : 0);
+        $expectedTotalFiles = $expectedRulesCount * count($rulesTargets)
+            + $expectedSkillsCount * count($skillTargets)
+            + $expectedAgentsCount * count($agentTargets)
+            + $expectedCodexAgentsCount * count($codexAgentTargets)
+            + $publicCount * count($commandTargets)
+            + $supportCount * count($supportTargets)
+            + $expectedCommandsCount * count($codexCommands)
+            + $agentsMdCount
+            + $expectedCursorFiles
+            + $expectedAntigravityFiles;
+
+        expect($expectedAntigravityFiles)->toBeGreaterThan(0);
         expect($output)->toContain(sprintf('(%d files,', $expectedTotalFiles));
     } finally {
         installerRestoreEnvAndCleanup($homeBefore, $originalCwd, $root);

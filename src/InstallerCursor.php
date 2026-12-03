@@ -4,39 +4,26 @@ declare(strict_types = 1);
 
 namespace Pekral\AiOlympus;
 
-use FilesystemIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
-
 final class InstallerCursor
 {
-
     public static function install(string $root, bool $force, bool $prune): SyncCounts
     {
         $target = $root . '/.cursor';
-        self::ensureDirectory($root, $target);
-
         $rules = self::rules(InstallerPath::resolveRulesSource($root));
         $compatibility = ['rules/ai-olympus-compatibility.mdc' => self::compatibilityRule()];
         $agentsSource = InstallerPath::resolveAgentsSource();
         $agents = $agentsSource === null ? [] : self::agents($agentsSource);
         $files = $rules + $compatibility + $agents;
-        $copied = self::writeFiles($root, $target, $files, $force);
-        $pruned = $prune ? self::prune($root, $target, array_keys($files)) : 0;
-        $orphans = $prune ? [] : self::orphans($root, $target, array_keys($files));
 
-        return new SyncCounts(
-            copied: $copied,
-            pruned: $pruned,
-            orphaned: count($orphans),
-            orphanedTargets: $orphans === [] ? [] : [$target],
+        return InstallerGeneratedFiles::sync(
+            $root,
+            $target,
+            $files,
+            new GeneratedFilesSyncOptions(['rules', 'agents'], $force, $prune),
         );
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function rules(string $source): array
     {
         $rules = [];
@@ -58,9 +45,7 @@ final class InstallerCursor
         return $rules;
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function agents(string $source): array
     {
         $agents = [];
@@ -84,9 +69,9 @@ final class InstallerCursor
 
     private static function cursorRule(string $content, string $relativePath): string
     {
-        [$frontMatter, $body] = self::splitFrontMatter($content, $relativePath);
-        $description = self::frontMatterValue($frontMatter, 'description', $relativePath);
-        $globs = self::cursorGlobs(self::paths($frontMatter));
+        [$frontMatter, $body] = InstallerFrontMatter::split($content, $relativePath);
+        $description = InstallerFrontMatter::value($frontMatter, 'description', $relativePath);
+        $globs = self::cursorGlobs(InstallerFrontMatter::paths($frontMatter));
         $metadata = ['description: ' . json_encode($description, JSON_THROW_ON_ERROR)];
 
         if ($globs === []) {
@@ -101,9 +86,9 @@ final class InstallerCursor
 
     private static function cursorAgent(string $content, string $relativePath): string
     {
-        [$frontMatter, $body] = self::splitFrontMatter($content, $relativePath);
-        $name = self::frontMatterValue($frontMatter, 'name', $relativePath);
-        $description = self::frontMatterValue($frontMatter, 'description', $relativePath);
+        [$frontMatter, $body] = InstallerFrontMatter::split($content, $relativePath);
+        $name = InstallerFrontMatter::value($frontMatter, 'name', $relativePath);
+        $description = InstallerFrontMatter::value($frontMatter, 'description', $relativePath);
 
         return "---\nname: " . json_encode($name, JSON_THROW_ON_ERROR)
             . "\ndescription: " . json_encode($description, JSON_THROW_ON_ERROR)
@@ -168,7 +153,7 @@ final class InstallerCursor
         $body = preg_replace('~(?<![./])agents/([A-Za-z0-9_-]+\\.md)~', '.cursor/agents/$1', $body) ?? $body;
 
         return preg_replace_callback(
-            '~\.cursor/rules/([A-Za-z0-9_./-]+)\.md~',
+            '~\\.cursor/rules/([A-Za-z0-9_./-]+)\\.md~',
             static fn (array $matches): string => '.cursor/rules/' . $matches[1] . '.mdc',
             $body,
         ) ?? $body;
@@ -189,162 +174,4 @@ final class InstallerCursor
             $globs,
         );
     }
-
-    /**
-     * @return array{string, string}
-     */
-    private static function splitFrontMatter(string $content, string $relativePath): array
-    {
-        if (preg_match('/\A---\R(.*?)\R---\R(.*)\z/s', $content, $matches) !== 1) {
-            throw InstallerFailure::generatedMetadataInvalid($relativePath);
-        }
-
-        return [$matches[1], $matches[2]];
-    }
-
-    private static function frontMatterValue(string $frontMatter, string $key, string $relativePath): string
-    {
-        if (preg_match('/^' . preg_quote($key, '/') . ':\\s*(.+)$/m', $frontMatter, $matches) !== 1) {
-            throw InstallerFailure::generatedMetadataInvalid($relativePath);
-        }
-
-        return trim($matches[1], " \t\\\"");
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private static function paths(string $frontMatter): array
-    {
-        if (preg_match('/^paths:\R((?:[ \t]+-.*\R?)*)/m', $frontMatter, $matches) !== 1) {
-            return [];
-        }
-
-        preg_match_all('/^[ \t]+-\s*["\']?(.+?)["\']?\s*$/m', $matches[1], $paths);
-
-        return array_map(static fn (string $path): string => trim($path), $paths[1]);
-    }
-
-    /**
-     * @param array<string, string> $files
-     */
-    private static function writeFiles(string $root, string $target, array $files, bool $force): int
-    {
-        $copied = 0;
-
-        foreach ($files as $relativePath => $content) {
-            $destination = $target . '/' . $relativePath;
-            $copied += self::writeFile($root, $destination, $content, $force) ? 1 : 0;
-        }
-
-        return $copied;
-    }
-
-    private static function writeFile(string $root, string $destination, string $content, bool $force): bool
-    {
-        self::ensureDirectory($root, dirname($destination));
-
-        if ((file_exists($destination) || is_link($destination)) && !$force) {
-            return false;
-        }
-
-        self::removeFile($destination);
-
-        if (file_put_contents($destination, $content) === false) {
-            throw InstallerFailure::generatedWriteFailed($destination);
-        }
-
-        return true;
-    }
-
-    private static function removeFile(string $destination): void
-    {
-        if (is_dir($destination)) {
-            throw InstallerFailure::removalFailed($destination);
-        }
-
-        if ((file_exists($destination) || is_link($destination)) && !unlink($destination)) {
-            throw InstallerFailure::removalFailed($destination);
-        }
-    }
-
-    /**
-     * @param array<int, string> $expected
-     */
-    private static function prune(string $root, string $target, array $expected): int
-    {
-        $pruned = 0;
-
-        foreach (self::orphans($root, $target, $expected) as $relativePath) {
-            $destination = $target . '/' . $relativePath;
-
-            if (!unlink($destination)) {
-                throw InstallerFailure::removalFailed($destination);
-            }
-
-            $pruned++;
-        }
-
-        return $pruned;
-    }
-
-    /**
-     * @param array<int, string> $expected
-     * @return array<int, string>
-     */
-    private static function orphans(string $root, string $target, array $expected): array
-    {
-        $files = array_merge(
-            self::generatedFiles($root, $target, 'rules'),
-            self::generatedFiles($root, $target, 'agents'),
-        );
-
-        return array_values(array_diff($files, $expected));
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private static function generatedFiles(string $root, string $target, string $directory): array
-    {
-        $path = $target . '/' . $directory;
-
-        if (!is_dir($path)) {
-            return [];
-        }
-
-        self::ensureDirectory($root, $path);
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::LEAVES_ONLY,
-        );
-        $files = [];
-
-        foreach ($iterator as $file) {
-            if (!$file instanceof SplFileInfo || (!$file->isFile() && !$file->isLink())) {
-                continue;
-            }
-
-            $files[] = $directory . '/' . ltrim(str_replace($path, '', $file->getPathname()), '/');
-        }
-
-        return $files;
-    }
-
-    private static function ensureDirectory(string $root, string $directory): void
-    {
-        $relative = ltrim(substr($directory, strlen($root)), '/');
-        $current = rtrim($root, '/');
-
-        foreach (explode('/', $relative) as $segment) {
-            $current .= '/' . $segment;
-
-            if (is_link($current)) {
-                throw InstallerFailure::unsafeTarget($current);
-            }
-
-            InstallerPath::ensureDirectory($current);
-        }
-    }
-
 }

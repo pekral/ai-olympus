@@ -203,6 +203,10 @@ jobs:
           test -f .cursor/rules/php/core-standards.mdc
           test -f .cursor/agents/krang.md
           test ! -d .cursor/skills
+          test -f .agents/rules/php/core-standards.md
+          test -f .agents/rules.json
+          test -f .agents/agents/krang.md
+          test ! -d .agents/workflows
           test ! -e CLAUDE.md
           test -f vendor/pekral/ai-olympus/assets/agents/manifest.json
           test -f vendor/pekral/ai-olympus/assets/agents/activity.css
