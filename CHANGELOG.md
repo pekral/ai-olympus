@@ -4,6 +4,10 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6] - 2026-12-03
+
+- 🐛 **Fixed**: the Codex review agent runs the test integrity check from the installed helpers after verifying repository access.
+
 - 🔧 **Changed**: reposted review findings include a TL;DR of the author's verified reply in at most two sentences. The summary attributes the reply, preserves the finding's blocking status, and keeps restricted replies off public GitHub mirrors.
 
 - 🔧 **Changed**: repository and project verification now requires only a successful GitHub API read with write permission. The result is reused throughout the run. Verification no longer compares local remotes, clones repositories, builds trusted exports, installs packages, or checks helper hashes. Reviews and merges use the loaded installation in the existing project. The obsolete copy-verification scripts and installer hash reference were removed.

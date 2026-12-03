@@ -10,7 +10,7 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and nine specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and twelve specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
@@ -22,10 +22,10 @@ CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5,
 
 ## Installation
 
-From your Composer project root:
+Once `0.6` is published on Packagist, run these commands from your Composer project root:
 
 ```bash
-composer require pekral/ai-olympus:0.5.4 --dev
+composer require pekral/ai-olympus:0.6 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -34,13 +34,13 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.5.4`; commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin; see the [plugin trust model](SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
-- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the nine agents and their Codex adapters
+- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the twelve agents and their Codex adapters
 - `.claude/commands` — the five Claude Code slash commands; their shared support is in `.claude/command-support`
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
 - `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
@@ -58,7 +58,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 /plugin install ai-olympus@ai-olympus
 ```
 
-This loads all 79 skills, the nine agents, and the five commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+This loads all 79 skills, the twelve agents, and the five commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Configuration
 
@@ -134,7 +134,7 @@ The five command workflows have these Codex skill names; pass the same arguments
 | `/report-code-review` | `$code-review-github`, `$code-review-jira`, or `$code-review-bugsnag`, by tracker |
 | `/test-assignment` | `$test-assignment` |
 
-To publish a release, explicitly invoke `/publish-github-release 0.5.3` in Claude Code or `$publish-github-release 0.5.3` in Codex. The workflow checks the milestone, audits the release diff, and merges the release preparation before it creates the tag and GitHub release.
+To publish a release, explicitly invoke `/publish-github-release <version>` in Claude Code or `$publish-github-release <version>` in Codex. The workflow checks the milestone, audits the release diff, and merges the release preparation before it creates the tag and GitHub release.
 
 [`rules/compound-engineering/orchestration.md`](rules/compound-engineering/orchestration.md) *Starting the orchestrator — the top-level role and the nested hand-over* explains why `krang` is not started as a subagent.
 
