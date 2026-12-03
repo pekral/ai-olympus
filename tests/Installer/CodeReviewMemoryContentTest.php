@@ -343,7 +343,7 @@ test('a memory entry is krang\'s own text, and a superseded entry is never serve
             'writes the new entry with the `example`' . "\n"
             . '  `supersedes <old slug>`',
         )
-        ->and($memory)->toContain('From then on `memory query` never returns the old entry.')
+        ->and($memory)->toMatch('/From then on `memory query` never returns the\s+old entry\./')
         ->and($memory)->toContain('Either a `file:line` pointer of the verified fix, or exactly `supersedes <slug>`. Nothing else.')
         ->and($memory)->toContain('honours that marker only as the whole `example` of an entry written after the entry it names')
         ->and($memory)->toContain('neither is an entry that another entry supersedes')
