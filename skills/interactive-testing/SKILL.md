@@ -239,12 +239,12 @@ Check and prepare the local environment as *Local readiness* states, before the 
 3. For saves, verify the visible success state, then reload or navigate away and back to prove persistence. A changed textbox value alone is insufficient.
 4. Exercise keyboard interactions where relevant: focus, tab navigation, arrow keys, Enter, Escape, and modal dismissal. Verify the resulting focus or selection.
 5. Test layouts on desktop and at a representative narrow viewport when the diff changes layout. Use the interactive browser's viewport capability. Report width/height and do not claim real-device or touch emulation when only viewport size changed.
+   For a CSS or visual inconsistency, follow `@rules/frontend/runtime-css.md` *Runtime CSS verification*. Record the browser inspector evidence or the missing capability that blocked verification.
 6. Capture and actually inspect rendered screenshots for relevant states, especially failures. Check readability, wrapping, clipping, scrolling, control reachability, and correspondence between icons and actions. Restore temporary viewport overrides afterward.
 7. Read recent console errors through the browser tool. Reproduce suspicious behavior once with a stable, fully loaded page. Separate reproducible failures, transient observations, environment blockers, and unproven attribution to the diff.
 8. For side-effecting flows without authorization, or whose prerequisites *Missing test data* cannot produce, stop before the effect and mark that portion `Blocked`; do not mark the entire action passed because its button rendered.
-9. For a CSS or visual inconsistency, apply `@rules/frontend/runtime-css.md` *Runtime CSS verification*. Report the actual available inspector or its named blocker, never source-only success.
-10. Walk every regression scenario of the affected parts in the browser, with the evidence rules of this step. A regression scenario counts toward the overall verdict of *Restore test data and report evidence*.
-11. When the diff changes a backend API, exercise each changed endpoint through a safe HTTP client, as *Backend API changes* states.
+9. Walk every regression scenario of the affected parts in the browser, with the evidence rules of this step. A regression scenario counts toward the overall verdict of *Restore test data and report evidence*.
+10. When the diff changes a backend API, exercise each changed endpoint through a safe HTTP client, as *Backend API changes* states.
 
 ### 5. Check security and repair confirmed threats
 

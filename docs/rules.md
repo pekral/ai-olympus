@@ -1,6 +1,6 @@
 # Rules Overview
 
-The 39 rule files this package installs. A rule is a binding instruction file — not a
+The 40 rule files this package installs. A rule is a binding instruction file — not a
 suggestion an agent may weigh, and not documentation. Every run applies the always-on baseline;
 scoped rules apply to the files they name, and on-demand rules apply to the activity that names them.
 
@@ -23,6 +23,7 @@ skill or an agent that names it reads it.
 | [Orchestration](#orchestration) | 3 | Runs that dispatch subagents |
 | [PHP & Composer](#php--composer) | 3 | PHP code and dependency choices |
 | [Laravel](#laravel) | 7 | Laravel projects |
+| [Frontend](#frontend) | 1 | CSS and visual changes |
 | [Security](#security) | 3 | Surface-scoped: backend, frontend, mobile (`security/general.md` is in the baseline) |
 | [Data & API](#data--api) | 2 | SQL and HTTP API surfaces |
 | [Testing](#testing) | 1 | Test files |
@@ -95,6 +96,12 @@ Applies to a run that dispatches subagents rather than doing the work itself.
 | [`laravel/queue-debouncing.md`](../rules/laravel/queue-debouncing.md) | Safe queue debouncing, urgency separation, and replaceable work | Laravel |
 | [`laravel/dynamodb.md`](../rules/laravel/dynamodb.md) | DynamoDB query safety — scan prevention, key-targeted reads, Tinker debug | Laravel |
 | [`laravel/boost.md`](../rules/laravel/boost.md) | Laravel Boost — the generated guideline file (`AGENTS.md` by default, `CLAUDE.md` as its import), regeneration, the 150 000-character limit, `@scoped` guidelines, project skills | Laravel Boost |
+
+## Frontend
+
+| Rule | What it governs | Scope |
+|---|---|---|
+| [`frontend/runtime-css.md`](../rules/frontend/runtime-css.md) | Verify the affected element's computed styles in the running browser | Views, stylesheets and frontend scripts |
 
 ## Security
 
