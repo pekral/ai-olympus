@@ -21,7 +21,7 @@ test(
             ->and(preg_match($security, '`both`'))->toBe(1)
             ->and(preg_match($security, 'leonardo'))->toBe(0)
             ->and(packageSource('skills/_shared/extract-findings.sh'))
-            ->toContain('"level", "raised by"] | index([$k])')
+            ->toContain('"level", "raised by", "security assessment", "s1 result"')
             ->toContain('security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view))');
     },
 );

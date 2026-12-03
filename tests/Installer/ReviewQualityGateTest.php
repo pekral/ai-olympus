@@ -123,12 +123,20 @@ test('the extractor and the review state load one shared jq module for the findi
         expect($script)
             ->toContain('HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"')
             ->toContain("include \"finding-defs\";\n")
-            ->and(substr_count($script, str_starts_with($path, 'commands/') ? '-L "$SKILL_ROOT/_shared"' : '-L "$HERE"'))
-            ->toBe(
+            ->and(substr_count($script, $program))->toBeGreaterThan(0);
+
+        if (str_starts_with($path, 'commands/')) {
+            expect(substr_count($script, '-L "$SKILL_ROOT/_shared"'))->toBe(
                 substr_count($script, $program)
                 + substr_count($script, 'include "review-trust";')
                 + substr_count($script, 'include "known-tracker";'),
             );
+        } else {
+            expect($script)->toContain('jq -L "$HERE" --argjson view_origins "$SECURITY_VIEW_ORIGINS" "$@"')
+                ->and(substr_count($script, 'record_jq '))->toBe(substr_count($script, $program))
+                ->and(substr_count($script, '-L "$HERE"'))->toBe(1);
+        }
+
         expect($script)->not->toContain('def isstr(');
         expect($script)->not->toContain('def severity_rank:');
         expect($script)->not->toContain('def status_rank:');
@@ -149,7 +157,7 @@ test(
     
         expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
             ->toContain('Evidence is required; move an unproven point under ## Needs verification: finding')
-            ->toContain('status: (if $f.verify then "needs-verification" else "new" end), reports: 1} ]')
+            ->toContain('status: (if $f.verify then "needs-verification" else "new" end), reports: 1}')
             ->toContain('run_case \'round: a finding under Findings without Evidence is refused\' 3 yes')
             ->toContain('run_case \'store mode still reads a finding without Evidence\' 0 no');
     

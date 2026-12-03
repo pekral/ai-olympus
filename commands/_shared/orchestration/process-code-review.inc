@@ -213,3 +213,9 @@ Convergence is exactly the moment the PR becomes ready to merge, so this skill o
 - Avoid unnecessary commits or noise
 
 Keep every worktree carrying a blocked reproducer swap. Return its recovery directory and reason to the operator; no cleanup path may remove that working tree. For a completed implementation, use only the independent review result for the review verdict. Supply the consolidated evidence to april after convergence and apply the missing-report token on an unreported standalone run.
+
+## Select optional reviewers
+
+- **Deterministic optional-view selection.** Before the Task calls, derive `git diff --no-renames --name-only <base>..<head>` once and pass it to `<commands>/_shared/review-dispatch.sh --files -`. When the trusted interactive-testing setting is `off`, append `--interactive-testing-off`. Copy `casey`, `casey-reason`, `raphael`, and `raphael-reason` unchanged to both ledgers as `reviewer dispatch:`. Invalid, missing, unreadable, malformed, empty, or unclassified input fails open: select both optional views and record the reason. This selection replaces the preceding unconditional `raphael` and `casey` bullets.
+   - **Optional views.** Dispatch `casey` only when `casey=run`. Dispatch `raphael` only when `raphael=run` and interactive testing is not `off`. Use the dispatcher’s `round-views` value verbatim after `round views:` in the final-round prompt. It contains only the dispatched view names. Keep omitted names and reasons in the single trusted `reviewer dispatch:` record and its ledger copies. Omitted views produce no verdict file or handoff.
+   - **Barrier rule.** The barrier waits only for mandatory and selected optional views. Pass the single `reviewer dispatch:` record to `leonardo` with `round views:`. A later changed-file list re-runs the deterministic selector; no prior skip carries to the new head.

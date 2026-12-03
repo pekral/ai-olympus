@@ -546,8 +546,8 @@ test('both review templates can render a round-3 deferred Moderate', function ()
         expect($template)->toContain('Omit this field entirely unless the finding was deferred.');
 
         // And the Status line has to say which value a converged-with-deferrals run publishes.
-        expect($template)->toContain('every remaining Moderate carrying a `Deferred:` field');
-        expect($template)->toContain('A Moderate without that field is outstanding, so the status is `needs-fix`');
+        expect($template)->toContain('every remaining Moderate carrying a verified disposition');
+        expect($template)->toContain('A Moderate without the required disposition is outstanding, so the status is `needs-fix`');
     }
 });
 

@@ -965,7 +965,7 @@ test('krang processes multiple resolved sources in batches and fans out only the
     expect($concurrency)->toContain('The limit is the manifest key `parallel.max-units`');
     expect($concurrency)->toContain('The row of *Project manifest* in `@rules/general/general.md` owns its range and defaults.');
     // Each source still gets its own per-source brief.
-    expect($concurrency)->toContain('Each source gets its own shared brief');
+    expect($concurrency)->toContain('Each source gets its own current brief');
     // Step 3 classifies each resolved source independently when several were resolved.
     expect($content)->toContain('classify **each one independently**');
 });
@@ -1553,7 +1553,7 @@ test('krang sweeps stale briefs and worktrees at startup before writing its own 
     $krang = krangContractText();
 
     expect($krang)->toContain('**Startup sweep, then gather context & write the shared brief');
-    expect($krang)->toContain('other than the file this run is about to write (this run\'s own `<source-slug>.md`)');
+    expect($krang)->toContain('other than an `.archive.md` sibling and the file this run is about to write (this run\'s own `<source-slug>.md`)');
     expect($krang)->toContain('probe it with `LC_ALL=C kill -0 "$pid" 2>&1`');
     expect($krang)->toContain('a live peer run — leave it untouched');
     expect($krang)->toContain('Run `git worktree prune` first');
@@ -2098,8 +2098,8 @@ test(
         expect($krang)->toContain('is left in place — never removed');
 
         // The brief is created atomically, `## PID` first, closing the mid-write observation window.
-        expect($krang)->toContain('Atomic, PID-first brief creation');
-        expect($krang)->toContain('so no peer\'s sweep can ever observe the file between its creation and the `## PID` line landing');
+        expect($krang)->toContain('Atomic, PID-first brief and archive creation');
+        expect($krang)->toContain('in temp files inside `.claude/run/`, then `mv` them into place before dispatch');
     },
 );
 
@@ -2167,8 +2167,9 @@ test('krang probes the same-slug brief before overwriting it, so a live peer sur
     expect($content)->toContain('Known residual limitation (declared, not silent):** the probe and the `mv` are two steps');
 
     // "Create it empty" truncates a peer's accumulated trail unless it waits for the same verdict.
-    expect($content)->toContain('The two ledgers follow the brief\'s verdict, never their own');
-    expect($content)->toContain('an audit trail that a concurrent run can silently reset is not an audit trail');
+    expect($content)->toContain('The archive and ledgers follow the brief\'s verdict, never their own');
+    expect($content)->toContain('on a `Blocked` verdict none is created or touched')
+        ->toContain('an audit trail that a concurrent run can silently reset is not an audit trail');
 });
 
 test('leonardo subjects the security plan publication to its own disclosure guard (issue #228)', function (): void {

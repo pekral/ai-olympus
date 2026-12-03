@@ -106,7 +106,10 @@ test('leonardo publishes the known points and counts none of them', function ():
     $leonardo = packageSource('agents/leonardo.md');
 
     expect($leonardo)
-        ->toContain('the `casey` report, and the `### krang — known points` section for the same head SHA')
+        ->toContain(
+            'For the same head SHA, read your newest round, the `splinter` report and each selected optional report from the archive, '
+            . 'and `### krang — known points` from the brief',
+        )
         ->toContain('the `known_points` of the loop state are the `## Known points` section of the record and the walkthrough key `known_points`')
         ->toContain('A known point is no finding, so it stays out of `Counts:`, out of the Actionable comments, and out of every verdict.');
 });
@@ -379,7 +382,8 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->toContain('test("^[^a-z0-9]*exploit-path")');
     expect(str_contains($extract . packageSource('commands/_shared/review-state.sh'), 'security-origin'))->toBeFalse();
     expect(packageSource('skills/code-review/references/finding-records.md'))
-        ->toContain('when its `Raised by` value names the independent security view (`security_lens` of `<commands>/_shared/security-view.sh`),')
+        ->toContain('A record is `security: true` when a typed S1-S3 condition is `met`')
+        ->toContain('It does not replace the actual S1-S3 result.')
         ->toContain('when its evidence is an `exploit-path`')
         ->toContain('Every key is required except `reports`, and no other key is allowed.');
 });
