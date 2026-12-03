@@ -10,15 +10,15 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and nine specialist agents for Claude Code, Codex, and Cursor. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 79 reusable skills, and nine specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
 - PHP 8.2 or newer and Composer 2, for the Composer installer
-- Claude Code, Codex, or Cursor, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
+- Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
 - Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
 
-CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5, and 8.6 and checks that the Claude Code, Codex, and Cursor files are written. The full quality checks run on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4; on PHP 8.2 and 8.3 CI lints every tracked PHP file, including the scripts under `skills/`, and `bin/ai-olympus`. It does not run the agents inside Claude Code, Codex, or Cursor, so agent availability and permissions still depend on your agent host. The Claude Code plugin channel needs no PHP; CI checks its manifests but does not install it into Claude Code.
+CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5, and 8.6 and checks that the Claude Code, Codex, Cursor, and Antigravity files are written. The full quality checks run on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4; on PHP 8.2 and 8.3 CI lints every tracked PHP file, including the scripts under `skills/`, and `bin/ai-olympus`. It does not run the agents inside any host, so availability and permissions still depend on your agent host. The Claude Code plugin channel needs no PHP; CI checks its manifests but does not install it into Claude Code.
 
 ## Installation
 
@@ -36,7 +36,7 @@ vendor/bin/ai-olympus install --force
 
 The constraint pins release `0.5.4`; commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin; see the [plugin trust model](SECURITY.md#plugin-trust-model).
 
-The installer writes, for Claude Code, Codex, and Cursor:
+The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
@@ -45,6 +45,8 @@ The installer writes, for Claude Code, Codex, and Cursor:
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
 - `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
 - `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
+- `.agents/rules` and `.agents/rules.json` — generated Antigravity rules and its native discovery manifest
+- `.agents/agents` — generated Antigravity-native agent wrappers from the canonical role definitions
 - `AGENTS.md` in the project root, unless one already exists
 
 `--global` additionally writes the skills to `~/.claude/skills` and `~/.agents/skills`. Every other switch, the installer flow, and the distribution contents are in [`docs/installation.md`](docs/installation.md).
@@ -99,6 +101,8 @@ $verify-merge-readiness https://github.com/owner/repo/issues/123
 In Cursor, restart after installation and invoke the matching workflow from the shared `.agents/skills` directory. Generated `.cursor/rules`, including the always-apply `.cursor/rules/ai-olympus-compatibility.mdc`, and `.cursor/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`.
 
 Cursor has no documented native project command menu for these workflows, so use the matching skill. The compatibility rule uses the existing `.codex/run` private runtime; immediately before every private write it requires a pure gate-record preflight for the whole run root and concrete target. The preflight refuses a non-ignored, tracked, or symlinked path without reading private data or writing files. No native read-only field is declared because it does not prove that private run, audit, and trusted-copy writes remain available. The installer and CI verify generated files, not interactive Cursor loading.
+
+In Google Antigravity, restart after installation and invoke the matching shared skill from `.agents/skills`. Generated `.agents/rules`, including the always-on `.agents/rules/ai-olympus-compatibility.md`, and `.agents/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`. Antigravity has no installed native workflow menu, so `.agents/workflows` is not installed. The compatibility rule maps a canonical `krang` `Task` availability check and dispatch to documented `invoke_subagent`, then waits for Antigravity's documented completion notification and completed handoff before the next pipeline step; it passes no Claude-only task flags, model names, tool lists, or invented wait API. The wrappers use `model: inherit`; they do not declare native commands, tools, or a `readonly` capability. Each native rule, including metadata, is at most 24,000 bytes; the installer writes an ordered index and same-trigger parts for a longer canonical rule, and the manifest names every nested index and part. The compatibility rule uses the same `.codex/run` private runtime and pure whole-root and concrete-target preflight. The installer and CI verify generated files, not interactive Antigravity discovery, permissions, or GUI behavior.
 
 The installer puts the same 79 skills, including their scripts and references, in `.claude/skills` and `.agents/skills`. Select the installed name offered by Codex if it includes a namespace. If newly installed skills do not appear, restart Codex.
 
