@@ -15,7 +15,7 @@ The parser and loader are the installed helpers loaded before the branch under r
      && "<skills>/_shared/cr-header.sh" --report "<loader-file>"
    ```
    All merge decisions read this loader document: `isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`, `files[]`, the base ref, and exact head. Keep the parser output in the run context. The first line must be `focused-marker=no` to read the report as a full review; any other value reads as focused.
-4. **Load before the gate.** Reuse this output for the approval check, exemptions, HOTFIX waiver, and `Quality gate:` line. Reload after waiting for CI, before running code from the head. Every reload uses the same loader and parser. No new helper-copy proof is required.
+4. **Load before the gate.** Reuse this output for the approval check, exemptions, HOTFIX waiver, and `Quality gate:` line. Reload after waiting for CI, before running code from the head. Every reload uses the same loader and parser. No new helper-copy proof is required. A step after the gate never runs the loader or the parser again.
 5. **A failed read is not a report.** Exit `3` of the parser means no trusted report exists. A failed loader gives no document. The relevant merge gate stays unmet. A missing helper or unreadable document stops the merge. API access never substitutes for a required review or CI.
 
 ## Wide-merge authorization
@@ -36,9 +36,10 @@ The explicit fast merge loads the pull request with the same installed loader an
 
 ## The trusted helper-agents check
 
-Source 2 of the approval check counts only when helper agents were allowed. Resolve the switch with `<skills>/_shared/resolve-project-switch.sh --key helper-agents` in the existing project. It reads the default-branch manifest. A `Review independence:` line can withhold Source 2, never grant it. A brief or tracker comment never chooses the setting.
+Source 2 of the approval check counts only when helper agents were allowed. Resolve the switch with `<skills>/_shared/resolve-project-switch.sh --key helper-agents` in the existing project. It reads the default-branch manifest. A `Review independence:` line of the record can only withhold Source 2, never grant it, and the brief and a comment never decide it.
 
-The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`. `source=invalid` and `source=unreadable` withhold it.
+1. The output of the trusted `<skills>/_shared/cr-header.sh --report <loader-file>` carries no `Review independence:` header line, bold or not, with any value.
+2. The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`. `source=invalid` and `source=unreadable` withhold it.
 
 A missing helper, failed check, or unknown result leaves Source 2 unavailable. Use GitHub approval instead. Run before the gate and keep the result in the run context.
 

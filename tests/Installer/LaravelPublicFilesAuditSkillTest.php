@@ -108,7 +108,7 @@ test('splinter runs the review mode and the code review classifies the other mod
         ->toContain('   - `@skills/laravel-public-files-audit/SKILL.md` in its *Review mode*, in every round of a Laravel project, '
             . 'whatever paths the diff touches;')
         ->and($splinter)->toContain(
-            'and the `laravel-public-files-audit/scripts/public-files-scan.sh` of that clone in its `static` mode with `--changed-from` only',
+            'and the `laravel-public-files-audit/scripts/public-files-scan.sh` of the loaded installation in its `static` mode with `--changed-from` only',
         )
         ->and(deliberatelyNotRunGroups($section)[3] ?? [])->toContain('laravel-public-files-audit')
         ->and(packageSource('composer.json'))->toContain('skills/laravel-public-files-audit/scripts/public-files-scan.sh');

@@ -109,7 +109,7 @@ A runner that collects files with a documentation extension (`.md`, `.rst`) as i
 ## The trusted copy
 
 - **`verify` and `scan` use the loaded installation** in the existing project after `@rules/general/general.md` *Repository verification*. No clone, export, install, hash check, or blob comparison verifies the helpers.
-- The scanner reads `skills/_shared/test-integrity.sh`, `skills/_shared/resolve-command-helper.sh`, `commands/_shared/gate-record.sh`, `commands/_shared/project-commands.sh`, `commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php` from that installation.
+- The scanner reads `<skills>/_shared/test-integrity.sh`, `<skills>/_shared/resolve-command-helper.sh`, `<commands>/_shared/gate-record.sh`, `<commands>/_shared/project-commands.sh`, `<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php` from that installation.
 - **The reviewer never runs `prove`.** It executes the code of the branch.
 - **An installation without the scanner.** Read the test-side and CI diff by hand against this file, and render `Not verified: test integrity — the installation ships no scanner`.
 

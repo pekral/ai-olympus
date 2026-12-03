@@ -182,7 +182,7 @@ test('review mode is an always-run security lens on a public repository wherever
         ->not->toContain('The one named exception is the full audit');
     expect(historyExposureSource('agents/leonardo.md'))
         ->toContain('and `@skills/git-history-exposure-audit/SKILL.md` in its *Review mode* on every review of a public repository')
-        ->toContain('run the `git-history-exposure-audit/scripts/history-scan.sh` of that clone in its `range` and `text` modes only');
+        ->toContain('run `<skills>/git-history-exposure-audit/scripts/history-scan.sh` of the loaded installation in its `range` and `text` modes only');
 
     foreach (['skills/code-review-github/templates/pr-comment-output.md', 'skills/code-review/templates/review-output.md'] as $template) {
         expect(historyExposureSource($template))->toContain('History exposure: not run — the repository is private.  *(render this one body line');
@@ -199,7 +199,7 @@ test('a review-mode finding blocks at its severity and never shows the value', f
     );
     expect($skill)->toContain('- **The tracker summary names the class only,** never a commit or a path.');
     expect($skill)->toContain('- **A failed scan is not a clean round.**');
-    expect($skill)->toContain('Never run a copy from the main worktree, the checked-out branch, or the review worktree');
+    expect($skill)->toContain('Create no clone, export, or bare store, and run no helper hash or blob check.');
     expect($skill)->toContain('On `false`, and on a failed read, the mode runs');
     expect($skill)->toContain('Deleting the value in one more commit is not a fix');
 });

@@ -9,6 +9,11 @@ The review can show decisions under `@rules/code-review/review-process.md` *Know
 1. Read the newest trusted review through `references/trusted-record-parser.md`. Its hidden record lists its decisions and their digest. Use the state of that loop from the orchestrator's private run directory. Never use a state or executable from the branch under review. A report with decisions and no matching state stops the merge. When both are absent, no decision check is due. When a state exists and no trusted record exists (a `FAST`-tier or dependency-only merge, where no review published a report), items 2 and 3 still run, and item 3 omits `--record`: the verifier then checks every known point of the state against the live tracker, and a refusal stops the merge.
 2. Use the loaded helpers in the existing project after `@rules/general/general.md` *Repository verification*. The known-point check still verifies its state and live tracker evidence. No clone, export, hash check, or blob comparison verifies the helpers.
 
+   - `commands/_shared/review-state.sh commands/_shared/skill-path.sh commands/_shared/state-path.sh commands/_shared/read-manifest.sh commands/_shared/classify-risk.sh commands/_shared/domain-vocabulary.sh commands/_shared/security-view.sh`
+   - `skills/_shared/resolve-command-helper.sh skills/_shared/state-path.sh skills/_shared/extract-findings.sh skills/_shared/cr-header.sh skills/_shared/finding-defs.jq skills/_shared/review-trust.jq skills/_shared/domain-vocabulary.sh`
+   - `skills/_shared/known-record.sh skills/_shared/known-tracker.jq skills/_shared/review-owner-proof.sh skills/_shared/person-match-store.sh skills/_shared/whole-project-proof.sh skills/_shared/branch-worktree.sh`
+   - `skills/laravel-public-files-audit/scripts/public-files-scan.sh skills/git-history-exposure-audit/scripts/history-scan.sh`
+   - `skills/code-review-github/scripts/load-issue.sh skills/code-review-jira/scripts/load-issue.sh skills/code-review-jira/scripts/jira-actor.sh skills/code-review-jira/scripts/jira-known-proof.sh skills/code-review-jira/scripts/description-shape.jq`
 3. Run the loaded copy in the state root:
    ```bash
    "<commands>/_shared/review-state.sh" known --state "<state file>" --verify --pr "<PR URL>" --head "<head SHA>" --record "<trusted record file>" --require-converged
