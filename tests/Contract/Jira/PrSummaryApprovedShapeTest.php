@@ -87,7 +87,7 @@ function approvedShapeScenarios(): array
     ];
 }
 
-function approvedShapeCheck(string $source): Process
+function approvedShapeCheck(string $source, string ...$arguments): Process
 {
     return ReportCheckRun::over(
         'skills/pr-summary/scripts/check-jira-comment.php',
@@ -102,6 +102,7 @@ function approvedShapeCheck(string $source): Process
         'https://jira.example.test/browse/TEST-1',
         '--revision',
         approvedShapeCommit(),
+        ...$arguments,
     );
 }
 
@@ -166,6 +167,24 @@ test('the approved comment structure passes the check', function (): void {
     expect($process->getOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0);
 });
+
+test('a report must retain the exact approved documentation link', function (string $url): void {
+    $source = approvedShapeSource();
+    $linked = str_replace('[Zobrazit v kódu →|', '[Dokumentace|' . $url . '] [Zobrazit v kódu →|', $source);
+
+    $approved = approvedShapeCheck($linked, '--documentation-link', $url);
+    $omitted = approvedShapeCheck($source, '--documentation-link', $url);
+    $unapproved = approvedShapeCheck($linked, '--documentation-link', explode('#', $url, 2)[0]);
+
+    expect($approved->getExitCode())->toBe(0)
+        ->and($omitted->getExitCode())->toBe(2)
+        ->and($omitted->getOutput())->toContain('links: missing documentation link')
+        ->and($unapproved->getExitCode())->toBe(2)
+        ->and($unapproved->getOutput())->toContain($url);
+})->with([
+    'documentation in a repository' => 'https://github.com/acme/vendor/blob/v1/docs/orders.md#deleted-orders',
+    'documentation site' => 'https://docs.example.test/exports/orders#deleted-orders',
+]);
 
 test('the approved structure converts to the opening paragraph and five collapsed sections with their titles', function (): void {
     $adf = approvedShapeAdf(approvedShapeMarked(approvedShapeSource()));

@@ -23,6 +23,38 @@ const JIRA_SUMMARY_WHOLE_CHANGE_LINE = '#^(?:You can go through the whole change
 
 const JIRA_SUMMARY_CODE_LINK = '~/blob/|\#diff-~';
 
+const JIRA_SUMMARY_DOCUMENTATION_LINK = '~\Ahttps://[a-z0-9]+(?:[.-][a-z0-9]+)+(?:[/?#][^\x00-\x20\x7f<>|\[\]\\\\]*)?\z~i';
+
+/**
+ * @param array<mixed> $node
+ * @return list<mixed>
+ */
+function jiraSummaryDocumentationTargets(array $node): array
+{
+    $children = array_map(jiraSummaryDocumentationTargets(...), jiraSummaryAdfChildren($node));
+
+    return [...jiraSummaryAdfHrefs($node), ...array_merge([], ...$children)];
+}
+
+/**
+ * @param array<mixed> $adf
+ * @param list<string> $links
+ * @return list<string>
+ */
+function jiraSummaryDocumentationLinkViolations(array $adf, array $links): array
+{
+    if ($links === []) {
+        return [];
+    }
+
+    $targets = jiraSummaryDocumentationTargets($adf);
+
+    return array_values(array_map(
+        static fn (string $url): string => 'links: missing documentation link ' . jiraSummaryJson($url),
+        array_filter($links, static fn (string $url): bool => !in_array($url, $targets, strict: true)),
+    ));
+}
+
 /**
  * Splits the final technical marker block off the source. Its slot is the one place `{agent-marker}` may stand.
  *
@@ -51,14 +83,19 @@ function jiraSummaryMarkerSplit(array $lines): array
     return ['violations' => $violations, 'visible' => array_slice($lines, 0, $start)];
 }
 
-function jiraSummaryMisplacesCodeLink(string $line): bool
+/**
+ * @param list<string> $documentationLinks
+ */
+function jiraSummaryMisplacesCodeLink(string $line, array $documentationLinks): bool
 {
     preg_match_all(JIRA_SUMMARY_LINK, $line, $links, PREG_SET_ORDER);
 
     foreach ($links as $index => $link) {
         $last = $index === count($links) - 1 && str_ends_with($line, $link[0]);
 
-        if (preg_match(JIRA_SUMMARY_CODE_LINK, $link['url']) === 1 && (!str_starts_with($line, '* ') || !$last)) {
+        if (preg_match(JIRA_SUMMARY_CODE_LINK, $link['url']) === 1
+            && !in_array($link['url'], $documentationLinks, strict: true)
+            && (!str_starts_with($line, '* ') || !$last)) {
             return true;
         }
     }
@@ -69,9 +106,10 @@ function jiraSummaryMisplacesCodeLink(string $line): bool
 /**
  * @param list<string> $lines
  * @param list<array{title: string, group: int, body: list<string>}> $findings
+ * @param list<string> $documentationLinks
  * @return list<string>
  */
-function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings): array
+function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings, array $documentationLinks): array
 {
     $remaining = jiraSummaryBodyLines($findings);
     $violations = [];
@@ -81,7 +119,15 @@ function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings): arra
 
         if ($finding !== false) {
             unset($remaining[$finding]);
-        } elseif (preg_match(JIRA_SUMMARY_CODE_LINK, $line) === 1) {
+            continue;
+        }
+
+        $withCodeLinks = preg_replace_callback(
+            JIRA_SUMMARY_LINK,
+            static fn (array $link): string => in_array($link['url'], $documentationLinks, strict: true) ? $link['label'] : $link[0],
+            $line,
+        ) ?? $line;
+        if (preg_match(JIRA_SUMMARY_CODE_LINK, $withCodeLinks) === 1) {
             $violations[] = 'links: a code link stands only at the end of a finding: ' . $line;
         }
     }
@@ -111,10 +157,12 @@ function jiraSummaryWholeChangeViolations(array $block, bool $grouped, array $nu
  * @param list<array{title: string, group: int, body: list<string>}> $blocks
  * @param list<string> $lines
  * @param list<string> $numbers
+ * @param list<string> $documentationLinks
  * @return list<string>
  */
-function jiraSummaryFindingLinkViolations(array $blocks, array $lines, bool $grouped, array $numbers): array
+function jiraSummaryFindingLinkViolations(array $blocks, array $lines, array $numbers, array $documentationLinks): array
 {
+    $grouped = $numbers !== [];
     $opened = array_values(array_filter($blocks, static fn (array $block): bool => !($grouped && $block['group'] === 0)));
     $openers = array_map(static fn (array $block): string => $block['body'][0] ?? '', $opened);
     $violations = array_merge([], ...array_map(
@@ -133,7 +181,7 @@ function jiraSummaryFindingLinkViolations(array $blocks, array $lines, bool $gro
     }
 
     foreach (jiraSummaryBodyLines($blocks) as $line) {
-        if (jiraSummaryMisplacesCodeLink($line)) {
+        if (jiraSummaryMisplacesCodeLink($line, $documentationLinks)) {
             $violations[] = 'links: a code link ends a finding: ' . $line;
         }
     }
@@ -147,6 +195,7 @@ final readonly class JiraSummaryTask
     /**
      * @param list<string> $pullRequests
      * @param list<string> $trackedFixes
+     * @param list<string> $documentationLinks
      */
     public function __construct(
         public string $author,
@@ -155,6 +204,7 @@ final readonly class JiraSummaryTask
         public string $jiraIssue,
         public string $revision,
         public array $trackedFixes,
+        public array $documentationLinks,
     ) {
     }
 
@@ -162,6 +212,10 @@ final readonly class JiraSummaryTask
     {
         if ($href === $this->jiraIssue) {
             return false;
+        }
+
+        if (in_array($href, $this->documentationLinks, strict: true)) {
+            return true;
         }
 
         if (jiraSummaryAllowsTrackedFix($href, $this->repository, $this->trackedFixes)) {
@@ -196,4 +250,70 @@ final readonly class JiraSummaryTask
         return true;
     }
 
+}
+
+/**
+ * @param list<string> $arguments
+ * @return array{options: array<string, string>, pullRequests: list<string>, trackedFixes: list<string>, documentationLinks: list<string>, rest: list<string>}
+ */
+function jiraSummaryOptions(array $arguments): array
+{
+    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--repository' => '', '--revision' => ''];
+    $pullRequests = [];
+    $trackedFixes = [];
+    $documentationLinks = [];
+
+    while (count($arguments) > 1 && (array_key_exists($arguments[0], $options) || in_array($arguments[0], ['--pull-request', '--tracked-fix', '--documentation-link'], true))) {
+        $name = (string) array_shift($arguments);
+        $value = (string) array_shift($arguments);
+
+        if ($name === '--pull-request') {
+            $pullRequests[] = $value;
+        } elseif ($name === '--tracked-fix') {
+            $trackedFixes[] = $value;
+        } elseif ($name === '--documentation-link') {
+            $documentationLinks[] = $value;
+        } else {
+            $options[$name] = $value;
+        }
+    }
+
+    return ['options' => $options, 'pullRequests' => $pullRequests, 'trackedFixes' => $trackedFixes, 'documentationLinks' => $documentationLinks, 'rest' => $arguments];
+}
+
+/**
+ * @param list<string> $arguments
+ * @return array{criteria: string, source: string, task: \JiraSummaryTask}|null
+ */
+function jiraSummaryCall(array $arguments): ?array
+{
+    $parsed = jiraSummaryOptions($arguments);
+    $options = $parsed['options'];
+    $valid = count($parsed['rest']) === 1
+        && in_array($options['--criteria'], ['present', 'none'], true)
+        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
+        && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
+        && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
+        && $parsed['pullRequests'] !== []
+        && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
+        && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
+        && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
+
+    if (!$valid || preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue'], $issue) !== 1) {
+        return null;
+    }
+
+    return [
+        'criteria' => $options['--criteria'],
+        'source' => $parsed['rest'][0],
+        'task' => new JiraSummaryTask(
+            $options['--author'],
+            $options['--repository'],
+            $parsed['pullRequests'],
+            $options['--jira-issue'],
+            $options['--revision'],
+            $parsed['trackedFixes'],
+            $parsed['documentationLinks'],
+        ),
+    ];
 }

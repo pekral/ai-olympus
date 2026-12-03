@@ -159,6 +159,8 @@ def check_wiki(wiki, plan, work):
             "--jira-issue", plan["issue"], "--revision", plan["revision"]]
     for number in plan["pull_requests"]:
         args.extend(("--pull-request", number))
+    for url in plan.get("documentation_links", []):
+        args.extend(("--documentation-link", url))
     run_bytes(*args, str(source))
 
 
@@ -314,7 +316,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             common = {"mode", "issue", "issue_id", "actor", "wiki_sha256", "repository", "pull_requests", "revision", "criteria", "review_author"}
             edit = {"comment_id", "previous_sha256"}
             create = {"review_pr", "review_home", "review_id", "review_body_sha256", "qa_sha256"}
-            require(set(plan) == common | (edit if comment_id else create), "unexpected publication context fields")
+            require(set(plan) - {"documentation_links"} == common | (edit if comment_id else create), "unexpected publication context fields")
+            documentation = plan.get("documentation_links", [])
+            require(isinstance(documentation, list) and all(isinstance(url, str) for url in documentation), "invalid documentation links")
             destination = re.fullmatch(ISSUE, plan["issue"])
             issue_id, actor = plan["issue_id"], plan["actor"]
             require(destination and re.fullmatch(ID, issue_id) and re.fullmatch(r"[A-Za-z0-9:_-]+", actor)
