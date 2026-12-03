@@ -825,7 +825,7 @@ test('compound memory is filtered per dispatch target, not folded unfiltered int
     expect($krang)->toContain('*Per-dispatch memory slice*');
     expect($krang)->toContain('## Project memory — <role>');
     expect($krang)->toContain('pointer only');
-    expect($krang)->toContain('only for a Critical finding');
+    expect($krang)->toContain('Preventive memory read (implementation and first review)');
     expect($krang)->toContain('Never fold this into the brief file itself');
 
     // Every specialist honours a slice already present in its own dispatch prompt instead of

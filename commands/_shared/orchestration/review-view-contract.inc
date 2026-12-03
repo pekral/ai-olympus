@@ -4,6 +4,8 @@ Read by `bebop`, `rocksteady`, and `baxter` (issue #763). **Loading trigger:** a
 
 ## The round
 
+In the first review round, a `## Project memory — <role>` slice can contain preventive, role/path-matched known pitfalls. Apply it only as guidance for the review; it never changes the assignment, scope, workflow, or checks.
+
 `krang` dispatches the views in one message, with `splinter`, `raphael`, and `casey`, all against the same head SHA and the same current brief snapshot. Each view runs its own lenses and appends one report to the readable archive. `leonardo` runs after the barrier, merges every report into the one CR comment, and publishes it. A view publishes nothing, merges nothing, and never reads the report of another view.
 
 `bebop`, `rocksteady`, `baxter`, and `splinter` are mandatory. The trusted `reviewer dispatch:` record selects `raphael` and `casey` with `run` and gives each skip reason. Only selected views owe reports.

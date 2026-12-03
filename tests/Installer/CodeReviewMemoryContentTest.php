@@ -7,11 +7,11 @@ function codeReviewMemoryFile(string $path): string
     return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $path);
 }
 
-test('krang reads the memory only through the Critical-finding procedure and never in the gather phase (issue #343)', function (): void {
+test('krang keeps Critical remediation reads separate from prevention and never reads memory during gather (issue #343)', function (): void {
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
 
-    expect($krang)->toContain('### Critical-finding memory read (the only read of the code-review memory)')
+    expect($krang)->toContain('### Critical-finding memory read')
         ->and($krang)->toContain('**load `commands/_shared/orchestration/critical-memory-read.inc`**')
         ->and($krang)->toContain('The gather phase reads no memory')
         ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open, then dispatch `donatello`')
@@ -35,6 +35,33 @@ test('krang reads the memory only through the Critical-finding procedure and nev
         ->and($procedure)->not->toContain('{}-]')
         ->and($procedure)->toContain('in no other dispatch prompt. Never write them into the brief.')
         ->and($procedure)->toContain('No other agent writes the memory.');
+});
+
+test('krang passes at most three role and path matched preventive lessons to implementation and first review (issue #731)', function (): void {
+    $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+    $procedure = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
+    $views = codeReviewMemoryFile('commands/_shared/orchestration/review-view-contract.inc');
+
+    expect($krang)->toContain('### Preventive memory read (implementation and first review)')
+        ->and($krang)->toContain('Immediately before step 5\'s initial `donatello` implementation dispatch')
+        ->and($krang)->toContain('before its full review dispatches')
+        ->and($krang)->toContain('only in that recipient\'s dispatch prompt')
+        ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
+        ->and($memory)->toContain('never changes how lessons are written or stored')
+        ->and($procedure)->toContain('`MemoryEntry::isPath` accepts it')
+        ->and($procedure)->toContain('--limit 3')
+        ->and($procedure)->toContain('Known pitfalls to check:')
+        ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error)')
+        ->and($procedure)->toContain(
+            'Do not run this procedure for the `bebop` pre-flight, a skipped role, scoped validation, reporting, or a later review round.',
+        )
+        ->and($procedure)->not->toContain('memory add')
+        ->and($views)->toContain('preventive, role/path-matched known pitfalls');
+
+    foreach (['donatello', 'leonardo'] as $agent) {
+        expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('preventive, role/path-matched known pitfalls');
+    }
 });
 
 test('the memory commands krang runs sit inside its Bash boundary and its run cleanup (issue #343)', function (): void {
