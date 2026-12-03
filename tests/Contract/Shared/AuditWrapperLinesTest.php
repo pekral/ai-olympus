@@ -25,7 +25,9 @@ BASH;
 
 const AUDIT_WRAPPER_FAKE_GH_DELETE = <<<'BASH'
 #!/usr/bin/env bash
-if [[ $# -eq 6 && "$1" == api && "$2" == --hostname && "$3" == github.com && "$4" == repos/o/r && "$5" == --jq && "$6" == 'if .permissions.push == true then .full_name else empty end' ]]; then
+if [[ $# -eq 6 && "$1" == api && "$2" == --hostname && "$3" == github.com &&
+      "$4" == repos/o/r && "$5" == --jq &&
+      "$6" == 'if .permissions.push == true then .full_name else empty end' ]]; then
   printf '%s\n' '{"full_name":"o/r","permissions":{"push":true}}' | jq -r "$6"
   exit 0
 fi
