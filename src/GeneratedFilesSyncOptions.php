@@ -6,12 +6,13 @@ namespace Pekral\AiOlympus;
 
 /**
  * Shared generated-file behaviour for the Cursor and Antigravity installers.
- *
- * @param array<int, string> $ownedDirectories
  */
 final readonly class GeneratedFilesSyncOptions
 {
 
+    /**
+     * @param array<int, string> $ownedDirectories
+     */
     public function __construct(public array $ownedDirectories, public bool $force, public bool $prune) {
     }
 
