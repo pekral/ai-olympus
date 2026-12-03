@@ -162,7 +162,9 @@ test('krang writes a confirmed Critical lesson before overall review convergence
     $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
 
     expect($krang)->toContain('before another fix or terminal Blocked/handover')
-        ->and($procedure)->toContain('after the next independent review round records a specific Critical code-review finding as fixed on the revision it reviewed')
+        ->and($procedure)->toContain(
+            'after the next independent review round records a specific Critical code-review finding as fixed on the revision it reviewed',
+        )
         ->and($procedure)->toContain('even when another finding keeps the run non-converged')
         ->and($procedure)->toContain('Replay at final convergence is safe because the duplicate check prevents a second successful insert')
         ->and($bar)->toContain('The next independent review round records this specific Critical finding as fixed on the revision it reviewed')
