@@ -6,6 +6,7 @@ namespace Pekral\AiOlympus;
 
 use PDO;
 use PDOException;
+use PDOStatement;
 
 final readonly class MemoryStore
 {
@@ -70,47 +71,11 @@ final readonly class MemoryStore
      */
     public function search(MemoryQuery $query): array
     {
-        $match = array_map(
-            static fn (string $term): string => '"' . str_replace('"', '""', $term) . '"',
-            [...$query->paths, ...$query->symbols],
-        );
-        $params = [':role' => $query->role];
-        $hits = ['0'];
-
-        foreach ($query->paths as $index => $path) {
-            $hits[] = 'instr(char(10) || e.paths || char(10), char(10) || :p' . $index
-                . ' || char(10)) > 0';
-            $params[':p' . $index] = $path;
-        }
-
-        $ranked = $match === []
-            ? 'SELECT NULL AS id, NULL AS score WHERE 0'
-            : 'SELECT rowid AS id, bm25(memory_fts) AS score FROM memory_fts WHERE memory_fts MATCH :match';
-        $kindHit = $query->category === '' ? '0' : 'e.category = :category AND e.cause_key = :cause_key';
-
-        if ($query->category !== '') {
-            $params[':category'] = $query->category;
-            $params[':cause_key'] = $query->causeKey;
-        }
-
-        if ($match !== []) {
-            $params[':match'] = implode(' OR ', $match);
-        }
+        $match = $this->match($query);
 
         try {
-            $statement = $this->pdo->prepare(
-                'WITH ranked AS (' . $ranked . ') '
-                . 'SELECT ' . $this->columns('e.') . ', (' . implode(
-                    ' OR ',
-                    $hits,
-                ) . ') AS path_hit, (' . $kindHit . ') AS kind_hit FROM memory_entries e '
-                . 'LEFT JOIN ranked r ON r.id = e.id '
-                . 'WHERE (e.role = :role OR e.role = \'shared\') AND (path_hit = 1 OR kind_hit = 1 OR r.id IS NOT NULL) '
-                . 'AND NOT EXISTS (SELECT 1 FROM memory_entries s '
-                . 'WHERE s.example = \'supersedes \' || e.slug AND s.id > e.id) '
-                . 'ORDER BY path_hit DESC, kind_hit DESC, r.score ASC, e.slug ASC LIMIT ' . $query->limit,
-            );
-            $statement->execute($params);
+            $statement = $this->searchStatement($query, $match);
+            $statement->execute($this->searchParameters($query, $match));
 
             /** @var list<array<string, string>> $rows */
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -145,29 +110,7 @@ final readonly class MemoryStore
         $inserted = 0;
 
         foreach ($entries as $entry) {
-            $values = [
-                ':evidence' => $entry->evidence,
-                ':example' => $entry->example,
-                ':lesson' => $entry->lesson,
-                ':paths' => implode("\n", $entry->paths),
-                ':rule' => $entry->rule,
-                ':trigger' => $entry->trigger,
-            ];
-            $insert->execute($values + [
-                ':added' => $entry->added,
-                ':category' => $entry->category,
-                ':cause_key' => $entry->causeKey,
-                ':role' => $entry->role,
-                ':slug' => $entry->slug,
-                ':source' => $entry->source,
-            ]);
-
-            if ($insert->rowCount() !== 1) {
-                continue;
-            }
-
-            $index->execute($values + [':id' => $this->pdo->lastInsertId()]);
-            ++$inserted;
+            $inserted += $this->insertEntry($entry, $insert, $index);
         }
 
         return $inserted;
@@ -176,6 +119,103 @@ final readonly class MemoryStore
     private function columns(string $prefix): string
     {
         return $prefix . str_replace(', ', ', ' . $prefix, self::COLUMNS);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function match(MemoryQuery $query): array
+    {
+        return array_map(
+            static fn (string $term): string => '"' . str_replace('"', '""', $term) . '"',
+            [...$query->paths, ...$query->symbols],
+        );
+    }
+
+    /**
+     * @param array<string> $match
+     */
+    private function searchStatement(MemoryQuery $query, array $match): PDOStatement
+    {
+        $ranked = $match === []
+            ? 'SELECT NULL AS id, NULL AS score WHERE 0'
+            : 'SELECT rowid AS id, bm25(memory_fts) AS score FROM memory_fts WHERE memory_fts MATCH :match';
+        $kindHit = $query->category === '' ? '0' : 'e.category = :category AND e.cause_key = :cause_key';
+        $hits = ['0'];
+
+        foreach ($query->paths as $index => $_) {
+            $hits[] = 'instr(char(10) || e.paths || char(10), char(10) || :p' . $index . ' || char(10)) > 0';
+        }
+
+        $statement = $this->pdo->prepare(
+            'WITH ranked AS (' . $ranked . ') '
+            . 'SELECT ' . $this->columns('e.') . ', (' . implode(' OR ', $hits) . ') AS path_hit, '
+            . '(' . $kindHit . ') AS kind_hit '
+            . 'FROM memory_entries e LEFT JOIN ranked r ON r.id = e.id '
+            . 'WHERE (e.role = :role OR e.role = \'shared\') '
+            . 'AND (path_hit = 1 OR kind_hit = 1 OR r.id IS NOT NULL) '
+            . 'AND NOT EXISTS (SELECT 1 FROM memory_entries s '
+            . 'WHERE s.example = \'supersedes \' || e.slug AND s.id > e.id) '
+            . 'ORDER BY path_hit DESC, kind_hit DESC, r.score ASC, e.slug ASC LIMIT ' . $query->limit,
+        );
+
+        if (!$statement instanceof PDOStatement) {
+            throw new PDOException('the memory query statement did not prepare');
+        }
+
+        return $statement;
+    }
+
+    /**
+     * @return array<string, string>
+     * @param array<string> $match
+     */
+    private function searchParameters(MemoryQuery $query, array $match): array
+    {
+        $params = [':role' => $query->role];
+
+        foreach ($query->paths as $index => $path) {
+            $params[':p' . $index] = $path;
+        }
+
+        if ($query->category !== '') {
+            $params[':category'] = $query->category;
+            $params[':cause_key'] = $query->causeKey;
+        }
+
+        if ($match !== []) {
+            $params[':match'] = implode(' OR ', $match);
+        }
+
+        return $params;
+    }
+
+    private function insertEntry(MemoryEntry $entry, PDOStatement $insert, PDOStatement $index): int
+    {
+        $values = [
+            ':evidence' => $entry->evidence,
+            ':example' => $entry->example,
+            ':lesson' => $entry->lesson,
+            ':paths' => implode("\n", $entry->paths),
+            ':rule' => $entry->rule,
+            ':trigger' => $entry->trigger,
+        ];
+        $insert->execute($values + [
+            ':added' => $entry->added,
+            ':category' => $entry->category,
+            ':cause_key' => $entry->causeKey,
+            ':role' => $entry->role,
+            ':slug' => $entry->slug,
+            ':source' => $entry->source,
+        ]);
+
+        if ($insert->rowCount() !== 1) {
+            return 0;
+        }
+
+        $index->execute($values + [':id' => $this->pdo->lastInsertId()]);
+
+        return 1;
     }
 
     private static function upgrade(PDO $pdo): void

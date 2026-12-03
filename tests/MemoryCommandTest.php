@@ -332,7 +332,8 @@ test('a defect kind finds lessons across files and ranks a path match with it fi
         'path-only' => ['src/Origin.php', 'other', 'other-cause'],
     ] as $slug => [$path, $category, $causeKey]) {
         installerWriteFile($root . '/.claude/run/' . $slug . '.json', $entry($slug, $path, $category, $causeKey));
-        expect(memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json')[0])->toBe(0);
+        [$exitCode, , $stderr] = memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json');
+        expect($exitCode)->toBe(0, $stderr);
     }
 
     [, $kindOnly] = memoryRun(
@@ -459,8 +460,14 @@ test('add refuses an entry that is not valid', function (string $content, string
         'a slug in the wrong format' => [['slug' => 'Bad Slug'], '"slug" has the wrong format'],
         'a date in the wrong format' => [['added' => 'yesterday'], '"added" has the wrong format'],
         'a role in the wrong format' => [['role' => 'Not A Role'], '"role" has the wrong format'],
-        'one half of a defect kind' => [['category' => 'compound-engineering'], '"category" and "cause_key" must be given together'],
-        'a defect kind in the wrong format' => [['category' => 'Compound Engineering', 'cause_key' => 'guard-missing'], '"category" or "cause_key" has the wrong format'],
+        'one half of a defect kind' => [
+            ['category' => 'compound-engineering'],
+            '"category" and "cause_key" must be given together',
+        ],
+        'a defect kind in the wrong format' => [
+            ['category' => 'Compound Engineering', 'cause_key' => 'guard-missing'],
+            '"category" or "cause_key" has the wrong format',
+        ],
         'paths that are not a list of paths' => [['paths' => ['a b']], '"paths" must be a list of file paths'],
         'paths that are not a list' => [['paths' => 'src/A.php'], '"paths" must be a list of file paths'],
         'an example that is not text' => [['example' => 5], '"example" must be a non-empty string'],
@@ -612,7 +619,8 @@ test('the help text advertises the memory command', function (): void {
     $output = (string) ob_get_clean();
 
     expect($output)->toContain(
-        'memory migrate | memory add --entry <file.json> | memory query --role <role> [--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>]',
+        'memory migrate | memory add --entry <file.json> | memory query --role <role> '
+        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>]',
     );
     expect($output)->toContain('per-user code-review memory (SQLite with FTS5)');
 });
