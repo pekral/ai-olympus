@@ -29,6 +29,8 @@ final readonly class MemoryEntry
         public string $example,
         public string $source,
         public string $added,
+        public string $category = '',
+        public string $causeKey = '',
     ) {
     }
 
@@ -51,6 +53,8 @@ final readonly class MemoryEntry
             self::text($data, 'example', required: false),
             self::text($data, 'source', required: !$legacy),
             self::text($data, 'added', required: !$legacy),
+            self::text($data, 'category', required: false),
+            self::text($data, 'cause_key', required: false),
         );
 
         foreach (['slug' => '/^[a-z0-9][a-z0-9-]{0,99}$/', 'added' => '/^(\d{4}-\d{2}-\d{2})?$/'] as $field => $pattern) {
@@ -61,6 +65,14 @@ final readonly class MemoryEntry
 
         if (!self::isRole($entry->role)) {
             throw InstallerFailure::memoryEntryInvalid('"role" has the wrong format');
+        }
+
+        if (($entry->category === '') !== ($entry->causeKey === '')) {
+            throw InstallerFailure::memoryEntryInvalid('"category" and "cause_key" must be given together');
+        }
+
+        if (($entry->category !== '' && !self::isCategory($entry->category)) || ($entry->causeKey !== '' && !self::isCauseKey($entry->causeKey))) {
+            throw InstallerFailure::memoryEntryInvalid('"category" or "cause_key" has the wrong format');
         }
 
         if (!$legacy) {
@@ -86,6 +98,8 @@ final readonly class MemoryEntry
             $row['example'],
             $row['source'],
             $row['added'],
+            $row['category'] ?? '',
+            $row['cause_key'] ?? '',
         );
     }
 
@@ -97,6 +111,16 @@ final readonly class MemoryEntry
     public static function isRole(string $value): bool
     {
         return preg_match('/^[a-z][a-z-]{0,31}$/', $value) === 1;
+    }
+
+    public static function isCategory(string $value): bool
+    {
+        return preg_match('/^[a-z0-9_./-]+$/', $value) === 1;
+    }
+
+    public static function isCauseKey(string $value): bool
+    {
+        return preg_match('/^[a-z0-9-]+$/', $value) === 1;
     }
 
     private static function assertTldr(self $entry): void

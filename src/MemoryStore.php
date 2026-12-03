@@ -10,12 +10,13 @@ use PDOException;
 final readonly class MemoryStore
 {
 
-    private const COLUMNS = 'slug, role, "trigger", lesson, rule, evidence, paths, example, source, added';
+    private const COLUMNS = 'slug, role, category, cause_key, "trigger", lesson, rule, evidence, paths, example, source, added';
 
     private const SCHEMA = <<<'SQL'
         CREATE TABLE IF NOT EXISTS memory_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            slug TEXT NOT NULL UNIQUE, role TEXT NOT NULL, "trigger" TEXT NOT NULL, lesson TEXT NOT NULL,
+            slug TEXT NOT NULL UNIQUE, role TEXT NOT NULL, category TEXT NOT NULL DEFAULT '',
+            cause_key TEXT NOT NULL DEFAULT '', "trigger" TEXT NOT NULL, lesson TEXT NOT NULL,
             rule TEXT NOT NULL, evidence TEXT NOT NULL, paths TEXT NOT NULL, example TEXT NOT NULL,
             source TEXT NOT NULL, added TEXT NOT NULL
         );
@@ -33,6 +34,7 @@ final readonly class MemoryStore
         try {
             $pdo = new PDO('sqlite:' . $path, options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
             $pdo->exec(self::SCHEMA);
+            self::upgrade($pdo);
         } catch (PDOException $exception) {
             throw MemoryUnavailable::database($exception->getMessage());
         }
@@ -64,32 +66,49 @@ final readonly class MemoryStore
      * An entry that a later entry supersedes is never returned. The marker counts only as the whole `example`
      * (`supersedes <slug>`) of an entry written after the entry it names, so it cannot hide a slug that does not exist yet.
      *
-     * @param list<string> $paths
-     * @param list<string> $symbols
      * @return list<\Pekral\AiOlympus\MemoryEntry>
      */
-    public function search(string $role, array $paths, array $symbols, int $limit): array
+    public function search(MemoryQuery $query): array
     {
-        $match = array_map(static fn (string $term): string => '"' . str_replace('"', '""', $term) . '"', [...$paths, ...$symbols]);
-        $params = [':role' => $role, ':match' => implode(' OR ', $match)];
+        $match = array_map(
+            static fn (string $term): string => '"' . str_replace('"', '""', $term) . '"',
+            [...$query->paths, ...$query->symbols],
+        );
+        $params = [':role' => $query->role];
         $hits = ['0'];
 
-        foreach ($paths as $index => $path) {
-            $hits[] = 'instr(char(10) || e.paths || char(10), char(10) || :p' . $index . ' || char(10)) > 0';
+        foreach ($query->paths as $index => $path) {
+            $hits[] = 'instr(char(10) || e.paths || char(10), char(10) || :p' . $index
+                . ' || char(10)) > 0';
             $params[':p' . $index] = $path;
+        }
+
+        $ranked = $match === []
+            ? 'SELECT NULL AS id, NULL AS score WHERE 0'
+            : 'SELECT rowid AS id, bm25(memory_fts) AS score FROM memory_fts WHERE memory_fts MATCH :match';
+        $kindHit = $query->category === '' ? '0' : 'e.category = :category AND e.cause_key = :cause_key';
+
+        if ($query->category !== '') {
+            $params[':category'] = $query->category;
+            $params[':cause_key'] = $query->causeKey;
+        }
+
+        if ($match !== []) {
+            $params[':match'] = implode(' OR ', $match);
         }
 
         try {
             $statement = $this->pdo->prepare(
-                'WITH ranked AS (SELECT rowid AS id, bm25(memory_fts) AS score FROM memory_fts WHERE memory_fts MATCH :match) '
+                'WITH ranked AS (' . $ranked . ') '
                 . 'SELECT ' . $this->columns('e.') . ', (' . implode(
                     ' OR ',
                     $hits,
-                ) . ') AS path_hit FROM memory_entries e LEFT JOIN ranked r ON r.id = e.id '
-                . 'WHERE (e.role = :role OR e.role = \'shared\') AND (path_hit = 1 OR r.id IS NOT NULL) '
+                ) . ') AS path_hit, (' . $kindHit . ') AS kind_hit FROM memory_entries e '
+                . 'LEFT JOIN ranked r ON r.id = e.id '
+                . 'WHERE (e.role = :role OR e.role = \'shared\') AND (path_hit = 1 OR kind_hit = 1 OR r.id IS NOT NULL) '
                 . 'AND NOT EXISTS (SELECT 1 FROM memory_entries s '
                 . 'WHERE s.example = \'supersedes \' || e.slug AND s.id > e.id) '
-                . 'ORDER BY path_hit DESC, r.score ASC, e.slug ASC LIMIT ' . $limit,
+                . 'ORDER BY path_hit DESC, kind_hit DESC, r.score ASC, e.slug ASC LIMIT ' . $query->limit,
             );
             $statement->execute($params);
 
@@ -116,7 +135,8 @@ final readonly class MemoryStore
     {
         $insert = $this->pdo->prepare(
             'INSERT INTO memory_entries (' . self::COLUMNS . ')'
-            . ' VALUES (:slug, :role, :trigger, :lesson, :rule, :evidence, :paths, :example, :source, :added) ON CONFLICT(slug) DO NOTHING',
+            . ' VALUES (:slug, :role, :category, :cause_key, :trigger, :lesson, :rule, :evidence, '
+            . ':paths, :example, :source, :added) ON CONFLICT(slug) DO NOTHING',
         );
         $index = $this->pdo->prepare(
             'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example)'
@@ -133,7 +153,14 @@ final readonly class MemoryStore
                 ':rule' => $entry->rule,
                 ':trigger' => $entry->trigger,
             ];
-            $insert->execute($values + [':slug' => $entry->slug, ':role' => $entry->role, ':source' => $entry->source, ':added' => $entry->added]);
+            $insert->execute($values + [
+                ':added' => $entry->added,
+                ':category' => $entry->category,
+                ':cause_key' => $entry->causeKey,
+                ':role' => $entry->role,
+                ':slug' => $entry->slug,
+                ':source' => $entry->source,
+            ]);
 
             if ($insert->rowCount() !== 1) {
                 continue;
@@ -149,6 +176,37 @@ final readonly class MemoryStore
     private function columns(string $prefix): string
     {
         return $prefix . str_replace(', ', ', ' . $prefix, self::COLUMNS);
+    }
+
+    private static function upgrade(PDO $pdo): void
+    {
+        /** @var list<array{name: string}> $columns */
+        $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+        $names = array_column($columns, 'name');
+
+        if (in_array('category', $names, strict: true) && in_array('cause_key', $names, strict: true)) {
+            return;
+        }
+
+        $pdo->exec('BEGIN IMMEDIATE');
+
+        try {
+            if (!in_array('category', $names, strict: true)) {
+                $pdo->exec('ALTER TABLE memory_entries ADD COLUMN category TEXT NOT NULL DEFAULT \'\'');
+            }
+
+            if (!in_array('cause_key', $names, strict: true)) {
+                $pdo->exec('ALTER TABLE memory_entries ADD COLUMN cause_key TEXT NOT NULL DEFAULT \'\'');
+            }
+
+            $pdo->exec('COMMIT');
+        } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->exec('ROLLBACK');
+            }
+
+            throw $exception;
+        }
     }
 
 }

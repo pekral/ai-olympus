@@ -19,7 +19,8 @@ final class MemoryCommand
 
     private const USAGE = 'Usage: ai-olympus memory migrate [--source <file.md>] [--run-dir <dir>]'
         . ' | ai-olympus memory add --entry <file.json> [--run-dir <dir>]'
-        . ' | ai-olympus memory query --role <role> (--path <p> | --symbol <s>)... [--limit <n>] [--run-dir <dir>]';
+        . ' | ai-olympus memory query --role <role> [--path <p> | --symbol <s>]...'
+        . ' [--category <category> --cause-key <cause-key>] [--limit <n>] [--run-dir <dir>]';
 
     /**
      * @param array<int, string> $argv
@@ -31,7 +32,11 @@ final class MemoryCommand
         $flags = match ($action) {
             'migrate' => CommandOptions::flags(array_slice($argv, 3), ['--source', '--run-dir']),
             'add' => CommandOptions::flags(array_slice($argv, 3), ['--entry', '--run-dir']),
-            'query' => CommandOptions::flags(array_slice($argv, 3), ['--role', '--path', '--symbol', '--limit', '--run-dir'], ['--path', '--symbol']),
+            'query' => CommandOptions::flags(
+                array_slice($argv, 3),
+                ['--role', '--path', '--symbol', '--category', '--cause-key', '--limit', '--run-dir'],
+                ['--path', '--symbol'],
+            ),
             default => null,
         };
         $directory = CommandOptions::runDirectory($flags ?? []);
@@ -89,9 +94,13 @@ final class MemoryCommand
     private static function validQuery(array $flags): bool
     {
         $terms = [...$flags['--path'] ?? [], ...$flags['--symbol'] ?? []];
+        $category = $flags['--category'][0] ?? '';
+        $causeKey = $flags['--cause-key'][0] ?? '';
 
-        return isset($flags['--role']) && MemoryEntry::isRole($flags['--role'][0]) && $terms !== []
-            && array_filter($terms, static fn (string $term): bool => !MemoryEntry::isPath($term)) === [];
+        return isset($flags['--role']) && MemoryEntry::isRole($flags['--role'][0]) && ($terms !== [] || $category !== '')
+            && array_filter($terms, static fn (string $term): bool => !MemoryEntry::isPath($term)) === []
+            && (($category === '') === ($causeKey === ''))
+            && ($category === '' || (MemoryEntry::isCategory($category) && MemoryEntry::isCauseKey($causeKey)));
     }
 
     private static function migrate(string $root, string $location, string $source): int
@@ -185,7 +194,14 @@ final class MemoryCommand
     private static function query(string $path, array $flags, int $limit): int
     {
         $entries = is_file($path)
-            ? MemoryStore::open($path)->search($flags['--role'][0], $flags['--path'] ?? [], $flags['--symbol'] ?? [], $limit)
+            ? MemoryStore::open($path)->search(new MemoryQuery(
+                $flags['--role'][0],
+                $flags['--path'] ?? [],
+                $flags['--symbol'] ?? [],
+                $flags['--category'][0] ?? '',
+                $flags['--cause-key'][0] ?? '',
+                $limit,
+            ))
             : [];
         $items = [];
 
