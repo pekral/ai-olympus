@@ -27,12 +27,12 @@ test('API access never replaces review independence or a passing gate on the exa
 });
 
 test('no shipped workflow requires the discarded clone or export verification protocol', function (): void {
-    foreach (packageTextFiles() as $path => $text) {
+    foreach (array_keys(packageTextFiles()) as $path) {
         if (preg_match('#^(rules|skills|commands|agents)/.*\.(md|inc)$#', $path) !== 1) {
             continue;
         }
 
-        expect($text)->not->toContain('untouched clone')
+        expect(packageSource($path))->not->toContain('untouched clone')
             ->not->toContain('verify-installed-copy.sh')
             ->not->toContain('export-trusted-copy.sh')
             ->not->toContain('<clone>');
