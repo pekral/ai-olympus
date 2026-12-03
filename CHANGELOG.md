@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: Raphael can retain private local videos of failed supplementary Playwright attempts, with criterion and retry references and configurable seven-day expiry (#803).
+
 - ✨ **Added**: review dispatch pins instructions and installed dependency versions, keeps full handoffs in a private archive, and selects database or acceptance views from the changed paths (#723, #724, #730). A critical authentication change also gets a threat-area preflight before review (#726).
 - 🔧 **Changed**: maintainers decide whether to split large assignments, resolve review impasses with a finding-specific record, and approve a wide merge against a pinned list of affected branches (#727, #728, #729). The review gate distinguishes a security reviewer’s involvement from an evidenced security condition when verifying a filed follow-up (#737).
 

@@ -246,6 +246,8 @@ Check and prepare the local environment as *Local readiness* states, before the 
 9. Walk every regression scenario of the affected parts in the browser, with the evidence rules of this step. A regression scenario counts toward the overall verdict of *Restore test data and report evidence*.
 10. When the diff changes a backend API, exercise each changed endpoint through a safe HTTP client, as *Backend API changes* states.
 
+For supplementary local Playwright evidence, follow [Failed-attempt video](references/failed-attempt-video.md). Include the per-attempt table in the private handoff. An interactive browser without a documented video API reports video unavailable. Its observed walkthrough and screenshot still determine the UI verdict. API-only scenarios keep their HTTP path.
+
 ### 5. Check security and repair confirmed threats
 
 The goal is to protect the application against compromise. Run this check on every walkthrough, even when the assignment names no security criterion.
