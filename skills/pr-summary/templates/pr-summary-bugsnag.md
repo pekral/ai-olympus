@@ -80,7 +80,7 @@ Length
 Review findings (review-only run, in place of the test steps)
   The findings new in this review come first. The line "Already reported in an
   earlier review" renders only when that group has a finding. The groups, the
-  answer sentence, and the rule that each finding is a TL;DR of its solution
+  answer TL;DR, and the rule that each finding is a TL;DR of its solution
   backed by evidence are owned by @skills/pr-summary/SKILL.md (Review-only run).
   The section lists only the points that must be resolved before the merge: a
   defect or an open question. It lists every such point, and never an

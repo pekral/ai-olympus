@@ -208,7 +208,7 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
                 . 'On GitHub and Bugsnag render it under its own heading, and only when it has a finding.',
         )
         ->toContain('It adds no round number, no provenance value, no severity label, and no count.')
-        ->toContain('The sentence never quotes or paraphrases the answering comment, and it names no account with a mention')
+        ->toContain('An answered finding always includes the author\'s answer as a TL;DR of at most two sentences.')
         ->toContain('The caller passes the `github_allowed` value that `<commands>/_shared/review-carry-forward.sh answer` printed with each answer.')
         ->toContain('On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words');
     $jiraTemplate = reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md');
