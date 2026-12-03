@@ -215,6 +215,10 @@ Brief layout:
 
 **Trigger:** a review round reports at least one open Critical finding and you are about to dispatch the agent that fixes it. → **load `commands/_shared/orchestration/critical-memory-read.inc`** and perform the read it defines. The gather phase reads no memory, and a `CRITICAL` risk tier alone starts no read. The result travels only in the dispatch prompt of the fixing agent, under `## Project memory — <role>`, never in the brief. Write the audit line in the shape *Audit trail ledger* above gives.
 
+### Documentation synchronization
+
+**Trigger:** a trusted caller requests a standalone documentation audit, including an opted-in weekly host schedule. → **load `commands/_shared/orchestration/documentation-sync.inc`** and perform its existing Krang → Donatello route. A pre-pull-request documentation mismatch stays in the quality lens and normal review loop; it starts no second route.
+
 ## Concurrency & the working-tree write-lock
 
 `@rules/compound-engineering/concurrency.md` owns this contract in full — the worktree stance, the scope-conditioned write-lock and its stale-reclaim probe, the parallel-unit path, the machine-wide gate lock, and the processing of multiple sources. Apply it as written; it is not restated here.

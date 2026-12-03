@@ -242,8 +242,9 @@ Check and prepare the local environment as *Local readiness* states, before the 
 6. Capture and actually inspect rendered screenshots for relevant states, especially failures. Check readability, wrapping, clipping, scrolling, control reachability, and correspondence between icons and actions. Restore temporary viewport overrides afterward.
 7. Read recent console errors through the browser tool. Reproduce suspicious behavior once with a stable, fully loaded page. Separate reproducible failures, transient observations, environment blockers, and unproven attribution to the diff.
 8. For side-effecting flows without authorization, or whose prerequisites *Missing test data* cannot produce, stop before the effect and mark that portion `Blocked`; do not mark the entire action passed because its button rendered.
-9. Walk every regression scenario of the affected parts in the browser, with the evidence rules of this step. A regression scenario counts toward the overall verdict of *Restore test data and report evidence*.
-10. When the diff changes a backend API, exercise each changed endpoint through a safe HTTP client, as *Backend API changes* states.
+9. For a CSS or visual inconsistency, apply `@rules/frontend/runtime-css.md` *Runtime CSS verification*. Report the actual available inspector or its named blocker, never source-only success.
+10. Walk every regression scenario of the affected parts in the browser, with the evidence rules of this step. A regression scenario counts toward the overall verdict of *Restore test data and report evidence*.
+11. When the diff changes a backend API, exercise each changed endpoint through a safe HTTP client, as *Backend API changes* states.
 
 ### 5. Check security and repair confirmed threats
 

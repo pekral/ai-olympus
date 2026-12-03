@@ -1,6 +1,6 @@
 # Skill Catalog
 
-All 77 skills this package ships, grouped by what you reach for them for. Each description is the
+All 79 skills this package ships, grouped by what you reach for them for. Each description is the
 skill's own `description:` front-matter, trimmed to one line — nothing here claims a capability the
 skill does not declare.
 
@@ -10,7 +10,7 @@ link to read the skill itself.
 | Group | Skills |
 |---|---|
 | [Issue → PR workflow](#issue--pr-workflow) | 16 |
-| [Code review](#code-review) | 7 |
+| [Code review](#code-review) | 8 |
 | [Security](#security) | 8 |
 | [Testing](#testing) | 10 |
 | [Databases](#databases) | 6 |
@@ -19,7 +19,7 @@ link to read the skill itself.
 | [Infrastructure & performance](#infrastructure--performance) | 4 |
 | [Refactoring & code quality](#refactoring--code-quality) | 6 |
 | [Analysis & planning](#analysis--planning) | 6 |
-| [Meta & tooling](#meta--tooling) | 1 |
+| [Meta & tooling](#meta--tooling) | 2 |
 
 ## Issue → PR workflow
 
@@ -53,6 +53,7 @@ link to read the skill itself.
 | [`api-review`](../skills/api-review/) | Reviewing HTTP API design in a PR or change set |
 | [`assignment-compliance-check`](../skills/assignment-compliance-check/) | Checking that the pull request implementation actually fulfills the business requirements stated in the linked issue or task |
 | [`laravel-authorization-review`](../skills/laravel-authorization-review/) | Reviewing authorization / access control in a Laravel project |
+| [`atomicity-audit`](../skills/atomicity-audit/) | Reviewing changed shared state for evidence-backed atomicity, crash-consistency, and lost-update failures |
 
 ## Security
 
@@ -152,6 +153,7 @@ link to read the skill itself.
 | Skill | What it is for |
 |-------|----------------|
 | [`skill-creator`](../skills/skill-creator/) | Creating a new Agent skill in this repository |
+| [`documentation-sync`](../skills/documentation-sync/) | Comparing existing project documentation with implementation before a pull request or in a guarded standalone audit |
 
 ---
 

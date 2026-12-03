@@ -12,6 +12,7 @@ metadata:
 - Apply `@rules/laravel/architecture.md` — keep query/business logic out of views and components.
 - Apply `@rules/sql/optimalize.md` — eager-load to avoid N+1 in loops rendered by Blade.
 - Stack is Blade + Livewire + Alpine.js + Filament + Tailwind. No React/Vue/Next — never output `useState`/`useEffect`/`useMemo`/JSX/Framer Motion/React Query.
+- When a change diagnoses or fixes a CSS or visual inconsistency, apply `@rules/frontend/runtime-css.md` *Runtime CSS verification*; source inspection cannot substitute for its browser evidence.
 
 ## Modes
 
