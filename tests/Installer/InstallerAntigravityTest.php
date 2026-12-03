@@ -4,9 +4,11 @@ declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
 use Pekral\AiOlympus\InstallerAntigravity;
+use Pekral\AiOlympus\InstallerCursor;
 use Pekral\AiOlympus\InstallerFailure;
 use Pekral\AiOlympus\InstallerFrontMatter;
 use Pekral\AiOlympus\SyncCounts;
+use Tests\Support\CursorFilesystemFixture;
 
 test('install generates documented Antigravity rules, manifest, and wrappers', function (): void {
     $root = installerCreateProjectRoot();
@@ -78,15 +80,7 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
         $manifestPaths = array_column($manifest['entries'], 'path');
         $sortedManifestPaths = $manifestPaths;
         sort($sortedManifestPaths, SORT_STRING);
-        $ruleBody = static fn (string $content): string => preg_replace('/\\A---\\R.*?\\R---\\R/s', '', $content) ?? $content;
-        $sources = [];
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($sourceRoot, RecursiveDirectoryIterator::SKIP_DOTS));
-
-        foreach ($iterator as $file) {
-            if ($file instanceof SplFileInfo && $file->isFile() && $file->getSize() > 24_000) {
-                $sources[] = $file;
-            }
-        }
+        $sources = oversizedAntigravitySources($sourceRoot);
 
         expect($exitCode)->toBe(0);
         expect($sources)->toHaveCount(13);
@@ -98,61 +92,7 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
 
         foreach ($sources as $source) {
             $relativePath = ltrim(str_replace($sourceRoot, '', $source->getPathname()), '/');
-            $index = $root . '/.agents/rules/' . $relativePath;
-            $parts = glob(substr($index, 0, -3) . '.part-*.md');
-            sort($parts, SORT_STRING);
-
-            expect($parts)->not->toBeEmpty();
-            expect($manifestPaths)->toContain('.agents/rules/' . $relativePath);
-            expect(strlen((string) file_get_contents($index)))->toBeLessThanOrEqual(24_000);
-            expect(preg_match('//u', (string) file_get_contents($index)))->toBe(1);
-
-            $metadataSeparator = strpos((string) file_get_contents($index), "---\n\n");
-            expect($metadataSeparator)->not->toBeFalse();
-
-            if ($metadataSeparator === false) {
-                throw new RuntimeException('Generated Antigravity rule metadata separator is missing.');
-            }
-
-            $metadata = substr((string) file_get_contents($index), 0, $metadataSeparator + strlen("---\n\n"));
-            expect($metadata)->toStartWith("---\ntrigger:");
-            [$sourceFrontMatter] = InstallerFrontMatter::split((string) file_get_contents($source->getPathname()), $relativePath);
-            $sourceGlobs = InstallerFrontMatter::paths($sourceFrontMatter);
-
-            if ($sourceGlobs === []) {
-                expect($metadata)->toBe("---\ntrigger: always_on\n---\n\n");
-            } else {
-                expect(preg_match('/^globs: (?<value>".*")$/m', $metadata, $metadataMatch))->toBe(1);
-                $expectedGlobs = array_map(
-                    static fn (string $glob): string => str_replace(
-                        ['.claude/run/', '.codex/run/', '.claude/rules/', '.codex/rules/'],
-                        ['.codex/run/', '.codex/run/', '.agents/rules/', '.agents/rules/'],
-                        $glob,
-                    ),
-                    $sourceGlobs,
-                );
-                expect(json_decode($metadataMatch['value'], associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
-                    ->toBe(implode(',', $expectedGlobs));
-            }
-
-            $bodies = [];
-
-            foreach ($parts as $number => $part) {
-                $content = (string) file_get_contents($part);
-
-                expect(strlen($content))->toBeLessThanOrEqual(24_000);
-                expect(preg_match('//u', $content))->toBe(1);
-                expect($content)->toStartWith($metadata);
-                expect((string) file_get_contents($index))->toContain(basename($part));
-                expect($manifestPaths)->toContain('.agents/rules/' . ltrim(str_replace($root . '/.agents/rules', '', $part), '/'));
-                expect(preg_match('/\\A(?<metadata>---\\n.*?\\n---\\n\\n)/s', $content, $capturedMetadata))->toBe(1);
-                $bodies[] = substr($content, strlen($capturedMetadata['metadata']));
-            }
-
-            expect(implode('', $bodies))->toBe(InstallerFrontMatter::split(
-                (string) file_get_contents($source->getPathname()),
-                $relativePath,
-            )[1]);
+            expectAntigravityRuleParts($root, $relativePath, (string) file_get_contents($source->getPathname()), $manifestPaths);
         }
     } finally {
         if ($originalCwd !== '') {
@@ -254,3 +194,163 @@ test('Antigravity refuses a nested generated target symlink', function (): void 
         installerRemoveDirectory($outside);
     }
 })->skip(installerSymlinkUnsupported());
+
+/**
+ * @return list<\SplFileInfo>
+ */
+function oversizedAntigravitySources(string $sourceRoot): array
+{
+    $sources = [];
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($sourceRoot, RecursiveDirectoryIterator::SKIP_DOTS));
+
+    foreach ($iterator as $file) {
+        if ($file instanceof SplFileInfo && $file->isFile() && $file->getSize() > 24_000) {
+            $sources[] = $file;
+        }
+    }
+
+    return $sources;
+}
+
+/**
+ * @param array<int, string> $manifestPaths
+ */
+function expectAntigravityRuleParts(string $root, string $relativePath, string $sourceContent, array $manifestPaths): void
+{
+    $index = $root . '/.agents/rules/' . $relativePath;
+    $parts = glob(substr($index, 0, -3) . '.part-*.md') ?: [];
+    $indexContent = (string) file_get_contents($index);
+    sort($parts, SORT_STRING);
+
+    expect($parts)->not->toBeEmpty();
+    expect($manifestPaths)->toContain('.agents/rules/' . $relativePath);
+    expect(strlen($indexContent))->toBeLessThanOrEqual(24_000);
+    expect(preg_match('//u', $indexContent))->toBe(1);
+
+    [$sourceFrontMatter, $sourceBody] = InstallerFrontMatter::split($sourceContent, $relativePath);
+    $metadata = expectAntigravityPartMetadata($indexContent, $sourceFrontMatter);
+    $bodies = [];
+
+    foreach ($parts as $part) {
+        $content = (string) file_get_contents($part);
+
+        expect(strlen($content))->toBeLessThanOrEqual(24_000);
+        expect(preg_match('//u', $content))->toBe(1);
+        expect($content)->toStartWith($metadata);
+        expect($indexContent)->toContain(basename($part));
+        expect($manifestPaths)->toContain('.agents/rules/' . ltrim(str_replace($root . '/.agents/rules', '', $part), '/'));
+        expect(preg_match('/\\A(?<metadata>---\\n.*?\\n---\\n\\n)/s', $content, $capturedMetadata))->toBe(1);
+        $bodies[] = substr($content, strlen($capturedMetadata['metadata']));
+    }
+
+    expect(implode('', $bodies))->toBe($sourceBody);
+}
+
+function expectAntigravityPartMetadata(string $indexContent, string $sourceFrontMatter): string
+{
+    $metadataSeparator = strpos($indexContent, "---\n\n");
+    expect($metadataSeparator)->not->toBeFalse();
+
+    if ($metadataSeparator === false) {
+        throw new RuntimeException('Generated Antigravity rule metadata separator is missing.');
+    }
+
+    $metadata = substr($indexContent, 0, $metadataSeparator + strlen("---\n\n"));
+    expect($metadata)->toStartWith("---\ntrigger:");
+    $sourceGlobs = InstallerFrontMatter::paths($sourceFrontMatter);
+
+    if ($sourceGlobs === []) {
+        expect($metadata)->toBe("---\ntrigger: always_on\n---\n\n");
+    } else {
+        expect(preg_match('/^globs: (?<value>".*")$/m', $metadata, $metadataMatch))->toBe(1);
+        $expectedGlobs = array_map(
+            static fn (string $glob): string => str_replace(
+                ['.claude/run/', '.codex/run/', '.claude/rules/', '.codex/rules/'],
+                ['.codex/run/', '.codex/run/', '.agents/rules/', '.agents/rules/'],
+                $glob,
+            ),
+            $sourceGlobs,
+        );
+        expect(json_decode($metadataMatch['value'], associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+            ->toBe(implode(',', $expectedGlobs));
+    }
+
+    return $metadata;
+}
+
+test('Cursor and Antigravity preserve agent metadata text and trim its surrounding tabs and quotes', function (): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
+        installerWriteFile($fixture->package() . '/agents/test.md', "---\nname: test\ndescription: \"text\"\t\n---\nPrompt");
+        InstallerCursor::install($fixture->root, force: false, prune: false);
+        InstallerAntigravity::install($fixture->root, force: false, prune: false);
+
+        foreach (['.cursor', '.agents'] as $directory) {
+            $agent = (string) file_get_contents($fixture->root . '/' . $directory . '/agents/test.md');
+            expect($agent)->toContain("\nname: \"test\"\ndescription: \"text\"\n");
+        }
+    });
+});
+
+test('Antigravity ignores non-Markdown sources and nested agent definitions', function (): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
+        foreach (['rules/extra/schema.json', 'agents/schema.json', 'agents/nested/hidden.md'] as $path) {
+            installerWriteFile($fixture->package() . '/' . $path, 'asset');
+        }
+
+        InstallerAntigravity::install($fixture->root, force: false, prune: false);
+
+        $target = $fixture->root . '/.agents';
+        expect(is_file($target . '/rules/api/general.md'))->toBeTrue();
+        expect(file_exists($target . '/rules/extra/schema.json'))->toBeFalse();
+        expect(file_exists($target . '/agents'))->toBeFalse();
+        expect((string) file_get_contents($target . '/rules.json'))->not->toContain('schema.json');
+    });
+});
+
+test('Antigravity reports an unreadable package source before writing native files', function (string $relativePath): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture) use ($relativePath): void {
+        $source = $fixture->package() . '/' . $relativePath;
+        installerEnsureDirectory(dirname($source));
+        expect(symlink($fixture->package() . '/missing.md', $source))->toBeTrue();
+        set_error_handler(static fn (int $severity, string $message): bool => $severity === E_WARNING && str_contains($message, $source));
+
+        try {
+            expect(static fn (): SyncCounts => InstallerAntigravity::install($fixture->root, force: false, prune: false))
+                ->toThrow(InstallerFailure::class, 'Cannot read Antigravity source: ' . $source . '.');
+        } finally {
+            restore_error_handler();
+        }
+
+        expect(file_exists($fixture->root . '/.agents/rules.json'))->toBeFalse();
+    });
+})->with(['rule' => ['rules/unreadable.md'], 'agent' => ['agents/unreadable.md']]);
+
+test('Antigravity moves a four-byte character intact to the next rule part at the byte limit', function (): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
+        $metadata = "---\ntrigger: always_on\n---\n\n";
+        $prefix = str_repeat('a', 24_000 - strlen($metadata) - 2);
+        installerWriteFile($fixture->package() . '/rules/edge.md', "---\ndescription: Byte boundary\n---\n" . $prefix . '🌍end');
+        InstallerAntigravity::install($fixture->root, force: false, prune: false);
+
+        $target = $fixture->root . '/.agents/rules/edge';
+        expect(file_get_contents($target . '.part-001.md'))->toBe($metadata . $prefix);
+        expect(file_get_contents($target . '.part-002.md'))->toBe($metadata . '🌍end');
+        expect((string) file_get_contents($target . '.md'))->toContain('edge.part-001.md', 'edge.part-002.md');
+    });
+});
+
+test('Antigravity refuses a rule that cannot be represented within the native byte limit', function (int $budget, string $body, string $error): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture) use ($budget, $body, $error): void {
+        $emptyMetadata = "---\ntrigger: glob\nglobs: \"\"\n---\n\n";
+        $glob = str_repeat('g', 24_000 - strlen($emptyMetadata) - $budget);
+        installerWriteFile($fixture->package() . '/rules/edge.md', "---\npaths:\n  - \"{$glob}\"\n---\n" . $body);
+
+        expect(static fn (): SyncCounts => InstallerAntigravity::install($fixture->root, force: false, prune: false))
+            ->toThrow(InstallerFailure::class, $error);
+        expect(file_exists($fixture->root . '/.agents/rules/edge.md'))->toBeFalse();
+    });
+})->with([
+    'a code point needs more bytes than a part holds' => [1, '🌍', 'Cannot fit a UTF-8 character in Antigravity rule edge.md.'],
+    'index and metadata exceed the cap' => [100, str_repeat('a', 400), 'Antigravity rule index exceeds 24000 bytes: edge.md.'],
+    'metadata fills the entire file' => [0, 'x', 'Antigravity metadata leaves no room for rule edge.md.'],
+]);
