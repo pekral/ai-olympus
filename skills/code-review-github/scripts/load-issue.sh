@@ -112,7 +112,7 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-Usage: load-issue.sh <URL>
+Usage: load-issue.sh [--branch-update-evidence] <URL>
 
   URL  any github.com URL containing /issues/<N> or /pull/<N>
        (bare issue/PR numbers are rejected — always pass the full GitHub URL,
@@ -120,6 +120,11 @@ Usage: load-issue.sh <URL>
 EOF
 }
 
+BRANCH_UPDATE_EVIDENCE=false
+if [[ "${1:-}" == --branch-update-evidence ]]; then
+  BRANCH_UPDATE_EVIDENCE=true
+  shift
+fi
 if [[ $# -lt 1 || $# -gt 2 || -z "${1:-}" || ( $# -eq 2 && "$2" != --known-proof ) ]]; then
   usage
   exit 1
@@ -178,6 +183,11 @@ fi
 
 NWO="${OWNER}/${REPO}"
 
+if [[ "$BRANCH_UPDATE_EVIDENCE" == true && "$KIND" != pr ]]; then
+  echo 'load-issue.sh: --branch-update-evidence requires a pull request URL' >&2
+  exit 1
+fi
+
 ISSUE_FIELDS="assignees,author,body,closed,closedAt,closedByPullRequestsReferences,comments,createdAt,labels,milestone,number,reactionGroups,state,stateReason,title,updatedAt,url"
 PR_FIELDS="additions,assignees,author,baseRefName,baseRefOid,body,changedFiles,closed,closedAt,closingIssuesReferences,comments,commits,createdAt,deletions,files,headRefName,headRefOid,isCrossRepository,isDraft,labels,latestReviews,maintainerCanModify,mergeCommit,mergeStateStatus,mergeable,mergedAt,mergedBy,milestone,number,reactionGroups,reviewDecision,reviewRequests,reviews,state,statusCheckRollup,title,updatedAt,url"
 
@@ -195,6 +205,45 @@ if [[ "$KIND" == "pr" ]]; then
   if ! PR_JSON="$(gh pr view "$NUMBER" --repo "$NWO" --json "$PR_FIELDS" 2>/dev/null)" || [[ -z "$PR_JSON" ]]; then
     echo "load-issue.sh: failed to fetch PR #$NUMBER in $NWO" >&2
     exit 3
+  fi
+fi
+
+BRANCH_UPDATE_EVIDENCE_JSON='null'
+if [[ "$BRANCH_UPDATE_EVIDENCE" == true && "$KIND" == "pr" ]]; then
+  # This is deliberately opt-in: ordinary loader calls stay one gh pr view.
+  # viewerCanUpdateBranch is GraphQL-only and must never enter PR_FIELDS.
+  BRANCH_EVIDENCE_QUERY='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){id url headRefOid baseRefOid isCrossRepository viewerCanUpdateBranch commits(first:100){pageInfo{hasNextPage endCursor} nodes{commit{authors(first:100){pageInfo{hasNextPage endCursor} nodes{user{__typename id}}}}}}}}}'
+  if RAW_BRANCH_EVIDENCE="$(gh api graphql -f query="$BRANCH_EVIDENCE_QUERY" -F owner="$OWNER" -F repo="$REPO" -F n="$NUMBER" 2>/dev/null)"; then
+    BRANCH_UPDATE_EVIDENCE_JSON="$(printf '%s' "$RAW_BRANCH_EVIDENCE" | jq -ce '
+      def oid: type == "string" and test("^[0-9a-f]{40,64}$");
+      def identifier: type == "string" and length > 0;
+      def terminal_page: type == "object"
+        and has("endCursor") and (.hasNextPage | type) == "boolean"
+        and ((.endCursor == null) or ((.endCursor | type) == "string"))
+        and (.hasNextPage == false);
+      .data.repository.pullRequest as $p
+      | if (.errors // []) != [] or ($p | type) != "object"
+           or ($p.id | identifier | not) or ($p.url | type) != "string"
+           or ($p.headRefOid | oid | not) or ($p.baseRefOid | oid | not)
+           or ($p.isCrossRepository | type) != "boolean"
+           or ($p.viewerCanUpdateBranch | type) != "boolean"
+           or ($p.commits | type) != "object" or ($p.commits.nodes | type) != "array"
+           or ($p.commits.pageInfo | terminal_page | not)
+           or any($p.commits.nodes[]; (.commit | type) != "object"
+             or (.commit.authors | type) != "object" or (.commit.authors.nodes | type) != "array"
+             or (.commit.authors.nodes | length) == 0 or (.commit.authors.pageInfo | terminal_page | not)
+             or any(.commit.authors.nodes[]; (.user | type) != "object"
+               or (.user.__typename != "User") or (.user.id | identifier | not)))
+        then {status:"unknown"}
+        else ([ $p.commits.nodes[] | .commit.authors.nodes[] | .user.id ] | unique) as $ids
+          | if (($ids | length) == 1)
+            then {status:"complete", pullRequestId:$p.id, url:$p.url, headRefOid:$p.headRefOid,
+                  baseRefOid:$p.baseRefOid, isCrossRepository:$p.isCrossRepository,
+                  viewerCanUpdateBranch:$p.viewerCanUpdateBranch, contributorIds:$ids}
+            else {status:"unknown"} end
+        end' 2>/dev/null || printf '{"status":"unknown"}')"
+  else
+    BRANCH_UPDATE_EVIDENCE_JSON='{"status":"unknown"}'
   fi
 fi
 
@@ -396,6 +445,7 @@ jq -n \
   --argjson reviewCommentsComplete "$REVIEW_COMMENTS_COMPLETE" \
   --argjson association "$AUTHOR_ASSOCIATION" \
   --argjson repoPrivate "$REPO_PRIVATE" \
+  --argjson branchUpdateEvidence "$BRANCH_UPDATE_EVIDENCE_JSON" \
   --argjson proof "$PROOF" '
 def total_reactions:
   ([ (.reactionGroups // [])[] | (.users.totalCount // .reactors.totalCount // 0) ] | add) // 0;
@@ -502,4 +552,7 @@ $payload as $p
     statusCheckRollup: (if $kind == "pr" then ($p.statusCheckRollup | map_status_checks) else [] end),
     closingIssues:   (if $kind == "pr" then ($p.closingIssuesReferences | map_refs) else [] end)
   }
+| if $branchUpdateEvidence == null then .
+  else . + {branchUpdateEvidence: $branchUpdateEvidence}
+  end
 '

@@ -63,7 +63,7 @@ The dispatch carries:
 1. Review the head SHA in your own review worktree. Fix nothing and dispatch nobody: `krang` dispatches `donatello` between rounds.
 2. Publish nothing. No comment, no label, no status, and no pull-request update.
 3. Append `### splinter — Security view <head SHA>` to the shared brief under the append lock, with the elements of *Report shape* below and your handoff. Append your audit lines per the *Output* field. Then write one line with `cat >` to `.claude/run/<source-slug>.view-splinter-<head SHA>`, on every path, `Blocked` included: `clean` or `not-clean`, as condition 2 of `@rules/code-review/publishing-cases.md` *The last round publishes in its own run* defines it.
-4. **A security finding is never deferred.** Every finding you report blocks convergence at its own severity, and the decisions of `krang` from the cap round on (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 6) defer none of them. `krang` runs the next round.
+4. **A security finding is never deferred.** Every finding with an actual or unknown S1–S3 result, and every Critical finding, blocks convergence at its own severity. A Moderate with complete `not-met` evidence is not a security finding merely because Splinter raised it: its real count stays published and it may use only the existing verified follow-up disposition. `krang` runs the next round.
 
 ## Report shape
 
@@ -75,7 +75,7 @@ The report carries, in this order:
 4. `Skills run:` each security skill that ran, and each one skipped with its reason.
 5. `Findings:` each Critical and Moderate finding, with the shape of *Workflow* step 4.
 6. `Previous findings:` `fixed` or `still open` for each finding of your report of the previous round.
-7. `Clean:` `yes` when the report holds no Critical, no Moderate, and no security point under *Needs verification*, otherwise `no`.
+7. `Clean:` `yes` when the report holds no Critical, no undeferred Moderate, and no security point under *Needs verification*, otherwise `no`. A deferred Splinter Moderate remains visible with its typed evidence and exact verified disposition; it is never omitted from `Counts:`.
 8. `Timing:` as `commands/_shared/orchestration/review-view-contract.inc` *Report shape* item 7 states.
 
 It is in English, or in the manifest's `language.github` when it is set (`@rules/general/general.md` *Project manifest*).
@@ -100,6 +100,10 @@ You run at your **default tier** unless the dispatch says otherwise. The tier is
 
 The prose a human reads from you — a chat reply, the final report to the user, and a tracker comment — follows `@skills/agent-voice/SKILL.md`. A handoff to another agent keeps its structure.
 
+## Current snapshot and archive (issue #724)
+
+When a dispatch supplies `$BRIEF`, read it first as the bounded current snapshot. Any earlier instruction in this file to append to the shared brief is replaced by this rule: append the unchanged complete handoff to `${BRIEF%.md}.archive.md` under the existing `$BRIEF.lock`, and read that archive only for a necessary historical detail. Do not write a handoff to `$BRIEF`; `krang` refreshes its current state after the stage returns.
+
 ## Output — handoff to the caller
 
 Write the handoff in the language of the assignment, or in the shared brief's recorded `## Language`. Identifiers stay verbatim.
@@ -115,3 +119,7 @@ Write the handoff in the language of the assignment, or in the shared brief's re
 - **Audit:** your own audit-trail lines for this run — the memory slice you read, every `WebFetch` / `WebSearch` / `gh` host you contacted — or `none`. You publish nothing.
 
 Stop after the handoff. Fixing a finding, publishing the review, and merging are other agents' jobs.
+
+## Threat-area preflight
+
+When Krang's own dispatch carries `threat-area-preflight: required` or `threat-area-preflight: reuse`, map only the changed security control and its entry points, callers, callees, configuration, and enforcement boundary before the first review. For `required`, write an artifact pinned to the exact base, head, and fingerprint with each threat mapped to a safe invariant and implementation/proof pointers; for `reuse`, validate that pinning before relying on it. For this preflight, use static source and existing defensive assertions only. Return after recording the map; do not run the ordinary review lenses, generate exploit proofs, or probe a target in this dispatch. Keep the public handoff to safe invariants and implementation/proof pointers. Never publish, merge, or ask Leonardo to perform this work. This does not replace the mandatory normal `splinter` view.

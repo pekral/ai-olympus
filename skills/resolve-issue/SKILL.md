@@ -229,6 +229,11 @@ The full per-tracker procedure — the create-apply-verify steps, the PR link-ba
 - references/tracker-follow-up.md
 
 ## Done when
+
+## Large-effort guard
+
+When the trusted structured issue metadata contains the exact label `effort: large`, stop before implementation to propose concrete independently reviewable pieces. Await explicit owner approval before creating a split issue. An explicit trusted-owner one-piece override is valid; `medium` work, guessed approval, and automatic issue creation are not.
+
 - The issue is fully addressed
 - Behavior is correct and stable, and records the defect already wrote are repaired, filed, or stated disposable (`references/data-repair.md`)
 - Tests cover affected logic with 100% coverage and pass

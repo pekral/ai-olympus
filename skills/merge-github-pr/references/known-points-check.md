@@ -15,7 +15,7 @@ The review can show decisions under `@rules/code-review/review-process.md` *Know
    - `skills/code-review-github/scripts/load-issue.sh skills/code-review-jira/scripts/load-issue.sh skills/code-review-jira/scripts/jira-actor.sh skills/code-review-jira/scripts/jira-known-proof.sh skills/code-review-jira/scripts/description-shape.jq`
 3. Run the verified copy in the state root after `installed-copy-verdict=verified`:
    ```bash
-   "<clone>/commands/_shared/review-state.sh" known --state "<state file>" --verify --pr "<PR URL>" --head "<head SHA>" --record "<trusted record file>"
+   "<clone>/commands/_shared/review-state.sh" known --state "<state file>" --verify --pr "<PR URL>" --head "<head SHA>" --record "<trusted record file>" --require-converged
    ```
    Pass the PR URL and full head SHA from the trusted loader. Use the unwrapped record from step 1. The verifier checks repository, PR, head, state schema, the complete decision digest and the published rows. It reads the live tracker item and checks the current head, default base, identity, text, owner and baseline proof. For tracked old gaps, it reruns the scanner checks and the affected-path comparison. It writes nothing. Any refusal, bad record, unreadable state or missing trusted helper stops the merge.
 4. Run this before step 3 runs code from the head, and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). No trusted copy runs after the gate. A fix commit of the gate (step 3 item 5 of the skill) ends the merge run without a merge: the next run checks the known points on the new head before its gate. Use `--match-head-commit` with the verified head.

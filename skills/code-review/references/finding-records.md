@@ -41,6 +41,10 @@ The extractor reads the header lines `Status`, `Counts`, `Reviewed revision`, an
 | `## Deferred to sub-issues` entry | `disposition` of an open `moderate` record (see *One occurrence*) |
 | `Evidence` | `evidence` of a review-loop record. Optional for the parse; a finding without it needs verification. |
 | `Level` | `severity` of a review-loop record for a Moderate: `High`, `Medium`, or `Low`. Optional; any other value is rejected. |
+| `Raised by` | `splinter_provenance`. It records the independent security view without asserting an S1-S3 result. |
+| `Security assessment` | The claimed aggregate S1-S3 result. `not-met` is emitted only when the three typed conditions below each have concrete negative evidence. |
+| `S1 result`, `S2 result`, `S3 result` | Optional explicit result for the named S1-S3 condition: `met`, `unknown`, or `not-met`. |
+| `S1 evidence`, `S2 evidence`, `S3 evidence` | Evidence retained with the named typed condition. `absent:` or `no:` derives `not-met`; `met:` or `present:` derives `met` when no explicit result is present. |
 
 A finding under `## Needs verification` has the same fields. It becomes a review-loop record with the status `needs-verification` and never a store record.
 
@@ -135,6 +139,10 @@ One JSON object per line. Every key is required except `reports`, and no other k
 | `category`, `cause_key` | As in a store record: the cited rule file and its section. The category is the rule, so `rules/security/backend` is a security category and `rules/php/core-standards` a maintainability one. |
 | `severity` | `critical`, `high`, `medium`, or `low` (the mapping is below). |
 | `security` | `true` when the finding meets the S1-S3 carve-out (below). |
+| `splinter_provenance` | The command-owned provenance value for whether the independent security view raised the source record. It does not replace the actual S1-S3 result. |
+| `security_assessment` | `met`, `unknown`, or `not-met`. `not-met` requires `security: false`, and all three typed conditions `not-met`; `splinter_provenance` stays independent. Missing or legacy evidence is `unknown` and blocks downstream. |
+| `disposition` | Optional verified filing. Render `- **Filed disposition:**` followed by a single-line JSON object with `kind: "follow-up"`, `finding_id`, `source_revision`, `url` and `reason`. Use the existing filing decision and reloaded issue. The trusted merge adapter compares the extracted object with independent evidence. |
+| `s1`, `s2`, `s3` | One typed object per S1-S3 condition: `{result: "met"|"unknown"|"not-met", evidence: <text|null>}`. A `met` or `not-met` result requires its own non-empty evidence. An ordinary non-security Moderate carrying no S assessment retains only its ordinary-review provenance. An assessed record carries the whole group. Legacy records without provenance require reassessment. For exact multiline evidence, each `S1/S2/S3 evidence JSON` Markdown field holds one JSON string on a single physical line. It is an alternative encoding of the corresponding evidence field. |
 | `file`, `line` | The path of the `Location` field and the line written after it. `line` is `null` when the location names none. `file` is `.` when the location names no path. |
 | `description` | The finding title. |
 | `impact` | The `Impact` text. |
@@ -185,7 +193,7 @@ The `finding_id` is the first 16 hex digits of the SHA-256 of these lines, joine
 
 ### Security relevance
 
-A record is `security: true` when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its `Raised by` value names the independent security view (`security_lens` of `<commands>/_shared/security-view.sh`), when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers.
+A record is `security: true` when a typed S1-S3 condition is `met`, when its `Rule` or `Suggested fix` field cites a security rule (`rules/security/**`) or a security lens (`security-review`, `security-audit`, `git-history-exposure-audit`, `laravel-authorization-review`) anywhere, when its evidence is an `exploit-path`, or when its category, cause, file, or title names a security surface: authentication, sessions and tokens, credentials and secrets, cryptography and signatures, permissions and policies, injection, XSS, CSRF, SSRF, open redirects, uploads and path traversal, payments, personal data, rate limits, escaping and sanitizing, deserialization, mass assignment, and security headers. `Raised by` records provenance only. It never turns a non-security finding into security by itself. Critical severity is independent of this S1-S3 result and remains an unconditional downstream blocker.
 The match is broad on purpose. A false positive keeps a finding blocking and shows a known point only as its link. A false negative would let a security finding be dismissed, deferred, or described in a known point.
 
 ### What `--validate` rejects in a schema-2 file
@@ -194,4 +202,8 @@ The match is broad on purpose. A false positive keeps a finding blocking and sho
 - a repeated `finding_id`;
 - `status` `new` or `confirmed` with `evidence` `null`: a blocking status needs evidence;
 - `status` `dismissed` on a `security: true` record: a security finding (S1-S3) is never dismissed;
+- a partial, malformed, or contradictory S1-S3 assessment; all current assessment keys are present together, and each `met` or `not-met` condition has evidence;
+- `security_assessment: not-met` unless the record is non-security and has all three typed conditions `not-met`;
+- all three typed conditions `not-met` with any other aggregate assessment;
+- a typed `met` condition with `security: false`;
 - a file that mixes schema-1 and schema-2 records.

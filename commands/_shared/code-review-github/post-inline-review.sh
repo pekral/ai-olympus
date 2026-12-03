@@ -307,7 +307,7 @@ req(type == "array"; "the findings document must be a JSON array")
 | map(
     req(type == "object"; "every finding must be an object")
     | req((has("faulty_example") or has("faulty_example_lang")) | not; "a review carries no faulty example code: leave out faulty_example and faulty_example_lang")
-    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing"]) | length) == 0; "a finding holds an unknown key")
+    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing", "splinter_provenance", "security_assessment", "s1", "s2", "s3", "disposition"]) | length) == 0; "a finding holds an unknown key")
     | req((.finding_id | type) == "string" and (.finding_id | test("^[rf]-[0-9a-f]{16}$")); "finding_id must be r- or f- and 16 hex digits")
     | req(.severity == "Critical" or .severity == "Moderate"; "severity must be Critical or Moderate")
     | req(.title | isstr(200); "title must be 1 to 200 characters")
@@ -335,6 +335,9 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.raised_by == null or .raised_by == "both" or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
     | req(.level == null or (.severity == "Moderate" and (.level == "High" or .level == "Medium" or .level == "Low")); "level must be High, Medium, or Low and belongs to a Moderate")
     | req(.author == null or ((.author | type) == "string" and (.author | test("^@[A-Za-z0-9][A-Za-z0-9-]{0,38}$"))); "author must be an @login")
+    | req(.splinter_provenance == null or .splinter_provenance == "splinter" or .splinter_provenance == "not-splinter"; "splinter_provenance must be splinter or not-splinter")
+    | req(.security_assessment == null or .security_assessment == "met" or .security_assessment == "unknown" or .security_assessment == "not-met"; "security_assessment is invalid")
+    | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
     | {
         finding_id,
         severity,
@@ -353,7 +356,11 @@ req(type == "array"; "the findings document must be a JSON array")
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
         withhold: (.do_not_file_publicly == true),
         type,
-        author
+        author,
+        splinter_provenance,
+        security_assessment,
+        s1, s2, s3,
+        disposition
       }
     | req([.problem, .impact, .fix, .existing] | all(marker_free); "a text field must not contain an agent marker")
   )
@@ -475,6 +482,13 @@ def oneline: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
 def place: if .line == null then "" else " · " + ("`\(.path | gsub("`"; "")):\(.line)`" | inert) end;
 def fix_text: if .kind == "dry" then (.fix // "Use the existing implementation in \(.existing) instead of repeating the logic.") else .fix end;
 def mention: if .author == null then "" else "\n\(.author)" end;
+def condition_text($name; $value):
+  "\n**\($name) result:** \($value.result)\n**\($name) evidence:** \(($value.evidence // "Unknown") | oneline | inert_code)";
+def typed_security:
+  if .security_assessment == null then "" else
+    "\n**Security assessment:** \(.security_assessment)\(condition_text("S1"; .s1))\(condition_text("S2"; .s2))\(condition_text("S3"; .s3))"
+    + (if .disposition == null then "" else "\n**Filed follow-up:** \(.disposition.url | oneline | inert_code) — \(.disposition.reason | oneline | inert_code)" end)
+  end;
 # The one image of the review: the caption and the URL come from the screenshot step of this script, which checks the
 # caption against the allowed characters and the URL against the one allowed shape, never from a finding. The bold
 # caption sits directly above its image and is the alternative text of the image.
@@ -485,7 +499,7 @@ def fence($s): ((([$s | match("`+"; "g") | .length] | max) // 0) as $m | [$m, 2]
 def code_block: fence(.suggestion) as $f | "\($f)\(.lang)\n\(.suggestion)\n\($f)";
 def replaces: if .line == null or .side == "LEFT" then "" elif .start_line != null then " (replaces lines \(.start_line)–\(.line))" else " (replaces line \(.line))" end;
 def code_part: if .suggestion == null then "" else "\n**Suggested code**\(replaces):\n\(code_block)" end;
-def entry($n): "**\(.severity | icon) \(.severity) \($n) — \(.title | oneline)**\(place)\n\(.problem | oneline)\n**Fix:** \(fix_text | oneline)\(if .show then code_part else "" end)\(shot_lines)\(mention)";
+def entry($n): "**\(.severity | icon) \(.severity) \($n) — \(.title | oneline)**\(place)\n\(.problem | oneline)\n**Fix:** \(fix_text | oneline)\(typed_security)\(if .show then code_part else "" end)\(shot_lines)\(mention)";
 def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<dl>\n<dd>\n<br>\n\n\($content)\n\n</dd>\n</dl>\n</details>";
 [.[] | select(.class == "listed") | .f] as $listed
 # The suggested code fits the budget of the body: it is shown in entry order, Critical first, while the code parts
@@ -700,7 +714,7 @@ publish_screenshots() {
     --slurpfile reviewed "$TMP_ROOT/review-findings.jsonl" --slurpfile qa "$TMP_ROOT/evidence.json" '
     [.accepted[] | . as $e
       | select([$reviewed[] | select(.finding_id == $e.finding_id)] as $records |
-          ($records|length) == 1 and ($records | all(.revision == $head and .status == "new" and .security == false)))
+          ($records|length) == 1 and ($records | all(.revision == $head and .status == "new" and .security == false and .splinter_provenance == "not-splinter")))
       | select([$cls[0][] | select(.f.finding_id == $e.finding_id)] as $found |
           ($found|length) == 1 and ($found | all(.class == "listed" and .f.withhold == false and .f.type == $e.finding_type)))
       | select([$raw[0][] | select(.finding_id == $e.finding_id)] | all(.type == $e.finding_type and .do_not_file_publicly != true
@@ -915,6 +929,33 @@ cmd_post() {
 
   jq --argjson private "$private" "$JQ_CLASSIFY" "$TMP_ROOT/findings.json" >"$TMP_ROOT/classified.json"
 
+  jq --slurpfile classes "$TMP_ROOT/classified.json" '
+    ([$classes[0][] | select(.class == "listed") | .f.finding_id]) as $listed
+    | map(select(.finding_id | IN($listed[])))' "$TMP_ROOT/findings.raw" >"$TMP_ROOT/public-findings.json"
+  # The unwrapped Markdown is the canonical machine record. The optional typed
+  # presentation packet must describe exactly the same finding on the current head.
+  if grep -Eiq '^[[:space:]]*-[[:space:]]+\*\*(Filed disposition|Security assessment|S[123] (result|evidence( JSON)?)):\*\*' "$TMP_ROOT/meta.md" ||
+     jq -e 'any(.[]; .security_assessment != null or .disposition != null or .s1 != null or .s2 != null or .s3 != null)' "$TMP_ROOT/public-findings.json" >/dev/null; then
+    bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/typed.jsonl" ||
+      die 1 'the canonical finding record could not be extracted'
+    bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$TMP_ROOT/typed.jsonl" >/dev/null ||
+      die 1 'the canonical finding record failed schema validation'
+    jq -e --slurpfile records "$TMP_ROOT/typed.jsonl" --arg head "$commit" '
+      def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
+      . as $packets |
+      all($records[] | select(.disposition != null); . as $r | any($packets[]; .finding_id == $r.finding_id and fields == ($r | fields)))
+      and all(.[] | select(.security_assessment != null or .disposition != null or .s1 != null or .s2 != null or .s3 != null);
+        . as $packet | (if .severity == "Critical" then "critical" else (.level // "Medium" | ascii_downcase) end) as $severity
+        | [$records[] | select(.finding_id == $packet.finding_id)] as $found
+        | ($found | length) == 1 and $found[0].revision == $head and $found[0].severity == $severity
+          and ($packet | fields) == ($found[0] | fields))
+    ' "$TMP_ROOT/public-findings.json" >/dev/null || die 1 'the published and canonical assessment or filing differ'
+  fi
+
+  if jq -e 'any(.[]; .disposition != null)' "$TMP_ROOT/public-findings.json" >/dev/null; then
+    [[ -n "$decision_state" ]] || die 1 'a filed finding requires the verified private decision state'
+  fi
+
   # The decision rows in the hidden record must agree with what this publisher displays.
   if [[ -n "$decision_state" ]] || jq -e '(.tracked_security_gaps // []) | length > 0' "$walk_file" >/dev/null; then
     # shellcheck source=../../../skills/_shared/known-record.sh
@@ -927,8 +968,13 @@ cmd_post() {
       || die 1 'invalid walkthrough decision rows'
     [[ "$actual_decisions" == "$expected_decisions" ]] || die 1 'the displayed review decisions differ from the hidden record'
     "$HERE/../review-state.sh" known --state "$decision_state" --verify \
-      --pr "https://github.com/$NWO/pull/$NUMBER" --head "$commit" --record "$TMP_ROOT/meta.md" >/dev/null \
+      --pr "https://github.com/$NWO/pull/$NUMBER" --head "$commit" --record "$TMP_ROOT/meta.md" >"$TMP_ROOT/verified-decisions.json" \
       || die 1 'the review decisions could not be verified against the current pulled head'
+    jq -ne --slurpfile packets "$TMP_ROOT/public-findings.json" --slurpfile classes "$TMP_ROOT/classified.json" --slurpfile verified "$TMP_ROOT/verified-decisions.json" '
+      ([$classes[0][] | select(.class == "withheld") | .f.finding_id]) as $withheld
+      | ([$packets[0][] | .disposition | select(. != null)] | unique | sort_by(.finding_id))
+      == (($verified[0].verified_dispositions // []) | map(select(.finding_id | IN($withheld[]) | not)) | sort_by(.finding_id))
+    ' >/dev/null || die 1 'the filed finding differs from the verified tracker decision'
   fi
 
   # Hidden HTML is public, and the walkthrough and the other findings are visible: a record, a walkthrough, or a published
@@ -1102,6 +1148,7 @@ if [[ "${1:-}" == api ]]; then
   set -- "$1" "${@:4}"
 fi
 case "$*" in
+  "issue view 8 --repo o/r --json "*) echo '{"number":8,"url":"https://github.com/o/r/issues/8","title":"Duplicate lookup","state":"OPEN","body":"Track the second lookup."}' ;;
   "api user --jq .login") printf '%s\n' "$GH_ACTOR" ;;
   "repo view "*)
     if [[ "${GH_VISIBILITY_FAILS:-0}" == "1" ]]; then echo 'gh: Not Found' >&2; exit 1; fi
@@ -1228,6 +1275,7 @@ MD
       proof_digest="${POST_QA_SHA:-$(shasum -a 256 <"$(dirname -- "$POST_SHOTS")/demo.screenshot-evidence.json" | cut -d' ' -f1)}"
       extra=(--screenshots "$POST_SHOTS" --slug demo --qa-sha256 "$proof_digest" --language "${POST_LANG:-en}")
     fi
+    if [[ -n "${POST_STATE:-}" ]]; then extra+=(--decision-state "$POST_STATE"); fi
     set +e
     out="$(cd "${POST_CWD:-$PWD}" && env "$@" PATH="$bin:$PATH" GH_MARKER="$GH_MARKER_TEXT" GH_SHOT_PUTS="$tmp/shot.puts" GH_ACTOR=bot GH_PRIVATE="${GH_PRIVATE_VALUE:-true}" GH_FILES="${GH_FILES_FILE:-$tmp/files.json}" GH_COMPARE="${GH_COMPARE_FILE:-$tmp/compare.ahead}" GH_TREE="${GH_TREE_FILE:-$tmp/tree.json}" \
       GH_THREADS_1="$tmp/threads.1" GH_THREADS_2="$tmp/threads.2" GH_HEAD="$tmp/head" GH_REVIEW="$tmp/review.json" \
@@ -1262,6 +1310,84 @@ The value reaches the page unescaped.
 **Fix:** Escape the value before it is printed.'
 
   # 1. a finding on a changed line is an Actionable comments entry of one review that carries no inline comment, and
+  local typed_id f_typed typed_disposition evidence_text
+  evidence_text=$'S1 line\n### Fenced claim\n```text\nliteral\n```'
+  sed '/^## Findings/,$d' "$tmp/meta.md" | sed -e 's/Critical 1 · Moderate 1/Critical 0 · Moderate 1/' -e 's/open Critical: 1 · one open Critical finding/open Critical: 0 · one Moderate finding/' >"$tmp/typed-meta.md"
+  cat >>"$tmp/typed-meta.md" <<'MD'
+## Findings
+
+### 🟠 Moderate 1. Copied step
+
+- **Location:** `src/A.php:10`
+- **Rule:** `@rules/php/core-standards.md#structure`
+- **Raised by:** splinter
+- **Impact:** The same lookup runs twice.
+- **Evidence:** logic-trace — the step is copied.
+- **Faulty Example:** Two identical lookups.
+- **Expected behavior:** One lookup.
+- **Test hint:** Count the lookups.
+- **Suggested fix:** Reuse the existing value.
+- **Security assessment:** not-met
+- **S1 result:** not-met
+- **S2 result:** not-met
+- **S2 evidence:** No protected resource is read.
+- **S3 result:** not-met
+- **S3 evidence:** No external input reaches the lookup.
+MD
+  printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')" >>"$tmp/typed-meta.md"
+  typed_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
+  typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
+  printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
+  f_typed="$(jq -cn --arg id "$typed_id" --arg e "$evidence_text" --argjson filed "$typed_disposition" '
+    {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",
+     splinter_provenance:"splinter",security_assessment:"not-met",s1:{result:"not-met",evidence:$e},
+     s2:{result:"not-met",evidence:"No protected resource is read."},s3:{result:"not-met",evidence:"No external input reaches the lookup."},disposition:$filed}')"
+  local typed_repo="$tmp/typed-repo" typed_state='.claude/run/typed.json' typed_helper="$HERE/../review-state.sh"
+  mkdir -p "$typed_repo/.claude/run"
+  git -C "$typed_repo" init -q
+  printf '%s\n' '{"name":"o/r","extra":{"ai-olympus":{"review":{"max-iterations":1}}}}' >"$typed_repo/composer.json"
+  git -C "$typed_repo" add composer.json
+  git -C "$typed_repo" -c user.email=fixture@example.invalid -c user.name=fixture commit -qm manifest
+  git -C "$typed_repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$typed_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  (
+    cd "$typed_repo"
+    export PATH="$bin:$PATH" GH_PRIVATE=true
+    "$typed_helper" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
+    sed '/^- \*\*Filed disposition:/,$d' "$tmp/typed-meta.md" >"$tmp/before-filing.md"
+    "$typed_helper" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
+    "$typed_helper" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
+    "$typed_helper" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
+  )
+  POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$f_typed]"
+  [[ "$rc" == 0 ]]
+  record_of >"$tmp/typed-captured.md"
+  visible_of >"$tmp/typed-visible.md"
+  if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
+  bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
+  bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$tmp/typed-records.jsonl" >/dev/null
+  jq -es --argjson expected "$f_typed" --arg rev "$sha" '
+    def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
+    length == 1 and (.[0] | .schema == 2 and .severity == "medium" and .security == false and .revision == $rev and fields == ($expected | fields))
+  ' "$tmp/typed-records.jsonl" >/dev/null
+  jq -n --arg rev "$sha" --slurpfile verified "$tmp/typed-verified.json" --slurpfile findings "$tmp/typed-records.jsonl" '
+    {summary:"security: owned by leonardo",head_sha:$rev,delivered_sha:$rev,findings:$findings,verified_dispositions:$verified[0].verified_dispositions}' >"$tmp/delivery.json"
+  php "$HERE/../security-delivery.php" <"$tmp/delivery.json"
+  for alteration in '.findings[0].disposition.reason = "changed"' '.verified_dispositions = []' '.findings[0].severity = "critical"' '.findings[0].s2.result = "unknown"' '.findings[0].s3.result = "met"'; do
+    jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-refused.json"
+    if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+  done
+  for alteration in 'del(.findings)' '.findings = null' '.findings = []'; do
+    jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-empty.json"
+    php "$HERE/../security-delivery.php" <"$tmp/delivery-empty.json"
+    jq '.delivered_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$tmp/delivery-empty.json" >"$tmp/delivery-refused.json"
+    if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+  done
+  POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.s1.evidence = "changed"' <<<"$f_typed")]"
+  [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
+  GH_PRIVATE_VALUE=false run_post "[$(jq '.do_not_file_publicly = true' <<<"$f_typed")]"
+  [[ "$rc" == 0 ]]
+  jq -e --arg id "$typed_id" '.body | (contains($id) or contains("Copied step") or contains("Fenced claim")) | not' "$tmp/review.json" >/dev/null
   # the body holds the hidden record
   run_post "[$f_in]"
   check 'post exits 0' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
@@ -2236,7 +2362,7 @@ REPORT
     "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 1 ]] && echo yes || echo no)"
   awk '/^- \*\*Impact:\*\*/ && !done { print "- **Raised by:** both"; done = 1 } { print }' "$shot_record" >"$shot_view_record"
   check 'the review record of the finding raised by the security view keeps the identity of the finding' \
-    "$([[ "$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_view_record" | jq -er 'select(.security == true) | .finding_id')" == "$shot_id" ]] && echo yes || echo no)"
+    "$([[ "$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_view_record" | jq -er 'select(.splinter_provenance == "splinter") | .finding_id')" == "$shot_id" ]] && echo yes || echo no)"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_view_record" run_post "[$f_shot_a]"
   check 'a finding whose review record names the security view publishes text only although its capture is approved' \
     "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && echo yes || echo no)"

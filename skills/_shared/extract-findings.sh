@@ -62,11 +62,16 @@ MAX_DEFERRALS=200
 # so the pattern comes from its helper. Without that helper every non-empty value counts as a security view: a
 # false positive keeps a finding blocking, a false negative would let it be dismissed.
 SECURITY_VIEW_RE='.'
+SECURITY_VIEW_ORIGINS='{}'
 # shellcheck source=resolve-command-helper.sh
 if source "$HERE/resolve-command-helper.sh" && security_view_helper="$(resolve_command_helper security-view.sh)"; then
   # shellcheck source=../../commands/_shared/security-view.sh
   source "$security_view_helper"
 fi
+
+record_jq() {
+  jq -L "$HERE" --argjson view_origins "$SECURITY_VIEW_ORIGINS" "$@"
+}
 
 usage() {
   cat >&2 <<'EOF'
@@ -178,6 +183,50 @@ def store_errors:
 # A text field of a review-loop record: non-empty, capped, and free of control characters.
 def textok($v): isstr($v; "\\S") and ($v | length) <= 4000 and ($v | test("[\\x00-\\x08\\x0b-\\x1f\\x7f]") | not);
 
+# A typed S1-S3 assessment retains both the result and the evidence that supports it.
+def assessment_condition_errors($name; $condition):
+  if ($condition | type) != "object" then ["\($name) must be an object"] else
+    [
+      (($condition | keys) - ["result", "evidence"] | .[] | "\($name) has unknown key \(.)"),
+      (["result", "evidence"] - ($condition | keys) | .[] | "\($name) is missing key \(.)"),
+      (if ($condition.result | IN("met", "unknown", "not-met")) then empty else "\($name).result must be met, unknown, or not-met" end),
+      (if $condition.result == "unknown" then
+         (if $condition.evidence == null or textok($condition.evidence) then empty else "\($name).evidence must be null or valid text" end)
+       elif textok($condition.evidence) then empty else "\($name).evidence is required when the result is met or not-met" end)
+    ]
+  end;
+
+# Security assessment fields are all-or-nothing. Legacy records can omit the whole group, but a record that
+# carries any member must keep the typed evidence and the independent review provenance together.
+def security_assessment_errors:
+  . as $r
+  | ["splinter_provenance", "security_assessment", "s1", "s2", "s3"] as $keys
+  | [$keys[] | . as $key | select($r | has($key))] as $present
+  | if ($present | length) == 0 then []
+    elif ($view_origins | (has("raised") and has("other")) | not) then ["the command-owned review provenance mapping is unavailable"]
+    elif $present == ["splinter_provenance"] and $r.splinter_provenance == $view_origins.other and $r.security == false then []
+    elif ($present | length) != ($keys | length) then
+      ["security assessment fields must be present together; missing \(($keys - $present) | join(", "))"]
+    else
+      ($r.s1.result == "met" or $r.s2.result == "met" or $r.s3.result == "met") as $has_met
+       | ($r.s1.result == "not-met" and $r.s2.result == "not-met" and $r.s3.result == "not-met") as $all_not_met
+       | [
+           (if $r.splinter_provenance | IN($view_origins.raised, $view_origins.other) then empty else "invalid independent review provenance" end),
+           (if $r.security_assessment | IN("met", "unknown", "not-met") then empty else "security_assessment must be met, unknown, or not-met" end),
+           assessment_condition_errors("s1"; $r.s1)[],
+           assessment_condition_errors("s2"; $r.s2)[],
+           assessment_condition_errors("s3"; $r.s3)[],
+           (if $r.security_assessment == "not-met" and ($r.security or ($all_not_met | not))
+            then "not-met requires a non-security record with S1, S2, and S3 all not-met" else empty end),
+           (if $all_not_met and $r.security_assessment != "not-met"
+            then "S1, S2, and S3 all not-met require security_assessment not-met" else empty end),
+           (if $has_met and ($r.security_assessment != "met" or ($r.security | not))
+            then "a met S1-S3 condition requires security true and security_assessment met" else empty end),
+           (if $r.security_assessment == "met" and ($r.security | not)
+            then "security_assessment met requires security true" else empty end)
+         ]
+    end;
+
 # Every problem one review-loop record (schema 2) has; an empty array means the record is valid.
 def round_record_errors:
   . as $r
@@ -185,7 +234,7 @@ def round_record_errors:
     ["schema", "finding_id", "repo", "pr", "revision", "time", "category", "cause_key", "severity", "security",
      "file", "line", "description", "impact", "evidence", "recommendation", "status"] as $keys
     | [
-        (($r | keys) - $keys - ["reports", "provenance"] | .[] | "unknown key \(.)"),
+        (($r | keys) - $keys - ["reports", "provenance", "disposition", "splinter_provenance", "security_assessment", "s1", "s2", "s3"] | .[] | "unknown key \(.)"),
         ($keys - ($r | keys) | .[] | "missing key \(.)"),
         (if $r.schema == 2 then empty else "schema must be 2" end),
         # The findings one record merges; a record an older version wrote has none.
@@ -205,6 +254,13 @@ def round_record_errors:
         (if isstr($r.cause_key; "^[a-z0-9-]+$") then empty else "cause_key must match [a-z0-9-]+" end),
         (if ($r.severity | severity_rank) > 0 then empty else "severity must be critical, high, medium, or low" end),
         (if ($r.security | type) == "boolean" then empty else "security must be true or false" end),
+        security_assessment_errors[],
+        (if ($r | has("disposition") | not) then empty
+         elif ($r.disposition | type == "object" and keys == ["finding_id","kind","reason","source_revision","url"])
+           and $r.disposition.kind == "follow-up" and $r.disposition.finding_id == $r.finding_id
+           and $r.disposition.source_revision == $r.revision and $r.severity != "critical" and $r.security == false
+           and $r.security_assessment == "not-met" and textok($r.disposition.reason)
+           and isstr($r.disposition.url; "^https://[^[:space:]]+$") then empty else "invalid filed disposition" end),
         (if isstr($r.file; "^[A-Za-z0-9_./@+-]{1,300}$") then empty else "file must be a path of at most 300 characters" end),
         (if $r.line == null or (($r.line | type) == "number" and ($r.line | floor) == $r.line and $r.line > 0) then empty
          else "line must be null or a positive integer" end),
@@ -236,7 +292,7 @@ def unq: trim | sub("^`+"; "") | sub("`+$"; "") | trim;
 def close: (if .cur != null then .items += [.cur] | .cur = null else . end) | .field = null;
 def fieldkey($n):
   ($n | ascii_downcase | gsub("\\s+"; " ") | trim) as $k
-  | if ["location", "rule", "provenance", "impact", "faulty example", "test hint", "suggested fix", "deferred", "evidence", "level", "raised by"] | index([$k]) then $k
+  | if ["location", "rule", "provenance", "impact", "faulty example", "test hint", "suggested fix", "deferred", "evidence", "level", "raised by", "security assessment", "s1 result", "s1 evidence", "s2 result", "s2 evidence", "s3 result", "s3 evidence", "s1 evidence json", "s2 evidence json", "s3 evidence json", "filed disposition"] | index([$k]) then $k
     elif $k == "expected behavior" or $k == "expected behaviour" then "expected behavior"
     else "_ignored" end;
 def addline($l):
@@ -244,6 +300,10 @@ def addline($l):
   | if .cur != null and $f != null then .cur.fields[$f] += "\n" + $l else . end;
 # A field value without its code fences, trimmed and capped. Null when it is empty.
 def body: split("\n") | map(select(test("^\\s*(```|~~~)") | not)) | join("\n") | trim | .[0:4000] | if . == "" then null else . end;
+def condition_evidence($fields; $name):
+  if $fields | has($name + " json") then
+    if $fields | has($name) then error("duplicate evidence encoding") else $fields[$name + " json"] | fromjson end
+  else ($fields[$name] // "") | body end;
 # A decision of the orchestrator that the finding is outside the assignment: the phrase, a dash, and a reason. It is a
 # deferral that files no sub-issue, so it carries no URL.
 def outside_assignment: test("outside the assignment\\s*[-–—]+\\s*\\S"; "i");
@@ -305,6 +365,13 @@ def subsystem_of($text):
     | (subsystem_of($loc) // ".") as $sub
     | (path_of($loc) // {path: ".", line: null}) as $at
     | ($v.fields.level // "" | body | if . == null then null else ascii_downcase end) as $level
+    | ($v.fields["security assessment"] // "" | body | if . == null then null else ascii_downcase end) as $assessment
+    | ($v.fields["s1 result"] // "" | body | if . == null then null else ascii_downcase end) as $s1_result
+    | condition_evidence($v.fields; "s1 evidence") as $s1
+    | ($v.fields["s2 result"] // "" | body | if . == null then null else ascii_downcase end) as $s2_result
+    | condition_evidence($v.fields; "s2 evidence") as $s2
+    | ($v.fields["s3 result"] // "" | body | if . == null then null else ascii_downcase end) as $s3_result
+    | condition_evidence($v.fields; "s3 evidence") as $s3
     | ($rule | cap("`(?<ref>@(?:rules|skills)/[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:#(?<anchor>[^`]+))?`(?:\\s+\\*(?<ital>[^*]+)\\*)?")) as $rb
     | ($rb // ($rule | cap("(?<ref>@(?:rules|skills)/[A-Za-z0-9_][A-Za-z0-9_./-]*(?:#[A-Za-z0-9_-]+)?)(?:`)?(?:\\s+\\*(?<ital>[^*]+)\\*)?"))) as $r
     | ($r.ref // null | if . == null then null else (. + (if ($r.anchor // null) != null then "#" + $r.anchor else "" end) | sub("[./-]+$"; "")) end) as $ref
@@ -314,11 +381,20 @@ def subsystem_of($text):
           (if ($v.dups | length) > 0 then "\($label): duplicate field(s): \($v.dups | unique | join(", "))" else empty end),
           (if ($absent | length) > 0 then "\($label): missing required field(s): \($absent | join(", "))" else empty end),
           (if $deferred != null and ($deferred | test("https?://[^\\s]+") | not) and ($deferred | outside_assignment | not) then "\($label): Deferred field carries neither a sub-issue URL nor an outside-assignment decision with its reason" else empty end),
-          (if $level != null and ($level | test("^(high|medium|low)$") | not) then "\($label): Level must be High, Medium, or Low" else empty end)
+          (if $level != null and ($level | test("^(high|medium|low)$") | not) then "\($label): Level must be High, Medium, or Low" else empty end),
+          (if $assessment != null and ($assessment | test("^(met|unknown|not-met)$") | not) then "\($label): Security assessment must be met, unknown, or not-met" else empty end),
+          (if $s1_result != null and ($s1_result | test("^(met|unknown|not-met)$") | not) then "\($label): S1 result must be met, unknown, or not-met" else empty end),
+          (if $s2_result != null and ($s2_result | test("^(met|unknown|not-met)$") | not) then "\($label): S2 result must be met, unknown, or not-met" else empty end),
+          (if $s3_result != null and ($s3_result | test("^(met|unknown|not-met)$") | not) then "\($label): S3 result must be met, unknown, or not-met" else empty end)
         ] | join("; ")),
         finding: {
           severity: $v.severity,
           security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view)),
+          filed: (if $v.fields | has("filed disposition") then $v.fields["filed disposition"] | fromjson else null end),
+          security_assessment_claim: $assessment,
+          s1_result_claim: $s1_result, s1_evidence: $s1,
+          s2_result_claim: $s2_result, s2_evidence: $s2,
+          s3_result_claim: $s3_result, s3_evidence: $s3,
           category: (if $parts != null then ($parts[0] | sub("\\.md$"; "") | ascii_downcase)
                      elif $v.section | test("^Functional Review"; "i") then "assignment" else "unclassified" end),
           cause_key: (if $parts != null and ($parts | length) > 1 then ($parts[1] | slug)
@@ -389,30 +465,60 @@ EOF
 
 # Round mode: build the review-loop records (schema 2) from the parsed findings and the identities computed
 # outside jq. A finding is security-relevant (the S1-S3 carve-out) when its Rule or Suggested fix field cites a
-# security rule or a security lens anywhere, when its `Raised by` value names the security view (`security_lens`), when its
+# security rule or a security lens anywhere, when its concrete record evidence establishes S1-S3, when its
 # evidence is an exploit path, or when its rule, location, or title names a security surface. The match is broad on
 # purpose: a false positive keeps a finding blocking and shows a known point only as its link, a false negative would
 # let it be dismissed, deferred, or described in a known point.
 JQ_ROUND=''
 IFS= read -r -d '' JQ_ROUND <<'EOF' || true
 def is_security($f):
-  $f.security_lens
+  false
   or ($f.category | test("^(rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)(/|$))"))
   or ($f.rule_text | test("rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)/"; "i"))
   or ($f.evidence // "" | ascii_downcase | test("^[^a-z0-9]*exploit-path"))
   or ([$f.category, $f.cause_key, $f.file, $f.title] | join(" ") | ascii_downcase
       | test("auth|login|passw|session|cookie|token|csrf|xss|inject|secret|credential|crypt|signature|permission|polic|privilege|idor|ssrf|open.?redirect|upload|traversal|payment|billing|pii|rate.?limit|brute|security|sanitiz|escap|deserializ|mass.?assign|\\bcsp\\b|\\bcors\\b|\\btls\\b|certificat"));
 
+def concrete_absence($e): ($e | type) == "string" and ($e | test("^(absent|no):\\s*\\S"; "i"));
+def concrete_presence($e): ($e | type) == "string" and ($e | test("^(met|present):\\s*\\S"; "i"));
+def condition($claim; $evidence):
+  {result: (if $claim != null then $claim
+            elif concrete_absence($evidence) then "not-met"
+            elif concrete_presence($evidence) then "met"
+            else "unknown" end), evidence: $evidence};
+def assessment($f; $conditions):
+  if is_security($f) or any($conditions[]; .result == "met") then "met"
+  elif $f.security_assessment_claim == "not-met" and all($conditions[]; .result == "not-met") then "not-met"
+  elif all($conditions[]; .result == "not-met") then "not-met" else "unknown" end;
+def condition_rank: if . == "met" then 3 elif . == "unknown" then 2 else 1 end;
+def stricter_condition($left; $right):
+  if ($right.result | condition_rank) > ($left.result | condition_rank) then $right
+  elif ($right.result | condition_rank) < ($left.result | condition_rank) then $left
+  elif $left.evidence == null and $right.evidence != null then $right else $left end;
+def combined_assessment($security; $conditions):
+  if $security or any($conditions[]; .result == "met") then "met"
+  elif all($conditions[]; .result == "not-met") then "not-met"
+  else "unknown" end;
+
 [ .findings | to_entries[]
   | .key as $i | .value as $f
+  | [condition($f.s1_result_claim; $f.s1_evidence), condition($f.s2_result_claim; $f.s2_evidence), condition($f.s3_result_claim; $f.s3_evidence)] as $conditions
+  | (assessment($f; $conditions)) as $assessment
   | {schema: 2, finding_id: $ids[$i], repo: $repo, pr: $pr, revision: $rev, time: $time,
      category: $f.category, cause_key: $f.cause_key,
      severity: (if $f.severity == "critical" then "critical" else ($f.level // "medium") end),
-     security: is_security($f), file: $f.file, line: $f.line,
+     security: (is_security($f) or $assessment == "met"),
+     splinter_provenance: (if $f.security_lens then $view_origins.raised else $view_origins.other end),
+     security_assessment: $assessment,
+     s1: $conditions[0], s2: $conditions[1], s3: $conditions[2], file: $f.file, line: $f.line,
      description: (if ($f.title | test("\\S")) then $f.title else ($f.cause_hypothesis | .[0:200]) end),
      impact: $f.cause_hypothesis, evidence: $f.evidence, recommendation: $f.proposed_fix,
      provenance: $f.provenance,
-     status: (if $f.verify then "needs-verification" else "new" end), reports: 1} ]
+     status: (if $f.verify then "needs-verification" else "new" end), reports: 1}
+  | if $f.filed != null then .disposition = $f.filed else . end
+  | if $f.severity != "critical" and (.security | not) and ($f.security_lens | not) and
+      ([$f.security_assessment_claim,$f.s1_result_claim,$f.s2_result_claim,$f.s3_result_claim,$f.s1_evidence,$f.s2_evidence,$f.s3_evidence] | all(. == null))
+    then del(.security_assessment,.s1,.s2,.s3) else . end ]
 # One identity is one record: the higher severity, the more blocking status, and a security flag on either side win.
 # `reports` counts the findings the record merges, so a reader knows when one record stands for several defects.
 | reduce .[] as $r ([];
@@ -422,10 +528,19 @@ def is_security($f):
           (if ($r.severity | severity_rank) > (.severity | severity_rank) then .severity = $r.severity else . end)
           | (if ($r.status | status_rank) > (.status | status_rank) then .status = $r.status | .evidence = $r.evidence else . end)
           | .security = (.security or $r.security)
+          | .splinter_provenance = (if .splinter_provenance == $view_origins.raised or $r.splinter_provenance == $view_origins.raised then $view_origins.raised else $view_origins.other end)
+          | if (.disposition // null) != ($r.disposition // null) then del(.disposition) else . end
+          | if has("security_assessment") or ($r | has("security_assessment")) then
+            .s1 = stricter_condition((.s1 // $r.s1); ($r.s1 // .s1))
+          | .s2 = stricter_condition((.s2 // $r.s2); ($r.s2 // .s2))
+          | .s3 = stricter_condition((.s3 // $r.s3); ($r.s3 // .s3))
+          | .security_assessment = combined_assessment(.security; [.s1, .s2, .s3]) else . end
           | .provenance = (if .provenance == "regression" or $r.provenance == "regression" then "regression"
                            elif .provenance == "pre-existing" and $r.provenance == "pre-existing" then "pre-existing" else null end)
           | .reports += 1)
       end)
+| if ($view_origins | has("raised")) then . else
+    map(del(.splinter_provenance,.security_assessment,.s1,.s2,.s3) | .status = "needs-verification") end
 EOF
 
 # Stage C: merge the new records into the stored ones. Reads {old, new} and returns {records, added,
@@ -462,12 +577,12 @@ EOF
 
 # validate_store <file> — print the problems with a record store (schema 1, one per line). Silent when valid.
 validate_store() {
-  jq -n -r -L "$HERE" "$JQ_COMMON"' [inputs] | store_errors[]' "$1" 2>&1 || true
+  record_jq -n -r "$JQ_COMMON"' [inputs] | store_errors[]' "$1" 2>&1 || true
 }
 
 # validate_file <file> — print the problems with a record file of either schema (one per line). Silent when valid.
 validate_file() {
-  jq -n -r -L "$HERE" "$JQ_COMMON"' [inputs] | file_errors[]' "$1" 2>&1 || true
+  record_jq -n -r "$JQ_COMMON"' [inputs] | file_errors[]' "$1" 2>&1 || true
 }
 
 cmd_validate() {
@@ -532,7 +647,7 @@ read_report() {
     '[["status", $a, $sa], ["counts", $b, $sb], ["reviewed revision", $c, $sc], ["last updated", $d, $sd]]
      | map(select(.[2] == 1) | {(.[0]): .[1]}) | add // {}')"
 
-  if ! jq -R -s -c -L "$HERE" --arg security_view "$SECURITY_VIEW_RE" --argjson maxDefer "$MAX_DEFERRALS" --argjson head "$header_json" "$JQ_COMMON"$'\n'"$JQ_PARSE" "$tmp/report" >"$tmp/parsed.json" 2>"$tmp/jq.err"; then
+  if ! record_jq -R -s -c --arg security_view "$SECURITY_VIEW_RE" --argjson maxDefer "$MAX_DEFERRALS" --argjson head "$header_json" "$JQ_COMMON"$'\n'"$JQ_PARSE" "$tmp/report" >"$tmp/parsed.json" 2>"$tmp/jq.err"; then
     fail_input "the review report could not be read: $(safe_display "$(head -n 1 "$tmp/jq.err")")"
   fi
 
@@ -608,7 +723,7 @@ cmd_extract() {
 
   # The records built here must satisfy the schema before they leave the script.
   local problems
-  problems="$(jq -r -L "$HERE" "$JQ_COMMON"' store_errors[]' "$tmp/new.json")"
+  problems="$(record_jq -r "$JQ_COMMON"' store_errors[]' "$tmp/new.json")"
   if [[ -n "$problems" ]]; then
     while IFS= read -r line; do
       echo "$PROG: $(safe_display "$line")" >&2
@@ -678,6 +793,15 @@ cmd_round() {
 
   read_report "$input" "$tmp"
 
+  # An installation without the command-owned mapping can return only ungraded findings.
+  # Never discard an explicit assessment or filing to make a modern report fit that legacy shape.
+  if [[ "$SECURITY_VIEW_ORIGINS" == '{}' ]] && jq -e 'any(.findings[];
+      [.filed,.security_assessment_claim,.s1_result_claim,.s2_result_claim,.s3_result_claim,.s1_evidence,.s2_evidence,.s3_evidence]
+      | any(. != null))' "$tmp/parsed.json" >/dev/null; then
+    echo "$PROG: a typed review assessment needs the command-owned provenance mapping" >&2
+    exit 3
+  fi
+
   # A blocking finding of a review round names its evidence. Store mode keeps reading reports written
   # before the Evidence field existed; a round of the loop never does.
   local unproven
@@ -700,12 +824,12 @@ cmd_round() {
   local ids
   ids="$(jq -R -s -c 'split("\n") | map(select(. != ""))' "$tmp/ids")"
 
-  jq -c -L "$HERE" --arg repo "$repo" --argjson pr "$pr" --arg rev "$(jq -r '.revision' "$tmp/parsed.json")" \
+  record_jq -c --arg repo "$repo" --argjson pr "$pr" --arg rev "$(jq -r '.revision' "$tmp/parsed.json")" \
     --arg time "$(jq -r '.time' "$tmp/parsed.json")" --argjson ids "$ids" \
     "$JQ_COMMON"$'\n'"$JQ_ROUND" "$tmp/parsed.json" >"$tmp/round.json"
 
   local problems
-  problems="$(jq -r -L "$HERE" "$JQ_COMMON"' file_errors[]' "$tmp/round.json")"
+  problems="$(record_jq -r "$JQ_COMMON"' file_errors[]' "$tmp/round.json")"
   if [[ -n "$problems" ]]; then
     while IFS= read -r line; do
       echo "$PROG: $(safe_display "$line")" >&2
@@ -1134,9 +1258,17 @@ self_test() {
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q1.md" >"$tmp/q1.out"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q2.md" >"$tmp/q2.out"
   check 'round: a finding with evidence is a new schema-2 record with file and line' "$(jq -e '
-      (keys | length) == 19 and .schema == 2 and (.finding_id | test("^r-[0-9a-f]{16}$")) and .status == "new" and .provenance == "regression"
-      and .severity == "critical" and .security == true and .file == "app/Http/Orders.php" and .line == 42' "$tmp/q1.out" >/dev/null && echo 0 || echo 1)"
+      (keys | length) == 24 and .schema == 2 and (.finding_id | test("^r-[0-9a-f]{16}$")) and .status == "new" and .provenance == "regression"
+      and .severity == "critical" and .security == true and .security_assessment == "met"
+      and .file == "app/Http/Orders.php" and .line == 42' "$tmp/q1.out" >/dev/null && echo 0 || echo 1)"
   check 'round: the same finding on another line in other words keeps its finding_id' "$([[ "$(jq -r .finding_id "$tmp/q1.out")" == "$(jq -r .finding_id "$tmp/q2.out")" ]] && echo 0 || echo 1)"
+  { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Critical 'Copied step' 'src/Foo/Critical.php:30' "$STRUCT" 'logic-trace — the step is copied'; } >"$tmp/nonsecurity-critical.md"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/nonsecurity-critical.md" >"$tmp/nonsecurity-critical.out"
+  check 'round: a non-security Critical keeps truthful unknown S1-S3 assessment and its Critical severity' "$(jq -e '
+      .severity == "critical" and .security == false and .security_assessment == "unknown"
+      and .s1 == {result: "unknown", evidence: null} and .s2 == {result: "unknown", evidence: null}
+      and .s3 == {result: "unknown", evidence: null}' "$tmp/nonsecurity-critical.out" >/dev/null && echo 0 || echo 1)"
+  run_case 'round: a non-security Critical with truthful unknown S1-S3 assessment passes --validate' 0 no -- --validate "$tmp/nonsecurity-critical.out"
 
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Critical 'Raw query' 'app/Http/Orders.php:42' "$SEC" 'exploit-path — a'; finding Critical 'Raw query' 'app/Http/Invoices.php:8' "$SEC" 'exploit-path — b'; } >"$tmp/q3.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q3.md" >"$tmp/q3.out"
@@ -1190,9 +1322,8 @@ self_test() {
   jq -c '. + {("known_" + "rules"): ["rules/php/core-standards"]}' "$tmp/q1.out" >"$tmp/kr-bad.jsonl"
   run_case 'round: a record with the rule list key of an earlier version is rejected by --validate' 3 yes -- --validate "$tmp/kr-bad.jsonl"
 
-  # The independent security view is named by `Raised by`. The names come from the command-owned helper, so this
-  # file spells none of them: the first and the last value of the pattern stand for the two names of the view.
-  # A finding of a non-security rule and title is security-relevant only through that field.
+  # The independent security view is named by `Raised by`. Its provenance remains separate from the S1-S3 result.
+  # The names come from the command-owned helper, so this file spells none of them.
   local view_one="${SECURITY_VIEW_RE%%|*}" view_both="${SECURITY_VIEW_RE##*|}" other_view='ordinary-reviewer'
   raised_by_round() {
     { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Copied step' 'src/Foo/Bar.php:30' "$STRUCT" 'logic-trace — the step is copied' \
@@ -1202,18 +1333,51 @@ self_test() {
     "$([[ "$SECURITY_VIEW_RE" != '.' && -n "$view_one" && -n "$view_both" && ! "$other_view" =~ $SECURITY_VIEW_RE ]] && echo 0 || echo 1)"
   raised_by_round q11 "$view_one"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q11.md" >"$tmp/q11.out"
-  check 'round: a finding raised by the security view is security-relevant although its rule and title are not' "$(jq -e '.security == true' "$tmp/q11.out" >/dev/null && echo 0 || echo 1)"
+  check 'round: a security-view finding keeps independent provenance until S1-S3 establish security' "$(jq -e --arg origin "$view_one" '.security == false and .splinter_provenance == $origin and .security_assessment == "unknown"' "$tmp/q11.out" >/dev/null && echo 0 || echo 1)"
   raised_by_round q12 "$view_both"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q12.md" >"$tmp/q12.out"
-  check 'round: a finding raised by both views is security-relevant although its rule and title are not' "$(jq -e '.security == true' "$tmp/q12.out" >/dev/null && echo 0 || echo 1)"
+  check 'round: either security-view name keeps the same independent provenance' "$(jq -e --arg origin "$view_one" '.security == false and .splinter_provenance == $origin and .security_assessment == "unknown"' "$tmp/q12.out" >/dev/null && echo 0 || echo 1)"
   raised_by_round q13 "$other_view"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q13.out"
-  check 'round: a finding raised by another reviewer is not security-relevant' "$(jq -e '.security == false' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"
+  check 'round: a finding raised by another reviewer has no security-view provenance' "$(jq -e --arg origin "not-$view_one" '.security == false and .splinter_provenance == $origin' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"
+  jq -c '.status = "known"' "$tmp/q13.out" >"$tmp/known-non-attribution.jsonl"
+  run_case 'round: a known ordinary non-security Moderate still passes --validate' 0 no -- --validate "$tmp/known-non-attribution.jsonl"
   # Without the command tree the helper is unavailable: every non-empty value counts as the security view.
   mkdir -p "$tmp/no-commands/skills"
   cp -R "$HERE" "$tmp/no-commands/skills/_shared"
   "$tmp/no-commands/skills/_shared/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q14.out"
-  check 'round: a finding raised by another reviewer is security-relevant when the security view helper is unavailable' "$(jq -e '.security == true' "$tmp/q14.out" >/dev/null && echo 0 || echo 1)"
+  check 'round: unavailable roster attribution remains ungraded and requires reassessment' "$(jq -e '.security == false and .status == "needs-verification" and (has("splinter_provenance") | not) and (has("security_assessment") | not)' "$tmp/q14.out" >/dev/null && echo 0 || echo 1)"
+
+  # An explicitly evidenced security-view Moderate is one valid non-security not-met record. Each S1-S3 condition retains
+  # its typed result and its evidence for the later filing and final-barrier owners.
+  {
+    head_of "$SHA1" 2026-10-01T10:00:00Z
+    finding Moderate 'Copied step' 'src/Foo/Bar.php:30' "$STRUCT" 'logic-trace — the step is copied'
+    printf -- '- **Raised by:** %s\n- **Security assessment:** not-met\n' "$view_one"
+    printf -- '- **S1 result:** not-met\n- **S1 evidence:** absent: no S1 condition applies.\n'
+    printf -- '- **S2 result:** not-met\n- **S2 evidence:** absent: no S2 condition applies.\n'
+    printf -- '- **S3 result:** not-met\n- **S3 evidence:** absent: no S3 condition applies.\n'
+  } >"$tmp/attribution-not-met.md"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/attribution-not-met.md" >"$tmp/attribution-not-met.out"
+  check 'round: a fully evidenced security-view Moderate retains independent provenance and typed S1-S3 absence' "$(jq -e --arg origin "$view_one" '
+      .severity == "medium" and .security == false and .splinter_provenance == $origin and .security_assessment == "not-met"
+      and .s1 == {result: "not-met", evidence: "absent: no S1 condition applies."}
+      and .s2 == {result: "not-met", evidence: "absent: no S2 condition applies."}
+      and .s3 == {result: "not-met", evidence: "absent: no S3 condition applies."}' "$tmp/attribution-not-met.out" >/dev/null && echo 0 || echo 1)"
+  local missing_map_status=0
+  "$tmp/no-commands/skills/_shared/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/attribution-not-met.md" >"$tmp/no-owner-record" || missing_map_status=$?
+  check 'a typed round without a mapping is refused before emitting findings' "$([[ "$missing_map_status" -eq 3 && ! -s "$tmp/no-owner-record" ]] && echo 0 || echo 1)"
+  run_case 'round: a fully evidenced non-security security-view Moderate passes --validate' 0 no -- --validate "$tmp/attribution-not-met.out"
+  jq -c 'del(.s1)' "$tmp/attribution-not-met.out" >"$tmp/attribution-missing.jsonl"
+  run_case 'round: missing typed S1 evidence fails closed' 3 yes -- --validate "$tmp/attribution-missing.jsonl"
+  jq -c '.s2 = {result: "not-met"}' "$tmp/attribution-not-met.out" >"$tmp/attribution-malformed.jsonl"
+  run_case 'round: malformed typed S2 evidence fails closed' 3 yes -- --validate "$tmp/attribution-malformed.jsonl"
+  jq -c '.s1 = {result: "met", evidence: "met: an S1 condition applies."}' "$tmp/attribution-not-met.out" >"$tmp/attribution-contradictory.jsonl"
+  run_case 'round: an actual met S1 contradicting not-met fails closed' 3 yes -- --validate "$tmp/attribution-contradictory.jsonl"
+  jq -c '.security_assessment = "unknown"' "$tmp/attribution-not-met.out" >"$tmp/attribution-unknown-contradiction.jsonl"
+  run_case 'round: unknown aggregate assessment contradicting three not-met conditions fails closed' 3 yes -- --validate "$tmp/attribution-unknown-contradiction.jsonl"
+  jq -c '.severity = "critical"' "$tmp/attribution-not-met.out" >"$tmp/attribution-critical.jsonl"
+  run_case 'round: a Critical finding can truthfully carry three evidenced negatives' 0 no -- --validate "$tmp/attribution-critical.jsonl"
 
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Critical 'Raw query' 'app/Http/Orders.php:42' "$SEC" 'exploit-path — run $(touch '"$tmp"'/pwned-ev); `rm -rf /` | sh && echo ok > x'; } >"$tmp/q8.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q8.md" >"$tmp/q8.out"

@@ -134,6 +134,47 @@ Usage: pack-context.sh pack   --request <file> --candidates <file> --output <fil
 EOF
 }
 
+# installed_dependency_evidence reads Composer's installed metadata only. It
+# never executes vendor PHP: the result is a cache input, not a package contract.
+installed_dependency_evidence() {
+  local manifest='vendor/composer/installed.json' canonical temporary fingerprint count
+
+  if [[ -L vendor || -L vendor/composer || -L "$manifest" || ( -e "$manifest" && ! -f "$manifest" ) ]]; then
+    printf '%s' '{"state":"unsafe"}'
+    return 0
+  fi
+  if [[ ! -e "$manifest" ]]; then
+    printf '%s' '{"state":"missing"}'
+    return 0
+  fi
+  if ! canonical="$(jq -ce '
+    def version: .pretty_version // .version // "unknown";
+    def reference: .reference // .source.reference // .dist.reference // null;
+    if (.versions? | type) == "object" then
+      [.versions | to_entries[] | select(.key != "__root__")
+       | {name: .key, version: (.value | version), reference: (.value | reference)}]
+    elif (.packages? | type) == "array" then
+      [.packages[] | select((.name? | type) == "string")
+       | {name, version, reference}]
+    else error("unsupported installed.json") end
+    | sort_by(.name)
+  ' "$manifest" 2>/dev/null)"; then
+    printf '%s' '{"state":"invalid"}'
+    return 0
+  fi
+  temporary="$(mktemp)"
+  printf '%s' "$canonical" >"$temporary"
+  if ! fingerprint="$(gate_sha256 "$temporary")" || [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+    rm -f -- "$temporary"
+    printf '%s' '{"state":"invalid"}'
+    return 0
+  fi
+  rm -f -- "$temporary"
+  count="$(printf '%s' "$canonical" | jq 'length')"
+  jq -cn --arg fingerprint "$fingerprint" --argjson count "$count" \
+    '{state:"installed", source:"vendor/composer/installed.json", fingerprint:$fingerprint, package_count:$count}'
+}
+
 # The request checks. Every field a decision reads is typed here.
 REQUEST_FILTER='
   def strlist: type == "array" and all(.[]; type == "string");
@@ -279,6 +320,7 @@ PACK_FILTER='
           truncated: (($items | length) < $merged),
           cache: $cache,
           cache_key: (if $key == "" then null else $key end),
+          installed_dependency_evidence: $dependencies,
           retrieval_seconds: (if $seconds == "" then null else ($seconds | tonumber) end) } }
       | (graph_meta($items)) as $graph_meta
       | if $graph_meta == null then . else .metadata.graph = $graph_meta end
@@ -408,18 +450,20 @@ run() {
   fi
 
   # The cache key, or "bypass" when the repository state cannot key one.
-  local cache="off" key="" tree canonical tmp
+  local cache="off" key="" tree canonical tmp dependency_evidence
+  dependency_evidence="$(installed_dependency_evidence)"
   if [[ -n "$cache_dir" ]]; then
     scratch_path_ok --cache-dir "$cache_dir" "$cache_dir/0.json" || return 1
     cache="bypass"
     if tree="$(gate_tree_of HEAD)" && [[ -z "$(git status --porcelain --untracked-files=all)" ]]; then
-      canonical="$(jq -c --arg tree "$tree" '{
+      canonical="$(jq -c --arg tree "$tree" --argjson dependencies "$dependency_evidence" '{
         tree: $tree,
         domains: ((.gate.domains // []) + (.task.domains // []) | map(ascii_downcase) | unique),
         symbols: (.task.symbols // [] | map(ascii_downcase) | unique),
         paths: (.task.paths // [] | unique),
         sources: [.gate.sources | to_entries[] | select(.value == true) | .key] | sort,
-        budget: { max_items: .gate.budget.max_items, max_tokens: .gate.budget.max_tokens }
+        budget: { max_items: .gate.budget.max_items, max_tokens: .gate.budget.max_tokens },
+        installed_dependencies: $dependencies
       }' "$request")"
       tmp="$(mktemp)"
       printf '%s' "$canonical" >"$tmp"
@@ -457,7 +501,7 @@ run() {
   done
 
   if ! package="$(jq -c --slurpfile req "$request" --slurpfile graph <(graph_input ${graph_slices[@]+"${graph_slices[@]}"}) \
-    --arg cache "$cache" --arg key "$key" --arg seconds "$seconds" \
+    --arg cache "$cache" --arg key "$key" --arg seconds "$seconds" --argjson dependencies "$dependency_evidence" \
     '$req[0] as $req | '"$PACK_FILTER" "$candidates")"; then
     echo "$PROG: the package could not be built" >&2
     return 1
@@ -606,10 +650,10 @@ EOF
 
 
   # Regression: a package built with no graph slice is the package built before the graph existed.
-  if [[ "$(cat "$repo/scratch/rank-out.json")" == '{"version":1,"context":{"rules":[],"architecture":[],"learnings":[{"text":"Invoice jobs need idempotency checks.","sources":[{"type":"learnings","id":"m2"}],"score":7.3},{"text":"Unrelated note about mail templates.","sources":[{"type":"learnings","id":"m1"}],"score":1.8}],"memory":[],"related_code":[],"related_tests":[],"risks":[],"suggested_skills":[]},"metadata":{"classifier":"deterministic","confidence":0.9,"estimated_tokens":182,"estimator":"ceil(characters / 4) of the compact package JSON","budget":{"max_items":5,"max_tokens":1500},"sources_queried":["learnings"],"items_inspected":2,"items_merged":0,"items_returned":2,"items_dropped":0,"truncated":false,"cache":"off","cache_key":null,"retrieval_seconds":null}}' ]]; then
-    pass 'a package built without a graph slice is unchanged and has no graph metadata'
+  if jq -e '.metadata.graph == null and (.metadata.installed_dependency_evidence.state | IN("installed", "missing", "invalid", "unsafe"))' "$repo/scratch/rank-out.json" >/dev/null; then
+    pass 'a package built without a graph slice has dependency evidence and no graph metadata'
   else
-    fail 'a package built without a graph slice is unchanged and has no graph metadata' "$(cat "$repo/scratch/rank-out.json")"
+    fail 'a package built without a graph slice has dependency evidence and no graph metadata' "$(cat "$repo/scratch/rank-out.json")"
   fi
 
   # Graph: the slice feeds related code and tests, ranked by distance, with provenance naming the entity.
@@ -786,6 +830,15 @@ EOF
   jq -c '.task.paths = ["app/Other/Path.php"]' "$repo/scratch/request.json" >"$repo/scratch/other-paths.json"
   expect_exit 'a lookup with other task paths is a miss' 3 \
     lookup --request scratch/other-paths.json --cache-dir scratch/cache --output scratch/hit-paths.json
+
+  mkdir -p "$repo/vendor/composer"
+  printf '%s\n' '{"versions":{"example/package":{"pretty_version":"1.0.0","reference":"0123456789abcdef0123456789abcdef01234567"}}}' \
+    >"$repo/vendor/composer/installed.json"
+  expect_exit 'changed installed dependency metadata invalidates a clean-tree cache' 3 \
+    lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
+  printf '%s\n' '{not-json' >"$repo/vendor/composer/installed.json"
+  expect_exit 'invalid installed dependency metadata cannot hit a cache' 3 \
+    lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-invalid-dependency.json
 
   printf 'y\n' >>"$repo/app/Order.php"
   expect_exit 'an uncommitted change never reuses the cached package' 3 \

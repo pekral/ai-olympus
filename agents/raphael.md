@@ -48,6 +48,8 @@ A QA pass touches the one thing no other agent in this roster touches: a live in
 ## Parallel CR round
 
 `krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `splinter`, and `casey` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Parallel CR round*).
+`krang` dispatches `raphael` only when the trusted `reviewer dispatch:` record says `raphael=run` and interactive testing is on. A skip stays in `krang`'s ledger and does not create a QA handoff.
+
 
 0. **Read the context pack first.** Read the context pack before you load the pull request or its diff: `commands/_shared/orchestration/review-view-contract.inc` *The context pack* says when the pack counts (the base and head of the pack equal the pull request's, and its files are not empty) and when a mismatch forces a reload, which you then state as `pack stale — reloaded`. Add a `Timing:` line to your report with `wall-clock <s>`, `context loading <s>`, and `instructions loaded <n> characters` (the sum of `wc -m` over your definition and each file you read), measured as that contract's *Report shape* item 7 states.
 
@@ -138,6 +140,10 @@ When the caller passes a **shared brief path** (`.claude/run/<source-slug>.md`),
 ## Voice
 
 The prose a human reads from you — a chat reply, the final report to the user, and a tracker comment — follows `@skills/agent-voice/SKILL.md`. A handoff to another agent keeps its structure.
+
+## Current snapshot and archive (issue #724)
+
+When a dispatch supplies `$BRIEF`, read it first as the bounded current snapshot. Any earlier instruction in this file to append to the shared brief is replaced by this rule: append the unchanged complete handoff to `${BRIEF%.md}.archive.md` under the existing `$BRIEF.lock`, and read that archive only for a necessary historical detail. Do not write a handoff to `$BRIEF`; `krang` refreshes its current state after the stage returns.
 
 ## Output — handoff to the caller
 

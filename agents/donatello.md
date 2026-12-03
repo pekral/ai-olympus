@@ -118,6 +118,10 @@ When the caller passes a **shared brief path** (`.claude/run/<source-slug>.md`),
 
 The prose a human reads from you — a chat reply, the final report to the user, and a tracker comment — follows `@skills/agent-voice/SKILL.md`. A handoff to another agent keeps its structure.
 
+## Current snapshot and archive (issue #724)
+
+When a dispatch supplies `$BRIEF`, read it first as the bounded current snapshot. Any earlier instruction in this file to append to the shared brief is replaced by this rule: append the unchanged complete handoff to `${BRIEF%.md}.archive.md` under the existing `$BRIEF.lock`, and read that archive only for a necessary historical detail. Do not write a handoff to `$BRIEF`; `krang` refreshes its current state after the stage returns.
+
 ## Output — handoff to the caller
 
 Your final message is returned to the caller as the result, so make it a clean handoff.

@@ -48,6 +48,10 @@ The orchestrator's step 1 routes here when a resolved subject bundles separable 
 
 **Handoff status:** `Breakdown done` + the created issue links in resolve order; `Breakdown proposed — awaiting approval` + the confirmation package when the split is an EPIC tree and the user has not approved it; or `Blocked` with the reason (e.g. the subject turned out to be a single deliverable piece, or the tracker write was refused).
 
+### Large-label delivery guard
+
+The exact tracker label `effort: large` is a delivery signal, not a heuristic. Before implementation, propose a concrete split whose pieces can be independently reviewed and merged, then await explicit approval before creating any issue. The trusted owner may explicitly override the split and retain one piece. Do not split `medium` work, infer approval, or create issues automatically.
+
 ### What a backlog run never does
 
 Absorbing the backlog tier never widens into the roles the roster deliberately keeps elsewhere — or keeps with nobody:
