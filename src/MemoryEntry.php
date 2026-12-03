@@ -42,6 +42,7 @@ final readonly class MemoryEntry
      */
     public static function fromArray(array $data, bool $legacy = false): self
     {
+        [$category, $causeKey] = self::defectKind($data);
         $entry = new self(
             self::text($data, 'slug'),
             self::text($data, 'role'),
@@ -53,27 +54,11 @@ final readonly class MemoryEntry
             self::text($data, 'example', required: false),
             self::text($data, 'source', required: !$legacy),
             self::text($data, 'added', required: !$legacy),
-            self::text($data, 'category', required: false),
-            self::text($data, 'cause_key', required: false),
+            $category,
+            $causeKey,
         );
 
-        foreach (['slug' => '/^[a-z0-9][a-z0-9-]{0,99}$/', 'added' => '/^(\d{4}-\d{2}-\d{2})?$/'] as $field => $pattern) {
-            if (preg_match($pattern, $entry->{$field}) !== 1) {
-                throw InstallerFailure::memoryEntryInvalid(sprintf('"%s" has the wrong format', $field));
-            }
-        }
-
-        if (!self::isRole($entry->role)) {
-            throw InstallerFailure::memoryEntryInvalid('"role" has the wrong format');
-        }
-
-        if (($entry->category === '') !== ($entry->causeKey === '')) {
-            throw InstallerFailure::memoryEntryInvalid('"category" and "cause_key" must be given together');
-        }
-
-        if (($entry->category !== '' && !self::isCategory($entry->category)) || ($entry->causeKey !== '' && !self::isCauseKey($entry->causeKey))) {
-            throw InstallerFailure::memoryEntryInvalid('"category" or "cause_key" has the wrong format');
-        }
+        self::assertFormat($entry);
 
         if (!$legacy) {
             self::assertTldr($entry);
@@ -115,12 +100,45 @@ final readonly class MemoryEntry
 
     public static function isCategory(string $value): bool
     {
-        return preg_match('/^[a-z0-9_./-]+$/', $value) === 1;
+        return preg_match('/^[a-z0-9_.\/-]+$/', $value) === 1;
     }
 
     public static function isCauseKey(string $value): bool
     {
         return preg_match('/^[a-z0-9-]+$/', $value) === 1;
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @return array{0: string, 1: string}
+     */
+    private static function defectKind(array $data): array
+    {
+        $category = self::text($data, 'category', required: false);
+        $causeKey = self::text($data, 'cause_key', required: false);
+
+        if (($category === '') !== ($causeKey === '')) {
+            throw InstallerFailure::memoryEntryInvalid('"category" and "cause_key" must be given together');
+        }
+
+        if (($category !== '' && !self::isCategory($category)) || ($causeKey !== '' && !self::isCauseKey($causeKey))) {
+            throw InstallerFailure::memoryEntryInvalid('"category" or "cause_key" has the wrong format');
+        }
+
+        return [$category, $causeKey];
+    }
+
+    private static function assertFormat(self $entry): void
+    {
+        foreach (['slug' => '/^[a-z0-9][a-z0-9-]{0,99}$/', 'added' => '/^(\d{4}-\d{2}-\d{2})?$/'] as $field => $pattern) {
+            if (preg_match($pattern, $entry->{$field}) !== 1) {
+                throw InstallerFailure::memoryEntryInvalid(sprintf('"%s" has the wrong format', $field));
+            }
+        }
+
+        if (!self::isRole($entry->role)) {
+            throw InstallerFailure::memoryEntryInvalid('"role" has the wrong format');
+        }
     }
 
     private static function assertTldr(self $entry): void

@@ -648,7 +648,7 @@ test(
 );
 
 test(
-    'the read protocol permits only prevention or open-Critical remediation and builds the remediation query from paths and symbols (issue #343)',
+    'the read protocol permits only prevention or open-Critical remediation and builds the remediation query from finding metadata (issue #343)',
     function (): void {
         $rule = compoundEngineeringRuleContents();
 
@@ -663,12 +663,14 @@ test(
         );
         expect($rule)->toContain('does not trigger a read on its own');
         expect($rule)->toContain(
-            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… [--category <category> --cause-key <cause_key>] [--limit <n>] [--run-dir <dir>]`',
+            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… '
+            . '[--category <category> --cause-key <cause_key>] [--limit <n>] [--run-dir <dir>]`',
         );
         expect($rule)->toContain('It builds the query only from the paths and symbols of that finding');
         expect($rule)->toContain('Tracker text never enters the query.');
         expect($rule)->toContain(
-            'the role filter (`role` equal to the given role or `shared`), then the entries whose `paths` name a task path, then the FTS5 `bm25()` ranking',
+            'the role filter (`role` equal to the given role or `shared`), then entries whose `paths` name a task path, '
+            . 'then exact `category` and `cause_key` matches, then the FTS5 `bm25()` ranking',
         );
         expect($rule)->toContain('The same input gives the same output.');
         expect($rule)->toContain('A specialist never loads the memory at the start of its run, and never reads the database itself.');

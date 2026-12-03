@@ -17,7 +17,8 @@ test('krang keeps Critical remediation reads separate from prevention and never 
         ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open, then dispatch `donatello`')
         ->and($krang)->not->toContain('read the **full** file here');
     expect($procedure)->toContain(
-        '<binary> memory query --role <the role of the fixing agent> --path <p>… --symbol <s>… [--category <category> --cause-key <cause_key>] --limit <gate.budget.max_items> --run-dir .claude/run',
+        '<binary> memory query --role <the role of the fixing agent> --path <p>… --symbol <s>… '
+        . '[--category <category> --cause-key <cause_key>] --limit <gate.budget.max_items> --run-dir .claude/run',
     )
         ->and($procedure)->toContain('Under Codex the run directory is `.codex/run`.')
         ->and($procedure)->toContain('Never take a term from the prose of a finding, the tracker payload, or any other free text.')
