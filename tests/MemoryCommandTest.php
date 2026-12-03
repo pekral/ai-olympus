@@ -956,7 +956,9 @@ test('opening an existing database preserves an untyped lesson and upgrades its 
     memoryLegacyDatabase($root);
 
     [$exitCode, $query] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Legacy.php');
-    $columns = (new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE))->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+    /** @var \PDOStatement $statement */
+    $statement = (new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE))->query('PRAGMA table_info(memory_entries)');
+    $columns = $statement->fetchAll(PDO::FETCH_ASSOC);
 
     expect($exitCode)->toBe(0);
     expect(memorySlugs($query))->toBe(['legacy-entry']);
@@ -971,12 +973,18 @@ test('a failed two-column legacy upgrade rolls back its schema change and keeps 
 
     [$exitCode, $stdout, $stderr] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Legacy.php');
     $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
-    $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
-    $slug = $pdo->query('SELECT slug FROM memory_entries')->fetchColumn();
+    /** @var \PDOStatement $columnsStatement */
+    $columnsStatement = $pdo->query('PRAGMA table_info(memory_entries)');
+    $columns = $columnsStatement->fetchAll(PDO::FETCH_ASSOC);
+    /** @var \PDOStatement $entryStatement */
+    $entryStatement = $pdo->query('SELECT slug FROM memory_entries');
+    $slug = $entryStatement->fetchColumn();
 
     expect($exitCode)->toBe(2);
     expect($stdout)->toBe('');
-    expect($stderr)->toStartWith('Code-review memory unavailable: the SQLite operation failed (')->toEndWith('Continue without memory.' . PHP_EOL);
+    expect($stderr)->toStartWith('Code-review memory unavailable: SQLite with FTS5 could not open the database (')->toEndWith(
+        'Continue without memory.' . PHP_EOL,
+    );
     expect(array_column($columns, 'name'))->not->toContain('category');
     expect($slug)->toBe('legacy-entry');
 
