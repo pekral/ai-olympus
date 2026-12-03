@@ -71,6 +71,10 @@ If any check fails:
 
 Read `references/open-merge-decisions.md` and apply it before every merge. An unanswered question stops the merge, and the report lists every question with its answer in a `## Decisions required before merge` section.
 
+#### Wide-merge coordination
+
+After the ordinary gates pin the candidate, run `scripts/wide-merge-preflight.sh preflight` with its canonical loader record. Its cursor-paged open-PR inventory must be `complete`; `unknown` or `wide: null` requires human resolution. A PR is wide only when the temporary bare `merge-tree --name-only -z` evidence reports a conflict. For a complete wide bundle, one trusted owner chooses `wait` or `merge-and-update-all`, pinned to the bundle fingerprint; no-wide asks nothing. After confirming the candidate merged into the default branch, an authorized update matches the current merge commit to each row’s fresh base and reloads that row with `--branch-update-evidence` and uses only GraphQL `updatePullRequestBranch(expectedHeadOid, REBASE)`. Fork, missing, multiple, stale, or unknown contributor/capability evidence is `human-needed`, with no retry, local rebase, or force push.
+
 #### Merge exemptions and the HOTFIX waiver — `references/merge-exemptions.md`
 
 Read `references/merge-exemptions.md` whenever one of these cases may apply. Each case is qualified from evidence this step produces, never from a claim on the pull request:
@@ -137,6 +141,8 @@ The project's fixers and checkers do not run during the branch's working life �
 - On the low-risk path, merge pinned to the gated head (`--match-head-commit <gated head>`), with the base tip read again as the last command before the merge (`references/low-risk-path.md`); a passing gate record never skips the check
 
 ### 5. Post-merge
+
+- **Authorized wide merge.** A matching `merge-and-update-all` decision processes every row of the complete inventory, including clean rows. Record `updated` or `human-needed` for each one, then apply the existing fingerprint, acceptance-criteria, review, CI, and gate rules to a successful rebase.
 
 - Delete branch (if configured)
 - **Remove worktree (opt-in only)** — if an isolated git worktree was explicitly created for this work unit (per `@rules/git/general.md` *Worktrees / Workspaces*), remove it now that the merge is complete:

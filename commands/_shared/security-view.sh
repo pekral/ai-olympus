@@ -4,3 +4,7 @@
 # Lowercase ERE, matched without anchors against the lowercased value.
 # shellcheck disable=SC2034
 SECURITY_VIEW_RE='splinter|both'
+
+# Canonical schema-2 attribution values consumed by the generic finding extractor.
+# shellcheck disable=SC2034
+SECURITY_VIEW_ORIGINS='{"raised":"splinter","other":"not-splinter"}'

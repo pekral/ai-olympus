@@ -22,10 +22,11 @@
 #   review-state.sh scope    --state <file> --changed-files <file|-> [--numstat <file|->]
 #   review-state.sh dismiss  --state <file> --finding <id> --comment <comment-url>
 #   review-state.sh defer    --state <file> --finding <id> (--url <https-url> | --outside-assignment) --reason <text>
+#   review-state.sh owner-drop --state <file> --finding <id> --comment <trusted-owner-comment>
 #   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --covers <text> --snapshot <digest>
 #   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --inspect
 #   review-state.sh known    --state <file> --finding <id> --reopen
-#   review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>]
+#   review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>] [--require-converged]
 #   review-state.sh --self-test
 #
 #   --state          the state file. Every command that writes it refuses a path outside the `.claude/run/` or
@@ -69,6 +70,10 @@
 #                    association itself. It refuses a comment it cannot load or find, an association other than
 #                    OWNER, MEMBER, or COLLABORATOR, a comment that carries an agent marker, and a comment that does
 #                    not name the finding_id it rejects. No caller states the association.
+#                    `owner-drop` accepts only one whole-comment owner disposition in this exact form:
+#                    `Disposition: drop <finding_id> at <reviewed-revision> — <reason>`. The canonical author login,
+#                    association, comment URL, finding, reason, revision, and proof digest are retained and checked
+#                    again at `known --verify`; quotations, fences, negation, or any extra text are refused.
 #
 #   known            marks an open finding as a known point: a linked issue already reports the same problem
 #                    (rules/code-review/review-process.md *Known points*). Only the orchestrator runs it, after its
@@ -187,7 +192,7 @@ Usage: review-state.sh init     --state <file> --repo <owner/name> --pr <number>
        review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --inspect
        review-state.sh known    --state <file> --finding <id> --tracked-old --issue <fix-url> --inspect
        review-state.sh known    --state <file> --finding <id> --reopen
-       review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>]
+       review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>] [--require-converged]
        review-state.sh --self-test
 EOF
 }
@@ -226,10 +231,55 @@ def fix_rounds_limit: 2;
 def retired_escalation_reasons: ["cap-reached-hard-blockers", "cap-reached-undeferred-blockers", "cap-spent-after-convergence"];
 def escalation_reasons: ["security-rounds-spent", "fix-rounds-spent"] + retired_escalation_reasons;
 def is_open: .status == "new" or .status == "confirmed" or .status == "needs-verification";
-# A finding blocks when it carries evidence, or when it is security-relevant even without evidence (the S1-S3 floor).
-def is_blocking: .status == "new" or .status == "confirmed" or (.status == "needs-verification" and .security);
-# A hard blocker is never deferred: a security finding, or a severity at or above the blocking threshold.
-def is_hard($threshold): .security or ((.severity | severity_rank) >= ($threshold | severity_rank));
+# Typed S1-S3 evidence is complete only when every current field agrees. A legacy record remains readable, but it
+# cannot use a transition that removes it from the blocker set until a current assessment replaces it.
+def assessment_text: type == "string" and test("\\S") and length <= 4000 and (test("[\\x00-\\x08\\x0b-\\x1f\\x7f]") | not);
+def assessment_condition_ok:
+  type == "object" and keys == ["evidence", "result"] and (.result | IN("met", "unknown", "not-met"))
+  and (if .result == "unknown" then .evidence == null or (.evidence | assessment_text) else (.evidence | assessment_text) end);
+def assessment_fields: ["splinter_provenance", "security_assessment", "s1", "s2", "s3"];
+def has_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has($k));
+def no_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has($k) | not);
+def valid_assessment_fields:
+  has_assessment_fields
+  and (.splinter_provenance | IN("splinter", "not-splinter"))
+  and (.security_assessment | IN("met", "unknown", "not-met"))
+  and (.s1 | assessment_condition_ok) and (.s2 | assessment_condition_ok) and (.s3 | assessment_condition_ok);
+def any_s_met: .s1.result == "met" or .s2.result == "met" or .s3.result == "met";
+def all_s_not_met: .s1.result == "not-met" and .s2.result == "not-met" and .s3.result == "not-met";
+# `eligible` is the only result that can leave a non-security finding through an autonomous transition. `block`
+# is a proven S1-S3 finding. `reassess` is fail-closed for absent, malformed, contradictory, or unknown evidence.
+def ordinary_finding:
+  .splinter_provenance == "not-splinter" and .security == false
+  and ([keys[] | select(. == "security_assessment" or . == "s1" or . == "s2" or . == "s3")] | length == 0);
+def eligibility:
+  if .severity == "critical" then "block"
+  elif ordinary_finding then "eligible"
+  elif no_assessment_fields or (has_assessment_fields | not) or (valid_assessment_fields | not) then "reassess"
+  elif any_s_met then (if .security and .security_assessment == "met" then "block" else "reassess" end)
+  elif all_s_not_met then (if (.security | not) and .severity != "critical" and .security_assessment == "not-met" then "eligible" else "reassess" end)
+  elif .security_assessment == "unknown" then "reassess"
+  else "reassess" end;
+# This admits a request for the pre-existing independent proof. It grants no disposition.
+def can_check_known:
+  (eligibility == "eligible" and .splinter_provenance != "splinter") or
+  (.severity != "critical" and .security == true and valid_assessment_fields
+   and .security_assessment == "met" and any_s_met and all(.s1,.s2,.s3; .result != "unknown"));
+def security_blocker:
+  .security or (.splinter_provenance == "splinter" and eligibility == "reassess");
+# Every open finding blocks. The eligibility result decides whether it may be deferred, dismissed, or known.
+def is_blocking:
+  .status == "new" or .status == "confirmed" or (.status == "needs-verification" and (.severity == "critical" or (ordinary_finding | not)));
+def is_hard($threshold): eligibility != "eligible" or ((.severity | severity_rank) >= ($threshold | severity_rank));
+def condition_or_unknown: if assessment_condition_ok then . else {result: "unknown", evidence: null} end;
+def reassess_condition($current; $prior; $trusted):
+  if $prior.result == "met" then $prior
+  elif $current.result == "not-met" and $prior.result == "unknown" and ($trusted | not) then $prior
+  else $current end;
+def assessment_from_conditions($security; $conditions):
+  if $security or any($conditions[]; .result == "met") then "met"
+  elif all($conditions[]; .result == "not-met") then "not-met"
+  else "unknown" end;
 # A blocking finding in a file the delta did not change: a delta review cannot show whether it is gone. A finding
 # whose location names no file (".") is outside every delta.
 def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index([$f.file])) == null;
@@ -238,11 +288,18 @@ def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index(
 # known: a report that differs in any of them is another finding of the same identity, or the same one changed.
 def oid: isstr(.; "^[0-9a-f]{40}$");
 def proof_digest: isstr(.; "^[0-9a-f]{64}$");
+def drop_source_ok:
+  isstr(.actor; "^[A-Za-z0-9-]{1,39}$") and
+  (if .association == "SESSION" then isstr(.url; "^chat:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100}$")
+   else (.association | IN("OWNER","MEMBER","COLLABORATOR")) and isstr(.url; "^https://github\\.com/\\S+#issuecomment-[1-9][0-9]{0,19}$") end);
 def whole_project:
   .category | test("^skills/(git-history-exposure-audit|laravel-public-files-audit)(/|$)");
-def marked_view: {category, cause_key, severity, security, file, line, description, impact, evidence, provenance};
+def marked_view:
+  . as $f | {category, cause_key, severity, security, file, line, description, impact, evidence, provenance}
+  + (if $f | has("security_assessment") then $f | {splinter_provenance,security_assessment,s1,s2,s3} else {} end);
 def marked_ok: type == "object"
-  and keys == ["category", "cause_key", "description", "evidence", "file", "impact", "line", "provenance", "security", "severity"]
+  and (keys == ["category", "cause_key", "description", "evidence", "file", "impact", "line", "provenance", "security", "severity"]
+       or keys == ["category", "cause_key", "description", "evidence", "file", "impact", "line", "provenance", "s1", "s2", "s3", "security", "security_assessment", "severity", "splinter_provenance"])
   and (.provenance | IN(null, "regression", "pre-existing")) and (.severity | severity_rank) > 0 and (.security | type) == "boolean" and (.file | type) == "string"
   and (.line == null or (.line | type) == "number") and (.description | type) == "string" and (.impact | type) == "string"
   and (.evidence == null or (.evidence | type) == "string");
@@ -305,10 +362,20 @@ def state_errors:
         (if ($s.deferrals | type) == "array" and all($s.deferrals[];
               type == "object" and (.finding_id as $id | $ids | index([$id])) != null
               and (if keys == ["finding_id", "url"] then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                   else keys == ["decision", "finding_id", "reason", "url"]
+                   else (keys == ["decision", "finding_id", "reason", "url"]
+                         or (keys == ["decision", "finding_id", "reason", "revision", "url"] and .decision == "follow-up" and (.revision | oid))
+                         or (keys == ["actor", "association", "decision", "finding_id", "proof_digest", "reason", "revision", "url"]
+                             and .decision == "drop" and drop_source_ok
+                             and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.revision
+                             and (.proof_digest | proof_digest))
+                         or keys == ["actor", "decision", "finding_id", "reason", "url"])
                      and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
                      and (if .decision == "follow-up" then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                          else .decision == "outside-assignment" and .url == null end) end))
+                          elif .decision == "outside-assignment" then .url == null
+                          elif .decision == "drop" then drop_source_ok
+                            and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.revision
+                            and (.proof_digest | proof_digest)
+                          else false end) end))
          then empty else "a deferral is malformed or names an unknown finding" end),
         # The known points the orchestrator marked; an older state has none. Each names one finding of the state and
         # the task whose link list holds the issue, so every later round checks the link again. `marked` is the finding
@@ -340,11 +407,19 @@ def state_errors:
               . as $f | .status != "known" or ([($s.known_points // [])[] | select(type == "object" and .finding_id == $f.finding_id)] | length) == 1)
          then empty else "a known finding has no known point, or more than one" end),
         (if ($s.transitions | type) == "array" and all($s.transitions[];
-              type == "object" and keys == ["actor", "finding_id", "from", "iteration", "to"]
+              . as $t | type == "object" and (keys == ["actor", "finding_id", "from", "iteration", "to"]
+                or keys == ["actor", "association", "decision", "finding_id", "from", "iteration", "proof_digest", "reason", "revision", "to", "url"])
               and (.finding_id as $id | $ids | index([$id])) != null and isint(.iteration; 1) and .iteration <= $s.iteration
               and (.from == null or (.from | status_rank) > 0) and (.to | status_rank) > 0
-              and (if .to == "dismissed" then isstr(.actor; "^trusted:(OWNER|MEMBER|COLLABORATOR)$")
+              and (if .decision == "drop" then .from == .to and drop_source_ok
+                    and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.rounds[$t.iteration - 1].revision
+                    and (.proof_digest | proof_digest) and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
+                    and ($t.revision != $s.revision or any($s.deferrals[]; .decision == "drop" and .finding_id == $t.finding_id and .actor == $t.actor
+                      and .association == $t.association and .reason == $t.reason and .url == $t.url
+                      and .revision == $t.revision and .proof_digest == $t.proof_digest))
+                   elif .to == "dismissed" then isstr(.actor; "^trusted:(OWNER|MEMBER|COLLABORATOR)$")
                    elif .to == "known" then .actor == "orchestrator"
+                   elif .to == "needs-verification" and .actor == "orchestrator" then true
                    elif .from == "known" then (.actor == "orchestrator" or .actor == "reviewer")
                    else .actor == "reviewer" end))
          then empty else "a transition is malformed" end),
@@ -365,11 +440,13 @@ def state_errors:
 # leaves open is fixed in the next round (`fix-round`). `judged` is the round whose decisions are complete.
 def verdict($cap; $threshold):
   . as $s
-  | ($s.deferrals | map(.finding_id)) as $deferred
+  | ([$s.deferrals[] | . as $d | select(.decision == "drop" or
+       (any($s.findings[]; .finding_id == $d.finding_id and .splinter_provenance == "splinter") | not) or
+       (.decision == "follow-up" and .revision == $s.revision)) | .finding_id]) as $deferred
   | [ $s.findings[] | select(is_blocking)
       | select(is_hard($threshold) or (.finding_id as $id | $deferred | index([$id])) == null) ] as $open
-  | ($open | map(select(is_hard($threshold) and (.security | not)))) as $hard
-  | ($open | map(select(.security))) as $sec
+  | ($open | map(select(is_hard($threshold) and (security_blocker | not)))) as $hard
+  | ($open | map(select(security_blocker))) as $sec
   | ($open | map(select(is_hard($threshold) | not))) as $deferrable
   | ($open | any(($s.fix_targets // {})[.finding_id] // 0 | . >= fix_rounds_limit)) as $spent_fix
   | (if $s.status == "escalated" then "escalated"
@@ -391,7 +468,7 @@ def verdict($cap; $threshold):
       deferrable: $deferrable
     };
 
-def brief: {finding_id, severity, security, status, file, line};
+def brief: {finding_id, severity, security, splinter_provenance: (.splinter_provenance // "unknown"), security_assessment: (.security_assessment // "unknown"), eligibility, status, file, line};
 
 def output($cap; $threshold; $carried):
   . as $s
@@ -430,7 +507,7 @@ def output($cap; $threshold; $carried):
       rounds: ($s.rounds | map({iteration, new, resolved, reopened, remaining_blocking, verdict})),
       blocking: ($v.open | map(brief)),
       deferrable: ($v.deferrable | map(brief)),
-      decisions: ($s.deferrals | map({finding_id, decision, reason, url})),
+      decisions: ($s.deferrals | map(if .decision == "drop" then {finding_id, decision, actor, association, reason, url, revision, proof_digest} else {finding_id, decision, reason, url} end)),
       carried: $carried
     };
 
@@ -448,12 +525,23 @@ def settle($cap; $threshold; $final):
 def lift: if . == "new" then "confirmed" else . end;
 
 # An open finding $p merged with a report $c of its identity: the stronger status and severity, and either security flag.
-def merge_open($c; $p):
+def merge_open($c; $p; $fresh):
   ([($c.status | lift), ($p.status | lift)] | max_by(status_rank)) as $st
   | $c
   | .status = $st
   | .severity = ([$c.severity, $p.severity] | max_by(severity_rank))
-  | .security = ($c.security or $p.security)
+  | if ($c | ordinary_finding) and ($p | ordinary_finding) then .
+    else ($fresh and $c.splinter_provenance == "splinter" and ($c | valid_assessment_fields)
+          and ($p.security_assessment != "met" or ($p | any_s_met))) as $trusted
+      | .s1 = reassess_condition(($c.s1 | condition_or_unknown); ($p.s1 | condition_or_unknown); $trusted)
+      | .s2 = reassess_condition(($c.s2 | condition_or_unknown); ($p.s2 | condition_or_unknown); $trusted)
+      | .s3 = reassess_condition(($c.s3 | condition_or_unknown); ($p.s3 | condition_or_unknown); $trusted)
+      | .security = ($c.security or ($p.security and (($trusted and ($c.security | not) and $c.security_assessment == "not-met"
+                         and ($c | all_s_not_met) and ($p.security_assessment // "unknown") == "unknown") | not))
+                     or any([.s1, .s2, .s3][]; .result == "met"))
+      | .splinter_provenance = (if $c.splinter_provenance == "splinter" or $p.splinter_provenance == "splinter" then "splinter" else "not-splinter" end)
+      | .security_assessment = assessment_from_conditions(.security; [.s1, .s2, .s3])
+    end
   | .evidence = (if $st == "confirmed" then ($c.evidence // $p.evidence) else $c.evidence end);
 
 # The provenance a finding has once the state knows it: `regression` is never lost. The label of a later report is
@@ -467,19 +555,20 @@ def keep_regression($p):
 # reopens, an open one keeps the stronger status and severity. A known point stays known only when the report is one
 # finding that repeats the marked one: any other report of the identity (a second defect merged into it, another line
 # or text, a higher severity, another security flag) opens it as the finding it was, merged with the report.
-def merge_reported($prev; $marks):
+def merge_reported($prev; $marks; $fresh):
   . as $c0 | $prev[$c0.finding_id] as $p
   | ($c0 | keep_regression($p)) as $c
   | if $p == null then {rec: $c, from: null, carried: false}
     elif $p.status == "known" and $c.reports == 1 and ($c | marked_view) == $marks[$c.finding_id] then
       {rec: ($c | .status = "known"), from: $p.status, carried: false}
     elif $p.status == "known" then
-      {rec: merge_open($c; $p | .status = (if .evidence == null then "needs-verification" else "confirmed" end)), from: $p.status, carried: false}
+      {rec: merge_open($c; ($p | .status = (if .evidence == null then "needs-verification" else "confirmed" end)); $fresh), from: $p.status, carried: false}
     elif ($p.status == "resolved" or $p.status == "dismissed") then
-      {rec: ($c | .status = (.status | lift)), from: $p.status, carried: false}
+      {rec: merge_open($c; ($p | .status = $c.status); $fresh), from: $p.status, carried: false}
     else
-      {rec: merge_open($c; $p), from: $p.status, carried: false}
-    end;
+      {rec: merge_open($c; $p; $fresh), from: $p.status, carried: false}
+    end
+  | .rec |= (if is_open and eligibility == "reassess" then .status = "needs-verification" else . end);
 
 # The counters of one round: what its moves did, and the status mix of the findings after them.
 def round_counts($moves; $next):
@@ -503,7 +592,7 @@ def keep_known_points($merged; $n):
 def reopen_known($ids):
   .iteration as $n
   | reduce $ids[] as $id (.;
-      ((.findings[] | select(.finding_id == $id)) | if .evidence == null then "needs-verification" else "confirmed" end) as $to
+      ((.findings[] | select(.finding_id == $id)) | if eligibility != "reassess" and .evidence != null then "confirmed" else "needs-verification" end) as $to
       | .transitions += [{iteration: $n, finding_id: $id, from: "known", to: $to, actor: "orchestrator"}]
       | .findings = (.findings | map(if .finding_id == $id then .status = $to else . end))
       | .known_points = ((.known_points // []) | map(select(.finding_id != $id))));
@@ -531,7 +620,7 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
 | ($s | verdict($cap; $threshold)) as $before
 | (reduce (if $before.verdict == "fix-round" then $before.open[] else empty end) as $f
     (($s.fix_targets // {}); .[$f.finding_id] = ((.[$f.finding_id] // 0) + 1))) as $targets
-| [ $cur[] | merge_reported($prev; $marks) ]
+| [ $cur[] | merge_reported($prev; $marks; true) ]
   + [ $s.findings[] | select($now[.finding_id] == null) | . as $f
       | if ($f | is_open | not) then {rec: $f, from: $f.status, carried: false}
         elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}
@@ -541,6 +630,7 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
       | {iteration: $n, finding_id: .rec.finding_id, from, to: .rec.status, actor: "reviewer"} ] as $moves
   | $s
   | .iteration = $n
+  | .deferrals |= map(select(.revision == null or .revision == $rev))
   | .revision = $rev
   | .scope = null
   | .findings = ($merged | map(.rec) | sort_by(.finding_id))
@@ -565,7 +655,7 @@ IFS= read -r -d '' JQ_LATE <<'EOF' || true
 | ($s.findings | map({key: .finding_id, value: .}) | from_entries) as $prev
 | ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
 | (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
-| ([ $cur[] | merge_reported($prev; $marks) ]
+| ([ $cur[] | merge_reported($prev; $marks; false) ]
    + [ $s.findings[] | select($now[.finding_id] == null) | {rec: ., from: .status, carried: false} ]) as $merged
 | [ $merged[] | select(.from != .rec.status)
     | {iteration: $n, finding_id: .rec.finding_id, from, to: .rec.status, actor: "reviewer"} ] as $moves
@@ -628,18 +718,20 @@ check_writable() {
   problem="$(state_path_problem "$1")" || fail 3 "$problem"
 }
 
-# load_state <file> <out> — validate the state and copy it to <out>. Exit 3 on a missing or invalid state.
-load_state() {
-  local file="$1" out="$2" problems
+# Validate persisted state and a proposed replacement against the same state and finding schemas.
+validate_state() {
+  local file="$1" findings="$TMP/validate-findings.jsonl" problems
   [[ -f "$file" && -r "$file" ]] || fail 3 "the review state is missing or unreadable; the loop is not converged: $(state_path_display "$file")"
   if ! jq -e -s 'length == 1' "$file" >/dev/null 2>&1; then
     fail 3 "the review state is not one JSON document; the loop is not converged"
   fi
-  problems="$(jq -r -L "$SKILL_ROOT/_shared" "$JQ_STATE"' state_errors[]' "$file" 2>&1 || true)"
+  if ! problems="$(jq -r -L "$SKILL_ROOT/_shared" "$JQ_STATE"' state_errors[]' "$file" 2>&1)"; then
+    fail 3 "the state validator failed: $(state_path_display "$problems")"
+  fi
   if [[ -z "$problems" ]]; then
-    jq -c '.findings[]' "$file" >"$out.findings"
-    if [[ -s "$out.findings" ]]; then
-      problems="$("$SKILL_ROOT/_shared/extract-findings.sh" --validate "$out.findings" 2>&1 >/dev/null || true)"
+    jq -c '.findings[]' "$file" >"$findings"
+    if [[ -s "$findings" ]] && ! problems="$("$SKILL_ROOT/_shared/extract-findings.sh" --validate "$findings" 2>&1 >/dev/null)"; then
+      fail 3 "the finding validator refused the state: $(state_path_display "$problems")"
     fi
   fi
   if [[ -n "$problems" ]]; then
@@ -648,18 +740,32 @@ load_state() {
     done <<<"$problems"
     fail 3 "the review state is invalid; the loop is not converged"
   fi
+}
+
+# Load a valid state and normalize historical decisions for a new review.
+load_state() {
+  local file="$1" out="$2"
+  validate_state "$file"
   # A state that an earlier version wrote loads as history only: a retired escalation reason no longer closes the loop,
-  # and a deferral without a decision reads as a follow-up.
+  # and a deferral without a decision reads as a follow-up. A closed decision with incomplete S1-S3 evidence becomes
+  # an auditable needs-verification transition; its finding is retained but can no longer bypass the filing bar.
   jq -c -L "$SKILL_ROOT/_shared" "$JQ_STATE"'
     (if .status == "escalated" and (.escalation_reason as $r | retired_escalation_reasons | index([$r])) != null
      then .status = "open" | .escalation_reason = null else . end)
-    | .deferrals |= map(if has("decision") then . else {decision: "follow-up", finding_id, reason: "recorded before decisions carried a reason", url} end)' "$file" >"$out"
+    | .deferrals |= map(if has("decision") then . else {decision: "follow-up", finding_id, reason: "recorded before decisions carried a reason", url} end)
+    | [.findings[] | select((.status == "known" and (can_check_known | not)) or (.status == "dismissed" and eligibility != "eligible"))
+       | {finding_id, from: .status}] as $reassess
+    | reduce $reassess[] as $r (.;
+        .transitions += [{iteration: .iteration, finding_id: $r.finding_id, from: $r.from, to: "needs-verification", actor: "orchestrator"}]
+        | .findings |= map(if .finding_id == $r.finding_id then .status = "needs-verification" else . end)
+        | .known_points = ((.known_points // []) | map(select(.finding_id != $r.finding_id))))' "$file" >"$out"
 }
 
 # write_state <json-file> <file> — replace the state atomically.
 write_state() {
   local json="$1" file="$2" out
   check_writable "$file"
+  validate_state "$json"
   out="$(mktemp "$file.XXXXXX")"
   jq -c . "$json" >"$out"
   mv -f "$out" "$file"
@@ -856,12 +962,13 @@ cmd_late() {
     || fail 3 "the round report could not be read; nothing was recorded"
 
   # A late view belongs to the last recorded round only: the report names that round's revision and carries a
-  # finding. Every finding of it is a finding of the security view, so it counts as a security finding whatever
-  # the classifier tagged: it is never deferred, as `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4 states for that view.
+  # A late view establishes Splinter provenance. Missing assessments stay unknown.
   jq -e -s --slurpfile s "$TMP/state.json" --slurpfile h "$TMP/header.json" \
     'length > 0 and $h[0].revision == $s[0].rounds[-1].revision' "$TMP/round.jsonl" >/dev/null \
     || fail 4 "a late report must carry at least one finding and the revision of the last recorded round; nothing was recorded"
-  jq -c '.security = true' "$TMP/round.jsonl" >"$TMP/round-security.jsonl"
+  jq -c '.splinter_provenance = "splinter"
+    | if has("security_assessment") then . else
+       .security_assessment = "unknown" | .s1 = {result:"unknown",evidence:null} | .s2 = .s1 | .s3 = .s1 end' "$TMP/round.jsonl" >"$TMP/round-security.jsonl"
   mv "$TMP/round-security.jsonl" "$TMP/round.jsonl"
 
   local config cap threshold
@@ -894,7 +1001,7 @@ cmd_evaluate() {
   threshold="${config#* }"
   # Every evaluation checks each known point again, so the verdict never counts a link that no longer holds. A point
   # that is open again is written to the state.
-  cp "$TMP/state.json" "$TMP/before.json"
+  jq -c . "$state" >"$TMP/before.json"
   reverify_known "$TMP/state.json" "$cap" "$threshold" true
   if ! cmp -s "$TMP/before.json" "$TMP/state.json"; then
     check_writable "$state"
@@ -1019,6 +1126,57 @@ trusted_comment() {
   esac
 }
 
+# owner_drop_proof <comment-url> <finding-id> <revision> — a drop is deliberately stricter than a dismissal. The
+# entire trusted human comment is one structured disposition, so quoted, fenced, negated, competing, and agent text
+# cannot become an authority. The proof is canonical loader data, never caller input.
+owner_drop_proof() {
+  local url="$1" id="$2" revision="$3" repo pr rc=0 proof digest
+  repo="$(jq -r '.repo' "$TMP/state.json")"
+  pr="$(jq -r '.pr' "$TMP/state.json")"
+  if [[ "$url" == chat:* ]]; then
+    # The decision owner captured this authenticated user turn in the private run directory.
+    # Derive the location from the protected state path and finding, never from review or tracker content.
+    local receipt="$4.$id.owner-answer.json"
+    check_writable "$receipt"
+    proof="$(jq -sce -L "$SKILL_ROOT/_shared" --arg url "$url" --arg id "$id" --arg revision "$revision" --arg repo "$repo" --argjson pr "$pr" '
+      include "review-trust"; include "finding-defs";
+      select(length == 1) | .[0] | select(.role == "user" and .repo == $repo and .pr == $pr
+        and .finding_id == $id and .revision == $revision and .choice == "drop"
+        and isstr(.actor; "^[A-Za-z0-9-]{1,39}$") and isstr(.session; "^[A-Za-z0-9_-]{1,100}$")
+        and isstr(.message; "^[A-Za-z0-9_-]{1,100}$") and "chat:\(.session):\(.message)" == $url
+        and (.body | type == "string" and (agent_marker | not)))
+      | (.body | capture("\\A(?:C|[Dd]rop|Disposition: drop " + $id + " at " + $revision + ") [—–-] (?<reason>[^\\r\\n\\x00-\\x1f\\x7f]{1,300})\\z")) as $choice
+      | select($choice.reason | test("\\S"))
+      | {actor, association:"SESSION",url:$url,finding_id:$id,reason:$choice.reason,revision:$revision,body}
+    ' "$receipt")" || fail 4 'the authenticated owner turn is missing, ambiguous or stale'
+  else
+    set +e
+    "$LOADER" "https://github.com/$repo/pull/$pr" >"$TMP/drop-pr.json" 2>"$TMP/drop-pr.err"
+    rc=$?
+    set -e
+    [[ "$rc" -eq 0 ]] || fail 4 "the owner drop cannot be verified: the pull request cannot be loaded ($(state_path_display "$(head -n 1 "$TMP/drop-pr.err")")); the state is unchanged"
+    proof="$(jq -c -e -L "$SKILL_ROOT/_shared" --arg url "$url" --arg id "$id" --arg revision "$revision" --arg repo "$repo" --argjson pr "$pr" '
+      include "review-trust"; include "finding-defs";
+      ("\\A[ \\t]*Disposition:[ \\t]*drop[ \\t]+" + $id + "[ \\t]+at[ \\t]+" + $revision + "[ \\t]*[-–—][ \\t]*(?<reason>[^\\r\\n\\x00-\\x1f\\x7f][^\\r\\n\\x00-\\x1f\\x7f]{0,299})[ \\t]*\\z") as $format
+      | if type != "object" or .kind != "pr" or .number != $pr or .headRefOid != $revision
+           or ((.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
+        then error("the loader returned another item than the pull request of the state")
+        else [(.comments // [])[] | select(.url == $url)] as $matches
+        | if ($matches | length) != 1 then error("the pull request of the state has no comment with this URL")
+          elif ($matches[0].body | type) != "string" or ($matches[0].body | agent_marker) then error("the comment carries an agent marker; agent output is never a trusted comment")
+          elif ($matches[0].authorAssociation | write_access | not) then error("the author association is not trusted")
+          elif ($matches[0].author | isstr(.; "^[A-Za-z0-9-]{1,39}$") | not) then error("the trusted comment has no canonical human login")
+          elif ($matches[0].body | test($format) | not) then error("the comment is not one unambiguous owner disposition for this finding and revision")
+          elif ($matches[0].body | capture($format).reason | test("\\S") | not) then error("missing reason")
+          else ($matches[0].body | capture($format).reason) as $reason
+            | {actor: $matches[0].author, association: $matches[0].authorAssociation, url: $url, finding_id: $id, reason: $reason, revision: $revision}
+          end
+        end' "$TMP/drop-pr.json" 2>"$TMP/drop-proof.err")" || fail 4 "only one trusted owner disposition can drop a finding: $(state_path_display "$(head -n 1 "$TMP/drop-proof.err")"); the state is unchanged"
+  fi
+  digest="$(jq -cS . <<<"$proof" | known_sha256)" || fail 4 'the owner-drop proof could not be digested'
+  jq -c --arg digest "$digest" 'del(.body) + {proof_digest: $digest}' <<<"$proof"
+}
+
 cmd_dismiss() {
   local state='' id='' comment=''
   while [[ $# -gt 0 ]]; do
@@ -1041,7 +1199,8 @@ cmd_dismiss() {
   local finding
   finding="$(jq -c --arg id "$id" '.findings[] | select(.finding_id == $id)' "$TMP/state.json")"
   [[ -n "$finding" ]] || fail 4 "no finding $id in the review state"
-  jq -e '.security | not' <<<"$finding" >/dev/null || fail 4 "a security finding (S1-S3) is never dismissed; it leaves the loop only by being fixed"
+  jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' eligibility == "eligible"' <<<"$finding" >/dev/null \
+    || fail 4 "finding $id requires a complete non-security S1-S3 assessment before it can be dismissed"
   jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
     || fail 4 "finding $id is not open; the status is unchanged"
   local association
@@ -1058,6 +1217,19 @@ cmd_dismiss() {
     | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
   write_state "$TMP/next.json" "$state"
   jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+}
+
+# Verify the filed issue through the canonical loader at the recording and merge boundaries.
+verify_filed_issue() {
+  local url="$1" repo="$2" payload
+  if [[ "$url" =~ $GH_ISSUE_RE ]]; then
+    [[ "$(lower "${BASH_REMATCH[1]}")" == "$(lower "$repo")" ]] || return 1
+    payload="$("$LOADER" "$url" </dev/null)" && jq -e --arg url "$url" '.kind == "issue" and .url == $url and .state == "OPEN"' <<<"$payload" >/dev/null
+  elif [[ "$url" =~ $JIRA_URL_RE ]]; then
+    payload="$("$JIRA_LOADER" "$url" --known-proof </dev/null)" && jq -e --arg url "$url" '.url == $url and .sessionSite != null and .resolution == null' <<<"$payload" >/dev/null
+  else
+    return 1
+  fi
 }
 
 cmd_defer() {
@@ -1092,11 +1264,62 @@ cmd_defer() {
   [[ "$(jq -r '.iteration' "$TMP/state.json")" -ge "$cap" ]] || fail 4 "a finding is deferred only at the cap round ($cap)"
   jq -e -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
     verdict($cap; $threshold).deferrable | any(.finding_id == $id)' "$TMP/state.json" >/dev/null \
-    || fail 4 "finding $id is not deferrable: it is not blocking, or it is security-relevant or at or above the blocking threshold"
-  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg url "$url" --arg reason "$reason" --argjson outside "$outside" \
+    || fail 4 "finding $id is not deferrable: it requires reassessment, is blocking, or is at or above the blocking threshold"
+  local filing_revision=''
+  if jq -e --arg id "$id" 'any(.findings[]; .finding_id == $id and .splinter_provenance == "splinter")' "$TMP/state.json" >/dev/null; then
+    [[ "$outside" == false ]] && verify_filed_issue "$url" "$(jq -r '.repo' "$TMP/state.json")" ||
+      fail 4 'a Splinter Moderate requires a verified filed issue'
+    filing_revision="$(jq -er '.revision | select(test("^[0-9a-f]{40}$"))' "$TMP/state.json")" || fail 4 'filing requires an exact head'
+  fi
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg url "$url" --arg reason "$reason" --argjson outside "$outside" --arg filing_revision "$filing_revision" \
     --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
     .deferrals += [{finding_id: $id, decision: (if $outside then "outside-assignment" else "follow-up" end), reason: $reason,
-                    url: (if $outside then null else $url end)}]
+                    url: (if $outside then null else $url end)} + (if $filing_revision != "" then {revision:$filing_revision} else {} end)]
+    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
+  write_state "$TMP/next.json" "$state"
+  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+}
+
+# owner-drop is intentionally narrower than ordinary cap-round autonomy: it needs
+# an exact, trusted owner disposition for one non-security deferrable finding.
+cmd_owner_drop() {
+  local state='' id='' comment='' session_source=''
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
+    --finding) [[ $# -ge 2 ]] || die_usage '--finding needs a value'; id="$2"; shift 2 ;;
+    --comment) [[ $# -ge 2 ]] || die_usage '--comment needs a value'; comment="$2"; shift 2 ;;
+    --session-source) [[ $# -ge 2 ]] || die_usage '--session-source needs a value'; session_source="$2"; shift 2 ;;
+    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    esac
+  done
+  if [[ -n "$session_source" ]]; then
+    [[ -z "$comment" && "$session_source" =~ ^chat:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100}$ ]] || die_usage 'select exactly one owner source'
+    comment="$session_source"
+  else
+    [[ "$comment" =~ $COMMENT_URL_RE ]] || die_usage 'a canonical pull-request comment URL is required'
+  fi
+  [[ -n "$state" && "$id" =~ ^r-[0-9a-f]{16}$ ]] \
+    || die_usage 'owner-drop needs --state, a finding_id, and a pull-request comment URL'
+  check_writable "$state"
+  new_tmp
+  load_state "$state" "$TMP/state.json"
+  [[ "$(jq -r '.status' "$TMP/state.json")" != escalated ]] || fail 5 'the loop escalated; the state is closed'
+  local config cap threshold proof
+  config="$(effective_config "$TMP/state.json")"; cap="${config%% *}"; threshold="${config#* }"
+  [[ "$(jq -r '.iteration' "$TMP/state.json")" -ge "$cap" ]] || fail 4 "an owner drop is allowed only at the cap round ($cap)"
+  jq -e -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+    verdict($cap; $threshold).deferrable | any(.finding_id == $id)' "$TMP/state.json" >/dev/null \
+    || fail 4 "finding $id is not an eligible fully assessed non-security Moderate"
+  proof="$(owner_drop_proof "$comment" "$id" "$(jq -r '.revision' "$TMP/state.json")" "$state")"
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson proof "$proof" \
+    --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+    (.findings[] | select(.finding_id == $id)) as $f
+    | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: $f.status, decision: "drop",
+                        actor: $proof.actor, association: $proof.association, url: $proof.url, reason: $proof.reason,
+                        revision: $proof.revision, proof_digest: $proof.proof_digest}]
+    | .deferrals += [{finding_id: $id, decision: "drop", actor: $proof.actor, association: $proof.association,
+                      url: $proof.url, reason: $proof.reason, revision: $proof.revision, proof_digest: $proof.proof_digest}]
     | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
   write_state "$TMP/next.json" "$state"
   jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
@@ -1447,7 +1670,7 @@ pr_diff_reach() {
 # invalid, a state path that `check_writable` refuses, and a state whose repository or pull request is not <pr-url> exit
 # 3, so a caller that cannot read the right state does not pass either.
 verify_known() {
-  local repo pr head id entry url verdict refused='[]' urls='[]' checked=0 want_repo want_pr digest='' published count
+  local repo pr head id entry url verdict refused='[]' urls='[]' checked=0 drops_checked=0 want_repo want_pr digest='' published count drop_count proof
   [[ "$2" =~ $GH_PR_RE ]] || die_usage '--verify needs --pr, the https URL of the pull request that the merge loaded'
   want_repo="${BASH_REMATCH[1]}"
   want_pr="${BASH_REMATCH[2]}"
@@ -1458,11 +1681,27 @@ verify_known() {
   pr="$(jq -r '.pr' "$TMP/state.json")"
   [[ "$(lower "$repo")" == "$(lower "$want_repo")" && "$pr" == "$want_pr" ]] \
     || fail 3 'the review state belongs to another pull request than the one being merged'
+  # Verification of a proof is also used while publishing an open review. A merge asks for convergence too.
+  jq -ne --slurpfile before "$1" --slurpfile after "$TMP/state.json" '
+    ([$before[0].findings[]|select(.status=="known")|.finding_id]|sort) ==
+    ([$after[0].findings[]|select(.status=="known")|.finding_id]|sort)' >/dev/null ||
+    fail 4 'a previously known point requires a new assessment'
+  if [[ "$5" == true ]]; then
+    jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' verdict(.max_iterations; .blocking_threshold).verdict == "converged"' "$TMP/state.json" >/dev/null ||
+      fail 4 'a finding requires reassessment or remains blocking; the merge is refused'
+  fi
   head="$(jq -r '.revision' "$TMP/state.json")"
   count="$(jq '(.known_points // []) | length' "$TMP/state.json")"
-  if [[ "$count" -gt 0 ]]; then
+  drop_count="$(jq '[.deferrals[] | select(.decision == "drop")] | length' "$TMP/state.json")"
+  if [[ "$5" == true || "$count" -gt 0 || "$drop_count" -gt 0 ]]; then
     [[ -z "$3" || "$head" == "$3" ]] || fail 4 'the review decisions belong to another head'
-    digest="$(jq -cS '{repo, pr, revision, iteration, known_points: (.known_points | sort_by(.finding_id))}' "$TMP/state.json" | known_sha256)" \
+  fi
+  if [[ "$count" -gt 0 || "$drop_count" -gt 0 ]]; then
+    digest="$(jq -cS 'if ([.deferrals[] | select(.decision == "drop")] | length) == 0
+                       then {repo, pr, revision, iteration, known_points: ((.known_points // []) | sort_by(.finding_id))}
+                       else {repo, pr, revision, iteration, known_points: ((.known_points // []) | sort_by(.finding_id)),
+                             drop_decisions: ([.deferrals[] | select(.decision == "drop") | {finding_id, actor, association, reason, url, revision, proof_digest}] | sort_by(.finding_id))}
+                       end' "$TMP/state.json" | known_sha256)" \
       || fail 4 'the review decisions could not be digested'
   fi
   if [[ -n "$4" ]]; then
@@ -1481,14 +1720,32 @@ verify_known() {
     [[ "$verdict" == ok ]] \
       || refused="$(jq -c --arg id "$id" --arg url "$url" --arg reason "${verdict#refused:}" '. + [{finding_id: $id, url: $url, reason: $reason}]' <<<"$refused")"
   done < <(jq -c '(.known_points // [])[]' "$TMP/state.json")
-  jq -n -c --argjson checked "$checked" --argjson urls "$urls" --argjson refused "$refused" --arg digest "$digest" \
-    '{checked: $checked, urls: $urls, refused: $refused, digest: $digest}'
+  while IFS= read -r entry; do
+    id="$(jq -r '.finding_id' <<<"$entry")"
+    url="$(jq -r '.url' <<<"$entry")"
+    proof="$(owner_drop_proof "$url" "$id" "$head" "$1")"
+    jq -ne --argjson stored "$entry" --argjson current "$proof" '
+      ($stored | {finding_id, actor, association, reason, url, revision, proof_digest})
+        == ($current | {finding_id, actor, association, reason, url, revision, proof_digest})' >/dev/null \
+      || fail 4 "the owner-drop proof for $id no longer matches the canonical pull-request comment; the merge is refused"
+    drops_checked=$((drops_checked + 1))
+  done < <(jq -c '.deferrals[] | select(.decision == "drop")' "$TMP/state.json")
+  local verified_filings='[]' filing
+  while IFS= read -r entry; do
+    [[ "$head" == "$3" ]] && verify_filed_issue "$(jq -r '.url' <<<"$entry")" "$repo" ||
+      fail 4 'a Splinter filing no longer has current tracker and revision evidence'
+    filing="$(jq -c '{kind:.decision,finding_id,source_revision:.revision,url,reason}' <<<"$entry")"
+    verified_filings="$(jq -c --argjson filing "$filing" '. + [$filing]' <<<"$verified_filings")"
+  done < <(jq -c '. as $s | .deferrals[] | . as $d | select(.decision == "follow-up" and .revision == $s.revision
+    and any($s.findings[]; .finding_id == $d.finding_id and .splinter_provenance == "splinter"))' "$TMP/state.json")
+  jq -n -c --argjson checked "$checked" --argjson drops_checked "$drops_checked" --argjson urls "$urls" --argjson refused "$refused" --arg digest "$digest" --argjson filings "$verified_filings" \
+    '{checked: $checked, drops_checked: $drops_checked, urls: $urls, refused: $refused, digest: $digest, verified_dispositions: $filings}'
   [[ "$refused" == '[]' ]] || fail 4 'a known point no longer holds; the merge is refused'
 }
 
 cmd_known() {
   local state='' id='' source='' issue='' covers='' pr_url='' match_head='' record='' snapshot='' inspect=0 reopen=0 verify=0
-  local tracked=0 base_tree='' head_tree='' scan=null
+  local tracked=0 base_tree='' head_tree='' scan=null require_converged=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
     --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
@@ -1503,6 +1760,7 @@ cmd_known() {
     --head-tree) [[ $# -ge 2 ]] || die_usage '--head-tree needs a value'; head_tree="$2"; shift 2 ;;
     --reopen) reopen=1; shift ;;
     --verify) verify=1; shift ;;
+    --require-converged) require_converged=true; shift ;;
     --pr) [[ $# -ge 2 ]] || die_usage '--pr needs a value'; pr_url="$2"; shift 2 ;;
     --head) [[ $# -ge 2 ]] || die_usage '--head needs a value'; match_head="$2"; shift 2 ;;
     --record) [[ $# -ge 2 ]] || die_usage '--record needs a value'; record="$2"; shift 2 ;;
@@ -1512,11 +1770,12 @@ cmd_known() {
   [[ -n "$state" ]] || die_usage '--state is required'
   [[ "$tracked" -eq 1 || -z "$base_tree$head_tree" ]] || die_usage 'scan roots belong to --tracked-old'
   [[ "$verify" -eq 1 || -z "$pr_url$match_head$record" ]] || die_usage '--pr, --head, and --record belong to --verify'
+  [[ "$require_converged" == false || "$verify" -eq 1 ]] || die_usage '--require-converged belongs to --verify'
   if [[ "$verify" -eq 1 ]]; then
     [[ -z "$id$source$issue$covers$snapshot" && "$reopen" -eq 0 && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--verify takes --state, --pr, --head, and --record'
     [[ -z "$record" || -n "$match_head" ]] || die_usage '--record requires --head'
     [[ -z "$match_head" || "$match_head" =~ ^[0-9a-f]{40}$ ]] || die_usage '--head must be a full commit SHA'
-    verify_known "$state" "$pr_url" "$match_head" "$record"
+    verify_known "$state" "$pr_url" "$match_head" "$record" "$require_converged"
     return
   fi
   [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
@@ -1561,6 +1820,8 @@ cmd_known() {
     # One record can merge several findings of one identity, and a comparison sees only the text of the first.
     jq -e '.reports == 1' <<<"$finding" >/dev/null \
       || fail 4 "finding $id merges more than one reported finding, or does not say how many; the state is unchanged"
+    jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' can_check_known' <<<"$finding" >/dev/null ||
+      fail 4 "finding $id lacks a current assessment that permits the known-point proof"
     local verdict category=linked repo pr head
     if [[ "$tracked" -eq 1 ]]; then
       jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' .security and .severity != "critical" and whole_project' <<<"$finding" >/dev/null \
@@ -1673,7 +1934,7 @@ EOF
   }
   # pr_comments <comment-json>... — the loader payload of pull request acme/shop#7 with these comments.
   pr_comments() {
-    jq -n -c '{kind: "pr", number: 7, url: "https://github.com/acme/shop/pull/7",
+    jq -n -c --arg head "${drop_revision:-}" '{kind: "pr", number: 7, headRefOid:$head, url: "https://github.com/acme/shop/pull/7",
       repo: {owner: "acme", name: "shop", nameWithOwner: "acme/shop"}, comments: $ARGS.positional}' --jsonargs "$@" >"$tmp/pr.json"
   }
   # pr_closes <commits-json> <issue-url>... — the loader payload of pull request acme/shop#7 that closes these issues
@@ -1752,6 +2013,26 @@ EOF
   # q [jq-option]... <jq-program> — the exit of `jq -e` over the last output, as 0 or 1.
   q() { jq -e "$@" "$tmp/out" >/dev/null 2>&1 && echo 0 || echo 1; }
 
+  # Put one recorded fixture on the current S1-S3 contract without involving a loader. The action cases below still
+  # enter the command path and prove that its common eligibility check runs before any tracker or comment access.
+  assess_first() {
+    local kind="$1" filter
+    case "$kind" in
+    not-met) filter='.security = false | .splinter_provenance = "splinter" | .security_assessment = "not-met" | .s1 = {result:"not-met", evidence:"S1 checked"} | .s2 = {result:"not-met", evidence:"S2 checked"} | .s3 = {result:"not-met", evidence:"S3 checked"}' ;;
+    met) filter='.security = true | .splinter_provenance = "splinter" | .security_assessment = "met" | .s1 = {result:"met", evidence:"S1 reached"} | .s2 = {result:"not-met", evidence:"S2 checked"} | .s3 = {result:"not-met", evidence:"S3 checked"}' ;;
+    unknown) filter='.security = false | .splinter_provenance = "splinter" | .security_assessment = "unknown" | .s1 = {result:"unknown", evidence:null} | .s2 = {result:"not-met", evidence:"S2 checked"} | .s3 = {result:"not-met", evidence:"S3 checked"}' ;;
+    unknown-flagged) filter='.security = true | .splinter_provenance = "splinter" | .security_assessment = "unknown" | .s1 = {result:"unknown", evidence:null} | .s2 = {result:"not-met", evidence:"S2 checked"} | .s3 = {result:"not-met", evidence:"S3 checked"}' ;;
+    partial) filter='.security = false | .splinter_provenance = "splinter" | .security_assessment = "not-met" | .s1 = {result:"not-met", evidence:"S1 checked"} | del(.s2, .s3)' ;;
+    contradictory) filter='.security = false | .splinter_provenance = "splinter" | .security_assessment = "met" | .s1 = {result:"met", evidence:"S1 reached"} | .s2 = {result:"not-met", evidence:"S2 checked"} | .s3 = {result:"not-met", evidence:"S3 checked"}' ;;
+    legacy-flagged) filter='.security = true | del(.splinter_provenance, .security_assessment, .s1, .s2, .s3)' ;;
+    aggregate-met) filter='.security = true | .splinter_provenance = "splinter" | .security_assessment = "met" | .s1 = {result:"unknown",evidence:null} | .s2=.s1 | .s3=.s1' ;;
+    legacy) filter='del(.splinter_provenance, .security_assessment, .s1, .s2, .s3)' ;;
+    *) return 1 ;;
+    esac
+    jq -c ".findings[0] |= ($filter)" "$repo/$S" >"$tmp/assessed-state"
+    mv "$tmp/assessed-state" "$repo/$S"
+  }
+
   # manifest <json> — commit a manifest and make it the default branch.
   manifest() {
     printf '{ "name": "acme/shop", "extra": { "ai-olympus": %s } }\n' "$1" >"$repo/composer.json"
@@ -1764,6 +2045,15 @@ EOF
   # finding <severity> <title> <location> <rule> <evidence|-> [level] [provenance]
   finding() {
     printf '### 🔴 %s 1. %s\n\n- **Location:** `%s`\n- **Rule:** `%s`\n' "$1" "$2" "$3" "$4"
+    if [[ "$4" == '@rules/security/backend.md#database' ]]; then
+      printf '%s\n' '- **Security assessment:** met' '- **S1 result:** not-met' '- **S1 evidence:** The fixture cites a backend rule independently of a security lens.' \
+        '- **S2 result:** met' '- **S2 evidence:** The report cites the backend database security rule.' \
+        '- **S3 result:** met' '- **S3 evidence:** The reported defect concerns a data-access, authorization or output-escaping boundary.'
+    elif [[ "$4" == '@skills/laravel-public-files-audit/SKILL.md#gitignore-deploy' ]]; then
+      printf '%s\n' '- **Security assessment:** met' '- **S1 result:** met' '- **S1 evidence:** The public-files audit reported the probe.' \
+        '- **S2 result:** not-met' '- **S2 evidence:** The finding cites the audit skill.' \
+        '- **S3 result:** met' '- **S3 evidence:** The reported probe measures public file exposure.'
+    fi
     [[ -n "${6:-}" ]] && printf -- '- **Level:** %s\n' "$6"
     printf -- '- **Provenance:** `%s`\n- **Impact:** %s impact.\n' "${7:-regression — introduced in this revision}" "$2"
     [[ "$5" != '-' ]] && printf -- '- **Evidence:** %s\n' "$5"
@@ -2135,6 +2425,7 @@ EOF
   raised() { printf '%s\n' "$2" | awk -v o="$1" '/^- \*\*Provenance:\*\*/ { print "- **Raised by:** " o } { print }'; }
   local F_SPL F_OWNED
   F_SPL="$(raised splinter "$(finding Critical 'Merge gate reads a stale head' 'src/Gate/Spl.php:3' "$STRUCT" 'rule-violation — the head is read once')")"
+  F_SPL+=$'\n- **Security assessment:** met\n- **S1 result:** met\n- **S1 evidence:** The independent control review found the approval bound to a stale head.\n- **S2 result:** not-met\n- **S2 evidence:** The report cites the structure rule.\n- **S3 result:** met\n- **S3 evidence:** The approval governs the merge of the reviewed revision.'
   F_OWNED="$(finding Moderate 'Raw query' 'app/Http/Orders.php:42' "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
   (cd "$repo" && "$script" init --state "$SURF" --repo acme/shop --pr 7 >/dev/null)
   report "$tmp/n0.md" 1 "$F_OWNED" "$F_SPL"
@@ -2143,6 +2434,14 @@ EOF
   spl_id="$(jq -r '.findings[] | select(.file == "src/Gate/Spl.php") | .finding_id' "$repo/$SURF")"
   check 'both security findings of the round are security records' "$(jq -e '[.findings[].security] == [true, true]' "$repo/$SURF" >/dev/null && echo 0 || echo 1)"
   cp "$repo/$SURF" "$tmp/surface-before"
+  jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)).s3={result:"unknown", evidence:null}' "$tmp/surface-before" >"$repo/$SURF"
+  run_case 'a partial unknown condition blocks despite the trusted link and confirmed human owner' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)) |=
+    (.security=false | .security_assessment="unknown" | .splinter_provenance="splinter" | .s1={result:"unknown",evidence:null} | .s2=.s1 | .s3=.s1)' "$tmp/surface-before" >"$repo/$SURF"
+  run_case 'a false security flag cannot grant a known point for an unknown assessment' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)) |= del(.s1,.s2,.s3,.splinter_provenance,.security_assessment)' "$tmp/surface-before" >"$repo/$SURF"
+  run_case 'legacy security needs a current assessment even with complete independent owner proof' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  cp "$tmp/surface-before" "$repo/$SURF"
   # The trust checks of the link stay: an untrusted author, another repository, a closed issue, and an issue the task
   # does not link make no known point, so the security finding stays a finding that blocks.
   for kiss in https://github.com/acme/shop/issues/13 https://github.com/evil/x/issues/1 https://github.com/acme/shop/issues/14 \
@@ -2413,6 +2712,11 @@ EOF
   (cd "$repo" && "$script" record --state "$SURF_REG" --input "$tmp/n0s.md" >/dev/null)
   reg_id="$(jq -r '.findings[0].finding_id' "$repo/$SURF_REG")"
   run_case 'a pre-existing security finding next to the changed range of a file in the diff is marked known' 0 -- known --state "$SURF_REG" --finding "$reg_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  run_case 'merge rechecks the fully assessed security point on its current head and original owner proof' 0 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
+  check 'one current security known point has independently verified ownership' "$(q '.checked == 1 and .refused == []')"
+  write_owner_store '{"matches":[]}'
+  run_case 'a removed human owner confirmation invalidates the security point at merge' 4 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
+  write_owner_store "$GH_OWNER"
   rm -f "$repo/$SURF_REG"
   rm -f "$repo/$SURF"
   run_case 'the owner argument of the removed security exception is a usage error' 1 -- known --state "$S" --finding "$sql_id" --source "$task" --issue "$known_issue" --covers 'x' --owner maintainer
@@ -2611,19 +2915,20 @@ EOF
       and any(.transitions[]; .finding_id == $id and .from == "known" and .actor == "orchestrator")' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   run_case 'a finding that is not a known point is not reopened' 4 -- known --state "$S" --finding "$struct_id" --reopen
 
-  # The cap round: a Critical known point that every round reports again never escalates the loop.
+  # The cap round: a Moderate known point that every round reports again never escalates the loop.
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
-  local round crit_id
-  report "$tmp/k1.md" 1 "$F_CRIT"
+  local round known_id F_KNOWN_TOTAL
+  F_KNOWN_TOTAL="$(finding Moderate 'Wrong total' 'src/Foo/Total.php:5' "$STRUCT" 'logic-trace — the total skips the discount')"
+  report "$tmp/k1.md" 1 "$F_KNOWN_TOTAL"
   (cd "$repo" && "$script" record --state "$S" --input "$tmp/k1.md" >/dev/null)
-  crit_id="$(jq -r '.findings[0].finding_id' "$repo/$S")"
-  run_case 'a Critical finding is marked known in round 1' 0 -- known --state "$S" --finding "$crit_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
+  known_id="$(jq -r '.findings[0].finding_id' "$repo/$S")"
+  run_case 'a Moderate finding is marked known in round 1' 0 -- known --state "$S" --finding "$known_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
   for round in 2 3; do
-    report "$tmp/k$round.md" "$round" "$F_CRIT"
-    run_case "round $round reports the known Critical again" 0 -- record --state "$S" --input "$tmp/k$round.md" --changed-files "$tmp/changed-both"
+    report "$tmp/k$round.md" "$round" "$F_KNOWN_TOTAL"
+    run_case "round $round reports the known Moderate again" 0 -- record --state "$S" --input "$tmp/k$round.md" --changed-files "$tmp/changed-both"
   done
-  check 'at the cap round the known Critical does not escalate and the loop converges' "$(q '.iteration == 3 and .verdict == "converged" and .status == "converged" and .escalation_reason == null and .counts.known == 1')"
+  check 'at the cap round the known Moderate does not escalate and the loop converges' "$(q '.iteration == 3 and .verdict == "converged" and .status == "converged" and .escalation_reason == null and .counts.known == 1')"
 
   # The merge-time check: `known --verify` runs the checks of `known` on every known point again and writes nothing.
   local pr7=https://github.com/acme/shop/pull/7
@@ -2634,7 +2939,7 @@ EOF
   check 'verify leaves the state unchanged' "$(cmp -s "$repo/$S" "$tmp/verify-before" && echo 0 || echo 1)"
   PR_TITLE='fix(orders): the total, fixes #12' pr_closes "$closes_task" "$task"
   run_case 'verify refuses a pull request whose title now closes the linked issue' 4 -- known --state "$S" --verify --pr "$pr7"
-  check 'verify names the point, its link, and the reason' "$(q --arg id "$crit_id" '.checked == 1 and .refused[0].finding_id == $id and .refused[0].url == "https://github.com/acme/shop/issues/12" and (.refused[0].reason | test("title"))')"
+  check 'verify names the point, its link, and the reason' "$(q --arg id "$known_id" '.checked == 1 and .refused[0].finding_id == $id and .refused[0].url == "https://github.com/acme/shop/issues/12" and (.refused[0].reason | test("title"))')"
   check 'a refused verify leaves the state unchanged' "$(cmp -s "$repo/$S" "$tmp/verify-before" && echo 0 || echo 1)"
   PR_BODY=$'Closes the total,\n#12' pr_closes "$closes_task" "$task"
   run_case 'verify refuses a pull request whose body now closes the linked issue on the next line' 4 -- known --state "$S" --verify --pr "$pr7"
@@ -2647,7 +2952,7 @@ EOF
   run_case 'verify refuses a pull request that cannot be loaded' 4 -- known --state "$S" --verify --pr "$pr7"
   mv "$tmp/pr.hold" "$tmp/pr.json"
   run_case 'verify passes again once the checks hold' 0 -- known --state "$S" --verify --pr "$pr7"
-  run_case 'verify with --finding is a usage error' 1 -- known --state "$S" --verify --pr "$pr7" --finding "$crit_id"
+  run_case 'verify with --finding is a usage error' 1 -- known --state "$S" --verify --pr "$pr7" --finding "$known_id"
   run_case 'verify with --reopen is a usage error' 1 -- known --state "$S" --verify --pr "$pr7" --reopen
   run_case 'verify of a missing state exits 3' 3 -- known --state "$S.missing" --verify --pr "$pr7"
   # The state must be the one the loop wrote for the pull request being merged, never a file the branch supplies.
@@ -2676,7 +2981,7 @@ EOF
   check 'verify of a state with no known point checks none' "$(q '.checked == 0 and .urls == [] and .refused == []')"
 
   # A finding that a round first reports at the cap round is compared too, before the cap verdict takes effect.
-  local F_CRIT2 F_MOD2 crit2_id mod2_id
+  local F_CRIT2 F_MOD2 crit_id crit2_id mod2_id
   F_CRIT2="$(finding Critical 'Wrong tax' 'src/Foo/Tax.php:5' "$STRUCT" 'logic-trace — the tax skips the rate')"
   F_MOD2="$(finding Moderate 'Long method' 'src/Foo/Long.php:3' "$STRUCT" 'rule-violation — the method is too long')"
   # cap_state <round-3 finding>... — rounds 1 and 2 report the Moderate F_STRUCT, round 3 reports only these.
@@ -2693,15 +2998,15 @@ EOF
   cap_state "$F_CRIT"
   check 'a non-security Critical first reported at the cap round opens a fix round' "$(q '.verdict == "fix-round" and .status == "open" and .escalation_reason == null')"
   crit_id="$(jq -r '.blocking[0].finding_id' "$tmp/out")"
-  run_case 'it is still marked known after the cap verdict, from a verified linked issue' 0 -- known --state "$S" --finding "$crit_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
-  check 'with the Critical known the cap round converges' "$(q '.verdict == "converged" and .status == "converged" and .escalation_reason == null and .counts.known == 1')"
-  check 'the round entry shows the verdict after the comparison' "$(jq -e '.rounds[-1].verdict == "converged" and .rounds[-1].remaining_blocking == 0' "$repo/$S" >/dev/null && echo 0 || echo 1)"
-  cap_state "$F_CRIT" "$F_CRIT2"
-  crit2_id="$(jq -r --arg id "$crit_id" '[.blocking[] | select(.finding_id != $id)][0].finding_id' "$tmp/out")"
-  run_case 'one of two cap-round Criticals is marked known' 0 -- known --state "$S" --finding "$crit_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
-  check 'the other Critical keeps the loop in the fix round' "$(q --arg id "$crit2_id" '.verdict == "fix-round" and .status == "open" and .escalation_reason == null and .counts.known == 1 and [.blocking[].finding_id] == [$id]')"
-  run_case 'a known point of a loop in a fix round is reopened when the comparison no longer matches' 0 -- known --state "$S" --finding "$crit_id" --reopen
-  check 'the reopened Critical blocks again beside the other one' "$(q '.verdict == "fix-round" and .counts.known == 0 and (.blocking | length) == 2')"
+  run_case 'a verified linked issue cannot make a current Critical known' 4 -- known --state "$S" --finding "$crit_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
+  check 'the Critical remains the sole blocker at the cap' "$(jq -e '.rounds[-1].verdict == "fix-round" and .rounds[-1].remaining_blocking == 1 and (.known_points // []) == []' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  cap_state "$F_KNOWN_TOTAL" "$F_CRIT2"
+  known_id="$(jq -r '.blocking[]|select(.severity=="medium")|.finding_id' "$tmp/out")"
+  crit2_id="$(jq -r '.blocking[]|select(.severity=="critical")|.finding_id' "$tmp/out")"
+  run_case 'an independently tracked Moderate at the cap can be marked known' 0 -- known --state "$S" --finding "$known_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the wrong total.'
+  check 'the Critical keeps the loop in the fix round' "$(q --arg id "$crit2_id" '.verdict == "fix-round" and .status == "open" and .counts.known == 1 and [.blocking[].finding_id] == [$id]')"
+  run_case 'a known point of a loop in a fix round is reopened when the comparison no longer matches' 0 -- known --state "$S" --finding "$known_id" --reopen
+  check 'the reopened Moderate requires triage and the Critical still blocks' "$(q '.verdict == "deferral-required" and .counts.known == 0 and (.blocking | length) == 2')"
   cap_state "$F_STRUCT" "$F_MOD2"
   check 'two Moderates at the cap round need the triage' "$(q '.verdict == "deferral-required"')"
   mod2_id="$(jq -r --arg id "$struct_id" '[.blocking[] | select(.finding_id != $id)][0].finding_id' "$tmp/out")"
@@ -3073,7 +3378,7 @@ EOF
     report "$tmp/l3x.md" 3 "${!probe_changed}"
     run_case "$extra reported late is recorded" 0 -- late --state "$S" --input "$tmp/l3x.md"
     check "$extra reported late opens a security round and is stored as a security finding" "$(q '.verdict == "security-round" and .status == "open" and .escalation_reason == null and .iteration == 3 and .counts.remaining_blocking == 1')"
-    check "$extra reported late is never deferrable" "$(jq -e '[.findings[] | select(.status != "resolved")] | length == 1 and all(.[]; .security == true)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+    check "$extra reported late preserves provenance and blocks on actual or unresolved security" "$(jq -e '[.findings[] | select(.status != "resolved")] | length == 1 and all(.[]; .splinter_provenance == "splinter" and (.security == true or .security_assessment == "unknown"))' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   done
   report "$tmp/l3h.md" 3 "$F_HIST"
   check 'a finding of the history-exposure lens is security-relevant in its round record too' "$(jq -e -s 'all(.[]; .security == true)' <("$tmp/pkg/skills/_shared/extract-findings.sh" --round --repo acme/shop --pr 7 --input "$tmp/l3h.md") >/dev/null && echo 0 || echo 1)"
@@ -3328,6 +3633,132 @@ EOF
   check 'every finding a later round reports is recorded and blocks' "$(q '.rounds[1].new == 2 and .counts.remaining_blocking == 3 and ([.blocking[] | select(.file == "src/Foo/Other.php")] | length) == 1')"
   check 'nothing a later round reports is ignored' "$(grep -q 'ignored' "$tmp/err" && echo 1 || echo 0)"
 
+  # --- PA-2: a current S1-S3 assessment is one fail-closed eligibility contract for every decision path ---------
+  manifest '{"review":{"max-iterations":3}}'
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/a1.md" 1 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/a1.md" >/dev/null)
+  report "$tmp/a2.md" 2 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/a2.md" --changed-files "$tmp/changed-both" >/dev/null)
+  report "$tmp/a3.md" 3 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/a3.md" --changed-files "$tmp/changed-both" >/dev/null)
+  local assessed_id
+  assessed_id="$(jq -r '.findings[0].finding_id' "$repo/$S")"
+  assess_first not-met
+  run_case 'a Splinter filing cannot use an outside-assignment decision' 4 -- defer --state "$S" --finding "$assessed_id" --outside-assignment --reason 'fixture'
+  gh_issue 12 OWNER OPEN someone
+  run_case 'a fully evidenced Splinter not-met Moderate reaches the verified filing transition' 0 -- defer --state "$S" --finding "$assessed_id" --url https://github.com/acme/shop/issues/12 --reason 'The approved sub-issue tracks the duplicate step.'
+  assess_first met
+  run_case 'a new S1 regression cannot use the pre-existing owner proof' 4 -- known --state "$S" --finding "$assessed_id" --source "$task" --issue "$known_issue" --covers 'fixture'
+  assess_first unknown
+  run_case 'an unknown S1-S3 assessment cannot be dismissed' 4 -- dismiss --state "$S" --finding "$assessed_id" --comment "${C}41"
+  assess_first partial
+  run_case 'a partial current assessment is refused before defer' 3 -- defer --state "$S" --finding "$assessed_id" --outside-assignment --reason 'fixture'
+  assess_first contradictory
+  run_case 'a contradictory current assessment is refused before owner drop' 3 -- owner-drop --state "$S" --finding "$assessed_id" --comment "${C}41"
+  assess_first legacy
+  jq -c '(.findings[0]) as $f | .transitions += [{iteration: .iteration, finding_id: $f.finding_id, from: $f.status, to: "dismissed", actor: "trusted:OWNER"}] | .findings[0].status = "dismissed"' "$repo/$S" >"$tmp/legacy-dismissed"
+  mv "$tmp/legacy-dismissed" "$repo/$S"
+  run_case 'a legacy dismissed finding becomes needs-verification instead of passing the final state' 0 -- evaluate --state "$S"
+  check 'legacy evidence stays recorded and blocks after reassessment' "$(jq -e '.findings[0].status == "needs-verification" and (.findings[0] | has("s1") | not)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+
+  # A fresh assessed round replaces an unknown condition. A prior actual met result survives a later negative.
+  local assessed_report current_id prior_mode
+  assessed_report="$F_STRUCT"$'\n- **Raised by:** splinter\n- **Security assessment:** not-met'
+  for condition in S1 S2 S3; do
+    assessed_report+=$'\n'"- **$condition result:** not-met"$'\n'"- **$condition evidence:** Reviewed $condition on the current change."
+  done
+  for prior_mode in unknown unknown-flagged met aggregate-met legacy legacy-flagged; do
+    rm -f "$repo/$S"
+    (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+    report "$tmp/assess-old.md" 1 "$F_STRUCT"
+    run_case "seed the $prior_mode round" 0 -- record --state "$S" --input "$tmp/assess-old.md"
+    assess_first "$prior_mode"
+    report "$tmp/assess-current.md" 2 "$assessed_report"
+    run_case "a new trusted report reassesses $prior_mode" 0 -- record --state "$S" --input "$tmp/assess-current.md" --changed-files "$tmp/changed-both"
+    current_id="$(jq -er '.findings[0].finding_id' "$repo/$S")"
+    run_case "reload and evaluate the reassessed $prior_mode state" 0 -- evaluate --state "$S"
+    if [[ "$prior_mode" == met ]]; then
+      jq -e '.findings[0] | .security and .s1 == {result:"met",evidence:"S1 reached"}' "$repo/$S" >/dev/null
+      run_case 'a retained actual met result still blocks dismissal' 4 -- dismiss --state "$S" --finding "$current_id" --comment "${C}41"
+    elif [[ "$prior_mode" == aggregate-met ]]; then
+      jq -e '.findings[0] | .security and .security_assessment == "met" and .s1.result == "unknown"' "$repo/$S" >/dev/null
+    else
+      jq -e '.findings[0] | .security == false and .s1.result == "not-met" and .security_assessment == "not-met"' "$repo/$S" >/dev/null
+      if [[ "$prior_mode" == legacy-flagged ]]; then
+        cp "$repo/$S" "$tmp/pre-invalid-round"
+        report "$tmp/inconsistent-security.md" 3 "${assessed_report/Copied step/Token copied step}"
+        run_case 'a contradictory report cannot replace the last valid state' 3 -- record --state "$S" --input "$tmp/inconsistent-security.md" --changed-files "$tmp/changed-both"
+        cmp "$tmp/pre-invalid-round" "$repo/$S"
+        report "$tmp/assess-cap.md" 3 "$assessed_report"
+        run_case 'record the migrated legacy Splinter finding at the cap' 0 -- record --state "$S" --input "$tmp/assess-cap.md" --changed-files "$tmp/changed-both"
+        run_case 'a current negative assessment of the legacy security flag permits a verified filing' 0 -- defer --state "$S" --finding "$current_id" --url "$known_issue" --reason 'The approved sub-issue tracks the duplicate step.'
+        run_case 'the filed legacy point reloads with the current revision' 0 -- evaluate --state "$S"
+        jq -e --arg id "$current_id" '. as $s | .deferrals | any(.finding_id==$id and .revision==$s.revision and .decision=="follow-up")' "$repo/$S" >/dev/null
+      fi
+    fi
+  done
+
+  rm -f "$repo/$S"
+  manifest '{"review":{"max-iterations":1}}'
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/assess-critical.md" 1 "${assessed_report/Moderate 1/Critical 1}"
+  run_case 'a non-security Critical with three negative results enters the current state' 0 -- record --state "$S" --input "$tmp/assess-critical.md"
+  current_id="$(jq -er '.findings[0] | select(.severity == "critical" and .security == false and .security_assessment == "not-met") | .finding_id' "$repo/$S")"
+  run_case 'severity blocks deferral despite the three genuine negative conditions' 4 -- defer --state "$S" --finding "$current_id" --url "$known_issue" --reason 'Issue exists'
+  run_case 'severity blocks owner drop despite the three genuine negative conditions' 4 -- owner-drop --state "$S" --finding "$current_id" --comment "${C}47"
+  run_case 'severity blocks the final gate despite the three genuine negative conditions' 4 -- known --state "$S" --verify --require-converged --pr "$pr7"
+  manifest '{"review":{"max-iterations":3}}'
+
+  # A drop is one complete owner-authored line, not a phrase the parser can find inside quoted, fenced, negated, or
+  # competing content. Its canonical actor, reason, comment and revision survive into both the decision and final check.
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/o1.md" 1 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/o1.md" >/dev/null)
+  report "$tmp/o2.md" 2 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/o2.md" --changed-files "$tmp/changed-both" >/dev/null)
+  report "$tmp/o3.md" 3 "$F_STRUCT"; (cd "$repo" && "$script" record --state "$S" --input "$tmp/o3.md" --changed-files "$tmp/changed-both" >/dev/null)
+  local drop_id drop_revision
+  drop_id="$(jq -r '.findings[0].finding_id' "$repo/$S")"; drop_revision="$(jq -r '.revision' "$repo/$S")"
+  assess_first not-met
+  cp "$repo/$S" "$tmp/pre-drop-state"
+  pr_comments "$(comment 41 OWNER "> Disposition: drop $drop_id at $drop_revision — quoted")"
+  run_case 'a quoted owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}41"
+  pr_comments "$(comment 42 OWNER $'```\nDisposition: drop '"$drop_id"' at '"$drop_revision"' — fenced\n```')"
+  run_case 'a fenced owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}42"
+  pr_comments "$(comment 43 OWNER "Do not Disposition: drop $drop_id at $drop_revision — negated")"
+  run_case 'a negated owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}43"
+  pr_comments "$(comment 44 OWNER $'Disposition: drop '"$drop_id"' at '"$drop_revision"' — first\nDisposition: drop '"$drop_id"' at '"$drop_revision"' — conflicting')"
+  run_case 'conflicting owner-drop directives are refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}44"
+  pr_comments "$(comment 45 OWNER "Disposition: drop $drop_id at $drop_revision — agent <!-- cr-comment:actor=leonardo-bot -->")"
+  run_case 'an agent-authored owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}45"
+  pr_comments "$(comment 46 OWNER "Disposition: drop $drop_id at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa — stale")"
+  run_case 'a stale owner-drop revision is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}46"
+  pr_comments "$(comment 47 OWNER "Disposition: drop $drop_id at $drop_revision — the owner accepts this follow-up")"
+  run_case 'a genuine owner disposition records canonical proof' 0 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}47"
+  check 'the owner drop retains the actor, reason, URL, revision and proof in decision and transition' "$(jq -e --arg id "$drop_id" --arg url "${C}47" --arg rev "$drop_revision" '
+    (.deferrals[] | select(.finding_id == $id and .decision == "drop") | .actor == "someone" and .association == "OWNER" and .url == $url and .revision == $rev and (.reason | length) > 0 and (.proof_digest | length) == 64)
+    and any(.transitions[]; .finding_id == $id and .decision == "drop" and .actor == "someone" and .url == $url and .revision == $rev)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  jq -e --arg id "$drop_id" --arg url "${C}47" --arg revision "$drop_revision" '
+    [.decisions[] | select(.finding_id == $id and .decision == "drop" and .actor == "someone" and .association == "OWNER"
+      and .url == $url and .revision == $revision and .reason == "the owner accepts this follow-up" and (.proof_digest|length) == 64)] | length == 1' "$tmp/out" >/dev/null
+  run_case 'the merge-time check reloads the valid owner-drop proof' 0 -- known --state "$S" --verify --pr "$pr7"
+  pr_comments "$(comment 47 OWNER "Disposition: drop $drop_id at $drop_revision — mutated after filing")"
+  run_case 'the merge-time check rejects a mutated owner-drop proof' 4 -- known --state "$S" --verify --pr "$pr7"
+
+  cp "$tmp/pre-drop-state" "$repo/$S"
+  local session_receipt="$repo/$S.$drop_id.owner-answer.json" chat_ref='chat:thread-a:turn-7'
+  jq -cn --arg id "$drop_id" --arg revision "$drop_revision" '
+    {role:"user",actor:"maintainer",session:"thread-a",message:"turn-7",repo:"acme/shop",pr:7,finding_id:$id,revision:$revision,choice:"drop",body:"C — The optional step is outside this release."}' >"$session_receipt"
+  run_case 'a direct same-session decision is retained without a tracker comment' 0 -- owner-drop --state "$S" --finding "$drop_id" --session-source "$chat_ref"
+  run_case 'merge reopens the authenticated chat receipt' 0 -- known --state "$S" --verify --pr "$pr7" --head "$drop_revision"
+  local chat_digest
+  chat_digest="$(jq -er '.digest | select(length == 64)' "$tmp/out")"
+  printf '**Review decisions:** %s\n' "$chat_digest" >"$tmp/chat-final.md"
+  run_case 'the published chat decision digest matches at final verification' 0 -- known --state "$S" --verify --pr "$pr7" --head "$drop_revision" --record "$tmp/chat-final.md"
+  cp "$session_receipt" "$tmp/chat-original"
+  for alteration in '.role="assistant"' '.body="> C — quoted"' '.body="C — changed"' '.message="turn-9"'; do
+    jq "$alteration" "$tmp/chat-original" >"$session_receipt"
+    run_case "changed session proof is refused ($alteration)" 4 -- known --state "$S" --verify --pr "$pr7" --head "$drop_revision" --record "$tmp/chat-final.md"
+  done
+
   # --- untrusted input -------------------------------------------------------------------------------------
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
@@ -3420,6 +3851,7 @@ scope) cmd_scope "$@" ;;
 dismiss) cmd_dismiss "$@" ;;
 known) cmd_known "$@" ;;
 defer) cmd_defer "$@" ;;
+owner-drop) cmd_owner_drop "$@" ;;
 -h | --help) usage ;;
 *) die_usage "unknown command: $(state_path_display "$command")" ;;
 esac

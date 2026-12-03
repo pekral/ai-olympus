@@ -10,7 +10,7 @@ On completion — both on the final handoff and on a `Blocked` stop — every ag
 
 - **Scratchpad files** written to the session scratchpad directory.
 - **System temp files** created via `/tmp`, `mktemp`, or `tempnam`.
-- **Shared task brief** (`.claude/run/<source-slug>.md`) — scratch memory for the run, not a kept artifact.
+- **Current task brief** (`.claude/run/<source-slug>.md`) and its readable full-history archive (`.claude/run/<source-slug>.archive.md`) — paired scratch memory for the run, not kept artifacts. Remove them together only under the run's existing PID ownership gate.
 - **Dispatch ledger and audit trail** (`.claude/run/<source-slug>.dispatches`, `.claude/run/<source-slug>.audit`) — scratch state for the run, exactly like the brief (see `commands/_shared/krang-workflow.inc` *Dispatch ledger* and *Audit trail for memory reads, outbound requests, and external writes* below).
 - **Per-brief append lock** (`$BRIEF.lock`) — must not outlive the run.
 - **Working-tree write-lock** (`.claude/run/.krang-write.lock`) — released by `krang` during *Run cleanup* (`commands/_shared/krang-workflow.inc`), which runs on **every** terminating path the run can take — the full-delivery report, the analysis-only stop, and any `Blocked` stop — never only on the step that checklist is written under.
@@ -22,6 +22,16 @@ On completion — both on the final handoff and on a `Blocked` stop — every ag
 Scripts and shell steps that create temporary files must bind their cleanup to `trap … EXIT` (shell) or `finally` (other languages) so the cleanup runs even when the script exits with an error.
 
 `krang`'s *Run cleanup* (`commands/_shared/krang-workflow.inc`) is the **reference implementation** of this contract: it removes the shared brief (`rm -f "$BRIEF"`) and releases the write-lock (`rm -rf .claude/run/.krang-write.lock`) on **every** terminating path the run can take — the full-delivery report, the analysis-only stop, and any `Blocked` stop — applying each item only where the run has something to clean up (an analysis-only stop never acquired the write-lock, so it has none to release, but it still owes the brief).
+
+## Bounded current brief and full archive (issue #724)
+
+`$BRIEF` is the current snapshot that every ordinary stage reads first. `${BRIEF%.md}.archive.md` is an append-only, human-readable Markdown history. The archive begins with the same PID-first ownership header and immutable initial snapshot as `$BRIEF`; it then contains each complete specialist handoff verbatim, under its existing `### <role> — <status>` heading. Do not change the handoff shape to save space.
+
+The current snapshot carries the immutable assignment and gathered context, the current head/route, current open findings, current owner decisions, and one bounded latest-verdict row per fixed `role:mode` key. A row contains the role/mode, head where applicable, verdict/status, and archive heading pointer. Its detail belongs in the archive. Resolved findings and superseded decisions leave the snapshot but remain readable in the archive. No snapshot section may append a new row for a later round; replace that key's current row. This is the size bound: the snapshot grows with the fixed roster and current state, never with review rounds.
+
+`krang` is the sole writer of the snapshot's managed state. It refreshes it atomically after each sequential handoff, or after the parallel-round barrier, before the next dispatch. The refresh is deterministic: it copies the immutable assignment verbatim, takes open findings from the current `review-state.sh` state, preserves the existing `## Open decisions` / `## Decided before merge` values verbatim, and replaces the fixed latest-verdict row from the returned structured handoff. It never dispatches or asks an LLM to summarize a handoff. Specialists append only their complete handoff to the archive under the existing per-brief append lock. They read the archive only when a historical detail is necessary; routine context, control-plane fields, and current decisions come from `$BRIEF`.
+
+This contract changes neither `pack-context.sh`, `gate-context.sh`, the context cache, dispatch order, handoff schema, gate placement, nor archive retention. The normal cleanup, startup stale recovery, and a `Blocked` stop remove the archive together with its brief.
 
 
 ## Bash capability boundary (advisory, not harness-enforced)

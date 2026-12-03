@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: review dispatch pins instructions and installed dependency versions, keeps full handoffs in a private archive, and selects database or acceptance views from the changed paths (#723, #724, #730). A critical authentication change also gets a threat-area preflight before review (#726).
+- 🔧 **Changed**: maintainers decide whether to split large assignments, resolve review impasses with a finding-specific record, and approve a wide merge against a pinned list of affected branches (#727, #728, #729). The review gate distinguishes a security reviewer’s involvement from an evidenced security condition when verifying a filed follow-up (#737).
+
 - ✨ **Added**: `atomicity-audit` is a conditional, read-only code-review lens for concrete shared-state invariants, races, partial publishes, and crash consistency. It respects documented atomic SQL/Redis primitives, verified transactions, and rebuildable cache; Rocksteady runs it in a parallel quality view and Leonardo runs it once only when that view is absent or standalone (#722).
 - ✨ **Added**: `documentation-sync` compares published documentation with implementation in the pre-pull-request quality lens and in a guarded standalone audit. The standalone route is Krang → Donatello, opens no PR for a clean audit, and permits only a Draft documentation PR after the one native guard checks index, working tree, untracked paths, and both rename sides; agents, rules, skills, source, configuration, CI, tests, and metadata are not documentation scope. Weekly scheduling is an opt-in host recipe; this package creates no schedule, provider call, CI automation, or auto-merge (#720).
 - ✨ **Added**: `runtime-css` is a path-scoped frontend rule that requires runtime computed/matched-style evidence through `get_css_styles` when available, a documented equivalent, or a named blocker before a CSS fix is reported (#721).

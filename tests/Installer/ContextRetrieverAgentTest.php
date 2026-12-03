@@ -71,6 +71,8 @@ test('the context package is ranked, deduplicated, bounded, provenanced, and cac
         'an output path that is not git-ignored is refused',
         'a lookup on the same repository state is a hit',
         'a cache hit carries the measured retrieval duration',
+        'changed installed dependency metadata invalidates a clean-tree cache',
+        'invalid installed dependency metadata cannot hit a cache',
         'an uncommitted change never reuses the cached package',
         'a new commit never reuses the cached package',
         'the summary carries counts and the measured retrieval duration',
@@ -81,6 +83,28 @@ test('the context package is ranked, deduplicated, bounded, provenanced, and cac
     // The packer reuses the git-tree helpers the machine gate record already owns.
     expect($packer)->toContain('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gate-record.sh"');
     expect($packer)->toContain('gate_tree_of HEAD');
+    expect($packer)->toContain('vendor/composer/installed.json');
+    expect($packer)->toContain('never executes vendor PHP');
+});
+
+test('mandatory dispatch instructions never depend on optional context retrieval', function (): void {
+    $krang = krangContractText();
+
+    expect($krang)->toContain('**Run the mandatory instruction preflight before every operational dispatch.**')
+        ->and($krang)->toContain('It runs even when `gate-context.sh` returns `context_required: false`')
+        ->and($krang)->toContain('fresh-child-context option')
+        ->and($krang)->toContain('never cut by the Context Package budget');
+});
+
+test('installed dependency evidence is metadata-only and distinguishes unavailable states', function (): void {
+    $packer = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/pack-context.sh');
+
+    expect($packer)->toContain('vendor/composer/installed.json')
+        ->and($packer)->toContain('never executes vendor PHP')
+        ->and($packer)->toContain('{"state":"missing"}')
+        ->and($packer)->toContain('{"state":"invalid"}')
+        ->and($packer)->toContain('{"state":"unsafe"}')
+        ->and($packer)->toContain('fingerprint');
 });
 
 test('retrieval telemetry is recorded as counts (issue #133)', function (): void {
@@ -176,7 +200,7 @@ test('the packer ranks by graph distance, names the graph entity, and degrades w
     $packer = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/pack-context.sh');
 
     foreach ([
-        'a package built without a graph slice is unchanged and has no graph metadata',
+        'a package built without a graph slice has dependency evidence and no graph metadata',
         'graph items carry provenance naming the graph entity',
         'the graph routes the test file to related tests and the other files to related code',
         'graph distance alone ranks the closer file above the farther one',
