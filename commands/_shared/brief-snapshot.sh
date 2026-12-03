@@ -84,12 +84,16 @@ self_test() {
   grep -Fqx 'UNTRUSTED-ASSIGNMENT-724' "$brief"
   [[ "$(grep -Fxc 'ASSIGNMENT-724' "$brief")" == 1 ]]
   grep -Fqx '## Current state' "$brief"
-  grep -Fqx '`"head R2"`' "$brief"
-  grep -Fqx -- '- `"F-2"`' "$brief"
-  grep -Fqx -- '- `"D-1"`' "$brief"
-  grep -Fqx -- '- `"D-2"`' "$brief"
-  grep -Fqx -- '- role: `"bebop:cr"` | status: `"clean"` | archive: `"### bebop — View done"`' "$brief"
-  ! grep -Fq 'R1-BEBOP-BODY' "$brief"
+  while IFS= read -r expected; do
+    grep -Fqx -- "$expected" "$brief"
+  done <<'EXPECTED'
+`"head R2"`
+- `"F-2"`
+- `"D-1"`
+- `"D-2"`
+- role: `"bebop:cr"` | status: `"clean"` | archive: `"### bebop — View done"`
+EXPECTED
+  if grep -Fq 'R1-BEBOP-BODY' "$brief"; then return 1; fi
   grep -Fq 'R1-BEBOP-BODY' "$archive"
   grep -Fq 'R1-LEONARDO-BODY' "$archive"
   grep -Fq 'R2-BEBOP-BODY' "$archive"

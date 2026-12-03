@@ -38,6 +38,16 @@ These steps read the loader document of the procedure, and no other loader docum
 6. **No verified copy, no document — the merge stops.** The trusted copy is not available in every case that *The trusted classifier* item 5 lists. Then do not merge: the pre-checks of step 2 have no document to read, and the code-review gate, both exemptions, the HOTFIX waiver, and the approval check through a converged review are all unmet. The GitHub MCP server never stands in for the trusted copy. The merge report names the refusal line of the verifier or the command that failed.
    - In `@skills/verify-merge-readiness/SKILL.md` step 1 an unavailable copy means no trusted report: the review round runs, and no round is skipped on that record.
 
+## Wide-merge authorization
+
+After the ownership check and ordinary merge gates, the caller follows items 1–3 above for each `preflight` or `update` invocation. Resolve the live default tip and build a fresh private export or untouched clone in that invocation. Verify these three paths together at that tip using the applicable shipped, tracked-installed, or default-lock-pinned layout from item 3:
+
+- `skills/merge-github-pr/scripts/wide-merge-preflight.sh`
+- `skills/code-review-github/scripts/load-issue.sh`
+- `skills/_shared/review-trust.jq`
+
+Use the absolute skill root inside this verified tree as `$verified_skills`. In the **same shell call**, require the verifier’s exact success verdict and tip checks before any command below. For preflight, create a private candidate file, then run `"$verified_skills/code-review-github/scripts/load-issue.sh" "$pr_url" > "$candidate" && "$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" preflight --candidate "$candidate" --output "$bundle"`. For an approved post-merge update, independently repeat the fresh verification and run `"$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" update --bundle "$bundle" --row "$row" --decision "$decision"`. The helper resolves its loader next to itself and the loader resolves its jq module in this same tree. Clean up the export or clone after the invocation. A missing helper or dependency, an unverified tip or path, or a failed export stops that operation under item 6. A prior export, an active installation, a checkout-relative invocation and a supplied executable path cannot authorize it.
+
 ## The trusted ownership check
 
 Step 1 confirms that the pull request belongs to the current checkout. The comparison below is the whole verdict: it uses `git` only and creates no clone, no export, and no other copy of any repository. `@skills/merge-github-pr-fast/SKILL.md` step 1 and `@skills/verify-merge-readiness/SKILL.md` run it the same way. `<URL>` is the URL of the pull request, or of the issue in `@skills/verify-merge-readiness/SKILL.md`. A match is exit `0`.

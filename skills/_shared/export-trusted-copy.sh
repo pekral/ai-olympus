@@ -450,6 +450,22 @@ export_self_test() {
     "$(printf '%040d' 1)" "$pkg_oid" >"$main/composer.lock"
   git -C "$main" add -A
   commit "$main" -m base
+  local before_wide wide_helper=skills/merge-github-pr/scripts/wide-merge-preflight.sh
+  local wide_loader=skills/code-review-github/scripts/load-issue.sh wide_filter=skills/_shared/review-trust.jq
+  before_wide="$(tip)"
+  mkdir -p "$main/${wide_helper%/*}" "$main/${wide_loader%/*}"
+  cat >"$main/$wide_helper" <<'HELPER'
+#!/usr/bin/env bash
+exec "$(dirname "$0")/../../code-review-github/scripts/load-issue.sh"
+HELPER
+  cat >"$main/$wide_loader" <<'LOADER'
+#!/usr/bin/env bash
+cat "$(dirname "$0")/../../_shared/review-trust.jq"
+LOADER
+  printf '%s\n' trusted-fixture >"$main/$wide_filter"
+  chmod 755 "$main/$wide_helper" "$main/$wide_loader"
+  git -C "$main" add -- "$wide_helper" "$wide_loader" "$wide_filter"
+  commit "$main" -m 'add fixture merge-authority files'
   local base
   base="$(tip)"
 
@@ -472,6 +488,31 @@ export_self_test() {
   }
 
   local tool='.claude/skills/_shared/tool.sh' pkgcmd='.claude/command-support/_shared/pkg.sh' pkgskill='.claude/skills/_shared/psk.sh'
+  local -a wide_files=("$wide_helper" "$wide_loader" "$wide_filter")
+  local changed candidate_dir="$tmp/candidate-tree"
+  mkdir -p "$candidate_dir/${wide_helper%/*}" "$candidate_dir/${wide_loader%/*}"
+  printf '%s\n' 'candidate marker' >"$candidate_dir/$wide_helper"
+  printf '%s\n' 'candidate marker' >"$candidate_dir/$wide_loader"
+  new_work "$before_wide"
+  expect 'a default tip without the wide-merge authority cannot authorize it' 3 'trusted-export-verdict=refused' \
+    --store "$store" --commit "$before_wide" --default-branch master --dest "$dest" "${wide_files[@]}"
+  new_work "$base"
+  expect 'the wide-merge authority, sibling loader and jq dependency export together' 0 'trusted-export-verdict=verified' \
+    --store "$store" --commit "$base" --default-branch master --dest "$dest" "${wide_files[@]}"
+  local authority_verdict
+  if authority_verdict="$(run --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "${wide_files[@]}")" &&
+     [[ "${authority_verdict##*$'\n'}" == trusted-export-verdict=verified ]] &&
+     [[ "$(cd "$candidate_dir" && "$dest/$wide_helper")" == trusted-fixture ]]; then
+    assert 'the absolute verified helper resolves only its verified siblings' yes
+  else
+    assert 'the absolute verified helper resolves only its verified siblings' no
+  fi
+  for changed in "${wide_files[@]}"; do
+    printf '%s\n' changed >"$dest/$changed"
+    expect "a changed merge-authority dependency is refused: $changed" 3 "trusted-export=refused|$changed|blob-mismatch" \
+      --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "${wide_files[@]}"
+    git -C "$store" cat-file blob "$base:$changed" >"$dest/$changed"
+  done
   new_work "$base"
   expect 'a tracked file is exported and verified' 0 'trusted-export-verdict=verified' --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
   assert 'the exported file keeps its executable bit and its content' "$([[ -x "$dest/$tool" && "$(<"$dest/$tool")" == *tracked* ]] && echo yes || echo no)"

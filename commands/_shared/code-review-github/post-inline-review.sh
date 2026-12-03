@@ -1352,12 +1352,12 @@ MD
   git -C "$typed_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   (
     cd "$typed_repo"
-    export PATH="$bin:$PATH" GH_PRIVATE=true
-    "$typed_helper" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
+    local -a typed_command=(env "PATH=$bin:$PATH" GH_PRIVATE=true "$typed_helper")
+    "${typed_command[@]}" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
     sed '/^- \*\*Filed disposition:/,$d' "$tmp/typed-meta.md" >"$tmp/before-filing.md"
-    "$typed_helper" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
-    "$typed_helper" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
-    "$typed_helper" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
+    "${typed_command[@]}" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
+    "${typed_command[@]}" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
+    "${typed_command[@]}" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
   )
   POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$f_typed]"
   [[ "$rc" == 0 ]]
