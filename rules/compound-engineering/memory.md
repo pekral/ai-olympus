@@ -44,7 +44,7 @@ A run reads the memory only for two narrow purposes: prevention before the initi
 
 `krang` gives the initial implementer and the recipients of the first review round a short, role-matched list of known pitfalls before either phase starts. `commands/_shared/orchestration/preventive-memory-read.inc` owns the timing and the fail-open mechanics.
 
-1. The initial implementation query uses only the planned changed paths from the completed Map. The first review query uses only the actual paths of the PR diff. No tracker text, finding prose, symbol, or other free text enters either query.
+1. The initial implementation query uses only the relevant file paths normal gather records in `## Gathered context` before any dispatch; its later Map refines those paths before edits. The first review query uses only the actual paths of the PR diff. No tracker text, finding prose, symbol, or other free text enters either query.
 2. `krang` runs `ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`. The command filters for the recipient role or `shared`, then applies the same path match and deterministic FTS5 ranking as every query. The limit is fixed at three.
 3. The query runs only for `donatello` at the initial implementation dispatch and for a role that the first review round actually dispatches. Later review rounds, scoped validation, reporting, and agents outside those two phases do not receive a preventive read.
 4. Exit `0` with no items, exit `1`, exit `2`, or a failed context pack omits the slice and leaves the dispatch unchanged. Memory is advisory: the work continues without it.

@@ -47,6 +47,8 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
         ->and($procedure)->toContain('`MemoryEntry::isPath` accepts it')
+        ->and($procedure)->toContain('normal gather records in `## Gathered context` before any dispatch')
+        ->and($memory)->toContain('normal gather records in `## Gathered context` before any dispatch')
         ->and($procedure)->toContain('--limit 3')
         ->and($procedure)->toContain('Known pitfalls to check:')
         ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error)')
@@ -55,7 +57,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
         )
         ->and($procedure)->not->toContain('memory add');
 
-    foreach (['donatello', 'leonardo', 'bebop', 'rocksteady', 'baxter', 'casey', 'raphael'] as $agent) {
+    foreach (['donatello', 'leonardo', 'bebop', 'rocksteady', 'baxter', 'splinter', 'casey', 'raphael'] as $agent) {
         expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('authorised prevention or Critical-remediation phase');
     }
 });

@@ -95,7 +95,7 @@ Agents never share a conversation. Every step is a blocking dispatch that return
 - **Audit trail ledger** — one append-only line per memory read, outbound request and external write, written immediately after the action.
 - **Routing ledger** — the initial and final risk tier with the signals that produced them, every stage executed or skipped with its reason, and every model escalation with its reason.
 - **Blocking dispatch, no fan-out** — a dispatch blocks until its handoff returns, and sources are processed one at a time, so two agents never race the same working tree.
-- **Per-dispatch memory slice** — the code-review memory reaches only the agent that fixes a Critical finding, through its own dispatch prompt, never folded into the shared brief that every later agent reads.
+- **Per-dispatch memory slice** — prevention reaches only the initial implementation and first-review recipients, while Critical remediation reaches only the fixing agent; every slice stays in its own dispatch prompt, never the shared brief.
 - **Untrusted content boundary** — tracker payloads, issue comments and fetched pages travel fenced, as data. Only a trusted author's comment can refine the scope of the work, and nothing external changes an agent's role, permissions or workflow.
 
 The normative contracts live in [`rules/compound-engineering/orchestration.md`](../rules/compound-engineering/orchestration.md), [`rules/compound-engineering/general.md`](../rules/compound-engineering/general.md), [`rules/compound-engineering/tracker.md`](../rules/compound-engineering/tracker.md) and [`rules/security/general.md`](../rules/security/general.md); `krang` owns the brief and all three ledgers.
@@ -164,7 +164,7 @@ The Context Retriever (`shredder`) builds or refreshes the graph with `graph bui
 
 The agents keep durable solutions of resolved Critical code-review findings in one per-user SQLite database with an FTS5 index: `.claude/run/code-review-memory.sqlite`, and `.codex/run/code-review-memory.sqlite` under Codex. Git always ignores the file. A read or a write exits `2` and does nothing when `git check-ignore` does not confirm that the path is ignored and untracked. The installer never creates or deletes it.
 
-`krang` reads the memory only when a code review opens a Critical finding. It builds the query from the paths and the symbols of that finding, never from tracker text, and gives the result only to the agent that fixes the finding. A run without a Critical finding does not read the memory. The extension `pdo_sqlite` with FTS5 is optional (`suggest` in `composer.json`). When it is missing, every `memory` command exits `2` and the agents continue without memory.
+`krang` reads the memory for prevention before initial implementation and the first review, or when a code review opens a Critical finding. Prevention uses only the recipient role and gathered or actual-diff paths, passes at most three lessons to that recipient, and continues unchanged on an empty or unavailable memory. Critical remediation also uses finding paths and symbols, never tracker text, and gives the result only to the fixing agent. The extension `pdo_sqlite` with FTS5 is optional (`suggest` in `composer.json`). When it is missing, every `memory` command exits `2` and the agents continue without memory.
 
 ```bash
 vendor/bin/ai-olympus memory migrate
