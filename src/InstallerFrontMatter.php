@@ -25,7 +25,7 @@ final class InstallerFrontMatter
             throw InstallerFailure::generatedMetadataInvalid($relativePath);
         }
 
-        return trim($matches[1], ' \\t\\"');
+        return trim($matches[1], " \t\\\"");
     }
 
     /**

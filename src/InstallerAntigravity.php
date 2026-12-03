@@ -38,11 +38,7 @@ final class InstallerAntigravity
                 continue;
             }
 
-            $content = file_get_contents($source . '/' . $relativePath);
-
-            if ($content === false) {
-                throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
-            }
+            $content = self::readSource($source . '/' . $relativePath);
 
             foreach (self::antigravityRules($content, $relativePath) as $targetPath => $generatedRule) {
                 $rules[$targetPath] = $generatedRule;
@@ -58,6 +54,17 @@ final class InstallerAntigravity
         return ['rules.json' => json_encode(['entries' => $entries], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL] + $rules;
     }
 
+    private static function readSource(string $path): string
+    {
+        $content = file_get_contents($path);
+
+        if ($content === false) {
+            throw new InstallerFailure("Cannot read Antigravity source: {$path}.");
+        }
+
+        return $content;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -71,8 +78,20 @@ final class InstallerAntigravity
             return [$target => $metadata . $body];
         }
 
-        $parts = self::splitRuleBody($body, self::MAX_RULE_BYTES - strlen($metadata));
-        $files = [$target => $metadata . self::ruleIndex($relativePath, count($parts))];
+        $budget = self::MAX_RULE_BYTES - strlen($metadata);
+
+        if ($budget <= 0) {
+            throw new InstallerFailure("Antigravity metadata leaves no room for rule {$relativePath}.");
+        }
+
+        $parts = self::splitRuleBody($body, $budget, $relativePath);
+        $index = $metadata . self::ruleIndex($relativePath, count($parts));
+
+        if (strlen($index) > self::MAX_RULE_BYTES) {
+            throw new InstallerFailure("Antigravity rule index exceeds 24000 bytes: {$relativePath}.");
+        }
+
+        $files = [$target => $index];
 
         foreach ($parts as $number => $part) {
             $files['rules/' . self::partPath($relativePath, $number + 1)] = $metadata . $part;
@@ -111,31 +130,18 @@ final class InstallerAntigravity
     /**
      * @return array<int, string>
      */
-    private static function splitRuleBody(string $body, int $limit): array
+    private static function splitRuleBody(string $body, int $limit, string $relativePath): array
     {
         $parts = [];
         $offset = 0;
         $length = strlen($body);
 
         while ($offset < $length) {
-            $available = min($limit, $length - $offset);
-            $window = substr($body, $offset, $available);
-            $boundary = strrpos($window, "\n\n");
+            $window = substr($body, $offset, $limit);
+            $end = self::utf8Boundary($body, $offset + self::partLength($window));
 
-            if ($boundary !== false && $boundary > intdiv($available, 2)) {
-                $available = $boundary + 2;
-            } else {
-                $boundary = strrpos($window, "\n");
-
-                if ($boundary !== false && $boundary > intdiv($available, 2)) {
-                    $available = $boundary + 1;
-                }
-            }
-
-            $end = self::utf8Boundary($body, $offset + $available);
-
-            if ($end === $offset) {
-                $end = $offset + $available;
+            if ($end <= $offset) {
+                throw new InstallerFailure("Cannot fit a UTF-8 character in Antigravity rule {$relativePath}.");
             }
 
             $parts[] = substr($body, $offset, $end - $offset);
@@ -143,6 +149,21 @@ final class InstallerAntigravity
         }
 
         return $parts;
+    }
+
+    private static function partLength(string $window): int
+    {
+        $length = strlen($window);
+
+        foreach (["\n\n", "\n"] as $separator) {
+            $boundary = strrpos($window, $separator);
+
+            if ($boundary !== false && $boundary > intdiv($length, 2)) {
+                return $boundary + strlen($separator);
+            }
+        }
+
+        return $length;
     }
 
     private static function utf8Boundary(string $content, int $offset): int
@@ -166,11 +187,7 @@ final class InstallerAntigravity
                 continue;
             }
 
-            $content = file_get_contents($source . '/' . $relativePath);
-
-            if ($content === false) {
-                throw InstallerFailure::generatedReadFailed($source . '/' . $relativePath);
-            }
+            $content = self::readSource($source . '/' . $relativePath);
 
             [$frontMatter, $body] = InstallerFrontMatter::split($content, $relativePath);
             $name = InstallerFrontMatter::value($frontMatter, 'name', $relativePath);
@@ -189,7 +206,9 @@ final class InstallerAntigravity
     {
         return "## Antigravity compatibility\n\n"
             . "The always-on `.agents/rules/ai-olympus-compatibility.md` defines aliases and the private-write preflight.\n"
-            . "It applies to this wrapper and every imported shared contract. The Task bridge maps canonical `Task` availability and dispatch to documented `invoke_subagent`; wait for its completed handoff before the next pipeline step.\n\n";
+            . 'It applies to this wrapper and every imported shared contract. '
+            . 'The Task bridge maps canonical `Task` availability and dispatch to documented `invoke_subagent`; '
+            . "wait for its completed handoff before the next pipeline step.\n\n";
     }
 
     private static function compatibilityRule(): string
@@ -207,11 +226,15 @@ final class InstallerAntigravity
             . "- `.claude/run/` and `.codex/run/` → `.codex/run/`\n\n"
             . "Native workflows are deprecated; invoke the matching shared skill.\n\n"
             . "## Task bridge\n\n"
-            . 'When the canonical `krang` contract checks `Task` availability, check that Antigravity exposes documented `invoke_subagent`; otherwise stop `Blocked: invoke_subagent unavailable`. '
+            . 'When the canonical `krang` contract checks `Task` availability, check that Antigravity exposes documented `invoke_subagent`; '
+            . 'otherwise stop `Blocked: invoke_subagent unavailable`. '
             . 'Map a canonical `Task` dispatch to that native tool, using only fields the native tool documentation exposes for this session. '
             . "Do not pass Claude-only `Task` fields, including `run_in_background`, model names, tool lists, or permission flags.\n\n"
-            . '`invoke_subagent` starts work asynchronously. A canonical `run_in_background: false` is a blocking requirement, not a native argument: wait for Antigravity\'s documented completion notification, read the completed handoff, and only then start the next pipeline step. '
-            . "No separate wait-tool name or wait-argument schema is verified here; do not invent one. If the completion notification or completed handoff is unavailable, stop `Blocked` instead of treating the start response as completion.\n\n"
+            . '`invoke_subagent` starts work asynchronously. A canonical `run_in_background: false` is a blocking requirement, not a native argument: '
+            . 'wait for Antigravity\'s documented completion notification, read the completed handoff, '
+            . 'and only then start the next pipeline step. '
+            . 'No separate wait-tool name or wait-argument schema is verified here; do not invent one. '
+            . "If the completion notification or completed handoff is unavailable, stop `Blocked` instead of treating the start response as completion.\n\n"
             . "## Private run-write preflight\n\n"
             . 'Immediately before every write below `.codex/run`, replace `<target>` with the concrete relative write target. '
             . 'From the consumer repository root, run `bash -c \'. .codex/commands/_shared/gate-record.sh; '

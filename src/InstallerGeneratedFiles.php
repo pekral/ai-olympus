@@ -15,7 +15,7 @@ final class InstallerGeneratedFiles
     /**
      * @param array<string, string> $files
      */
-    public static function sync(string $root, string $target, array $files, GeneratedFilesSyncOptions $options,): SyncCounts {
+    public static function sync(string $root, string $target, array $files, GeneratedFilesSyncOptions $options): SyncCounts {
         self::ensureDirectory($root, $target);
 
         $copied = 0;
