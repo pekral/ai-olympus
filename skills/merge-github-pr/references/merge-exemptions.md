@@ -26,6 +26,7 @@ The helper resolves the merge base itself for structural comparisons. Do not che
    export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
    ```
    Read the base and head from the GitHub loader. Use the existing checkout for their history. Fetch a missing commit only when the actual diff or scan needs it; this is never an access-verification step.
+   - **A fetch in the existing checkout.** The trusted git environment disables global credential configuration. Run every needed fetch as `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch origin <object id>` and every remote-tip read as `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' ls-remote origin <ref>`. This preserves GitHub CLI authentication for private HTTPS repositories. SSH remotes keep using SSH authentication. These commands obtain data for the actual work and never add a repository-verification gate.
 5. **A missing helper is not a clean result.** A missing classifier leaves the `FAST` exemption and low-risk path unqualified. A failed diff or incomplete output selects the full review route. Report the failed operation.
 6. **No additional repository proof.** Create no clone, export, or bare object store. Run no install, hash check, or blob comparison to verify repository access or helpers. Keep using the workflow loaded before the branch under review.
 

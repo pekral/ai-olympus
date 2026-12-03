@@ -40,7 +40,7 @@ Never use it for routine work. Use `@skills/merge-github-pr/SKILL.md` for every 
    1. Check `"$BASE_REF"` before any command uses it, with the `baseRefName` check of `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* item 1. A name that fails stops the run: `Blocked: invalid base branch name`. This skill has no full path to fall back to.
    2. Read the base tip with the exact-ref read of that item, on `"refs/heads/${BASE_REF:?}"`. A read that gives no single matching line with a full hexadecimal object id stops the run: `Blocked: pull request commits not available locally — <baseRefOid>`.
    3. Run `git fetch origin "<object id>"` with that object id, as that item directs. Name no destination ref: the base branch name never enters a local ref.
-   4. Run each `git fetch` and `git ls-remote` of this item in the existing checkout, in the fetch form of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 (*A fetch into the clone*), after its `export` lines.
+   4. Run each `git fetch` and `git ls-remote` of this item in the existing checkout, in the fetch form of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 (*A fetch in the existing checkout*), after its `export` lines.
 
    Then verify each commit with `git cat-file -e <oid>^{commit}`. A commit that is still missing stops the run: `Blocked: pull request commits not available locally — <oid>`.
 

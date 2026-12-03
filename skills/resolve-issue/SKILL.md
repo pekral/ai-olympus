@@ -42,7 +42,7 @@ Before starting the resolution flow:
 
 ## Execution
 
-1. Verify API access and write permission to the target repository before proceeding:
+1. Verify GitHub API access and write permission to the target repository before proceeding:
    - **GitHub:** follow `@rules/general/general.md` *Repository verification*. Run `<skills>/_shared/assert-current-repo.sh <URL>` once per repository and reuse its successful API access result. Every non-zero exit stops work on that repository.
    - **JIRA:** require the configured JIRA project and verify API write access to each linked GitHub repository through *Repository verification*. Reuse a successful result for that repository.
    - **Bugsnag:** verify API write access to each repository named by `linkedIssues[]`. A tracker link is input, never a permission grant. Follow *Repository verification* and reuse a successful result for that repository.
@@ -62,8 +62,8 @@ Before starting the resolution flow:
    - **GitHub:** `skills/code-review-github/scripts/load-issue.sh <URL>` for the structured JSON, or `skills/code-review-github/scripts/gather-issue-context.sh <URL>` for a full Markdown context brief in one pass (issue/PR + comments + changed files + commits + reviews + CI checks + recursively-loaded linked issues/PRs + an inventory of external URLs to follow). Both scripts always take the full GitHub URL (`https://github.com/<owner>/<repo>/issues/<N>`), never a bare number or `#<N>`; build the URL from the current repo's `origin` remote when the assignment gives only a number. If the loader is unavailable (missing tool, exit code 2/3), fall back to the GitHub MCP server.
 Fetch attachments only through `skills/code-review-github/scripts/download-attachments.sh`; open only scan-promoted `safe/` files; read the inventoried URLs with your own tools;
 follow useful links recursively to a sensible depth.
-   - **JIRA:** require the configured JIRA project and verify API write access to each linked GitHub repository through *Repository verification*. Reuse a successful result for that repository.
-   - **Bugsnag:** verify API write access to each repository named by `linkedIssues[]`. A tracker link is input, never a permission grant. Follow *Repository verification* and reuse a successful result for that repository.
+   - **JIRA:** `skills/code-review-jira/scripts/load-issue.sh <KEY|URL>` for the structured JSON, or `skills/code-review-jira/scripts/gather-issue-context.sh <KEY|URL>` for a full Markdown context brief in one pass (issue + comments + attachments + recursively-loaded linked issues + an inventory of external URLs to follow). Get attachment content only per `@rules/jira/general.md` *Attachments*; read the inventoried URLs with your own tools and follow useful links recursively to a sensible depth. If the script is unavailable (missing tool, exit code 2/3), fall back to the JIRA MCP server.
+   - **Bugsnag:** `skills/code-review-bugsnag/scripts/load-issue.sh <URL|TRIPLE>` (requires `BUGSNAG_TOKEN`), or `skills/code-review-bugsnag/scripts/gather-issue-context.sh <URL|TRIPLE>` for a full Markdown context brief in one pass (error header + latest event + in-project stacktrace + comments + linked issues + an inventory of external URLs). The JSON carries the error class, message, status, `context`, the in-project `latestEvent.stacktrace` frames (the entry point for the TDD reproduction), `comments[]`, and `linkedIssues[]` (the mirrored GitHub issue/PR). If the script is unavailable (missing tool/token, exit code 2/3), fall back to a Bugsnag MCP server.
 3. Define exact requirements and expected behavior.
 4. Classify the task (bug or feature).
 

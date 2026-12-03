@@ -62,8 +62,7 @@ still never merges.
     `?selectedIssue=<KEY>`).
 
   A missing or malformed reference is a hard stop, and so is a list of references that reached a
-  unit without the batch path splitting it. A GitHub reference to another
-  repository is a hard stop too. Run the ownership check of
+  unit without the batch path splitting it. Run the API access check of
   `@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted ownership check*
   (with GitHub API access and write permission only)
   on the GitHub issue or pull-request URL before any write. On a JIRA source, run it on the resolved pull-request
