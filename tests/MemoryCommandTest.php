@@ -330,6 +330,8 @@ test('a defect kind finds lessons across files and ranks a path match with it fi
         'matching-path' => ['src/Origin.php', 'compound-engineering', 'guard-missing'],
         'matching-kind' => ['src/Elsewhere.php', 'compound-engineering', 'guard-missing'],
         'path-only' => ['src/Origin.php', 'other', 'other-cause'],
+        'same-category' => ['src/CategoryOnly.php', 'compound-engineering', 'other-cause'],
+        'same-cause-key' => ['src/CauseKeyOnly.php', 'other', 'guard-missing'],
     ] as $slug => [$path, $category, $causeKey]) {
         installerWriteFile($root . '/.claude/run/' . $slug . '.json', $entry($slug, $path, $category, $causeKey));
         [$exitCode, , $stderr] = memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json');
@@ -927,14 +929,16 @@ function memoryBrokenDatabase(string $root): void
     );
 }
 
-function memoryLegacyDatabase(string $root): void
+function memoryLegacyDatabase(string $root, bool $hiddenCauseKey = false): void
 {
     installerEnsureDirectory($root . '/.claude/run');
     $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $hiddenColumn = $hiddenCauseKey ? ', cause_key TEXT GENERATED ALWAYS AS ("trigger") VIRTUAL' : '';
+
     $pdo->exec(
         'CREATE TABLE memory_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, role TEXT NOT NULL, "trigger" TEXT NOT NULL,'
         . ' lesson TEXT NOT NULL, rule TEXT NOT NULL, evidence TEXT NOT NULL, paths TEXT NOT NULL, example TEXT NOT NULL, source TEXT NOT NULL,'
-        . ' added TEXT NOT NULL); CREATE VIRTUAL TABLE memory_fts USING fts5('
+        . ' added TEXT NOT NULL' . $hiddenColumn . '); CREATE VIRTUAL TABLE memory_fts USING fts5('
         . '"trigger", lesson, rule, evidence, paths, example, tokenize = \'porter unicode61\');',
     );
     $pdo->exec(
@@ -957,6 +961,24 @@ test('opening an existing database preserves an untyped lesson and upgrades its 
     expect($exitCode)->toBe(0);
     expect(memorySlugs($query))->toBe(['legacy-entry']);
     expect(array_column($columns, 'name'))->toContain('category')->toContain('cause_key');
+
+    installerRemoveDirectory($root);
+});
+
+test('a failed two-column legacy upgrade rolls back its schema change and keeps the old lesson', function (): void {
+    $root = memoryRepository();
+    memoryLegacyDatabase($root, hiddenCauseKey: true);
+
+    [$exitCode, $stdout, $stderr] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Legacy.php');
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+    $slug = $pdo->query('SELECT slug FROM memory_entries')->fetchColumn();
+
+    expect($exitCode)->toBe(2);
+    expect($stdout)->toBe('');
+    expect($stderr)->toStartWith('Code-review memory unavailable: the SQLite operation failed (')->toEndWith('Continue without memory.' . PHP_EOL);
+    expect(array_column($columns, 'name'))->not->toContain('category');
+    expect($slug)->toBe('legacy-entry');
 
     installerRemoveDirectory($root);
 });
