@@ -120,7 +120,9 @@ test('the GitHub comment delete helper validates protection, rejects foreign com
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -eq 6 && "$1" == api && "$2" == --hostname && "$3" == github.com && "$4" == repos/pekral/ai-olympus && "$5" == --jq && "$6" == 'if .permissions.push == true then .full_name else empty end' ]]; then
+if [[ $# -eq 6 && "$1" == api && "$2" == --hostname && "$3" == github.com &&
+      "$4" == repos/pekral/ai-olympus && "$5" == --jq &&
+      "$6" == 'if .permissions.push == true then .full_name else empty end' ]]; then
   printf '%s\n' '{"full_name":"pekral/ai-olympus","permissions":{"push":true}}' | jq -r "$6"
   exit 0
 fi
