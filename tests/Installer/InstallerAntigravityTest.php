@@ -6,6 +6,7 @@ use Pekral\AiOlympus\Installer;
 use Pekral\AiOlympus\InstallerAntigravity;
 use Pekral\AiOlympus\InstallerFailure;
 use Pekral\AiOlympus\InstallerFrontMatter;
+use Pekral\AiOlympus\SyncCounts;
 
 test('install generates documented Antigravity rules, manifest, and wrappers', function (): void {
     $root = installerCreateProjectRoot();
@@ -108,6 +109,7 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
 
             $metadataSeparator = strpos((string) file_get_contents($index), "---\n\n");
             expect($metadataSeparator)->not->toBeFalse();
+
             if ($metadataSeparator === false) {
                 throw new RuntimeException('Generated Antigravity rule metadata separator is missing.');
             }
@@ -227,7 +229,7 @@ test('Antigravity refuses a root target symlink', function (): void {
     symlink($outside, $root . '/.agents');
 
     try {
-        expect(static fn () => InstallerAntigravity::install($root, force: false, prune: false))
+        expect(static fn (): SyncCounts => InstallerAntigravity::install($root, force: false, prune: false))
             ->toThrow(InstallerFailure::class);
         expect(is_dir($outside . '/rules'))->toBeFalse();
         expect(is_dir($outside . '/agents'))->toBeFalse();
@@ -244,7 +246,7 @@ test('Antigravity refuses a nested generated target symlink', function (): void 
     symlink($outside, $root . '/.agents/rules/code-review');
 
     try {
-        expect(static fn () => InstallerAntigravity::install($root, force: false, prune: false))
+        expect(static fn (): SyncCounts => InstallerAntigravity::install($root, force: false, prune: false))
             ->toThrow(InstallerFailure::class);
         expect(is_file($outside . '/core-analysis.md'))->toBeFalse();
     } finally {

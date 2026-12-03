@@ -6,6 +6,7 @@ namespace Pekral\AiOlympus;
 
 final class InstallerAntigravity
 {
+
     private const MAX_RULE_BYTES = 24_000;
 
     public static function install(string $root, bool $force, bool $prune): SyncCounts
@@ -206,10 +207,10 @@ final class InstallerAntigravity
             . "- `.claude/run/` and `.codex/run/` → `.codex/run/`\n\n"
             . "Native workflows are deprecated; invoke the matching shared skill.\n\n"
             . "## Task bridge\n\n"
-            . "When the canonical `krang` contract checks `Task` availability, check that Antigravity exposes documented `invoke_subagent`; otherwise stop `Blocked: invoke_subagent unavailable`. "
-            . "Map a canonical `Task` dispatch to that native tool, using only fields the native tool documentation exposes for this session. "
+            . 'When the canonical `krang` contract checks `Task` availability, check that Antigravity exposes documented `invoke_subagent`; otherwise stop `Blocked: invoke_subagent unavailable`. '
+            . 'Map a canonical `Task` dispatch to that native tool, using only fields the native tool documentation exposes for this session. '
             . "Do not pass Claude-only `Task` fields, including `run_in_background`, model names, tool lists, or permission flags.\n\n"
-            . "`invoke_subagent` starts work asynchronously. A canonical `run_in_background: false` is a blocking requirement, not a native argument: wait for Antigravity's documented completion notification, read the completed handoff, and only then start the next pipeline step. "
+            . '`invoke_subagent` starts work asynchronously. A canonical `run_in_background: false` is a blocking requirement, not a native argument: wait for Antigravity\'s documented completion notification, read the completed handoff, and only then start the next pipeline step. '
             . "No separate wait-tool name or wait-argument schema is verified here; do not invent one. If the completion notification or completed handoff is unavailable, stop `Blocked` instead of treating the start response as completion.\n\n"
             . "## Private run-write preflight\n\n"
             . 'Immediately before every write below `.codex/run`, replace `<target>` with the concrete relative write target. '
@@ -260,4 +261,5 @@ final class InstallerAntigravity
 
         return preg_replace('~(?<![./])agents/([A-Za-z0-9_-]+\\.md)~', '.agents/agents/$1', $body) ?? $body;
     }
+
 }

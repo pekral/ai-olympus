@@ -6,6 +6,7 @@ namespace Pekral\AiOlympus;
 
 final class InstallerFrontMatter
 {
+
     /**
      * @return array{string, string}
      */
@@ -24,7 +25,7 @@ final class InstallerFrontMatter
             throw InstallerFailure::generatedMetadataInvalid($relativePath);
         }
 
-        return trim($matches[1], " \\t\\\"");
+        return trim($matches[1], ' \\t\\"');
     }
 
     /**
@@ -40,4 +41,5 @@ final class InstallerFrontMatter
 
         return array_map(static fn (string $path): string => trim($path), $paths[1]);
     }
+
 }

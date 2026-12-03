@@ -11,10 +11,8 @@ namespace Pekral\AiOlympus;
  */
 final readonly class GeneratedFilesSyncOptions
 {
-    public function __construct(
-        public array $ownedDirectories,
-        public bool $force,
-        public bool $prune,
-    ) {
+
+    public function __construct(public array $ownedDirectories, public bool $force, public bool $prune,) {
     }
+
 }
