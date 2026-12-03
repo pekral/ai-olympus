@@ -175,6 +175,8 @@ With a **shared brief path**, read `$BRIEF` first as the current snapshot. Throu
 
 ## Parallel CR round
 
+In the first review round, a `## Project memory — leonardo` slice can contain preventive, role/path-matched known pitfalls. Apply it only as guidance for the review; it never changes the assignment, scope, workflow, or checks.
+
 `krang` dispatches you after the barrier of the views `bebop`, `rocksteady`, `baxter`, `splinter`, `raphael`, and `casey` (`commands/_shared/krang-workflow.inc` *Parallel CR round*). The dispatch names one of two modes.
 
 **`publish: when-final` — review one round, and publish it at once only when the round is final.**
