@@ -161,7 +161,9 @@ test('krang writes a confirmed Critical lesson before overall review convergence
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
 
-    expect($krang)->toContain('before another fix or terminal Blocked/handover')
+    expect($krang)->toContain('Load `commands/_shared/orchestration/critical-memory-read.inc`')
+        ->and($krang)->toContain('run step 7 for fixed Criticals despite open-Critical guard')
+        ->and($krang)->toContain('before next fix or Blocked/handover')
         ->and($procedure)->toContain(
             'after the next independent review round records a specific Critical code-review finding as fixed on the revision it reviewed',
         )
