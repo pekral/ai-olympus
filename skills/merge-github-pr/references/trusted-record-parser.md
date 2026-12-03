@@ -42,11 +42,11 @@ These steps read the loader document of the procedure, and no other loader docum
 
 After the ownership check and ordinary merge gates, the caller follows items 1–3 above for each `preflight` or `update` invocation. Resolve the live default tip and build a fresh private export or untouched clone in that invocation. Verify these three paths together at that tip using the applicable shipped, tracked-installed, or default-lock-pinned layout from item 3:
 
-- `skills/merge-github-pr/scripts/wide-merge-preflight.sh`
-- `skills/code-review-github/scripts/load-issue.sh`
-- `skills/_shared/review-trust.jq`
+`skills/merge-github-pr/scripts/wide-merge-preflight.sh skills/code-review-github/scripts/load-issue.sh skills/_shared/review-trust.jq`
 
-Use the absolute skill root inside this verified tree as `$verified_skills`. In the **same shell call**, require the verifier’s exact success verdict and tip checks before any command below. For preflight, create a private candidate file, then run `"$verified_skills/code-review-github/scripts/load-issue.sh" "$pr_url" > "$candidate" && "$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" preflight --candidate "$candidate" --output "$bundle"`. For an approved post-merge update, independently repeat the fresh verification and run `"$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" update --bundle "$bundle" --row "$row" --decision "$decision"`. The helper resolves its loader next to itself and the loader resolves its jq module in this same tree. Clean up the export or clone after the invocation. A missing helper or dependency, an unverified tip or path, or a failed export stops that operation under item 6. A prior export, an active installation, a checkout-relative invocation and a supplied executable path cannot authorize it.
+Use the absolute skill root inside this verified tree as `$verified_skills`. In the **same shell call**, require the verifier’s exact success verdict and tip checks before any command below. For preflight, create a private candidate file, then run `"$verified_skills/code-review-github/scripts/load-issue.sh" "$pr_url" > "$candidate" && "$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" preflight --candidate "$candidate" --output "$bundle"`. For an approved post-merge update, independently repeat
+the fresh verification and run `"$verified_skills/merge-github-pr/scripts/wide-merge-preflight.sh" update --bundle "$bundle" --row "$row" --decision "$decision"`. The helper resolves its loader next to itself and the loader resolves its jq module in this same tree. Clean up the export or clone after the invocation. A missing helper or dependency, an unverified tip or path, or a failed export stops that operation under item 6. A prior export, an active installation, a checkout-relative invocation and a supplied
+executable path cannot authorize it.
 
 ## The trusted ownership check
 

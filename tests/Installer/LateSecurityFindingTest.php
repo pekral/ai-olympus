@@ -15,7 +15,7 @@ test('review-state ships a late command that counts a late security finding for 
         ->toContain('late) cmd_late "$@" ;;')
         ->toContain('cmd_late() {')
         ->toContain('JQ_LATE=')
-        ->toContain('def merge_reported($prev; $marks):');
+        ->toContain('def merge_reported($prev; $marks; $fresh):');
 });
 
 test('the review-state self-test proves each rule of a late security finding (issue #620)', function (string $label): void {
@@ -39,11 +39,12 @@ test('the review-state self-test proves each rule of a late security finding (is
     'a late report for an escalated loop is refused',
 ]);
 
-test('every variant of a late finding is recorded as a finding of the security view (issue #620)', function (): void {
+test('late reporting preserves view attribution, blocks unknown evidence and accepts a proven security finding', function (): void {
     expect(lateSecurityFindingFile('commands/_shared/review-state.sh'))
-        ->toContain('reported late opens a security round and is stored as a security finding')
-        ->toContain('reported late is never deferrable')
-        ->toContain('jq -c \'.security = true\' "$TMP/round.jsonl"');
+        ->toContain('.splinter_provenance = "splinter"')
+        ->toContain('the late view alone reopens an ungraded known point and blocks without asserting a met condition')
+        ->toContain('a typed late security finding reopens the known point')
+        ->toContain('reported late opens a security round and is stored as a security finding');
 });
 
 test('the review-state contract owns the late rule and leonardo points at it (issue #620)', function (): void {

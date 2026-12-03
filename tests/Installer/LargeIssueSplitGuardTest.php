@@ -10,6 +10,7 @@ test('large effort work requires an approved concrete split before issue creatio
     expect($backlog)->toContain('`effort: large`')
         ->and($backlog)->toContain('explicit approval before creating any issue')
         ->and($backlog)->toContain('Do not split `medium` work')
-        ->and($workflow)->toContain('trusted owner may explicitly choose one piece')
+        ->and($workflow)->toContain('`@rules/compound-engineering/backlog.md` *Large-label delivery guard*')
+        ->and($backlog)->toContain('trusted owner may explicitly override the split and retain one piece')
         ->and($resolver)->toContain('Await explicit owner approval before creating a split issue');
 });

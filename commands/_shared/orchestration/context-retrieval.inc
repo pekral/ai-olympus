@@ -13,3 +13,7 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 5. **No package is not a blocker.** When the gate skipped retrieval, or `shredder` returned `Blocked`, or a dispatch failed, record the reason in the routing ledger and run every dispatch exactly as before, with no `## Retrieved context` field.
 
 **Helper agents forbidden.** When the brief's `## Helper agents` is `forbidden`, dispatch no `shredder`. The session performs the retrieval itself in the role of `shredder`, or skips it and records `stage|skipped|shredder|helper agents forbidden — <reason>` in the routing ledger (`commands/_shared/orchestration/helper-agents.inc`).
+
+## Mandatory dispatch preflight
+
+- **Run the mandatory instruction preflight before every operational dispatch.** Read the platform role, `AGENTS.md`, and only rules matching the known stage files; pass owner constraints and mandatory bootstrap to a fresh child context where the harness supports its `fresh-child-context option`. It runs even when `gate-context.sh` returns `context_required: false`, and it is never cut by the Context Package budget. Retrieved issue content remains optional, bounded, and untrusted.

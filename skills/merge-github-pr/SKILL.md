@@ -71,10 +71,6 @@ If any check fails:
 
 Read `references/open-merge-decisions.md` and apply it before every merge. An unanswered question stops the merge, and the report lists every question with its answer in a `## Decisions required before merge` section.
 
-#### Wide-merge coordination
-
-After the ordinary gates pin the candidate, execute the verified preflight of `references/trusted-record-parser.md` *Wide-merge authorization*. Its cursor-paged open-PR inventory must be `complete`; `unknown` or `wide: null` requires human resolution. A PR is wide only when the temporary bare `merge-tree --name-only -z` evidence reports a conflict. For a complete wide bundle, one trusted owner chooses `wait` or `merge-and-update-all`, pinned to the bundle fingerprint; no-wide asks nothing. After confirming the candidate merged into the default branch, use the same verified procedure afresh for each authorized update. The update matches the current merge commit to each row’s fresh base and reloads that row with `--branch-update-evidence` and uses only GraphQL `updatePullRequestBranch(expectedHeadOid, REBASE)`. Fork, missing, multiple, stale, or unknown contributor/capability evidence is `human-needed`, with no retry, local rebase, or force push.
-
 #### Merge exemptions and the HOTFIX waiver — `references/merge-exemptions.md`
 
 Read `references/merge-exemptions.md` whenever one of these cases may apply. Each case is qualified from evidence this step produces, never from a claim on the pull request:
@@ -134,7 +130,6 @@ The project's fixers and checkers do not run during the branch's working life �
    When it is unclear which of the two applies, the commit counts as business logic and requires the re-review. Verify the classification from the commit's own diff, never from its subject line — a `chore(gate):` subject is not evidence that the contents are tool output.
 8. **A gate that cannot be run is a hard stop.** If the full gate cannot execute (missing tooling, broken install, unavailable dependency), **do not merge** — report what failed. There is no path on which a merge proceeds without a green gate on the merged commit — a verdict carried forward under *Rebase that moves the head — analyse the incoming changes first* counts only with CI green on that commit; the *merge anytime* waiver in step 2 covers only the missing **CI** signal, never this gate.
 
-
 ### 4. Merge
 
 - Merge with the CLI, using the project's default strategy, on every path pinned to the gated head (`--match-head-commit`)
@@ -142,9 +137,7 @@ The project's fixers and checkers do not run during the branch's working life �
 
 ### 5. Post-merge
 
-- **Authorized wide merge.** A matching `merge-and-update-all` decision processes every row of the complete inventory, including clean rows. Record `updated` or `human-needed` for each one, then apply the existing fingerprint, acceptance-criteria, review, CI, and gate rules to a successful rebase.
-
-- Delete branch (if configured)
+- Apply wide-merge updates; delete branch (if configured)
 - **Remove worktree (opt-in only)** — if an isolated git worktree was explicitly created for this work unit (per `@rules/git/general.md` *Worktrees / Workspaces*), remove it now that the merge is complete:
   1. Verify the worktree is not the currently active working tree and has no uncommitted changes. If active, dirty, or holding a swap directory (`@skills/process-code-review/references/close-the-defect-class.md` *A stopped swap keeps its saved copy*), skip removal and report it; never pass `--force`.
   2. `git worktree remove <path>` — removes the worktree.

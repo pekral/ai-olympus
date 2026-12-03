@@ -49,7 +49,9 @@ test('the judge never lowers a check and files no weakness on a public repositor
             . '| **Fixed in this pull request**, in as many rounds as that takes. A finding that is still open after two fix rounds that targeted it '
             . 'goes to the operator (`fix-rounds-spent`) and keeps blocking. Never filed as a follow-up, never judged outside the assignment.',
         )
-        ->toContain('Never deferred, never filed as a follow-up, never judged outside the assignment. Still open after them')
+        ->toContain('Never deferred, never filed as a follow-up, never judged outside the assignment.')
+        ->toContain('A Splinter `unknown` assessment is blocking')
+        ->toContain('Still open after them → **hard stop**')
         ->toContain('**On a public repository a follow-up issue never describes an unfixed weakness.**')
         ->toContain('Whether a non-security Moderate may be deferred is decided by the bar that already exists')
         ->toContain('**The operator is asked only when the judge finds no way to meet the task.**');

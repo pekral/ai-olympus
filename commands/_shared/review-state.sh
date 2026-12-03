@@ -568,7 +568,7 @@ def merge_reported($prev; $marks; $fresh):
     else
       {rec: merge_open($c; $p; $fresh), from: $p.status, carried: false}
     end
-  | .rec |= (if is_open and eligibility == "reassess" then .status = "needs-verification" else . end);
+  | .rec |= (if is_open and .status != "confirmed" and eligibility == "reassess" then .status = "needs-verification" else . end);
 
 # The counters of one round: what its moves did, and the status mix of the findings after them.
 def round_counts($moves; $next):
@@ -2272,7 +2272,8 @@ EOF
   run_case 'the finding gains evidence in round 2' 0 -- record --state "$S" --input "$tmp/c3.md" --changed-files "$tmp/changed-none"
   report "$tmp/c4.md" 3 "$F_SEC_NOEV"
   run_case 'round 3 reports it without evidence again' 0 -- record --state "$S" --input "$tmp/c4.md" --changed-files "$tmp/changed-none"
-  check 'a confirmed finding is never downgraded to needs-verification by a later round' "$(jq -e '.findings[0].status == "confirmed" and (.findings[0].evidence | test("Log::info"))' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  check 'a confirmed finding is never downgraded to needs-verification by a later round' "$(jq -e '.findings[0].status == "confirmed" and .findings[0].s1.result == "unknown" and (.findings[0].evidence | test("Log::info"))' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  check 'confirmed evidence with an unresolved security assessment still blocks' "$(q '.counts.remaining_blocking == 1 and (.verdict != "converged")')"
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
   (cd "$repo" && "$script" record --state "$S" --input "$tmp/c2.md" >/dev/null)
@@ -3111,12 +3112,20 @@ EOF
   check 'a late report of another defect of the identity opens the known point again' "$(q '.verdict == "continue" and .counts.known == 0 and .counts.remaining_blocking == 1')"
   run_case 'the evaluation after the late report keeps the point open' 0 -- evaluate --state "$S"
   check 'the late defect still blocks after the evaluation' "$(q '.verdict == "continue" and .counts.remaining_blocking == 1')"
-  # The security view reports the known point itself, unchanged: the finding is now a security finding, so it opens,
-  # and only a new comparison of the orchestrator marks it known again, with the security flag in its marked finding.
+  # An ungraded late view reopens the point as unknown. Only evidenced conditions establish a security finding.
   marked_alone
   local F_STRUCT_PRE="${F_STRUCT//regression — introduced in this revision/pre-existing — untouched by this revision}"
   report "$tmp/m9.md" 1 "$F_STRUCT_PRE"
   run_case 'the security view reports a known point again' 0 -- late --state "$S" --input "$tmp/m9.md"
+  check 'the late view alone reopens an ungraded known point and blocks without asserting a met condition' "$(q '.verdict == "continue" and .counts.known == 0 and .blocking[0].security == false')"
+  jq -e '.findings[0].splinter_provenance == "splinter" and .findings[0].security_assessment == "unknown"' "$repo/$S" >/dev/null
+  marked_alone
+  report "$tmp/m9.md" 1 "$F_STRUCT_PRE" \
+    '- **Raised by:** splinter' '- **Security assessment:** met' \
+    '- **S1 result:** met' '- **S1 evidence:** The security-review lens reported the duplicated formatter step at src/Foo/Bar.php:10.' \
+    '- **S2 result:** not-met' '- **S2 evidence:** The finding cites the ordinary structure rule.' \
+    '- **S3 result:** not-met' '- **S3 evidence:** The affected path only formats internal data.'
+  run_case 'a typed late security finding reopens the known point' 0 -- late --state "$S" --input "$tmp/m9.md"
   check 'a known point that the security view reports opens as a blocking security finding' "$(q '.verdict == "continue" and .counts.known == 0 and .blocking[0].security == true')"
   # The finding was a regression when the point was first reported, and the state never drops that provenance: the
   # later label `pre-existing` does not let it become an owned security known point.
@@ -3723,12 +3732,14 @@ EOF
   cp "$repo/$S" "$tmp/pre-drop-state"
   pr_comments "$(comment 41 OWNER "> Disposition: drop $drop_id at $drop_revision — quoted")"
   run_case 'a quoted owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}41"
-  pr_comments "$(comment 42 OWNER $'```\nDisposition: drop '"$drop_id"' at '"$drop_revision"' — fenced\n```')"
+  pr_comments "$(comment 42 OWNER "$(printf '```\nDisposition: drop %s at %s — fenced\n```' "$drop_id" "$drop_revision")")"
   run_case 'a fenced owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}42"
   pr_comments "$(comment 43 OWNER "Do not Disposition: drop $drop_id at $drop_revision — negated")"
   run_case 'a negated owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}43"
-  pr_comments "$(comment 44 OWNER $'Disposition: drop '"$drop_id"' at '"$drop_revision"' — first\nDisposition: drop '"$drop_id"' at '"$drop_revision"' — conflicting')"
+  pr_comments "$(comment 44 OWNER "$(printf 'Disposition: drop %s at %s — first\nDisposition: drop %s at %s — conflicting' "$drop_id" "$drop_revision" "$drop_id" "$drop_revision")")"
   run_case 'conflicting owner-drop directives are refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}44"
+  check 'rejected conflicting directives leave the state intact' "$(cmp -s "$tmp/pre-drop-state" "$repo/$S" && echo 0 || echo 1)"
+  cp "$tmp/pre-drop-state" "$repo/$S"
   pr_comments "$(comment 45 OWNER "Disposition: drop $drop_id at $drop_revision — agent <!-- cr-comment:actor=leonardo-bot -->")"
   run_case 'an agent-authored owner-drop directive is refused' 4 -- owner-drop --state "$S" --finding "$drop_id" --comment "${C}45"
   pr_comments "$(comment 46 OWNER "Disposition: drop $drop_id at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa — stale")"

@@ -107,7 +107,7 @@ case "$*" in
   *'pullRequest(number:'*'authorAssociation}'*) echo '{"data":{"repository":{"pullRequest":{"authorAssociation":"OWNER"}}}}' ;;
   *'mutation('*)
     [[ "$*" == *'expectedHeadOid:$head,updateMethod:REBASE'* && "$*" == *"id=PR_2 -f head=$WIDE_FIXTURE_HEAD" ]] || exit 2
-    printf '%s\n' "$*" >>"$fixture/mutations"
+    printf '%s\n' "PR_2 $WIDE_FIXTURE_HEAD" >>"$fixture/mutations"
     jq -cn --arg head "$WIDE_FIXTURE_UPDATED" '{data:{updatePullRequestBranch:{pullRequest:{id:"PR_2",headRefOid:$head}}}}' ;;
   *) exit 2 ;;
 esac
@@ -163,5 +163,8 @@ authors=empty "$loader" --branch-update-evidence https://github.com/o/r/pull/2 |
 authors=empty refused "$fixture/bundle"
 "$loader" https://github.com/o/r/pull/2 | jq -e 'has("branchUpdateEvidence") | not' >/dev/null
 update "$fixture/bundle" | jq -e --arg head "$WIDE_FIXTURE_UPDATED" '.result == "updated" and .headRefOid == $head' >/dev/null
-[[ "$(wc -l <"$fixture/mutations" | tr -d ' ')" == 1 ]]
+if [[ "$(wc -l <"$fixture/mutations" | tr -d ' ')" != 1 ]] || ! grep -Fxq -- "PR_2 $WIDE_FIXTURE_HEAD" "$fixture/mutations"; then
+  printf '%s\n' 'expected exactly one authorized update for PR_2 and its pinned head' >&2
+  exit 1
+fi
 printf '%s\n' 'ok    only a confirmed merged base and current row authorize one update'

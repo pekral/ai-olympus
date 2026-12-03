@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('a run keeps a bounded current snapshot and readable full handoff archive (issue #724)', function (): void {
     $root = dirname(__DIR__, 2);
-    $workflow = (string) file_get_contents($root . '/commands/_shared/krang-workflow.inc');
+    $workflow = krangContractText();
     $rule = (string) file_get_contents($root . '/rules/compound-engineering/orchestration.md');
 
     expect($rule)->toContain('## Bounded current brief and full archive (issue #724)')
@@ -28,7 +28,7 @@ test('specialists preserve full handoffs in the archive and krang alone updates 
             ->and($source)->toContain('$BRIEF.lock');
     }
 
-    expect((string) file_get_contents($root . '/commands/_shared/krang-workflow.inc'))
+    expect(krangContractText())
         ->toContain('`krang` alone refreshes the managed snapshot of `$BRIEF`')
         ->toContain('then refresh `$BRIEF` before you read the round\'s findings');
 });
@@ -36,7 +36,7 @@ test('specialists preserve full handoffs in the archive and krang alone updates 
 test('archive lifecycle follows the same stale recovery and cleanup ownership gate as the brief (issue #724)', function (): void {
     $root = dirname(__DIR__, 2);
     $recovery = (string) file_get_contents($root . '/commands/_shared/orchestration/stale-run-recovery.inc');
-    $workflow = (string) file_get_contents($root . '/commands/_shared/krang-workflow.inc');
+    $workflow = krangContractText();
 
     expect($recovery)->toContain('delete the current brief and its `${BRIEF%.md}.archive.md` history together')
         ->and($recovery)->toContain('Atomic, PID-first brief and archive creation')
