@@ -225,7 +225,7 @@ def analysis_errors:
 
 # The report only names the occurrences. The store holds the validated records, so each occurrence must be a record
 # of the same class and the same pull request, and the body is rendered from the record, never from the report.
-# A memory target accepts only resolved Critical records, whichever script calls this one (learning-promotion.md *The severity gate*).
+# A memory target accepts the eligible memory view: resolved Critical records, or qualifying resolved Moderate records.
 def occurrence_errors:
   ($st[0] | map({key: .id, value: .}) | from_entries) as $byid
   | $ana[0].class as $c
@@ -233,12 +233,13 @@ def occurrence_errors:
   | . as $r
   | [ (if ($r.occurrences | type) == "array" and ($r.occurrences | length) >= $minprs then empty else "the recurrence in the report is malformed" end),
       (if $minprs < 2 and ($memory | not) then "--min-pull-requests 1 applies to a memory target only" else empty end),
+      (if $memory and $r.memory_target != true then "a memory target needs the memory eligibility report" else empty end),
       ($r.occurrences | if type == "array" then .[] else empty end
         | if type != "object" or (.finding | type) != "string" or $byid[.finding] == null then "an occurrence of the report is not in the record store"
           else . as $o | $byid[.finding] as $f
             | if $f.repo != $c.repo or $f.category != $c.category or $f.cause_key != $c.cause_key or $f.pr != $o.pr or $o.repo != $f.repo
               then "an occurrence of the report does not match its record in the store"
-            elif $memory and ($f.severity != "critical" or $f.status != "resolved") then "a memory target accepts only resolved Critical findings"
+            elif $memory and ($f.status != "resolved" or ($f.severity != "critical" and $f.severity != "moderate")) then "a memory target accepts only resolved Critical or Moderate findings"
             else empty end
           end) ] | unique;
 EOF
@@ -656,7 +657,7 @@ JSON
   # The memory target reads the memory view of the pattern report, which promote-learning.sh puts under `recurrences`.
   jq -c --arg path ".cl""aude/run/code-review-memory.sqlite" '.target = {type: "memory", path: $path, change: "Add the lesson.", knowledge: [{path: "rules/php/core-standards.md", coverage: "none", note: "n"}]}' "$tmp/analysis.json" >"$tmp/amem.json"
   rec 7 2026-09-01T10:00:00Z | jq -c '.status = "resolved"' >"$tmp/first.jsonl"
-  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$tmp/first.jsonl" --patterns | jq -c '.recurrences = .memory_recurrences' >"$tmp/reportfirst.json"
+  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$tmp/first.jsonl" --patterns | jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' >"$tmp/reportfirst.json"
   rm -f "$tmp/first.md"
   run_case 'a resolved Critical finding is proposed at a minimum of one pull request' 0 -- --report "$tmp/reportfirst.json" --store "$tmp/first.jsonl" --analysis "$tmp/amem.json" --out "$tmp/first.md" --min-pull-requests 1
   check 'a single resolved Critical finding gives a proposal that does not claim a recurrence' "$(jq -e '.status == "ready" and .occurrences == 1 and .title == "Prevent the defect class n-plus-one-queries (rules/code-review/core-analysis) in acme/shop"' "$tmp/out" >/dev/null && grep -q 'the defect class of one resolved Critical code-review finding' "$tmp/first.md" && ! grep -q 'recurs across' "$tmp/first.md" && echo 0 || echo 1)"
@@ -671,17 +672,17 @@ JSON
   rm -f "$tmp/mod.md"
   run_case 'a recurring Moderate class is proposed for a target other than the memory' 0 -- --report "$tmp/reportmod.json" --store "$tmp/moderate.jsonl" --analysis "$tmp/analysis.json" --out "$tmp/mod.md"
   check 'a recurring Moderate class still gives a proposal that names the recurring defect class' "$(jq -e '.status == "ready" and .occurrences == 2 and .title == "Prevent the recurring defect class n-plus-one-queries (rules/code-review/core-analysis) in acme/shop"' "$tmp/out" >/dev/null && grep -q 'recurs across independent pull requests' "$tmp/mod.md" && echo 0 || echo 1)"
-  jq -c '.recurrences = .memory_recurrences' "$tmp/reportmod.json" >"$tmp/reportmodmem.json"
+  jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' "$tmp/reportmod.json" >"$tmp/reportmodmem.json"
   rm -f "$tmp/mod.md"
   run_case 'a recurring Moderate class is proposed for the memory target' 0 -- --report "$tmp/reportmodmem.json" --store "$tmp/moderate.jsonl" --analysis "$tmp/analysis.json" --out "$tmp/mod.md" --min-pull-requests 1
-  check 'a Moderate class gives no proposal for the memory target and writes no file' "$(jq -e '.status == "none" and .reason == "not-recurring"' "$tmp/out" >/dev/null && [[ ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
+  check 'a recurring Moderate class gives a memory proposal from the eligibility report' "$(jq -e '.status == "ready" and .occurrences == 2' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" ]] && echo 0 || echo 1)"
   # A direct call with the unrewritten report must not turn a Moderate or an open class into a memory proposal.
   rm -f "$tmp/mod.md"
   run_case 'a Moderate class is proposed for the memory target with the unrewritten report' 3 -- --report "$tmp/reportmod.json" --store "$tmp/moderate.jsonl" --analysis "$tmp/amem.json" --out "$tmp/mod.md"
-  check 'a memory target refuses a Moderate record and writes no file' "$(grep -q 'a memory target accepts only resolved Critical findings' "$tmp/err" && [[ ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
+  check 'a memory target refuses a Moderate record outside its eligibility report and writes no file' "$(grep -q 'a memory target needs the memory eligibility report' "$tmp/err" && [[ ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
   rm -f "$tmp/mod.md"
   run_case 'an open Critical class is proposed for the memory target' 3 -- --report "$tmp/report.json" --store "$tmp/store.jsonl" --analysis "$tmp/amem.json" --out "$tmp/mod.md"
-  check 'a memory target refuses an open Critical record and writes no file' "$(grep -q 'a memory target accepts only resolved Critical findings' "$tmp/err" && [[ ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
+  check 'a memory target refuses an open Critical record outside its eligibility report and writes no file' "$(grep -q 'a memory target needs the memory eligibility report' "$tmp/err" && [[ ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
   analysis '.class.cause_key = "missing-authorization"'
   propose 'another class than the reported one is proposed' 0
   check 'a class that the report does not list gives no proposal' "$(jq -e '.status == "none" and .reason == "not-recurring" and .key == "acme/shop:rules/code-review/core-analysis:missing-authorization"' "$tmp/out" >/dev/null && echo 0 || echo 1)"
@@ -858,7 +859,7 @@ JSON
   local mem_claude=".cl""aude/run/code-review-memory.sqlite" mem_codex=".co""dex/run/code-review-memory.sqlite"
   # A memory target accepts resolved Critical records only, so its candidates read a resolved store.
   { rec 7 2026-09-01T10:00:00Z | jq -c '.status = "resolved"'; rec 9 2026-09-25T10:00:00Z | jq -c '.status = "resolved"'; } >"$tmp/storeres.jsonl"
-  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$tmp/storeres.jsonl" --patterns | jq -c '.recurrences = .memory_recurrences' >"$tmp/reportres.json"
+  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$tmp/storeres.jsonl" --patterns | jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' >"$tmp/reportres.json"
   for kind in skill:skills/code-review/references/locks.md checklist:skills/code-review/references/checklist.md documentation:README.md "memory:$mem_claude" "memory:$mem_codex" agent-instruction:agents/leonardo.md agent-instruction:codex/agents/leonardo.toml architecture-guideline:.ai/guidelines/locks.md; do
     analysis "$TARGET"' | .target.type = "'"${kind%%:*}"'" | .target.path = "'"${kind#*:}"'" | .target.knowledge[1].path = "'"${kind#*:}"'"'
     rm -f "$tmp/body.md"

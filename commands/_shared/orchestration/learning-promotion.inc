@@ -2,7 +2,7 @@
 
 Apply the work contract in `@skills/code-review/references/learning-promotion.md` for its input, evidence and output requirements.
 
-This file is the one contract for the promotion lifecycle. A lesson that review finds again and again becomes a candidate for permanent knowledge: a rule, a skill, a checklist, documentation, an agent instruction, or an architecture guideline. A resolved Critical code-review finding also becomes a candidate for an entry of the code-review memory, from its first occurrence on. The lifecycle never changes that knowledge itself. It produces a proposal, and a human approves the exact text of the proposal before the ordinary pipeline implements it. A candidate of the `memory` target is the one exception: it needs no human approval, because `krang` decides on its own whether the lesson clears *The write bar* (operator decision of 2026-11-15).
+This file is the one contract for the promotion lifecycle. A lesson that review finds again and again becomes a candidate for permanent knowledge: a rule, a skill, a checklist, documentation, an agent instruction, or an architecture guideline. A resolved Critical code-review finding becomes a memory candidate from its first occurrence; a resolved Moderate candidate needs the configured recurrence evidence. The lifecycle never changes that knowledge itself. It produces a proposal, and a human approves the exact text of the proposal before the ordinary pipeline implements it. A candidate of the `memory` target is the one exception: it needs no human approval, because `krang` decides on its own whether the lesson clears *The write bar* (operator decision of 2026-11-15).
 
 The lifecycle builds on the feedback loop of epic #185 and adds no second memory system. It reads the finding records of `finding-records.md`, groups them with `recurrence-analysis.md`, renders the proposal with `prevention-proposal.md`, and keeps its own history in the store of `feedback-loop.md` *The store*. The code-review memory (`@rules/compound-engineering/memory.md`) is a per-user SQLite database that `krang` alone writes. It is the write target of a candidate of type `memory`.
 
@@ -14,8 +14,8 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 
 This section is the one owner of the bar that `krang` applies before it writes a memory entry. `@rules/compound-engineering/memory.md` *Write protocol* references it. `krang` decides alone, and the bar replaces the human approval. It applies to both ways to a `memory` entry: a post-round confirmation of a Critical finding (`commands/_shared/orchestration/critical-memory-read.inc` step 7) and a `memory` candidate of the feedback-analysis run. A lesson writes an entry only when every point holds.
 
-1. **The severity gate holds.** The finding is a Critical finding of a code review, resolved (*The severity gate*).
-2. **The fix is verified.** The next independent review round records this specific Critical finding as fixed on the revision it reviewed. A fix-commit claim, an aggregate resolved count, an omitted identity, or a merged record alone is not verified; whole-run convergence is not required.
+1. **The severity gate holds.** The finding is a resolved Critical code-review finding, or a resolved Moderate code-review finding whose canonical `category` and `cause_key` meet the configured recurrence threshold and window (*The severity gate*).
+2. **The fix is verified.** The next independent review round records this specific finding as fixed on the revision it reviewed. A fix-commit claim, an aggregate resolved count, an omitted identity, or a merged record alone is not verified; whole-run convergence is not required.
 3. **The trigger recurs.** The `trigger` names a situation that can arise again for the paths of the entry. A one-off slip with no repeatable situation behind it is not written.
 4. **One evidence pointer exists.** It is the pull request or the test that guards the fix.
 5. **The entry fits.** It states the lesson, the rule, and the pointer within the limits of `@rules/compound-engineering/memory.md` *Entry fields*, with one role.
@@ -35,7 +35,7 @@ Every learning has one explicit state. `status` reports it for every defect clas
 | State | Meaning |
 | --- | --- |
 | `observation` | The class rests on one task. `awaiting: "analysis"` marks a class with a resolved Critical record and no `memory` candidate yet. |
-| `learning` | The class appears in two or more tasks. `awaiting: "analysis"` marks a class that reaches the thresholds, or has a resolved Critical record for the `memory` target, and has no candidate yet. |
+| `learning` | The class appears in two or more tasks. `awaiting: "analysis"` marks a class that reaches the thresholds, has a recurring resolved Moderate record, or has a resolved Critical record for the `memory` target, and has no candidate yet. |
 | `candidate` | `propose` rendered a proposal for the class. `awaiting` is `approval`, or `re-approval` when the proposal changed after an approval. For the `memory` target `awaiting` is `memory-write` and no approval is asked. |
 | `approved` | A trusted fact approved the current proposal text. `awaiting` is `merge`. A candidate of type `memory` is never `approved`. |
 | `promoted` | The approved change is on the default branch. For a candidate of type `memory`, `krang` wrote the entry for the current text and recorded it with `written`. |

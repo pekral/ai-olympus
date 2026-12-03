@@ -37,10 +37,9 @@
 #                  the promotion thresholds. They resolve like the settings above, from `extra.ai-olympus`
 #                  `promotion` `min-occurrences` / `min-distinct-tasks` / `min-confidence`, then the built-in
 #                  3, 2, and 0. The first two are at least 2; the confidence is a percentage from 0 to 100.
-#                  They govern the targets other than `memory`. The `memory` target takes no threshold: each pattern
-#                  carries a `memory` view that counts only the resolved Critical records, and `memory_recurrences`
-#                  lists the classes with at least one such record (skills/code-review/references/learning-promotion.md
-#                  *The severity gate*). A class with none carries the `reason` `below-critical` or `unresolved`.
+#                  They govern the targets other than `memory`. The `memory` target accepts a resolved Critical record
+#                  at its first occurrence, or resolved Moderate records that recur across the configured distinct pull
+#                  requests inside the configured window (skills/code-review/references/learning-promotion.md *The severity gate*).
 #
 # The record text fields are untrusted content (rules/security/general.md). The report never carries
 # one: it holds only values the record schema restricts to a fixed pattern, and links.
@@ -159,6 +158,13 @@ EOF
 # pattern is also listed under `recurrences`, in the shape of the recurrence report, so propose-prevention.sh reads it.
 JQ_PATTERNS=''
 IFS= read -r -d '' JQ_PATTERNS <<'EOF' || true
+def epoch: fromdateiso8601;
+def recurring($items):
+  ($items | map(. + {t: (.time | epoch)}) | sort_by([.t, .pr])) as $occ
+  | ([ range(0; $occ | length) as $i
+      | $occ[$i].t as $start
+      | [ $occ[] | select(.t >= $start and .t <= $start + $rw * 86400) ]
+      | select(length >= $rt) ] | add // [] | unique_by(.pr) | sort_by([.t, .pr]));
 (classes
  | map(
      .[0] as $head
@@ -166,10 +172,14 @@ IFS= read -r -d '' JQ_PATTERNS <<'EOF' || true
      | (map(.pr) | unique | length) as $tasks
      | ((map(select(.status == "resolved")) | length) * 100 / $count | floor) as $confidence
      | (per_pr | sort_by([.time, .pr])) as $occ
-     # The memory target accepts only a resolved Critical record as evidence, from its first occurrence on, with no threshold.
+     # A resolved Critical is enough at once. Resolved Moderate records need the ordinary recurrence threshold and window.
      | (map(select(.severity == "critical"))) as $critical
-     | ($critical | map(select(.status == "resolved"))) as $resolved
-     | ($resolved | per_pr | sort_by([.time, .pr])) as $mocc
+     | ($critical | map(select(.status == "resolved"))) as $resolved_critical
+     | (map(select(.severity == "moderate"))) as $moderate
+     | ($moderate | map(select(.status == "resolved")) | per_pr) as $resolved_moderate
+     | ($resolved_moderate | recurring(.)) as $recurring_moderate
+     | (if ($resolved_critical | length) > 0 then $resolved_critical else $recurring_moderate end) as $memory
+     | ($memory | per_pr | sort_by([.time, .pr])) as $mocc
      | {
          key: "\($head.repo):\($head.category):\($head.cause_key)",
          repo: $head.repo,
@@ -184,13 +194,17 @@ IFS= read -r -d '' JQ_PATTERNS <<'EOF' || true
          first: $occ[0].time,
          last: $occ[-1].time,
          memory: {
-           eligible: (($resolved | length) > 0),
-           reason: (if ($critical | length) == 0 then "below-critical" elif ($resolved | length) == 0 then "unresolved" else null end),
+           eligible: (($memory | length) > 0),
+           reason: (if ($memory | length) > 0 then null
+                    elif (($critical | length) > 0 and ($resolved_critical | length) == 0) or (($moderate | length) > 0 and ($resolved_moderate | length) == 0) then "unresolved"
+                    elif ($moderate | length) > 0 then "not-recurring"
+                    else "below-moderate" end),
            critical: ($critical | length),
-           occurrences: ($resolved | length),
-           tasks: ($resolved | map(.pr) | unique | length),
-           confidence: (if ($critical | length) == 0 then 0 else (($resolved | length) * 100 / ($critical | length) | floor) end),
-           findings: ($resolved | map(.id) | sort),
+           moderate: ($moderate | length),
+           occurrences: ($memory | length),
+           tasks: ($memory | map(.pr) | unique | length),
+           confidence: (if ($memory | length) == 0 then 0 else (($memory | map(select(.status == "resolved")) | length) * 100 / ($memory | length) | floor) end),
+           findings: ($memory | map(.id) | sort),
            first: $mocc[0].time,
            last: $mocc[-1].time
          },
@@ -205,6 +219,8 @@ IFS= read -r -d '' JQ_PATTERNS <<'EOF' || true
     min_occurrences: $mo,
     min_distinct_tasks: $mt,
     min_confidence: $mc,
+    recurrence_threshold: $rt,
+    recurrence_window_days: $rw,
     patterns: ($patterns | map(del(._occ, ._mocc))),
     recurrences: ($patterns | map(select(.eligible) | {repo, category, cause_key, prs: .tasks, first, last, occurrences: ._occ})),
     memory_recurrences: ($patterns | map(select(.memory.eligible) | {repo, category, cause_key, prs: .memory.tasks, first: .memory.first, last: .memory.last, occurrences: ._mocc}))
@@ -271,11 +287,13 @@ cmd_analyze() {
   local threshold='' window='' mo='' mt='' mc='' empty
   if [[ "$patterns" == 1 ]]; then
     [[ -z "$state$flag_threshold$flag_window" ]] || die_usage '--patterns takes no --threshold, --window-days, or --state'
+    threshold="$(resolve_setting threshold '' recurrence.threshold 2 "$DEFAULT_THRESHOLD")"
+    window="$(resolve_setting window-days '' recurrence.window-days 1 "$DEFAULT_WINDOW_DAYS")"
     mo="$(resolve_setting min-occurrences "$flag_mo" promotion.min-occurrences 2 "$DEFAULT_MIN_OCCURRENCES")"
     mt="$(resolve_setting min-distinct-tasks "$flag_mt" promotion.min-distinct-tasks 2 "$DEFAULT_MIN_DISTINCT_TASKS")"
     mc="$(resolve_setting min-confidence "$flag_mc" promotion.min-confidence 0 "$DEFAULT_MIN_CONFIDENCE" 100)"
-    empty="$(jq -n -c --argjson mo "$mo" --argjson mt "$mt" --argjson mc "$mc" \
-      '{schema: 1, valid: false, records: 0, min_occurrences: $mo, min_distinct_tasks: $mt, min_confidence: $mc, patterns: [], recurrences: [], memory_recurrences: []}')"
+    empty="$(jq -n -c --argjson mo "$mo" --argjson mt "$mt" --argjson mc "$mc" --argjson rt "$threshold" --argjson rw "$window" \
+      '{schema: 1, valid: false, records: 0, min_occurrences: $mo, min_distinct_tasks: $mt, min_confidence: $mc, recurrence_threshold: $rt, recurrence_window_days: $rw, patterns: [], recurrences: [], memory_recurrences: []}')"
   else
     [[ -z "$flag_mo$flag_mt$flag_mc" ]] || die_usage 'the promotion thresholds need --patterns'
     threshold="$(resolve_setting threshold "$flag_threshold" recurrence.threshold 2 "$DEFAULT_THRESHOLD")"
@@ -312,7 +330,7 @@ cmd_analyze() {
 
   if [[ "$patterns" == 1 ]]; then
     jq -n -c '[inputs]' "$store" \
-      | jq -c --argjson mo "$mo" --argjson mt "$mt" --argjson mc "$mc" "$JQ_CLASS"$'\n'"$JQ_PATTERNS"
+      | jq -c --argjson mo "$mo" --argjson mt "$mt" --argjson mc "$mc" --argjson rt "$threshold" --argjson rw "$window" "$JQ_CLASS"$'\n'"$JQ_PATTERNS"
     return 0
   fi
 
@@ -649,15 +667,26 @@ self_test() {
   run_case 'unclassified records give a pattern report' 0 -- --store "$tmp/unclassified.jsonl" --patterns
   check 'a record with no identified cause forms no pattern' "$(jq -e '(.patterns | length) == 0 and .records == 2' "$tmp/out" >/dev/null && echo 0 || echo 1)"
 
-  # The memory target: only a resolved Critical record is evidence, from the first occurrence on, whatever the thresholds of the other targets.
+  # The memory target: a resolved Critical is immediate; a resolved Moderate needs recurrence across distinct pull requests.
   { rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
     rec acme/shop 9 $FP_A 2026-09-05T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
     rec acme/shop 11 $FP_A 2026-09-09T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate; } >"$tmp/moderate3.jsonl"
   run_case 'three resolved Moderate records give a pattern report' 0 -- --store "$tmp/moderate3.jsonl" --patterns
-  check 'a recurring Moderate class stays eligible for the other targets and is refused for the memory target' "$(jq -e '
+  check 'a recurring Moderate class is eligible for the memory target with distinct pull request evidence' "$(jq -e '
       .patterns[0].eligible == true and .patterns[0].occurrences == 3 and (.recurrences | length) == 1
-      and .patterns[0].memory.eligible == false and .patterns[0].memory.reason == "below-critical" and .patterns[0].memory.critical == 0
-      and .patterns[0].memory.occurrences == 0 and (.memory_recurrences | length) == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+      and .patterns[0].memory.eligible == true and .patterns[0].memory.reason == null and .patterns[0].memory.critical == 0
+      and .patterns[0].memory.moderate == 3 and .patterns[0].memory.tasks == 3 and (.memory_recurrences | length) == 1' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  { rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
+    rec acme/shop 7 $FP_A 2026-09-01T11:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/http moderate;
+    rec acme/shop 7 $FP_A 2026-09-01T12:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/models moderate; } >"$tmp/moderate-onepr.jsonl"
+  run_case 'three Moderate records of one pull request give a pattern report' 0 -- --store "$tmp/moderate-onepr.jsonl" --patterns
+  check 'peer reports in one pull request do not make a Moderate memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0 and (.memory_recurrences | length) == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate >"$tmp/moderate-one.jsonl"
+  run_case 'one resolved Moderate record gives a pattern report' 0 -- --store "$tmp/moderate-one.jsonl" --patterns
+  check 'a one-off Moderate does not make a memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions low >"$tmp/low-one.jsonl"
+  run_case 'one resolved low record gives a pattern report' 0 -- --store "$tmp/low-one.jsonl" --patterns
+  check 'a finding below Moderate does not make a memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "below-moderate" and .patterns[0].memory.tasks == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved >"$tmp/first.jsonl"
   run_case 'one resolved Critical record gives a pattern report' 0 -- --store "$tmp/first.jsonl" --patterns
   check 'one resolved Critical record is a memory candidate at its first occurrence and no candidate for the other targets' "$(jq -e '

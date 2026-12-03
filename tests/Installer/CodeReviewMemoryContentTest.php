@@ -126,35 +126,40 @@ test('the memory rule states one trust position for an entry and the source of t
         ->and($memory)->toContain('`${BRIEF%.md}.memory-entry.json`');
 });
 
-test('only a resolved Critical code-review finding becomes a TL;DR entry that krang alone writes (issue #372)', function (): void {
-    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
-    $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
-    $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
+test(
+    'a resolved Critical or recurring Moderate code-review finding becomes a TL;DR entry that krang alone writes (issues #372 and #734)',
+    function (): void {
+        $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+        $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
+        $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
 
-    expect($memory)->toContain('only a resolved Critical code-review finding, from its first resolved occurrence on')
-        ->and($memory)->toContain(
-            '`trigger` is one line of at most 80 characters, `lesson` at most 100, `rule` at most 160, `evidence` at most 120',
+        expect($memory)->toContain(
+            'a resolved Critical from its first occurrence, or a resolved Moderate that meets the existing recurrence threshold and window',
         )
-        ->and($memory)->toContain('`paths` lists at most 10 files')
-        ->and($memory)->toContain('the TL;DR limits of *Entry fields* apply to `add` only')
-        ->and($memory)->toContain('No other agent, skill, or script writes an entry.')
-        ->and($procedure)->toContain('you decide alone, with no human approval, whether the lesson becomes one TL;DR entry')
-        ->and($procedure)->toContain('Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*.')
-        ->and($procedure)->toContain(
-            '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
-            . '--target "code-review memory: ai-olympus memory add <slug>" --status $?` in one Bash call.',
-        )
-        ->and($procedure)->not->toContain('audit-trail.sh append --class external-write --target "code-review memory')
-        ->and($procedure)->toContain('a finding below Critical never becomes an entry')
-        ->and($promotion)->toContain('A finding of a proposal review, a standalone security audit, or an acceptance test is never a record.')
-        ->and(codeReviewMemoryFile('README.md'))->toContain('`krang` is the only writer: it adds one short TL;DR entry');
+            ->and($memory)->toContain(
+                '`trigger` is one line of at most 80 characters, `lesson` at most 100, `rule` at most 160, `evidence` at most 120',
+            )
+            ->and($memory)->toContain('`paths` lists at most 10 files')
+            ->and($memory)->toContain('the TL;DR limits of *Entry fields* apply to `add` only')
+            ->and($memory)->toContain('No other agent, skill, or script writes an entry.')
+            ->and($procedure)->toContain('you decide alone, with no human approval, whether the lesson becomes one TL;DR entry')
+            ->and($procedure)->toContain('Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*.')
+            ->and($procedure)->toContain(
+                '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
+                . '--target "code-review memory: ai-olympus memory add <slug>" --status $?` in one Bash call.',
+            )
+            ->and($procedure)->not->toContain('audit-trail.sh append --class external-write --target "code-review memory')
+            ->and($procedure)->toContain('a one-off Moderate or a finding below Moderate never becomes an entry')
+            ->and($promotion)->toContain('A finding of a proposal review, a standalone security audit, or an acceptance test is never a record.')
+            ->and(codeReviewMemoryFile('README.md'))->toContain('`krang` is the only writer: it adds one short TL;DR entry');
 
-    $agents = ['leonardo', 'donatello', 'raphael', 'casey', 'michelangelo', 'shredder', 'april'];
+        $agents = ['leonardo', 'donatello', 'raphael', 'casey', 'michelangelo', 'shredder', 'april'];
 
-    foreach ($agents as $agent) {
-        expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->not->toContain('memory add');
-    }
-});
+        foreach ($agents as $agent) {
+            expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->not->toContain('memory add');
+        }
+    },
+);
 
 test('krang writes a confirmed Critical lesson before overall review convergence (issue #732)', function (): void {
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
@@ -166,12 +171,10 @@ test('krang writes a confirmed Critical lesson before overall review convergence
     expect($krang)->toContain('Load `commands/_shared/orchestration/critical-memory-read.inc`')
         ->and($krang)->toContain('run step 7 for fixed Criticals despite open-Critical guard')
         ->and($krang)->toContain('before next fix or Blocked/handover')
-        ->and($procedure)->toContain(
-            'after the next independent review round records a specific Critical code-review finding as fixed on the revision it reviewed',
-        )
+        ->and($procedure)->toContain('a Moderate finding with the same canonical `category` and `cause_key` reaches the existing recurrence threshold')
         ->and($procedure)->toContain('even when another finding keeps the run non-converged')
         ->and($procedure)->toContain('Replay at final convergence is safe because the duplicate check prevents a second successful insert')
-        ->and($bar)->toContain('The next independent review round records this specific Critical finding as fixed on the revision it reviewed')
+        ->and($bar)->toContain('The next independent review round records this specific finding as fixed on the revision it reviewed')
         ->and($bar)->toContain('whole-run convergence is not required')
         ->and($memory)->toContain('A Blocked or handed-over run retains each committed entry')
         ->and($promotion)->toContain('a merged identity never replaces that proof');
