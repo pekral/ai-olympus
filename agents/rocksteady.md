@@ -21,7 +21,7 @@ Read `commands/_shared/orchestration/review-lenses-quality.inc`: it is the one c
 2. **DRY, refactoring, architecture, and documentation**, as the agendas of the lens file state them.
 3. **Simplification.** `@skills/simplification-audit/SKILL.md` with `MODE=cr`, on every review.
 4. **API.** `@skills/api-review/SKILL.md`; it self-scopes to a diff that touches an API surface.
-5. **The conditional lenses** of the lens file whose trigger fires. The advisory database report belongs to `casey`.
+5. **The conditional lenses** of the lens file whose trigger fires, including `atomicity-audit` once for a persistent-state atomicity surface. The advisory database report belongs to `casey`.
 
 Your `tools:` line grants `WebSearch` and `WebFetch` for the documentation agenda. Add a blocking documentation request to your report under `Documentation Requests:` when the walk resolves nothing.
 
