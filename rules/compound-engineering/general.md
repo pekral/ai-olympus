@@ -32,6 +32,7 @@ The shape of every task an agent writes in a tracker lives in `@rules/compound-e
 
 The goal of every assignment is that every acceptance criterion is met. This section is the one owner of that goal and of its boundary. Other files reference it and never restate it.
 
+- Before implementing, read `@rules/compound-engineering/tracker.md`.
 - **Verify each criterion before you report the work done.** Check every acceptance criterion against the result, with a test or an observation. A criterion with no check is not met. The report names each criterion as met or unmet, and an unmet criterion is never reported as done.
 - **Change nothing outside the assignment.** A change is inside the assignment only when one of these requires it:
   1. an acceptance criterion;
@@ -40,12 +41,6 @@ The goal of every assignment is that every acceptance criterion is met. This sec
   4. the exact-head quality gate, required CI, or a merge conflict.
 - **The one exception is security.** An agent that changes files and finds a security vulnerability along the way fixes it, in its own `pre-existing — ` commit with a regression test (`@skills/resolve-issue/references/pre-existing-issue-handling.md`). A security vulnerability is a defect that a rule in `@rules/security/**` names and that has an exploit path. A defect that only sits on a security surface is not one. The fix is the smallest change that closes the vulnerability, in a file the change had to read. Anything more is outside the assignment. `@skills/security-audit/SKILL.md` covers its whole requested scope by design. A refactoring-only change files the vulnerability instead (`@rules/refactoring/general.md` *Behaviour stays identical — bugs included*).
 - **Record everything else; implement none of it.** This covers a pre-existing bug, a project-rule violation, a comment outside the lines the change writes, a refactoring, an optimization, and a nice-to-have point. The existing filing path decides what happens to it: `@rules/compound-engineering/tracker.md` *File deferred points as follow-up tracker issues*, and in merge preparation an open decision (`@skills/verify-merge-readiness/SKILL.md` *Scope — the assignment only*). A point that clears no bar is dropped, not carried forward.
-
-## Verify the request before implementing
-
-Before changing files, check the requested behaviour against the current target revision. Trace the normal entry point and verify every acceptance criterion with the existing code, tests, or an observed result. A similar issue, an old pull request, and the presence of a class or flag are leads to verify.
-
-When every requirement already holds, record the verified revision and concrete evidence. Post one concise comment on the source issue using its canonical comment helper and the assignment language. Name what already works and how it was verified. End with `Already implemented` and skip the implementation, branch and pull request. When there is no source issue, give the same result in the chat. When only part of the request holds, implement the remaining gap.
 
 ## A change needs a real problem, a minimal API, and a proving test
 

@@ -5,6 +5,12 @@ paths:
   - ".claude/rules/compound-engineering/tracker.md"
 ---
 
+## Verify the request before implementing
+
+Before changing files, check the requested behaviour against the current target revision. Trace the normal entry point and verify every acceptance criterion with the existing code, tests, or an observed result. A similar issue, an old pull request, and the presence of a class or flag are leads to verify.
+
+When every requirement already holds, record the verified revision and concrete evidence. Post one concise comment on the source issue using its canonical comment helper and the assignment language. Name what already works and how it was verified. End with `Already implemented` and skip the implementation, branch and pull request. When there is no source issue, give the same result in the chat. When only part of the request holds, implement the remaining gap.
+
 ## Analyze every comment before you act on a tracker assignment
 
 An assignment is never only the issue body. A comment on the same item refines the scope, adds an acceptance criterion, carries the reproduction data, or cancels a point the body still asks for. A run that reads only the body starts from a stale assignment. Every run that takes its assignment from a tracker item therefore reads that item's **whole** comment history before it plans, briefs, or implements anything. The section below owns the **claim** — the collision guard between two concurrent runs. This section owns what the run reads **before** that claim.
