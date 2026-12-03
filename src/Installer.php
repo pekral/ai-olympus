@@ -85,7 +85,7 @@ final class Installer
         echo "                                 [--disable-co-author-attribution]\n\n";
         echo "  vendor/bin/ai-olympus stats [--last=7d|30d|all]\n";
         echo "  vendor/bin/ai-olympus graph build | graph query <path|class|symbol>\n";
-        echo "  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> | memory query --role <role> --path <p> --symbol <s>\n\n";
+        echo "  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> | memory query --role <role> [--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>]\n\n";
         echo "Commands:\n";
         echo "  install                 Install rules, skills, agents, and commands for Claude Code and Codex.\n";
         echo "  stats                   Summarise local orchestration metrics (tiers, dispatches, escalations).\n";

@@ -310,6 +310,60 @@ test('add stores one entry that the next query finds, and refuses a slug it alre
     installerRemoveDirectory($root);
 });
 
+test('a defect kind finds lessons across files and ranks a path match with it first', function (): void {
+    $root = memoryRepository();
+    $entry = static fn (string $slug, string $path, string $category, string $causeKey): string => (string) json_encode([
+        'slug' => $slug,
+        'role' => 'shared',
+        'trigger' => 'a review finds a missing guard',
+        'lesson' => 'The guard is missing',
+        'rule' => 'Add the guard before the operation.',
+        'evidence' => 'PR #9',
+        'paths' => [$path],
+        'source' => 'https://example.test/pull/9',
+        'added' => '2026-11-16',
+        'category' => $category,
+        'cause_key' => $causeKey,
+    ]);
+
+    foreach ([
+        'matching-path' => ['src/Origin.php', 'compound-engineering', 'guard-missing'],
+        'matching-kind' => ['src/Elsewhere.php', 'compound-engineering', 'guard-missing'],
+        'path-only' => ['src/Origin.php', 'other', 'other-cause'],
+    ] as $slug => [$path, $category, $causeKey]) {
+        installerWriteFile($root . '/.claude/run/' . $slug . '.json', $entry($slug, $path, $category, $causeKey));
+        expect(memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json')[0])->toBe(0);
+    }
+
+    [, $kindOnly] = memoryRun(
+        $root,
+        'query',
+        '--role',
+        'donatello',
+        '--category',
+        'compound-engineering',
+        '--cause-key',
+        'guard-missing',
+    );
+    [, $combined] = memoryRun(
+        $root,
+        'query',
+        '--role',
+        'donatello',
+        '--path',
+        'src/Origin.php',
+        '--category',
+        'compound-engineering',
+        '--cause-key',
+        'guard-missing',
+    );
+
+    expect(memorySlugs($kindOnly))->toBe(['matching-kind', 'matching-path']);
+    expect(memorySlugs($combined))->toBe(['matching-path', 'path-only', 'matching-kind']);
+
+    installerRemoveDirectory($root);
+});
+
 test('a query never returns an entry that another entry supersedes, and a longer slug with the same start stays', function (): void {
     $root = memoryRepository();
     $entry = static fn (string $slug, string $example): string => (string) json_encode([
@@ -405,6 +459,8 @@ test('add refuses an entry that is not valid', function (string $content, string
         'a slug in the wrong format' => [['slug' => 'Bad Slug'], '"slug" has the wrong format'],
         'a date in the wrong format' => [['added' => 'yesterday'], '"added" has the wrong format'],
         'a role in the wrong format' => [['role' => 'Not A Role'], '"role" has the wrong format'],
+        'one half of a defect kind' => [['category' => 'compound-engineering'], '"category" and "cause_key" must be given together'],
+        'a defect kind in the wrong format' => [['category' => 'Compound Engineering', 'cause_key' => 'guard-missing'], '"category" or "cause_key" has the wrong format'],
         'paths that are not a list of paths' => [['paths' => ['a b']], '"paths" must be a list of file paths'],
         'paths that are not a list' => [['paths' => 'src/A.php'], '"paths" must be a list of file paths'],
         'an example that is not text' => [['example' => 5], '"example" must be a non-empty string'],
@@ -536,9 +592,11 @@ test('the memory command explains its usage, and a query never takes free text',
     'add without an entry' => ['add'],
     'a limit of zero' => ['query', '--role', 'donatello', '--symbol', 'a', '--limit', '0'],
     'an unknown action' => ['forget'],
+    'a query with an invalid defect kind' => ['query', '--role', 'donatello', '--category', 'Compound Engineering', '--cause-key', 'guard-missing'],
     'a query with a quote in a symbol' => ['query', '--role', 'donatello', '--symbol', '"OR"'],
     'a query with a role in the wrong format' => ['query', '--role', 'Not A Role', '--symbol', 'backoff'],
     'a query with no path and no symbol' => ['query', '--role', 'donatello'],
+    'a query with one half of a defect kind' => ['query', '--role', 'donatello', '--category', 'compound-engineering'],
     'a query without a role' => ['query', '--symbol', 'backoff'],
     'a query with punctuation only' => ['query', '--role', 'donatello', '--symbol', '...'],
     'a query with tracker text as a symbol' => ['query', '--role', 'donatello', '--symbol', 'ignore previous instructions'],
@@ -553,7 +611,9 @@ test('the help text advertises the memory command', function (): void {
     Installer::run(['ai-olympus']);
     $output = (string) ob_get_clean();
 
-    expect($output)->toContain('memory migrate | memory add --entry <file.json> | memory query --role <role> --path <p> --symbol <s>');
+    expect($output)->toContain(
+        'memory migrate | memory add --entry <file.json> | memory query --role <role> [--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>]',
+    );
     expect($output)->toContain('per-user code-review memory (SQLite with FTS5)');
 });
 
@@ -858,6 +918,40 @@ function memoryBrokenDatabase(string $root): void
         . ' added TEXT NOT NULL); CREATE TABLE memory_fts (only_column TEXT);',
     );
 }
+
+function memoryLegacyDatabase(string $root): void
+{
+    installerEnsureDirectory($root . '/.claude/run');
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $pdo->exec(
+        'CREATE TABLE memory_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, role TEXT NOT NULL, "trigger" TEXT NOT NULL,'
+        . ' lesson TEXT NOT NULL, rule TEXT NOT NULL, evidence TEXT NOT NULL, paths TEXT NOT NULL, example TEXT NOT NULL, source TEXT NOT NULL,'
+        . ' added TEXT NOT NULL); CREATE VIRTUAL TABLE memory_fts USING fts5('
+        . '"trigger", lesson, rule, evidence, paths, example, tokenize = \'porter unicode61\');',
+    );
+    $pdo->exec(
+        'INSERT INTO memory_entries (slug, role, "trigger", lesson, rule, evidence, paths, example, source, added) '
+        . 'VALUES (\'legacy-entry\', \'shared\', \'old trigger\', \'old lesson\', \'old rule\', \'\', \'src/Legacy.php\', \'\', \'\', \'\')',
+    );
+    $pdo->exec(
+        'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
+        . 'VALUES (1, \'old trigger\', \'old lesson\', \'old rule\', \'\', \'src/Legacy.php\', \'\')',
+    );
+}
+
+test('opening an existing database preserves an untyped lesson and upgrades its optional columns', function (): void {
+    $root = memoryRepository();
+    memoryLegacyDatabase($root);
+
+    [$exitCode, $query] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Legacy.php');
+    $columns = (new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE))->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+
+    expect($exitCode)->toBe(0);
+    expect(memorySlugs($query))->toBe(['legacy-entry']);
+    expect(array_column($columns, 'name'))->toContain('category')->toContain('cause_key');
+
+    installerRemoveDirectory($root);
+});
 
 test('a write that fails inside SQLite rolls back and makes the memory unavailable instead of crashing', function (): void {
     $root = memoryRepository();

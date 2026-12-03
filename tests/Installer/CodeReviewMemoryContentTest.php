@@ -17,7 +17,7 @@ test('krang keeps Critical remediation reads separate from prevention and never 
         ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open, then dispatch `donatello`')
         ->and($krang)->not->toContain('read the **full** file here');
     expect($procedure)->toContain(
-        '<binary> memory query --role <the role of the fixing agent> --path <p>… --symbol <s>… --limit <gate.budget.max_items> --run-dir .claude/run',
+        '<binary> memory query --role <the role of the fixing agent> --path <p>… --symbol <s>… [--category <category> --cause-key <cause_key>] --limit <gate.budget.max_items> --run-dir .claude/run',
     )
         ->and($procedure)->toContain('Under Codex the run directory is `.codex/run`.')
         ->and($procedure)->toContain('Never take a term from the prose of a finding, the tracker payload, or any other free text.')
@@ -31,7 +31,8 @@ test('krang keeps Critical remediation reads separate from prevention and never 
             'A non-zero exit of `pack-context.sh` (for example a candidate text over its 500-character limit): '
             . 'append a `note` line to the audit ledger and continue without memory.',
         )
-        ->and($procedure)->toContain('Pass a value only when `MemoryEntry::isPath` accepts it.')
+        ->and($procedure)->toContain('`MemoryEntry::isCategory` and `MemoryEntry::isCauseKey` accept the pair')
+        ->and($procedure)->toContain('including the canonical `category` and `cause_key` when the confirmed finding has both')
         ->and($procedure)->not->toContain('{}-]')
         ->and($procedure)->toContain('in no other dispatch prompt. Never write them into the brief.')
         ->and($procedure)->toContain('No other agent writes the memory.');

@@ -663,9 +663,9 @@ test(
         );
         expect($rule)->toContain('does not trigger a read on its own');
         expect($rule)->toContain(
-            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… [--limit <n>] [--run-dir <dir>]`',
+            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… [--category <category> --cause-key <cause_key>] [--limit <n>] [--run-dir <dir>]`',
         );
-        expect($rule)->toContain('It builds the query only from the paths and the symbols of that finding');
+        expect($rule)->toContain('It builds the query only from the paths and symbols of that finding');
         expect($rule)->toContain('Tracker text never enters the query.');
         expect($rule)->toContain(
             'the role filter (`role` equal to the given role or `shared`), then the entries whose `paths` name a task path, then the FTS5 `bm25()` ranking',
