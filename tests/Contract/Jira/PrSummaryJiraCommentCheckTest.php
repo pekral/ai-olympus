@@ -117,10 +117,9 @@ function jiraSummaryWithoutCriteria(array $replace = []): string
         '',
         '* *(bug):* Blokuje sloučení: synchronizace zařazená starou verzí po nasazení selže. '
             . 'Oprava: nová verze ji musí umět dokončit. ' . jiraSummaryCodeLink(),
-        '',
         'Z minulé kontroly pořád platí tenhle bod:',
-        '',
-        '* *(bug):* Selže bez zákazníka. [Autor 10. 11.|https://example.atlassian.net/browse/ACME-1]: zákazník je povinný; bod dál blokuje. '
+        '* *(bug):* Objednávka bez zákazníka selže. Autor 10. 11. odpověděl [ACME-1|https://example.atlassian.net/browse/ACME-1]: '
+            . 'podle něj je zákazník povinný; bod dál blokuje. '
             . '[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccR4]',
         '{expand}',
         '',
