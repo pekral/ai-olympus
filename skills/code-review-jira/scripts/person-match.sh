@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# person-match.sh — find the JIRA account of a pull-request author inside the current repository
+# person-match.sh — find the JIRA account of a pull-request author inside the target repository
 # and the current JIRA project, and keep the match the operator confirmed
 # (rules/compound-engineering/tracker.md *Find a person's tracker account within the current project*).
 #
@@ -16,7 +16,7 @@
 # operator's own chat message. No subagent's Bash boundary grants it.
 #
 # Scope, derived here and never taken from an argument:
-#   - the repository: the pull request must belong to the current checkout
+#   - the repository: GitHub API access and write permission must be verified
 #     (skills/_shared/assert-current-repo.sh), and its numeric ID comes from `gh api repos/<o>/<r>`;
 #   - the JIRA site: the `Site` line of `acli jira auth status`;
 #   - the JIRA project: the prefix of the issue key.
@@ -40,13 +40,13 @@
 #   Without a candidate it prints what is missing (exit 6).
 #
 # propose-github:
-#   Proposes a GitHub account as a human owner of the current repository, for the owner proof of a
+#   Proposes a GitHub account as a human owner of the target repository, for the owner proof of a
 #   known point that a GitHub issue reports (rules/code-review/review-process.md *Known points*).
 #   It needs no JIRA project. It reads the numeric GitHub user ID (`gh api users/<login>`), which must
 #   belong to an account of type User (never a bot, an app, or an organization), and requires the account
 #   to be a collaborator of the repository (`gh api repos/<o>/<r>/collaborators/<login>` answers 204).
 #   The permission endpoint is no proof: GitHub answers `read` for every account on a public repository.
-#   The repository must be the current checkout (exit 4). It writes nothing
+#   The repository must pass GitHub API/write-access verification (exit 4 otherwise). It writes nothing
 #   to a tracker. With a candidate it prints the proposal (exit 0) and writes a pending proposal that
 #   expires after one hour. Without one it prints what is missing (exit 6).
 #
@@ -88,7 +88,7 @@
 #   2  missing required tool (gh, jq, git; acli for every subcommand except propose-github, forget-github, and a GitHub record)
 #   3  a read failed (the pull request, the GitHub account, the repository, the commits, a JIRA
 #      search, the JIRA site, or the store)
-#   4  the pull request does not belong to the current repository
+#   4  GitHub API access or write permission could not be verified
 #   5  the store is not safe (a symbolic link, another owner, or inside a git work tree)
 #   6  no candidate, no pending proposal, or no confirmed match
 set -euo pipefail
@@ -236,7 +236,7 @@ for pending in "$PENDING_DIR"/*.json; do
   [[ "$created" =~ ^[0-9]+$ && $(($(date +%s) - created)) -le "$PENDING_TTL" ]] || rm -f "$pending"
 done
 
-# --- The scope: the current repository, the acli JIRA site, the project of the key. ---
+# --- The scope: the target repository, the acli JIRA site, the project of the key. ---
 
 current_site() {
   local site
@@ -250,7 +250,7 @@ current_site() {
 
 repository_id() {
   local id
-  "$SHARED_DIR/assert-current-repo.sh" "$1" >/dev/null 2>&1 || fail 4 "the pull request does not belong to the current repository — nothing matched."
+  "$SHARED_DIR/assert-current-repo.sh" "$1" >/dev/null 2>&1 || fail 4 "GitHub API access or write permission could not be verified — nothing matched."
   id="$(gh api "repos/$1" 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true)"
   [[ "$id" =~ ^[0-9]+$ ]] || fail 3 "the repository ID could not be read."
   printf '%s' "$id"

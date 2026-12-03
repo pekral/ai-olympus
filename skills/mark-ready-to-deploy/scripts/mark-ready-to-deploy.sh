@@ -8,7 +8,7 @@
 #                           [--email <address> | --use-confirmed-match]
 #
 # Inputs:
-#   PR-URL      https://github.com/<owner>/<repo>/pull/<N> of the current repository.
+#   PR-URL      https://github.com/<owner>/<repo>/pull/<N> of the target repository.
 #   --jira-key  A JIRA key the operator named in the chat, or the run's own source item. Repeatable.
 #   --jira-status  The exact ready-to-deploy status name the operator named, when the project's
 #               column is not called "Ready to Deploy". The helper's guard still applies.
@@ -58,7 +58,7 @@
 #   1  usage / argument error
 #   2  missing required tool (gh, jq, git)
 #   3  the pull request could not be read, or at least one write is not done
-#   4  the pull request does not belong to the current repository
+#   4  GitHub API access or write permission could not be verified
 set -euo pipefail
 
 PROG="mark-ready-to-deploy.sh"
@@ -118,7 +118,7 @@ AUDIT="$(resolve_command_helper audit-trail.sh)" || exit 3
 source "$JIRA_DIR/jira-write-guards.sh"
 
 if ! "$SKILLS_DIR/_shared/assert-current-repo.sh" "$PR_URL" >/dev/null; then
-  echo "$PROG: $PR_URL does not belong to the current repository — nothing written." >&2
+  echo "$PROG: $PR_URL failed GitHub API/write-access verification — nothing written." >&2
   exit 4
 fi
 
