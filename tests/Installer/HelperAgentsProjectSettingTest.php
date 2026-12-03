@@ -252,7 +252,7 @@ test(
 )->with([
     'only a manifest or default answer keeps it' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`.'
+        '2. The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`.'
         . ' `source=invalid` and `source=unreadable` withhold it.',
     ],
     'the approval rule' => [
@@ -291,13 +291,11 @@ test(
     ],
     'the trusted check' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'The paths the verifier checks are `skills/_shared/resolve-project-switch.sh skills/_shared/resolve-command-helper.sh'
-        . ' commands/_shared/read-manifest.sh`: the script and every file it sources or runs.',
+        'Resolve the switch with `<skills>/_shared/resolve-project-switch.sh --key helper-agents` in the existing project.',
     ],
     'the trusted command' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'The command that runs after the verdict `installed-copy-verdict=verified` is'
-        . ' `"<clone>/skills/_shared/resolve-project-switch.sh" --key helper-agents`.',
+        'Run before the gate and keep the result in the run context.',
     ],
 ]);
 
