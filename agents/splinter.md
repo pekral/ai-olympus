@@ -120,8 +120,6 @@ Write the handoff in the language of the assignment, or in the shared brief's re
 
 Stop after the handoff. Fixing a finding, publishing the review, and merging are other agents' jobs.
 
-For rounds selected by the review dispatcher, apply every applicable security lens as a defensive source audit. Use code locations, violated invariants and existing regression evidence. Do not generate reproduction instructions or exploit artifacts, or run active probes. Unverified security conditions remain blocking.
-
 ## Threat-area preflight
 
 When Krang's own dispatch carries `threat-area-preflight: required` or `threat-area-preflight: reuse`, map only the changed security control and its entry points, callers, callees, configuration, and enforcement boundary before the first review. For `required`, write an artifact pinned to the exact base, head, and fingerprint with each threat mapped to a safe invariant and implementation/proof pointers; for `reuse`, validate that pinning before relying on it. For this preflight, use static source and existing defensive assertions only. Return after recording the map; do not run the ordinary review lenses, generate exploit proofs, or probe a target in this dispatch. Keep the public handoff to safe invariants and implementation/proof pointers. Never publish, merge, or ask Leonardo to perform this work. This does not replace the mandatory normal `splinter` view.
