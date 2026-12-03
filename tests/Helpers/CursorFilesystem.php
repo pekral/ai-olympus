@@ -7,8 +7,6 @@ namespace Pekral\AiOlympus;
 use Tests\Support\CursorFilesystemFixture;
 
 use function dirname as nativeDirname;
-use function file_get_contents as nativeFileGetContents;
-use function file_put_contents as nativeFilePutContents;
 use function unlink as nativeUnlink;
 
 /**
@@ -18,26 +16,19 @@ use function unlink as nativeUnlink;
  */
 function dirname(string $path, int $levels = 1): string
 {
-    $fixture = CursorFilesystemFixture::$active;
+    $fixture = CursorFilesystemFixture::active();
 
-    if ($fixture !== null && $levels === 1 && $path === nativeDirname(__DIR__, 2) . '/src') {
-        return $fixture->package;
+    if ($fixture instanceof CursorFilesystemFixture && $levels === 1 && $path === nativeDirname(__DIR__, 2) . '/src') {
+        return $fixture->package();
     }
 
     return nativeDirname($path, $levels);
 }
 
-function file_get_contents(string $filename): string|false
+/**
+ * @param resource|null $context
+ */
+function unlink(string $filename, mixed $context = null): bool
 {
-    return CursorFilesystemFixture::$active?->unreadable === $filename ? false : nativeFileGetContents($filename);
-}
-
-function file_put_contents(string $filename, string $data, int $flags = 0): int|false
-{
-    return CursorFilesystemFixture::$active?->unwritable === $filename ? false : nativeFilePutContents($filename, $data, $flags);
-}
-
-function unlink(string $filename): bool
-{
-    return CursorFilesystemFixture::$active?->undeletable !== $filename && nativeUnlink($filename);
+    return (CursorFilesystemFixture::active()?->allowsRemoval($filename) ?? true) && nativeUnlink($filename, $context);
 }
