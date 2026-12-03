@@ -138,12 +138,6 @@ check_untracked() {
     done
 }
 
-capture_scan() {
-    local name="$1" output="$2"
-    shift 2
-    git "$@" > "$output"
-}
-
 load_findings() {
     [[ -f "$FINDINGS" && ! -L "$FINDINGS" ]] || { printf '%s: findings file is unavailable\n' "$PROGRAM" >&2; return 2; }
     if ! FINDING_COUNT="$(jq -er '
@@ -180,11 +174,17 @@ run_guard() {
                     --base) BASE="$2" ;;
                     --findings) FINDINGS="$2" ;;
                     --scope)
-                        is_safe_repo_path "$2" && is_regular_documentation_path "$2" || { printf '%s: --scope must be an existing regular documentation path\n' "$PROGRAM" >&2; return 2; }
+                        if ! is_safe_repo_path "$2" || ! is_regular_documentation_path "$2"; then
+                            printf '%s: --scope must be an existing regular documentation path\n' "$PROGRAM" >&2
+                            return 2
+                        fi
                         SCOPE+=("$2")
                         ;;
                     --allow-new)
-                        is_safe_repo_path "$2" && is_regular_documentation_path "$2" || { printf '%s: --allow-new must be a safe regular documentation path\n' "$PROGRAM" >&2; return 2; }
+                        if ! is_safe_repo_path "$2" || ! is_regular_documentation_path "$2"; then
+                            printf '%s: --allow-new must be a safe regular documentation path\n' "$PROGRAM" >&2
+                            return 2
+                        fi
                         ALLOW_NEW+=("$2")
                         ;;
                 esac
@@ -210,10 +210,10 @@ run_guard() {
     done
     load_findings || blocked invalid-findings
     SCAN_DIR="$(mktemp -d)" || { printf '%s: scan directory is unavailable\n' "$PROGRAM" >&2; return 2; }
-    capture_scan base "$SCAN_DIR/base" diff --no-ext-diff --name-status -z --find-renames "$BASE" -- || refuse scan-failed:base
-    capture_scan cached "$SCAN_DIR/cached" diff --no-ext-diff --cached --name-status -z --find-renames "$BASE" -- || refuse scan-failed:cached
-    capture_scan worktree "$SCAN_DIR/worktree" diff --no-ext-diff --name-status -z --find-renames -- || refuse scan-failed:worktree
-    capture_scan untracked "$SCAN_DIR/untracked" ls-files --others --exclude-standard -z || refuse scan-failed:untracked
+    git diff --no-ext-diff --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/base" || refuse scan-failed:base
+    git diff --no-ext-diff --cached --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/cached" || refuse scan-failed:cached
+    git diff --no-ext-diff --name-status -z --find-renames -- > "$SCAN_DIR/worktree" || refuse scan-failed:worktree
+    git ls-files --others --exclude-standard -z > "$SCAN_DIR/untracked" || refuse scan-failed:untracked
     check_name_status < "$SCAN_DIR/base"
     check_name_status < "$SCAN_DIR/cached"
     check_name_status < "$SCAN_DIR/worktree"
@@ -258,16 +258,26 @@ self_test() {
     printf '[{"documentation":{"path":"docs/guide.md"},"implementation":{"path":"src/App.php","line":1}}]\n' > "$findings"
     printf '[]\n' > "$empty"
     printf '[{"documentation":null}]\n' > "$malformed"
-    clean() { git -C "$repo" update-index --no-assume-unchanged --no-skip-worktree docs/guide.md; git -C "$repo" reset --hard -q; git -C "$repo" clean -fdq; }
+    clean() {
+        git -C "$repo" reset --hard -q
+        git -C "$repo" clean -fdq
+    }
     fake_git() {
         local label="$1" dir="$SELF_TEST_TMP/fake-$1"
         mkdir -p "$dir"
-        printf '%s\n' '#!/bin/sh' 'case "'$label'" in' \
-            'base) [ "$1" = diff ] && case " $* " in *" --cached "*) ;; *" --name-status "*"'$base'"*) exit 97 ;; esac ;;' \
-            'cached) [ "$1" = diff ] && case " $* " in *" --cached "*) exit 97 ;; esac ;;' \
-            'worktree) [ "$1" = diff ] && case " $* " in *" --cached "*) ;; *"'$base'"*) ;; *" --name-status "*) exit 97 ;; esac ;;' \
-            'untracked) [ "$1" = ls-files ] && case " $* " in *" --others "*) exit 97 ;; esac ;;' \
-            'esac' 'exec "'"$system_git"'" "$@"' > "$dir/git"
+        {
+            printf '#!/usr/bin/env bash\nmode=%q\nbase=%q\nsystem_git=%q\n' "$label" "$base" "$system_git"
+            cat <<'FAKE_GIT'
+args=" $* "
+case "$mode:$1" in
+    base:diff) [[ "$args" == *" --name-status "* && "$args" == *" $base "* && "$args" != *" --cached "* ]] && exit 97 ;;
+    cached:diff) [[ "$args" == *" --cached "* ]] && exit 97 ;;
+    worktree:diff) [[ "$args" == *" --name-status "* && "$args" != *" $base "* && "$args" != *" --cached "* ]] && exit 97 ;;
+    untracked:ls-files) [[ "$args" == *" --others "* ]] && exit 97 ;;
+esac
+exec "$system_git" "$@"
+FAKE_GIT
+        } > "$dir/git"
         chmod 755 "$dir/git"
         printf '%s' "$dir"
     }
@@ -337,9 +347,12 @@ self_test() {
     clean
     expect 'unsafe trusted scope is rejected' preflight 2 - - "$empty" '' --scope ../docs/guide.md
     expect 'harness root component in exact scope is rejected' preflight 2 - - "$empty" '' --scope docs/.codex/agent-instructions/reviewer.md
-    git -C "$repo" update-index --assume-unchanged --skip-worktree docs/guide.md
+    git -C "$repo" update-index --assume-unchanged -- docs/guide.md
+    git -C "$repo" update-index --skip-worktree -- docs/guide.md
     rm "$repo/docs/guide.md"; printf 'outside\n' > "$SELF_TEST_TMP/outside-unique"; ln -s "$SELF_TEST_TMP/outside-unique" "$repo/docs/guide.md"
     expect 'assume-unchanged/skip-worktree scoped symlink is refused before repair' preflight 3 refuse none "$empty" '' --scope docs/guide.md
+    git -C "$repo" update-index --no-assume-unchanged -- docs/guide.md
+    git -C "$repo" update-index --no-skip-worktree -- docs/guide.md
     clean
     git -C "$repo" mv docs/guide.md src/Renamed.md
     expect 'documentation-to-source rename is refused' final 3 refuse none "$findings" '' --scope docs/guide.md
