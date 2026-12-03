@@ -7,19 +7,49 @@ namespace Tests\Support;
 final class CursorFilesystemFixture
 {
 
-    public static ?self $active = null;
+    private ?string $undeletable = null;
 
-    public readonly string $package;
+    private static ?self $active = null;
 
-    public ?string $unreadable = null;
-
-    public ?string $unwritable = null;
-
-    public ?string $undeletable = null;
-
-    public function __construct(public readonly string $root)
+    private function __construct(public readonly string $root)
     {
-        $this->package = $root . '/vendor/pekral/ai-olympus';
+    }
+
+    public static function active(): ?self
+    {
+        return self::$active;
+    }
+
+    public function package(): string
+    {
+        return $this->root . '/vendor/pekral/ai-olympus';
+    }
+
+    public function preventRemoval(string $path): void
+    {
+        $this->undeletable = $path;
+    }
+
+    public function allowsRemoval(string $path): bool
+    {
+        return $this->undeletable !== $path;
+    }
+
+    /**
+     * @param callable(self): void $scenario
+     */
+    public static function run(callable $scenario): void
+    {
+        $fixture = new self(installerCreateProjectRoot());
+
+        try {
+            installerWriteFile($fixture->package() . '/rules/api/general.md', "---\ndescription: Fixture rule\n---\n\nRule body");
+            self::$active = $fixture;
+            $scenario($fixture);
+        } finally {
+            self::$active = null;
+            installerRemoveDirectory($fixture->root);
+        }
     }
 
 }

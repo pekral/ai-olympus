@@ -203,41 +203,34 @@ test('install refuses a Cursor target directory symlink', function (): void {
     }
 })->skip(installerSymlinkUnsupported());
 
-/**
- * @param callable(CursorFilesystemFixture): void $scenario
- */
-function cursorInstallerTest(callable $scenario): void
+function cursorInstallWithFilesystemWarning(string $root, string $path): SyncCounts
 {
-    $root = installerCreateProjectRoot();
-    $fixture = new CursorFilesystemFixture($root);
+    set_error_handler(static fn (int $severity, string $message): bool => $severity === E_WARNING && str_contains($message, $path));
 
     try {
-        installerWriteFile($fixture->package . '/rules/api/general.md', "---\ndescription: Fixture rule\n---\n\nRule body");
-        CursorFilesystemFixture::$active = $fixture;
-        $scenario($fixture);
+        return InstallerCursor::install($root, force: false, prune: false);
     } finally {
-        CursorFilesystemFixture::$active = null;
-        installerRemoveDirectory($root);
+        restore_error_handler();
     }
 }
 
 test('install reports inaccessible Cursor sources', function (string $source): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture) use ($source): void {
-        $source = $fixture->package . '/' . $source;
-        installerWriteFile($source, "---\nname: Fixture\ndescription: Fixture source\n---\n\nBody");
-        $fixture->unreadable = $source;
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture) use ($source): void {
+        $source = $fixture->package() . '/' . $source;
+        installerEnsureDirectory(dirname($source));
+        expect(symlink($fixture->package() . '/missing.md', $source))->toBeTrue();
 
-        expect(static fn (): SyncCounts => InstallerCursor::install($fixture->root, force: false, prune: false))
+        expect(static fn (): SyncCounts => cursorInstallWithFilesystemWarning($fixture->root, $source))
             ->toThrow(InstallerFailure::class, 'Cannot read generated Cursor source: ' . $source . '.');
     });
 })->with([
     'agent' => ['agents/krang.md'],
     'rule' => ['rules/php/core-standards.md'],
-]);
+])->skip(installerSymlinkUnsupported());
 
 test('install rejects invalid Cursor rule metadata', function (string $content): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture) use ($content): void {
-        installerWriteFile($fixture->package . '/rules/php/core-standards.md', $content);
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture) use ($content): void {
+        installerWriteFile($fixture->package() . '/rules/php/core-standards.md', $content);
 
         expect(static fn (): SyncCounts => InstallerCursor::install($fixture->root, force: false, prune: false))
             ->toThrow(InstallerFailure::class, 'Invalid generated Cursor metadata: php/core-standards.md.');
@@ -247,21 +240,28 @@ test('install rejects invalid Cursor rule metadata', function (string $content):
     'missing front matter' => ['invalid'],
 ]);
 
-test('install reports a Cursor target write failure', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
-        $target = $fixture->root . '/.cursor/rules/api/general.mdc';
-        $fixture->unwritable = $target;
+test('install reports a Cursor target write failure when the generated name exceeds the filename limit', function (): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
+        $limit = posix_pathconf($fixture->root, POSIX_PC_NAME_MAX);
 
-        expect(static fn (): SyncCounts => InstallerCursor::install($fixture->root, force: false, prune: false))
+        if ($limit === false || $limit <= 3) {
+            throw new RuntimeException('Cannot determine the maximum rule filename length.');
+        }
+
+        $name = str_repeat('r', $limit - 3);
+        installerWriteFile($fixture->package() . '/rules/' . $name . '.md', "---\ndescription: Long filename\n---\n\nBody");
+        $target = $fixture->root . '/.cursor/rules/' . $name . '.mdc';
+
+        expect(static fn (): SyncCounts => cursorInstallWithFilesystemWarning($fixture->root, $target))
             ->toThrow(InstallerFailure::class, 'Cannot write generated Cursor target: ' . $target . '.');
     });
-});
+})->skip(!function_exists('posix_pathconf'), 'The filename limit comes from POSIX pathconf.');
 
 test('install leaves an existing Cursor target when force cannot remove it', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
         $target = $fixture->root . '/.cursor/rules/api/general.mdc';
         InstallerCursor::install($fixture->root, force: false, prune: false);
-        $fixture->undeletable = $target;
+        $fixture->preventRemoval($target);
 
         expect(static fn (): SyncCounts => InstallerCursor::install($fixture->root, force: true, prune: false))
             ->toThrow(InstallerFailure::class, 'Cannot remove: ' . $target);
@@ -270,7 +270,7 @@ test('install leaves an existing Cursor target when force cannot remove it', fun
 });
 
 test('install refuses to replace a Cursor target directory with force', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
         $target = $fixture->root . '/.cursor/rules/api/general.mdc';
         installerEnsureDirectory($target);
 
@@ -281,11 +281,11 @@ test('install refuses to replace a Cursor target directory with force', function
 });
 
 test('install reports an orphaned Cursor target that prune cannot remove', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
         $orphan = $fixture->root . '/.cursor/rules/obsolete.mdc';
         InstallerCursor::install($fixture->root, force: false, prune: false);
         installerWriteFile($orphan, 'obsolete');
-        $fixture->undeletable = $orphan;
+        $fixture->preventRemoval($orphan);
 
         expect(static fn (): SyncCounts => InstallerCursor::install($fixture->root, force: false, prune: true))
             ->toThrow(InstallerFailure::class, 'Cannot remove: ' . $orphan);
@@ -294,7 +294,7 @@ test('install reports an orphaned Cursor target that prune cannot remove', funct
 });
 
 test('install accepts a package without Cursor agent sources', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
         InstallerCursor::install($fixture->root, force: false, prune: true);
 
         expect(is_dir($fixture->root . '/.cursor/rules'))->toBeTrue();
@@ -303,7 +303,7 @@ test('install accepts a package without Cursor agent sources', function (): void
 });
 
 test('install preserves an empty user Cursor directory during prune', function (): void {
-    cursorInstallerTest(function (CursorFilesystemFixture $fixture): void {
+    CursorFilesystemFixture::run(function (CursorFilesystemFixture $fixture): void {
         $directory = $fixture->root . '/.cursor/rules/user-directory';
         InstallerCursor::install($fixture->root, force: false, prune: false);
         installerEnsureDirectory($directory);
@@ -330,7 +330,7 @@ test('install preserves a user FIFO when pruning Cursor rules', function (): voi
             ob_end_clean();
         }
 
-        clearstatcache(true, $pipe);
+        clearstatcache(clear_realpath_cache: true, filename: $pipe);
         expect($exitCode)->toBe(0);
         expect(filetype($pipe))->toBe('fifo');
     } finally {
