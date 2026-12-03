@@ -6,6 +6,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [0.6] - 2026-12-03
 
+- 🐛 **Fixed**: code review reports retain the exact verified link for every finding that cites documentation. The JIRA checker requires approved article links in the published body.
+- 🔧 **Changed**: before implementation, verify whether the current revision already satisfies the request. When it does, explain the evidence in a source issue comment and skip the implementation.
+
 - 🐛 **Fixed**: the Codex review agent runs the test integrity check from the installed helpers after verifying repository access.
 
 - 🔧 **Changed**: reposted review findings include a TL;DR of the author's verified reply in at most two sentences. The summary attributes the reply, preserves the finding's blocking status, and keeps restricted replies off public GitHub mirrors.

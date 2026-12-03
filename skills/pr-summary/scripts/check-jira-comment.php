@@ -58,6 +58,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
     . "  --pull-request     a pull request of that repository a link may point into, once per pull request\n"
     . "  --jira-issue       the URL of the task issue; a link may point to an issue of its JIRA site\n"
+    . "  --documentation-link  the exact verified HTTPS documentation URL, once per referenced page\n"
     . "  --tracked-fix     approved Severity=https://tracker/fix from the verified review, once per displayed gap\n"
     . "  --revision         the full hash of the reviewed head commit; a file link may point only to that commit, and\n"
     . "                     without it every file link is refused\n"
@@ -313,6 +314,7 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task): 
     return [
         ...($length > JIRA_SUMMARY_MAX_CHARACTERS ? [sprintf('length: %d characters, the limit is %d', $length, JIRA_SUMMARY_MAX_CHARACTERS)] : []),
         ...jiraSummaryAdfTargetViolations($adf, $task),
+        ...jiraSummaryDocumentationLinkViolations($adf, $task->documentationLinks),
     ];
 }
 
@@ -587,71 +589,10 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryShapeViolations($layout, $criteria),
         ...jiraSummaryFindingsViolations($findings),
         ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
-        ...jiraSummaryFindingLinkViolations($findings, $lines, $layout['groups'] > 0, $numbers),
-        ...jiraSummaryStrayCodeLinkViolations($lines, $findings),
+        ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
+        ...jiraSummaryStrayCodeLinkViolations($lines, $findings, $task->documentationLinks),
         ...jiraSummaryMentionViolations($findings, $lines, $task->author),
         ...jiraSummaryTextViolations($lines, $task),
-    ];
-}
-
-/**
- * @param list<string> $arguments
- * @return array{options: array<string, string>, pullRequests: list<string>, trackedFixes: list<string>, rest: list<string>}
- */
-function jiraSummaryOptions(array $arguments): array
-{
-    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--repository' => '', '--revision' => ''];
-    $pullRequests = [];
-    $trackedFixes = [];
-
-    while (count($arguments) > 1 && (array_key_exists($arguments[0], $options) || in_array($arguments[0], ['--pull-request', '--tracked-fix'], true))) {
-        $name = (string) array_shift($arguments);
-        $value = (string) array_shift($arguments);
-
-        if ($name === '--pull-request') {
-            $pullRequests[] = $value;
-        } elseif ($name === '--tracked-fix') {
-            $trackedFixes[] = $value;
-        } else {
-            $options[$name] = $value;
-        }
-    }
-
-    return ['options' => $options, 'pullRequests' => $pullRequests, 'trackedFixes' => $trackedFixes, 'rest' => $arguments];
-}
-
-/**
- * @param list<string> $arguments
- * @return array{criteria: string, source: string, task: \JiraSummaryTask}|null
- */
-function jiraSummaryCall(array $arguments): ?array
-{
-    $parsed = jiraSummaryOptions($arguments);
-    $options = $parsed['options'];
-    $valid = count($parsed['rest']) === 1
-        && in_array($options['--criteria'], ['present', 'none'], true)
-        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
-        && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
-        && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
-        && $parsed['pullRequests'] !== []
-        && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
-        && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
-
-    if (!$valid || preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue'], $issue) !== 1) {
-        return null;
-    }
-
-    return [
-        'criteria' => $options['--criteria'],
-        'source' => $parsed['rest'][0],
-        'task' => new JiraSummaryTask(
-            $options['--author'],
-            $options['--repository'],
-            $parsed['pullRequests'],
-            $options['--jira-issue'],
-            $options['--revision'],
-            $parsed['trackedFixes'],
-        ),
     ];
 }
 
