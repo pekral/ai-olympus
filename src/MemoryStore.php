@@ -143,10 +143,11 @@ final readonly class MemoryStore
         $kindHit = $query->category === '' ? '0' : 'e.category = :category AND e.cause_key = :cause_key';
         $hits = ['0'];
 
-        foreach ($query->paths as $index => $_) {
+        foreach (array_keys($query->paths) as $index) {
             $hits[] = 'instr(char(10) || e.paths || char(10), char(10) || :p' . $index . ' || char(10)) > 0';
         }
 
+        /** @var \PDOStatement $statement */
         $statement = $this->pdo->prepare(
             'WITH ranked AS (' . $ranked . ') '
             . 'SELECT ' . $this->columns('e.') . ', (' . implode(' OR ', $hits) . ') AS path_hit, '
@@ -158,10 +159,6 @@ final readonly class MemoryStore
             . 'WHERE s.example = \'supersedes \' || e.slug AND s.id > e.id) '
             . 'ORDER BY path_hit DESC, kind_hit DESC, r.score ASC, e.slug ASC LIMIT ' . $query->limit,
         );
-
-        if (!$statement instanceof PDOStatement) {
-            throw new PDOException('the memory query statement did not prepare');
-        }
 
         return $statement;
     }
@@ -220,9 +217,7 @@ final readonly class MemoryStore
 
     private static function upgrade(PDO $pdo): void
     {
-        /** @var list<array{name: string}> $columns */
-        $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
-        $names = array_column($columns, 'name');
+        $names = self::columnNames($pdo);
 
         if (in_array('category', $names, strict: true) && in_array('cause_key', $names, strict: true)) {
             return;
@@ -231,6 +226,8 @@ final readonly class MemoryStore
         $pdo->exec('BEGIN IMMEDIATE');
 
         try {
+            $names = self::columnNames($pdo);
+
             if (!in_array('category', $names, strict: true)) {
                 $pdo->exec('ALTER TABLE memory_entries ADD COLUMN category TEXT NOT NULL DEFAULT \'\'');
             }
@@ -247,6 +244,17 @@ final readonly class MemoryStore
 
             throw $exception;
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function columnNames(PDO $pdo): array
+    {
+        /** @var list<array{name: string}> $columns */
+        $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_column($columns, 'name');
     }
 
 }
