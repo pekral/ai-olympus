@@ -32,7 +32,7 @@ test('no shipped workflow requires the discarded clone or export verification pr
             continue;
         }
 
-        expect($text, $path)->not->toContain('untouched clone')
+        expect($text)->not->toContain('untouched clone')
             ->not->toContain('verify-installed-copy.sh')
             ->not->toContain('export-trusted-copy.sh')
             ->not->toContain('<clone>');
