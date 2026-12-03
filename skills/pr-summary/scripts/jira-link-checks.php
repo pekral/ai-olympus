@@ -286,12 +286,24 @@ function jiraSummaryOptions(array $arguments): array
     }
 
     return [
+        'documentationLinks' => $documentationLinks,
         'options' => $options,
         'pullRequests' => $pullRequests,
-        'trackedFixes' => $trackedFixes,
-        'documentationLinks' => $documentationLinks,
         'rest' => $arguments,
+        'trackedFixes' => $trackedFixes,
     ];
+}
+
+/**
+ * @param array<string, string> $options
+ */
+function jiraSummaryValidOptions(array $options): bool
+{
+    return in_array($options['--criteria'], ['present', 'none'], true)
+        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
+        && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
+        && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
+        && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1;
 }
 
 /**
@@ -303,11 +315,7 @@ function jiraSummaryCall(array $arguments): ?array
     $parsed = jiraSummaryOptions($arguments);
     $options = $parsed['options'];
     $valid = count($parsed['rest']) === 1
-        && in_array($options['--criteria'], ['present', 'none'], true)
-        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
-        && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
-        && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
-        && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
+        && jiraSummaryValidOptions($options)
         && $parsed['pullRequests'] !== []
         && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
         && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
