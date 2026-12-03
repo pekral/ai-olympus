@@ -31,7 +31,7 @@ test('the merge path is opt-in and selected by the verdict of the trusted classi
         ->and($path)->toContain('selects the full path and the report says why');
 });
 
-test('the diff is made with text mode in the untouched clone and the base symlinks are resolved', function (): void {
+test('the diff is made with text mode in the existing project and the base symlinks are resolved', function (): void {
     $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
 
     expect($path)->toContain(
@@ -40,7 +40,7 @@ test('the diff is made with text mode in the untouched clone and the base symlin
         ->and($path)->toContain('--merge-risk --base <base tip> --head <headRefOid> --ignore-assignment --diff - --coverage ok --gate green')
         ->and($path)->not->toContain('git merge-base')
         ->and($path)->toContain(
-            'Run every command of this file in the untouched clone of `references/merge-exemptions.md` *The trusted classifier* item 6, '
+            'Run every command of this file in the existing project of `references/merge-exemptions.md` *The trusted classifier* item 6, '
             . 'before step 3 checks out the head.',
         )
         ->and($path)->toContain('`--text` and the exclusion of `.gitattributes` keep a NUL byte or a `-diff` attribute from hiding a file')

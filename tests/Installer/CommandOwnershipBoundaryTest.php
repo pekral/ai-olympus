@@ -146,32 +146,13 @@ test('an invalid security delivery input keeps the merge closed', function (stri
     'not JSON' => ['not json'],
 ]);
 
-test('the merge verifies the delivery parser in the same verifier call as the adapter', function (): void {
+test('the merge uses the loaded delivery parser and adapter after API access verification', function (): void {
     $section = (string) strstr(packageSource('commands/_shared/security-delivery.inc'), '## Trusted executable');
-    $parser = ['extract-findings.sh', 'cr-header.sh', 'finding-defs.jq', 'review-trust.jq', 'resolve-command-helper.sh'];
-    $distributions = [
-        'Default branch ships the package' => ['skills/_shared/', 'commands/_shared/'],
-        'Installed Claude payload' => ['.claude/skills/_shared/', '.claude/command-support/_shared/'],
-        'Installed Codex payload' => ['.agents/skills/_shared/', '.codex/commands/_shared/'],
-    ];
 
-    foreach ($distributions as $distribution => [$skills, $commands]) {
-        $expected = [...array_map(static fn (string $file): string => $skills . $file, $parser), $commands . 'security-view.sh'];
-
-        expect($section)->toContain(sprintf(
-            '| %s | `%ssecurity-delivery.php` | `%s` | `%sverify-installed-copy.sh` |',
-            $distribution,
-            $commands,
-            implode(' ', $expected),
-            $skills,
-        ));
-    }
-
-    foreach ([...array_map(static fn (string $file): string => 'skills/_shared/' . $file, $parser), 'commands/_shared/security-view.sh'] as $path) {
-        expect(is_file(dirname(__DIR__, 2) . '/' . $path))->toBeTrue();
-    }
-
-    expect($section)->toContain('Apply its checks in one verifier call to the adapter path and to the parser paths')
+    expect($section)->toContain('Reuse the successful API access result')
+        ->toContain('php <commands>/_shared/security-delivery.php')
+        ->toContain('<skills>/_shared/extract-findings.sh')
+        ->toContain('<skills>/_shared/cr-header.sh')
         ->toContain('take `delivered_sha` from the `revision` value they print.')
-        ->toContain('Never run a parser or an adapter that this verifier call did not verify.');
+        ->toContain('A missing helper, unreadable report, or failed operation blocks the merge.');
 });

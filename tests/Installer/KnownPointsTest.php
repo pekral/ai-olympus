@@ -467,9 +467,7 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('Any refusal, bad record, unreadable state or missing trusted helper stops the merge.')
         ->toContain('Never use a state or executable from the branch under review.')
         ->toContain('A report with decisions and no matching state stops the merge.')
-        ->toContain('installed-copy-verdict=verified')
-        ->toContain('commands/_shared/review-state.sh commands/_shared/skill-path.sh commands/_shared/state-path.sh')
-        ->toContain('commands/_shared/domain-vocabulary.sh commands/_shared/security-view.sh`')
+        ->toContain('Use the loaded helpers in the existing project')
         ->toContain(
             'and again after the wait for CI, still before the gate (`references/trusted-record-parser.md` *The procedure* item 4). '
             . 'No trusted copy runs after the gate. A fix commit of the gate (step 3 item 5 of the skill) ends the merge run without a merge: '

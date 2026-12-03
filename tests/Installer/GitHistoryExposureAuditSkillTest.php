@@ -176,11 +176,7 @@ test('review mode is an always-run security lens on a public repository wherever
             '`security-audit` in its *Diff mode*, `git-history-exposure-audit` in its *Review mode* on a public repository, '
             . '`api-review`, `simplification-audit` with `MODE=cr`, `assignment-compliance-check`',
         )
-        ->toContain('Two named exceptions exist. The first is the full audit of `@skills/git-history-exposure-audit/SKILL.md`')
-        ->toContain('| `leonardo`, `splinter`, `baxter`, the session that runs `@skills/merge-github-pr/SKILL.md`, '
-            . '`@skills/merge-github-pr-fast/SKILL.md`, or `@skills/verify-merge-readiness/SKILL.md` | Create the untouched clone of')
-        ->toContain('The review mode of that audit, the merge gate, and the trusted record parser of merge preparation '
-            . '(`skills/merge-github-pr/references/trusted-record-parser.md`) make it, read only in it, and remove it when the step ends.')
+        ->toContain('The named clone exception is the full audit of `@skills/git-history-exposure-audit/SKILL.md`')
         ->toContain('| top-level session | Run the full audit of `@skills/git-history-exposure-audit/SKILL.md`');
     expect(historyExposureSource('rules/compound-engineering/orchestration.md'))
         ->not->toContain('The one named exception is the full audit');
@@ -208,44 +204,6 @@ test('a review-mode finding blocks at its severity and never shows the value', f
     expect($skill)->toContain('Deleting the value in one more commit is not a fix');
 });
 
-test(
-    'review mode runs the copy of an untouched clone after the shared verifier accepted the script and its sibling',
-    function (): void {
-        $skill = historyExposureSource('skills/git-history-exposure-audit/SKILL.md');
-        $step = substr(
-            $skill,
-            (int) strpos($skill, '2. **The trusted copy of the script.**'),
-            (int) strpos($skill, '3. **The commits.**') - (int) strpos($skill, '2. **The trusted copy of the script.**'),
-        );
-        $owner = '`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier*';
-    
-        // The copy runs from the untouched clone, never by a relative path, and the ref comes from git alone.
-        expect($step)->toContain('`<clone>/skills/git-history-exposure-audit/scripts/history-scan.sh`')
-            ->and($step)->toContain($owner . ' item 6')
-            ->and($step)->toContain('never by a relative path')
-            ->and($step)->toContain('Never run a copy from the main worktree, the checked-out branch, or the review worktree')
-            ->and($step)->toContain($owner . ' item 3')
-            ->and($step)->toContain('The resolution runs no script')
-            ->and($step)->not->toContain('--default-ref')
-            ->and($step)->not->toContain('git symbolic-ref')
-            ->and($step)->not->toContain('refs/remotes/origin/?*');
-    
-        expect($step)->toContain('Verify both with `<skills>/_shared/verify-installed-copy.sh`')
-            ->and($step)->toContain($owner . ' items 3 to 6')
-            ->and($step)->toContain('in the same shell call as each scan command of steps 3 and 4')
-            ->and($step)->toContain('A failed resolution is a failed scan, and an empty `REF` is a failed resolution:')
-            ->and($step)->toContain('Never use the short `origin/<default branch>`')
-            ->and($step)->toContain('`Not verified: history exposure — the default branch did not resolve;')
-            ->and($step)->toContain('`Not verified: history exposure — the trusted copy of the script is not available (')
-            ->and($step)->not->toContain('git show origin/<default branch>:')
-            ->and($step)->not->toContain('the installed copy is accepted only when');
-
-        // The script runs its sibling for the allow-list, so the sibling is part of the trusted copy.
-        expect(historyExposureSource('skills/git-history-exposure-audit/scripts/history-scan.sh'))
-            ->toContain('manifest="$(resolve_command_helper read-manifest.sh)" || return 3');
-    },
-);
-
 test('the allow-list is a default-branch manifest key and the package lists the skill', function (): void {
     expect(historyExposureSource('rules/general/general.md'))->toContain('| `history-exposure.allow` | object[] | `{rule, path}` pairs');
     expect(historyExposureSource('skills/git-history-exposure-audit/SKILL.md'))
@@ -254,64 +212,4 @@ test('the allow-list is a default-branch manifest key and the package lists the 
         ->toContain('- `@skills/git-history-exposure-audit/SKILL.md` reads the git history and the GitHub texts');
     expect(historyExposureSource('docs/skills.md'))->toContain('| [`git-history-exposure-audit`](../skills/git-history-exposure-audit/) |');
     expect(historyExposureSource('commands/_shared/gate-context.sh'))->toContain('(security-review|security-audit|git-history-exposure-audit)');
-});
-
-test('review mode runs the installed copy of a project whose default branch does not ship skills, verified by its recorded hash', function (): void {
-    $skill = historyExposureSource('skills/git-history-exposure-audit/SKILL.md');
-    $step = substr(
-        $skill,
-        (int) strpos($skill, '2. **The trusted copy of the script.**'),
-        (int) strpos($skill, '3. **The commits.**') - (int) strpos($skill, '2. **The trusted copy of the script.**'),
-    );
-
-    expect($step)->toContain('- **A project whose default branch does not ship `skills/`.**')
-        ->and($step)->not->toContain('A review installs no package')
-        ->and($step)->toContain('Run the dependency install and the package install of `TIP` in the clone before the first scan command, as item 2')
-        ->and($step)->toContain('`<clone>/.claude/skills/git-history-exposure-audit/scripts/history-scan.sh` on Claude Code')
-        ->and($step)->toContain('`<clone>/.agents/skills/git-history-exposure-audit/scripts/history-scan.sh` on Codex')
-        ->and($step)->toContain('`bash "<clone>/.claude/skills/_shared/verify-installed-copy.sh"` on Claude Code')
-        ->and($step)->toContain('`bash "<clone>/.agents/skills/_shared/verify-installed-copy.sh"` on Codex')
-        ->and($step)->toContain('It takes `--installed-reference`')
-        ->and($step)->toContain(
-            'A copy that differs from it, a missing reference, and a path that the reference does not list are refused, and the scan fails.',
-        )
-        ->and($step)->toContain(
-            '`.claude/skills/git-history-exposure-audit/scripts/history-scan.sh '
-            . '.claude/skills/_shared/resolve-command-helper.sh .claude/command-support/_shared/read-manifest.sh '
-            . '.claude/skills/_shared/verify-installed-copy.sh`',
-        )
-        ->and($step)->toContain(
-            '`.agents/skills/git-history-exposure-audit/scripts/history-scan.sh '
-            . '.agents/skills/_shared/resolve-command-helper.sh .codex/commands/_shared/read-manifest.sh '
-            . '.agents/skills/_shared/verify-installed-copy.sh`',
-        )
-        ->and($step)->toContain('for each fetch, and for the dependency install');
-
-    // The install in the untouched clone runs no Composer plugin and never resolves versions the default branch did not pin.
-    $exemptions = historyExposureSource('skills/merge-github-pr/references/merge-exemptions.md');
-
-    expect($exemptions)->toContain(
-        '`<clone>/.claude/command-support/_shared/run-gate.sh --exclusive --command "composer install --no-interaction --no-scripts --no-plugins"` '
-        . '(`<clone>/.codex/commands/_shared/run-gate.sh` on Codex) with `--resource checkout`, then `vendor/bin/ai-olympus install`.',
-    )
-        ->and($exemptions)->toContain('The installs run only when `TIP` carries a `composer.lock`')
-        ->and($exemptions)->toContain('so the trusted copy is not available (item 5)')
-        ->and($exemptions)->toContain('a `TIP` with no `composer.lock` when item 2 needs the installs.')
-        ->and($exemptions)->not->toContain('"composer install --no-interaction --no-scripts"');
-
-    foreach (['agents/leonardo.md', 'agents/splinter.md'] as $agent) {
-        expect(historyExposureSource($agent))->toContain(
-            'and, when the default branch does not ship `skills/`, the dependency install and the package install of its item 2 in that clone)',
-        );
-    }
-
-    $orchestration = historyExposureSource('rules/compound-engineering/orchestration.md');
-
-    expect($orchestration)->toContain(
-        'fetch the pull-request commits into it by object id, run the installs of its item 2 in it, read only in it',
-    )
-        ->and($orchestration)->toContain('installing a new package (two exceptions exist: `raphael` running a dependency install')
-        ->and($orchestration)->toContain('*The trusted classifier* item 2 in the untouched clone of the second named exception below')
-        ->and($orchestration)->toContain('the second install exception above.')
-        ->and($orchestration)->not->toContain('the one exception is `raphael`');
 });

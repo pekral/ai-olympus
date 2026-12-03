@@ -52,8 +52,8 @@ test('one inline security-only check runs before the merge and a Critical findin
         ->and($skill)->toContain('history-scan.sh range --base <baseRefOid> --head <headRefOid>')
         ->and($skill)->toContain('**A Critical finding stops the merge.**')
         ->and($skill)->toContain('`Blocked: security check not completed — <reason>`')
-        ->and($skill)->toContain('(the script of the untouched clone that step 1 created')
-        ->and($skill)->toContain('Any other exit, and a scan without an untouched clone')
+        ->and($skill)->toContain('(the loaded scanner in the existing checkout')
+        ->and($skill)->toContain('Any other exit, and a missing scanner')
         ->and($skill)->not->toContain('the installed script')
         ->and($skill)->toContain('Only the Moderate and lower findings of a completed check do not block.')
         ->and(strpos($skill, '### 2. Security check'))->toBeLessThan((int) strpos($skill, '### 6. Merge'));
@@ -217,7 +217,7 @@ test('the fallback gate fetches the gated head into the checkout before it check
 
     expect($fallback)->toContain(
         '1. Fetch the gated head into the checkout with `git fetch origin <gated head>` and no destination ref, '
-        . 'because step 1 item 6 fetched into the untouched clone. Check it out and confirm a clean tree:',
+        . 'only if the actual diff needs a missing commit. Check it out and confirm a clean tree:',
     )
         ->and(strpos($fallback, 'git fetch origin <gated head>'))->toBeLessThan((int) strpos($fallback, 'git status --porcelain'));
 });

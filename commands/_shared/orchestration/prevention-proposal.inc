@@ -38,7 +38,7 @@ Apply the bounded contract in `@skills/code-review/references/prevention-proposa
 
 Filing a tracker issue is a write that other people see. The steps below run only when the user asks for them or when the wiring phase (#189) assigns them to a role. The run that files follows `@rules/compound-engineering/tracker.md`.
 
-1. Run `<skills>/_shared/assert-current-repo.sh <class.repo>`. Stop on any non-zero exit, and file nothing: steps 3 to 5 act on the current checkout, so they must not run in a checkout of another repository. Exit `4` is a different repository and exit `5` is an ownership that cannot be proven.
+1. Run `<skills>/_shared/assert-current-repo.sh <class.repo>`, or reuse its successful API access result. Stop on any non-zero exit and file nothing. Follow `@rules/general/general.md` *Repository verification*.
 2. Run `propose-prevention.sh` with `--out` set to a file in the scratch directory. Stop when the status is `none`. File nothing and say the reason.
 3. Run `<commands>/_shared/feedback-loop.sh lookup --key <key>`. It searches the tracker of `class.repo` for the marker words (`repo:<owner>/<name> is:issue in:body "prevention-proposal"`), reads every page of the result, and runs `propose-prevention.sh --find` on it. The number of proposals in the repository therefore never blocks the lookup. A search that GitHub cuts at 1000 results is refused with exit `3`.
 4. When the action is `create`, file the body file unchanged through `@skills/create-issue/SKILL.md`. The first line of the file is the title. That skill assigns the issue to the current user and selects one existing label under `@rules/compound-engineering/tracker.md` *Label tracker issues, and keep the labels true*. Phase 3 adds no label and no second issue-creation path.

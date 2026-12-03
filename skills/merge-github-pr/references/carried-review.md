@@ -4,7 +4,7 @@ Loading trigger: `headRefOid` differs from the `Reviewed revision:` of the newes
 
 A carry record never stands for a review of the new head. It keeps the revision and fingerprint of the reviewed head. Every check below reads git and the loader document, never the claim of a record. A failed or unfinished check means the gate is unmet: report it and run the review loop as `SKILL.md` states.
 
-**Every git read of this file**, in the checks 1 to 3, 6, and 7, runs in the untouched clone of `references/merge-exemptions.md` *The trusted classifier* item 6, with the two `export` lines of its item 4, never in a worktree of the branch. **For every such head**, the checks 1 to 3 apply:
+**Every git read of this file**, in the checks 1 to 3, 6, and 7, runs in the existing checkout, with the two `export` lines of its item 4, using the workflow loaded before the branch under review. **For every such head**, the checks 1 to 3 apply:
 
 1. **Both commits are available.** Run `git fetch origin <reviewed head>` by object id. A head that the server no longer serves means the gate is unmet.
 2. **Every commit is a reviewed commit.** Set `NEW_BASE` to `git merge-base <headRefOid> <baseRefOid>` and `OLD_BASE` to `git merge-base <reviewed head> "$NEW_BASE"`. Run `git range-diff "$OLD_BASE..<reviewed head>" "$NEW_BASE..<headRefOid>"`. Every commit of the new range must be paired with a commit of the reviewed range. The new range may drop a reviewed commit only when that commit is empty. An unpaired, added, or unclear commit means the gate is unmet, because the rebase merge lands every commit on the history, and a pair of commits that adds and then removes a secret has the same tree.

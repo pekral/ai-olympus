@@ -24,10 +24,10 @@ Entry contract: from this skill directory, read the file printed by `bash ../_sh
 
 ### 1. Load PRs
 - Identify candidate PRs ready for merge
-- **Repository ownership (hard gate, runs first)** — for each candidate, confirm the PR belongs to the current checkout (`references/trusted-record-parser.md` *The trusted ownership check*): compare the remotes of the checkout with `git` only: no clone and no script. Exit code `4` means the PR lives in a different repository: **stop**, report the mismatch, and never merge it. Exit code `5` means ownership could not be proven: stop and tell the caller to run from inside the target checkout.
-Only a zero exit permits the flow to continue — every non-zero exit is a hard stop, and the deterministic loader's "exit 2/3 → fall back to the MCP server" convention never applies to this guard: there is no fallback for an ownership verdict.
+- **Repository ownership (hard gate).** This historical gate is now API access verification. Follow `@rules/general/general.md` *Repository verification*: run `<skills>/_shared/assert-current-repo.sh <URL>` once per repository, or reuse its successful result. Exit `0` confirms API access with write permission. Every non-zero exit stops work on that repository. Exit `4` means no write permission; exit `5` means the API check failed. Compare no local remotes and create no clone or helper export.
+Only a zero exit permits the flow to continue. The GitHub tool fallback follows `@rules/general/general.md` *Repository verification* and never overrides a denial or failed API check.
 - For each candidate, load PR context by running the trusted copy of `skills/code-review-github/scripts/load-issue.sh <URL>` (`references/trusted-record-parser.md`) with the full GitHub PR URL, never a bare number. Never call `gh pr view`, `gh pr checks`, or `gh api /repos/.../pulls/...` directly; the one exception is the wait read in `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*. Read `isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`, and `files[]` off the resulting JSON document.
-- No trusted copy, no merge (`references/trusted-record-parser.md` item 6); the GitHub MCP server never stands in for it.
+- A missing helper or failed load stops the merge. Repository access needs only the successful API result.
 
 ### 2. Pre-checks (must all pass)
 
