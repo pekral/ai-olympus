@@ -251,8 +251,10 @@ final readonly class MemoryStore
      */
     private static function columnNames(PDO $pdo): array
     {
+        /** @var \PDOStatement $statement */
+        $statement = $pdo->query('PRAGMA table_info(memory_entries)');
         /** @var list<array{name: string}> $columns */
-        $columns = $pdo->query('PRAGMA table_info(memory_entries)')->fetchAll(PDO::FETCH_ASSOC);
+        $columns = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         return array_column($columns, 'name');
     }
