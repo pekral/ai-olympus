@@ -41,12 +41,9 @@ test('krang passes at most three role and path matched preventive lessons to imp
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
-    $views = codeReviewMemoryFile('commands/_shared/orchestration/review-view-contract.inc');
-
     expect($krang)->toContain('### Preventive memory read (implementation and first review)')
-        ->and($krang)->toContain('Immediately before step 5\'s initial `donatello` implementation dispatch')
-        ->and($krang)->toContain('before its full review dispatches')
-        ->and($krang)->toContain('only in that recipient\'s dispatch prompt')
+        ->and($krang)->toContain('immediately before initial `donatello` implementation or the first full review dispatch')
+        ->and($krang)->toContain('Only the applicable read procedure below may put `## Project memory — <role>`')
         ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
         ->and($procedure)->toContain('`MemoryEntry::isPath` accepts it')
@@ -56,11 +53,10 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($procedure)->toContain(
             'Do not run this procedure for the `bebop` pre-flight, a skipped role, scoped validation, reporting, or a later review round.',
         )
-        ->and($procedure)->not->toContain('memory add')
-        ->and($views)->toContain('preventive, role/path-matched known pitfalls');
+        ->and($procedure)->not->toContain('memory add');
 
-    foreach (['donatello', 'leonardo'] as $agent) {
-        expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('preventive, role/path-matched known pitfalls');
+    foreach (['donatello', 'leonardo', 'bebop', 'rocksteady', 'baxter', 'casey', 'raphael'] as $agent) {
+        expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('authorised prevention or Critical-remediation phase');
     }
 });
 

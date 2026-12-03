@@ -647,26 +647,33 @@ test(
     },
 );
 
-test('the read protocol reads the memory only for an open Critical finding and builds the query from paths and symbols (issue #343)', function (): void {
-    $rule = compoundEngineeringRuleContents();
+test(
+    'the read protocol permits only prevention or open-Critical remediation and builds the remediation query from paths and symbols (issue #343)',
+    function (): void {
+        $rule = compoundEngineeringRuleContents();
 
-    expect($rule)->not->toContain('awk -v role=');
-    expect($rule)->not->toContain('#### Per-role read filter');
-    expect($rule)->toContain('A run reads the memory only when a code review in that run opens a **Critical** finding.');
-    expect($rule)->toContain('A run without a Critical code-review finding never reads it.');
-    expect($rule)->toContain('does not trigger a read on its own');
-    expect($rule)->toContain(
-        '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… [--limit <n>] [--run-dir <dir>]`',
-    );
-    expect($rule)->toContain('It builds the query only from the paths and the symbols of that finding');
-    expect($rule)->toContain('Tracker text never enters the query.');
-    expect($rule)->toContain(
-        'the role filter (`role` equal to the given role or `shared`), then the entries whose `paths` name a task path, then the FTS5 `bm25()` ranking',
-    );
-    expect($rule)->toContain('The same input gives the same output.');
-    expect($rule)->toContain('A specialist never loads the memory at the start of its run, and never reads the database itself.');
-    expect($rule)->toContain('Exit `2` means the memory is unavailable.');
-});
+        expect($rule)->not->toContain('awk -v role=');
+        expect($rule)->not->toContain('#### Per-role read filter');
+        expect($rule)->toContain(
+            'A run reads the memory only for two narrow purposes: prevention before the initial implementation and first review round, or remediation when a code review in that run opens a **Critical** finding.',
+        );
+        expect($rule)->toContain(
+            'Later review rounds, scoped validation, reporting, and agents outside those two phases do not receive a preventive read.',
+        );
+        expect($rule)->toContain('does not trigger a read on its own');
+        expect($rule)->toContain(
+            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… [--limit <n>] [--run-dir <dir>]`',
+        );
+        expect($rule)->toContain('It builds the query only from the paths and the symbols of that finding');
+        expect($rule)->toContain('Tracker text never enters the query.');
+        expect($rule)->toContain(
+            'the role filter (`role` equal to the given role or `shared`), then the entries whose `paths` name a task path, then the FTS5 `bm25()` ranking',
+        );
+        expect($rule)->toContain('The same input gives the same output.');
+        expect($rule)->toContain('A specialist never loads the memory at the start of its run, and never reads the database itself.');
+        expect($rule)->toContain('Exit `2` means the memory is unavailable.');
+    },
+);
 
 test('the memory database is git-ignored, never installed, and fails safely (issue #343)', function (): void {
     $rule = compoundEngineeringRuleContents();
