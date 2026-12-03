@@ -455,8 +455,13 @@ FAKE_GIT
     rm "$repo/docs/guide.md"; ln -s ../src/App.php "$repo/docs/guide.md"
     expect 'symlink leaf is refused' final 3 refuse none "$findings" '' --scope docs/guide.md
     clean
-    rm -rf "$repo/docs"; mkdir "$SELF_TEST_TMP/external"; printf 'Guide\n' > "$SELF_TEST_TMP/external/guide.md"; ln -s "$SELF_TEST_TMP/external" "$repo/docs"
+    mv "$repo/docs" "$SELF_TEST_TMP/original-docs"
+    mkdir "$SELF_TEST_TMP/external"
+    printf 'Guide\n' > "$SELF_TEST_TMP/external/guide.md"
+    ln -s "$SELF_TEST_TMP/external" "$repo/docs"
     expect 'symlink ancestor is refused' final 3 refuse none "$findings" '' --scope docs/guide.md
+    rm "$repo/docs"
+    mv "$SELF_TEST_TMP/original-docs" "$repo/docs"
     clean
     expect 'unsafe trusted scope is rejected' preflight 2 - - "$empty" '' --scope ../docs/guide.md
     expect 'harness root component in exact scope is rejected' preflight 2 - - "$empty" '' --scope docs/.codex/agent-instructions/reviewer.md
