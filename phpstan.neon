@@ -6,6 +6,8 @@ parameters:
         - bin
     scanFiles:
         - skills/_shared/report-check-common.php
+        - skills/pr-summary/scripts/jira-section-status.php
+        - skills/pr-summary/scripts/tracked-jira-fixes.php
     tmpDir: build/phpstan
     treatPhpDocTypesAsCertain: false
 

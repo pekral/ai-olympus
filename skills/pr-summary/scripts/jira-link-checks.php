@@ -95,7 +95,8 @@ function jiraSummaryMisplacesCodeLink(string $line, array $documentationLinks): 
 
         if (preg_match(JIRA_SUMMARY_CODE_LINK, $link['url']) === 1
             && !in_array($link['url'], $documentationLinks, strict: true)
-            && (!str_starts_with($line, '* ') || !$last)) {
+            && (!str_starts_with($line, '* ') || !$last)
+        ) {
             return true;
         }
     }
@@ -119,6 +120,7 @@ function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings, array
 
         if ($finding !== false) {
             unset($remaining[$finding]);
+
             continue;
         }
 
@@ -127,6 +129,7 @@ function jiraSummaryStrayCodeLinkViolations(array $lines, array $findings, array
             static fn (array $link): string => in_array($link['url'], $documentationLinks, strict: true) ? $link['label'] : $link[0],
             $line,
         ) ?? $line;
+
         if (preg_match(JIRA_SUMMARY_CODE_LINK, $withCodeLinks) === 1) {
             $violations[] = 'links: a code link stands only at the end of a finding: ' . $line;
         }
@@ -262,8 +265,12 @@ function jiraSummaryOptions(array $arguments): array
     $pullRequests = [];
     $trackedFixes = [];
     $documentationLinks = [];
+    $repeatable = ['--pull-request', '--tracked-fix', '--documentation-link'];
 
-    while (count($arguments) > 1 && (array_key_exists($arguments[0], $options) || in_array($arguments[0], ['--pull-request', '--tracked-fix', '--documentation-link'], true))) {
+    while (
+        count($arguments) > 1
+        && (array_key_exists($arguments[0], $options) || in_array($arguments[0], $repeatable, true))
+    ) {
         $name = (string) array_shift($arguments);
         $value = (string) array_shift($arguments);
 
@@ -278,7 +285,13 @@ function jiraSummaryOptions(array $arguments): array
         }
     }
 
-    return ['options' => $options, 'pullRequests' => $pullRequests, 'trackedFixes' => $trackedFixes, 'documentationLinks' => $documentationLinks, 'rest' => $arguments];
+    return [
+        'options' => $options,
+        'pullRequests' => $pullRequests,
+        'trackedFixes' => $trackedFixes,
+        'documentationLinks' => $documentationLinks,
+        'rest' => $arguments,
+    ];
 }
 
 /**
@@ -293,13 +306,14 @@ function jiraSummaryCall(array $arguments): ?array
         && in_array($options['--criteria'], ['present', 'none'], true)
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
+        && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
         && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1
         && $parsed['pullRequests'] !== []
         && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
         && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
         && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
 
-    if (!$valid || preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue'], $issue) !== 1) {
+    if (!$valid) {
         return null;
     }
 
