@@ -120,7 +120,7 @@ function jiraSummaryWithoutCriteria(array $replace = []): string
         '',
         'Z minulé kontroly pořád platí tenhle bod:',
         '',
-        '* *(bug):* Objednávka bez zákazníka selže. Autor odpověděl 10. 11. 2026 v komentáři [ACME-1|https://example.atlassian.net/browse/ACME-1]. '
+        '* *(bug):* Objednávka bez zákazníka selže. Autor v komentáři [ACME-1|https://example.atlassian.net/browse/ACME-1] z 10. 11. 2026 uvedl, že objednávka má vždy zákazníka; zkouška bez něj dál selhává a bod blokuje sloučení. '
             . '[Zobrazit v kódu →|https://github.com/acme/app/pull/27600/files#diff-ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccR4]',
         '{expand}',
         '',
