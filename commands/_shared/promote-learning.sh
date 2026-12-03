@@ -8,8 +8,9 @@
 #   suppresses the same evidence, and the history is kept. Permanent knowledge never changes here: this
 #   script writes one git-ignored history file and the proposal file, nothing else.
 #
-#   The target type `memory` has its own gate: only a resolved Critical code-review finding makes a candidate, from its
-#   first occurrence on, and `propose` refuses anything else with a stated reason (`below-critical`, `unresolved`).
+#   The target type `memory` has its own gate: a resolved Critical finding makes a candidate from its first occurrence,
+#   while a resolved Moderate finding needs the configured recurrence threshold and window. `propose` states a refusal
+#   (`below-moderate`, `not-recurring`, or `unresolved`) when the gate does not hold.
 #   A candidate of type `memory` needs no human approval: it awaits `memory-write`, and krang writes the entry with
 #   `ai-olympus memory add`. A human rejection (the proposal issue closed as not planned) still suppresses it.
 #   Every other target type keeps the recurrence thresholds of analyze-recurrence.sh.
@@ -319,8 +320,8 @@ cmd_propose() {
   [[ "$key" =~ $KEY_PATTERN ]] || fail 4 'the analysis names no valid class'
   jq -e '.target | type == "object"' "$TMP/analysis.json" >/dev/null || fail 4 'a promotion candidate needs a target'
 
-  # The target type picks the gate: the memory target reads the resolved Critical records only and takes no threshold,
-  # every other target type reads the pattern as before (skills/code-review/references/learning-promotion.md *The severity gate*).
+  # The target type picks the gate: memory uses the severity view (first resolved Critical, or recurring resolved Moderate),
+  # while every other target type reads the pattern as before (learning-promotion.md *The severity gate*).
   local memory=0 min_prs=2
   if jq -e '.target.type == "memory"' "$TMP/analysis.json" >/dev/null; then
     memory=1
@@ -336,7 +337,7 @@ cmd_propose() {
     return 0
   fi
   if [[ "$memory" == 1 ]]; then
-    jq -c '.recurrences = .memory_recurrences' "$TMP/patterns.json" >"$TMP/report.json"
+    jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' "$TMP/patterns.json" >"$TMP/report.json"
   else
     cp "$TMP/patterns.json" "$TMP/report.json"
   fi
@@ -936,20 +937,21 @@ EOF
   check 'three records of one pull request count as one distinct task and give no candidate' "$(jq -e '.status == "none" and .reason == "not-eligible" and .occurrences == 3 and .tasks == 1' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   git -C "$proj" checkout -q -- composer.json
 
-  # The severity gate belongs to the memory target: a recurring Moderate class still becomes a candidate of another target.
+  # The severity gate belongs to the memory target: a recurring Moderate class becomes a memory candidate too.
   local D3=.claude/run/feedback-severity KMOD='acme/shop:rules/php/concurrency:moderate-race' KMEM='acme/shop:rules/php/concurrency:mem-lesson'
   mkdir -p "$proj/$D3"
   { rec moderate-race 7 2026-09-01T10:00:00Z resolved '' moderate; rec moderate-race 9 2026-09-05T10:00:00Z resolved '' moderate;
     rec moderate-race 11 2026-09-09T10:00:00Z resolved '' moderate; } >"$proj/$D3/merged.jsonl"
   run 'the status of a recurring Moderate class runs' 0 status --dir "$D3"
-  check 'a recurring Moderate class awaits analysis for the other targets and is no memory candidate' "$(jq -e '.patterns[0].eligible == true and .patterns[0].awaiting == "analysis" and .patterns[0].memory.eligible == false and .patterns[0].memory.reason == "below-critical"' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  check 'a recurring Moderate class awaits analysis as a memory candidate' "$(jq -e '.patterns[0].eligible == true and .patterns[0].awaiting == "analysis" and .patterns[0].memory.eligible == true and .patterns[0].memory.reason == null and .patterns[0].memory.tasks == 3' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   analysis moderate-race
   run 'a recurring Moderate class is proposed as a rule' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mod.md"
   check 'a recurring Moderate class still becomes a candidate of the rule target, as before the severity gate' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "approval" and .tasks == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" ]] && grep -q '^# Prevent the recurring defect class moderate-race' "$tmp/mod.md" && echo 0 || echo 1)"
   rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"
   analysis moderate-race '.target.type = "memory" | .target.path = ".claude/run/code-review-memory.sqlite"'
   run 'a recurring Moderate class is proposed for the memory' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mod.md"
-  check 'a Moderate class is refused for the memory target, whatever its recurrence, and nothing is written' "$(jq -e '.status == "none" and .reason == "below-critical" and .critical == 0 and .occurrences == 0' "$tmp/out" >/dev/null && [[ ! -e "$proj/$D3/promotion.jsonl" && ! -e "$tmp/mod.md" ]] && echo 0 || echo 1)"
+  check 'a recurring Moderate class becomes a memory candidate with its three pull request evidence records' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "memory-write" and .critical == 0 and .tasks == 3 and (.evidence | length) == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" && -e "$proj/$D3/promotion.jsonl" ]] && echo 0 || echo 1)"
+  rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"
   { rec crit-race 7 2026-09-01T10:00:00Z resolved; rec crit-race 9 2026-09-05T10:00:00Z resolved; rec crit-race 11 2026-09-09T10:00:00Z resolved;
     rec solo-crit 13 2026-09-10T10:00:00Z resolved; } >"$proj/$D3/merged.jsonl"
   run 'the status of a recurring and a single resolved Critical class runs' 0 status --dir "$D3"

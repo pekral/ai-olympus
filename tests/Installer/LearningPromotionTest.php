@@ -66,6 +66,10 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         // Thresholds.
         ->toContain('check \'two occurrences with a threshold of three produce no candidate\'')
         ->toContain('check \'three records of one pull request count as one distinct task and give no candidate\'')
+        ->toContain('check \'a recurring Moderate class becomes a memory candidate with its three pull request evidence records\'')
+        ->toContain('check \'peer reports in one pull request do not make a Moderate memory candidate\'')
+        ->toContain('check \'a one-off Moderate does not make a memory candidate\'')
+        ->toContain('check \'a finding below Moderate does not make a memory candidate\'')
         // The second list of the feedback run never overlaps the recurrences list and never misses a class outside it.
         ->toContain('check \'a recurring Critical class is in the recurrences list only, and a single one is in the second list only\'')
         ->toContain('check \'two resolved Critical pull requests four days apart are in the recurrences list and below the eligible thresholds')
@@ -277,7 +281,7 @@ test('filing a promotion proposal reuses the consent row of the feedback run, an
 });
 
 test(
-    'only a resolved Critical finding becomes a memory candidate, from its first occurrence, and every other target keeps its thresholds',
+    'a resolved Critical or recurring Moderate finding becomes a memory candidate, while lower findings stay excluded',
     function (): void {
         $contract = workflowWithWorkContract('learning-promotion', 'skills/code-review/references/learning-promotion.md');
 
@@ -285,12 +289,12 @@ test(
             ->toContain('## The severity gate')
             ->toContain('The gate applies to the `memory` target only.')
             ->toContain('a below-Critical defect class that recurs still becomes a candidate for a rule, a skill, a checklist')
-            ->toContain('- **Only a Critical finding of a code review counts.**')
+            ->toContain('- **A Critical finding counts at once; a Moderate finding must recur.**')
             ->toContain('A finding of a proposal review, a standalone security audit, or an acceptance test is never a record.')
-            ->toContain('it is never evidence of a `memory` candidate, whatever its recurrence count.')
+            ->toContain('A finding below Moderate is never evidence.')
             ->toContain('- **Only a resolved finding counts.**')
             ->toContain('- **The first resolved occurrence is enough.**')
-            ->toContain('`propose` with a `memory` target prints `{"status":"none","reason":"below-critical"}`')
+            ->toContain('`propose` with a `memory` target prints `{"status":"none","reason":"below-moderate"}`')
             ->toContain('A candidate of type `memory` is never promoted by a pull request: `promote` exits `4` and names `ai-olympus memory add`.')
             ->toContain('| Occurrences | `promotion.min-occurrences` | 3 | at least 2 |')
             ->toContain('| Distinct tasks | `promotion.min-distinct-tasks` | 2 | at least 2 |')
@@ -303,17 +307,19 @@ test(
 
         foreach ([
             'a recurring Moderate class still becomes a candidate of the rule target, as before the severity gate',
-            'a Moderate class is refused for the memory target, whatever its recurrence, and nothing is written',
+            'a recurring Moderate class becomes a memory candidate with its three pull request evidence records',
             'a Critical finding that is not resolved is refused for the memory target and nothing is written',
             'a single resolved Critical finding gives a memory candidate at its first occurrence, with the SQLite store as target',
             'a single resolved Critical finding is no candidate of another target than the memory',
             'a memory candidate needs no approval and the refusal says so',
             'a pull request never promotes a memory candidate and the refusal names krang',
             'the Markdown memory file is no write target of the lifecycle',
-            'a recurring Moderate class stays eligible for the other targets and is refused for the memory target',
+            'a recurring Moderate class is eligible for the memory target with distinct pull request evidence',
+            'peer reports in one pull request do not make a Moderate memory candidate',
+            'a one-off Moderate does not make a memory candidate',
+            'a finding below Moderate does not make a memory candidate',
             'one resolved Critical record is a memory candidate at its first occurrence and no candidate for the other targets',
             'a recurring Moderate class still gives a proposal that names the recurring defect class',
-            'a Moderate class gives no proposal for the memory target and writes no file',
         ] as $name) {
             expect($selfTests)->toContain($name);
         }

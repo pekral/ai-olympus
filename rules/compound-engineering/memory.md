@@ -8,14 +8,14 @@ paths:
 
 ## Compound Memory (per project)
 
-The **code-review memory** of a project holds durable solutions of past Critical code-review findings, so an agent that fixes a new Critical finding reuses the earlier solution instead of re-deriving it. The memory belongs to one user. It lives in a SQLite database with an FTS5 index, never in git, and never in this shared rules package. A lesson recorded for one project never becomes a global rule shipped to every project.
+The **code-review memory** of a project holds durable solutions of past Critical and recurring Moderate code-review findings, so an agent that fixes a matching finding reuses the earlier solution instead of re-deriving it. The memory belongs to one user. It lives in a SQLite database with an FTS5 index, never in git, and never in this shared rules package. A lesson recorded for one project never becomes a global rule shipped to every project.
 
 ### Where to store it (the database)
 
 - **One file per user and per project:** `.claude/run/code-review-memory.sqlite`, and `.codex/run/code-review-memory.sqlite` under Codex. Every `ai-olympus memory` command takes `--run-dir .claude/run` (the default) or `--run-dir .codex/run`.
 - **Always git-ignored, never committed.** A read or a write fails safely when `git check-ignore` does not confirm that the path is ignored and untracked. The command exits `2` and writes nothing. The database is not shared through git or through a pull request.
 - **The installer never creates, changes, or deletes it.** The database is user data, not package data. `install --prune` leaves it alone.
-- **It stores only solutions of resolved Critical code-review findings.** A finding below Critical, a proposal review, a standalone security audit, and an acceptance test never write an entry. `commands/_shared/orchestration/learning-promotion.inc` *The severity gate* owns which finding becomes an entry: only a resolved Critical code-review finding, from its first resolved occurrence on.
+- **It stores only solutions of resolved Critical or recurring Moderate code-review findings.** A finding below Moderate, a one-off Moderate, a proposal review, a standalone security audit, and an acceptance test never write an entry. `commands/_shared/orchestration/learning-promotion.inc` *The severity gate* owns which finding becomes an entry: a resolved Critical from its first occurrence, or a resolved Moderate that meets the existing recurrence threshold and window.
 - **Needs `ext-pdo_sqlite` with FTS5.** The package lists the extension under `suggest` in `composer.json` and does not require it. When it is missing, or when SQLite cannot open the file, every `memory` command exits `2` with a message that ends in *Continue without memory.* An agent never stops because the memory is unavailable.
 
 ### Entry fields (one short TL;DR per solution)
@@ -75,7 +75,7 @@ The shared brief is one file that every dispatched specialist reads in full, so 
 
 ### Write protocol (krang decides and writes, no human approval)
 
-- **`krang` is the only writer.** It decides alone. After the next independent review round records a specific Critical code-review finding as fixed, `krang` adds the entry itself when the lesson clears the write bar of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*, without waiting for whole-run convergence. No human approval step stands in between (operator decision of 2026-11-15). No other agent, skill, or script writes an entry. A lesson that does not clear the bar is not written, and the report names it with the reason.
+- **`krang` is the only writer.** It decides alone. After the next independent review round records a specific Critical finding as fixed, or a qualifying recurring Moderate finding as fixed on its reviewed revision, `krang` adds the entry itself when the lesson clears the write bar of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*, without waiting for whole-run convergence. No human approval step stands in between (operator decision of 2026-11-15). No other agent, skill, or script writes an entry. A lesson that does not clear the bar is not written, and the report names it with the reason.
 - **The write is one command.** `krang` writes the entry as the JSON file `${BRIEF%.md}.memory-entry.json` under `.claude/run/` (*Run cleanup* removes it) and runs `ai-olympus memory add --entry <file> [--run-dir <dir>]`. The insert is one SQLite transaction, so a concurrent write is safe. A slug that already exists is refused.
 - **An entry is a short TL;DR.** It states the lesson, the rule, and one evidence pointer, within the limits of *Entry fields*. Every agent can receive an entry, so a short entry saves tokens on every run. No compaction runs on the database: the limits keep every entry short at the write.
 - **Dedupe and supersede before the write.** `krang` runs `ai-olympus memory query` with the role and paths
