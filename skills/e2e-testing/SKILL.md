@@ -112,6 +112,8 @@ test.describe('Item search', () => {
 })
 ```
 
+For local failed-attempt evidence in a project that already uses Playwright Test, use the named fixture in @skills/interactive-testing/references/failed-attempt-video.md. It preserves the assertion outcome when recording setup fails and stores evidence in the private harness directory.
+
 ## Running against the Laravel app
 Point Playwright at the running app and let it boot `php artisan serve` (or use an already-running instance / CI app URL).
 

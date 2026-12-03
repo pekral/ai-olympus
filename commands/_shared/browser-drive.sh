@@ -68,7 +68,7 @@ MSG
     # `node` is invoked directly rather than through `playwright test`, which would require a
     # config file inside the project — the one thing this script exists to avoid writing.
     set +e
-    output="$(NODE_PATH="$root" node "$scenario" 2>&1)"
+    output="$(ACCEPTANCE_VIDEO_HELPER="${SELF%/*}/acceptance-video.cjs" NODE_PATH="$root" node "$scenario" 2>&1)"
     status=$?
     set -e
 
@@ -134,6 +134,30 @@ self_test() {
     (cd "$tmp/proj" && "$SELF" "$tmp/proj/scenario.js" > /dev/null 2>&1)
     check "scenario exit code is propagated" "7" "$?"
     set -e
+
+    # An API-only supplementary scenario neither requires a browser context nor allocates video storage.
+    cat > "$tmp/proj/api.js" <<'NODE'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const {once} = require('node:events');
+(async () => {
+    assert.equal(typeof require(process.env.ACCEPTANCE_VIDEO_HELPER).runAttempt, 'function');
+    const api = http.createServer((request, response) => response.end('ready'));
+    api.listen(0, '127.0.0.1');
+    await once(api, 'listening');
+    try {
+        const response = await new Promise((resolve, reject) =>
+            http.get({host: '127.0.0.1', port: api.address().port, path: '/status'}, resolve).on('error', reject));
+        let body = '';
+        for await (const chunk of response) body += chunk;
+        assert.equal(body, 'ready');
+        for (const harness of ['.claude', '.codex']) assert.equal(fs.existsSync(harness + '/run/acceptance-videos'), false);
+    } finally { api.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+NODE
+    if ! (cd "$tmp/proj" && "$SELF" "$tmp/proj/api.js"); then failures=$((failures + 1)); fi
+    if ! node "${SELF%/*}/acceptance-video-cases.cjs"; then failures=$((failures + 1)); fi
 
     if [ "$failures" -eq 0 ]; then
         echo "browser-drive.sh: --self-test PASS"
