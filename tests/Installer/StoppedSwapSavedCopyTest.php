@@ -88,15 +88,15 @@ test('the stopped-swap item is its own Run cleanup item for the shared working t
     $item = '   - **Keep every tree that holds a stopped swap, and report it.**';
     $position = (int) strpos($krang, $item);
     $implementation = (int) strpos($krang, '   - **Remove the implementation worktree of a parallel unit**');
-    $memoryWrite = (int) strpos($krang, '   - **Write the memory entries**');
+    $auditTrail = (int) strpos($krang, '   - **Verify the private audit trail once, before merge**');
     $reportItem = (int) strpos($krang, '- **Kept worktrees:**');
     $memoryItem = (int) strpos($krang, '- **Memory entries:**');
 
     expect($position)->toBeGreaterThan($implementation)
-        ->and($position)->toBeLessThan($memoryWrite)
+        ->and($position)->toBeLessThan($auditTrail)
         ->and($reportItem)->toBeGreaterThan(0)
         ->and($reportItem)->toBeLessThan($memoryItem)
-        ->and(substr($krang, $position, $memoryWrite - $position))
+        ->and(substr($krang, $position, $auditTrail - $position))
         ->toContain('The tree is the parallel-unit worktree, the batch unit worktree, or the shared working tree')
         ->toContain('run no `git restore`, `git checkout`, or `git clean` in the tree');
 });
