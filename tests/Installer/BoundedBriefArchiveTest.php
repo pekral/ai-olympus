@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 test('a run keeps a bounded current snapshot and readable full handoff archive (issue #724)', function (): void {
     $root = dirname(__DIR__, 2);
