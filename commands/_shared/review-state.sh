@@ -1267,8 +1267,9 @@ cmd_defer() {
     || fail 4 "finding $id is not deferrable: it requires reassessment, is blocking, or is at or above the blocking threshold"
   local filing_revision=''
   if jq -e --arg id "$id" 'any(.findings[]; .finding_id == $id and .splinter_provenance == "splinter")' "$TMP/state.json" >/dev/null; then
-    [[ "$outside" == false ]] && verify_filed_issue "$url" "$(jq -r '.repo' "$TMP/state.json")" ||
+    if [[ "$outside" != false ]] || ! verify_filed_issue "$url" "$(jq -r '.repo' "$TMP/state.json")"; then
       fail 4 'a Splinter Moderate requires a verified filed issue'
+    fi
     filing_revision="$(jq -er '.revision | select(test("^[0-9a-f]{40}$"))' "$TMP/state.json")" || fail 4 'filing requires an exact head'
   fi
   jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg url "$url" --arg reason "$reason" --argjson outside "$outside" --arg filing_revision "$filing_revision" \
@@ -1732,8 +1733,9 @@ verify_known() {
   done < <(jq -c '.deferrals[] | select(.decision == "drop")' "$TMP/state.json")
   local verified_filings='[]' filing
   while IFS= read -r entry; do
-    [[ "$head" == "$3" ]] && verify_filed_issue "$(jq -r '.url' <<<"$entry")" "$repo" ||
+    if [[ "$head" != "$3" ]] || ! verify_filed_issue "$(jq -r '.url' <<<"$entry")" "$repo"; then
       fail 4 'a Splinter filing no longer has current tracker and revision evidence'
+    fi
     filing="$(jq -c '{kind:.decision,finding_id,source_revision:.revision,url,reason}' <<<"$entry")"
     verified_filings="$(jq -c --argjson filing "$filing" '. + [$filing]' <<<"$verified_filings")"
   done < <(jq -c '. as $s | .deferrals[] | . as $d | select(.decision == "follow-up" and .revision == $s.revision
@@ -1885,7 +1887,7 @@ self_test() {
   mkdir -p "$tmp/pkg/commands/_shared"
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
-  cp "$HERE"/{skill-path,review-state,state-path,read-manifest,classify-risk,domain-vocabulary}.sh "$tmp/pkg/commands/_shared/"
+  cp "$HERE"/{skill-path,review-state,state-path,read-manifest,classify-risk,domain-vocabulary,security-view}.sh "$tmp/pkg/commands/_shared/"
   cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,state-path.sh,domain-vocabulary.sh,review-owner-proof.sh,person-match-store.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF

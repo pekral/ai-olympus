@@ -148,14 +148,13 @@ installed_dependency_evidence() {
     return 0
   fi
   if ! canonical="$(jq -ce '
-    def version: .pretty_version // .version // "unknown";
-    def reference: .reference // .source.reference // .dist.reference // null;
+    def package($name):
+      {name: $name, version: (.pretty_version // .version // "unknown"),
+       reference: (.reference // null), source_reference: (.source.reference // null), dist_reference: (.dist.reference // null)};
     if (.versions? | type) == "object" then
-      [.versions | to_entries[] | select(.key != "__root__")
-       | {name: .key, version: (.value | version), reference: (.value | reference)}]
+      [.versions | to_entries[] | select(.key != "__root__") | .key as $name | .value | package($name)]
     elif (.packages? | type) == "array" then
-      [.packages[] | select((.name? | type) == "string")
-       | {name, version, reference}]
+      [.packages[] | select((.name? | type) == "string") | package(.name)]
     else error("unsupported installed.json") end
     | sort_by(.name)
   ' "$manifest" 2>/dev/null)"; then
@@ -533,7 +532,7 @@ self_test() {
   (
     cd "$repo"
     git init -q
-    printf '/scratch/\n/.claude/run/\n' >.gitignore
+    printf '/scratch/\n/.claude/run/\n/vendor/\n' >.gitignore
     printf 'x\n' >app/Order.php
     git add .gitignore app/Order.php
     git -c user.name=t -c user.email=t@t commit -q -m init
@@ -650,7 +649,7 @@ EOF
 
 
   # Regression: a package built with no graph slice is the package built before the graph existed.
-  if jq -e '.metadata.graph == null and (.metadata.installed_dependency_evidence.state | IN("installed", "missing", "invalid", "unsafe"))' "$repo/scratch/rank-out.json" >/dev/null; then
+  if [[ "$(cat "$repo/scratch/rank-out.json")" == '{"version":1,"context":{"rules":[],"architecture":[],"learnings":[{"text":"Invoice jobs need idempotency checks.","sources":[{"type":"learnings","id":"m2"}],"score":7.3},{"text":"Unrelated note about mail templates.","sources":[{"type":"learnings","id":"m1"}],"score":1.8}],"memory":[],"related_code":[],"related_tests":[],"risks":[],"suggested_skills":[]},"metadata":{"classifier":"deterministic","confidence":0.9,"estimated_tokens":195,"estimator":"ceil(characters / 4) of the compact package JSON","budget":{"max_items":5,"max_tokens":1500},"sources_queried":["learnings"],"items_inspected":2,"items_merged":0,"items_returned":2,"items_dropped":0,"truncated":false,"cache":"off","cache_key":null,"installed_dependency_evidence":{"state":"missing"},"retrieval_seconds":null}}' ]]; then
     pass 'a package built without a graph slice has dependency evidence and no graph metadata'
   else
     fail 'a package built without a graph slice has dependency evidence and no graph metadata' "$(cat "$repo/scratch/rank-out.json")"
@@ -835,6 +834,31 @@ EOF
   printf '%s\n' '{"versions":{"example/package":{"pretty_version":"1.0.0","reference":"0123456789abcdef0123456789abcdef01234567"}}}' \
     >"$repo/vendor/composer/installed.json"
   expect_exit 'changed installed dependency metadata invalidates a clean-tree cache' 3 \
+    lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
+  local format reference
+  for format in packages versions; do
+    for reference in source dist; do
+      jq -nc --arg format "$format" '
+        {name:"example/package",version:"dev-main",pretty_version:"dev-main",source:{reference:"A"},dist:{reference:"A"}} as $pkg
+        | if $format == "packages" then {packages:[$pkg]} else {versions:{($pkg.name):($pkg|del(.name))}} end' >"$repo/vendor/composer/installed.json"
+      in_repo pack --request scratch/request.json --candidates scratch/candidates.json --output scratch/cached-dependency.json --cache-dir scratch/cache >/dev/null
+      expect_exit "$format with unchanged installed references hits the cache" 0 \
+        lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
+      jq --arg ref "$reference" --arg format "$format" '
+        if $format == "packages" then .packages[0][$ref].reference = "B" else .versions["example/package"][$ref].reference = "B" end' \
+        "$repo/vendor/composer/installed.json" >"$repo/scratch/changed-installed.json"
+      mv "$repo/scratch/changed-installed.json" "$repo/vendor/composer/installed.json"
+      expect_exit "$format changing only the installed $reference reference misses the cache" 3 \
+        lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
+    done
+  done
+  printf '%s\n' '{"packages":[{"name":"example/package","version":"normalized-A","pretty_version":"release-A"}]}' >"$repo/vendor/composer/installed.json"
+  in_repo pack --request scratch/request.json --candidates scratch/candidates.json --output scratch/cached-dependency.json --cache-dir scratch/cache >/dev/null
+  printf '%s\n' '{"versions":{"example/package":{"version":"release-A"}}}' >"$repo/vendor/composer/installed.json"
+  expect_exit 'the normalized package version agrees across both supported layouts' 0 \
+    lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
+  printf '%s\n' '{"versions":{"example/package":{"version":"release-B"}}}' >"$repo/vendor/composer/installed.json"
+  expect_exit 'changing only the normalized version invalidates the package' 3 \
     lookup --request scratch/request.json --cache-dir scratch/cache --output scratch/hit-dependency.json
   printf '%s\n' '{not-json' >"$repo/vendor/composer/installed.json"
   expect_exit 'invalid installed dependency metadata cannot hit a cache' 3 \

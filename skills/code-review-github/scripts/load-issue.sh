@@ -212,7 +212,10 @@ BRANCH_UPDATE_EVIDENCE_JSON='null'
 if [[ "$BRANCH_UPDATE_EVIDENCE" == true && "$KIND" == "pr" ]]; then
   # This is deliberately opt-in: ordinary loader calls stay one gh pr view.
   # viewerCanUpdateBranch is GraphQL-only and must never enter PR_FIELDS.
-  BRANCH_EVIDENCE_QUERY='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){id url headRefOid baseRefOid isCrossRepository viewerCanUpdateBranch commits(first:100){pageInfo{hasNextPage endCursor} nodes{commit{authors(first:100){pageInfo{hasNextPage endCursor} nodes{user{__typename id}}}}}}}}}'
+  BRANCH_EVIDENCE_QUERY="$(cat <<'GRAPHQL'
+query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){id url headRefOid baseRefOid isCrossRepository viewerCanUpdateBranch commits(first:100){pageInfo{hasNextPage endCursor} nodes{commit{authors(first:100){pageInfo{hasNextPage endCursor} nodes{user{__typename id}}}}}}}}}
+GRAPHQL
+)"
   if RAW_BRANCH_EVIDENCE="$(gh api graphql -f query="$BRANCH_EVIDENCE_QUERY" -F owner="$OWNER" -F repo="$REPO" -F n="$NUMBER" 2>/dev/null)"; then
     BRANCH_UPDATE_EVIDENCE_JSON="$(printf '%s' "$RAW_BRANCH_EVIDENCE" | jq -ce '
       def oid: type == "string" and test("^[0-9a-f]{40,64}$");

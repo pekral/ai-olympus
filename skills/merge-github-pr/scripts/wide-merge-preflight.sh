@@ -11,7 +11,7 @@ usage() {
 }
 unknown() { jq -cn --arg reason "$1" '{inventory:"unknown",reason:$reason,wide:null,rows:[]}'; }
 valid_oid() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
-valid_utf8() { printf '%s' "$1" | php -r '$value = stream_get_contents(STDIN); exit(preg_match("//u", $value) === 1 ? 0 : 1);'; }
+valid_utf8() { printf '%s' "$1" | php -r 'exit(preg_match("//u", stream_get_contents(STDIN)) === 1 ? 0 : 1);'; }
 
 append_row() {
   local rows="$1" row="$2" next
@@ -45,6 +45,21 @@ bundle_fingerprint() {
   jq -ceS 'del(.fingerprint)' "$1" | shasum -a 256 | awk '{print $1}'
 }
 
+# All repository reads for this simulation start in the private scratch directory.
+# Clear injected Git configuration before even asking Git for its version.
+conflict_git() (
+  local variable
+  for variable in "${!GIT_@}"; do unset "$variable"; done
+  unset SSH_ASKPASS BASH_ENV ENV
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
+  export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=https
+  export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="${scratch%/*}"
+  cd "$scratch" || return 1
+  command git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null \
+    -c credential.helper= -c protocol.allow=never -c protocol.https.allow=always \
+    -c submodule.recurse=false -c fetch.recurseSubmodules=false -c maintenance.auto=false "$@" </dev/null
+)
+
 preflight() (
   local candidate='' output='' scratch='' cursor='' raw='' page='' record='' status=0
   local repo='' number='' url='' head='' base='' parsed='' fingerprint=''
@@ -69,15 +84,34 @@ preflight() (
   number="$(jq -r '.number' "$candidate")"
   scratch="$(mktemp -d)"
   trap 'rm -rf -- "$scratch"' EXIT
-  git init --bare -q "$scratch/repo.git" || { unknown scratch-init-failed >"$output"; return 0; }
+  scratch="$(cd -P -- "$scratch" && pwd)" || { unknown scratch-init-failed >"$output"; return 0; }
+  local git_version
+  git_version="$(conflict_git version)" || { unknown unsupported-git >"$output"; return 0; }
+  if [[ ! "$git_version" =~ ^git\ version\ ([0-9]+)\.([0-9]+) ]] ||
+     (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 38) )); then
+    unknown unsupported-git >"$output"; return 0
+  fi
+  conflict_git init --bare --template= -q "$scratch/repo.git" || { unknown scratch-init-failed >"$output"; return 0; }
   printf '[]' >"$scratch/discovered.json"
 
+  local list_query
+  local -a pagination=()
+  list_query="$(cat <<'GRAPHQL'
+query($owner:String!,$name:String!,$after:String) {
+  repository(owner:$owner,name:$name) {
+    pullRequests(states:OPEN,first:50,after:$after) {
+      nodes { number url id headRefOid baseRefOid isCrossRepository }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+GRAPHQL
+)"
   while :; do
     pages=$((pages + 1)); (( pages <= 100 )) || { unknown pagination-limit >"$output"; return 0; }
-    if [[ -z "$cursor" ]]; then
-      raw="$(gh api graphql -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50){nodes{number url id headRefOid baseRefOid isCrossRepository} pageInfo{hasNextPage endCursor}}}}' -F owner="${repo%%/*}" -F name="${repo#*/}" 2>/dev/null)" || { unknown discovery-failed >"$output"; return 0; }
-    else
-      raw="$(gh api graphql -f query='query($owner:String!,$name:String!,$after:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$after){nodes{number url id headRefOid baseRefOid isCrossRepository} pageInfo{hasNextPage endCursor}}}}' -F owner="${repo%%/*}" -F name="${repo#*/}" -f after="$cursor" 2>/dev/null)" || { unknown discovery-failed >"$output"; return 0; }
+    if [[ -n "$cursor" ]]; then pagination=(-f "after=$cursor"); fi
+    if ! raw="$(gh api graphql -f query="$list_query" -F owner="${repo%%/*}" -F name="${repo#*/}" "${pagination[@]+"${pagination[@]}"}" 2>/dev/null)"; then
+      unknown discovery-failed >"$output"; return 0
     fi
     if ! page="$(printf '%s' "$raw" | jq -ce --arg repo "$repo" --argjson candidate "$number" '
       def oid: type == "string" and test("^[0-9a-f]{40}$");
@@ -120,9 +154,9 @@ preflight() (
     ' "$scratch/loaded.json" >/dev/null; then unknown loader-pin-mismatch >"$output"; return 0; fi
     [[ "$(jq -r '.isCrossRepository' <<<"$record")" == false ]] || { unknown fork-human-needed >"$output"; return 0; }
     head="$(jq -r '.headRefOid' <<<"$record")"; base="$(jq -r '.headRefOid' "$candidate")"
-    if ! git -C "$scratch/repo.git" fetch -q "https://github.com/$repo.git" "$head" "$base"; then unknown object-fetch-failed >"$output"; return 0; fi
+    if ! conflict_git -C "$scratch/repo.git" -c 'credential.https://github.com.helper=!gh auth git-credential' fetch -q --no-tags --no-write-fetch-head "https://github.com/$repo.git" "$head" "$base"; then unknown object-fetch-failed >"$output"; return 0; fi
     set +e
-    git -C "$scratch/repo.git" merge-tree --write-tree --name-only -z --no-messages "$head" "$base" >"$scratch/merge-tree.bin"
+    conflict_git -C "$scratch/repo.git" merge-tree --write-tree --name-only -z --no-messages "$head" "$base" >"$scratch/merge-tree.bin"
     status=$?
     set -e
     if [[ "$status" == 0 || "$status" == 1 ]]; then
@@ -209,7 +243,16 @@ update() (
     and .branchUpdateEvidence.contributorIds[0] == $row[0].contributorId
   ' <<<"$fresh" >/dev/null; then jq -cn '{result:"human-needed"}'; return 0; fi
   id="$(jq -r '.branchUpdateEvidence.pullRequestId' <<<"$fresh")"; head="$(jq -r '.branchUpdateEvidence.headRefOid' <<<"$fresh")"
-  if ! response="$(gh api graphql -f query='mutation($id:ID!,$head:GitObjectID!){updatePullRequestBranch(input:{pullRequestId:$id,expectedHeadOid:$head,updateMethod:REBASE}){pullRequest{id headRefOid}}}' -f id="$id" -f head="$head" 2>/dev/null)"; then jq -cn '{result:"human-needed"}'; return 0; fi
+  local mutation
+  mutation="$(cat <<'GRAPHQL'
+mutation($id:ID!,$head:GitObjectID!) {
+  updatePullRequestBranch(input:{pullRequestId:$id,expectedHeadOid:$head,updateMethod:REBASE}) {
+    pullRequest { id headRefOid }
+  }
+}
+GRAPHQL
+)"
+  if ! response="$(gh api graphql -f query="$mutation" -f id="$id" -f head="$head" 2>/dev/null)"; then jq -cn '{result:"human-needed"}'; return 0; fi
   if jq -e --arg expected "$head" --arg id "$id" '(.errors // []) == [] and .data.updatePullRequestBranch.pullRequest.id == $id and (.data.updatePullRequestBranch.pullRequest.headRefOid|type) == "string" and (.data.updatePullRequestBranch.pullRequest.headRefOid|test("^[0-9a-f]{40}$")) and .data.updatePullRequestBranch.pullRequest.headRefOid != $expected' <<<"$response" >/dev/null; then
     jq -cn --arg head "$(jq -r '.data.updatePullRequestBranch.pullRequest.headRefOid' <<<"$response")" '{result:"updated",headRefOid:$head}'
   else

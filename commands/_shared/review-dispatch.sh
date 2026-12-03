@@ -25,6 +25,43 @@ emit() {
     "$casey" "$casey_reason" "$raphael" "$raphael_reason" "$views"
 }
 
+self_test() (
+  local fixture script output mandatory='bebop rocksteady baxter splinter'
+  fixture="$(mktemp -d)"
+  trap 'rm -rf -- "$fixture"' EXIT
+  script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/review-dispatch.sh"
+  assert_row() { grep -Fxq -- "$1=$2" <<<"$output" || { printf 'FAIL %s expected %s\n' "$1" "$2" >&2; return 1; }; }
+  assert_views() {
+    assert_row casey "$1"
+    assert_row raphael "$2"
+    assert_row round-views "$3"
+  }
+  output="$(printf '%s\n' commands/_shared/krang-workflow.inc | bash "$script" --files -)"
+  assert_views skip skip "$mandatory"
+  assert_row casey-reason 'no database path in complete known-non-database file list'
+  assert_row raphael-reason 'no user-visible path in complete known-non-UI file list'
+  printf '%s\n' 'ok    known non-product change omits both optional reviewers and records both reasons'
+  output="$(printf '%s\n' database/migrations/2026_01_01_create_items.php | bash "$script" --files -)"
+  assert_views run skip "$mandatory casey"
+  output="$(printf '%s\n' resources/views/items/index.blade.php | bash "$script" --files -)"
+  assert_views skip run "$mandatory raphael"
+  printf '%s\n' 'ok    database and user-visible changes select their respective reviewers'
+  output="$(printf '%s\n' src/NewArea.php | bash "$script" --files -)"
+  assert_views run run "$mandatory casey raphael"
+  output="$(bash "$script" --files - </dev/null)"
+  assert_views run run "$mandatory casey raphael"
+  output="$(bash "$script" --files "$fixture/missing")"
+  assert_views run run "$mandatory casey raphael"
+  output="$(printf '\n' | bash "$script" --files -)"
+  assert_views run run "$mandatory casey raphael"
+  output="$(printf '%s\n' src/NewArea.php | bash "$script" --files - --interactive-testing-off)"
+  assert_views run skip "$mandatory casey"
+  assert_row raphael-reason 'interactive testing switched off for this project'
+  printf '%s\n' 'ok    unknown and incomplete inputs select both reviewers unless interactive testing is off'
+)
+
+if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
+
 interactive_off=false
 if [[ "$#" -eq 3 && "$3" == '--interactive-testing-off' ]]; then interactive_off=true
 elif [[ "$#" -ne 2 ]]; then usage; exit 1; fi
