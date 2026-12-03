@@ -16,7 +16,7 @@ Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-s
 
 ## 1. Think Before Coding
 
-Apply the project rule *Verify the request before implementing* in `.codex/rules/compound-engineering/general.md` before editing. If the current behaviour satisfies the full request, report the evidence on the source issue and skip implementation.
+Apply the project rule *Verify the request before implementing* in `.codex/rules/compound-engineering/tracker.md` before editing. If the current behaviour satisfies the full request, report the evidence on the source issue and skip implementation.
 
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
 

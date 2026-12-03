@@ -73,7 +73,7 @@ follow useful links recursively to a sensible depth.
 
 ### Context preparation (mandatory pre-flight)
 
-Apply `@rules/compound-engineering/general.md` *Verify the request before implementing* before claiming the issue or writing files. An `Already implemented` verdict ends this run after the source issue comment and readback.
+Apply `@rules/compound-engineering/tracker.md` *Verify the request before implementing* before claiming the issue or writing files. An `Already implemented` verdict ends this run after the source issue comment and readback.
 
 Run `@skills/prepare-issue-context/SKILL.md` with `MODE=resolve-issue` and the same issue reference. It extracts every scenario from the assignment's *Jak otestovat* / acceptance criteria, maps each scenario to a concrete code path, seeds the development database with the records the scenarios depend on, and runs a one-shot reproduction. Stop immediately and surface the gap list to the user when the skill returns `blocked: <count> open gap(s)` — do **not** continue into problem analysis with incomplete context, because an implementing agent forced to guess at missing data is the most common source of hallucinated fixes. The scenario table the skill produces is the canonical input for the next step.
 
