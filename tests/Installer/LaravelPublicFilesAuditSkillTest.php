@@ -114,19 +114,6 @@ test('splinter runs the review mode and the code review classifies the other mod
         ->and(packageSource('composer.json'))->toContain('skills/laravel-public-files-audit/scripts/public-files-scan.sh');
 });
 
-test('the review mode runs the scan and its classifier only as the verified copy of the untouched clone (issue #580)', function (): void {
-    $skill = packageSource('skills/laravel-public-files-audit/SKILL.md');
-
-    expect($skill)->toContain('2. **The trusted copy of the script.** Run the copy of the untouched clone of '
-        . '`skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6')
-        ->and($skill)->toContain('Use the procedure of `@skills/git-history-exposure-audit/SKILL.md` *Review mode* step 2 unchanged')
-        ->and($skill)->toContain('The paths are `skills/laravel-public-files-audit/scripts/public-files-scan.sh '
-            . 'skills/git-history-exposure-audit/scripts/history-scan.sh`.')
-        ->and($skill)->not->toContain('Run the copy the session loaded the skill from')
-        ->and(packageSource('rules/compound-engineering/orchestration.md'))
-        ->toContain('The review mode of `@skills/laravel-public-files-audit/SKILL.md` runs its scan from the same clone.');
-});
-
 test('the scan never reads outside the physical project root (issue #580)', function (): void {
     $skill = packageSource('skills/laravel-public-files-audit/SKILL.md');
     $script = packageSource('skills/laravel-public-files-audit/scripts/public-files-scan.sh');

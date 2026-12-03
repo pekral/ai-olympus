@@ -18,7 +18,7 @@ The root session holds the review state and schedules the independent views thro
 ## Steps
 
 - Identify the task from the provided issue code or URL
-- **Repository ownership (hard gate, runs first).** Confirm the reference belongs to the current checkout by running `<skills>/_shared/assert-current-repo.sh <URL>` before searching for pull requests. Exit code `4` means it lives in a different repository: **stop** and report the mismatch — this skill writes code and pushes, so acting on a foreign reference would commit another project's fixes into this tree. Exit code `5` means ownership could not be proven (not a git checkout, or no github.com remote on any of them): stop and tell the caller to run from inside the target checkout.
+- **Repository ownership (hard gate).** This historical gate is now API access verification. Follow `@rules/general/general.md` *Repository verification*: run `<skills>/_shared/assert-current-repo.sh <URL>` once per repository, or reuse its successful result. Exit `0` confirms API access with write permission. Every non-zero exit stops work on that repository. Exit `4` means no write permission; exit `5` means the API check failed. Compare no local remotes and create no clone or helper export.
 Only a zero exit permits the flow to continue — every non-zero exit is a hard stop, and the deterministic loader's "exit 2/3 → fall back to the MCP server" convention never applies to this guard: there is no fallback for an ownership verdict.
 - Find all open pull requests for the task
   - If multiple PRs exist, process each independently

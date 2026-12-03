@@ -2,250 +2,24 @@
 
 declare(strict_types = 1);
 
-// The shared repository-ownership gate. Every skill that acts on a GitHub
-// reference must prove the reference belongs to the current checkout first,
-// otherwise a pasted foreign URL silently redirects the whole run.
-//
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh, so
-// the behavioural proof lives in the script's own `--self-test` (the precedent
-// is `skills/_shared/scan-attachments.sh`) and these guards pin the scenarios
-// that self-test is required to cover. Pinning source patterns instead would
-// repeat the first version's mistake: every assertion passed while the script
-// misjudged four of ten real remote URL forms.
+// The shell self-test exercises the CLI with a fake GitHub API and refuses any git/ssh invocation.
 
-test('shared repository-ownership guard is shipped and executable', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/_shared/assert-current-repo.sh';
+test('repository verification covers write access, refusal, API failure, and malformed input without a checkout', function (): void {
+    $script = packageSource('skills/_shared/assert-current-repo.sh');
 
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
+    expect(is_executable(dirname(__DIR__, 2) . '/skills/_shared/assert-current-repo.sh'))->toBeTrue();
 
-    $content = (string) file_get_contents($script);
-    expect($content)->toStartWith('#!/usr/bin/env bash');
-    expect($content)->toContain('set -euo pipefail');
-    expect($content)->toContain('--self-test');
-});
-
-test('guard self-test accepts every remote URL form git itself accepts', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // Each of these spellings reached a wrong verdict before: some fell through
-    // to a hidden `gh` dependency, the SSH host alias blocked all skills
-    // outright, and the trailing slash reported a MISMATCH on the correct repo.
-    $acceptedRemoteForms = [
-        'https remote',
-        'scp-style remote',
-        'ssh:// remote',
-        'git+ssh:// remote',
-        'git:// remote',
-        'credentials in remote',
-        'trailing slash remote',
-        'email-style userinfo',
-    ];
-
-    foreach ($acceptedRemoteForms as $label) {
-        expect($content)->toContain('\'' . $label . '\'');
-    }
-});
-
-test('guard self-test blocks foreign repositories and path traversal', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // Traversal is the bypass that made the first version worthless: the first
-    // two path segments read as ours while the server resolves a different repo.
-    expect($content)->toContain('\'traversal in reference\'');
-    expect($content)->toContain('attacker/other-repo');
-    expect($content)->toContain('\'foreign repo\'');
-    expect($content)->toContain('\'foreign owner\'');
-    expect($content)->toContain('\'foreign repo name\'');
-    expect($content)->toContain('\'host suffix attack\'');
-    expect($content)->toContain('\'percent-encoded separator\'');
-    expect($content)->toContain('\'encoded traversal\'');
-    expect($content)->toContain('\'double-encoded traversal\'');
-    expect($content)->toContain('\'backslash separator\'');
-
-    // Both round-two Critical findings: an `@` in the path read as userinfo,
-    // and an SSH host alias honoured over https (`github.com-evil.example` is
-    // registrable). Each is pinned on the side it actually applies to.
-    expect($content)->toContain('\'userinfo lookalike in path\'');
-    expect($content)->toContain('\'dash-alias host over https\'');
-    expect($content)->toContain('\'dash-alias remote over https\'');
-    expect($content)->toContain('\'glob wildcards in reference\'');
-    expect($content)->toContain('\'bracket glob in reference\'');
-});
-
-test('guard resolves ssh host aliases instead of guessing from the host name', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // A `github.com-*` prefix rule cannot tell a local ssh alias from
-    // `github.com-evil.example`, a registrable domain. `ssh -G` answers from
-    // the operator's own config, which is what gh does internally.
-    expect($content)->toContain('ssh_host_is_github');
-    expect($content)->toContain('ssh -G -- ');
-    expect($content)->toContain('configured ssh alias resolves to github.com');
-    expect($content)->toContain('unconfigured alias is not github.com');
-
-    // The alias lookup must run once per distinct host, not once per remote URL.
-    // A memo on the resolver could not work: it runs inside a `$()` subshell, so
-    // cache state never persisted — measured 4 ssh calls where 2 were due. The
-    // caller de-duplicates URLs instead, which does not depend on subshell state.
-    expect($content)->not->toContain('SSH_CACHE_HOST');
-    expect($content)->toContain('!seen[$0]++');
-});
-
-test('guard splits the path without exposing it to pathname expansion', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // An unquoted `set -- $path` also globs, so `https://github.com/*/*`
-    // expanded against the caller's cwd and the verdict depended on which
-    // files happened to sit there — fail-open, exit 0.
-    expect($content)->toContain('IFS=\'/\' read -r -a segments');
-
-    $code = (string) preg_replace('/^\s*#.*$/m', '', $content);
-    expect($code)->not->toContain('set -- $path');
-});
-
-test('guard self-test covers the fork workflow in both directions', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // origin = fork, upstream = canonical repo the PR lives on. Both are this
-    // project, so the guard must accept upstream while still blocking a repo
-    // that is on neither remote.
-    expect($content)->toContain('fork workflow accepts upstream');
-    expect($content)->toContain('fork workflow still blocks foreign');
-    expect($content)->toContain('\'insteadOf rewrite\'');
-    expect($content)->toContain('\'pushurl points at this repo\'');
-    expect($content)->toContain('\'multi-valued remote url\'');
-});
-
-test('guard reads effective remote URLs rather than raw config', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // `git config --get remote.origin.url` ignores insteadOf rewrites, pushurl,
-    // multi-valued url entries, and every remote that is not named origin —
-    // each of which compares against a repository git would never contact.
-    expect($content)->toContain('git remote get-url --all');
-    expect($content)->toContain('git remote get-url --push --all');
-
-    // Strip comments first: the header legitimately *names* the naive call to
-    // document why it is not used. Only executable code matters.
-    $code = (string) preg_replace('/^\s*#.*$/m', '', $content);
-    expect($code)->not->toContain('git config --get remote.origin.url');
-});
-
-test('guard separates a mismatch from an unprovable verdict and never suggests a fallback', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // Exit 3 is the loader convention's "fall back to MCP" code. Reusing it
-    // here invited callers to route around an ownership verdict, so a mismatch
-    // (4) and an unprovable check (5) are deliberately distinct from it.
-    expect($content)->toContain('4  MISMATCH');
-    expect($content)->toContain('5  the current repository could not be resolved');
-    expect($content)->toContain('Code 3 is intentionally unused');
-    expect($content)->toContain('\'non-github remote only\'');
-});
-
-test('guard surfaces git errors instead of reporting them as a missing remote', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // A `dubious ownership` refusal or a broken config must not masquerade as
-    // "no remote configured" — that sends the caller chasing a remote that is
-    // in fact present (@rules/security/backend.md, Suppressed error output).
-    expect($content)->toContain('git could not read this directory');
-    expect($content)->toContain('git could not list remotes');
-});
-
-test('guard renders untrusted references without letting them rewrite the message', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // The reference comes from tracker fields any user can write, and it is
-    // printed in the message meant to stop the operator. ANSI escapes could
-    // erase that message; bidi overrides could reverse it.
-    expect($content)->toContain('safe_display');
-    expect($content)->toContain('$(safe_display "$INPUT")');
-});
-
-test('every skill that acts on a GitHub reference wires the repository-ownership guard', function (): void {
-    // These skills implement, review, comment on, merge, seed data from, or
-    // publish a report derived from a GitHub reference.
-    $guarded = [
-        'code-review-github',
-        'process-code-review',
-        'prepare-issue-context',
-        'code-review-jira',
-        'code-review-bugsnag',
-        'resolve-issue',
-        'tester-cookbook',
-        'analyze-problem',
-    ];
-
-    // The merge skill proves the same ownership with the git-only comparison of
-    // `references/trusted-record-parser.md`, which creates no clone, so it names that check instead.
-    expect(crContractText('skills/merge-github-pr/SKILL.md'))->toContain('*The trusted ownership check*');
-
-    foreach ($guarded as $skill) {
-        expect(
-            crContractText($skill === 'process-code-review' ? 'commands/_shared/orchestration/process-code-review.inc' : 'skills/' . $skill . '/SKILL.md'),
-        )->toContain(
-            '<skills>/_shared/assert-current-repo.sh',
-        );
-    }
-});
-
-test('guarded skills state that only a zero exit continues and no MCP fallback applies', function (): void {
-    // Without this the agent has no instruction for exit 1 / 2 / 127 (a missing
-    // git, or a stale consumer install without the script) and the gate opens.
-    $guarded = [
-        'merge-github-pr',
-        'code-review-github',
-        'process-code-review',
-        'prepare-issue-context',
-        'code-review-jira',
-        'code-review-bugsnag',
-        'tester-cookbook',
-        'analyze-problem',
-        'resolve-issue',
-    ];
-
-    foreach ($guarded as $skill) {
-        $content = crContractText(
-            $skill === 'process-code-review' ? 'commands/_shared/orchestration/process-code-review.inc' : 'skills/' . $skill . '/SKILL.md',
-        );
-        expect($content)->toContain('Only a zero exit permits');
-        expect($content)->toContain('never applies to this guard');
-    }
-});
-
-test('read-only and external-reference skills stay free of the repository-ownership guard', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-
-    // Two distinct reasons, neither of them "read-only":
-    //   security-threat-analysis reads github.com/advisories/<GHSA> as an
-    //     external threat source, never an issue/PR of the current repo.
-    //   code-review, pr-summary, and assignment-compliance-check never take a
-    //     caller-supplied reference — they derive it from the checked-out
-    //     branch, or receive it already validated from a wrapper. pr-summary
-    //     does publish, so it is unguarded for provenance, not for read-only.
-    // Guarding any of them would reject legitimate input.
-    $unguarded = [
-        'security-threat-analysis',
-        'code-review',
-        'pr-summary',
-        'assignment-compliance-check',
-    ];
-
-    foreach ($unguarded as $skill) {
-        $content = (string) file_get_contents($packageDir . '/skills/' . $skill . '/SKILL.md');
-        expect($content)->not->toContain('assert-current-repo.sh');
+    foreach ([
+        'write access is verified without a checkout or git command',
+        'an issue URL uses the repository API',
+        'a pull request URL uses the repository API',
+        'read-only access is refused',
+        'missing permissions are refused',
+        'a failed API call never verifies access',
+        'a malformed API result never verifies access',
+        'invalid input reached the API',
+    ] as $scenario) {
+        expect($script)->toContain($scenario);
     }
 });
 
@@ -309,17 +83,6 @@ test('a skipped security pass has somewhere to be declared on the summary line',
     $adapter = packageSource('commands/_shared/security-delivery.inc');
     expect($adapter)->toContain('SECURITY_OWNER=leonardo')->toContain('security: owned by leonardo');
     expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('`commands/_shared/security-delivery.inc`');
-});
-
-test('the ssh resolution comment does not claim to be side-effect free', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/_shared/assert-current-repo.sh');
-
-    // `ssh -G` evaluates `Match exec`, which runs an arbitrary shell command.
-    // The earlier comment asserted the opposite. A guard that runs first in
-    // nine skills must not understate what it does.
-    expect($content)->toContain('Match exec');
-    expect($content)->not->toContain('reads local config only');
 });
 
 test('the merge gate verifies a delegated security review actually arrived', function (): void {

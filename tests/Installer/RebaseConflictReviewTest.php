@@ -231,34 +231,3 @@ test('a review with a known point is never carried, and the limit is stated once
     );
     expect($leonardo)->toContain('or when its record holds a `Review decisions:` line or a known point (*The limit of the carry* in the owner section)');
 });
-
-test('every git read of the carry check runs in the untouched clone, and the Bash boundaries grant it', function (): void {
-    $rule = rebaseConflictRule();
-    $leonardo = packageSource('agents/leonardo.md');
-    $krang = packageSource('commands/_shared/krang-workflow.inc');
-
-    expect($rule)
-        ->toContain('Every git read of it runs in the untouched clone of the default branch')
-        ->toContain('with the two `export` lines of its item 4, after a fetch of the reviewed head and the new head by object id')
-        ->toContain('It never runs in a worktree of the branch, because the `.gitattributes` of the branch can choose a textconv driver.')
-        ->toContain('that it ran in the untouched clone of the carry check below');
-    expect($leonardo)
-        ->toContain('3. Run the carry check of that section in the untouched clone, never in your review worktree')
-        ->toContain('`git merge-base`, `git merge-tree`, `git range-diff`, `git diff`, and `git rev-parse` in that clone only');
-    expect($leonardo)->not->toContain('carry check of that section in your review worktree');
-    expect($krang)
-        ->toContain(
-            'the `Rebase conflict:` evidence of `@rules/code-review/review-rounds.md` '
-            . '*A rebase decides by its conflict (issue #738)* only in the untouched clone',
-        )
-        ->toContain('never in a worktree of the branch; and run `gh pr merge`');
-});
-
-test('every git read of the carried-review reference runs in the untouched clone', function (): void {
-    $reference = packageSource('skills/merge-github-pr/references/carried-review.md');
-
-    expect($reference)
-        ->toContain('**Every git read of this file**, in the checks 1 to 3, 6, and 7, runs in the untouched clone')
-        ->toContain('with the two `export` lines of its item 4, never in a worktree of the branch.')
-        ->toContain('**For every such head**, the checks 1 to 3 apply:');
-});

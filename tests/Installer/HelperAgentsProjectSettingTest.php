@@ -252,7 +252,7 @@ test(
 )->with([
     'only a manifest or default answer keeps it' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        '2. The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`.'
+        'The first output line is `helper-agents=allowed` and the second is `source=manifest` or `source=default`.'
         . ' `source=invalid` and `source=unreadable` withhold it.',
     ],
     'the approval rule' => [

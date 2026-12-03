@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: repository and project verification now requires only a successful GitHub API read with write permission. The result is reused throughout the run. Verification no longer compares local remotes, clones repositories, builds trusted exports, installs packages, or checks helper hashes. Reviews and merges use the loaded installation in the existing project. The obsolete copy-verification scripts and installer hash reference were removed.
+
+
 - ✨ **Added**: Raphael can retain private local videos of failed supplementary Playwright attempts, with criterion and retry references and configurable seven-day expiry (#803).
 
 - ✨ **Added**: review dispatch pins instructions and installed dependency versions, keeps full handoffs in a private archive, and selects database or acceptance views from the changed paths (#723, #724, #730). A critical authentication change also gets a threat-area preflight before review (#726).

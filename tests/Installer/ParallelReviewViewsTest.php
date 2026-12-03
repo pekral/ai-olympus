@@ -220,18 +220,17 @@ test('the view contract is self-contained and never names the definition of leon
         ->and($contract)->toContain('## Security defects a view meets');
 });
 
-test('a view reports a security defect it meets and baxter holds the untouched-clone grant (issue #763)', function (): void {
+test('a view reports a security defect it meets and baxter uses the loaded scanner (issue #763)', function (): void {
     $contract = parallelViewsRaw('commands/_shared/orchestration/review-view-contract.inc');
 
     expect($contract)->toContain('Report it as a finding that cites the `rules/security/**` rule it breaks')
         ->and($contract)->toContain('- **Security findings outside the assignment:** as *Security defects a view meets* states, or `none`.')
         ->and($contract)->toContain(
-            '(`baxter` only: the untouched clone of `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6',
+            '(`baxter` only: `scan` and `verify` of the loaded `<skills>/_shared/test-integrity.sh` in the existing project)',
         )
         ->and(parallelViewsRaw('rules/code-review/general.md'))->toContain(
             '`bebop`, `rocksteady`, and `baxter` run no security lens, and each of them reports a security defect it meets on a changed line as a finding',
-        )
-        ->and(parallelViewsRaw('rules/compound-engineering/orchestration.md'))->toContain('| `leonardo`, `splinter`, `baxter`, the session that runs');
+        );
 
     foreach (['bebop', 'rocksteady', 'baxter'] as $view) {
         expect(parallelViewsRaw('agents/' . $view . '.md'))->toContain('- **Security findings outside the assignment:**');

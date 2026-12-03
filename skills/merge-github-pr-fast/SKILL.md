@@ -32,7 +32,7 @@ Never use it for routine work. Use `@skills/merge-github-pr/SKILL.md` for every 
 
 ### 1. Resolve the pull request
 1. Take the pull request from the argument: a URL, a number, or, when none is given, the pull request of the current branch (`gh pr view --json url --jq .url`).
-2. Confirm the ownership (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted ownership check*). Compare the URL with the remotes of the checkout using `git` only: no clone exists yet, and none is created for this check. Only exit `0` continues; exit `4` and exit `5` are a hard stop, as in `@skills/merge-github-pr/SKILL.md` step 1. Only after a match, create the untouched clone of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6.
+2. Verify API access and write permission through `@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted ownership check*. Reuse a successful result for that repository. Only exit `0` continues; every non-zero exit stops. Compare no local remotes and create no clone or export.
 3. Load the pull request with the trusted copy of `skills/code-review-github/scripts/load-issue.sh <URL>` (`@skills/merge-github-pr/references/trusted-record-parser.md` *The fast merge*), always with the full URL. No verified copy stops the run. Read `state`, `isDraft`, `mergeable`, `headRefOid`, `baseRefOid`, `baseRefName`, `headRefName`, `statusCheckRollup[]`, and `files[]`. A state other than `OPEN` stops the run. `mergeable == "CONFLICTING"` stops the run: report the conflict and merge nothing.
 4. Read `isCrossRepository` of the same payload. A missing or `null` value stops the run.
 5. Record `headRefOid` as the **gated head**. Every later step names it.
@@ -40,7 +40,7 @@ Never use it for routine work. Use `@skills/merge-github-pr/SKILL.md` for every 
    1. Check `"$BASE_REF"` before any command uses it, with the `baseRefName` check of `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* item 1. A name that fails stops the run: `Blocked: invalid base branch name`. This skill has no full path to fall back to.
    2. Read the base tip with the exact-ref read of that item, on `"refs/heads/${BASE_REF:?}"`. A read that gives no single matching line with a full hexadecimal object id stops the run: `Blocked: pull request commits not available locally — <baseRefOid>`.
    3. Run `git fetch origin "<object id>"` with that object id, as that item directs. Name no destination ref: the base branch name never enters a local ref.
-   4. Run each `git fetch` and `git ls-remote` of this item in the untouched clone, in the fetch form of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 (*A fetch into the clone*), after its `export` lines.
+   4. Run each `git fetch` and `git ls-remote` of this item in the existing checkout, in the fetch form of `@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 4 (*A fetch into the clone*), after its `export` lines.
 
    Then verify each commit with `git cat-file -e <oid>^{commit}`. A commit that is still missing stops the run: `Blocked: pull request commits not available locally — <oid>`.
 
@@ -48,8 +48,8 @@ Never use it for routine work. Use `@skills/merge-github-pr/SKILL.md` for every 
 A single `review`-style security pass over the diff `baseRefOid..headRefOid`. It runs in this session: no agent dispatch, no review loop, no second round.
 
 1. Run `@skills/security-review/SKILL.md` over the diff with the security rules it applies. Read the diff only; run nothing the diff supplies. A diff that cannot be read, or a review that cannot finish, stops the run: `Blocked: security check not completed — <reason>`.
-2. Read the repository visibility with `gh repo view <nameWithOwner> --json isPrivate`. On `false`, and on a failed read, run `@skills/git-history-exposure-audit/SKILL.md` *Review mode* steps 2 and 3 only (the script of the untouched clone that step 1 created, as `skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* item 6 defines, then `history-scan.sh range --base <baseRefOid> --head <headRefOid>` in that clone).
-   On `true`, skip it and record `History exposure: not run — the repository is private.` Exit `0` is a clean lens and exit `5` carries findings. Any other exit, and a scan without an untouched clone or with a copy the verifier does not mark verified, as the skill describes, is a failed scan and stops the run: `Blocked: security check not completed — <the reason the script printed>`.
+2. Read the repository visibility with `gh repo view <nameWithOwner> --json isPrivate`. On `false`, and on a failed read, run `@skills/git-history-exposure-audit/SKILL.md` *Review mode* steps 2 and 3 only (the loaded scanner in the existing checkout, then `history-scan.sh range --base <baseRefOid> --head <headRefOid>`).
+   On `true`, skip it and record `History exposure: not run — the repository is private.` Exit `0` is a clean lens and exit `5` carries findings. Any other exit, and a missing scanner or an incomplete scan, as the skill describes, is a failed scan and stops the run: `Blocked: security check not completed — <the reason the script printed>`.
 3. Classify each finding with the severities of those skills. A credential or sensitive-file finding of the history scan is Critical.
 4. **A Critical finding stops the merge.** Report the finding the way the skill that produced it publishes it (class, rule, location; never a found value) and merge nothing.
 5. A check that did not complete is never a clean result (step 1 and step 2). Only the Moderate and lower findings of a completed check do not block. List them in the report.
@@ -67,7 +67,7 @@ Read `statusCheckRollup[]` of the loader document of step 1 and decide with the 
 | Any other, unknown, or ambiguous state | Stop. Ambiguous is not green |
 
 **Fallback gate.** The gate is met only when the project's quality gate passes on the gated head in this run:
-1. Fetch the gated head into the checkout with `git fetch origin <gated head>` and no destination ref, because step 1 item 6 fetched into the untouched clone. Check it out and confirm a clean tree: `git status --porcelain --untracked-files=all` prints nothing.
+1. Fetch the gated head into the checkout with `git fetch origin <gated head>` and no destination ref, only if the actual diff needs a missing commit. Check it out and confirm a clean tree: `git status --porcelain --untracked-files=all` prints nothing.
 2. Run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <gated head>` (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted gate-record check*) and `<commands>/_shared/run-gate.sh --tier full` exactly as `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate* step 3.1 and step 3.3 direct, including the exits `5` (discovered gate command through `run-gate.sh --exclusive --command` with `--resource test-services`), `3`, and the lock wait. No verified copy accepts no record, and the gate runs.
 3. Only a green result meets the gate. A failure, a fixer rewrite of a tracked file, a refusal, or a gate that cannot run stops the run. This skill never commits the rewrite.
 

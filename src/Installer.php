@@ -128,7 +128,6 @@ final class Installer
             ->add(InstallerCursor::install($root, $options->force, $options->prune))
             ->add(InstallerAntigravity::install($root, $options->force, $options->prune));
 
-        InstallerCopyReference::record($root);
         $copied = $syncCounts->copied + self::installRootInstructions($root);
         $permissionsAdded = InstallerClaudeSettings::applyIfRequested($options->allowBundledScripts);
         $coAuthoredByDisabled = InstallerClaudeSettings::applyCoAuthoredByPreference($options->disableCoAuthorAttribution);
