@@ -71,6 +71,14 @@ case "$1 ${2:-}" in
   "label list") [[ -z "${FAKE_GH_LABELS:-}" ]] || printf '%s\n' "$FAKE_GH_LABELS"; exit 0 ;;
   "repo view") printf '%s\n' false; exit 0 ;;
   "api --method") exit 0 ;;
+  "api --hostname")
+    [[ $# -eq 6 && "$3" == github.com && "$5" == --jq ]] || exit 1
+    file="$state/api/$(printf '%s' "$4" | tr '/?=&' '____')"
+    [[ -f "$file" && "$(<"$file")" != FAIL ]] || exit 1
+    jq -r "$6" "$file"
+    exit 0
+    ;;
+
   "api -H" | "api repos/"*)
     path="$2"
     [[ "$2" != -H ]] || path="$4"
@@ -242,7 +250,7 @@ function readyToDeployRemoteWorkflows(
 {
     $api = $fixture['state'] . '/api';
     installerEnsureDirectory($api);
-    file_put_contents($api . '/repos_acme_app', '{"default_branch":"master"}');
+    file_put_contents($api . '/repos_acme_app', '{"default_branch":"master","full_name":"acme/app","permissions":{"push":true}}');
     $entries = [['path' => 'README.md', 'sha' => 'readme', 'type' => 'blob']];
 
     foreach ($workflows as $path => $content) {

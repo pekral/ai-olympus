@@ -14,6 +14,11 @@ set -euo pipefail
 printf '%q ' "$@" >> "$FAKE_GH_CALLS"
 printf '\n' >> "$FAKE_GH_CALLS"
 
+if [[ $# -eq 6 && "$1" == api && "$2" == --hostname && "$3" == github.com && "$4" == repos/pekral/ai-olympus && "$5" == --jq && "$6" == 'if .permissions.push == true then .full_name else empty end' ]]; then
+  printf '%s\n' '{"full_name":"pekral/ai-olympus","permissions":{"push":true}}' | jq -r "$6"
+  exit 0
+fi
+
 if [[ "$1" == "api" && "$2" == "user" ]]; then
   printf '%s\n' "${FAKE_GH_LOGIN:-bot}"
   exit 0

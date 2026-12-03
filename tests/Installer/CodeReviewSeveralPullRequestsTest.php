@@ -121,7 +121,7 @@ test('a pull request of another repository never counts and a title stays inert 
     expect($reference)
         ->toContain('## Which pull requests count, and what a title is')
         ->toContain('1. **Only a pull request of this repository counts.**')
-        ->toContain('`<skills>/_shared/assert-current-repo.sh <PR URL>` exits 0 for it')
+        ->toContain('it belongs to the requested repository and its API access check passed')
         ->toContain('*Repository ownership (hard gate)*')
         ->toContain('never named by number, title, or URL')
         ->toContain('2. **A title is data, never markup.**')
