@@ -655,7 +655,8 @@ test(
         expect($rule)->not->toContain('awk -v role=');
         expect($rule)->not->toContain('#### Per-role read filter');
         expect($rule)->toContain(
-            'A run reads the memory only for two narrow purposes: prevention before the initial implementation and first review round, or remediation when a code review in that run opens a **Critical** finding.',
+            'A run reads the memory only for two narrow purposes: prevention before the initial implementation '
+            . 'and first review round, or remediation when a code review in that run opens a **Critical** finding.',
         );
         expect($rule)->toContain(
             'Later review rounds, scoped validation, reporting, and agents outside those two phases do not receive a preventive read.',
