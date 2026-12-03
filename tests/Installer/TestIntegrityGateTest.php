@@ -60,7 +60,7 @@ test('one reference owns the regression proof, and the skills point at it', func
         ->and($reference)->toContain('`Not verified: regression proof — the pull request carries no proof record`')
         ->and($reference)->toContain('**The reviewer never runs `prove`.**')
         ->and($reference)->toContain('`not converged — test-integrity check incomplete: <reason>`')
-        ->and($reference)->toContain('`skills/_shared/junit-results.php`')
+        ->and($reference)->toContain('`<skills>/_shared/junit-results.php`')
         ->and(packageSource('skills/test-audit/SKILL.md'))->toContain('A bug fix carries the regression proof of `references/test-integrity.md`')
         ->and(packageSource('rules/code-review/hotfix-review.md'))
         ->toContain('The regression proof of `@skills/test-audit/references/test-integrity.md` is waived with the coverage gate');
@@ -191,7 +191,7 @@ test('the scan reads the one test definition of the classifier from the trusted 
         ->and(packageSource('commands/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
         ->and(str_contains(packageSource('commands/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
         ->and(packageSource('skills/test-audit/references/test-integrity.md'))
-        ->toContain('`commands/_shared/read-manifest.sh`, `skills/_shared/domain-vocabulary.sh`, and `skills/_shared/junit-results.php`');
+        ->toContain('`<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php`');
 });
 
 test('the trusted copy verifies every package file the script sources or runs', function (): void {
