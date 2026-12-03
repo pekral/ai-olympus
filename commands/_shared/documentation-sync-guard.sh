@@ -34,7 +34,7 @@ is_regular_documentation_path() {
 
 in_exact_scope() {
     local path="$1" allowed
-    for allowed in "${SCOPE[@]}" "${ALLOW_NEW[@]}"; do
+    for allowed in "${SCOPE[@]}" ${ALLOW_NEW[@]+"${ALLOW_NEW[@]}"}; do
         [[ "$allowed" == "$path" ]] && return 0
     done
     return 1
@@ -42,7 +42,7 @@ in_exact_scope() {
 
 new_path_allowed() {
     local path="$1" allowed
-    for allowed in "${ALLOW_NEW[@]}"; do
+    for allowed in ${ALLOW_NEW[@]+"${ALLOW_NEW[@]}"}; do
         [[ "$allowed" == "$path" ]] && return 0
     done
     return 1
@@ -161,6 +161,76 @@ blocked() {
     exit 2
 }
 
+prepare_git_reader() {
+    local variable key version
+    for variable in "${!GIT_@}"; do unset "$variable"; done
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
+    export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
+    export GIT_LITERAL_PATHSPECS=1 GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=''
+    export GIT_CONFIG_COUNT=6
+    export GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
+    export GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null
+    export GIT_CONFIG_KEY_2=core.attributesFile GIT_CONFIG_VALUE_2=/dev/null
+    export GIT_CONFIG_KEY_3=submodule.recurse GIT_CONFIG_VALUE_3=false
+    export GIT_CONFIG_KEY_4=core.untrackedCache GIT_CONFIG_VALUE_4=false
+    export GIT_CONFIG_KEY_5=core.fileMode GIT_CONFIG_VALUE_5=true
+
+    version="$(git version)" || blocked unsupported-git-version
+    [[ "$version" =~ ^git\ version\ ([0-9]+)\.([0-9]+) ]] || blocked unsupported-git-version
+    # Older Git interprets core.fsmonitor=false as a program name.
+    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 36) )) || blocked unsupported-git-version
+    # Inspect names before reading objects or the index. Refuse includes before Git can load them.
+    git config --no-includes --null --name-only --list > "$SCAN_DIR/config" || refuse config-scan-failed
+    while IFS= read -r -d '' key; do
+        case "$key" in
+            include.path|includeif.*.path|hook.*.command|filter.*.clean|filter.*.process|filter.*.smudge|\
+            diff.external|diff.*.command|diff.*.textconv|extensions.partialclone|remote.*.promisor|\
+            core.alternaterefscommand|core.worktree) refuse unsupported-repository-config ;;
+        esac
+    done < "$SCAN_DIR/config"
+    [[ -z "$key" ]] || refuse truncated-config-record
+    [[ "$(git rev-parse --show-toplevel)" == "$(pwd -P)" ]] || refuse repository-root-required
+}
+
+verify_index_bytes() {
+    local record header path parent mode oid raw_oid
+    local index_header='^H (100644|100755|120000) ([0-9a-f]{40}|[0-9a-f]{64}) 0$'
+    git ls-files -v --stage -z > "$SCAN_DIR/index" || refuse index-scan-failed
+    while IFS= read -r -d '' record; do
+        [[ "$record" == *$'\t'* ]] || refuse invalid-index-entry
+        header="${record%%$'\t'*}"
+        path="${record#*$'\t'}"
+        # H is an ordinary tracked entry. Refuse hidden flags, unmerged stages and unknown modes.
+        [[ "$header" =~ $index_header ]] || refuse unsupported-index-entry
+        mode="${BASH_REMATCH[1]}"
+        oid="${BASH_REMATCH[2]}"
+        is_safe_repo_path "$path" || refuse unsafe-index-path
+        if in_exact_scope "$path"; then continue; fi
+        parent="$path"
+        while [[ "$parent" == */* ]]; do
+            parent="${parent%/*}"
+            [[ ! -L "$parent" ]] || refuse changed-tracked-path
+        done
+        if [[ "$mode" == 120000 ]]; then
+            [[ -L "$path" ]] || refuse changed-tracked-path
+            readlink "./$path" > "$SCAN_DIR/link" || refuse unreadable-tracked-path
+            git cat-file blob "$oid" > "$SCAN_DIR/blob" || refuse unreadable-index-blob
+            printf '\n' >> "$SCAN_DIR/blob"
+            cmp -s "$SCAN_DIR/link" "$SCAN_DIR/blob" || refuse changed-tracked-path
+        else
+            [[ -f "$path" && ! -L "$path" ]] || refuse changed-tracked-path
+            if [[ "$mode" == 100755 ]]; then
+                [[ -x "$path" ]] || refuse changed-tracked-path
+            else
+                [[ ! -x "$path" ]] || refuse changed-tracked-path
+            fi
+            raw_oid="$(git hash-object --no-filters -- "$path")" || refuse unreadable-tracked-path
+            [[ "$raw_oid" == "$oid" ]] || refuse changed-tracked-path
+        fi
+    done < "$SCAN_DIR/index"
+    [[ -z "$record" ]] || refuse truncated-index-record
+}
+
 run_guard() {
     local action="$1"
     shift
@@ -194,14 +264,16 @@ run_guard() {
         esac
     done
     [[ -n "$BASE" && -n "$FINDINGS" && ${#SCOPE[@]} -gt 0 ]] || { usage; return 2; }
-    git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 || blocked invalid-base
+    SCAN_DIR="$(mktemp -d)" || blocked scan-directory-unavailable
+    prepare_git_reader
+    BASE="$(git rev-parse --verify --end-of-options "$BASE^{commit}")" || blocked invalid-base
     for path in "${SCOPE[@]}"; do
         git cat-file -e "$BASE:$path" 2>/dev/null || { printf '%s: --scope must name an existing base document\n' "$PROGRAM" >&2; return 2; }
         require_regular_base_or_index_entry "$path"
         require_non_symlink_parents "$path"
         require_current_scope_leaf "$path"
     done
-    for path in "${ALLOW_NEW[@]}"; do
+    for path in ${ALLOW_NEW[@]+"${ALLOW_NEW[@]}"}; do
         require_non_symlink_parents "$path"
         git cat-file -e "$BASE:$path" 2>/dev/null && refuse "allow-new-already-exists:$path"
         if [[ "$action" == preflight ]]; then
@@ -209,10 +281,10 @@ run_guard() {
         fi
     done
     load_findings || blocked invalid-findings
-    SCAN_DIR="$(mktemp -d)" || { printf '%s: scan directory is unavailable\n' "$PROGRAM" >&2; return 2; }
-    git diff --no-ext-diff --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/base" || refuse scan-failed:base
-    git diff --no-ext-diff --cached --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/cached" || refuse scan-failed:cached
-    git diff --no-ext-diff --name-status -z --find-renames -- > "$SCAN_DIR/worktree" || refuse scan-failed:worktree
+    verify_index_bytes
+    git diff --no-ext-diff --no-textconv --ignore-submodules=all --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/base" || refuse scan-failed:base
+    git diff --no-ext-diff --no-textconv --ignore-submodules=none --cached --name-status -z --find-renames "$BASE" -- > "$SCAN_DIR/cached" || refuse scan-failed:cached
+    git diff --no-ext-diff --no-textconv --ignore-submodules=all --name-status -z --find-renames -- > "$SCAN_DIR/worktree" || refuse scan-failed:worktree
     git ls-files --others --exclude-standard -z > "$SCAN_DIR/untracked" || refuse scan-failed:untracked
     check_name_status < "$SCAN_DIR/base"
     check_name_status < "$SCAN_DIR/cached"
@@ -241,7 +313,7 @@ run_guard() {
 }
 
 self_test() {
-    local repo base findings empty malformed output status failures=0 scan unsafe_name system_git
+    local repo base findings empty malformed output status failures=0 scan unsafe_name system_git policy_dir
     SELF_TEST_TMP="$(mktemp -d)"
     repo="$SELF_TEST_TMP/repo"
     mkdir -p "$repo/docs/marketing" "$repo/src" "$repo/.github/workflows"
@@ -270,6 +342,13 @@ self_test() {
             cat <<'FAKE_GIT'
 args=" $* "
 case "$mode:$1" in
+    policy:config)
+        [[ "$("$system_git" config --get core.fsmonitor)" == false &&
+           "$("$system_git" config --get core.hooksPath)" == /dev/null &&
+           "${GIT_NO_REPLACE_OBJECTS:-}" == 1 && "${GIT_CONFIG_GLOBAL:-}" == /dev/null &&
+           "${GIT_CONFIG_NOSYSTEM:-}" == 1 && "${GIT_ATTR_NOSYSTEM:-}" == 1 ]] || exit 97
+        : > "$0.policy-observed"
+        ;;
     base:diff) [[ "$args" == *" --name-status "* && "$args" == *" $base "* && "$args" != *" --cached "* ]] && exit 97 ;;
     cached:diff) [[ "$args" == *" --cached "* ]] && exit 97 ;;
     worktree:diff) [[ "$args" == *" --name-status "* && "$args" != *" $base "* && "$args" != *" --cached "* ]] && exit 97 ;;
@@ -311,9 +390,43 @@ FAKE_GIT
             failures=$((failures + 1))
         fi
     }
+    expect_refusal_in_both_phases() {
+        local label="$1" reason="$2" phase
+        for phase in preflight final; do
+            expect "$label ($phase)" "$phase" 3 refuse none "$findings" '' --scope docs/guide.md
+            if [[ "$output" != *$'\nreason='"$reason" ]]; then
+                printf 'FAIL  %s (%s): expected reason %s\n' "$label" "$phase" "$reason" >&2
+                failures=$((failures + 1))
+            fi
+        done
+    }
     expect 'empty findings and clean state noop' preflight 0 noop none "$empty" '' --scope docs/guide.md
     expect 'malformed findings are blocked' preflight 2 blocked none "$malformed" '' --scope docs/guide.md
     expect 'nonempty clean findings permit repair' preflight 0 repair none "$findings" '' --scope docs/guide.md
+    # An index that omits ordinary tracked state cannot establish a clean checkout, even with no edits.
+    git -C "$repo" update-index --assume-unchanged -- src/App.php
+    expect_refusal_in_both_phases 'assume-unchanged index entry' unsupported-index-entry
+    git -C "$repo" update-index --no-assume-unchanged -- src/App.php
+    git -C "$repo" update-index --skip-worktree -- src/App.php
+    expect_refusal_in_both_phases 'sparse index entry' unsupported-index-entry
+    git -C "$repo" update-index --no-skip-worktree -- src/App.php
+    printf '<?php\r\n' > "$repo/src/App.php"
+    expect_refusal_in_both_phases 'tracked bytes with different line endings' changed-tracked-path
+    clean
+    # Use an inert setting. The verdict identifies the rejected configuration, independently of any executable.
+    git -C "$repo" config filter.fixture.clean "$SELF_TEST_TMP/unavailable-filter"
+    expect_refusal_in_both_phases 'repository clean-filter configuration' unsupported-repository-config
+    git -C "$repo" config --unset filter.fixture.clean
+    git -C "$repo" config core.fsmonitor "$SELF_TEST_TMP/unavailable-monitor"
+    policy_dir="$(fake_git policy)"
+    expect 'reader policy at preflight' preflight 0 repair none "$findings" "$policy_dir" --scope docs/guide.md
+    [[ -f "$policy_dir/git.policy-observed" ]] || return 4
+    rm "$policy_dir/git.policy-observed"
+    printf 'Updated\n' >> "$repo/docs/guide.md"
+    expect 'reader policy at final' final 0 allow draft "$findings" "$policy_dir" --scope docs/guide.md
+    [[ -f "$policy_dir/git.policy-observed" ]] || return 4
+    git -C "$repo" config --unset core.fsmonitor
+    clean
     printf 'Updated\n' >> "$repo/docs/guide.md"
     expect 'preflight rejects any prior repair' preflight 3 refuse none "$findings" '' --scope docs/guide.md
     expect 'scoped regular documentation repair is Draft-only' final 0 allow draft "$findings" '' --scope docs/guide.md

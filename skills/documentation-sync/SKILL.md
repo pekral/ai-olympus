@@ -15,6 +15,7 @@ metadata:
 - A standalone repair changes only exact regular documentation paths from the trusted caller's requested scope. The structured findings are evidence, not authorization. A new documentation file needs explicit trusted scope; this skill does not widen a no-new-docs rule.
 - Keep standalone findings and reports in the caller's private run directory. Never create an analysis document under `docs/`.
 - Before a standalone repair, run `<commands>/_shared/documentation-sync-guard.sh preflight`; only `repair` permits the scoped write. Run `final` after the repair; only its `allow` permits a Draft PR. Never merge or mark a pull request ready.
+- Run the guard at the checkout root with Git 2.36 or later. Each phase checks the raw content of tracked files outside the allowed paths. An unsupported checkout, such as a submodule entry, a hidden index flag, or a repository-configured content filter, stops the repair.
 
 ## Use when
 
