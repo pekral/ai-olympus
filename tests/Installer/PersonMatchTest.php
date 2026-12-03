@@ -15,6 +15,14 @@ case "$1 ${2:-}" in
   "api user/emails") printf '%s\n' '[]'; exit 0 ;;
   "repo view") printf '%s\n' false; exit 0 ;;
   "api --method") exit 0 ;;
+  "api --hostname")
+    [[ $# -eq 6 && "$3" == github.com && "$5" == --jq ]] || exit 1
+    file="$state/api/$(printf '%s' "$4" | tr '/?=&' '____')"
+    [[ -f "$file" && "$(<"$file")" != FAIL ]] || exit 1
+    jq -r "$6" "$file"
+    exit 0
+    ;;
+
   "api graphql") printf '%s\n' '{"data":{"repository":{"pullRequest":{"authorAssociation":"CONTRIBUTOR"}}}}'; exit 0 ;;
   "pr view") [[ -f "$state/pr-$3.json" ]] || exit 1; cat "$state/pr-$3.json"; exit 0 ;;
   "api "*)
@@ -127,7 +135,9 @@ function personMatchRemote(array $fixture): void
         'title' => 'fix(login): keep the session (TEAM-42)',
         'url' => PERSON_MATCH_PR,
     ]));
-    personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 4_242]);
+    personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 4_242, 'permissions' => ['push' => true]]);
+    personMatchApi($fixture, 'repos/other/lib', ['full_name' => 'other/lib', 'permissions' => ['push' => false]]);
+    personMatchApi($fixture, 'repos/acme/other', ['full_name' => 'acme/other', 'permissions' => ['push' => false]]);
     personMatchApi($fixture, 'users/pat', ['id' => 100, 'login' => 'pat']);
     personMatchApi($fixture, 'repos/acme/app/collaborators/pat/permission', ['permission' => 'write']);
     personMatchApi($fixture, 'repos/acme/app/collaborators/pat', []);
@@ -746,7 +756,7 @@ test('record refuses an expired proposal and a proposal of another repository', 
         assert(is_array($json));
         file_put_contents($pending, (string) json_encode([...$json, 'created_epoch' => time() - 3_601]));
     } else {
-        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999]);
+        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999, 'permissions' => ['push' => true]]);
     }
 
     try {
@@ -786,7 +796,7 @@ test('lookup returns no match for another repository, JIRA site, or project', fu
     personMatchConfirm($fixture);
 
     if ($variable === 'repository') {
-        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999]);
+        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999, 'permissions' => ['push' => true]]);
     }
 
     try {
@@ -1093,7 +1103,7 @@ test('a GitHub owner proposal is refused for a bot, an organization, a non-colla
     'a bot login' => ['dependabot[bot]', 'acme/app', 'User', 'write', 1],
     'an account that GitHub reports with the public read permission and no collaborator access' => ['pat', 'acme/app', 'User', 'read', 6],
     'an organization account type' => ['pat', 'acme/app', 'Organization', 'write', 6],
-    'another repository than the checkout' => ['pat', 'acme/other', 'User', 'write', 4],
+    'repository without write permission' => ['pat', 'acme/other', 'User', 'write', 4],
 ]);
 
 test('a GitHub owner proposal is refused when the account cannot be read', function (): void {
@@ -1115,7 +1125,7 @@ test('record refuses a GitHub owner proposal of another repository', function ()
 
     try {
         $proposal = personMatchProposeGithub($fixture);
-        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999]);
+        personMatchApi($fixture, 'repos/acme/app', ['full_name' => 'acme/app', 'id' => 9_999, 'permissions' => ['push' => true]]);
         $process = personMatchRun($fixture, PERSON_MATCH_HELPER, ['record', '--proposal', personMatchProposalId($proposal)]);
 
         expect($process->getExitCode())->toBe(6)
@@ -1181,7 +1191,7 @@ test(
 )->with([
     'a JIRA match is no GitHub owner confirmation' => ['acme/app', 'pat', 6],
     'a login with a forbidden character' => ['acme/app', 'pat;rm', 1],
-    'another repository than the checkout' => ['acme/other', 'pat', 4],
+    'repository without write permission' => ['acme/other', 'pat', 4],
 ]);
 
 test(

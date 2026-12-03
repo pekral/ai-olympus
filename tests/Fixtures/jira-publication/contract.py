@@ -160,7 +160,9 @@ def fake_github(args):
         return
     assert args[:3] == ["api", "--hostname", "github.com"] and "-X" not in args, args
     endpoint = next(a for a in args[1:] if a.startswith("repos/example/project"))
-    if "/reviews?" in endpoint:
+    if endpoint == "repos/example/project" and args[-2:] == ["--jq", "if .permissions.push == true then .full_name else empty end"]:
+        print("example/project")
+    elif "/reviews?" in endpoint:
         review = read(root / "review")
         previous = root / "reviews"
         count = int(previous.read_text()) if previous.exists() else 0
