@@ -29,18 +29,20 @@ try {
             || preg_match('/^r-[0-9a-f]{16}$/D', $finding['finding_id']) !== 1
             || !is_string($record['head_sha'] ?? null)
             || preg_match('/^[0-9a-f]{40}$/D', $record['head_sha']) !== 1
-            || ($finding['revision'] ?? null) !== $record['head_sha']) {
+            || ($finding['revision'] ?? null) !== $record['head_sha']
+        ) {
             exit(3);
         }
 
         $ordinary = ($finding['splinter_provenance'] ?? null) === 'not-splinter';
 
-        if ($ordinary && !array_intersect(['security_assessment', 's1', 's2', 's3'], array_keys($finding))) {
+        if ($ordinary && array_intersect(['security_assessment', 's1', 's2', 's3'], array_keys($finding)) === []) {
             continue;
         }
 
         if ((!$ordinary && ($finding['splinter_provenance'] ?? null) !== 'splinter')
-            || ($finding['security_assessment'] ?? null) !== 'not-met') {
+            || ($finding['security_assessment'] ?? null) !== 'not-met'
+        ) {
             exit(3);
         }
 
@@ -48,7 +50,8 @@ try {
             $value = $finding[$condition] ?? null;
 
             if (!is_array($value) || ($value['result'] ?? null) !== 'not-met'
-                || !is_string($value['evidence'] ?? null) || trim($value['evidence']) === '') {
+                || !is_string($value['evidence'] ?? null) || trim($value['evidence']) === ''
+            ) {
                 exit(3);
             }
         }
@@ -66,7 +69,8 @@ try {
             || ($disposition['source_revision'] ?? null) !== $record['head_sha']
             || !is_string($disposition['url'] ?? null) || !str_starts_with($disposition['url'], 'https://')
             || !is_string($disposition['reason'] ?? null) || trim($disposition['reason']) === ''
-            || !is_array($verified) || !array_is_list($verified)) {
+            || !is_array($verified) || !array_is_list($verified)
+        ) {
             exit(3);
         }
 
