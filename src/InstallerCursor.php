@@ -6,6 +6,7 @@ namespace Pekral\AiOlympus;
 
 final class InstallerCursor
 {
+
     public static function install(string $root, bool $force, bool $prune): SyncCounts
     {
         $target = $root . '/.cursor';
@@ -23,7 +24,9 @@ final class InstallerCursor
         );
     }
 
-    /** @return array<string, string> */
+    /**
+     * @return array<string, string>
+     */
     private static function rules(string $source): array
     {
         $rules = [];
@@ -45,7 +48,9 @@ final class InstallerCursor
         return $rules;
     }
 
-    /** @return array<string, string> */
+    /**
+     * @return array<string, string>
+     */
     private static function agents(string $source): array
     {
         $agents = [];
@@ -174,4 +179,5 @@ final class InstallerCursor
             $globs,
         );
     }
+
 }
