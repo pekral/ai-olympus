@@ -634,11 +634,21 @@ LOADER
   git -C "$store" repack -a -d -q
   expect 'a repacked store is accepted' 0 'trusted-export-verdict=verified' \
     --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
-  local pack
+  local pack pack_byte pack_hash_before pack_hash_after
   pack="$(find "$store/objects/pack" -name '*.pack' | head -n 1)"
   assert 'the repack produced a pack' "$([[ -n "$pack" ]] && echo yes || echo no)"
   chmod u+w "$pack"
-  printf 'X' | dd of="$pack" bs=1 seek=60 conv=notrunc 2>/dev/null
+  pack_hash_before="$(git -C "$store" hash-object --no-filters "$pack")"
+  if read -r pack_byte < <(od -An -tu1 -j 60 -N 1 "$pack") && [[ "$pack_byte" =~ ^[0-9]+$ ]]; then
+    # Keep the pack length and flip one bit of the existing payload, whatever byte this repack produced.
+    printf '%b' "$(printf '\\0%03o' "$((pack_byte ^ 1))")" | dd of="$pack" bs=1 seek=60 conv=notrunc 2>/dev/null
+  fi
+  pack_hash_after="$(git -C "$store" hash-object --no-filters "$pack")"
+  if [[ -n "$pack_hash_before" && -n "$pack_hash_after" && "$pack_hash_before" != "$pack_hash_after" ]]; then
+    assert 'the fixture changed the repacked bytes before verification' yes
+  else
+    assert 'the fixture changed the repacked bytes before verification' no
+  fi
   expect 'a packed object rewritten after the build is refused' 3 "trusted-export=refused|$tool|unsafe-store" \
     --verify-only --store "$store" --commit "$base" --default-branch master --dest "$dest" "$tool"
 
