@@ -11,6 +11,8 @@ This section is the one owner of what may become a candidate of the `memory` tar
 - **The first resolved occurrence is enough.** A Critical lesson is a `memory` candidate after one resolved record, so the mistake does not have to repeat before it is recorded. The thresholds of *Thresholds* do not apply to the `memory` target. `the command workflow` *The write bar* decides the write, and no human approval stands in between.
 - **A refused `memory` candidate states its reason.** `propose` with a `memory` target prints `{"status":"none","reason":"below-critical"}` for a class with no Critical record and `"unresolved"` for a class whose Critical records are all open. It writes nothing.
 
+Feedback analysis uses published records. The run-local write procedure instead requires the recorded independent review confirmation of the specific Critical finding on its reviewed revision; a merged identity never replaces that proof.
+
 ## Command
 
 `<commands>/_shared/promote-learning.sh` is the only implementation. It is a plain shell script that needs `git` and `jq`, so it runs the same on Claude Code and on Codex. It runs from the project root.

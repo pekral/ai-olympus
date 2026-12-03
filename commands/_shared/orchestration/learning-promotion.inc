@@ -12,10 +12,10 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 
 ## The write bar
 
-This section is the one owner of the bar that `krang` applies before it writes a memory entry. `@rules/compound-engineering/memory.md` *Write protocol* references it. `krang` decides alone, and the bar replaces the human approval. It applies to both ways to a `memory` entry: the end of a run that resolved a Critical finding (`commands/_shared/orchestration/critical-memory-read.inc` step 7) and a `memory` candidate of the feedback-analysis run. A lesson writes an entry only when every point holds.
+This section is the one owner of the bar that `krang` applies before it writes a memory entry. `@rules/compound-engineering/memory.md` *Write protocol* references it. `krang` decides alone, and the bar replaces the human approval. It applies to both ways to a `memory` entry: a post-round confirmation of a Critical finding (`commands/_shared/orchestration/critical-memory-read.inc` step 7) and a `memory` candidate of the feedback-analysis run. A lesson writes an entry only when every point holds.
 
 1. **The severity gate holds.** The finding is a Critical finding of a code review, resolved (*The severity gate*).
-2. **The fix is verified.** The review that converged on the final head reports the finding as resolved. A finding that only the fix commit claims to close is not verified.
+2. **The fix is verified.** The next independent review round records this specific Critical finding as fixed on the revision it reviewed. A fix-commit claim, an aggregate resolved count, an omitted identity, or a merged record alone is not verified; whole-run convergence is not required.
 3. **The trigger recurs.** The `trigger` names a situation that can arise again for the paths of the entry. A one-off slip with no repeatable situation behind it is not written.
 4. **One evidence pointer exists.** It is the pull request or the test that guards the fix.
 5. **The entry fits.** It states the lesson, the rule, and the pointer within the limits of `@rules/compound-engineering/memory.md` *Entry fields*, with one role.

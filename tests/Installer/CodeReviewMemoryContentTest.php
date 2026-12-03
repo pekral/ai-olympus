@@ -154,6 +154,23 @@ test('only a resolved Critical code-review finding becomes a TL;DR entry that kr
     }
 });
 
+test('krang writes a confirmed Critical lesson before overall review convergence (issue #732)', function (): void {
+    $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
+    $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
+    $bar = codeReviewMemoryFile('commands/_shared/orchestration/learning-promotion.inc');
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+    $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
+
+    expect($krang)->toContain('before another fix or terminal Blocked/handover')
+        ->and($procedure)->toContain('after the next independent review round records a specific Critical code-review finding as fixed on the revision it reviewed')
+        ->and($procedure)->toContain('even when another finding keeps the run non-converged')
+        ->and($procedure)->toContain('Replay at final convergence is safe because the duplicate check prevents a second successful insert')
+        ->and($bar)->toContain('The next independent review round records this specific Critical finding as fixed on the revision it reviewed')
+        ->and($bar)->toContain('whole-run convergence is not required')
+        ->and($memory)->toContain('A Blocked or handed-over run retains each committed entry')
+        ->and($promotion)->toContain('a merged identity never replaces that proof');
+});
+
 test('the compaction skill of the Markdown memory file is retired, and no file points at it (issue #372)', function (): void {
     $root = dirname(__DIR__, 2);
 
