@@ -25,23 +25,18 @@ test('install generates documented Antigravity rules, manifest, and wrappers', f
         $alwaysRule = (string) file_get_contents($root . '/.agents/rules/general/general.md');
         $compatibility = (string) file_get_contents($root . '/.agents/rules/ai-olympus-compatibility.md');
         $agent = (string) file_get_contents($root . '/.agents/agents/krang.md');
-        $manifest = json_decode((string) file_get_contents($root . '/.agents/rules.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
+        $entries = antigravityManifestEntries($root);
 
         expect($exitCode)->toBe(0);
-        $metadataValue = static function (string $content, string $key): string {
-            expect(preg_match('/^' . preg_quote($key, '/') . ': (?<value>".*")$/m', $content, $matches))->toBe(1);
-
-            return $matches['value'] ?? throw new RuntimeException("Generated Antigravity {$key} metadata is missing.");
-        };
-
-        expect($phpRule)->toContain('trigger: glob')->not->toContain('description:');
-        expect(json_decode($metadataValue($phpRule, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+        expect($phpRule)->toContain('trigger: glob');
+        expect($phpRule)->not->toContain('description:');
+        expect(json_decode(antigravityMetadataValue($phpRule, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
             ->toBe('**/*.php');
         expect($alwaysRule)->toContain('trigger: always_on');
-        expect($manifest)->toHaveKey('entries')->not->toHaveKey('inherits')->not->toHaveKey('exclude')->not->toHaveKey('include_only');
-        expect($manifest['entries'])->toContain(['path' => '.agents/rules/php/core-standards.md']);
-        expect($manifest['entries'])->not->toContain(['path' => '.agents/rules/ai-olympus-compatibility.md']);
-        expect($agent)->toContain('name: "krang"')->toContain('model: inherit')->not->toContain('readonly:');
+        expect($entries)->toContain(['path' => '.agents/rules/php/core-standards.md']);
+        expect($entries)->not->toContain(['path' => '.agents/rules/ai-olympus-compatibility.md']);
+        expect($agent)->toContain('name: "krang"')->toContain('model: inherit');
+        expect($agent)->not->toContain('readonly:');
         expect($agent)->toContain('.agents/rules/ai-olympus-compatibility.md')->toContain('.codex/commands/_shared/krang-workflow.inc');
         expect($agent)->toContain('maps canonical `Task` availability and dispatch to documented `invoke_subagent`');
         expect($compatibility)->toContain('trigger: always_on')->toContain('`agents/<name>.md` → `.agents/agents/<name>.md`');
@@ -50,7 +45,8 @@ test('install generates documented Antigravity rules, manifest, and wrappers', f
         expect($compatibility)->toContain('checks `Task` availability')->toContain('`invoke_subagent`');
         expect($compatibility)->toContain('documented completion notification')->toContain('completed handoff');
         expect($compatibility)->toContain('`run_in_background`')->toContain('Do not pass Claude-only `Task` fields');
-        expect($compatibility)->not->toContain('wait_for_subagent')->not->toContain('model:');
+        expect($compatibility)->not->toContain('wait_for_subagent');
+        expect($compatibility)->not->toContain('model:');
         expect($compatibility)->toContain(
             'gate_scratch_path antigravity-private-run .codex/run .codex/run .codex/run/.antigravity-private-probe "$1" && gate_no_symlink "$1"',
         );
@@ -76,8 +72,8 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
         ob_end_clean();
 
         $sourceRoot = dirname(__DIR__, 2) . '/rules';
-        $manifest = json_decode((string) file_get_contents($root . '/.agents/rules.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-        $manifestPaths = array_column($manifest['entries'], 'path');
+        $entries = antigravityManifestEntries($root);
+        $manifestPaths = array_column($entries, 'path');
         $sortedManifestPaths = $manifestPaths;
         sort($sortedManifestPaths, SORT_STRING);
         $sources = oversizedAntigravitySources($sourceRoot);
@@ -87,7 +83,8 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
         expect($manifestPaths)->toBe($sortedManifestPaths);
 
         foreach ($manifestPaths as $path) {
-            expect($path)->toStartWith('.agents/rules/')->not->toContain('..');
+            expect($path)->toStartWith('.agents/rules/');
+            expect($path)->not->toContain('..');
         }
 
         foreach ($sources as $source) {
@@ -196,6 +193,50 @@ test('Antigravity refuses a nested generated target symlink', function (): void 
 })->skip(installerSymlinkUnsupported());
 
 /**
+ * @return list<array{path: string}>
+ */
+function antigravityManifestEntries(string $root): array
+{
+    $manifest = json_decode((string) file_get_contents($root . '/.agents/rules.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
+
+    if (!is_array($manifest) || !is_array($manifest['entries'] ?? null)) {
+        throw new RuntimeException('The generated rules manifest must contain an entries array.');
+    }
+
+    expect($manifest)->not->toHaveKey('inherits');
+    expect($manifest)->not->toHaveKey('exclude');
+    expect($manifest)->not->toHaveKey('include_only');
+    $entries = [];
+
+    foreach ($manifest['entries'] as $entry) {
+        if (!is_array($entry) || !is_string($entry['path'] ?? null)) {
+            throw new RuntimeException('Each generated rules manifest entry must contain a string path.');
+        }
+
+        $entries[] = $entry;
+    }
+
+    return $entries;
+}
+
+/**
+ * @return non-empty-string
+ */
+function antigravityMetadataPrefix(string $content): string
+{
+    expect(preg_match('/\A(?<metadata>---\n.*?\n---\n\n)/s', $content, $matches))->toBe(1);
+
+    return $matches['metadata'] ?? throw new RuntimeException('Generated Antigravity rule metadata is missing.');
+}
+
+function antigravityMetadataValue(string $content, string $key): string
+{
+    expect(preg_match('/^' . preg_quote($key, '/') . ': (?<value>".*")$/m', $content, $matches))->toBe(1);
+
+    return $matches['value'] ?? throw new RuntimeException("Generated Antigravity {$key} metadata is missing.");
+}
+
+/**
  * @return list<\SplFileInfo>
  */
 function oversizedAntigravitySources(string $sourceRoot): array
@@ -218,7 +259,12 @@ function oversizedAntigravitySources(string $sourceRoot): array
 function expectAntigravityRuleParts(string $root, string $relativePath, string $sourceContent, array $manifestPaths): void
 {
     $index = $root . '/.agents/rules/' . $relativePath;
-    $parts = glob(substr($index, 0, -3) . '.part-*.md') ?: [];
+    $parts = glob(substr($index, 0, -3) . '.part-*.md');
+
+    if ($parts === false) {
+        throw new RuntimeException("Cannot list the generated rule parts for {$relativePath}.");
+    }
+
     $indexContent = (string) file_get_contents($index);
     sort($parts, SORT_STRING);
 
@@ -239,30 +285,24 @@ function expectAntigravityRuleParts(string $root, string $relativePath, string $
         expect($content)->toStartWith($metadata);
         expect($indexContent)->toContain(basename($part));
         expect($manifestPaths)->toContain('.agents/rules/' . ltrim(str_replace($root . '/.agents/rules', '', $part), '/'));
-        expect(preg_match('/\\A(?<metadata>---\\n.*?\\n---\\n\\n)/s', $content, $capturedMetadata))->toBe(1);
-        $bodies[] = substr($content, strlen($capturedMetadata['metadata']));
+        $bodies[] = substr($content, strlen(antigravityMetadataPrefix($content)));
     }
 
     expect(implode('', $bodies))->toBe($sourceBody);
 }
 
+/**
+ * @return non-empty-string
+ */
 function expectAntigravityPartMetadata(string $indexContent, string $sourceFrontMatter): string
 {
-    $metadataSeparator = strpos($indexContent, "---\n\n");
-    expect($metadataSeparator)->not->toBeFalse();
-
-    if ($metadataSeparator === false) {
-        throw new RuntimeException('Generated Antigravity rule metadata separator is missing.');
-    }
-
-    $metadata = substr($indexContent, 0, $metadataSeparator + strlen("---\n\n"));
+    $metadata = antigravityMetadataPrefix($indexContent);
     expect($metadata)->toStartWith("---\ntrigger:");
     $sourceGlobs = InstallerFrontMatter::paths($sourceFrontMatter);
 
     if ($sourceGlobs === []) {
         expect($metadata)->toBe("---\ntrigger: always_on\n---\n\n");
     } else {
-        expect(preg_match('/^globs: (?<value>".*")$/m', $metadata, $metadataMatch))->toBe(1);
         $expectedGlobs = array_map(
             static fn (string $glob): string => str_replace(
                 ['.claude/run/', '.codex/run/', '.claude/rules/', '.codex/rules/'],
@@ -271,7 +311,7 @@ function expectAntigravityPartMetadata(string $indexContent, string $sourceFront
             ),
             $sourceGlobs,
         );
-        expect(json_decode($metadataMatch['value'], associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
+        expect(json_decode(antigravityMetadataValue($metadata, 'globs'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR))
             ->toBe(implode(',', $expectedGlobs));
     }
 
