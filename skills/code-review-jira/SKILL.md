@@ -28,6 +28,7 @@ Perform code review for JIRA issues by analyzing related pull requests (the revi
 ## Execution
 
 ### 1. Load Context
+Reuse validated PR and assignment documents as prescribed in the shared wrapper contract, including at checkout and issue analysis. The loader steps below fetch only missing or stale documents.
 - Load JIRA context by running `skills/code-review-jira/scripts/load-issue.sh <KEY|URL>`. The script accepts a bare key (`ACME-1234`), a `/browse/<KEY>` URL, or any URL containing `?selectedIssue=<KEY>`. Read issue header, description, comments, attachments, subtasks, issue links, custom fields, `devSummary`, and `pullRequests` off the resulting JSON document.
 - The context-brief and comment-array helpers are `skills/code-review-jira/scripts/gather-issue-context.sh <KEY|URL>` and `skills/code-review-jira/scripts/parse-comments.sh <KEY|URL>`. The brief renders the issue plus its comments, attachments, recursively-loaded linked issues, and an inventory of external URLs. `acli` cannot download attachments. Record unavailable attachment evidence in the handoff.
 - Use acli for JIRA reads and for an ordinary summary write in this review flow. The screenshot summary and the operator edit use the bound public-API session of `skills/code-review-jira/scripts/jira_comment_api.py` (`@skills/pr-summary/SKILL.md` *Publishing*). Record fields unavailable from the CLI as unverified.

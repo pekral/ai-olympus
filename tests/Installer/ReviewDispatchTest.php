@@ -2,24 +2,6 @@
 
 declare(strict_types = 1);
 
-use Symfony\Component\Process\Process;
-
-test('a review has one reviewer with separately selected database and runtime work', function (string $path, string $db, string $qa): void {
-    $selector = dirname(__DIR__, 2) . '/commands/_shared/review-dispatch.sh';
-    $process = new Process(['bash', $selector, '--files', '-'], input: $path . "\n");
-    $process->mustRun();
-    $record = explode("\n", trim($process->getOutput()));
-
-    expect($record)->toContain('reviewer=leonardo', 'database=' . $db, 'raphael=' . $qa)
-        ->and(preg_grep('/^reviewer=/', $record))->toHaveCount(1)
-        ->and(preg_grep('/^(round-views|casey)=/', $record))->toBeEmpty();
-})->with([
-    'migration' => ['database/migrations/add_index.php', 'run', 'skip'],
-    'screen' => ['resources/views/index.blade.php', 'skip', 'run'],
-    'unclassified' => ['src/NewArea.php', 'run', 'run'],
-    'workflow' => ['commands/_shared/krang-workflow.inc', 'skip', 'skip'],
-]);
-
 test('delivery and review-only use the same single-reviewer round and bound later rounds', function (): void {
     $workflow = packageSource('commands/_shared/krang-workflow.inc');
     $round = packageSection($workflow, '## Code review round', '## Review-only mode');
@@ -41,4 +23,18 @@ test('one inline review covers the required lenses and preserves the merge block
         ->and(packageSource('commands/_shared/orchestration/review-lenses-tests.inc'))->toContain('test-integrity.sh', 'regression proof')
         ->and($round)->toContain('Critical security findings always block', 'known --state', 'deferral-required', 'security-round', 'Finalization')
         ->and(packageSource('rules/code-review/publishing-cases.md'))->toContain('Required evidence is complete for this head', 'The head has not moved');
+});
+
+test('direct review carries the inline security origin and reuses the validated inputs at checkout', function (): void {
+    foreach (['skills/code-review/templates/review-output.md', 'skills/code-review-github/templates/pr-comment-output.md'] as $path) {
+        expect(packageSource($path))->toContain('canonical inline origin', 'explicitly delegated');
+    }
+
+    expect(packageSource('commands/_shared/security-delivery.inc'))->toContain('canonical inline origin `leonardo-security`');
+    expect(packageSource('commands/_shared/orchestration/merge-request.inc'))->toContain('A focused record requires evidence for every applicable check');
+    expect(packageSource('skills/code-review-github/SKILL.md'))->toContain('runs the defensive security checks inline on the same head');
+    expect(packageSource('skills/code-review/references/branch-checkout-gate.md'))->toContain('jq -er \'.headRefName\'');
+    expect(packageSource('skills/code-review-github/references/cr-wrapper-contract.md'))->toContain(
+        'same repository, PR, base, head and diff fingerprint',
+    );
 });

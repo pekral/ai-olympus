@@ -1310,17 +1310,17 @@ The value reaches the page unescaped.
 **Fix:** Escape the value before it is printed.'
 
   # 1. a finding on a changed line is an Actionable comments entry of one review that carries no inline comment, and
-  local typed_id f_typed typed_disposition evidence_text
-  evidence_text=$'S1 line\n### Fenced claim\n```text\nliteral\n```'
-  sed '/^## Findings/,$d' "$tmp/meta.md" | sed -e 's/Critical 1 · Moderate 1/Critical 0 · Moderate 1/' -e 's/open Critical: 1 · one open Critical finding/open Critical: 0 · one Moderate finding/' >"$tmp/typed-meta.md"
-  cat >>"$tmp/typed-meta.md" <<'MD'
+  typed_origin_roundtrip() {
+    local origin="$1" typed_id f_typed typed_disposition evidence_text
+    evidence_text=$'S1 line\n### Fenced claim\n```text\nliteral\n```'
+    sed '/^## Findings/,$d' "$tmp/meta.md" | sed -e 's/Critical 1 · Moderate 1/Critical 0 · Moderate 1/' -e 's/open Critical: 1 · one open Critical finding/open Critical: 0 · one Moderate finding/' >"$tmp/typed-meta.md"
+    cat >>"$tmp/typed-meta.md" <<'MD'
 ## Findings
 
 ### 🟠 Moderate 1. Copied step
 
 - **Location:** `src/A.php:10`
 - **Rule:** `@rules/php/core-standards.md#structure`
-- **Raised by:** splinter
 - **Impact:** The same lookup runs twice.
 - **Evidence:** logic-trace — the step is copied.
 - **Faulty Example:** Two identical lookups.
@@ -1334,60 +1334,70 @@ The value reaches the page unescaped.
 - **S3 result:** not-met
 - **S3 evidence:** No external input reaches the lookup.
 MD
-  printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')" >>"$tmp/typed-meta.md"
-  typed_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
-  typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
-  printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
-  f_typed="$(jq -cn --arg id "$typed_id" --arg e "$evidence_text" --argjson filed "$typed_disposition" '
-    {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",
-     splinter_provenance:"splinter",security_assessment:"not-met",s1:{result:"not-met",evidence:$e},
-     s2:{result:"not-met",evidence:"No protected resource is read."},s3:{result:"not-met",evidence:"No external input reaches the lookup."},disposition:$filed}')"
-  local typed_repo="$tmp/typed-repo" typed_state='.claude/run/typed.json' typed_helper="$HERE/../review-state.sh"
-  mkdir -p "$typed_repo/.claude/run"
-  git -C "$typed_repo" init -q
-  printf '%s\n' '{"name":"o/r","extra":{"ai-olympus":{"review":{"max-iterations":1}}}}' >"$typed_repo/composer.json"
-  git -C "$typed_repo" add composer.json
-  git -C "$typed_repo" -c user.email=fixture@example.invalid -c user.name=fixture commit -qm manifest
-  git -C "$typed_repo" update-ref refs/remotes/origin/main HEAD
-  git -C "$typed_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-  (
-    cd "$typed_repo"
-    local -a typed_command=(env "PATH=$bin:$PATH" GH_PRIVATE=true "$typed_helper")
-    "${typed_command[@]}" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
-    sed '/^- \*\*Filed disposition:/,$d' "$tmp/typed-meta.md" >"$tmp/before-filing.md"
-    "${typed_command[@]}" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
-    "${typed_command[@]}" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
-    "${typed_command[@]}" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
-  )
-  POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$f_typed]"
-  [[ "$rc" == 0 ]]
-  record_of >"$tmp/typed-captured.md"
-  visible_of >"$tmp/typed-visible.md"
-  if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
-  bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
-  bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$tmp/typed-records.jsonl" >/dev/null
-  jq -es --argjson expected "$f_typed" --arg rev "$sha" '
-    def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
-    length == 1 and (.[0] | .schema == 2 and .severity == "medium" and .security == false and .revision == $rev and fields == ($expected | fields))
-  ' "$tmp/typed-records.jsonl" >/dev/null
-  jq -n --arg rev "$sha" --slurpfile verified "$tmp/typed-verified.json" --slurpfile findings "$tmp/typed-records.jsonl" '
-    {summary:"security: owned by leonardo",head_sha:$rev,delivered_sha:$rev,findings:$findings,verified_dispositions:$verified[0].verified_dispositions}' >"$tmp/delivery.json"
-  php "$HERE/../security-delivery.php" <"$tmp/delivery.json"
-  for alteration in '.findings[0].disposition.reason = "changed"' '.verified_dispositions = []' '.findings[0].severity = "critical"' '.findings[0].s2.result = "unknown"' '.findings[0].s3.result = "met"'; do
-    jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-refused.json"
-    if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
-  done
-  for alteration in 'del(.findings)' '.findings = null' '.findings = []'; do
-    jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-empty.json"
-    php "$HERE/../security-delivery.php" <"$tmp/delivery-empty.json"
-    jq '.delivered_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$tmp/delivery-empty.json" >"$tmp/delivery-refused.json"
-    if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
-  done
-  POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.s1.evidence = "changed"' <<<"$f_typed")]"
-  [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
-  GH_PRIVATE_VALUE=false run_post "[$(jq '.do_not_file_publicly = true' <<<"$f_typed")]"
-  [[ "$rc" == 0 ]]
-  jq -e --arg id "$typed_id" '.body | (contains($id) or contains("Copied step") or contains("Fenced claim")) | not' "$tmp/review.json" >/dev/null
+    printf -- '- **Raised by:** %s\n' "$origin" >>"$tmp/typed-meta.md"
+    printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')" >>"$tmp/typed-meta.md"
+    typed_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
+    typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
+    printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
+    f_typed="$(jq -cn --arg origin "$origin" --arg id "$typed_id" --arg e "$evidence_text" --argjson filed "$typed_disposition" '
+      {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",
+       raised_by:$origin,splinter_provenance:$origin,security_assessment:"not-met",s1:{result:"not-met",evidence:$e},
+       s2:{result:"not-met",evidence:"No protected resource is read."},s3:{result:"not-met",evidence:"No external input reaches the lookup."},disposition:$filed}')"
+    local typed_repo="$tmp/typed-repo-$origin" typed_state='.claude/run/typed.json' typed_helper="$HERE/../review-state.sh"
+    mkdir -p "$typed_repo/.claude/run"
+    git -C "$typed_repo" init -q
+    printf '%s\n' '{"name":"o/r","extra":{"ai-olympus":{"review":{"max-iterations":1}}}}' >"$typed_repo/composer.json"
+    git -C "$typed_repo" add composer.json
+    git -C "$typed_repo" -c user.email=fixture@example.invalid -c user.name=fixture commit -qm manifest
+    git -C "$typed_repo" update-ref refs/remotes/origin/main HEAD
+    git -C "$typed_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+    (
+      cd "$typed_repo"
+      local -a typed_command=(env "PATH=$bin:$PATH" GH_PRIVATE=true "$typed_helper")
+      "${typed_command[@]}" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
+      sed '/^- \*\*Filed disposition:/,$d' "$tmp/typed-meta.md" >"$tmp/before-filing.md"
+      "${typed_command[@]}" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
+      "${typed_command[@]}" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
+      "${typed_command[@]}" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
+    )
+    POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$f_typed]"
+    [[ "$rc" == 0 ]]
+    record_of >"$tmp/typed-captured.md"
+    visible_of >"$tmp/typed-visible.md"
+    if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
+    bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
+    bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$tmp/typed-records.jsonl" >/dev/null
+    jq -es --argjson expected "$f_typed" --arg rev "$sha" '
+      def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
+      length == 1 and (.[0] | .schema == 2 and .severity == "medium" and .security == false and .revision == $rev and fields == ($expected | fields))
+    ' "$tmp/typed-records.jsonl" >/dev/null
+    jq -n --arg rev "$sha" --slurpfile verified "$tmp/typed-verified.json" --slurpfile findings "$tmp/typed-records.jsonl" '
+      {summary:"security: owned by leonardo",head_sha:$rev,delivered_sha:$rev,findings:$findings,verified_dispositions:$verified[0].verified_dispositions}' >"$tmp/delivery.json"
+    if [[ "$origin" == leonardo-security ]]; then
+      jq '.summary = "0 Critical · 1 Moderate" | del(.delivered_sha)' "$tmp/delivery.json" >"$tmp/inline-delivery.json"
+      mv "$tmp/inline-delivery.json" "$tmp/delivery.json"
+    fi
+    php "$HERE/../security-delivery.php" <"$tmp/delivery.json"
+    for alteration in '.findings[0].disposition.reason = "changed"' '.verified_dispositions = []' '.findings[0].severity = "critical"' '.findings[0].s2.result = "unknown"' '.findings[0].s3.result = "met"'; do
+      jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-refused.json"
+      if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+    done
+    POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.s1.evidence = "changed"' <<<"$f_typed")]"
+    [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
+    GH_PRIVATE_VALUE=false run_post "[$(jq '.do_not_file_publicly = true' <<<"$f_typed")]"
+    [[ "$rc" == 0 ]]
+    jq -e --arg id "$typed_id" '.body | (contains($id) or contains("Copied step") or contains("Fenced claim")) | not' "$tmp/review.json" >/dev/null
+    if [[ "$origin" == splinter ]]; then
+      for alteration in 'del(.findings)' '.findings = null' '.findings = []'; do
+        jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-empty.json"
+        php "$HERE/../security-delivery.php" <"$tmp/delivery-empty.json"
+        jq '.delivered_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$tmp/delivery-empty.json" >"$tmp/delivery-refused.json"
+        if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+      done
+    fi
+  }
+  typed_origin_roundtrip splinter
+  typed_origin_roundtrip leonardo-security
   # the body holds the hidden record
   run_post "[$f_in]"
   check 'post exits 0' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
@@ -2341,7 +2351,7 @@ REPORT
   # `raised_by`, or the review record of the finding carries it in `Raised by`
   printf '[%s]' "$(shot_entry "$shot_id" bug head)" >"$shot_manifest"
   local view_by shot_view_record="$tmp/shot-view-review.md"
-  for view_by in splinter both; do
+  for view_by in splinter both leonardo-security; do
     POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg by "$view_by" '. + {raised_by: $by}' <<<"$f_shot_a")]"
     check "a finding raised by the independent security view ($view_by) publishes text only although its capture is approved" \
       "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && jq -e '.body | contains("Cannot save form")' "$tmp/review.json" >/dev/null && echo yes || echo no)"
