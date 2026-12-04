@@ -13,6 +13,14 @@ The pre-PR self-check verifies deterministic evidence. Its result records the ch
 3. **Record each item's result in the handoff**, so the orchestrator and the reviewer see what was verified rather than assuming it. A self-check whose result nobody can read is indistinguishable from one that did not run.
 4. **Stop as `Blocked` when an item cannot be satisfied.** A failing test on the changed surface, a red static-analysis run, or an acceptance criterion with no implementation is a stop — never a PR opened knowingly carrying it.
 
+## Evidence for the handoff and pull request
+
+Use the actual diff from `references/diff-impact-check.md`, including pending edits. Record each result once in the handoff and use the same compact evidence in the PR body’s **Testing** section. Quote only public-safe fixture values in the PR. Keep secrets and personal data private.
+
+- **Reuse** — start with the pre-flight Map search. For each new or changed behaviour, check the project for an existing implementation, then compare the changed blocks with each other across hunks and files. Reuse an equivalent implementation or consolidate repeated logic. Record the behaviour or terms searched, scope and reused location, or the terms and scope that yielded no match, for both searches.
+- **Entry points** — use the reader and writer inventory and dispositions from step 5 of `references/diff-impact-check.md`.
+- **Criteria** — use the scenario table from context preparation when present. For each acceptance criterion name its proving test (`path::test`), the assignment’s input values and scenarios, and the expected outcome the test asserts. Include each stated boundary or variant. A passing test that uses different data or omits a required scenario leaves the criterion uncovered. Add the missing coverage and run it. If any criterion still lacks a passing test with the stated data, return `Blocked` before opening the PR.
+
 ## The boundary
 
 - **It is not a review.** It invokes no review skill, produces no severity-graded findings, and gates nothing on a finding count. List judgments requiring independent review separately.

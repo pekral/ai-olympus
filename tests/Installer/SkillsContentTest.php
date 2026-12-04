@@ -75,6 +75,23 @@ test('unified resolve-issue skill runs a lightweight self-check before PR creati
     expect($selfCheckSection)->not->toContain('@skills/code-review-jira/SKILL.md');
 });
 
+test('the pre-PR handoff supplies all three evidence fields published under Testing', function (): void {
+    $selfCheck = packageSource('skills/resolve-issue/references/pre-pr-self-check.md');
+    $template = packageSource('skills/resolve-issue/templates/pull-request-body.md');
+    $testing = explode("\n## ", explode('## ✅ Testing', $template, 2)[1], 2)[0];
+
+    foreach (['Reuse', 'Entry points', 'Criteria'] as $field) {
+        expect($selfCheck)->toContain('- **' . $field . '**')
+            ->and($testing)->toContain('- **' . $field . '**');
+    }
+
+    expect($selfCheck)->toContain('terms and scope that yielded no match', 'lacks a passing test with the stated data, return `Blocked`');
+    expect(packageSource('skills/resolve-issue/references/diff-impact-check.md'))->toContain(
+        'all readers and writers',
+        'excluded entry point give the reason',
+    );
+});
+
 test('draft-PR-until-review-converges policy is wired through the rule and the PR-lifecycle skills', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
