@@ -27,10 +27,10 @@ publish_summary() {
   # These mktemp files are private to this invocation and removed by the entry point's EXIT trap.
   printf '%s' "$EMAIL" >"$SENT_TEXT_TMP"
   printf '%s' "$ACCOUNT_ID" >"$CARRIED_ADF_TMP"
-  local -a identity=(-L "$SCRIPT_DIR/../../_shared" --rawfile email "$SENT_TEXT_TMP" --rawfile account "$CARRIED_ADF_TMP" --arg marker "$MARKER_TEXT" --arg byline "$RETIRED_BYLINE")
+  local -a identity=(-L "$SCRIPT_DIR/../../_shared" -L "$SCRIPT_DIR" --rawfile email "$SENT_TEXT_TMP" --rawfile account "$CARRIED_ADF_TMP" --arg marker "$MARKER_TEXT" --arg byline "$RETIRED_BYLINE")
   # jq owns the variables in its program.
   # shellcheck disable=SC2016
-  local query='include "review-trust";
+  local query='include "review-trust"; include "summary-content";
     def retired_byline: .body.content[0] | type == "object" and .type == "paragraph"
       and ([.content[]? | .text? // ""] | join("") | startswith($byline));
     def legacy_summary_marker:
@@ -40,7 +40,7 @@ publish_summary() {
           and (.text | test("^" + $marker + "( lines=([0-9a-f]{8}(,[0-9a-f]{8})*)?)?\\z")))));
     def summary_author: ($account | length) > 0 and .author.accountId == $account
       and ((.author.emailAddress // "") as $address | $address == "" or $address == $email);
-    def same_adf($adf): .body == $adf;
+    def same_adf($adf): (.body | bare_mentions) == ($adf | bare_mentions);
     def valid_id: (.id | tostring) | test("^[1-9][0-9]*$");
   '
   if [[ -z "$ACCOUNT_ID" ]]; then

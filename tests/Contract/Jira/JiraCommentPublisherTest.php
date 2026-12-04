@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
@@ -59,8 +59,11 @@ if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" ]]; then
     else
       jq -c --slurpfile created "$FAKE_ACLI_CREATE_BODY" '
         ($created[0] | walk(if type == "object" and .type? == "text" and ((.text? // "") | test(":actor=")) then .text = "" else . end)) as $unmarked
+        # Jira stores every mention with the display name and the access level added.
+        | ($created[0] | walk(if type == "object" and .type? == "mention" then .attrs += {accessLevel: "", text: "＠Petr Example"} else . end)) as $enriched
         | walk(if type == "object" and .body? == "@created" then .body = $created[0]
                elif type == "object" and .body? == "@created-unmarked" then .body = $unmarked
+               elif type == "object" and .body? == "@created-enriched" then .body = $enriched
                else . end)' <<<"$FAKE_ACLI_LIST_AFTER_JSON"
     fi
   else
@@ -1899,7 +1902,7 @@ test('the JIRA publisher touches no comment when two new comments match the sent
     'neither carries the marker' => ['@created-unmarked'],
 ]);
 
-test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a question', function (): void {
+test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a question and finds it stored with enriched mentions', function (): void {
     $packageDir = dirname(__DIR__, 3);
     $fixture = createJiraCommentPublisherFixture();
     $source = (string) file_get_contents($packageDir . '/tests/Fixtures/jira-cr-comment/review.wiki');
@@ -1913,10 +1916,10 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
         'FAKE_ACLI_ADF' => $fixture['adf'],
         'FAKE_ACLI_CALLS' => $fixture['calls'],
         'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
-        'FAKE_ACLI_CREATE_JSON' => '{"id":"10123"}',
+        'FAKE_ACLI_CREATE_JSON' => '{}',
         'FAKE_ACLI_EMAIL' => 'bot@example.com',
         'FAKE_ACLI_LIST_AFTER_JSON' => '{"fields":{"comment":{"comments":[{"id":"10123","author":{"accountId":"acc-1",'
-            . '"emailAddress":"bot@example.com"},"body":"@created"}],"total":1,"startAt":0}}}',
+            . '"emailAddress":"bot@example.com"},"body":"@created-enriched"}],"total":1,"startAt":0}}}',
         'FAKE_ACLI_LIST_JSON' => '{"fields":{"comment":{"comments":[],"total":0,"startAt":0}}}',
         'FAKE_ACLI_SEARCH_JSON' => '{"issues":[{"fields":{"assignee":{"accountId":"acc-1"}}}]}',
         'PATH' => $fixture['bin'] . PATH_SEPARATOR . jiraCommentSystemPath(),
@@ -1926,6 +1929,7 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
         $process->run();
 
         expect($source)->toContain('ℹ️')
+            ->and($source)->toContain('[~accountid:')
             ->and($process->getErrorOutput())->not->toContain('retired icon')
             ->and($process->getExitCode())->toBe(0)
             ->and($process->getErrorOutput())->toContain('action=created id=10123')
