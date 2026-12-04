@@ -520,7 +520,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the header has a `Gate basis:` line for a gate that green CI on the head carried (#759).
         // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
         // Re-baselined: the GitHub review opens with a summary paragraph, lists no covered finding, and mentions the author on each finding to fix (#823).
-        'rules/code-review/general.md' => '58d9e2e5d5aa2238bff7fc230b0baae53a49888d4f04f9c2eb8d38ac8852ce94',
+        'rules/code-review/general.md' => 'a214be6fa75d470e93cd8ee421b217bc747332f3a1d29d8f9acc5e72987e2443',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
