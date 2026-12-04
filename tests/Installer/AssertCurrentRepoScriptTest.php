@@ -43,12 +43,10 @@ test('composer check actually runs the shared shell self-tests', function (): vo
 });
 
 test('CR wrappers keep the opt-in inline-security-pass skip, which no shipped agent sets', function (): void {
-    foreach (['specialized-reviews', 'tracker-review-lenses'] as $protocol) {
-        $content = packageSource('commands/_shared/orchestration/' . $protocol . '.inc');
-        expect($content)->toContain('SECURITY_OWNER=leonardo');
-        expect($content)->toContain('Absence of the flag means it runs');
-        expect($content)->toContain('security: owned by leonardo');
-    }
+    $delivery = packageSource('commands/_shared/security-delivery.inc');
+    expect($delivery)->toContain('The root session selects the inline security pass by default.')
+        ->and($delivery)->toContain('Only when a separate security review has actually been assigned')
+        ->and($delivery)->toContain('security: owned by leonardo', 'Missing delivery blocks publication as covered.');
 
     // No shipped agent sets it any more: leonardo is the single reviewer, so the wrapper's inline
     // security pass IS her security pass and suppressing it would skip the review with nothing
@@ -56,7 +54,7 @@ test('CR wrappers keep the opt-in inline-security-pass skip, which no shipped ag
     // second, concurrent security pass (issue #179).
     $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('Never set `SECURITY_OWNER=leonardo`');
-    expect($leonardo)->toContain('setting it here would skip the pass with nothing behind it');
+    expect($leonardo)->toContain('You own every security check in every round');
 });
 
 test('a skipped security pass has somewhere to be declared on the summary line', function (): void {

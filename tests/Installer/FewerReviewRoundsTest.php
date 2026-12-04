@@ -26,7 +26,7 @@ test('a CRITICAL run escalates every implementer and reviewer dispatch from the 
         ->toContain('**A `CRITICAL` tier is that evidence, so it escalates from the first dispatch.**')
         ->toContain(
             '- **Every implementer and reviewer dispatch of a `CRITICAL` run is escalated from round 1:** the implementation, '
-                . 'every fix round of `donatello`, and every review round of `leonardo` and `splinter`.',
+                . 'every fix round of `donatello`, and every review round of `leonardo`.',
         )
         ->toContain('The routing ledger carries one `escalation` line per role, with the reason `tier CRITICAL — from the first dispatch`.')
         ->toContain('- **`FAST` and `STANDARD` stay default-first.**');
@@ -35,7 +35,7 @@ test('a CRITICAL run escalates every implementer and reviewer dispatch from the 
         ->toContain('  - **A `CRITICAL` run is escalated from its first dispatch:**')
         ->toContain('The rounds take the plan\'s `loop_model_tier`.')
         ->toContain('  - **On `FAST` and `STANDARD` never escalate pre-emptively** — the evidence comes first.')
-        ->toContain('Dispatch `leonardo` at the **escalated tier** when the final tier is `CRITICAL` (with `splinter` and the fix rounds)');
+        ->toContain('Dispatch `leonardo` at the **escalated tier** when the final tier is `CRITICAL` (alongside the fix rounds)');
 });
 
 test('the planner prints the loop tier, escalated from round 1 only on CRITICAL (issue #599)', function (string $arguments, string $expected): void {
@@ -194,7 +194,7 @@ test('a round after a small delta runs only the lenses the delta can affect (iss
         ->toContain("SMALL_DELTA_FILES=5\nSMALL_DELTA_LINES=100\n");
 
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
-        ->toContain('Pass its `depth` to every view (`bebop`, `rocksteady`, `baxter`, `splinter`) and to `leonardo` as `review depth: <depth>`');
+        ->toContain('Pass its `review depth: <depth>`, previous reviewed head, current delta and unresolved findings.');
     expect(fewerRoundsFile('agents/leonardo.md'))
         ->toContain(
             'When the dispatch carries `review depth: light`, run only the lenses of `@rules/code-review/general.md` *A light round after a small delta*',
@@ -292,7 +292,7 @@ test('the delta lists name a rename under both paths, and krang may compute the 
         ->toContain('`git diff --no-renames --numstat <reviewedRevision>..<head SHA>`');
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain('with `git fetch origin <head SHA>` and `git diff --no-renames --name-only|--numstat <reviewedRevision>..<head SHA>` redirected into')
-        ->toContain('step 2 against the round\'s head SHA in `${BRIEF%.md}.delta`');
+        ->toContain('Use the changed paths and numstat for the delta as specified in `commands/_shared/orchestration/review-review-state.inc`');
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain(
             '`<commands>/_shared/review-state.sh scope` (*Code review round* step 1), `evaluate`, and `known` (step 3; '

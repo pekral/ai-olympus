@@ -304,12 +304,11 @@ test('the route planner takes no helper-agents input', function (): void {
         ->and(packageSource('commands/_shared/plan-route.sh'))->not->toContain('helper agents');
 });
 
-test('when forbidden, every view runs and a missing view leaves the round not converged', function (): void {
-    expect(normalizedPackageSource('commands/_shared/orchestration/helper-agents.inc'))->toContain(
-        'The views of `bebop`, `rocksteady`, `baxter`, and `splinter` each run and each'
-        . ' write their own verdict file',
-    )
-        ->and(normalizedPackageSource('rules/code-review/review-process.md'))->toContain('- **A missing view is stated, never assumed clean.**');
+test('when helpers are forbidden, one inline reviewer still reports incomplete checks', function (): void {
+    expect(normalizedPackageSource('commands/_shared/orchestration/helper-agents.inc'))
+        ->toContain('Perform one inline review as Leonardo')
+        ->and(normalizedPackageSource('commands/_shared/krang-workflow.inc'))
+        ->toContain('An incomplete required check carries its reason under `Not verified` and prevents a clean verdict.');
 });
 
 test('when forbidden, each role comes from a hashed copy taken before any checkout, and a missing copy blocks', function (string $rule): void {

@@ -6,7 +6,7 @@ paths:
 
 # Code Review — three publishing cases
 
-Moved out of `@rules/code-review/general.md` so a review that does not need it does not carry it. **Loading trigger:** a run that only processes the owner's answers to open decisions, a publish helper that rewrites a comment in place or prints `carried_lines=<n>` with `n` above zero (*One published comment per review run* in `@rules/code-review/general.md`), a `leonardo` round dispatched with `publish: when-final` (`agents/leonardo.md` *Parallel CR round*), or `krang` before it dispatches `publish: now`. A section this file names *above* or *below* without a file is in this file or in `@rules/code-review/general.md`.
+Moved out of `@rules/code-review/general.md` so a review that does not need it does not carry it. **Loading trigger:** a run that only processes the owner's answers to open decisions, a publish helper that rewrites a comment in place or prints `carried_lines=<n>` with `n` above zero (*One published comment per review run* in `@rules/code-review/general.md`), a `leonardo` round dispatched with `publish: when-final` (`agents/leonardo.md` *Code review round*), or `krang` before it dispatches `publish: now`. A section this file names *above* or *below* without a file is in this file or in `@rules/code-review/general.md`.
 
 ## The owner's answers
 
@@ -51,7 +51,7 @@ The run may still edit text that already exists: the pull-request body (for exam
 
 A `### leonardo — CR published` section of the brief is a report a person reads and never this evidence.
 
-**The orchestrator keeps what the gate decides.** *Finalization* of `commands/_shared/orchestration/process-code-review.inc` has not run when the round publishes. The review therefore carries no `Quality gate:` line, and the merge accepts the gate run of *Finalization* only through the machine gate record; without that record it runs the gate itself (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*). The promotion out of Draft and the `ready to merge` label stay with `krang`, after *Finalization* (`commands/_shared/krang-workflow.inc` *Parallel CR round* step 5). As on a `FAST` run, the `## Merge risk` heading of the pull-request body keeps the value it opened with.
+**The orchestrator keeps what the gate decides.** *Finalization* of `commands/_shared/orchestration/process-code-review.inc` has not run when the round publishes. The review therefore carries no `Quality gate:` line, and the merge accepts the gate run of *Finalization* only through the machine gate record; without that record it runs the gate itself (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*). The promotion out of Draft and the `ready to merge` label stay with `krang`, after *Finalization* (`commands/_shared/krang-workflow.inc` *Code review round* step 5). As on a `FAST` run, the `## Merge risk` heading of the pull-request body keeps the value it opened with.
 
 **A commit after the early publish** follows *When another review round runs at all — changed business logic, or a changed assignment* in `@rules/code-review/review-rounds.md`. A round that a business-logic change opens publishes its own review under this section, and the earlier review stays unchanged.
 
