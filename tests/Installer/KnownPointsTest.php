@@ -173,14 +173,13 @@ test('the tracker comment never lists a known point on JIRA and lists it after t
     $section = packageSection($skill, '### Known points', '### An issue with several pull requests');
 
     expect($section)
-        ->toContain('- **Elsewhere, new findings come first, then the known points.**')
+        ->toContain('- **On Bugsnag, new findings come first, then the known points.**')
         ->toContain('`check-jira-comment.php` refuses the retired group `Already reported in a linked issue`.')
         ->toContain('- **A known point is no point to resolve.** It carries no severity label and no count')
         ->toContain('`@rules/reports/general.md` *Three exceptions, and there is no fourth*');
 
-    foreach (['github', 'bugsnag'] as $target) {
-        expect(packageSource('skills/pr-summary/templates/pr-summary-' . $target . '.md'))->toContain('Already reported in a linked issue');
-    }
+    expect(packageSource('skills/pr-summary/templates/pr-summary-bugsnag.md'))->toContain('Already reported in a linked issue')
+        ->and(packageSource('skills/pr-summary/templates/pr-summary-github.md'))->not->toContain('## Already reported in a linked issue');
 
     expect(packageSource('skills/pr-summary/templates/pr-summary-jira.md'))->not->toContain('h3. Already reported in a linked issue');
 });
@@ -290,7 +289,7 @@ test('a security known point shows only its link in every output', function (): 
         )
         ->toContain('"a security known point with text after its link is refused: $tail_case" 3')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **A security known point carries only its link.**')
-        ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **On JIRA, and in a review-only run on GitHub, a known point is never listed.**')
+        ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **On JIRA and on GitHub, a known point is never listed.**')
         ->and(packageSource('skills/code-review-github/templates/review-body.md'))
         ->toContain('A security known point is the row `{issue, security: true}`')
         ->and(packageSource('agents/leonardo.md'))
