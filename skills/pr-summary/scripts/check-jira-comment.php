@@ -37,8 +37,6 @@ const JIRA_SUMMARY_STATUS = '(?:✅|⚠️)';
 const JIRA_SUMMARY_FINDING_TYPE = '/^\* (?:(?<icon>🔴|🟡|🟢) \{color:(?<colour>#[0-9a-f]{6})\}\*\((?<type>security|bug|tests|refactor|performance|documentation)\):\*\{color\}'
     . '|(?<question>ℹ️) \*\(question\):\*) \S/u';
 
-const JIRA_SUMMARY_KNOWN_FINDING = '/^\* \*\((?<type>security|bug|tests|refactor|performance|documentation)\):\* \S/u';
-
 const JIRA_SUMMARY_SEVERITY_COLOURS = ['🔴' => '#ae2e24', '🟡' => '#946f00', '🟢' => '#216e4e'];
 
 const JIRA_SUMMARY_SEVERITY_ORDER = ['🔴', '🟡', '🟢', 'ℹ️'];
@@ -162,6 +160,16 @@ function jiraSummaryChangesViolations(array $blocks): array
 
     if ($block['body'] === [] || $prose !== []) {
         $violations[] = 'changes: write what changed and what it affects as a few bullets, one fact per bullet';
+    }
+
+    foreach ($block['body'] as $line) {
+        $point = substr($line, strlen('* '));
+
+        $partlyBold = preg_match('/\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
+
+        if (preg_match('/^\* \S/u', $line) === 1 && $partlyBold) {
+            $violations[] = 'changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $line;
+        }
     }
 
     if ($length > JIRA_SUMMARY_MAX_CHANGES_CHARACTERS) {
@@ -531,36 +539,33 @@ function jiraSummaryBlockTypeViolations(array $body): array
     $group = 'open';
 
     foreach ($body as $index => $line) {
-        if (preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 || preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
-            $group = preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 ? 'known' : 'tracked';
+        if (preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1) {
+            $violations[] = 'findings: a finding that an already created task covers is no finding; '
+                . 'name it with its link in the opening paragraph only: ' . $line;
+            $group = 'known';
+            $previous = null;
+        } elseif (preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
+            $group = 'tracked';
             $previous = null;
         } elseif (str_starts_with($line, 'h3. ')) {
             $violations[] = 'findings: introduce the points of an earlier review with a sentence, never a heading: ' . $line;
-        } elseif (str_starts_with($line, '  ')) {
+        } elseif (str_starts_with($line, '  ') || $group === 'known') {
             continue;
         } elseif (!str_starts_with($line, '* ')) {
             $previous = null;
         } else {
-            $content = jiraSummaryItemParagraphs($body, $index);
-            $pattern = $group === 'known' ? JIRA_SUMMARY_KNOWN_FINDING : JIRA_SUMMARY_FINDING_TYPE;
-
-            if (preg_match($pattern, $line, $match) !== 1) {
-                $violations[] = $group === 'known'
-                    ? 'findings: a known point opens with its change type, for example *(bug):*: ' . $line
-                    : 'findings: a finding opens with its severity icon and its coloured type, for example 🔴 {color:#ae2e24}*(bug):*{color}, '
-                        . 'and a question with ℹ️ *(question):*: ' . $line;
+            if (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) !== 1) {
+                $violations[] = 'findings: a finding opens with its severity icon and its coloured type, for example 🔴 {color:#ae2e24}*(bug):*{color}, '
+                    . 'and a question with ℹ️ *(question):*: ' . $line;
 
                 continue;
             }
 
-            $rank = $group === 'known'
-                ? (int) array_search($match['type'], JIRA_SUMMARY_TYPE_ORDER, strict: true)
-                : jiraSummaryFindingRank($match);
+            $rank = jiraSummaryFindingRank($match);
             $violations = [
                 ...$violations,
                 ...jiraSummaryOrderViolations($previous, $rank, $line),
-                ...($group === 'known' ? ($content === [] ? [] : ['findings: this item carries only its list line: ' . $line])
-                    : jiraSummaryFindingItemViolations($line, $match, $content, $group)),
+                ...jiraSummaryFindingItemViolations($line, $match, jiraSummaryItemParagraphs($body, $index), $group),
             ];
             $previous = $rank;
         }
