@@ -1314,7 +1314,8 @@ The value reaches the page unescaped.
     local origin="$1" typed_id f_typed typed_disposition evidence_text
     evidence_text=$'S1 line\n### Fenced claim\n```text\nliteral\n```'
     sed '/^## Findings/,$d' "$tmp/meta.md" | sed -e 's/Critical 1 · Moderate 1/Critical 0 · Moderate 1/' -e 's/open Critical: 1 · one open Critical finding/open Critical: 0 · one Moderate finding/' >"$tmp/typed-meta.md"
-    cat >>"$tmp/typed-meta.md" <<'MD'
+    {
+      cat <<'MD'
 ## Findings
 
 ### 🟠 Moderate 1. Copied step
@@ -1334,8 +1335,9 @@ The value reaches the page unescaped.
 - **S3 result:** not-met
 - **S3 evidence:** No external input reaches the lookup.
 MD
-    printf -- '- **Raised by:** %s\n' "$origin" >>"$tmp/typed-meta.md"
-    printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')" >>"$tmp/typed-meta.md"
+      printf -- '- **Raised by:** %s\n' "$origin"
+      printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')"
+    } >>"$tmp/typed-meta.md"
     typed_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
     typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
     printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
