@@ -1,0 +1,22 @@
+services:
+    -
+        class: Pekral\AiOlympus\PHPStan\ChangedLineManifest
+    -
+        class: Pekral\AiOlympus\PHPStan\ChangedLineManifestRule
+        arguments:
+            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Pekral\AiOlympus\PHPStan\PrivateTestAccessRule
+        arguments:
+            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
+            - @reflectionProvider
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Pekral\AiOlympus\PHPStan\CallableParameterLimitRule
+        arguments:
+            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
+        tags:
+            - phpstan.rules.rule
