@@ -86,7 +86,8 @@ test('a Critical risk tier alone starts no memory read, and shredder returns no 
 test('the package documents the memory database as a file it never installs (issue #343)', function (): void {
     expect(codeReviewMemoryFile('SECURITY.md'))
         ->toContain(
-            '| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `ai-olympus memory migrate` and `memory add`, never `install` |',
+            '| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `ai-olympus memory migrate`, '
+            . '`memory add`, and `memory paths --update`, never `install` |',
         );
     expect(codeReviewMemoryFile('README.md'))
         ->toContain('### Code-review memory')

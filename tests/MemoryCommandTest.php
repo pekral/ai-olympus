@@ -85,6 +85,21 @@ function memoryPublish(string $root, string ...$paths): void
     }
 }
 
+function memoryPublishAll(string $root): void
+{
+    $git = 'git -C ' . escapeshellarg($root);
+    $commands = [
+        'add -A',
+        '-c user.name=test -c user.email=test@example.test -c commit.gpgsign=false commit -q -m memory-paths',
+        'update-ref refs/remotes/origin/master HEAD',
+        'symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master',
+    ];
+
+    foreach ($commands as $command) {
+        exec($git . ' ' . $command . ' 2>&1');
+    }
+}
+
 /**
  * @return list<array{kind: string, text: string, source: array{type: string, id: string}, paths: list<string>}>
  */
@@ -388,6 +403,87 @@ test('a query never returns an entry that another entry supersedes, and a longer
     installerRemoveDirectory($root);
 });
 
+test('paths reports an empty state without creating memory and ignores paths that still exist', function (): void {
+    $root = memoryRepository();
+
+    [$emptyExit, $empty] = memoryRun($root, 'paths');
+    $created = is_file($root . '/' . MEMORY_DATABASE);
+    installerWriteFile($root . '/src/Present.php', "<?php\n");
+    installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'paths' => ['src/Present.php'],
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
+    [$presentExit, $present] = memoryRun($root, 'paths');
+
+    expect($emptyExit)->toBe(0)
+        ->and($created)->toBeFalse()
+        ->and(json_decode($empty, associative: true))->toBe([
+            'memory' => MEMORY_DATABASE,
+            'missing' => [],
+            'updated' => [],
+        ])
+        ->and($presentExit)->toBe(0)
+        ->and(json_decode($present, associative: true))->toBe([
+            'memory' => MEMORY_DATABASE,
+            'missing' => [],
+            'updated' => [],
+        ]);
+
+    installerRemoveDirectory($root);
+});
+
+test('paths updates an exact Git rename but retains deleted and split-path lessons', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
+    installerWriteFile($root . '/legacy/Split.php', "first\nsecond\n");
+    memoryPublish($root, 'legacy');
+    installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
+        'added' => '2026-12-03',
+        'evidence' => 'https://example.test/pull/735',
+        'lesson' => 'Preserve the component guard.',
+        'paths' => ['legacy/OldAlpha.php', 'legacy/Deleted.php', 'legacy/Split.php'],
+        'role' => 'shared',
+        'rule' => 'Keep its existing guard when editing it.',
+        'slug' => 'renamed-component',
+        'source' => 'https://example.test/pull/735',
+        'trigger' => 'Editing the original component',
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
+
+    mkdir($root . '/modern');
+    exec('git -C ' . escapeshellarg($root) . ' mv legacy/OldAlpha.php modern/NewBeta.php 2>&1');
+    unlink($root . '/legacy/Split.php');
+    installerWriteFile($root . '/modern/PartOne.php', "first\n");
+    installerWriteFile($root . '/modern/PartTwo.php', "second\n");
+    memoryPublishAll($root);
+
+    [, $before] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
+    [$reportedExit, $reported] = memoryRun($root, 'paths');
+    [$updatedExit, $updated] = memoryRun($root, 'paths', '--update');
+    [, $renamed] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
+    [, $deleted] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'legacy/Deleted.php');
+
+    expect($reportedExit)->toBe(0)
+        ->and(memorySlugs($before))->toBe([])
+        ->and(json_decode($reported, associative: true))->toBe([
+            'memory' => MEMORY_DATABASE,
+            'missing' => ['legacy/Deleted.php', 'legacy/OldAlpha.php', 'legacy/Split.php'],
+            'updated' => [],
+        ])
+        ->and($updatedExit)->toBe(0)
+        ->and(json_decode($updated, associative: true))->toBe([
+            'memory' => MEMORY_DATABASE,
+            'missing' => ['legacy/Deleted.php', 'legacy/Split.php'],
+            'updated' => ['legacy/OldAlpha.php' => 'modern/NewBeta.php'],
+        ])
+        ->and(memorySlugs($renamed))->toBe(['renamed-component'])
+        ->and(memoryItems($renamed)[0]['paths'])->toBe(['modern/NewBeta.php', 'legacy/Deleted.php', 'legacy/Split.php'])
+        ->and(memorySlugs($deleted))->toBe(['renamed-component']);
+
+    installerRemoveDirectory($root);
+});
+
 test('a query honours a supersede marker only as the whole example of a later entry that names an existing slug', function (): void {
     $root = memoryRepository();
     $entries = [
@@ -613,6 +709,7 @@ test('the memory command explains its usage, and a query never takes free text',
     'a run directory the memory never lives in' => ['query', '--role', 'donatello', '--symbol', 'a', '--run-dir', 'build/run'],
     'migrate with an unknown flag' => ['migrate', '--force', 'x'],
     'no action' => [],
+    'paths with duplicate update flags' => ['paths', '--update', '--update'],
 ]);
 
 test('the help text advertises the memory command', function (): void {
@@ -622,7 +719,7 @@ test('the help text advertises the memory command', function (): void {
 
     expect($output)->toContain(
         'memory migrate | memory add --entry <file.json> | memory query --role <role> '
-        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>]',
+        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>] | memory paths [--update]',
     );
     expect($output)->toContain('per-user code-review memory (SQLite with FTS5)');
 });
