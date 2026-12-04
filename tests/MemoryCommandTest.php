@@ -448,8 +448,9 @@ test('stats persist actual offers and confirmed use, and only propose stale less
     ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/stale.json')[0])->toBe(0)
         ->and(memoryRun($root, 'add', '--entry', '.claude/run/legacy.json')[0])->toBe(0);
-    (new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE))
-        ->exec('UPDATE memory_entries SET added = \'\' WHERE slug = \'legacy-lesson\'');
+    $legacy = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $legacy->exec('UPDATE memory_entries SET added = \'\' WHERE slug = \'legacy-lesson\'');
+    unset($legacy);
 
     [$initialExit, $initial] = memoryRun($root, 'stats');
     [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');
