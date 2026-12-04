@@ -189,6 +189,11 @@ function renderReview(array $walkthroughChanges = [], ?array $findings = null): 
 /**
  * Compares rendered text with a committed expected file, or rewrites the file when the update flag is set.
  */
+function reviewLayoutOpening(): string
+{
+    return 'Before the merge, three points to fix remain. The pull-request author should fix the three points marked “Fix in this PR”. 👍';
+}
+
 function reviewLayoutGolden(string $name, string $actual): string
 {
     $path = reviewLayoutFixtureDir() . '/' . $name;
@@ -237,36 +242,40 @@ test('the review request carries no inline comment, and every finding on a chang
         ->and($review['inline'])->toBeFalse()
         ->and($review['body'])->not->toContain('cr-inline')
         ->and($actionable)->toContain('<summary><strong>Actionable comments (3)</strong></summary>')
-        ->and($actionable)->toContain('**🟠 Moderate 1 — The daily invitation limit has its own counter** · '
+        ->and($actionable)->toContain('🟡 **(bug):** The daily invitation limit has its own counter · '
             . '<code>app/Http/Controllers/Workspace/InvitationController.php&#58;27</code>');
 });
 
-test('the visible body is the summary, then Merge Risk, Walkthrough, Where to test, and Actionable comments, in that order', function (): void {
-    $review = renderReview();
-    $positions = array_map(
-        static fn (string $needle): int|false => strpos($review['visible'], $needle),
-        [
-            reviewLayoutSummary(),
-            '<summary><strong>Merge Risk:</strong>',
-            '<summary><strong>Walkthrough</strong>',
-            '<summary><strong>Where to test</strong>',
-            '<summary><strong>Actionable comments (3)</strong>',
-        ],
-    );
+test(
+    'the visible body is the opening paragraph, the summary, Merge Risk, Walkthrough, Where to test, and Actionable comments, in order',
+    function (): void {
+        $review = renderReview();
+        $positions = array_map(
+            static fn (string $needle): int|false => strpos($review['visible'], $needle),
+            [
+                reviewLayoutOpening(),
+                reviewLayoutSummary(),
+                '<summary><strong>Merge Risk:</strong>',
+                '<summary><strong>Walkthrough</strong>',
+                '<summary><strong>Where to test</strong>',
+                '<summary><strong>Actionable comments (3)</strong>',
+            ],
+        );
+    
+        $sorted = $positions;
+        sort($sorted);
+    
+        expect($positions[0])->toBe(0)
+            ->and($positions)->not->toContain(false)
+            ->and($positions)->toBe($sorted);
+    },
+);
 
-    $sorted = $positions;
-    sort($sorted);
-
-    expect($positions[0])->toBe(0)
-        ->and($positions)->not->toContain(false)
-        ->and($positions)->toBe($sorted);
-});
-
-test('the review opens with the summary paragraph: no TL;DR label, no heading, no bold label before it', function (): void {
+test('the review opens with the opening paragraph and the summary: no TL;DR label, no heading, no bold label before them (issue #823)', function (): void {
     $review = renderReview();
     $head = (string) strstr($review['visible'], '<details>', before_needle: true);
 
-    expect($head)->toBe(reviewLayoutSummary() . "\n\n")
+    expect($head)->toBe(reviewLayoutOpening() . "\n\n" . reviewLayoutSummary() . "\n\n")
         ->and(stripos($review['visible'], 'TL;DR'))->toBeFalse()
         ->and($head)->not->toMatch('/^\s*(#|\*\*|>|\|)/m');
 });
@@ -278,7 +287,7 @@ test(
     
         if ($accepted) {
             expect($review['exit'])->toBe(0, $review['stderr'])
-                ->and($review['visible'])->toStartWith(str_repeat('a', $length) . "\n\n<details>");
+                ->and($review['visible'])->toStartWith(reviewLayoutOpening() . "\n\n" . str_repeat('a', $length) . "\n\n<details>");
     
             return;
         }
@@ -299,14 +308,14 @@ test('the summary limit counts code points and not bytes', function (): void {
     expect($review['exit'])->toBe(0, $review['stderr']);
 });
 
-test('every block is a closed details block and nothing else stands between the blocks but the summary', function (): void {
+test('every block is a closed details block and nothing else stands between the blocks but the opening paragraph and the summary', function (): void {
     $review = renderReview();
     $blocks = reviewLayoutBlocks($review['visible']);
 
     expect(substr_count($review['visible'], '<details>'))->toBe(4)
         ->and(substr_count($review['visible'], '</details>'))->toBe(4)
         ->and($blocks)->toHaveCount(4)
-        ->and(trim(str_replace($blocks, '', $review['visible'])))->toBe(reviewLayoutSummary())
+        ->and(trim(str_replace($blocks, '', $review['visible'])))->toBe(reviewLayoutOpening() . "\n\n" . reviewLayoutSummary())
         ->and($review['visible'])->not->toMatch('/<details[^>]*\sopen/');
 });
 
@@ -360,12 +369,13 @@ test('Where to test is present when the change touches routes and absent when it
         ->and($empty['visible'])->not->toContain('Where to test');
 });
 
-test('every finding carries a Fix sentence in its Actionable comments entry', function (): void {
+test('every finding carries a How to fix sentence and a decision line in its Actionable comments entry (issue #823)', function (): void {
     $review = renderReview();
     $actionable = reviewLayoutBlock($review['visible'], 'Actionable comments');
 
-    expect(preg_match_all('/^\*\*Fix:\*\* \S.+\.$/m', $actionable))->toBe(3)
-        ->and(preg_match_all('~^\*\*(🔴|🟠) (Critical|Moderate) \d+ — .+\*\* · <code>[^<]+&#58;\d+</code>$~m', $actionable))->toBe(3);
+    expect(preg_match_all('/^\*\*How to fix:\*\* \S.+\.$/m', $actionable))->toBe(3)
+        ->and(preg_match_all('/^\*\*Fix in this PR:\*\* \S.+\.$/m', $actionable))->toBe(3)
+        ->and(preg_match_all('~^(🔴|🟡) \*\*\([a-z]+\):\*\* .+ · <code>[^<]+&#58;\d+</code>$~m', $actionable))->toBe(3);
 });
 
 test('a round with no finding shows no Actionable comments block and keeps the rest of the layout', function (): void {
@@ -392,7 +402,7 @@ test('a finding that carries code or a suggestion is refused and nothing is post
     'no fix' => [['fix' => null]],
 ]);
 
-test('a finding with a code fix shows the code under its Fix sentence, in the language of the file, with the lines it replaces', function (): void {
+test('a finding with a code fix shows the code under its How to fix sentence, in the language of the file, with the lines it replaces', function (): void {
     $findings = reviewLayoutFindings();
     $findings[0] = [...$findings[0], 'start_line' => 21, 'suggestion' => "\$invitation->markUsed();\n// ```php fence inside\nreturn redirect('/');"];
     $review = renderReview(findings: $findings);
@@ -402,7 +412,7 @@ test('a finding with a code fix shows the code under its Fix sentence, in the la
         ->and($actionable)->toContain(
             "\n**Suggested code** (replaces lines 21–22):\n````php\n\$invitation->markUsed();\n// ```php fence inside\nreturn redirect('/');\n````\n",
         )
-        ->and(preg_match_all('/^\*\*Fix:\*\* \S.+\.$/m', $actionable))->toBe(3)
+        ->and(preg_match_all('/^\*\*How to fix:\*\* \S.+\.$/m', $actionable))->toBe(3)
         ->and(substr_count($actionable, '**Suggested code**'))->toBe(1);
 });
 
@@ -446,17 +456,17 @@ function reviewLayoutReviewOnlyFindings(): array
     ];
 }
 
-test('a finding outside the diff or with no line ends its Actionable comments entry with the author mention, byte for byte', function (): void {
+test('a finding outside the diff or with no line starts its decision sentence with the author mention, byte for byte', function (): void {
     $review = renderReview(findings: reviewLayoutReviewOnlyFindings());
     $actionable = reviewLayoutBlock($review['visible'], 'Actionable comments');
 
     expect($review['exit'])->toBe(0, $review['stderr'])
         ->and($review['inline'])->toBeFalse()
         ->and($actionable)->toBe(reviewLayoutGolden('expected-actionable-review-only.md', $actionable))
-        ->and(preg_match_all('/^@octocat$/m', $actionable))->toBe(2);
+        ->and(preg_match_all('/^\*\*Fix in this PR:\*\* @octocat please fix this in this PR/m', $actionable))->toBe(2);
 });
 
-test('a finding on a changed line with an author ends its Actionable comments entry with the mention', function (): void {
+test('a finding on a changed line with an author starts its decision sentence with the mention', function (): void {
     $findings = reviewLayoutFindings();
     $findings[2] = [...$findings[2], 'author' => '@octocat'];
     $review = renderReview(findings: $findings);
@@ -465,9 +475,10 @@ test('a finding on a changed line with an author ends its Actionable comments en
     expect($review['exit'])->toBe(0, $review['stderr'])
         ->and($review['inline'])->toBeFalse()
         ->and($actionable)->toContain(
-            "**Fix:** use the existing daily quota in both entry points, with a limit of 20 invitations per owner a day.\n@octocat\n",
+            "**How to fix:** use the existing daily quota in both entry points, with a limit of 20 invitations per owner a day.\n"
+                . "**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.\n",
         )
-        ->and(preg_match_all('/^@octocat$/m', $actionable))->toBe(1);
+        ->and(substr_count($actionable, '@octocat'))->toBe(1);
 });
 
 test('no value of the walkthrough, the record, or a finding renders as HTML or breaks a table cell', function (): void {

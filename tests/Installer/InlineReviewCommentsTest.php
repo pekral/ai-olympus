@@ -31,11 +31,12 @@ dataset('wrapper self-test scenarios', [
     'control character before a finding fence' => ['a control character does not carry a fenced block in a finding past the check'],
     'control character before a refused value' => ['a control character does not carry a refused walkthrough value past the check'],
     'critical dry finding refused' => ['a Critical dry finding is refused: a duplicated security control keeps the Problem shape'],
+    'decision line on every entry' => ['every actionable comment has a How to fix sentence and a decision line'],
     'double backtick run opens no span' => ['a run of two backticks never opens a span, and the unpaired backtick after it stays encoded'],
     'dropped duplicate title is scanned' => ['the title of a dropped duplicate of a withheld id is scanned too'],
-    'DRY author mention without a line' => ['a DRY finding with no line and an author ends its entry with the mention'],
-    'DRY entry on a changed line' => ['a DRY finding on a changed line is an entry whose Fix names the existing implementation, with the mention'],
+    'DRY entry on a changed line' => ['a DRY finding on a changed line is a refactor entry whose fix names the existing implementation, with the mention'],
     'DRY finding posts no inline comment' => ['a review with a DRY finding carries no inline comment'],
+    'DRY refactor finding without a line' => ['a DRY finding with no line is a refactor finding whose fix names the existing implementation'],
     'duplicate of a withheld id' => ['two entries of one id on one path and line are withheld whichever of them carries the flag'],
     'escaped walkthrough naming a withheld title' => ['that names a withheld title through JSON escapes is refused and nothing is posted'],
     'event COMMENT' => ['event is COMMENT'],
@@ -66,12 +67,11 @@ dataset('wrapper self-test scenarios', [
     'invalid walkthrough' => ['invalid walkthrough is refused'],
     'marker rebuilt after a backtick' => ['a rule marker rebuilt after a backtick is refused with its own message'],
     'markup renders as text' => ['a walkthrough, a record, and findings that hold markup are published as text'],
-    'mention on a changed line' => ['a finding on a changed line with an author ends its entry with the mention'],
-    'mention once per finding that sets it' => ['the visible body mentions the author once for each finding that sets it'],
+    'mention once per finding that sets it' => ['the visible body mentions the author once for each finding and once in the opening paragraph'],
     'merge risk line is required' => ['a record with no Merge risk line publishes nothing'],
     'merge risk sentence is encoded' => ['the Merge Risk sentence from the record is encoded too'],
     'merge risk sentence tooling' => ['a Merge Risk sentence that names a package script is refused and nothing is posted'],
-    'moderate icon and mention' => ['a Moderate finding carries the orange icon, the Fix line, and the author mention line'],
+    'moderate icon and mention' => ['a Moderate finding carries the yellow icon, the How to fix line, and the decision line with the mention'],
     'multi-line, removed line, and hunk gap are entries' => [
         'a multi-line finding, a removed line, and a range across a hunk gap are entries at their last line, with no inline comment',
     ],
@@ -94,7 +94,7 @@ dataset('wrapper self-test scenarios', [
     'one review request' => ['one review request'],
     'only fence is the diagram' => ['the only fenced block of the visible body is the sequence diagram'],
     'output lists every finding' => ['output lists every finding, on a changed line or not'],
-    'outside-diff author mention' => ['an outside-diff finding with an author ends its Actionable comments entry with the mention'],
+    'outside-diff author mention' => ['an outside-diff finding with an author mentions it at the start of its decision sentence'],
     'outside-diff finding is an Actionable comments entry' => ['an outside-diff finding is a line of the Actionable comments block'],
     'package path in a code span' => ['a package path in a code span, whose content is entity-encoded, is refused and nothing is posted'],
     'package tooling in a finding title' => ['a finding title that names a package script is refused and nothing is posted'],
@@ -122,7 +122,9 @@ dataset('wrapper self-test scenarios', [
     'stderr names the listed count' => ['the review stderr names the listed count and no inline count'],
     'suggested code of a withheld finding' => ['a withheld finding shows no code on a public repository'],
     'suggested code past the limit is left out' => ['code past the body limit is left out, the body fits 65536 characters, and the review is posted'],
-    'suggested code renders under the Fix line' => ['a suggestion renders as a fenced block in the language of the file, as written, under the Fix line'],
+    'suggested code renders under the How to fix line' => [
+        'a suggestion renders as a fenced block in the language of the file, as written, under the How to fix line',
+    ],
     'suggested code stops at the first left out' => ['from the first code left out on, no later code is shown, a short one included'],
     'suggested code with a bidi character' => ['a suggestion with a bidirectional control character is refused and nothing is posted'],
     'summary is plain sentences' => ['a TL;DR with a heading, a quote, a table, or a tag line is refused: it holds plain sentences'],
@@ -487,7 +489,9 @@ test(
 
         expect($script)->toContain('req((.rule | if . == null then null else codespan | printable end) | marker_free; "rule '
             . 'must not contain an agent marker")')
-            ->and($script)->toContain('| req([.problem, .impact, .fix, .existing] | all(marker_free); "a text field must not contain an agent marker")')
+            ->and($script)->toContain(
+                '| req([.problem, .impact, .fix, .existing, .follow_up_reason] | all(marker_free); "a text field must not contain an agent marker")',
+            )
             ->and($script)->toContain('"suggestion must not contain an agent marker"')
             ->and($script)->toContain('if ($body | count("<!--\\\\s*cr-inline:")) == 0')
             ->and($script)->toContain('the rendered review was refused, nothing was published')
@@ -533,10 +537,11 @@ test('the inline comment template is gone and the review body template owns the 
 
     expect(file_exists(dirname(__DIR__, 2) . '/skills/code-review-github/templates/inline-review-comment.md'))->toBeFalse()
         ->and($template)->toContain(
-            "**🔴 Critical 1 — {title}** · `{file:line}`\n{the problem, in one sentence}\n**Fix:** {what to change, in one sentence}\n**Suggested code**",
+            "🔴 **({type}):** {title} · `{file:line}`\n{the problem, in one sentence}\n"
+                . "**How to fix:** {the fastest fix, in one or two sentences}\n**Suggested code**",
         )
         ->and($template)->toContain('The review carries no inline comment, so this block is the one place a person reads a finding.')
-        ->and($template)->toContain('**An entry ends with the `@login` mention line only when the finding sets `author`**')
+        ->and($template)->toContain('it starts with the `@login` of the finding\'s `author` when set')
         ->and($template)->not->toContain('**Suggested fix:**')
         ->and($template)->not->toContain('```suggestion');
 });
