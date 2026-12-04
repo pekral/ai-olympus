@@ -674,7 +674,7 @@ JSON
   check 'a recurring Moderate class still gives a proposal that names the recurring defect class' "$(jq -e '.status == "ready" and .occurrences == 2 and .title == "Prevent the recurring defect class n-plus-one-queries (rules/code-review/core-analysis) in acme/shop"' "$tmp/out" >/dev/null && grep -q 'recurs across independent pull requests' "$tmp/mod.md" && echo 0 || echo 1)"
   jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' "$tmp/reportmod.json" >"$tmp/reportmodmem.json"
   rm -f "$tmp/mod.md"
-  run_case 'a recurring Moderate class is proposed for the memory target' 0 -- --report "$tmp/reportmodmem.json" --store "$tmp/moderate.jsonl" --analysis "$tmp/analysis.json" --out "$tmp/mod.md" --min-pull-requests 1
+  run_case 'a recurring Moderate class is proposed for the memory target' 0 -- --report "$tmp/reportmodmem.json" --store "$tmp/moderate.jsonl" --analysis "$tmp/amem.json" --out "$tmp/mod.md" --min-pull-requests 1
   check 'a recurring Moderate class gives a memory proposal from the eligibility report' "$(jq -e '.status == "ready" and .occurrences == 2' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" ]] && echo 0 || echo 1)"
   # A direct call with the unrewritten report must not turn a Moderate or an open class into a memory proposal.
   rm -f "$tmp/mod.md"
