@@ -39,21 +39,15 @@ final readonly class LocalExpressionSource
         $before = static fn (Stmt $item): bool => $item->getEndFilePos() < $call->getStartFilePos();
         $statements = array_filter($this->statements($call, $scope), $before);
 
-        foreach (array_reverse($statements) as $statement) {
+        while ($statements !== [] && $source instanceof Expr) {
             if (!$classReceiver && $source instanceof Expr\MethodCall && ReflectedMemberType::classLookupKind($source) !== null) {
                 $source = $source->var;
                 $classReceiver = true;
             }
 
-            if (!$source instanceof Expr\Variable || !is_string($source->name)) {
-                break;
-            }
+            $source = $this->previousValue(array_pop($statements), $source);
 
-            $source = $this->previousValue($statement, $source, $source->name);
-
-            if ($source instanceof Expr && $this->changed($source, $scope)
-                && (!$classReceiver || ReflectedMemberType::isClassReflection($source, $scope))
-            ) {
+            if ($this->changedProducer($source, $classReceiver, $scope)) {
                 return true;
             }
         }
@@ -61,8 +55,18 @@ final readonly class LocalExpressionSource
         return false;
     }
 
-    private function previousValue(Stmt $statement, Expr\Variable $variable, string $name): ?Expr
+    private function changedProducer(?Expr $source, bool $classReceiver, Scope $scope): bool
     {
+        return $source instanceof Expr && $this->changed($source, $scope) && (!$classReceiver || ReflectedMemberType::isClassReflection($source, $scope));
+    }
+
+    private function previousValue(Stmt $statement, Expr $variable): ?Expr
+    {
+        if (!$variable instanceof Expr\Variable || !is_string($variable->name)) {
+            return null;
+        }
+
+        $name = $variable->name;
         $expr = $statement instanceof Stmt\Expression ? $statement->expr : null;
         $assigned = $this->assignedTo($expr, $name);
 

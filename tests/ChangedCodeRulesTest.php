@@ -172,7 +172,14 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
         putenv('AI_OLYMPUS_PHPSTAN_BASE=' . $base);
 
         try {
-            $files = ['tests/Rules.php', 'tests/Éxisting.php', 'app/Actions/Calculate.php', 'tests/NewName.php', 'tests/Unchanged.php', 'tests/Reflection.php'];
+            $files = [
+                'tests/Rules.php',
+                'tests/Éxisting.php',
+                'app/Actions/Calculate.php',
+                'tests/NewName.php',
+                'tests/Unchanged.php',
+                'tests/Reflection.php',
+            ];
             $paths = array_map(static fn (string $file): string => getcwd() . '/' . $file, $files);
             expect(ChangedCodeRuleAnalysis::diagnostics($paths))->toBe($expected);
 
