@@ -51,7 +51,7 @@
     "pestphp/pest-plugin": "^5.0",
     "pestphp/pest-plugin-type-coverage": "^5.1.1",
     "phpstan/extension-installer": "^1.4.3",
-    "phpstan/phpstan": "^2.3.7",
+    "phpstan/phpstan": "~2.3.7",
     "phpstan/phpstan-deprecation-rules": "^2.0.6",
     "phpstan/phpstan-mockery": "^2.0",
     "phpstan/phpstan-phpunit": "^2.1.6",
