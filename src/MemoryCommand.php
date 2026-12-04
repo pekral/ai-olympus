@@ -30,17 +30,7 @@ final class MemoryCommand
     {
         $root = InstallerPath::resolveProjectRoot();
         $action = $argv[2] ?? '';
-        $flags = match ($action) {
-            'migrate' => CommandOptions::flags(array_slice($argv, 3), ['--source', '--run-dir']),
-            'add' => CommandOptions::flags(array_slice($argv, 3), ['--entry', '--run-dir']),
-            'query' => CommandOptions::flags(
-                array_slice($argv, 3),
-                ['--role', '--path', '--symbol', '--category', '--cause-key', '--limit', '--run-dir'],
-                ['--path', '--symbol'],
-            ),
-            'paths' => self::pathFlags(array_slice($argv, 3)),
-            default => null,
-        };
+        $flags = self::actionFlags($action, array_slice($argv, 3));
         $directory = CommandOptions::runDirectory($flags ?? []);
         $limit = CommandOptions::limit($flags ?? []);
 
@@ -77,6 +67,25 @@ final class MemoryCommand
         if (!CommandOptions::isIgnored($root, $location)) {
             throw MemoryUnavailable::locationNotIgnored($location);
         }
+    }
+
+    /**
+     * @param array<int, string> $arguments
+     * @return array<string, list<string>>|null
+     */
+    private static function actionFlags(string $action, array $arguments): ?array
+    {
+        return match ($action) {
+            'migrate' => CommandOptions::flags($arguments, ['--source', '--run-dir']),
+            'add' => CommandOptions::flags($arguments, ['--entry', '--run-dir']),
+            'query' => CommandOptions::flags(
+                $arguments,
+                ['--role', '--path', '--symbol', '--category', '--cause-key', '--limit', '--run-dir'],
+                ['--path', '--symbol'],
+            ),
+            'paths' => self::pathFlags($arguments),
+            default => null,
+        };
     }
 
     /**
@@ -256,6 +265,28 @@ final class MemoryCommand
 
         exec('git -C ' . escapeshellarg($root) . ' log --format= --name-status --diff-filter=R --find-renames=100% --all', $lines);
 
+        $history = self::renameHistory($lines);
+        $renames = [];
+
+        foreach ($missing as $path) {
+            $target = self::renamedTarget($history, $path);
+
+            if ($target !== $path && is_file($root . '/' . $target)) {
+                $renames[$path] = $target;
+            }
+        }
+
+        ksort($renames);
+
+        return $renames;
+    }
+
+    /**
+     * @param list<string> $lines
+     * @return array<string, string>
+     */
+    private static function renameHistory(array $lines): array
+    {
         $history = [];
 
         foreach ($lines as $line) {
@@ -266,23 +297,19 @@ final class MemoryCommand
             }
         }
 
-        $renames = [];
+        return $history;
+    }
 
-        foreach ($missing as $path) {
-            $target = $path;
-
-            while (isset($history[$target])) {
-                $target = $history[$target];
-            }
-
-            if ($target !== $path && is_file($root . '/' . $target)) {
-                $renames[$path] = $target;
-            }
+    /**
+     * @param array<string, string> $history
+     */
+    private static function renamedTarget(array $history, string $path): string
+    {
+        while (isset($history[$path])) {
+            $path = $history[$path];
         }
 
-        ksort($renames);
-
-        return $renames;
+        return $path;
     }
 
     /**
