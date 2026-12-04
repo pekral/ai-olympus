@@ -68,7 +68,9 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 Usage: file-deferred-moderate.sh <PARENT> <TITLE> <BODY-FILE|-> [<LABEL>]
-       file-deferred-moderate.sh --link-existing|--verify-related <PARENT> <TASK>
+       file-deferred-moderate.sh --link-existing <PR-URL> <HEAD> <PARENT> <TASK>
+       file-deferred-moderate.sh --verify-related <PR-URL> <HEAD> <PARENT> <TASK>...
+       file-deferred-moderate.sh --file-for-assignment <PR-URL> <HEAD> <PARENT> <TITLE> <BODY-FILE|-> [<LABEL>]
 
   PARENT     GitHub issue URL, bare JIRA key (ACME-1234), or /browse/<KEY> URL
   TITLE      sub-issue title / summary
@@ -94,6 +96,26 @@ mutation($parent:ID!,$child:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$
 GRAPHQL
 )"
 
+
+# Read the assignment from the current PR independently of the proposed relation.
+check_assignment() {
+  local pr="$1" head="$2" source="$3" doc jira_url=""
+  [[ "$pr" =~ ^https://github\.com/[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+/pull/[1-9][0-9]*$ && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
+  doc="$(bash "${BASH_SOURCE[0]%/*}/../../code-review-github/scripts/load-issue.sh" "$pr")" || return 3
+  if [[ "$source" != https://* ]]; then
+    [[ "$source" =~ ^[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8}$ ]] || return 1
+    jira_url="$(bash "${BASH_SOURCE[0]%/*}/../../code-review-jira/scripts/load-issue.sh" "$source" |
+      jq -er --arg key "$source" 'select(.key == $key and .id != null) | .url | strings')" || return 3
+  fi
+  jq -e --arg pr "$pr" --arg head "$head" --arg source "$source" --arg jira "$jira_url" '
+    .kind == "pr" and .url == $pr and .headRefOid == $head and
+    (if $source | startswith("https://") then
+       ($source | startswith(($pr | split("/pull/")[0]) + "/issues/")) and any(.closingIssues[]; .url == $source)
+     else
+       ([.title | scan("(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]*-[1-9][0-9]*(?![A-Za-z0-9_-])")] | unique) == [$source] and
+       any(.body | scan("https://[a-zA-Z0-9.-]+/browse/[A-Z][A-Z0-9_]*-[0-9]+(?![A-Za-z0-9_-])"); . == $jira)
+     end)' <<<"$doc" >/dev/null || { echo 'The current pull request does not verify this assignment.' >&2; return 4; }
+}
 
 # For an assignment-owned task, check the native relation itself. Reading a mention
 # in an issue body cannot prove a link. Both reads address the same tracker items.
@@ -156,10 +178,20 @@ GRAPHQL
   done
 }
 
+if [[ "${1:-}" == --file-for-assignment ]]; then
+  [[ $# == 6 || $# == 7 ]] || { usage; exit 1; }
+  check_assignment "$2" "$3" "$4" || exit $?
+  shift 3
+fi
 if [[ "${1:-}" == --link-existing || "${1:-}" == --verify-related ]]; then
-  [[ $# == 3 ]] || { usage; exit 1; }
-  related_task "$@"
-  exit $?
+  [[ $# == 5 || ("$1" == --verify-related && $# -gt 5) ]] || { usage; exit 1; }
+  check_assignment "$2" "$3" "$4" || exit $?
+  mode="$1" source="$4"
+  shift 4
+  for task in "$@"; do
+    related_task "$mode" "$source" "$task" || exit $?
+  done
+  exit 0
 fi
 
 if [[ $# -lt 3 || $# -gt 4 || -z "${1:-}" || -z "${2:-}" || -z "${3:-}" ]]; then
