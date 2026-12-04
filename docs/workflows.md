@@ -173,8 +173,17 @@ vendor/bin/ai-olympus memory query --role donatello --path src/Installer.php --s
 vendor/bin/ai-olympus memory paths --update old/path.php=new/path.php --run-dir .codex/run
 ```
 
-`memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md`, as the default branch holds that file, into the database once. A second run skips every slug it already holds, and the source file stays as it is. The JSON report lists in `rejected` every block that holds no entry. `memory query` filters by role, then matches paths, an optional canonical `--category` and `--cause-key` pair, and FTS5 `bm25()`. Legacy entries with no pair still match paths and FTS; no command backfills them.
+`memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md`, as the default branch holds that file, into the database once.
+A second run skips every slug it already holds, and the source file stays as it is.
+The JSON report lists in `rejected` every block that holds no entry.
+`memory query` filters by role, then matches paths, an optional canonical `--category` and `--cause-key` pair, and FTS5 `bm25()`.
+It returns `queried` and `items` for `pack-context.sh` candidates, and the same query input has the same output.
+Legacy entries with no pair still match paths and FTS; no command backfills them.
 
-`memory paths` lists stored paths that no longer exist; `memory paths --update old/path.php=new/path.php` applies one or more operator-confirmed path mappings, leaves deleted paths and content splits alone, and never deletes a lesson. It works before or after a Git commit. It prints one `pack-context.sh` candidates document, and the same input gives the same output. Pass `--run-dir .codex/run` under Codex. Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory.
+`memory paths` lists stored paths that no longer exist; `memory paths --update old/path.php=new/path.php` applies one or more operator-confirmed path mappings, leaves deleted paths and content splits alone, and never deletes a lesson.
+It works before or after a Git commit.
+Its operation report has `memory`, `missing`, and `updated`, so a successful update can change the next report.
+Pass `--run-dir .codex/run` under Codex.
+Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory.
 
 Role boundaries, handoffs, adaptive routing, context efficiency, and troubleshooting are documented in [`agents.md`](agents.md). The `--allow-subagent-writes` troubleshooting switch applies to Claude Code only; Codex uses its own sandbox and approval settings.

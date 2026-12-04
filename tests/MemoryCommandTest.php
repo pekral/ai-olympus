@@ -7,6 +7,7 @@ use Pekral\AiOlympus\InstallerFailure;
 use Pekral\AiOlympus\MemoryCandidate;
 use Pekral\AiOlympus\MemoryEntry;
 use Pekral\AiOlympus\MemoryMarkdown;
+use Pekral\AiOlympus\MemoryQuery;
 use Pekral\AiOlympus\MemoryStore;
 use Pekral\AiOlympus\MemoryUnavailable;
 use Tests\Support\StderrCapture;
@@ -433,6 +434,30 @@ test('paths reports an empty state without creating memory and ignores paths tha
     installerRemoveDirectory($root);
 });
 
+test('paths ignores pathless lessons and lists only actual stale paths', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/src/Present.php', "<?php\n");
+    installerWriteFile($root . '/.claude/run/pathless.json', (string) json_encode(memoryValidEntry()));
+    installerWriteFile($root . '/.claude/run/stale.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'paths' => ['src/Present.php', 'src/Stale.php'],
+        'slug' => 'stale-path',
+    ]));
+
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/pathless.json')[0])->toBe(0);
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/stale.json')[0])->toBe(0);
+    [$exitCode, $stdout] = memoryRun($root, 'paths');
+
+    expect($exitCode)->toBe(0)
+        ->and(json_decode($stdout, associative: true))->toBe([
+            'memory' => MEMORY_DATABASE,
+            'missing' => ['src/Stale.php'],
+            'updated' => [],
+        ]);
+
+    installerRemoveDirectory($root);
+});
+
 test('paths fails open when a legacy database has no stored paths column', function (): void {
     $root = memoryRepository();
     installerEnsureDirectory($root . '/.claude/run');
@@ -551,6 +576,34 @@ test('paths applies explicit mappings to committed and uncommitted moves without
             'modern/Unstaged.php',
         ])
         ->and(memorySlugs($deleted))->toBe(['renamed-component']);
+
+    installerRemoveDirectory($root);
+});
+
+test('path mappings report locked-snapshot changes and leave consumed sources alone', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'paths' => ['legacy/OldA.php', 'legacy/OldB.php'],
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
+    $database = $root . '/' . MEMORY_DATABASE;
+    $first = MemoryStore::open($database);
+    $second = MemoryStore::open($database);
+
+    expect($first->replacePaths(['legacy/OldA.php' => 'modern/OtherA.php']))->toBe([
+        'legacy/OldA.php' => 'modern/OtherA.php',
+    ]);
+    $mixed = $second->replacePaths([
+        'legacy/OldA.php' => 'modern/NewA.php',
+        'legacy/OldB.php' => 'modern/NewB.php',
+    ]);
+    $noMatch = $second->replacePaths(['legacy/OldA.php' => 'modern/NewA.php']);
+    $entries = MemoryStore::open($database)->search(new MemoryQuery('donatello', ['modern/NewB.php'], [], '', '', 5));
+
+    expect($mixed)->toBe(['legacy/OldB.php' => 'modern/NewB.php'])
+        ->and($noMatch)->toBe([])
+        ->and($entries[0]->paths)->toBe(['modern/OtherA.php', 'modern/NewB.php']);
 
     installerRemoveDirectory($root);
 });
