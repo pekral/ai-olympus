@@ -603,6 +603,23 @@ assert matched['content'][2]['content'][0]['attrs']['id'] == verified['id']
 assert matched['content'][2]['content'][0]['attrs']['alt'] == caption
 assert 'attachment_id' not in matched['content'][2]['content'][0]['attrs']
 
+# The finding of the tuned shape: the severity icon, the coloured type, and the paragraphs How to fix and the decision.
+def label(text):
+    return {'type': 'paragraph', 'content': [{'type': 'text', 'text': text, 'marks': [{'type': 'strong'}]}, {'type': 'text', 'text': ' x'}]}
+
+tuned = {'type': 'listItem', 'content': [
+    {'type': 'paragraph', 'content': [{'type': 'text', 'text': '🔴 '},
+                                      {'type': 'text', 'text': '(bug):', 'marks': [{'type': 'strong'}, {'type': 'textColor', 'attrs': {'color': '#ae2e24'}}]},
+                                      {'type': 'text', 'text': ' Send'}]},
+    label('Jak opravit:'), label('Opravit v tomhle ticketu:')]}
+doc['content'][0]['content'][0]['content'].append(tuned)
+assert media.find_item(doc, lambda p: p['content'][-1]['text'].endswith('Send')) is tuned
+media.attach_media(tuned, verified, 'Před změnou (BASE) – A.')
+media.attach_media(tuned, verified, 'Po změně (HEAD) – B.')
+assert [n['content'][0]['text'] for n in tuned['content'] if n['type'] == 'paragraph'] == [
+    '🔴 ', 'Před změnou (BASE) – A.', 'Po změně (HEAD) – B.', 'Jak opravit:', 'Opravit v tomhle ticketu:']
+assert [n['type'] for n in tuned['content']][1:5] == ['paragraph', 'mediaSingle', 'paragraph', 'mediaSingle']
+
 import jira_review_selection as selection
 capture = {'prefix': {'cs': 'Před změnou (BASE)', 'en': 'Before the change (BASE)'},
            'observed': 'Zásilka přešla do stavu Odesláno.', 'observed_review': 'The delivery moved to Sent.'}

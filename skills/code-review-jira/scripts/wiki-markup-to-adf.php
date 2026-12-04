@@ -9,6 +9,8 @@ declare(strict_types = 1);
  * One extension: a line indented by exactly two spaces directly after a list item line (or after another such
  * line) is a further paragraph of that list item, so one item can carry several paragraphs.
  *
+ * `{color:#rrggbb}text{color}` becomes the ADF `textColor` mark, never a background colour.
+ *
  * @return list<array<string, mixed>>
  */
 function jiraWikiInlineNodes(string $text): array
@@ -18,7 +20,7 @@ function jiraWikiInlineNodes(string $text): array
     // Strong and emphasis never open or close inside a word, the same as in JIRA, so an identifier
     // like `campaign_report_stats` or `2*3*4` stays literal text. A code span inside them may carry
     // the delimiter, e.g. `_metric {{total_user_open}}_`.
-    $pattern = '/\[~accountid:(?<mentionId>[A-Za-z0-9:_-]+)\]|\{\{(?<codeText>.+?)\}\}|\[(?<linkText>[^|\]]+)\|(?<href>[^\]]+)\]|(?<![\p{L}\p{N}])\*(?<strongText>(?:\{\{.+?\}\}|[^*])+)\*(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_(?<emText>(?:\{\{.+?\}\}|[^_])+)_(?![\p{L}\p{N}])/u';
+    $pattern = '/\[~accountid:(?<mentionId>[A-Za-z0-9:_-]+)\]|\{\{(?<codeText>.+?)\}\}|\{color:(?<colour>#[0-9A-Fa-f]{6})\}(?<colourText>.+?)\{color\}|\[(?<linkText>[^|\]]+)\|(?<href>[^\]]+)\]|(?<![\p{L}\p{N}])\*(?<strongText>(?:\{\{.+?\}\}|[^*])+)\*(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_(?<emText>(?:\{\{.+?\}\}|[^_])+)_(?![\p{L}\p{N}])/u';
 
     while (preg_match($pattern, $text, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $offset) === 1) {
         $position = $match[0][1];
@@ -27,6 +29,11 @@ function jiraWikiInlineNodes(string $text): array
         if ($match['mentionId'][1] >= 0) {
             // A mention notifies the account, so it becomes an ADF mention node, never plain text.
             $nodes[] = ['type' => 'mention', 'attrs' => ['id' => $match['mentionId'][0]]];
+        } elseif ($match['colourText'][1] >= 0) {
+            jiraWikiAppendMarkedNodes($nodes, $match['colourText'][0], [
+                'type' => 'textColor',
+                'attrs' => ['color' => strtolower($match['colour'][0])],
+            ]);
         } elseif ($match['codeText'][1] >= 0) {
             // Code spans are literal in JIRA, so their content is never re-parsed.
             jiraWikiAppendTextNode($nodes, $match['codeText'][0], [['type' => 'code']]);
@@ -62,8 +69,8 @@ function jiraWikiAppendMarkedNodes(array &$nodes, string $text, array $mark): vo
         /** @var list<array<string, mixed>> $marks */
         $marks = $node['marks'] ?? [];
 
-        // ADF allows the code mark beside a link only: JIRA rejects a code + strong or code + em span,
-        // so inline code inside bold or italic text keeps its code mark alone.
+        // ADF allows the code mark beside a link only: JIRA rejects a code + strong, code + em or code + textColor
+        // span, so inline code inside bold, italic or coloured text keeps its code mark alone.
         if ($mark['type'] === 'link' || !in_array(['type' => 'code'], $marks, true)) {
             $marks[] = $mark;
         }

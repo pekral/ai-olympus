@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: the JIRA code-review comment of `pr-summary` takes the tuned shape (#823). The opening paragraph says what is left before the merge and who must act, with each mention at the start of its sentence. Findings show their severity by an icon and a coloured type, follow severity order with questions last, and carry *Jak opravit* plus one decision: *Opravit v tomhle ticketu* or *Navazující úkol*. Scenario titles carry the colour of their icon. A new manifest key `jira.product-owner` and the dispatch line `jira product-owner account: <id|none>` give the product owner's account for the questions. The cap of this comment is 4 500 characters.
+
 ## [0.6] - 2026-12-03
 
 - 🐛 **Fixed**: code review reports retain the exact verified link for every finding that cites documentation. The JIRA checker requires approved article links in the published body.

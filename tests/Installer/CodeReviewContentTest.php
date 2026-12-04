@@ -2227,16 +2227,16 @@ test('the pr-summary Length section names JIRA as its one capped target (issue #
 
     // The per-target table states a cap for JIRA. The canonical Length section used to state the
     // opposite in the same file, so an agent reading that section alone concluded no cap applied.
-    expect($prSummary)->toContain('| Length cap | none | 3 000 characters | none |');
+    expect($prSummary)->toContain('| Length cap | none | 4 500 characters | none |');
     expect($prSummary)->toContain('**JIRA is the one exception, and its cap is real.**');
-    expect($prSummary)->toContain('That comment carries a 3 000-character limit');
+    expect($prSummary)->toContain('That comment carries a 4 500-character limit');
 
     // The two absolutes are scoped rather than deleted: both stay correct for the other targets.
     expect($prSummary)->toContain(
         'On GitHub and Bugsnag there is no word budget and no "fits on one screen" rule.',
     );
     expect($prSummary)->toContain(
-        'There is no word budget on GitHub and Bugsnag; JIRA caps the comment at 3 000 characters.',
+        'There is no word budget on GitHub and Bugsnag; JIRA caps the comment at 4 500 characters.',
     );
     expect($prSummary)->toContain(
         'On GitHub and Bugsnag there is no length to hit, so nothing ever forces the choice',

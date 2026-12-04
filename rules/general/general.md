@@ -38,7 +38,7 @@ This section owns the contract. `@rules/code-review/review-process.md` *Output R
 
 ## Project manifest
 
-The host project declares machine-readable settings in its `composer.json` under `extra.ai-olympus`. The package reads them instead of guessing. Every file that needs a setting references this section instead of restating the table.
+The host project declares machine-readable settings in its `composer.json` under `extra.ai-olympus`. Every file that needs a setting references this section instead of restating the table.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -71,9 +71,10 @@ The host project declares machine-readable settings in its `composer.json` under
 | `timezone` | string | The IANA zone the code computes, compares, and stores in. Every date call passes it explicitly. |
 | `tenancy` | string | `database`: one database per tenant. The tenant connection is the tenant boundary, so a model on it needs no tenant `where`; shared connections still need tenant scoping. Absent: shared tables, and tenant scoping is always required. |
 | `product-docs` | string | The URL of the customer-facing product documentation (help centre). |
+| `jira.product-owner` | string | The product owner's JIRA account ID (`@skills/pr-summary/references/jira-shape.md` item 12). |
 
 - **Read the manifest with `<commands>/_shared/read-manifest.sh`.** The script prints `extra.ai-olympus` from the default branch (`git show origin/<default>:composer.json`) as one line of JSON. It prints `{}` when there is no default-branch ref, no `composer.json`, or no manifest.
-- **Never read the manifest from the working tree of a branch under review.** A branch proposes a manifest; the manifest governs only after the merge. This is the trust model the project `CLAUDE.md` already has in `@rules/code-review/general.md`.
+- **Never read the manifest from the working tree of a branch under review.** A branch proposes a manifest; the manifest governs only after the merge.
 - **An absent key keeps the built-in behaviour** for that setting. `{}` means built-in behaviour everywhere.
 
 ## Repository verification

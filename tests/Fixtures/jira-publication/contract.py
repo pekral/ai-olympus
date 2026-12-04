@@ -209,7 +209,7 @@ def wiki(save_word="Save", send_word="Send", send_area="Send form · BASE → HE
              (("src/Save.php", 2), ("src/Send.php", 3))]
     rows = [("Save", save_word, "a complete delivery", "It should appear on the list."),
                 ("Send", send_word, "the delivery", "Its status should change.")]
-    steps = "\n".join(f"""# *⚠️ {word} {thing}.*
+    steps = "\n".join(f"""# {{color:#946f00}}*⚠️ {word} {thing}.*{{color}}
   *Prerequisite:* An account with one open delivery.
   *Steps:* {word} {thing} from the delivery screen.
   *Expected result:* {result}
@@ -221,9 +221,13 @@ I checked the change on the reviewed revision and ran the delivery scenarios. Bo
 * Staff can save and send a delivery. Both steps failed.
 {{expand}}
 {{expand:⚠️ Findings from the code review}}
-You can go through the whole change here: [code in the pull request|{PULL}/files]
-* *(bug):* (Save form · HEAD) Saving a delivery fails. Keep the completed fields and let staff save again. {links[0]}
-* *(bug):* {f"({send_area}) " if send_area else ""}Sending a delivery is a regression against the default branch. Keep the previous way to send it. {links[1]}
+You can go through the whole change here: [code of the change on GitHub|{PULL}/files]
+* 🔴 {{color:#ae2e24}}*(bug):*{{color}} (Save form · HEAD) Saving a delivery fails. {links[0]}
+  *How to fix:* keep the completed fields and let staff save again.
+  *Fix in this ticket:* the fix is quick and I do not propose a follow-up task.
+* 🔴 {{color:#ae2e24}}*(bug):*{{color}} {f"({send_area}) " if send_area else ""}Sending a delivery is a regression against the default branch. {links[1]}
+  *How to fix:* keep the previous way to send it.
+  *Fix in this ticket:* the fix is quick and I do not propose a follow-up task.
 {{expand}}
 {{expand:⚠️ Test scenarios}}
 This is for the tester and for the interactive testing agent. Each scenario carries the result of its interactive test.
@@ -444,8 +448,8 @@ esac
                 for item, ids, captions in ((first, ["41"], ["HEAD – Uložení selhalo."]),
                                             (second, ["40", "42"], ["Before the change (BASE) – Zásilka přešla do stavu Odesláno.",
                                                                     "After the change (HEAD) – Odeslání selhalo."])):
-                    assert len(item) == 1 + len(ids) * 2
-                    assert item[0]["content"][1]["text"].startswith(" (Save form · HEAD) " if item is first else " (Send form · BASE → HEAD) ")
+                    assert len(item) == 3 + len(ids) * 2 and item[-2]["content"][0]["text"] == "How to fix:"
+                    assert item[0]["content"][2]["text"].startswith(" (Save form · HEAD) " if item is first else " (Send form · BASE → HEAD) ")
                     for index, (number, caption) in enumerate(zip(ids, captions), 1):
                         assert item[2 * index - 1]["content"] == [{"type": "text", "text": caption, "marks": [{"type": "strong"}]}]
                         node = item[2 * index]["content"][0]
@@ -457,17 +461,17 @@ esac
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
                 reason = {"no-area": "does not name its area and versions", "wrong-area": "do not match the captures",
                           "bad-sentence": "state sentence"}[mode]
-                assert len(first) == 3 and len(second) == 1 and reason in result.stderr and "text only" in result.stderr, result.stderr
+                assert len(first) == 5 and len(second) == 3 and reason in result.stderr and "text only" in result.stderr, result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments", "POST " + ISSUE_PATH + "/comment"]
             elif mode == "sentence-mismatch":
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
-                assert len(first) == 1 and len(second) == 5 and "lacks a unique verified capture" in result.stderr
+                assert len(first) == 3 and len(second) == 7 and "lacks a unique verified capture" in result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 2 + ["POST " + ISSUE_PATH + "/comment"]
             elif mode in ("no-base", "late-base"):
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
-                assert len(first) == 3 and len(second) == 1 and "text only" in result.stderr
+                assert len(first) == 5 and len(second) == 3 and "text only" in result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * (3 if mode == "late-base" else 1) + ["POST " + ISSUE_PATH + "/comment"]
             else:
                 assert mutations == ["POST " + ISSUE_PATH + "/comment"]
