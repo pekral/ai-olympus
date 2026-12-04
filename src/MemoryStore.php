@@ -103,7 +103,7 @@ final readonly class MemoryStore
         $paths = [];
 
         foreach ($rows as $row) {
-            foreach ($this->pathsFromStorage($row['paths']) as $path) {
+            foreach (($row['paths'] === '' ? [] : explode("\n", $row['paths'])) as $path) {
                 $paths[$path] = true;
             }
         }
@@ -134,11 +134,6 @@ final readonly class MemoryStore
 
             if ($updates !== []) {
                 $this->applyPathUpdates($updates);
-                $this->pdo->exec('DELETE FROM memory_fts');
-                $this->pdo->exec(
-                    'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
-                    . 'SELECT id, "trigger", lesson, rule, evidence, paths, example FROM memory_entries',
-                );
             }
 
             $this->pdo->exec('COMMIT');
@@ -194,31 +189,16 @@ final readonly class MemoryStore
         $applied = [];
 
         foreach ($rows as $row) {
-            $paths = $this->pathsFromStorage($row['paths']);
-
-            foreach ($paths as $index => $path) {
-                if (!isset($renames[$path])) {
-                    continue;
-                }
-
-                $paths[$index] = $renames[$path];
-                $applied[$path] = $renames[$path];
-            }
+            $paths = $row['paths'] === '' ? [] : explode("\n", $row['paths']);
+            $applied += array_intersect_key($renames, array_flip($paths));
+            $paths = array_map(static fn (string $path): string => $renames[$path] ?? $path, $paths);
 
             if (implode("\n", $paths) !== $row['paths']) {
                 $updates[$row['id']] = implode("\n", $paths);
             }
         }
 
-        return [$updates, $applied];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function pathsFromStorage(string $paths): array
-    {
-        return $paths === '' ? [] : explode("\n", $paths);
+        return [$updates, array_intersect_key($renames, $applied)];
     }
 
     /**
@@ -242,6 +222,11 @@ final readonly class MemoryStore
             'UPDATE memory_entries SET paths = CASE id ' . implode(' ', $cases) . ' END WHERE id IN (' . implode(', ', $ids) . ')',
         );
         $statement->execute($parameters);
+        $this->pdo->exec('DELETE FROM memory_fts');
+        $this->pdo->exec(
+            'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
+            . 'SELECT id, "trigger", lesson, rule, evidence, paths, example FROM memory_entries',
+        );
     }
 
     private function columns(string $prefix): string
