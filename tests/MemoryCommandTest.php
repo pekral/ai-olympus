@@ -548,6 +548,7 @@ test('stats keeps a failed telemetry event atomic and makes malformed stored mem
     /** @var \PDOStatement $offersStatement */
     $offersStatement = $pdo->query('SELECT offers FROM memory_entries WHERE slug = \'telemetry-lesson\'');
     $offers = (int) $offersStatement->fetchColumn();
+    unset($offersStatement);
     $pdo->exec('DROP TRIGGER refuse_offer; DROP TABLE memory_entries; CREATE TABLE memory_entries (id INTEGER PRIMARY KEY);');
     unset($pdo);
 
