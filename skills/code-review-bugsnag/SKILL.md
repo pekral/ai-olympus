@@ -25,6 +25,7 @@ Perform code review for a fix linked to a Bugsnag error by analyzing the related
 ## Execution
 
 ### 1. Load Context
+Reuse validated PR and assignment documents as prescribed in the shared wrapper contract, including at checkout and issue analysis. The loader steps below fetch only missing or stale documents.
 - Load Bugsnag context by running `skills/code-review-bugsnag/scripts/load-issue.sh <URL|TRIPLE>`. The script accepts an `app.bugsnag.com/<org>/<project>/errors/<id>` URL or an `<org>/<project>/<error-id>` triple, and requires `BUGSNAG_TOKEN` (a Data Access API token). Read the error class, `message`, `context`, `status`, `severity`, `latestEvent.stacktrace` (the in-project frames are the reproduction entry point), `comments[]`, and `linkedIssues[]` off the resulting JSON document.
 - The context-brief and comment-array helpers are `skills/code-review-bugsnag/scripts/gather-issue-context.sh <URL|TRIPLE>` and `skills/code-review-bugsnag/scripts/parse-comments.sh <URL|TRIPLE>`. The brief renders the error header, latest event (app version, failing request, in-project stacktrace frames), comments, linked issues, and an inventory of external URLs.
 - Fall back to a Bugsnag MCP server when the script is unavailable (missing tool or token, exit code 2/3).

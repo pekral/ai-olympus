@@ -818,7 +818,8 @@ test(
                     . 'non-aggregate function, which gets plain `EXPLAIN`',
             )
             ->and($orchestration)->toContain(
-                '| `casey`, or `leonardo` for the inline database report | Run plain `EXPLAIN` / `SHOW` (and `EXPLAIN ANALYZE` on a `SELECT` only) against a local MySQL / '
+                '| `casey`, or `leonardo` for the inline database report | Run plain `EXPLAIN` / `SHOW` '
+                    . '(and `EXPLAIN ANALYZE` on a `SELECT` only) against a local MySQL / '
                     . 'MariaDB or PostgreSQL database | L1 | `agents/casey.md` *Bash boundary* — a locally started database only; '
                     . 'never a shared test, staging, or production host, and never a statement that writes data or schema |',
             )

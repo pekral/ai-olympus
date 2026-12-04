@@ -32,6 +32,8 @@ self_test() (
     assert_row database "$1"
     assert_row raphael "$2"
     assert_row reviewer leonardo
+    [[ "$(grep -c '^reviewer=' <<<"$output")" == 1 ]]
+    if grep -Eq '^(round-views|casey)=' <<<"$output"; then return 1; fi
   }
   output="$(printf '%s\n' commands/_shared/krang-workflow.inc | bash "$script" --files -)"
   assert_views skip skip

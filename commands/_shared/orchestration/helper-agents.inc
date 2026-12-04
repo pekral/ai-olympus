@@ -60,7 +60,7 @@ The session may be unable to perform a stage itself. For example, a session star
 ## Report lines
 
 - **Every final report** carries `Helper agents: allowed (source: <source>)` or `Helper agents: forbidden (source: manifest)`. On `invalid` and `unreadable` it adds the sentence of *Resolve the value* above.
-- **When forbidden,** the published CR record, the visible part of the published review, the merge-readiness TL;DR, and the final report carry `Review independence: not independent — helper agents are forbidden for this project`. On GitHub the review wrapper shows the line of the record under the summary. The final report names the second security view as run in the same session, and the model each stage ran on, from the routing ledger.
+- **When forbidden,** the published CR record, the visible part of the published review, the merge-readiness TL;DR, and the final report carry `Review independence: not independent — helper agents are forbidden for this project`. On GitHub the review wrapper shows the line of the record under the summary. Report the stages the session actually performed and the model for each from the routing ledger. Identify the security checks as part of the inline review.
 
 ## Claude Code and Codex
 

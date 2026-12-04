@@ -226,8 +226,8 @@ test('the security floor names the forbidden switch as an exception, with what i
         . ' (`commands/_shared/orchestration/helper-agents.inc`).',
     ],
     'what it weakens' => [
-        '- **What it weakens:** one session writes the change, reviews it, and runs the second security view, so neither'
-        . ' view is independent. The harness no longer holds the reviewer read-only: a configuration hash checks the stage'
+        '- **What it weakens:** one session writes the change and reviews it, including security. Implementation and'
+        . ' review share an executor. The harness no longer holds the reviewer read-only: a configuration hash checks the stage'
         . ' instead, and the files it does not cover are named in that file. The escalated model of a role is not used.',
     ],
     'what stays' => [

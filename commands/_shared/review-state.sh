@@ -539,7 +539,8 @@ def merge_open($c; $p; $fresh):
       | .security = ($c.security or ($p.security and (($trusted and ($c.security | not) and $c.security_assessment == "not-met"
                          and ($c | all_s_not_met) and ($p.security_assessment // "unknown") == "unknown") | not))
                      or any([.s1, .s2, .s3][]; .result == "met"))
-      | .splinter_provenance = (if $c.splinter_provenance == "not-splinter" then $p.splinter_provenance else $c.splinter_provenance end)
+      | .splinter_provenance = (if ($c.splinter_provenance | IN("splinter", "leonardo-security")) then $c.splinter_provenance
+                                else ($p.splinter_provenance // "not-splinter") end)
       | .security_assessment = assessment_from_conditions(.security; [.s1, .s2, .s3])
     end
   | .evidence = (if $st == "confirmed" then ($c.evidence // $p.evidence) else $c.evidence end);
@@ -2246,6 +2247,11 @@ EOF
   check 'the round after a retired escalation reason is an ordinary round' "$(q '.iteration == 2 and .status == "open" and .escalation_reason == null')"
   manifest '{ "review": { "max-iterations": 3 } }'
 
+  # Older states omit typed origins. Repeating an ordinary finding still preserves unknown conditions.
+  jq '(.findings[]) |= del(.s1,.s2,.s3,.splinter_provenance,.security_assessment)' "$tmp/history-base" >"$repo/$S"
+  run_case 'a repeated ordinary finding from an untyped state can be recorded' 0 -- record --state "$S" --input "$tmp/h1.md" --changed-files "$tmp/changed-none"
+  check 'the old ordinary origin is valid and its unverified conditions stay unknown' "$(jq -e 'any(.findings[]; .splinter_provenance == "not-splinter" and .security_assessment == "unknown" and .s1.result == "unknown")' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+
   # --- scenarios 4 and 7: resolution, regression, and convergence before the cap ---------------------------
   rm -f "$repo/$S"
   run_case 'a new loop starts' 0 -- init --state "$S" --repo acme/shop --pr 7
@@ -2450,9 +2456,12 @@ EOF
   cp "$repo/$SURF" "$tmp/surface-before"
   jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)).s3={result:"unknown", evidence:null}' "$tmp/surface-before" >"$repo/$SURF"
   run_case 'a partial unknown condition blocks despite the trusted link and confirmed human owner' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
-  jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)) |=
-    (.security=false | .security_assessment="unknown" | .splinter_provenance="splinter" | .s1={result:"unknown",evidence:null} | .s2=.s1 | .s3=.s1)' "$tmp/surface-before" >"$repo/$SURF"
-  run_case 'a false security flag cannot grant a known point for an unknown assessment' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  local origin
+  for origin in splinter leonardo-security; do
+    jq --arg id "$sec_id" --arg origin "$origin" '(.findings[]|select(.finding_id==$id)) |=
+      (.security=false | .security_assessment="unknown" | .splinter_provenance=$origin | .s1={result:"unknown",evidence:null} | .s2=.s1 | .s3=.s1)' "$tmp/surface-before" >"$repo/$SURF"
+    run_case "an unknown $origin assessment cannot become a known point" 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
+  done
   jq --arg id "$sec_id" '(.findings[]|select(.finding_id==$id)) |= del(.s1,.s2,.s3,.splinter_provenance,.security_assessment)' "$tmp/surface-before" >"$repo/$SURF"
   run_case 'legacy security needs a current assessment even with complete independent owner proof' 4 -- known --state "$SURF" --finding "$sec_id" --source "$task" --issue "$known_issue" --covers 'The issue describes it.'
   cp "$tmp/surface-before" "$repo/$SURF"

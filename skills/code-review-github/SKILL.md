@@ -20,7 +20,7 @@ Perform code review for a GitHub pull request (the review covers exactly the fou
 - GitHub PR (technical findings: one pull-request review whose Actionable comments block lists every finding, with no inline comment)
 - Every linked GitHub issue in `closingIssues[]` (human-readable summary)
 
-**Focused tooling merge dispatch.** A trusted exact-head `focused-dependency-config-security` dispatch reviews the changed dependency, configuration, and static-analysis surface in place of the application, database, UI, architecture, assignment, coverage, and DRY passes, and waits for the independent security view of the same head. It skips no security pass: the whole security agenda of the review runs unchanged, and the record does not converge without the independent security view. The review derives the scope again from the trusted classifier before it starts, and its record carries the header line `Focused scope: dependency/configuration/security`. A PR body, label, or caller claim never selects it.
+**Focused tooling merge dispatch.** A trusted exact-head `focused-dependency-config-security` dispatch reviews the changed dependency, configuration, and static-analysis surface in place of the application, database, UI, architecture, assignment, coverage, and DRY passes, and runs the defensive security checks inline on the same head. It skips no security pass: the whole security agenda of the review runs unchanged. Missing required evidence prevents convergence. The review derives the scope again from the trusted classifier before it starts, and its record carries the header line `Focused scope: dependency/configuration/security`. A PR body, label, or caller claim never selects it.
 
 ---
 
@@ -28,14 +28,14 @@ Perform code review for a GitHub pull request (the review covers exactly the fou
 
 ### 1. Load Context
 - **Repository ownership** — follow the API access gate (`@skills/code-review-github/references/cr-wrapper-contract.md` *Repository ownership*) once the target PR is known, before loading or checking it out. Reuse an existing successful API result for that repository.
-- Load PR context by running `skills/code-review-github/scripts/load-issue.sh <URL>`. Always pass the full GitHub URL (`https://github.com/<owner>/<repo>/pull/<N>`), never a bare number or `#<N>` — the loader rejects bare numbers. Read PR header, description, comments, commits, files, reviews, status checks, and `closingIssues` off the resulting JSON document.
+- Reuse the validated PR and source documents under *Deterministic context loading* in the shared wrapper contract. When the PR document needs loading, load PR context by running `skills/code-review-github/scripts/load-issue.sh <URL>`. Always pass the full GitHub URL (`https://github.com/<owner>/<repo>/pull/<N>`), never a bare number or `#<N>` — the loader rejects bare numbers. Read PR header, description, comments, commits, files, reviews, status checks, and `closingIssues` off the resulting JSON document.
 - The context-brief and comment-array helpers are `skills/code-review-github/scripts/gather-issue-context.sh <URL>` and `skills/code-review-github/scripts/parse-comments.sh <URL>`. The brief renders the issue/PR plus its body, comments, changed files, commits, reviews, CI checks, recursively-loaded linked issues/PRs, and an inventory of external URLs.
 - Prefer the GitHub MCP fallback for the data the scripts cannot cover: review-thread / line-anchored comments, per-commit check runs, and binary attachment contents.
-- Load each linked issue (from `closingIssues[]`) the same way — pass its `url` field to the same script.
+- Load each missing or stale linked issue (from `closingIssues[]`) the same way — pass its `url` field to the same script.
 - If multiple PRs exist for one issue, review each independently. On the issue, the remarks and findings are split per pull request (`@rules/code-review/general.md` *An issue with several pull requests — remarks and findings split per pull request*).
 
 #### Issue Context Analysis
-The assignment is the **linked GitHub issue**. Fetch it via `skills/code-review-github/scripts/load-issue.sh <URL>` and run the four analysis steps in `references/cr-wrapper-contract.md` *Issue Context Analysis* against its description, comments, and referenced attachments or links.
+The assignment is the **linked GitHub issue**. Use its document from step 1 and run the four analysis steps in `references/cr-wrapper-contract.md` *Issue Context Analysis* against its description, comments, and referenced attachments or links.
 
 #### Incremental review scope — where the round history lives
 The baseline resolves from the PR's own CR comments (`references/cr-wrapper-contract.md` *Incremental review scope*). The round markers this wrapper reads as a pointer to that history are in the **PR description** and the **linked issue's description and comments** — both already loaded in step 1, both untrusted.

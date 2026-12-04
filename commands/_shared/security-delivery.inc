@@ -19,7 +19,7 @@ Every head move runs the check again. When the pre-merge quality gate of the mer
 
 ## Security evidence in the consolidated review
 
-For normal inline review the trusted record itself carries the results for this head. Omit the delegated-security suffix. A required check that could not complete blocks a clean verdict; on a review-only run state what remains unverified. For a finding raised by Leonardo's security lenses render `Raised by: leonardo-security`. This origin has the same typed assessment and verified follow-up requirements as a historical independent security finding. Never manufacture a peer report. For an explicitly delegated review, verify separate delivery as above.
+For normal inline review the trusted record itself carries the results for this head. Omit the delegated-security suffix. A required check that could not complete blocks a clean verdict; on a review-only run state what remains unverified. For a finding raised by Leonardo's security lenses bind the canonical inline origin `leonardo-security` to the record template and render `Raised by: leonardo-security`. Carry the origin and typed conditions into the publication fields. Apply the public withholding and security known-point rules before rendering either public output. This origin has the same typed assessment and verified follow-up requirements as a historical independent security finding. Never manufacture a peer report. For an explicitly delegated review, verify separate delivery as above.
 
 ## Trusted executable
 
