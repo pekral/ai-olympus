@@ -88,7 +88,7 @@ final class MemoryCommand
                 ['--path', '--symbol'],
             ),
             'paths' => self::pathFlags($arguments),
-            'stats' => CommandOptions::flags($arguments, ['--offer', '--use', '--run-dir']),
+            'stats' => CommandOptions::flags($arguments, ['--offer', '--use', '--run-dir'], ['--offer', '--use']),
             default => null,
         };
     }
