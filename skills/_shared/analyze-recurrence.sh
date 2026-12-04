@@ -426,7 +426,7 @@ self_test() {
         proposed_fix: "$orders->load(\"items\");", disposition: $disposition, status: $status}'
   }
 
-  local FP_A=aaaaaaaaaaaaaaaa FP_B=bbbbbbbbbbbbbbbb FP_C=cccccccccccccccc
+  local FP_A=aaaaaaaaaaaaaaaa FP_B=bbbbbbbbbbbbbbbb FP_C=cccccccccccccccc FP_D=dddddddddddddddd
 
   # Happy path: the same defect class in two pull requests within 30 days is one recurrence.
   { rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z; rec acme/shop 9 $FP_A 2026-09-25T10:00:00Z; } >"$tmp/two.jsonl"
@@ -677,16 +677,16 @@ self_test() {
       and .patterns[0].memory.eligible == true and .patterns[0].memory.reason == null and .patterns[0].memory.critical == 0
       and .patterns[0].memory.moderate == 3 and .patterns[0].memory.tasks == 3 and (.memory_recurrences | length) == 1' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   { rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
-    rec acme/shop 7 $FP_A 2026-09-01T11:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/http moderate;
-    rec acme/shop 7 $FP_A 2026-09-01T12:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/models moderate; } >"$tmp/moderate-onepr.jsonl"
+    rec acme/shop 7 $FP_C 2026-09-01T11:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/http moderate;
+    rec acme/shop 7 $FP_D 2026-09-01T12:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/models moderate; } >"$tmp/moderate-onepr.jsonl"
   run_case 'three Moderate records of one pull request give a pattern report' 0 -- --store "$tmp/moderate-onepr.jsonl" --patterns
   check 'peer reports in one pull request do not make a Moderate memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0 and (.memory_recurrences | length) == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate >"$tmp/moderate-one.jsonl"
   run_case 'one resolved Moderate record gives a pattern report' 0 -- --store "$tmp/moderate-one.jsonl" --patterns
   check 'a one-off Moderate does not make a memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions low >"$tmp/low-one.jsonl"
-  run_case 'one resolved low record gives a pattern report' 0 -- --store "$tmp/low-one.jsonl" --patterns
-  check 'a finding below Moderate does not make a memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "below-moderate" and .patterns[0].memory.tasks == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  run_case 'one resolved low record is refused before a pattern report' 3 -- --store "$tmp/low-one.jsonl" --patterns
+  check 'a finding below Moderate does not make a memory candidate' "$(jq -e '.valid == false and .patterns == [] and .memory_recurrences == []' "$tmp/out" >/dev/null && grep -q 'severity must be critical or moderate' "$tmp/err" && echo 0 || echo 1)"
   rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved >"$tmp/first.jsonl"
   run_case 'one resolved Critical record gives a pattern report' 0 -- --store "$tmp/first.jsonl" --patterns
   check 'one resolved Critical record is a memory candidate at its first occurrence and no candidate for the other targets' "$(jq -e '

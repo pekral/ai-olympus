@@ -13,11 +13,12 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 7. **The write side** is `@rules/compound-engineering/memory.md` *Write protocol*:
    after the next independent review round records a specific Critical finding as fixed on the revision it reviewed,
    or a Moderate finding with the same canonical `category` and `cause_key` reaches the existing recurrence threshold
-   in distinct rounds or pull requests inside its configured window and is fixed on the reviewed revision, you decide
-   alone, with no human approval, whether the lesson becomes one TL;DR entry. Count peer reports in one round once;
-   use the review-state records for rounds and the feedback records for pull requests, never a parallel counter. Run it
-   before the next fix dispatch or a terminal Blocked/handover branch, even when another finding keeps the run
-   non-converged. You are the only writer, and a one-off Moderate or a finding below Moderate never becomes an entry.
+   in distinct rounds or pull requests inside its configured window and is fixed on the reviewed revision,
+   you decide alone, with no human approval, whether the lesson becomes one TL;DR entry. Count peer reports in one
+   round once; use the review-state records for rounds and the feedback records for pull requests, never a parallel
+   counter. Run it before the next fix dispatch or a terminal Blocked/handover branch,
+   even when another finding keeps the run non-converged. You are the only writer, and a one-off Moderate or a finding
+   below Moderate never becomes an entry.
    No other agent writes the memory. Replay at final convergence is safe because the duplicate check prevents a second
    successful insert.
    1. **Apply the bar.** Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*. A lesson that fails a point is not written: record the point for the report and go to the next finding.

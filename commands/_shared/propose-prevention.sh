@@ -857,7 +857,7 @@ JSON
   propose 'a candidate with a promotion target is proposed' 0
   check 'the proposal names the target type, path, change, and the existing knowledge checked' "$(jq -e '.status == "ready"' "$tmp/out" >/dev/null && grep -q '^## Promotion target$' "$tmp/body.md" && grep -q '^- Type: Rule$' "$tmp/body.md" && grep -q '^- Path: ` rules/php/concurrency.md `$' "$tmp/body.md" && grep -q '^Add a section that requires a lock' "$tmp/body.md" && grep -q '^- ` rules/php/concurrency.md `, coverage of this pattern: partial. ` It names the race but not the lock. `$' "$tmp/body.md" && grep -q '^An approval holds only for this exact text. A changed proposal needs a new approval.$' "$tmp/body.md" && echo 0 || echo 1)"
   local mem_claude=".cl""aude/run/code-review-memory.sqlite" mem_codex=".co""dex/run/code-review-memory.sqlite"
-  # A memory target accepts resolved Critical records only, so its candidates read a resolved store.
+  # A memory target reads resolved records from its eligible memory view.
   { rec 7 2026-09-01T10:00:00Z | jq -c '.status = "resolved"'; rec 9 2026-09-25T10:00:00Z | jq -c '.status = "resolved"'; } >"$tmp/storeres.jsonl"
   "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$tmp/storeres.jsonl" --patterns | jq -c '.recurrences = (.memory_recurrences | map(. + {memory_target: true}))' >"$tmp/reportres.json"
   for kind in skill:skills/code-review/references/locks.md checklist:skills/code-review/references/checklist.md documentation:README.md "memory:$mem_claude" "memory:$mem_codex" agent-instruction:agents/leonardo.md agent-instruction:codex/agents/leonardo.toml architecture-guideline:.ai/guidelines/locks.md; do
