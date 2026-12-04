@@ -453,6 +453,7 @@ test('stats persist actual offers and confirmed use, and only propose stale less
     unset($legacy);
 
     [$initialExit, $initial] = memoryRun($root, 'stats');
+    [$unknownExit, $unknown] = memoryRun($root, 'stats', '--offer', 'unknown-lesson');
     [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');
     [$useExit, $used] = memoryRun($root, 'stats', '--use', 'stale-lesson', '--use', 'unknown-lesson');
     /** @var array{
@@ -462,6 +463,12 @@ test('stats persist actual offers and confirmed use, and only propose stale less
      * } $initialStats
      */
     $initialStats = json_decode($initial, associative: true);
+    /** @var array{
+     *     offered: list<string>, used: list<string>,
+     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
+     * } $unknownStats
+     */
+    $unknownStats = json_decode($unknown, associative: true);
     /** @var array{
      *     offered: list<string>, used: list<string>,
      *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
@@ -484,6 +491,12 @@ test('stats persist actual offers and confirmed use, and only propose stale less
             'last_used' => '',
         ])
         ->and($initialStats['removal_candidates'])->toEqual([
+            ['slug' => 'stale-lesson', 'not_offered' => true, 'not_used' => true],
+        ])
+        ->and($unknownExit)->toBe(0)
+        ->and($unknownStats['offered'])->toBe([])
+        ->and($unknownStats['used'])->toBe([])
+        ->and($unknownStats['removal_candidates'])->toEqual([
             ['slug' => 'stale-lesson', 'not_offered' => true, 'not_used' => true],
         ])
         ->and($offerExit)->toBe(0)
@@ -514,6 +527,39 @@ test('stats reports an empty state without creating memory', function (): void {
             'used' => [],
         ])
         ->and(is_file($root . '/' . MEMORY_DATABASE))->toBeFalse();
+
+    installerRemoveDirectory($root);
+});
+
+test('stats keeps a failed telemetry event atomic and makes malformed stored memory unavailable', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/.claude/run/lesson.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'slug' => 'telemetry-lesson',
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/lesson.json')[0])->toBe(0);
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $pdo->exec(
+        "CREATE TRIGGER refuse_offer BEFORE UPDATE OF offers ON memory_entries\n"
+        . 'BEGIN SELECT RAISE(ABORT, \'refuse offer\'); END;',
+    );
+
+    [$writeExit, $writeOutput, $writeError] = memoryRun($root, 'stats', '--offer', 'telemetry-lesson');
+    /** @var \PDOStatement $offersStatement */
+    $offersStatement = $pdo->query('SELECT offers FROM memory_entries WHERE slug = \'telemetry-lesson\'');
+    $offers = (int) $offersStatement->fetchColumn();
+    $pdo->exec('DROP TRIGGER refuse_offer; DROP TABLE memory_entries; CREATE TABLE memory_entries (id INTEGER PRIMARY KEY);');
+    unset($pdo);
+
+    [$readExit, $readOutput, $readError] = memoryRun($root, 'stats');
+
+    expect($writeExit)->toBe(2)
+        ->and($writeOutput)->toBe('')
+        ->and($writeError)->toStartWith('Code-review memory unavailable: the SQLite operation failed (')
+        ->and($offers)->toBe(0)
+        ->and($readExit)->toBe(2)
+        ->and($readOutput)->toBe('')
+        ->and($readError)->toStartWith('Code-review memory unavailable: the SQLite operation failed (');
 
     installerRemoveDirectory($root);
 });
