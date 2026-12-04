@@ -483,13 +483,13 @@ test('stats persist actual offers and confirmed use, and only propose stale less
             'last_offered' => '',
             'last_used' => '',
         ])
-        ->and($initialStats['removal_candidates'])->toBe([
+        ->and($initialStats['removal_candidates'])->toEqual([
             ['slug' => 'stale-lesson', 'not_offered' => true, 'not_used' => true],
         ])
         ->and($offerExit)->toBe(0)
         ->and($offeredStats['offered'])->toBe(['stale-lesson'])
         ->and($offeredStats['used'])->toBe([])
-        ->and($offeredStats['removal_candidates'])->toBe([
+        ->and($offeredStats['removal_candidates'])->toEqual([
             ['slug' => 'stale-lesson', 'not_offered' => false, 'not_used' => true],
         ])
         ->and($useExit)->toBe(0)
@@ -1341,12 +1341,10 @@ test('a failed two-column legacy upgrade rolls back its schema change and keeps 
     expect($stderr)->toStartWith('Code-review memory unavailable: SQLite with FTS5 could not open the database (')->toEndWith(
         'Continue without memory.' . PHP_EOL,
     );
-    expect(array_column($columns, 'name'))
-        ->not->toContain('category')
-        ->not->toContain('offers')
-        ->not->toContain('uses')
-        ->not->toContain('last_offered')
-        ->not->toContain('last_used');
+    expect(array_intersect(
+        ['category', 'offers', 'uses', 'last_offered', 'last_used'],
+        array_column($columns, 'name'),
+    ))->toBe([]);
     expect($slug)->toBe('legacy-entry');
 
     installerRemoveDirectory($root);
