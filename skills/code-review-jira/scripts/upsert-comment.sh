@@ -383,7 +383,7 @@ if printf '%s' "$BODY" | php -r 'require $argv[1]; exit(jiraReviewSummaryShape((
     echo "upsert-comment.sh: a stored summary changes only through --operator-edit with the run publication context; nothing was updated" >&2
     exit 1
   fi
-  if [[ "$BODY" == *🤖* || "$BODY" == *❌* || "$BODY" == *ℹ* ]]; then
+  if [[ "$BODY" == *🤖* || "$BODY" == *❌* ]]; then
     echo "upsert-comment.sh: summary contains a retired icon" >&2
     exit 1
   fi

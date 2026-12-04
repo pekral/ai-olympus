@@ -6,7 +6,7 @@
 >
 > **The opening paragraph names who acts (owner decision of 2026-12-04, #823).** The wrapper renders it from the findings and the known points, in this order: what is left before the merge (*Before the merge, two points to fix and one question to confirm remain.*, or *Nothing is left to fix before the merge.*), one sentence for each already created task that covers a finding with its link (*Known points* below), who must act with each `@login` at the start of its sentence, the proposed follow-up tasks, and ` 👍`, then the walkthrough's `tested` sentence on what was clicked through and what was not tried, when a walkthrough ran.
 >
-> When a finding is withheld from the public body, the first sentence claims no status (*The review lists no point to fix here.*) and the ` 👍` is left out. It never states what the pull-request state already shows, such as the status, the assignee, or that nothing is merged.
+> When a finding is withheld from the public body, the first sentence claims no status (*The review lists no point to fix here.*, or *The review lists one point to fix.* when listed points remain) and the ` 👍` is left out. It never states what the pull-request state already shows, such as the status, the assignee, or that nothing is merged.
 >
 > The review shows no pre-merge checks, no recent review information, no CI result, no button, no badge, no share link, and no image but the screenshot of a reproduced defect under its finding (`@skills/interactive-testing/references/defect-screenshots.md`). **Where to test** renders only when the change touches a page or a route, and **Actionable comments** renders only when at least one finding is published. Every `<details>` block is closed in the template.
 >
