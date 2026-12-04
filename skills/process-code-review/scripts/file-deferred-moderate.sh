@@ -68,6 +68,7 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 Usage: file-deferred-moderate.sh <PARENT> <TITLE> <BODY-FILE|-> [<LABEL>]
+       file-deferred-moderate.sh --link-existing|--verify-related <PARENT> <TASK>
 
   PARENT     GitHub issue URL, bare JIRA key (ACME-1234), or /browse/<KEY> URL
   TITLE      sub-issue title / summary
@@ -77,6 +78,89 @@ Usage: file-deferred-moderate.sh <PARENT> <TITLE> <BODY-FILE|-> [<LABEL>]
   DRY_RUN=1  validate and print the write commands without writing
 EOF
 }
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/resolve-command-helper.sh" || exit 3
+AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "file-deferred-moderate.sh: required tool not found: $1" >&2
+    exit 2
+  fi
+}
+
+ADD_SUBISSUE_MUTATION="$(cat <<'GRAPHQL'
+mutation($parent:ID!,$child:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$child}){issue{number}}}
+GRAPHQL
+)"
+
+
+# For an assignment-owned task, check the native relation itself. Reading a mention
+# in an issue body cannot prove a link. Both reads address the same tracker items.
+related_task() {
+  local mode="$1" parent="$2" task="$3" pair data linked other rc label
+  local OWNER REPO NUMBER CHILD_NUMBER PARENT_ID CHILD_ID
+  local gh_issue='^https://github\.com/([a-zA-Z0-9._-]+)/([a-zA-Z0-9._-]+)/issues/([1-9][0-9]{0,8})$'
+  local jira_issue='^[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8}$'
+  [[ "$parent" != "$task" ]] || return 1
+  need jq
+  if [[ "$parent" =~ $gh_issue ]]; then
+    need gh
+    OWNER="${BASH_REMATCH[1]}" REPO="${BASH_REMATCH[2]}" NUMBER="${BASH_REMATCH[3]}"
+    [[ "$task" =~ $gh_issue && "$task" == "https://github.com/$OWNER/$REPO/issues/"* ]] || return 1
+    CHILD_NUMBER="${task##*/}"
+    pair="$(cat <<'GRAPHQL'
+query($owner:String!,$repo:String!,$n:Int!,$child:Int!){repository(owner:$owner,name:$repo){source:issue(number:$n){id parent{id}} task:issue(number:$child){id parent{id}}}}
+GRAPHQL
+)"
+  elif [[ "$parent" =~ $jira_issue && "$task" =~ $jira_issue ]]; then
+    need acli
+  else
+    echo 'Pass two canonical GitHub issue URLs in the same repository or two JIRA keys.' >&2
+    return 1
+  fi
+  for label in before after; do
+    if [[ -n "${pair:-}" ]]; then
+      data="$(gh api --hostname github.com graphql -f query="$pair" -f owner="$OWNER" -f repo="$REPO" -F n="$NUMBER" -F child="$CHILD_NUMBER")" || return 3
+      data="$(jq -ce 'select(.errors == null) | .data.repository | select(all(.source,.task; (.id | type == "string" and length > 0) and has("parent")))' <<<"$data")" || return 3
+      PARENT_ID="$(jq -r '.source.id' <<<"$data")"
+      CHILD_ID="$(jq -r '.task.id' <<<"$data")"
+      linked="$(jq '.source.parent.id == .task.id or .task.parent.id == .source.id' <<<"$data")"
+      other="$(jq '.task.parent != null' <<<"$data")"
+    else
+      data="$(acli jira workitem view "$parent" --fields issuelinks --json)" || return 3
+      linked="$(jq -er --arg key "$parent" --arg task "$task" 'select(.key == $key and (.fields.issuelinks | type) == "array") |
+        any(.fields.issuelinks[]; .type.name == "Relates" and (.outwardIssue.key == $task or .inwardIssue.key == $task)) | tostring' <<<"$data")" || return 3
+      other=false
+    fi
+    if [[ "$linked" == true ]]; then
+      printf '%s\n' "$task"
+      return 0
+    fi
+    if [[ "$label" == after || "$mode" == --verify-related || "$other" == true ]]; then
+      echo "No verified relation between $parent and $task." >&2
+      return 4
+    fi
+    if [[ "${DRY_RUN:-0}" == 1 ]]; then
+      echo "Dry run: would relate $parent and $task." >&2
+      return 0
+    fi
+    rc=0
+    if [[ -n "${pair:-}" ]]; then
+      gh api --hostname github.com graphql -f query="$ADD_SUBISSUE_MUTATION" -f parent="$PARENT_ID" -f child="$CHILD_ID" >/dev/null || rc=$?
+    else
+      acli jira workitem link create --out "$parent" --in "$task" --type 'relates to' --yes >&2 || rc=$?
+    fi
+    bash "$AUDIT_TRAIL" record --target "relate $parent and $task" --status "$rc" || true
+    # A concurrent review may have created the link. Only the next read decides.
+  done
+}
+
+if [[ "${1:-}" == --link-existing || "${1:-}" == --verify-related ]]; then
+  [[ $# == 3 ]] || { usage; exit 1; }
+  related_task "$@"
+  exit $?
+fi
 
 if [[ $# -lt 3 || $# -gt 4 || -z "${1:-}" || -z "${2:-}" || -z "${3:-}" ]]; then
   usage
@@ -102,16 +186,6 @@ if [[ -z "${BODY//[[:space:]]/}" ]]; then
   echo "file-deferred-moderate.sh: refused — the sub-issue body is empty. A deferred finding is filed verbatim, never as a title alone." >&2
   exit 1
 fi
-
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
-
-need() {
-  if ! command -v "$1" >/dev/null 2>&1; then
-    echo "file-deferred-moderate.sh: required tool not found: $1" >&2
-    exit 2
-  fi
-}
 
 # Bugsnag carries no sub-issue relation, so it is refused before anything else.
 if [[ "$PARENT" == *bugsnag.com* ]]; then
@@ -157,11 +231,6 @@ GRAPHQL
 query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){subIssues(first:100){nodes{number}}}}}
 GRAPHQL
 )"
-  ADD_SUBISSUE_MUTATION="$(cat <<'GRAPHQL'
-mutation($parent:ID!,$child:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$child}){issue{number}}}
-GRAPHQL
-)"
-
   # A pull request is never a sub-issue parent; only issues carry the relation.
   PARENT_JSON="$(gh api graphql -f query="$ISSUE_ID_QUERY" \
     -f owner="$OWNER" -f repo="$REPO" -F n="$NUMBER" 2>&1)" || {

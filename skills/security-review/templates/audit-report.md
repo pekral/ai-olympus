@@ -16,6 +16,7 @@
    Faulty Example: one sentence that describes the input, the request, or the state that reproduces the vulnerability, with no code and no runnable payload.
    Expected Behavior: what the application must do instead (rejected input, thrown exception, denied authorization, sanitized output).
    Test Hint: one-sentence outline of the security test (request shape, assertion target, layer).
+{For a verified behavioural claim, insert the **Reproducer** label and a fence in the test language containing the exact safe code run on this head. Omit an unproven effect from findings and give its settle step under **Not verified**. Keep restricted evidence private.}
    Suggested Fix: one plain sentence that says what to change and where, with no snippet and no fenced block (`@rules/code-review/general.md` *A review carries no code*); the change complies with @rules/php/core-standards.md, @rules/security/backend.md, and @rules/laravel/architecture.md on Laravel projects.
 
 ### High
