@@ -480,10 +480,11 @@ def names_security_surface:
   gsub("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"; " ")
   | test("(?:^|[^[:alpha:]])(?:
       (?:o|pre|re|un|de)?auth(?:[nz]|enticat(?:e[ds]?|ing|ions?|ors?|able)|ori[sz](?:e[ds]?|ing|ations?|ers?|able))?
-    | authorit(?:y|ies) | (?:auto|re)?logins? | (?:ht)?passw(?:ds?|ords?(?:less)?)
-    | sessions?(?:id)? | (?:set(?:raw)?)?cookies? | tokens?(?:i[sz](?:e[ds]?|ing|ation|ers?))?
+    | webauthn | authorit(?:y|ies) | (?:auto|re)?logins? | (?:ht)?passw(?:ds?|ords?(?:less|hash(?:es)?|reset)?)
+    | sessions?(?:id)? | (?:set(?:raw)?)?cookies? | tokeni[sz](?:e[ds]?|ing|ation|ers?)
+    | (?:csrf(?:middleware)?|xsrf|access|refresh|bearer|session|auth|id|api|guest|plaintext)?tokens?
     | csrf | xss | idor | ssrf | csp | cors | tls | pii
-    | inject(?:s|ed|ing|ions?|ors?|able)? | secrets? | credentials?
+    | inject(?:s|ed|ing|ions?|ors?|able)? | secrets? | (?:un)?credential(?:s|l?ed|l?ing|less)?
     | (?:b|s|m|(?:un)?en|de)?crypt(?:s|ed|ing|ions?|[oe]rs?|able)? | crypto(?:graph(?:y|ic(?:ally)?|ers?)|currenc(?:y|ies))?
     | signatures? | permissions? | polic(?:y|ies) | (?:un|under|over)?privilege[ds]?
     | open[^[:alnum:]]?redirect(?:s|ed|ing|ions?)? | (?:re)?upload(?:s|ed|ing|ers?)? | traversals?
@@ -1327,13 +1328,16 @@ self_test() {
   }
   {
     head_of "$SHA1" 2026-10-01T10:00:00Z
-    surface_findings false 'Author checklist' 'Coauthors' 'Corridor length' 'Possession label' 'Secretary checklist' 'Escapade title'
+    surface_findings false 'Author checklist' 'Coauthors' 'Corridor length' 'Possession label' 'Secretary checklist' 'Escapade title' 'Changes betoken progress'
     surface_findings true 'Authentication' 'Authorization' 'Login' 'Password' 'Session' 'Access token' \
       'Changed method signature' 'Constructor dependency injection' 'Token budget of the brief' \
       'Unauthorized' 'Encrypted' 'Sanitizing' 'Mass assignment' 'rate_limiter' 'ResetPasswordForm' 'CSRFGuard' \
       'Cookies' 'Credentials' 'Secrets' 'Cryptography' 'Permissions' 'Policies' 'Unprivileged' 'IDOR' 'SSRF' 'XSS' \
       'Open redirects' 'Uploads' 'Path traversal' 'Payments' 'Billing' 'PII' 'Brute force' 'Security' 'Escaping' \
-      'Deserialization' 'CSP' 'CORS' 'TLS' 'Certificates'
+      'Deserialization' 'CSP' 'CORS' 'TLS' 'Certificates' \
+      'Credentialed requests share cached responses' 'Uncredentialed request' 'Credentialless iframe' \
+      'The csrftoken value appears in logs' 'csrfmiddlewaretoken' 'xsrftoken' 'refreshtoken' 'sessiontoken' \
+      'webauthn' 'passwordhash'
     finding Moderate 'Rule path' 'docs/true/guide.md:4' '@rules/php/SessionManager.md#layout' 'logic-trace — x'
     finding Moderate 'Rule anchor' 'docs/true/guide.md:4' '@rules/php/general.md#verifyPasswordHash' 'logic-trace — x'
     finding Moderate 'File path' 'docs/true/ResetPassword.php:4' "$STRUCT" 'logic-trace — x'
