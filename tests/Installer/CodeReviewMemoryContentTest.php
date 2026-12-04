@@ -44,7 +44,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
     expect($krang)->toContain('### Preventive memory read (implementation and first review)')
-        ->and($krang)->toContain('before initial `donatello` implementation or the first full review dispatch')
+        ->and($krang)->toContain('immediately before initial `donatello` implementation or the first full review dispatch')
         ->and($krang)->toContain('Only the applicable read procedure below may put `## Project memory — <role>`')
         ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
@@ -78,7 +78,17 @@ test('memory telemetry records delivery and explicit fixer acknowledgement witho
         ->and($preventive)->toContain('memory stats --use <slug>…')
         ->and($critical)->toContain('memory stats --offer <slug>…')
         ->and($critical)->toContain('memory stats --use <slug>…')
-        ->and($donatello)->toContain('Memory use: <slug>')
+        ->and($preventive)->toContain('Source slugs: <id>, …')
+        ->and($critical)->toContain('Source slugs: <id>, …')
+        ->and($preventive)->toContain('accepted, validated `sources`')
+        ->and($critical)->toContain('accepted, validated `sources`')
+        ->and($preventive)->toContain('carry every merged learning source')
+        ->and($critical)->toContain('carry every merged learning source')
+        ->and($preventive)->toContain('After the recipient accepts the non-empty slice')
+        ->and($critical)->toContain('After the recipient accepts the non-empty slice')
+        ->and($preventive)->toContain('names a displayed source slug with concrete evidence')
+        ->and($critical)->toContain('names a displayed source slug with concrete evidence')
+        ->and($donatello)->toContain('Memory use: <displayed source slug> — <concrete evidence pointer>')
         ->and($donatello)->toContain('never permits you to write the database yourself');
 });
 

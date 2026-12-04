@@ -220,7 +220,7 @@ Brief layout:
 
 ### Preventive memory read (implementation and first review)
 
-**Trigger:** before initial `donatello` implementation or the first full review dispatch. → **load `commands/_shared/orchestration/preventive-memory-read.inc`**; it owns selection, cap, fail-open slices, metrics, audit, and cleanup. It changes no storage, assignment, scope, workflow, or checks. The Bash boundary permits `memory stats` for offer/use telemetry.
+**Trigger:** immediately before initial `donatello` implementation or the first full review dispatch. → **load `commands/_shared/orchestration/preventive-memory-read.inc`**; it owns selection, cap, fail-open, metrics, audit, and cleanup. It changes no storage, assignment, scope, workflow, or checks. The Bash boundary permits `memory stats` for offer/use telemetry.
 
 ### Documentation synchronization
 

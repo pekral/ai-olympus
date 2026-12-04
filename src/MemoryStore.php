@@ -136,13 +136,7 @@ final readonly class MemoryStore
         return (new MemoryStatistics($this->pdo))->record($slugs, $date, $used);
     }
 
-    /**
-     * @return array{
-     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
-     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
-     * }
-     */
-    public function statistics(string $today, int $days): array
+    public function statistics(string $today, int $days): MemoryStatisticsReport
     {
         return (new MemoryStatistics($this->pdo))->statistics($today, $days);
     }
