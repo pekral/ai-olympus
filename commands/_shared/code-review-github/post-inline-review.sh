@@ -332,10 +332,10 @@ req(type == "array"; "the findings document must be a JSON array")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
     | req([.title, .problem, .impact, .fix, .existing] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, and existing hold no fenced block")
     | req((.rule | if . == null then null else codespan | printable end) | marker_free; "rule must not contain an agent marker")
-    | req(.raised_by == null or .raised_by == "both" or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
+    | req(.raised_by == null or (.raised_by | IN("both", "leonardo-security")) or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be leonardo-security, both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
     | req(.level == null or (.severity == "Moderate" and (.level == "High" or .level == "Medium" or .level == "Low")); "level must be High, Medium, or Low and belongs to a Moderate")
     | req(.author == null or ((.author | type) == "string" and (.author | test("^@[A-Za-z0-9][A-Za-z0-9-]{0,38}$"))); "author must be an @login")
-    | req(.splinter_provenance == null or .splinter_provenance == "splinter" or .splinter_provenance == "not-splinter"; "splinter_provenance must be splinter or not-splinter")
+    | req(.splinter_provenance == null or (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter")); "splinter_provenance must be splinter, leonardo-security or not-splinter")
     | req(.security_assessment == null or .security_assessment == "met" or .security_assessment == "unknown" or .security_assessment == "not-met"; "security_assessment is invalid")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
     | {
@@ -718,7 +718,7 @@ publish_screenshots() {
       | select([$cls[0][] | select(.f.finding_id == $e.finding_id)] as $found |
           ($found|length) == 1 and ($found | all(.class == "listed" and .f.withhold == false and .f.type == $e.finding_type)))
       | select([$raw[0][] | select(.finding_id == $e.finding_id)] | all(.type == $e.finding_type and .do_not_file_publicly != true
-          and ((.raised_by // "") | test("splinter|both") | not) and ((.rule // "") | contains("rules/security/") | not)))
+          and ((.raised_by // "") | test("splinter|leonardo-security|both") | not) and ((.rule // "") | contains("rules/security/") | not)))
       | select(($qa | length) == 1 and $qa[0].target == $pr and $qa[0].reviewed_head == $head)
       | [$qa[0].approved[] | select(.finding_id == $e.finding_id and .state == $e.state)] as $captures
       | select(($captures|length) == 1)

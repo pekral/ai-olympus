@@ -1,6 +1,6 @@
 # Code Review — quality view lenses
 
-Extracted from `commands/_shared/orchestration/specialized-reviews.inc` so the quality view (`rocksteady`) reads only the lenses it runs (issue #763). **Loading trigger:** `rocksteady` runs in a *Parallel CR round* (`agents/rocksteady.md`), or `leonardo` runs the quality lenses itself on a standalone review (`commands/_shared/orchestration/tracker-review-lenses.inc`). The database trigger lives in `commands/_shared/orchestration/review-lenses-database.inc`: read it only when the diff matches that trigger. A section this file names *above* or *below* without a file is in this file.
+Leonardo reads this file when the quality checks apply. Reuse evidence from the same head throughout the round.
 
 ## Specialized Reviews — quality lenses
 

@@ -1449,7 +1449,7 @@ merge_scope() {
   [[ "$fingerprint" =~ ^[0-9a-f]{40}$ ]] || { printf 'merge-scope=conservative\nmerge-scope-reason=proof-unreadable\nmerge-scope-full-application-review=yes\n'; return 0; }
   printf 'merge-scope=focused-tooling\nmerge-scope-reason=static-analysis-configuration-baseline-and-dependency-metadata\n'
   printf 'merge-scope-base=%s\nmerge-scope-head=%s\nmerge-scope-fingerprint=%s\n' "$comparison_base" "$head_arg" "$fingerprint"
-  printf 'merge-scope-role=leonardo:focused-dependency-config-security\nmerge-scope-role=splinter:independent-security-view\nmerge-scope-completion=leonardo-and-splinter\nmerge-scope-check=static-analysis-configuration\nmerge-scope-check=baseline-scope\n'
+  printf 'merge-scope-role=leonardo:focused-dependency-config-security\nmerge-scope-completion=leonardo\nmerge-scope-check=static-analysis-configuration\nmerge-scope-check=baseline-scope\n'
   if [[ "$composer_changed" -eq 1 ]]; then
     printf 'merge-scope-check=dependency-version-constraints\n'
     while IFS= read -r line; do case "$line" in 0) printf 'merge-scope-check=runtime-dependency-compatibility\n' ;; 1) printf 'merge-scope-check=development-dependency-compatibility\n' ;; esac; done < <(jq -r '[.[].group] | unique[]' <<<"$composer_changes")
@@ -2286,7 +2286,7 @@ TEXT
     --merge-risk --diff "$scope_data_diff" --base "$scope_base" --head "$scope_data_head" --ignore-assignment --coverage ok --gate green
   expect_line 'a lock patch bump in a verified tooling scope is not low merge risk' 'merge-risk=medium' \
     --merge-risk --diff "$scope_diff" --base "$scope_base" --head "$scope_head" --ignore-assignment --coverage ok --gate green
-  expect_line 'focused tooling names the independent security view' 'merge-scope-role=splinter:independent-security-view' \
+  expect_no_line 'focused tooling uses the inline security review' 'merge-scope-role=splinter:independent-security-view' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"
   expect_no_line 'focused tooling defines no splinter mode' 'merge-scope-role=splinter:focused-dependency-config-security' \
     --merge-scope --diff "$scope_diff" --base "$scope_base" --head "$scope_head"

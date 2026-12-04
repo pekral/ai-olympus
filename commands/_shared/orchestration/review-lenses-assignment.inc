@@ -1,6 +1,6 @@
 # Code Review — assignment view lenses
 
-Extracted from `commands/_shared/orchestration/specialized-reviews.inc` so the assignment view (`bebop`) reads only the lenses it runs (issue #763). **Loading trigger:** `bebop` runs in a *Parallel CR round* (`agents/bebop.md`), or `leonardo` runs the assignment lenses itself on a standalone review (`commands/_shared/orchestration/tracker-review-lenses.inc`). A section this file names *above* or *below* without a file is in this file.
+Leonardo reads this file when the assignment checks apply. Reuse evidence from the same head throughout the round.
 
 ## Specialized Reviews — assignment lenses
 
@@ -18,4 +18,4 @@ This is **distinct from** the per-Critical-finding **Critical Findings Verificat
 
 ## Pre-flight run
 
-`krang` runs the pre-flight before the parallel round: one dispatch of `bebop` alone, with its own line `pre-flight: only`, and only when the brief holds no `### bebop — gap report <head SHA>` for this head. `bebop` then runs only `@skills/prepare-issue-context/SKILL.md` with `MODE=cr`, appends its gap report to the brief as `### bebop — gap report <head SHA>`, and hands back `Pre-flight done`. A behavioural gap in the report is a **Critical** finding that the full `bebop` run of the round raises. Every view of the round reads the gap report from the brief. The full `bebop` run runs the other lenses and never the pre-flight again.
+Leonardo runs the pre-flight in the same context before the other lenses and reuses its gap report for the current head.

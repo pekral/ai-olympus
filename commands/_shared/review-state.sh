@@ -242,7 +242,7 @@ def has_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has
 def no_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has($k) | not);
 def valid_assessment_fields:
   has_assessment_fields
-  and (.splinter_provenance | IN("splinter", "not-splinter"))
+  and (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter"))
   and (.security_assessment | IN("met", "unknown", "not-met"))
   and (.s1 | assessment_condition_ok) and (.s2 | assessment_condition_ok) and (.s3 | assessment_condition_ok);
 def any_s_met: .s1.result == "met" or .s2.result == "met" or .s3.result == "met";
@@ -262,11 +262,11 @@ def eligibility:
   else "reassess" end;
 # This admits a request for the pre-existing independent proof. It grants no disposition.
 def can_check_known:
-  (eligibility == "eligible" and .splinter_provenance != "splinter") or
+  (eligibility == "eligible" and (.splinter_provenance | IN("splinter", "leonardo-security") | not)) or
   (.severity != "critical" and .security == true and valid_assessment_fields
    and .security_assessment == "met" and any_s_met and all(.s1,.s2,.s3; .result != "unknown"));
 def security_blocker:
-  .security or (.splinter_provenance == "splinter" and eligibility == "reassess");
+  .security or ((.splinter_provenance | IN("splinter", "leonardo-security")) and eligibility == "reassess");
 # Every open finding blocks. The eligibility result decides whether it may be deferred, dismissed, or known.
 def is_blocking:
   .status == "new" or .status == "confirmed" or (.status == "needs-verification" and (.severity == "critical" or (ordinary_finding | not)));
@@ -441,7 +441,7 @@ def state_errors:
 def verdict($cap; $threshold):
   . as $s
   | ([$s.deferrals[] | . as $d | select(.decision == "drop" or
-       (any($s.findings[]; .finding_id == $d.finding_id and .splinter_provenance == "splinter") | not) or
+       (any($s.findings[]; .finding_id == $d.finding_id and (.splinter_provenance | IN("splinter", "leonardo-security"))) | not) or
        (.decision == "follow-up" and .revision == $s.revision)) | .finding_id]) as $deferred
   | [ $s.findings[] | select(is_blocking)
       | select(is_hard($threshold) or (.finding_id as $id | $deferred | index([$id])) == null) ] as $open
@@ -531,7 +531,7 @@ def merge_open($c; $p; $fresh):
   | .status = $st
   | .severity = ([$c.severity, $p.severity] | max_by(severity_rank))
   | if ($c | ordinary_finding) and ($p | ordinary_finding) then .
-    else ($fresh and $c.splinter_provenance == "splinter" and ($c | valid_assessment_fields)
+    else ($fresh and ($c.splinter_provenance | IN("splinter", "leonardo-security")) and ($c | valid_assessment_fields)
           and ($p.security_assessment != "met" or ($p | any_s_met))) as $trusted
       | .s1 = reassess_condition(($c.s1 | condition_or_unknown); ($p.s1 | condition_or_unknown); $trusted)
       | .s2 = reassess_condition(($c.s2 | condition_or_unknown); ($p.s2 | condition_or_unknown); $trusted)
@@ -539,7 +539,7 @@ def merge_open($c; $p; $fresh):
       | .security = ($c.security or ($p.security and (($trusted and ($c.security | not) and $c.security_assessment == "not-met"
                          and ($c | all_s_not_met) and ($p.security_assessment // "unknown") == "unknown") | not))
                      or any([.s1, .s2, .s3][]; .result == "met"))
-      | .splinter_provenance = (if $c.splinter_provenance == "splinter" or $p.splinter_provenance == "splinter" then "splinter" else "not-splinter" end)
+      | .splinter_provenance = (if $c.splinter_provenance == "not-splinter" then $p.splinter_provenance else $c.splinter_provenance end)
       | .security_assessment = assessment_from_conditions(.security; [.s1, .s2, .s3])
     end
   | .evidence = (if $st == "confirmed" then ($c.evidence // $p.evidence) else $c.evidence end);
@@ -1266,7 +1266,7 @@ cmd_defer() {
     verdict($cap; $threshold).deferrable | any(.finding_id == $id)' "$TMP/state.json" >/dev/null \
     || fail 4 "finding $id is not deferrable: it requires reassessment, is blocking, or is at or above the blocking threshold"
   local filing_revision=''
-  if jq -e --arg id "$id" 'any(.findings[]; .finding_id == $id and .splinter_provenance == "splinter")' "$TMP/state.json" >/dev/null; then
+  if jq -e --arg id "$id" 'any(.findings[]; .finding_id == $id and (.splinter_provenance | IN("splinter", "leonardo-security")))' "$TMP/state.json" >/dev/null; then
     if [[ "$outside" != false ]] || ! verify_filed_issue "$url" "$(jq -r '.repo' "$TMP/state.json")"; then
       fail 4 'a Splinter Moderate requires a verified filed issue'
     fi
@@ -1739,7 +1739,7 @@ verify_known() {
     filing="$(jq -c '{kind:.decision,finding_id,source_revision:.revision,url,reason}' <<<"$entry")"
     verified_filings="$(jq -c --argjson filing "$filing" '. + [$filing]' <<<"$verified_filings")"
   done < <(jq -c '. as $s | .deferrals[] | . as $d | select(.decision == "follow-up" and .revision == $s.revision
-    and any($s.findings[]; .finding_id == $d.finding_id and .splinter_provenance == "splinter"))' "$TMP/state.json")
+    and any($s.findings[]; .finding_id == $d.finding_id and (.splinter_provenance | IN("splinter", "leonardo-security"))))' "$TMP/state.json")
   jq -n -c --argjson checked "$checked" --argjson drops_checked "$drops_checked" --argjson urls "$urls" --argjson refused "$refused" --arg digest "$digest" --argjson filings "$verified_filings" \
     '{checked: $checked, drops_checked: $drops_checked, urls: $urls, refused: $refused, digest: $digest, verified_dispositions: $filings}'
   [[ "$refused" == '[]' ]] || fail 4 'a known point no longer holds; the merge is refused'

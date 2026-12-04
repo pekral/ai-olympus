@@ -18,7 +18,7 @@ test('blast-radius-analysis is read-only and reuses the existing walks instead o
     expect($skill)->toContain('*A caller or consumer outside the repository is a verification gap, never proof of absence*');
     expect($skill)->toContain('Never compute a second risk score.');
     expect($skill)->toContain('record each boundary for the security review.')
-        ->and(blastRadiusRead('agents/leonardo.md'))->toContain('security is owned by `splinter` in a *Parallel CR round* (issue #763)');
+        ->and(blastRadiusRead('agents/leonardo.md'))->toContain('You own every security check in every round.');
 });
 
 test('blast-radius-analysis sets its depth by the existing tier and escalates only through the classifier', function (): void {

@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-test('security threat preflight contracts keep Splinter independent and public output safe', function (): void {
-    $root = dirname(__DIR__, 2);
+test('a pinned threat preflight precedes the normal security checks in the same review', function (): void {
     $workflow = krangContractText();
-    $splinter = (string) file_get_contents($root . '/agents/splinter.md');
 
-    expect($workflow)->toContain('Security-control threat preflight')
-        ->and($workflow)->toContain('does not replace the mandatory normal `splinter` view')
-        ->and($splinter)->toContain('safe invariants and implementation/proof pointers')
-        ->and($splinter)->toContain('Never publish, merge, or ask Leonardo to perform this work');
+    expect($workflow)->toContain('Security-control threat preflight', 'exact base SHA, head SHA and diff fingerprint')
+        ->and($workflow)->toContain(
+            'Leonardo maps the changed control',
+            'An incomplete map blocks the review',
+            'Complete the normal security checks afterward',
+        );
 });

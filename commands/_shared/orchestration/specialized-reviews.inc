@@ -4,25 +4,17 @@ Referenced from `@skills/code-review/SKILL.md` *Specialized Reviews*. The sets b
 
 ## Specialized Reviews
 
-**The lenses are split by view (issue #763).** A *Parallel CR round* runs the lenses of a review as independent views, each in its own agent, against the same head SHA. Each view reads only the lens file it runs. This file keeps the security lenses, the index below, and the sections every view shares (*Skills deliberately not run*, *Highest-Priority Fast Track*).
+Leonardo reads each applicable lens file once. Use its result in both the base review and tracker wrapper.
 
-| View | Agent | Lens file | Lenses |
-|---|---|---|---|
-| Assignment | `bebop` | `commands/_shared/orchestration/review-lenses-assignment.inc` | `prepare-issue-context` pre-flight, `assignment-compliance-check`, `analyze-problem` (assignment conformance), the *Affected behaviour outside the diff* walk |
-| Quality | `rocksteady` | `commands/_shared/orchestration/review-lenses-quality.inc` | `code-review` (architecture, DRY, `rules/**`), `simplification-audit` `MODE=cr`, `api-review`, and the conditional frontend, cache, container, build, latency, memory, atomicity, SEO, payment, I/O, and safeguard lenses |
-| Quality, on demand | `rocksteady` | `commands/_shared/orchestration/review-lenses-database.inc` | the database lenses, read only when the diff matches the database trigger; `casey` reads the same file for the database report |
-| Test | `baxter` | `commands/_shared/orchestration/review-lenses-tests.inc` | the changed-line coverage gate, the test-integrity scan, the test-value lens of `test-audit` |
-| Security | `splinter` | this file | every security lens below |
+| Scope | Lens file |
+|---|---|
+| Assignment, pre-flight and affected behaviour | `commands/_shared/orchestration/review-lenses-assignment.inc` |
+| Architecture, DRY and conditional specialist checks | `commands/_shared/orchestration/review-lenses-quality.inc` |
+| Changed-line coverage, test integrity, regression proof and test value | `commands/_shared/orchestration/review-lenses-tests.inc` |
+| Database checks and advisory analysis, when triggered | `commands/_shared/orchestration/review-lenses-database.inc` |
 
-- **The security lenses belong to `splinter` in a round where it runs.** `security-review`, `security-audit` in its *Diff mode*, `laravel-security`, `security-bounty-hunter`, `security-threat-analysis`, `laravel-authorization-review`, and `git-history-exposure-audit` in its *Review mode* run in `splinter` (`agents/splinter.md`), and `leonardo` runs none of them in that round (`commands/_shared/orchestration/splinter-not-run.inc` owns the one exception).
-- **One lens, one view.** A lens never runs in two views, so the same line never lands two findings from one lens. Two views can still read one line for different dimensions. Merge those findings by the rule *Merging the round views into the one CR comment* of `@rules/code-review/review-process.md`.
-- **A standalone review runs every lens file itself.** Without a round, `leonardo` reads the four lens files and this file and runs the lenses one after another (`commands/_shared/orchestration/tracker-review-lenses.inc`).
-- **Atomicity runs once.** `rocksteady` owns it when the quality view runs. `leonardo` consumes that result without rerunning it; on a standalone review or quality-view fallback, `leonardo` runs it once.
-
-- Always run (security lenses; `splinter` runs each of them in a round, `leonardo` runs them on a standalone review and on the fallback of `commands/_shared/orchestration/splinter-not-run.inc`):
-    - @skills/security-review/SKILL.md — **owned by `splinter` in a round where it runs, and skipped when `SECURITY_OWNER=leonardo` is set by the caller.** When a **separate, concurrent** agent owns the security review, an inline pass repeats the same full review over the same diff and lands the same findings twice; the duplicate is added latency, not added coverage. **`splinter` is that agent in a *Parallel CR round***, so `leonardo` runs no security lens there. **Absence of the flag means it runs**, and so does a round whose `splinter` view did not run or is inconclusive: it hands the full security lens set back to `leonardo` (`commands/_shared/orchestration/splinter-not-run.inc`), and a standalone review has no concurrent pass. Coverage never drops because someone forgot to set a flag. **No agent this package ships sets `SECURITY_OWNER`** (issue #179).
-The flag is for an external caller that genuinely runs a concurrent pass. When the lens is skipped, say so on the summary line (`security: owned by splinter`, or `security: owned by leonardo` for the flag) so the PR comment never implies a security pass that did not happen here.
-When `leonardo` runs the lens (the fallback or a standalone review), it runs exactly once over the current diff, and its findings land in the one review comment of this run.
+- Always run the full security agenda in `agents/leonardo.md` step 5. Record a defect on the same changed line once, with its strictest severity and security classification. Atomicity runs once when its trigger matches.
+    - @skills/security-review/SKILL.md — run once inline for the current PR.
     - @skills/security-audit/SKILL.md in its *Diff mode* — **always run, never skipped**, also when `SECURITY_OWNER` is set (`@rules/code-review/general.md` *Security is the most important part of every review*). Run it inline in this same context, after `security-review`, in sequential passes and never as a subagent. Fold its findings into the security findings of the one review comment. A finding `security-review` already raises on the same line is raised once.
     - @skills/git-history-exposure-audit/SKILL.md in its *Review mode* — **always run when the reviewed repository is public on GitHub, never skipped there**, also when `SECURITY_OWNER` is set (`@rules/code-review/general.md` *Security is the most important part of every review*). Run it inline in this same context, after `security-audit`. The skill owns the visibility check, the trusted script copy, the commands, the severity, and the published shape of a finding. Fold its findings into the security findings of the one review comment. On a private repository render its one not-run line instead.
 
@@ -40,9 +32,9 @@ Fold every finding it produces into the standard **Critical / Moderate** buckets
  `@rules/security/backend.md` stays the rule the finding cites, whichever lens raises it.
 
 
-## Database report — the `casey` agent
+## Advisory database report
 
-The database lenses and the advisory database report moved to `commands/_shared/orchestration/review-lenses-database.inc`, so that only `casey` and a quality view whose diff matches the database trigger read them. The section of that file named *Database report — the `casey` agent* is the one owner of the report, its parts, its critical bar, and its gating. This heading stays so that every citation of this file resolves.
+The reviewer opens `commands/_shared/orchestration/review-lenses-database.inc` only when the diff has an applicable SQL or NoSQL surface.
 
 ## Skills deliberately not run
 
@@ -98,7 +90,7 @@ Criterion: the skill's unit of work is the whole repository, a document, a track
 - `smartest-project-addition` — proposes the next addition to this package.
 - `github-issue-triage`, `github-release-roadmap`, `create-issue`, `create-issues-from-text` — produce tracker artifacts. The review calls none of them, because a code review proposes and files no follow-up issue (`@rules/code-review/general.md` *What a code review checks, and nothing else*).
 - `laravel-horizon-audit` — audits the queue, supervisor, and process configuration of the whole repository, so a review would report on files the pull request never touched. Its default mode is static and read-only.
-- `laravel-public-files-audit` in its static and runtime modes — audits every file the web root serves, so a review would report on files the pull request never touched. Its *Review mode* runs in the independent security view of `splinter` (`agents/splinter.md` *Workflow* step 3), never in this set.
+- `laravel-public-files-audit` in its static and runtime modes — audits every file the web root serves, so a review would report on files the pull request never touched. Its *Review mode* runs once in Leonardo’s security review.
 - `unslop` — rewrites the prose of a text before it is published. Its output is an edited text, not a finding on a changed line, and it writes no file.
 - `cleanup-local-branches` — deletes local branch refs. It writes no file, which is what keeps it here while `git-workflow` sits in group 1.
 
