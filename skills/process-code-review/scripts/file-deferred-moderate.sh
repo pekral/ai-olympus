@@ -110,7 +110,7 @@ related_task() {
     [[ "$task" =~ $gh_issue && "$task" == "https://github.com/$OWNER/$REPO/issues/"* ]] || return 1
     CHILD_NUMBER="${task##*/}"
     pair="$(cat <<'GRAPHQL'
-query($owner:String!,$repo:String!,$n:Int!,$child:Int!){repository(owner:$owner,name:$repo){source:issue(number:$n){id parent{id}} task:issue(number:$child){id parent{id}}}}
+query($owner:String!,$repo:String!,$n:Int!,$childNumber:Int!){repository(owner:$owner,name:$repo){source:issue(number:$n){id parent{id}} task:issue(number:$childNumber){id parent{id}}}}
 GRAPHQL
 )"
   elif [[ "$parent" =~ $jira_issue && "$task" =~ $jira_issue ]]; then
@@ -121,7 +121,7 @@ GRAPHQL
   fi
   for label in before after; do
     if [[ -n "${pair:-}" ]]; then
-      data="$(gh api --hostname github.com graphql -f query="$pair" -f owner="$OWNER" -f repo="$REPO" -F n="$NUMBER" -F child="$CHILD_NUMBER")" || return 3
+      data="$(gh api --hostname github.com graphql -f query="$pair" -f owner="$OWNER" -f repo="$REPO" -F n="$NUMBER" -F childNumber="$CHILD_NUMBER")" || return 3
       data="$(jq -ce 'select(.errors == null) | .data.repository | select(all(.source,.task; (.id | type == "string" and length > 0) and has("parent")))' <<<"$data")" || return 3
       PARENT_ID="$(jq -r '.source.id' <<<"$data")"
       CHILD_ID="$(jq -r '.task.id' <<<"$data")"
