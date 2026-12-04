@@ -232,6 +232,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file 
   --commit-id   the head SHA the round reviewed; a head that moved is refused
   --meta-file   the hidden machine record of the round (templates/pr-comment-output.md)
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
+  --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
   --fixed       finding ids whose inline threads are resolved
@@ -1098,8 +1099,9 @@ cmd_post() {
     ([$classified[0][] | select(.class == "withheld") | .f.finding_id] | unique) as $ids
     | ([$meta] + [$walk[0] | .. | strings] + [$raw[0][] | select((.finding_id | IN($ids[])) | not) | .. | strings]
        | map(scan_key) | join("\n")) as $m
-    | [$raw[0][] | select(.finding_id | IN($ids[])) | {id: .finding_id, t: (.title | scan_key | ltrimstr(" ") | rtrimstr(" "))}
-       | select(.id as $id | .t as $t | ($m | test($id | re_quote; "i")) or ($t != "" and ($m | test($t | re_quote; "i")))) | .id]
+    | [$raw[0][] | select(.finding_id | IN($ids[])) | .finding_id as $id
+       | [.finding_id, .title, (.reproducer.code // empty)] | map(scan_key | ltrimstr(" ") | rtrimstr(" "))
+       | select(any(.[]; . as $needle | $needle != "" and ($m | test($needle | re_quote; "i")))) | $id]
     | unique | join(",")')"
   [[ -z "$leaked" ]] || die 1 "the review record, the walkthrough, or a published finding names the withheld finding(s) ${leaked}; a finding marked do_not_file_publicly stays out of every public text on a public repository, nothing was published"
 
@@ -2417,7 +2419,7 @@ REPORT
   }
   shot_manifest="$shotrepo/.claude/run/demo.screenshots.json"
   local canonical="$tmp/shot-canonical.png" shot_digest shot_evidence f_shot_reg approval
-  f_shot_priv="$(jq -c --argjson sample "$f_shot_a" '.reproducer = $sample.reproducer' <<<"$f_shot_priv")"
+  f_shot_priv="$(jq -c --argjson sample "$f_shot_a" '.reproducer = ($sample.reproducer + {code: "expect($privateCheck)->toBeTrue();"})' <<<"$f_shot_priv")"
   local POST_RUNS="$tmp/reproducer-runs.json"
   jq -n --argjson public "$f_shot_a" --argjson withheld "$f_shot_priv" '[$public,$withheld | {finding_id,reproducer,exit_code:1,output:"Expected true, got false"}]' >"$POST_RUNS"
   shot_evidence="$shotrepo/.claude/run/demo.screenshot-evidence.json"
@@ -2592,9 +2594,12 @@ REPORT
 
   run_post "[$f_shot_a]"
   check 'a proven behavioural finding renders the executed bytes between the problem and Fix' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("Saving the form fails.\n\n**Reproducer**\n```php\nexpect($saved)->toBeTrue();\n```\n\n**Fix:**")' || echo no)"
+  jq --argjson f "$f_shot_priv" '.tldr = $f.reproducer.code' "$tmp/walk.json" >"$tmp/withheld-code-walk.json"
+  GH_PRIVATE_VALUE=false WALK_FILE="$tmp/withheld-code-walk.json" run_post "[$f_shot_priv]"
+  check 'withheld proof code cannot leak through the summary without a finding title' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   POST_RAW_FINDINGS=1 run_post "[$f_out]"
   check 'an unclassified claim cannot be published without a proof decision' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
-  POST_RUNS= run_post "[$f_shot_a]"
+  POST_RUNS='' run_post "[$f_shot_a]"
   check 'no receipt cannot publish a behavioural claim' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   jq 'map(.output = "A different assertion failed")' "$POST_RUNS" >"$tmp/wrong-assertion.json"
   POST_RUNS="$tmp/wrong-assertion.json" run_post "[$f_shot_a]"
