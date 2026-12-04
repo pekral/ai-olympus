@@ -358,6 +358,8 @@ test('leonardo publishes the review through the wrapper only, with no inline com
             . 'through `<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> '
                 . '--commit-id <reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`',
         )
+        ->and(substr_count($leonardo, '--reproducer-runs <file> <digest>'))->toBeGreaterThanOrEqual(2)
+        ->and($leonardo)->not->toContain('except the suggested code of a finding')
         ->and($leonardo)->toContain('That one review is the whole publish: no `cr-comment` pull-request comment is posted.')
         ->and($leonardo)->toContain('reaches the handoff only')
         ->and($orchestration)->toContain('(`upsert-comment.sh`, `post-inline-review.sh`, `delete-owned-github-comment.sh`,')
