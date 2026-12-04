@@ -50,13 +50,7 @@ final readonly class MemoryStatistics
         return $found;
     }
 
-    /**
-     * @return array{
-     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
-     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
-     * }
-     */
-    public function statistics(string $today, int $days): array
+    public function statistics(string $today, int $days): MemoryStatisticsReport
     {
         $cutoff = (new DateTimeImmutable($today, new DateTimeZone('UTC')))
             ->modify('-' . $days . ' days')
@@ -73,7 +67,7 @@ final readonly class MemoryStatistics
             }
         }
 
-        return ['items' => $items, 'removal_candidates' => $candidates];
+        return new MemoryStatisticsReport($items, $candidates);
     }
 
     /**
@@ -96,7 +90,10 @@ final readonly class MemoryStatistics
 
     /**
      * @param array{slug: string, offers: string, uses: string, last_offered: string, last_used: string, added: string} $row
-     * @return array{0: array{slug: string, offered: int, used: int, last_offered: string, last_used: string}, 1: array{slug: string, not_offered: bool, not_used: bool}|null}
+     * @return array{
+     *     0: array{slug: string, offered: int, used: int, last_offered: string, last_used: string},
+     *     1: array{slug: string, not_offered: bool, not_used: bool}|null
+     * }
      */
     private function row(array $row, string $cutoff): array
     {

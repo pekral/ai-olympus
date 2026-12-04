@@ -321,7 +321,11 @@ test('add stores one entry that the next query finds, and refuses a slug it alre
     expect($first)->toBe('{"memory":"' . MEMORY_DATABASE . '","added":"unsafe-path-join"}' . PHP_EOL);
     expect($secondExit)->toBe(1);
     expect($second)->toBe('Invalid memory entry: the slug "unsafe-path-join" already exists.' . PHP_EOL);
-    expect(memoryItems($query)[0]['text'])->toContain('Evidence: PR #9, tests/PathTest.php');
+    $item = memoryItems($query)[0];
+
+    expect($item['text'])->toContain('Evidence: PR #9, tests/PathTest.php')
+        ->and($item['text'])->not->toContain('unsafe-path-join')
+        ->and($item['source'])->toBe(['type' => 'learnings', 'id' => 'unsafe-path-join']);
 
     installerRemoveDirectory($root);
 });
@@ -436,26 +440,38 @@ test('paths reports an empty state without creating memory and ignores paths tha
 
 test('stats persist actual offers and confirmed use, and only propose stale lessons for removal', function (): void {
     $root = memoryRepository();
-    installerWriteFile($root . '/.claude/run/stale.json', (string) json_encode([
-        ...memoryValidEntry(),
-        'added' => '2000-01-01',
-        'slug' => 'stale-lesson',
-    ]));
     installerWriteFile($root . '/.claude/run/legacy.json', (string) json_encode([
         ...memoryValidEntry(),
         'added' => '2000-01-01',
         'slug' => 'legacy-lesson',
     ]));
+    installerWriteFile($root . '/.claude/run/competing.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'paths' => ['src/Statistics.php'],
+        'role' => 'donatello',
+        'slug' => 'competing-lesson',
+    ]));
+    installerWriteFile($root . '/.claude/run/stale.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'added' => '2000-01-01',
+        'paths' => ['src/Statistics.php'],
+        'role' => 'donatello',
+        'slug' => 'stale-lesson',
+    ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/stale.json')[0])->toBe(0)
-        ->and(memoryRun($root, 'add', '--entry', '.claude/run/legacy.json')[0])->toBe(0);
+        ->and(memoryRun($root, 'add', '--entry', '.claude/run/legacy.json')[0])->toBe(0)
+        ->and(memoryRun($root, 'add', '--entry', '.claude/run/competing.json')[0])->toBe(0);
     $legacy = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
     $legacy->exec('UPDATE memory_entries SET added = \'\' WHERE slug = \'legacy-lesson\'');
     unset($legacy);
 
     [$initialExit, $initial] = memoryRun($root, 'stats');
+    [, $before] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Statistics.php');
     [$unknownExit, $unknown] = memoryRun($root, 'stats', '--offer', 'unknown-lesson');
     [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');
     [$useExit, $used] = memoryRun($root, 'stats', '--use', 'stale-lesson', '--use', 'unknown-lesson');
+    [, $later] = memoryRun($root, 'stats');
+    [, $after] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'src/Statistics.php');
     /** @var array{
      *     offered: list<string>, used: list<string>,
      *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
@@ -481,6 +497,8 @@ test('stats persist actual offers and confirmed use, and only propose stale less
      * } $usedStats
      */
     $usedStats = json_decode($used, associative: true);
+    /** @var array{items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>} $laterStats */
+    $laterStats = json_decode($later, associative: true);
 
     expect($initialExit)->toBe(0)
         ->and($initialStats['items'])->toContainEqual([
@@ -502,13 +520,23 @@ test('stats persist actual offers and confirmed use, and only propose stale less
         ->and($offerExit)->toBe(0)
         ->and($offeredStats['offered'])->toBe(['stale-lesson'])
         ->and($offeredStats['used'])->toBe([])
+        ->and($offeredStats['items'])->toContainEqual([
+            'slug' => 'stale-lesson', 'offered' => 1, 'used' => 0, 'last_offered' => gmdate('Y-m-d'), 'last_used' => '',
+        ])
         ->and($offeredStats['removal_candidates'])->toEqual([
             ['slug' => 'stale-lesson', 'not_offered' => false, 'not_used' => true],
         ])
         ->and($useExit)->toBe(0)
         ->and($usedStats['offered'])->toBe([])
         ->and($usedStats['used'])->toBe(['stale-lesson'])
-        ->and($usedStats['removal_candidates'])->toBe([]);
+        ->and($usedStats['items'])->toContainEqual([
+            'slug' => 'stale-lesson', 'offered' => 1, 'used' => 1, 'last_offered' => gmdate('Y-m-d'), 'last_used' => gmdate('Y-m-d'),
+        ])
+        ->and($usedStats['removal_candidates'])->toBe([])
+        ->and($laterStats['items'])->toContainEqual([
+            'slug' => 'stale-lesson', 'offered' => 1, 'used' => 1, 'last_offered' => gmdate('Y-m-d'), 'last_used' => gmdate('Y-m-d'),
+        ])
+        ->and($after)->toBe($before);
 
     installerRemoveDirectory($root);
 });
@@ -527,6 +555,44 @@ test('stats reports an empty state without creating memory', function (): void {
             'used' => [],
         ])
         ->and(is_file($root . '/' . MEMORY_DATABASE))->toBeFalse();
+
+    installerRemoveDirectory($root);
+});
+
+test('stats applies the UTC 60-day boundary to either stale telemetry event', function (): void {
+    $root = memoryRepository();
+    $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+    $dates = [
+        'fresh-59' => [$today->modify('-59 days')->format('Y-m-d'), $today->modify('-1 day')->format('Y-m-d')],
+        'boundary-60' => [$today->modify('-60 days')->format('Y-m-d'), $today->modify('-1 day')->format('Y-m-d')],
+        'stale-offer-61' => [$today->modify('-61 days')->format('Y-m-d'), $today->modify('-1 day')->format('Y-m-d')],
+        'stale-use-61' => [$today->modify('-1 day')->format('Y-m-d'), $today->modify('-61 days')->format('Y-m-d')],
+    ];
+
+    foreach ($dates as $slug => $eventDates) {
+        installerWriteFile($root . '/.claude/run/' . $slug . '.json', (string) json_encode([...memoryValidEntry(), 'slug' => $slug]));
+        expect(memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json')[0])->toBe(0);
+    }
+
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+
+    foreach ($dates as $slug => [$offered, $used]) {
+        /** @var \PDOStatement $statement */
+        $statement = $pdo->prepare('UPDATE memory_entries SET offers = 1, uses = 1, last_offered = :offered, last_used = :used WHERE slug = :slug');
+        $statement->execute([':offered' => $offered, ':used' => $used, ':slug' => $slug]);
+    }
+
+    unset($pdo);
+    [$exitCode, $stdout] = memoryRun($root, 'stats');
+    /** @var array{removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>} $statistics */
+    $statistics = json_decode($stdout, associative: true);
+
+    expect($exitCode)->toBe(0)
+        ->and($statistics['removal_candidates'])->toEqual([
+            ['slug' => 'boundary-60', 'not_offered' => true, 'not_used' => false],
+            ['slug' => 'stale-offer-61', 'not_offered' => true, 'not_used' => false],
+            ['slug' => 'stale-use-61', 'not_offered' => false, 'not_used' => true],
+        ]);
 
     installerRemoveDirectory($root);
 });
@@ -1212,14 +1278,26 @@ test('a migrated entry packs through pack-context.sh and a query result stays un
     $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg(__DIR__ . '/../commands/_shared/pack-context.sh')
         . ' pack --request .claude/run/request.json --candidates .claude/run/candidates.json --output .claude/run/package.json 2>&1';
     exec($command, $output, $packExit);
-    /** @var array{context: array{learnings: list<array{text: string}>}, metadata: array{estimated_tokens: int}} $package */
+    /**
+     * @var array{
+     *     context: array{learnings: list<array{text: string, sources: list<array{type: string, id: string}>}>},
+     *     metadata: array{estimated_tokens: int}
+     * } $package
+     */
     $package = json_decode((string) file_get_contents($root . '/.claude/run/package.json'), associative: true);
+    $sources = array_merge(...array_map(
+        static fn (array $learning): array => $learning['sources'],
+        $package['context']['learnings'],
+    ));
 
     expect($exitCode)->toBe(0);
     expect(count(memoryItems($candidates)))->toBeGreaterThan(5);
     expect(array_map(static fn (array $item): int => mb_strlen($item['text']), memoryItems($candidates)))->each->toBeLessThanOrEqual(500);
     expect($packExit)->toBe(0, implode("\n", $output));
     expect($package['context']['learnings'])->not->toBeEmpty();
+    expect($sources)->not->toBeEmpty()
+        ->and(array_column($sources, 'type'))->each->toBe('learnings')
+        ->and(array_column($sources, 'id'))->each->toMatch('/^[a-z0-9-]+$/');
     expect($package['metadata']['estimated_tokens'])->toBeLessThanOrEqual(1_500);
 
     installerRemoveDirectory($root);

@@ -304,7 +304,7 @@ final class MemoryCommand
             'memory' => $location,
             'offered' => $offered,
             'used' => $used,
-            ...$statistics,
+            ...$statistics->jsonSerialize(),
         ], CommandOptions::JSON_FLAGS) . PHP_EOL;
 
         return 0;
