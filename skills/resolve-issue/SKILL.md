@@ -149,7 +149,7 @@ Author the change, commit it, and push. The self-checks below still run — they
 
 After implementation, and **before creating the pull request**, verify only what must hold before the work is handed off.
 
-Walk these items and record each one's result in the handoff:
+Record each result in the handoff. Carry the reuse, entry-point and criterion evidence from `references/pre-pr-self-check.md` into **Testing** in the PR.
 
 1. **Acceptance criteria are covered** — each maps to implemented behaviour and to a test exercising it with the data the assignment states.
 2. **The tests covering the change were executed** — the diff-targeted selection, not the full build.
@@ -162,7 +162,7 @@ Walk these items and record each one's result in the handoff:
 
 **This is not a review, and it never substitutes for one.** It does **not** run `code-review` / `security-review` over its own diff, produces no severity-graded findings, and gates nothing on a finding count. Return unresolved judgment calls with their evidence.
 
-**Blocked, not shipped.** When an item cannot be satisfied — a criterion has no implementation, the tests covering the change fail, static analysis is red — stop as **Blocked** and surface it rather than opening a pull request that knowingly carries it. The procedure, the boundary, and what the removed duplicate review cost live in `references/pre-pr-self-check.md`. Prevention proposal sources also need the `references/safeguard-implementation.md` proofs.
+**Blocked, not shipped.** When an item cannot be satisfied — a criterion lacks implementation or a proving test with its stated data, the tests covering the change fail, static analysis is red — stop as **Blocked** and surface it rather than opening a pull request that knowingly carries it. The procedure, the boundary, and what the removed duplicate review cost live in `references/pre-pr-self-check.md`. Prevention proposal sources also need the `references/safeguard-implementation.md` proofs.
 
 ## Security remediation checklist (when a pre-implementation security plan exists)
 

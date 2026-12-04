@@ -30,6 +30,11 @@ Closes #<N>
 ## ✅ Testing
 
 <how to test>
+
+- **Reuse** — <project search and diff comparison, scopes and results>
+- **Entry points** — <readers and writers, coverage or exclusion reason>
+- **Criteria** — <criterion, scenario inputs, expected outcome and proving test>
+
 Evidence: <file>::<test name> — base <failed|errored>, head passed — record <path>, or unprovable — <reason>
 Test change: <path>[::<test>] — <kind> — <reason>
 
