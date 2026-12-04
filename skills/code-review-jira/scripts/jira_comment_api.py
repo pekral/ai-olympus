@@ -41,7 +41,13 @@ def comment_mismatch(comment, number, actor, document, *, service_desk):
         return "readback-identity"
     if comment.get("jsdPublic", not service_desk) is not True or comment.get("visibility") is not None:
         return "readback-visibility"
-    return None if same_json(comment["body"], document) else "readback-body"
+    return None if same_stored_body(comment["body"], document) else "readback-body"
+
+
+def same_stored_body(stored, sent):
+    # Jira adds the display name and the access level to a stored mention, so a mention compares by its account ID only.
+    return run_bytes("jq", "-L", str(HERE), 'include "summary-content"; (.stored | bare_mentions) == (.sent | bare_mentions)',
+                     data=json.dumps({"stored": stored, "sent": sent}).encode()).strip() == b"true"
 
 
 def check_comment(comment, number, actor, body, *, service_desk):
