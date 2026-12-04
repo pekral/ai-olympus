@@ -12,7 +12,7 @@
 >
 > One line stands between the summary and **Merge Risk**, only when the record carries it: `**Review independence:** not independent — helper agents are forbidden for this project`. It is the line of a review that the session which wrote the change ran itself (the *Report lines* of the project's helper-agents setting, which the command workflow owns). The wrapper copies it from the record and refuses a record that carries any other value of that line.
 >
-> The allowed code fences are the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it. Only a technical behavioural finding carries a reproducer. Preserve the exact bytes the reviewer ran on the reviewed head.
+> The allowed code fences are the Walkthrough diagram, the verified Reproducer before the How to fix sentence, and the optional suggested code after it. Only a technical behavioural finding carries a reproducer. Preserve the exact bytes the reviewer ran on the reviewed head.
 >
 > **Where each value comes from.**
 > - **The summary, the description, the changed areas, the effort, the change type, the diagram, and the routes** come from the review run, which derives them from the diff, the assignment, and the changed files. It writes them as one JSON object in the walkthrough file, so the wrapper renders them the same way on every run (the keys are in the header of `post-inline-review.sh`). The wrapper checks that every file of a changed area is a changed file of the pull request.

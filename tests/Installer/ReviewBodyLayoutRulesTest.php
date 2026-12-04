@@ -68,15 +68,16 @@ test('the review body template opens with the summary and no label, and every bl
         ->and($sample)->not->toMatch('/pre-merge|recent review|explain change|share|<button|<img|badge/i');
 });
 
-test('the review body template states the 500 character limit and the two fences it allows', function (): void {
+test('the review body template states the 500 character limit and the three fences it allows', function (): void {
     $template = reviewLayoutRepoFile('skills/code-review-github/templates/review-body.md');
     $sample = reviewBodyTemplateSample();
 
     expect($template)->toContain('The summary holds at most 500 characters')
         ->and($template)->toContain(
-            'the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it',
+            'the Walkthrough diagram, the verified Reproducer before the How to fix sentence, and the optional suggested code after it',
         )
-        ->and(substr_count($sample, '```'))->toBe(4)
+        ->and(substr_count($sample, '```'))->toBe(6)
+        ->and($sample)->toContain("**Reproducer**\n```{language}\n")
         ->and($sample)->toContain('```mermaid')
         ->and($sample)->toContain("**Suggested code** (replaces lines {start}–{end}):\n```{language of the file}\n")
         ->and($template)->toContain('Route Access of Changed Routes');
@@ -202,7 +203,7 @@ test('the review body template has the Fix line and the suggested code, and the 
     expect($template)->toContain('**How to fix:** {the fastest fix, in one or two sentences}')
         ->and($template)->toContain('**Suggested code** (replaces lines {start}–{end}):')
         ->and($template)->toContain(
-            'the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it',
+            'the Walkthrough diagram, the verified Reproducer before the How to fix sentence, and the optional suggested code after it',
         )
         ->and($script)->toContain('a review carries no faulty example code: leave out faulty_example and faulty_example_lang')
         ->and($script)->toContain('the visible review body holds a fenced block other than the sequence diagram, verified reproducers and suggested code');

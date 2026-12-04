@@ -2592,11 +2592,19 @@ REPORT
   POST_CWD="$shotrepo" run_post "[$f_shot_a]"
   check 'a review without a manifest makes no upload call' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
 
-  run_post "[$f_shot_a]"
-  check 'a proven behavioural finding renders the executed bytes between the problem and Fix' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("Saving the form fails.\n\n**Reproducer**\n```php\nexpect($saved)->toBeTrue();\n```\n\n**Fix:**")' || echo no)"
+  local authored_proof
+  authored_proof="$(jq -c '.author = "@octocat"' <<<"$f_shot_a")"
+  run_post "[$authored_proof]"
+  check 'a proven behavioural finding keeps its executed bytes, fix sentence, and author decision together' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("Saving the form fails.\n\n**Reproducer**\n```php\nexpect($saved)->toBeTrue();\n```\n\n**How to fix:** Save the entered value.\n**Fix in this PR:** @octocat please fix this in this PR")' || echo no)"
   jq --argjson f "$f_shot_priv" '.tldr = $f.reproducer.code' "$tmp/walk.json" >"$tmp/withheld-code-walk.json"
   GH_PRIVATE_VALUE=false WALK_FILE="$tmp/withheld-code-walk.json" run_post "[$f_shot_priv]"
   check 'withheld proof code cannot leak through the summary without a finding title' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  local safe_control
+  safe_control="$(jq -c '.type="security" | .behavioral=true' <<<"$f_shot_a")"
+  run_post "[$safe_control]"
+  check 'a safe defensive control assertion carries its proof in a private technical report' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();")' || echo no)"
+  GH_PRIVATE_VALUE=false run_post "[$safe_control]"
+  check 'a security control proof stays private on a public repository' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
   POST_RAW_FINDINGS=1 run_post "[$f_out]"
   check 'an unclassified claim cannot be published without a proof decision' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   POST_RUNS='' run_post "[$f_shot_a]"
@@ -2621,7 +2629,7 @@ REPORT
   env "${relation_env[@]}" bash "$relation_helper" --link-existing "$parent_task" "$child_task" >/dev/null
   WALK_FILE="$tmp/deferred-walk.json" run_post '[]'
   check 'two points in one related task add one summary clause and no finding or repeat write' "$([[ $rc == 0 && $(wc -l <"$GH_DEFER_WRITES") -eq 2 ]] &&
-    yes_if review_has '(.body | split("\n\n")[0] | endswith("2 deferred points are linked to related tasks (#8).")) and (.body | contains("Actionable comments (") | not)' || echo no)"
+    yes_if review_has '(.body | split("\n\n")[1] | endswith("2 deferred points are linked to related tasks (#8).")) and (.body | contains("Actionable comments (") | not)' || echo no)"
 
   cat >"$bin/acli" <<'STUB'
 #!/usr/bin/env bash

@@ -435,6 +435,7 @@ function reviewLayoutReviewOnlyFindings(): array
         ...reviewLayoutFindings(),
         [
             'author' => '@octocat',
+            'behavioral' => false,
             'finding_id' => 'r-dddddddddddddddd',
             'fix' => 'add a feature test that cancels an invitation and then opens its link.',
             'impact' => 'A cancelled link can work again after a later change and nobody notices.',
@@ -446,6 +447,7 @@ function reviewLayoutReviewOnlyFindings(): array
         ],
         [
             'author' => '@octocat',
+            'behavioral' => false,
             'existing' => 'app/Support/RateLimit/DailyQuota.php:12',
             'finding_id' => 'r-eeeeeeeeeeeeeeee',
             'kind' => 'dry',
