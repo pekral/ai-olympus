@@ -58,6 +58,9 @@ final class ChangedCodeRuleAnalysis extends RuleTestCase
         $expected = [
             ['Éxisting.php', 3, 'aiOlympus.callableParameterLimit'],
             ['Éxisting.php', 8, 'aiOlympus.privateTestAccess'],
+            ['Éxisting.php', 14, 'aiOlympus.privateTestAccess'],
+            ['Éxisting.php', 16, 'aiOlympus.privateTestAccess'],
+            ['Éxisting.php', 18, 'aiOlympus.privateTestAccess'],
             ['Calculate.php', 4, 'aiOlympus.callableParameterLimit'],
         ];
 

@@ -9,7 +9,6 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\InClassNode;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Rules\Rule;
 
 /**
@@ -18,14 +17,11 @@ use PHPStan\Rules\Rule;
 final readonly class MethodParameterLimitRule implements Rule
 {
 
-    /**
-     * @param list<string> $frameworkEntryPoints
-     */
     public function __construct(
         private ChangedLineManifest $manifest,
         private CallableParameterLimitRule $limit,
         private DataCarrier $carriers,
-        private array $frameworkEntryPoints,
+        private ExternalMethodContract $contracts,
     ) {}
 
     public function getNodeType(): string
@@ -70,10 +66,7 @@ final readonly class MethodParameterLimitRule implements Rule
             return true;
         }
 
-        return in_array($class->getName() . '::' . $method->name->name, $this->frameworkEntryPoints, strict: true) || $this->overridesExternalContract(
-            $method,
-            $class,
-        );
+        return $this->contracts->fixes($method, $class);
     }
 
     /**
@@ -97,43 +90,6 @@ final readonly class MethodParameterLimitRule implements Rule
         }
 
         return true;
-    }
-
-    private function overridesExternalContract(ClassMethod $method, ClassReflection $class): bool
-    {
-        $name = $method->name->name;
-
-        foreach ([...$class->getParents(), ...$class->getInterfaces()] as $parent) {
-            if (!$parent->hasNativeMethod($name)) {
-                continue;
-            }
-
-            $contract = $parent->getNativeMethod($name);
-
-            if ($this->isExternalMethod($contract, count($method->params))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function isExternalMethod(ExtendedMethodReflection $contract, int $arity): bool
-    {
-        $owner = $contract->getDeclaringClass();
-        $vendor = str_starts_with($this->manifest->relativePath($owner->getFileName() ?? ''), 'vendor/');
-
-        if ($contract->isPrivate() || (!$owner->isBuiltin() && !$vendor)) {
-            return false;
-        }
-
-        foreach ($contract->getVariants() as $variant) {
-            if (count($variant->getParameters()) === $arity) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
 }

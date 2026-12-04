@@ -26,7 +26,7 @@ final readonly class PrivateTestAccessRule implements Rule
         'getrawvalue', 'setrawvalue', 'setrawvaluewithoutlazyinitialization',
     ];
 
-    public function __construct(private ChangedLineManifest $manifest, private ReflectionProvider $reflection, private ClosureSource $sources) {}
+    public function __construct(private ChangedLineManifest $manifest, private ReflectionProvider $reflection, private LocalExpressionSource $sources) {}
 
     public function getNodeType(): string
     {
@@ -41,7 +41,7 @@ final readonly class PrivateTestAccessRule implements Rule
             return [];
         }
 
-        if (!$this->manifest->intersects($file, $node->getStartLine(), $node->getEndLine())) {
+        if (!$this->manifest->intersects($file, 1, PHP_INT_MAX)) {
             return [];
         }
 
@@ -63,7 +63,7 @@ final readonly class PrivateTestAccessRule implements Rule
         $method = $node->name->toLowerString();
 
         if ($node instanceof Expr\MethodCall && in_array($method, self::REFLECTION_ACCESS, strict: true)) {
-            return $this->accessesReflectedMember($node, $scope, $method);
+            return $this->accessesReflectedMember($node, $scope, $method) && $this->sources->reflectionChanged($node, $scope);
         }
 
         return $node instanceof Expr\StaticCall ? $this->staticBinding($node, $method, $scope) : $this->instanceBinding($node, $method, $scope);
@@ -78,8 +78,10 @@ final readonly class PrivateTestAccessRule implements Rule
             return false;
         }
 
+        $closure = $this->sources->changedClosure(ReflectedMemberType::argument($node, 0, 'closure'), $node, $scope);
+
         return BoundClosureAccess::reachesPrivate(
-            $this->sources->resolve(ReflectedMemberType::argument($node, 0, 'closure'), $node, $scope),
+            $closure,
             ReflectedMemberType::argument($node, 1, 'newThis'),
             ReflectedMemberType::argument($node, 2, 'newScope'),
             $scope,
@@ -95,7 +97,7 @@ final readonly class PrivateTestAccessRule implements Rule
         $object = ReflectedMemberType::argument($node, 0, 'newThis');
         $binding = $method === 'call' ? $object : ReflectedMemberType::argument($node, 1, 'newScope');
 
-        $closure = $this->sources->resolve($node->var, $node, $scope);
+        $closure = $this->sources->changedClosure($node->var, $node, $scope);
 
         return BoundClosureAccess::reachesPrivate($closure, $object, $binding, $scope);
     }

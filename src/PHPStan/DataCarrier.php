@@ -23,7 +23,7 @@ use Throwable;
 final readonly class DataCarrier
 {
 
-    public function __construct(private ReflectionProvider $reflection, private Parser $parser) {}
+    public function __construct(private ReflectionProvider $reflection, private Parser $parser, private ExternalMethodContract $contracts) {}
 
     /**
      * @param array<string, true> $visiting
@@ -128,6 +128,7 @@ final readonly class DataCarrier
     {
         if ($method->isPublic() && $method->name->toLowerString() !== '__construct'
             && !$this->isCopyOrFactory($method, $class) && !$this->isGetter($method)
+            && !(in_array($method->name->toLowerString(), ['jsonserialize', 'toarray'], strict: true) && $this->contracts->fixes($method, $class))
         ) {
             return false;
         }

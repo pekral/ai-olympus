@@ -17,7 +17,7 @@ services:
         tags:
             - phpstan.resultCacheValueExtension
     -
-        class: Pekral\AiOlympus\PHPStan\ClosureSource
+        class: Pekral\AiOlympus\PHPStan\LocalExpressionSource
         arguments:
             parser: @defaultAnalysisParser
     -
@@ -25,9 +25,11 @@ services:
         arguments:
             parser: @defaultAnalysisParser
     -
-        class: Pekral\AiOlympus\PHPStan\MethodParameterLimitRule
+        class: Pekral\AiOlympus\PHPStan\ExternalMethodContract
         arguments:
             frameworkEntryPoints: %aiOlympus.frameworkEntryPoints%
+    -
+        class: Pekral\AiOlympus\PHPStan\MethodParameterLimitRule
         tags:
             - phpstan.rules.rule
     -
