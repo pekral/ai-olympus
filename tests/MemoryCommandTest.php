@@ -569,7 +569,7 @@ test('stats applies the UTC 60-day boundary to either stale telemetry event', fu
         'stale-use-61' => [$today->modify('-1 day')->format('Y-m-d'), $today->modify('-61 days')->format('Y-m-d')],
     ];
 
-    foreach ($dates as $slug => $eventDates) {
+    foreach (array_keys($dates) as $slug) {
         installerWriteFile($root . '/.claude/run/' . $slug . '.json', (string) json_encode([...memoryValidEntry(), 'slug' => $slug]));
         expect(memoryRun($root, 'add', '--entry', '.claude/run/' . $slug . '.json')[0])->toBe(0);
     }
