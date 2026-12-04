@@ -1474,7 +1474,7 @@ MD
   # 3. the visible body is the approved layout, byte for byte: the findings count, Merge Risk, Walkthrough, and the
   # Actionable comments of every published finding, Critical first, on a changed line or not.
   local want_visible
-  want_visible="Before the merge, three points to fix remain. @octocat please fix the three points marked “Fix in this PR”. 👍
+  want_visible="Before the merge, three points to fix remain. @octocat please fix the three points marked "'“Fix in this PR”'". 👍
 
 Workspace owners can now invite a colleague by e-mail. The colleague joins the workspace through a one-time link.
 
