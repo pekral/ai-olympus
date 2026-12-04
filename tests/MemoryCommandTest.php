@@ -476,7 +476,7 @@ test('stats persist actual offers and confirmed use, and only propose stale less
     $usedStats = json_decode($used, associative: true);
 
     expect($initialExit)->toBe(0)
-        ->and($initialStats['items'])->toContain([
+        ->and($initialStats['items'])->toContainEqual([
             'slug' => 'stale-lesson',
             'offered' => 0,
             'used' => 0,
@@ -1330,6 +1330,7 @@ test('a failed two-column legacy upgrade rolls back its schema change and keeps 
     $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
     /** @var \PDOStatement $columnsStatement */
     $columnsStatement = $pdo->query('PRAGMA table_info(memory_entries)');
+    /** @var list<array{name: string}> $columns */
     $columns = $columnsStatement->fetchAll(PDO::FETCH_ASSOC);
     /** @var \PDOStatement $entryStatement */
     $entryStatement = $pdo->query('SELECT slug FROM memory_entries');
