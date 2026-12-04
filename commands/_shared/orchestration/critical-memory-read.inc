@@ -17,10 +17,9 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
    you decide alone, with no human approval, whether the lesson becomes one TL;DR entry. Count peer reports in one
    round once; use the review-state records for rounds and the feedback records for pull requests, never a parallel
    counter. Run it before the next fix dispatch or a terminal Blocked/handover branch,
-   even when another finding keeps the run non-converged. You are the only writer, and a one-off Moderate or a finding
-   below Moderate never becomes an entry.
-   No other agent writes the memory. Replay at final convergence is safe because the duplicate check prevents a second
-   successful insert.
+   even when another finding keeps the run non-converged. You are the only writer.
+   A one-off Moderate or a finding below Moderate never becomes an entry. No other agent writes the memory.
+   Replay at final convergence is safe because the duplicate check prevents a second successful insert.
    1. **Apply the bar.** Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*. A lesson that fails a point is not written: record the point for the report and go to the next finding.
    2. **Dedupe and supersede.** Run `<binary> memory query --role <role> --path <p>… [--category <category> --cause-key <cause_key>] --run-dir .claude/run` over the paths of the entry, passing the finding record's canonical pair only when both exist. A duplicate is not written. A contradicted entry is superseded as the *Write protocol* states.
    3. **Write.** Write `${BRIEF%.md}.memory-entry.json` (the fields of *Entry fields*, including the canonical `category` and `cause_key` when the confirmed finding has both, `source` the pull request URL, `added` today's date, `slug` a lowercase kebab name of the lesson that ends with `-pr<N>`). Run `<binary> memory add --entry ${BRIEF%.md}.memory-entry.json --run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record --target "code-review memory: ai-olympus memory add <slug>" --status $?` in one Bash call. Under Codex the run directory is `.codex/run`.
