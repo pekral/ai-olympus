@@ -449,16 +449,17 @@ test('paths fails open when a legacy database has no stored paths column', funct
     installerRemoveDirectory($root);
 });
 
-test('paths updates an exact Git rename but retains deleted and split-path lessons', function (): void {
+test('paths updates one-to-one Git renames with edits but retains deleted and split-path lessons', function (): void {
     $root = memoryRepository();
     installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
+    installerWriteFile($root . '/legacy/Changed.php', "one\ntwo\nthree\nfour\nfive\n");
     installerWriteFile($root . '/legacy/Split.php', "first\nsecond\n");
     memoryPublish($root, 'legacy');
     installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
         'added' => '2026-12-03',
         'evidence' => 'https://example.test/pull/735',
         'lesson' => 'Preserve the component guard.',
-        'paths' => ['legacy/OldAlpha.php', 'legacy/Deleted.php', 'legacy/Split.php'],
+        'paths' => ['legacy/OldAlpha.php', 'legacy/Changed.php', 'legacy/Deleted.php', 'legacy/Split.php'],
         'role' => 'shared',
         'rule' => 'Keep its existing guard when editing it.',
         'slug' => 'renamed-component',
@@ -469,6 +470,8 @@ test('paths updates an exact Git rename but retains deleted and split-path lesso
 
     mkdir($root . '/modern');
     exec('git -C ' . escapeshellarg($root) . ' mv legacy/OldAlpha.php modern/NewBeta.php 2>&1');
+    exec('git -C ' . escapeshellarg($root) . ' mv legacy/Changed.php modern/Changed.php 2>&1');
+    installerWriteFile($root . '/modern/Changed.php', "one\ntwo\nupdated\nfour\nfive\n");
     unlink($root . '/legacy/Split.php');
     installerWriteFile($root . '/modern/PartOne.php', "first\n");
     installerWriteFile($root . '/modern/PartTwo.php', "second\n");
@@ -478,23 +481,25 @@ test('paths updates an exact Git rename but retains deleted and split-path lesso
     [$reportedExit, $reported] = memoryRun($root, 'paths');
     [$updatedExit, $updated] = memoryRun($root, 'paths', '--update');
     [, $renamed] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
+    [, $changed] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/Changed.php');
     [, $deleted] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'legacy/Deleted.php');
 
     expect($reportedExit)->toBe(0)
         ->and(memorySlugs($before))->toBe([])
         ->and(json_decode($reported, associative: true))->toBe([
             'memory' => MEMORY_DATABASE,
-            'missing' => ['legacy/Deleted.php', 'legacy/OldAlpha.php', 'legacy/Split.php'],
+            'missing' => ['legacy/Changed.php', 'legacy/Deleted.php', 'legacy/OldAlpha.php', 'legacy/Split.php'],
             'updated' => [],
         ])
         ->and($updatedExit)->toBe(0)
         ->and(json_decode($updated, associative: true))->toBe([
             'memory' => MEMORY_DATABASE,
             'missing' => ['legacy/Deleted.php', 'legacy/Split.php'],
-            'updated' => ['legacy/OldAlpha.php' => 'modern/NewBeta.php'],
+            'updated' => ['legacy/Changed.php' => 'modern/Changed.php', 'legacy/OldAlpha.php' => 'modern/NewBeta.php'],
         ])
         ->and(memorySlugs($renamed))->toBe(['renamed-component'])
-        ->and(memoryItems($renamed)[0]['paths'])->toBe(['modern/NewBeta.php', 'legacy/Deleted.php', 'legacy/Split.php'])
+        ->and(memorySlugs($changed))->toBe(['renamed-component'])
+        ->and(memoryItems($renamed)[0]['paths'])->toBe(['modern/NewBeta.php', 'modern/Changed.php', 'legacy/Deleted.php', 'legacy/Split.php'])
         ->and(memorySlugs($deleted))->toBe(['renamed-component']);
 
     installerRemoveDirectory($root);

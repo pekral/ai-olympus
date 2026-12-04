@@ -252,7 +252,7 @@ final class MemoryCommand
     }
 
     /**
-     * `R100` accepts only an exact Git rename. It deliberately leaves deletes and content splits untouched.
+     * Exact Git renames always apply. A changed rename applies only when its commit adds no companion path, so a split stays untouched.
      *
      * @param list<string> $missing
      * @return array<string, string>
@@ -263,7 +263,7 @@ final class MemoryCommand
             return [];
         }
 
-        exec('git -C ' . escapeshellarg($root) . ' log --format= --name-status --diff-filter=R --find-renames=100% --all', $lines);
+        exec('git -C ' . escapeshellarg($root) . ' log --format=commit:%H --name-status --find-renames=50% --all', $lines);
 
         $history = self::renameHistory($lines);
         $renames = [];
@@ -288,16 +288,47 @@ final class MemoryCommand
     private static function renameHistory(array $lines): array
     {
         $history = [];
+        $changedRenames = [];
+        $hasAddedPath = false;
 
         foreach ($lines as $line) {
+            if (str_starts_with($line, 'commit:')) {
+                self::rememberChangedRenames($history, $changedRenames, $hasAddedPath);
+                $changedRenames = [];
+                $hasAddedPath = false;
+
+                continue;
+            }
+
             $parts = explode("\t", $line);
 
-            if (count($parts) === 3 && $parts[0] === 'R100') {
-                $history[$parts[1]] = $parts[2];
+            if (count($parts) === 3 && preg_match('~^R([0-9]{1,3})$~', $parts[0], $matches) === 1) {
+                if ($matches[1] === '100') {
+                    $history[$parts[1]] = $parts[2];
+                } else {
+                    $changedRenames[$parts[1]] = $parts[2];
+                }
+            } elseif (count($parts) === 2 && $parts[0] === 'A') {
+                $hasAddedPath = true;
             }
         }
 
+        self::rememberChangedRenames($history, $changedRenames, $hasAddedPath);
+
         return $history;
+    }
+
+    /**
+     * @param array<string, string> $history
+     * @param array<string, string> $changedRenames
+     */
+    private static function rememberChangedRenames(array &$history, array $changedRenames, bool $hasAddedPath): void
+    {
+        if (!$hasAddedPath) {
+            foreach ($changedRenames as $from => $to) {
+                $history[$from] = $to;
+            }
+        }
     }
 
     /**
