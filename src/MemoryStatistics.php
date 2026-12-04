@@ -85,7 +85,10 @@ final readonly class MemoryStatistics
             /** @var \PDOStatement $statement */
             $statement = $this->pdo->query('SELECT slug, offers, uses, last_offered, last_used, added FROM memory_entries ORDER BY slug');
 
-            return $statement->fetchAll(PDO::FETCH_ASSOC);
+            /** @var list<array{slug: string, offers: string, uses: string, last_offered: string, last_used: string, added: string}> $rows */
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+            return $rows;
         } catch (PDOException $exception) {
             throw MemoryUnavailable::operation($exception->getMessage());
         }

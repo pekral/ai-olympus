@@ -127,13 +127,20 @@ final readonly class MemoryStore
         return $applied;
     }
 
+    /**
+     * @param list<string> $slugs
+     * @return list<string>
+     */
     public function record(array $slugs, string $date, bool $used): array
     {
         return (new MemoryStatistics($this->pdo))->record($slugs, $date, $used);
     }
 
     /**
-     * @return array<string, list>
+     * @return array{
+     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
+     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
+     * }
      */
     public function statistics(string $today, int $days): array
     {
