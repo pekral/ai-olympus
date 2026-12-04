@@ -37,7 +37,11 @@ function jiraSummaryHowToFix(): string
 
 function jiraSummaryFixHere(string $author = 'none'): string
 {
-    return '  *Opravit v tomhle ticketu:* ' . ($author === 'none' ? 'oprava je rychlá' : '[~accountid:' . $author . '] prosím tě oprav to v tomhle ticketu, oprava je rychlá')
+    $request = $author === 'none'
+        ? 'oprava je rychlá'
+        : '[~accountid:' . $author . '] prosím tě oprav to v tomhle ticketu, oprava je rychlá';
+
+    return '  *Opravit v tomhle ticketu:* ' . $request
         . ' a navazující úkol nenavrhuji.';
 }
 
@@ -59,7 +63,9 @@ function jiraSummaryFinding(string $type, string $text, string $icon = '🔴', s
  */
 function jiraSummaryQuestion(string $text, string $productOwner = 'none'): string
 {
-    return '* ℹ️ *(question):* ' . ($productOwner === 'none' ? $text : '[~accountid:' . $productOwner . '] ' . mb_strtolower(mb_substr($text, 0, 1)) . mb_substr($text, 1));
+    return '* ℹ️ *(question):* ' . ($productOwner === 'none' ? $text : '[~accountid:' . $productOwner . '] ' . mb_strtolower(
+        mb_substr($text, 0, 1),
+    ) . mb_substr($text, 1));
 }
 
 /**
@@ -181,9 +187,9 @@ function jiraSummaryWithMentions(string $author = '', string $productOwner = '')
     $productOwner = $productOwner === '' ? jiraSummaryProductOwner() : $productOwner;
 
     return jiraSummaryWithoutCriteria([
-        jiraSummaryVerdict() => jiraSummaryMentionVerdict($author, $productOwner),
         jiraSummaryFirstItem() => jiraSummaryFirstFinding() . "\n" . jiraSummaryHowToFix() . "\n" . jiraSummaryFixHere($author) . "\n"
             . jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', $productOwner),
+        jiraSummaryVerdict() => jiraSummaryMentionVerdict($author, $productOwner),
     ]);
 }
 
@@ -365,7 +371,10 @@ test('a JIRA summary in the shape of the template passes the check', function (s
         str_replace(
             jiraSummaryTwoPullRequestsCriteria(),
             "{expand:⚠️ Akceptační kritéria}\nProšel jsem obě části.\n* Objednávka selže.\n{expand}\n"
-                . "{expand:⚠️ Nálezy z kontroly kódu}\n" . jiraSummaryFinding('bug', 'Obě části synchronizace (PR #11 a PR #12) po nasazení selžou.') . "\n{expand}",
+                . "{expand:⚠️ Nálezy z kontroly kódu}\n" . jiraSummaryFinding(
+                    'bug',
+                    'Obě části synchronizace (PR #11 a PR #12) po nasazení selžou.',
+                ) . "\n{expand}",
             str_replace('{expand:✅ Nálezy', '{expand:⚠️ Nálezy', jiraSummaryForTwoPullRequests()),
         ),
         'present',
@@ -430,14 +439,14 @@ test('every finding opens with its severity icon and its coloured change type, t
         ->and($process->getOutput())->toContain('violation: findings: a finding opens with its severity icon and its coloured type, '
             . 'for example 🔴 {color:#ae2e24}*(bug):*{color}, and a question with ℹ️ *(question):*: ' . $replacement);
 })->with([
-    'the old plain type' => ['* *(bug):* Blokuje sloučení.'],
     'an unknown type' => ['* 🔴 {color:#ae2e24}*(chore):*{color} Blokuje sloučení.'],
-    'a type that is not bold' => ['* 🔴 {color:#ae2e24}(bug):{color} Blokuje sloučení.'],
-    'a type with no colour' => ['* 🔴 *(bug):* Blokuje sloučení.'],
-    'the icon after the type' => ['* {color:#ae2e24}*(bug):*{color} 🔴 Blokuje sloučení.'],
     'a question with a colour' => ['* ℹ️ {color:#ae2e24}*(question):*{color} Blokuje sloučení.'],
     'a question without its icon' => ['* *(question):* Blokuje sloučení.'],
+    'a type that is not bold' => ['* 🔴 {color:#ae2e24}(bug):{color} Blokuje sloučení.'],
+    'a type with no colour' => ['* 🔴 *(bug):* Blokuje sloučení.'],
     'no type' => ['* Blokuje sloučení.'],
+    'the icon after the type' => ['* {color:#ae2e24}*(bug):*{color} 🔴 Blokuje sloučení.'],
+    'the old plain type' => ['* *(bug):* Blokuje sloučení.'],
 ]);
 
 test('the type of a finding carries the muted colour of its icon', function (string $icon, string $colour): void {
@@ -445,11 +454,13 @@ test('the type of a finding carries the muted colour of its icon', function (str
     $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([jiraSummaryFirstFinding() => $line]), 'none');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: findings: the type of a finding has the colour of its icon, 🔴 #ae2e24, 🟡 #946f00, 🟢 #216e4e: ' . $line);
+        ->and($process->getOutput())->toContain(
+            'violation: findings: the type of a finding has the colour of its icon, 🔴 #ae2e24, 🟡 #946f00, 🟢 #216e4e: ' . $line,
+        );
 })->with([
+    'a green icon with a loud colour' => ['🟢', '#00ff00'],
     'a red icon with the yellow colour' => ['🔴', '#946f00'],
     'a yellow icon with the green colour' => ['🟡', '#216e4e'],
-    'a green icon with a loud colour' => ['🟢', '#00ff00'],
 ]);
 
 test('every change type and every severity the shape names passes the check', function (string $type, string $icon): void {
@@ -471,13 +482,13 @@ test('the findings are ordered by severity, then by type, and the questions come
                 . 'documentation, and put the questions last: ',
         );
 })->with([
-    'a red finding after a yellow one' => [jiraSummaryFinding('refactor', 'Kód se opakuje.', '🟡') . "\n" . jiraSummaryFinding('bug', 'Selže.')],
-    'a yellow finding after a green one' => [jiraSummaryFinding('bug', 'Text.', '🟢') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡')],
     'a bug after a refactor of the same severity' => [
         jiraSummaryFinding('refactor', 'Kód se opakuje.') . "\n" . jiraSummaryFinding('bug', 'Selže.'),
     ],
-    'a security point after a test' => [jiraSummaryFinding('tests', 'Chybí test.') . "\n" . jiraSummaryFinding('security', 'Únik.')],
     'a finding after a question' => [jiraSummaryQuestion('Platí to?') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟢')],
+    'a red finding after a yellow one' => [jiraSummaryFinding('refactor', 'Kód se opakuje.', '🟡') . "\n" . jiraSummaryFinding('bug', 'Selže.')],
+    'a security point after a test' => [jiraSummaryFinding('tests', 'Chybí test.') . "\n" . jiraSummaryFinding('security', 'Únik.')],
+    'a yellow finding after a green one' => [jiraSummaryFinding('bug', 'Text.', '🟢') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡')],
 ]);
 
 test('findings keep their order inside one severity and type, and the order restarts for the earlier points', function (string $replacement): void {
@@ -486,27 +497,26 @@ test('findings keep their order inside one severity and type, and the order rest
     expect($process->getOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0);
 })->with([
-    'a green refactor above an earlier yellow bug' => [jiraSummaryFinding('refactor', 'Kód se opakuje.', '🟢')],
-    'a yellow security point before a yellow bug' => [
-        jiraSummaryFinding('security', 'Citlivé soubory nejsou chráněné.', '🟡') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡'),
-    ],
-    'a red refactor before a yellow bug' => [jiraSummaryFinding('refactor', 'Kód se opakuje.') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡')],
-    'two bugs in their original order' => [jiraSummaryFinding('bug', 'Druhý bod.') . "\n" . jiraSummaryFinding('bug', 'Selže.')],
     'a finding and then two questions' => [
         jiraSummaryFinding('bug', 'Selže.', '🟢') . "\n" . jiraSummaryQuestion('Platí to?') . "\n" . jiraSummaryQuestion('A tohle?'),
     ],
+    'a green refactor above an earlier yellow bug' => [jiraSummaryFinding('refactor', 'Kód se opakuje.', '🟢')],
+    'a red refactor before a yellow bug' => [jiraSummaryFinding('refactor', 'Kód se opakuje.') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡')],
+    'a yellow security point before a yellow bug' => [
+        jiraSummaryFinding('security', 'Citlivé soubory nejsou chráněné.', '🟡') . "\n" . jiraSummaryFinding('bug', 'Selže.', '🟡'),
+    ],
+    'two bugs in their original order' => [jiraSummaryFinding('bug', 'Druhý bod.') . "\n" . jiraSummaryFinding('bug', 'Selže.')],
 ]);
 
 test('every finding but a question carries the paragraph How to fix and then its decision', function (string $replacement, string $line): void {
     $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([jiraSummaryFirstItem() => $replacement]), 'none');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task"')
+        ->and($process->getOutput())->toContain(
+            'violation: findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task"',
+        )
         ->and($process->getOutput())->toContain($line);
 })->with([
-    'no paragraph How to fix' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryFixHere(), jiraSummaryFirstFinding()],
-    'no decision' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryHowToFix(), jiraSummaryFirstFinding()],
-    'the decision before How to fix' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryFixHere() . "\n" . jiraSummaryHowToFix(), jiraSummaryFirstFinding()],
     'a follow-up that does not say the task is not created yet' => [
         jiraSummaryFirstFinding() . "\n" . jiraSummaryHowToFix() . "\n  *Navazující úkol:* založím ho hned.",
         jiraSummaryFirstFinding(),
@@ -515,6 +525,9 @@ test('every finding but a question carries the paragraph How to fix and then its
         jiraSummaryQuestion('Platí to?') . "\n" . jiraSummaryHowToFix(),
         '* ℹ️ *(question):* Platí to?',
     ],
+    'no decision' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryHowToFix(), jiraSummaryFirstFinding()],
+    'no paragraph How to fix' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryFixHere(), jiraSummaryFirstFinding()],
+    'the decision before How to fix' => [jiraSummaryFirstFinding() . "\n" . jiraSummaryFixHere() . "\n" . jiraSummaryHowToFix(), jiraSummaryFirstFinding()],
 ]);
 
 test('a follow-up task closes with the sentence that the task is not created yet, in either language', function (string $decision): void {
@@ -544,9 +557,13 @@ test('a defect already on the default branch carries only the follow-up proposal
 
     expect($process->getExitCode())->toBe($exit);
 })->with([
-    'only the follow-up task' => ["\n  *Navazující úkol:* chyba je už v masteru, navrhuji ji řešit samostatně. Úkol zatím nezakládám, založím ho, až bude potřeba.", 0],
-    'only a fix in this ticket' => ["\n" . jiraSummaryFixHere(), 2],
     'no paragraph at all' => ['', 2],
+    'only a fix in this ticket' => ["\n" . jiraSummaryFixHere(), 2],
+    'only the follow-up task' => [
+        "\n  *Navazující úkol:* chyba je už v masteru, navrhuji ji řešit samostatně."
+            . ' Úkol zatím nezakládám, založím ho, až bude potřeba.',
+        0,
+    ],
 ]);
 
 test('the fix stands in its own paragraph and never in the finding text', function (): void {
@@ -596,45 +613,15 @@ test('a mention stands only where an action is expected', function (string $sear
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: mention: ' . $violation);
 })->with([
-    'the opening paragraph without the author' => [
-        '[~accountid:' . jiraSummaryAuthor() . '] prosím tě oprav bod',
-        'prosím tě oprav bod',
-        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
-    ],
-    'the opening paragraph without the product owner' => [
-        '[~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
-        'potřebuju',
-        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
-    ],
     'a line Fix in this ticket without the author' => [
         jiraSummaryFixHere(jiraSummaryAuthor()),
         jiraSummaryFixHere(),
         'a line "Fix in this ticket" starts with the mention of the author: ' . jiraSummaryFixHere(),
     ],
-    'a question without the product owner' => [
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?'),
-        'a question starts with the mention of the product owner: * ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky?',
-    ],
-    'the product owner on a line Fix in this ticket' => [
-        jiraSummaryFixHere(jiraSummaryAuthor()),
-        jiraSummaryFixHere(jiraSummaryProductOwner()),
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . jiraSummaryFixHere(jiraSummaryProductOwner()),
-    ],
-    'the author on a question' => [
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryAuthor()),
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * ℹ️ *(question):*',
-    ],
-    'a mention on the finding line' => [
-        'Blokuje sloučení:',
-        '[~accountid:' . jiraSummaryAuthor() . '] Blokuje sloučení:',
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * 🔴',
-    ],
-    'a mention on a follow-up line' => [
-        jiraSummaryFollowUp(),
-        str_replace(' Úkol zatím', ' [~accountid:' . jiraSummaryAuthor() . '] Úkol zatím', jiraSummaryFollowUp()),
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone:   *Navazující úkol:*',
+    'a mention inside a sentence of the opening paragraph' => [
+        ', [~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
+        ' a [~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: Před',
     ],
     'a mention in the test scenarios' => [
         '  *Kroky:* Spusťte',
@@ -646,6 +633,26 @@ test('a mention stands only where an action is expected', function (string $sear
         jiraSummaryChangesLine() . ' [~accountid:' . jiraSummaryProductOwner() . ']',
         'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . jiraSummaryChangesLine(),
     ],
+    'a mention on a follow-up line' => [
+        jiraSummaryFollowUp(),
+        str_replace(' Úkol zatím', ' [~accountid:' . jiraSummaryAuthor() . '] Úkol zatím', jiraSummaryFollowUp()),
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone:   *Navazující úkol:*',
+    ],
+    'a mention on the finding line' => [
+        'Blokuje sloučení:',
+        '[~accountid:' . jiraSummaryAuthor() . '] Blokuje sloučení:',
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * 🔴',
+    ],
+    'a question without the product owner' => [
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?'),
+        'a question starts with the mention of the product owner: * ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky?',
+    ],
+    'the author on a question' => [
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryAuthor()),
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * ℹ️ *(question):*',
+    ],
     'the mention at the end of a line Fix in this ticket' => [
         '[~accountid:' . jiraSummaryAuthor() . '] prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.',
         'oprava je rychlá a navazující úkol nenavrhuji. [~accountid:' . jiraSummaryAuthor() . ']',
@@ -656,10 +663,20 @@ test('a mention stands only where an action is expected', function (string $sear
         '* ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky? [~accountid:' . jiraSummaryProductOwner() . ']',
         'a question starts with the mention of the product owner',
     ],
-    'a mention inside a sentence of the opening paragraph' => [
-        ', [~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
-        ' a [~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: Před',
+    'the opening paragraph without the author' => [
+        '[~accountid:' . jiraSummaryAuthor() . '] prosím tě oprav bod',
+        'prosím tě oprav bod',
+        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
+    ],
+    'the opening paragraph without the product owner' => [
+        '[~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
+        'potřebuju',
+        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
+    ],
+    'the product owner on a line Fix in this ticket' => [
+        jiraSummaryFixHere(jiraSummaryAuthor()),
+        jiraSummaryFixHere(jiraSummaryProductOwner()),
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . jiraSummaryFixHere(jiraSummaryProductOwner()),
     ],
 ]);
 
@@ -668,7 +685,9 @@ test('the opening paragraph mentions nobody who has nothing to do', function ():
     $process = runJiraSummaryCheck($source, 'none', jiraSummaryAuthor(), jiraSummaryProductOwner());
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: Před');
+        ->and($process->getOutput())->toContain(
+            'violation: mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: Před',
+        );
 });
 
 test('every link and mention the converter publishes from a passing source belongs to the task', function (): void {
@@ -899,11 +918,6 @@ test(
         '[Celá změna|',
         'the findings block opens with one line that links the whole change of the pull request',
     ],
-    'the old label' => [
-        '[kód změny na GitHubu|',
-        '[kód v pull requestu|',
-        'the findings block opens with one line that links the whole change of the pull request',
-    ],
     'a second whole-change link' => [
         jiraSummaryFirstFinding(),
         "[Celá změna|https://github.com/acme/app/pull/27625/files]\n" . jiraSummaryFirstFinding(),
@@ -917,6 +931,11 @@ test(
     'the line is missing' => [
         jiraSummaryWholeChangeLine(27_625) . "\n",
         '',
+        'the findings block opens with one line that links the whole change of the pull request',
+    ],
+    'the old label' => [
+        '[kód změny na GitHubu|',
+        '[kód v pull requestu|',
         'the findings block opens with one line that links the whole change of the pull request',
     ],
 ]);
@@ -1208,16 +1227,16 @@ test('every scenario is a numbered item of five paragraphs with its labels in or
     'a label that is not bold' => ['  *Předpoklad:* Účet', '  Předpoklad: Účet'],
     'a missing paragraph' => ["  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.\n", ''],
     'a paragraph that is not indented' => ["\n  *Kroky:*", "\n*Kroky:*"],
+    'a pending title in the colour of a passed one' => ['# {color:#946f00}*⚠️', '# {color:#216e4e}*⚠️'],
     'a title that is not bold' => [
         '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color}',
         '# {color:#946f00}⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.{color}',
     ],
-    'a title with no icon' => ['*⚠️ Nové', '*Nové'],
     'a title with no colour, the old shape' => [
         '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color}',
         '# *⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*',
     ],
-    'a pending title in the colour of a passed one' => ['# {color:#946f00}*⚠️', '# {color:#216e4e}*⚠️'],
+    'a title with no icon' => ['*⚠️ Nové', '*Nové'],
     'labels out of order' => ['  *Kroky:*', '  *Očekávaný výsledek:*'],
     'no introduction' => [jiraSummaryScenarios()[0] . "\n", ''],
     'no scenario' => [implode("\n", array_slice(jiraSummaryScenarios(), 1)) . "\n", ''],
@@ -1330,14 +1349,7 @@ function jiraSummaryKnownPointOpening(): string
 function jiraSummaryWithKnownPoints(string ...$bullets): string
 {
     $end = "{expand}\n\n{expand:⚠️ Testovací scénáře}";
-    $lines = [];
-
-    foreach ($bullets as $index => $bullet) {
-        $next = $bullets[$index + 1] ?? '';
-        $lines[] = $bullet;
-    }
-
-    $group = "\nh3. Už nahlášené v propojeném issue\n\n" . implode("\n", $lines) . "\n" . $end;
+    $group = "\nh3. Už nahlášené v propojeném issue\n\n" . implode("\n", $bullets) . "\n" . $end;
     $summary = jiraSummaryWithoutCriteria([$end => $group]);
 
     expect($summary)->not->toBe(jiraSummaryWithoutCriteria());
@@ -1384,7 +1396,9 @@ test('known points of every change type pass the check in the order of their typ
     expect($process->getOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0)
         ->and($mentioned->getExitCode())->toBe(2)
-        ->and($mentioned->getOutput())->toContain('violation: mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * *(tests):*');
+        ->and($mentioned->getOutput())->toContain(
+            'violation: mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * *(tests):*',
+        );
 });
 
 test('a tracked security gap preserves its severity and accepts only the verified fix PR', function (): void {
@@ -1444,9 +1458,9 @@ test('only the type of a finding and the title of a scenario carry a colour', fu
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: colour: only the type of a finding and the title of a scenario carry a colour: ');
 })->with([
-    'a coloured sentence in the opening paragraph' => ['Za mě je to', '{color:#ae2e24}Za mě{color} je to'],
-    'a coloured finding text' => ['Blokuje sloučení:', '{color:#ae2e24}Blokuje{color} sloučení:'],
     'a coloured bullet of what changed' => [jiraSummaryChangesLine(), '* {color:#216e4e}Hotovo{color}.'],
+    'a coloured finding text' => ['Blokuje sloučení:', '{color:#ae2e24}Blokuje{color} sloučení:'],
+    'a coloured sentence in the opening paragraph' => ['Za mě je to', '{color:#ae2e24}Za mě{color} je to'],
 ]);
 
 test('the info icon opens a question and nothing else', function (): void {
@@ -1484,6 +1498,48 @@ test('the source of the tuned reference review renders exactly the tuned referen
 });
 
 /**
+ * @param array<mixed> $content
+ * @return list<array<mixed>>
+ */
+function jiraSummaryMergedChildren(array $content): array
+{
+    $children = [];
+
+    foreach ($content as $child) {
+        $child = jiraSummaryComparableAdf(is_array($child) ? $child : []);
+        $previous = array_key_last($children);
+
+        if ($previous !== null && jiraSummarySameTextRun($children[$previous], $child)) {
+            $children[$previous]['text'] = jiraSummaryString($children[$previous]['text'] ?? null) . jiraSummaryString($child['text'] ?? null);
+
+            continue;
+        }
+
+        $children[] = $child;
+    }
+
+    return array_values($children);
+}
+
+/**
+ * @param array<mixed> $left
+ * @param array<mixed> $right
+ */
+function jiraSummarySameTextRun(array $left, array $right): bool
+{
+    return ($left['type'] ?? null) === 'text' && ($right['type'] ?? null) === 'text' && ($left['marks'] ?? null) === ($right['marks'] ?? null);
+}
+
+function jiraSummarySortedMark(mixed $mark): mixed
+{
+    if (is_array($mark)) {
+        ksort($mark);
+    }
+
+    return $mark;
+}
+
+/**
  * The ADF as the reader sees it: JIRA adds the display name and the access level to a stored mention and may split one text
  * run into several nodes with the same marks, so both differences are folded away before the comparison.
  *
@@ -1498,33 +1554,12 @@ function jiraSummaryComparableAdf(array $node): array
         $node['attrs'] = ['id' => jiraSummaryNodeField($node, 'attrs')['id'] ?? null];
     }
 
-    $children = [];
-
-    foreach (jiraSummaryNodeField($node, 'content') as $child) {
-        $child = jiraSummaryComparableAdf(is_array($child) ? $child : []);
-        $previous = array_key_last($children);
-        $merge = $previous !== null && ($child['type'] ?? null) === 'text' && ($children[$previous]['type'] ?? null) === 'text'
-            && ($child['marks'] ?? null) === ($children[$previous]['marks'] ?? null);
-
-        if ($merge) {
-            $children[$previous]['text'] = jiraSummaryString($children[$previous]['text'] ?? null) . jiraSummaryString($child['text'] ?? null);
-        } else {
-            $children[] = $child;
-        }
-    }
-
     if (array_key_exists('content', $node)) {
-        $node['content'] = $children;
+        $node['content'] = jiraSummaryMergedChildren(jiraSummaryNodeField($node, 'content'));
     }
 
     if (is_array($node['marks'] ?? null)) {
-        $node['marks'] = array_map(static function (mixed $mark): mixed {
-            if (is_array($mark)) {
-                ksort($mark);
-            }
-
-            return $mark;
-        }, $node['marks']);
+        $node['marks'] = array_map(jiraSummarySortedMark(...), $node['marks']);
     }
 
     ksort($node);

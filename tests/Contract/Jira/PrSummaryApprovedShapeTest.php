@@ -233,8 +233,11 @@ test('every scenario converts to a list item of five paragraphs with a bold titl
 
         $title = approvedShapeChildren($paragraphs[0]);
 
-        expect($title)->toHaveCount(1)->and($title[0]['marks'][0])->toBe($strong[0])
-            ->and($title[0]['marks'][1]['type'])->toBe('textColor');
+        expect($title)->toHaveCount(1)
+            ->and($title[0]['marks'] ?? null)->toBeIn(array_map(
+                static fn (string $colour): array => [$strong[0], ['type' => 'textColor', 'attrs' => ['color' => $colour]]],
+                ['#216e4e', '#946f00'],
+            ));
 
         foreach ($labels as $position => $label) {
             $parts = approvedShapeChildren($paragraphs[$position + 1]);
