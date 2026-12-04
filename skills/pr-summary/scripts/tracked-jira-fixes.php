@@ -8,8 +8,10 @@ const JIRA_SUMMARY_KNOWN_HEADING = '/^h3\. (?:Already reported in a linked issue
 
 const JIRA_SUMMARY_TRACKED_HEADING = '/^h3\. (?:Tracked security gaps|Sledované bezpečnostní mezery)$/uD';
 
-const JIRA_SUMMARY_TRACKED_ROW = '/^\* \*\(security\):\* \*(?<severity>High|Moderate|Low)\* — '
+const JIRA_SUMMARY_TRACKED_ROW = '/^\* (?<icon>🔴|🟡|🟢) \{color:#[0-9a-f]{6}\}\*\(security\):\*\{color\} '
     . '(?:Already on the default branch\.|Už je na výchozí větvi\.) \[[^|\]]+\|(?<url>https:\/\/[^\s\]]+)\]$/uD';
+
+const JIRA_SUMMARY_TRACKED_SEVERITY = ['🔴' => 'High', '🟡' => 'Moderate', '🟢' => 'Low'];
 
 /**
  * @param list<string> $expected
@@ -47,7 +49,7 @@ function jiraSummaryTrackedRows(array $body): ?array
                 return null;
             }
 
-            $rows[] = $match['severity'] . '=' . $match['url'];
+            $rows[] = JIRA_SUMMARY_TRACKED_SEVERITY[$match['icon']] . '=' . $match['url'];
         }
     }
 
@@ -65,7 +67,7 @@ function jiraSummaryTrackedFixViolations(array $findings, array $lines, array $e
     $groups = array_map(static fn (array $block): ?array => jiraSummaryTrackedRows($block['body']), $findings);
 
     if (in_array(null, $groups, true)) {
-        return ['tracked security gaps: each row needs its original severity and one fix link'];
+        return ['tracked security gaps: each row shows its original severity by its icon and colour, and one fix link'];
     }
 
     $observed = array_merge([], ...array_filter($groups, is_array(...)));

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from jira_attachment_media import DestinationChanged, Unconfirmed, require, run_bytes, run_cli
-from jira_review_media import HERE, SHARED, canonical_png, find_item, review_language
+from jira_review_media import HERE, SHARED, canonical_png, find_item, finding_text, review_language
 
 GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
@@ -97,7 +97,7 @@ def finding_item(document, pr, head, record, kind):
 
     def matches(paragraph):
         content = paragraph["content"]
-        return content[0].get("text", "").startswith("(" + kind + "):") and any(
+        return finding_text(paragraph).startswith("(" + kind + "):") and any(
             m.get("type") == "link" and m.get("attrs", {}).get("href") in links for m in content[-1].get("marks", []))
 
     return find_item(document, matches)

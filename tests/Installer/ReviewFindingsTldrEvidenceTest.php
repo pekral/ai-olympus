@@ -121,7 +121,7 @@ test('a JIRA body that overflows the cap shortens each finding to two sentences 
     $jira = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
 
     expect($skill)
-        ->toContain('8. **When a JIRA body still overflows 3 000 characters, shorten each finding bullet to two sentences:**')
+        ->toContain('8. **When a JIRA body still overflows 4 500 characters, shorten each finding bullet to two sentences:**')
         ->toContain('then shorten the findings per item 8 above. Never drop a `Review findings` bullet.')
         ->toContain('then shorten the findings per item 8 of *A finding bullet is a TL;DR of the solution, backed by evidence*;');
     expect($skill)->not->toContain('is carrying content the banned list already forbids');

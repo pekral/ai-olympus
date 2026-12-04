@@ -665,7 +665,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // #712 changes the JIRA review shape and screenshot boundaries.
         // Re-baselined: exception 2 keeps the line under the findings heading that links the whole change (#712 review round 1).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
-        'rules/reports/general.md' => '96885f95e5ad03efe6b74566ea995db93d122d119ba47c45cde1600ab84e35aa',
+        // Re-baselined: the code-review summary on JIRA has a 4 500-character cap and shows severity only by icon and colour (#823).
+        'rules/reports/general.md' => '0ac97529ae4cdbb5a1e026210981b5d5eaa03c1c60494ccc3ac05f67c5bb4a63',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {

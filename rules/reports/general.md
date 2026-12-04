@@ -92,7 +92,7 @@ The section is binding on **every** comment a skill or an agent publishes to a J
 - file paths and line numbers
 - commit SHAs, diff fingerprints, branch names
 - quality-gate results, CI status, test / assertion counts, coverage figures
-- severity labels, finding counts, rule references — the one count allowed is the number of findings that block the deploy, which the opening deploy verdict states in words
+- severity labels, finding counts, rule references — the one count allowed is the number of points and questions left before the merge, which the opening deploy verdict states in words; a finding shows its severity only by its icon and colour (`@skills/pr-summary/references/jira-shape.md` item 10)
 - code blocks, and the names of internal layers (Action, Repository, Data Builder)
 
 An item on this list is **removed, never annotated**. A comment that says *"the head SHA is omitted here"* has still spent the reader's attention on the head SHA.
@@ -107,9 +107,9 @@ An item on this list is **removed, never annotated**. A comment that says *"the 
 
 Nothing on the banned list is lost. Every one of those facts belongs on the **pull-request comment**, which is where `@skills/merge-github-pr/SKILL.md` reads it: the head SHA, the effective diff fingerprint, the quality-gate command and its verdict, the CI statuses, the coverage figures, the finding counts, and the severity labels. That comment is the merge gate's evidence and the reviewer's report. This section moves that content to the surface that consumes it. It never deletes it, and it is never a reason to stop producing it. Read this section as a loss of information and the next agent works around it in good faith.
 
-### Length — 3 000 characters
+### Length — 3 000 characters, 4 500 for the code-review summary
 
-A JIRA comment fits within **3 000 characters**, counted over the visible text of the published body: a link counts its label, never its address. When it overflows, shorten the wording of *What changed and what it affects* first, keeping each of its facts. **Never drop an *Acceptance criteria* bullet or a *Review findings* bullet**: those are what the reader decides on. Test scenarios give concrete prerequisites, actions and expected results.
+A JIRA comment fits within **3 000 characters**, and the `pr-summary` code-review comment within **4 500 characters**, counted over the visible text of the published body: a link counts its label, never its address. When it overflows, shorten the wording of *What changed and what it affects* first, keeping each of its facts. **Never drop an *Acceptance criteria* bullet or a *Review findings* bullet**: those are what the reader decides on. Test scenarios give concrete prerequisites, actions and expected results.
 
 ### Boundary — this section and the GitHub-PR English exception never fire on the same comment
 

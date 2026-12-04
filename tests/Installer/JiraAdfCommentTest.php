@@ -305,7 +305,7 @@ test('the deploy verdict never says that nothing is merged or deployed (issue #7
     $shape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
 
-    expect($shape)->toContain('It states two things, in this order:')
+    expect($shape)->toContain('It states these things, in this order:')
         ->and($shape)->toContain('The paragraph never says that nothing is merged or deployed: the reader knows it, so the sentence is noise.')
         ->and($shape)->not->toContain('That nothing is merged or deployed.')
         ->and($shape)->not->toContain('Nothing is merged or deployed."')

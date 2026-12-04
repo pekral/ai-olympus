@@ -7,7 +7,7 @@ require __DIR__ . '/jira-section-status.php';
 require __DIR__ . '/jira-link-checks.php';
 require __DIR__ . '/tracked-jira-fixes.php';
 
-const JIRA_SUMMARY_MAX_CHARACTERS = 3_000;
+const JIRA_SUMMARY_MAX_CHARACTERS = 4_500;
 
 const JIRA_SUMMARY_MAX_CHANGES_CHARACTERS = 600;
 
@@ -15,7 +15,9 @@ const JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA = 3;
 
 const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
 
-const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \*(✅|⚠️) [^*]+\*$/u';
+const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) [^*]+\*\{color\}$/u';
+
+const JIRA_SUMMARY_SCENARIO_COLOURS = ['✅' => '#216e4e', '⚠️' => '#946f00'];
 
 const JIRA_SUMMARY_SCENARIO_LABELS = [
     ['Prerequisite', 'Předpoklad'],
@@ -32,7 +34,25 @@ const JIRA_SUMMARY_BLOCK_CLOSE = '{expand}';
 
 const JIRA_SUMMARY_STATUS = '(?:✅|⚠️)';
 
-const JIRA_SUMMARY_FINDING_TYPE = '/^\* \*\((?<type>security|bug|tests|refactor|performance|documentation)\):\* \S/u';
+const JIRA_SUMMARY_FINDING_TYPE = '/^\* (?:(?<icon>🔴|🟡|🟢) \{color:(?<colour>#[0-9a-f]{6})\}\*\((?<type>security|bug|tests|refactor|performance|documentation)\):\*\{color\}'
+    . '|(?<question>ℹ️) \*\(question\):\*) \S/u';
+
+const JIRA_SUMMARY_KNOWN_FINDING = '/^\* \*\((?<type>security|bug|tests|refactor|performance|documentation)\):\* \S/u';
+
+const JIRA_SUMMARY_SEVERITY_COLOURS = ['🔴' => '#ae2e24', '🟡' => '#946f00', '🟢' => '#216e4e'];
+
+const JIRA_SUMMARY_SEVERITY_ORDER = ['🔴', '🟡', '🟢', 'ℹ️'];
+
+const JIRA_SUMMARY_HOW_TO_FIX = '/^  \*(?:How to fix|Jak opravit):\* \S/u';
+
+const JIRA_SUMMARY_FIX_HERE = '/^  \*(?:Fix in this ticket|Opravit v tomhle ticketu):\* \S/u';
+
+const JIRA_SUMMARY_FOLLOW_UP = '/^  \*(?:Follow-up task|Navazující úkol):\* \S.* '
+    . '(?:I am not creating the task yet, I will create it when it is needed\.|Úkol zatím nezakládám, založím ho, až bude potřeba\.)$/u';
+
+const JIRA_SUMMARY_COLOURED = ['/^\* (?:🔴|🟡|🟢) \{color:#[0-9a-f]{6}\}\*\([a-z]+\):\*\{color\}/u', '/^# \{color:#[0-9a-f]{6}\}\*[^*]+\*\{color\}$/u'];
+
+const JIRA_SUMMARY_JIRA_STATE = '/Nic není sloučené ani nasazené|Nothing is merged or deployed/iu';
 
 const JIRA_SUMMARY_TYPE_ORDER = ['security', 'bug', 'tests', 'refactor', 'performance', 'documentation'];
 
@@ -42,19 +62,20 @@ const JIRA_SUMMARY_CONVERTER = __DIR__ . '/../../code-review-jira/scripts/wiki-m
 
 const JIRA_SUMMARY_MENTION = '[~accountid:';
 
-const JIRA_SUMMARY_MENTIONED_TYPES = ['refactor', 'tests'];
-
 const JIRA_SUMMARY_MARKDOWN = '/^(?:#{2,6}\s|>|-\s)|\*\*[^\s*]|`|\]\(/u';
 
 const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 
-const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] --repository <owner/name>\n"
-    . "       --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
+const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]\n"
+    . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
     . "  Checks the Wiki Markup source of a pr-summary JIRA comment before it is published.\n"
     . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
     . "  --criteria none    the issue states no requirements; the criteria block is one sentence that says so\n"
-    . "  --author <id>      the JIRA account ID of the author of the changes; every (refactor) and (tests) finding mentions it\n"
-    . "  --author none      no JIRA account matches the author, so no line mentions anyone (the default)\n"
+    . "  --author <id>      the JIRA account ID of the author of the changes; the opening paragraph and every line\n"
+    . "                     \"Fix in this ticket\" mention it\n"
+    . "  --author none      no JIRA account matches the author, so nobody mentions the author (the default)\n"
+    . "  --product-owner <id>  the JIRA account ID of the product owner; the opening paragraph and every question mention it\n"
+    . "  --product-owner none  no confirmed product-owner account, so nobody mentions the product owner (the default)\n"
     . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
     . "  --pull-request     a pull request of that repository a link may point into, once per pull request\n"
     . "  --jira-issue       the URL of the task issue; a link may point to an issue of its JIRA site\n"
@@ -160,32 +181,80 @@ function jiraSummaryBodyLines(array $blocks): array
 }
 
 /**
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryQuestionLines(array $body): array
+{
+    return array_values(array_filter(
+        $body,
+        static fn (string $line): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1 && ($match['question'] ?? '') !== '',
+    ));
+}
+
+/**
+ * @return list<string>
+ */
+function jiraSummaryMentionedIds(string $line): array
+{
+    preg_match_all('/\[~accountid:([^\]]+)\]/u', $line, $mentions);
+
+    return $mentions[1];
+}
+
+/**
+ * Mentions stand only where an action is expected, and each one starts its sentence: the opening paragraph names who
+ * acts, a line "Fix in this ticket" starts with the author, and a question starts with the product owner.
+ *
  * @param list<array{title: string, group: int, body: list<string>}> $findings
  * @param list<string> $lines
  * @return list<string>
  */
-function jiraSummaryMentionViolations(array $findings, array $lines, string $author): array
+function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner): array
 {
-    $typePrefix = static fn (string $line): ?string => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
-        && in_array($match['type'], JIRA_SUMMARY_MENTIONED_TYPES, strict: true) ? '* *(' . $match['type'] . '):* ' : null;
-    $addressed = array_values(array_filter(jiraSummaryBodyLines($findings), static fn (string $line): bool => $typePrefix($line) !== null));
-    $mentionsAuthor = static fn (string $line): bool => str_starts_with($line, $typePrefix($line) . JIRA_SUMMARY_MENTION . $author . '] ');
-    $mentioned = $author === 'none' ? [] : array_filter(
-        $addressed,
-        static fn (string $line): bool => $mentionsAuthor($line) && substr_count($line, JIRA_SUMMARY_MENTION) === 1,
-    );
-    $unmentioned = $author === 'none' ? [] : array_filter($addressed, static fn (string $line): bool => !$mentionsAuthor($line));
-    $violations = array_map(
-        static fn (string $line): string => 'mention: a (refactor) or (tests) finding mentions the author right after its type: ' . $line,
-        array_values($unmentioned),
-    );
-    $mentions = array_sum(array_map(static fn (string $line): int => substr_count($line, JIRA_SUMMARY_MENTION), $lines));
+    $body = jiraSummaryBodyLines($findings);
+    $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
+    $questions = jiraSummaryQuestionLines($body);
+    // A mention starts its sentence: right after the label of the line or the type of the question.
+    $endsWith = static fn (string $line, string $id): bool => $id !== 'none'
+        && preg_match('/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u', $line) === 1
+        && jiraSummaryMentionedIds($line) === [$id];
+    $opensSentences = static fn (string $line): bool => preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1;
+    $expected = array_values(array_filter([
+        $fixes !== [] ? $author : 'none',
+        $questions !== [] ? $productOwner : 'none',
+    ], static fn (string $id): bool => $id !== 'none'));
+    $violations = [];
 
-    if ($mentions > count($mentioned)) {
-        $violations[] = 'mention: only a (refactor) or (tests) finding mentions anyone, the author right after its type';
+    foreach ($lines as $index => $line) {
+        $ids = jiraSummaryMentionedIds($line);
+        $permitted = match (true) {
+            $index === 0 => array_diff($ids, $expected) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
+            in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
+            in_array($line, $questions, true) => $ids === [] || $endsWith($line, $productOwner),
+            default => $ids === [],
+        };
+
+        if (!$permitted) {
+            $violations[] = 'mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . $line;
+        }
     }
 
-    return $violations;
+    $opening = jiraSummaryMentionedIds($lines[0] ?? '');
+    $missing = array_diff($expected, $opening);
+
+    return [
+        ...$violations,
+        ...array_map(
+            static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
+            $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
+        ),
+        ...array_map(
+            static fn (string $line): string => 'mention: a question starts with the mention of the product owner: ' . $line,
+            $productOwner === 'none' ? [] : array_values(array_filter($questions, static fn (string $line): bool => !$endsWith($line, $productOwner))),
+        ),
+        ...($missing === [] ? [] : ['mention: the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions']),
+    ];
 }
 
 /**
@@ -259,8 +328,10 @@ function jiraSummaryAdfNodeViolations(array $node, JiraSummaryTask $task): array
     );
     $mention = jiraSummaryAdfAttributes($node)['id'] ?? null;
 
-    if (($node['type'] ?? null) === 'mention' && ($task->author === 'none' || $mention !== $task->author)) {
-        $violations[] = 'mention: every mention is the author of the changes: ' . jiraSummaryJson($mention);
+    $people = array_diff([$task->author, $task->productOwner], ['none']);
+
+    if (($node['type'] ?? null) === 'mention' && !in_array($mention, $people, true)) {
+        $violations[] = 'mention: every mention is the author of the changes or the product owner: ' . jiraSummaryJson($mention);
     }
 
     if (($node['type'] ?? null) === 'heading' && (jiraSummaryAdfAttributes($node)['level'] ?? null) === 3) {
@@ -367,17 +438,86 @@ function jiraSummaryFindingsBlocks(array $layout): array
 }
 
 /**
+ * The rank of a finding: its severity icon first, then the order of its change type. A question stands last.
+ *
+ * @param array<int|string, string> $match
+ */
+function jiraSummaryFindingRank(array $match): int
+{
+    $icon = ($match['question'] ?? '') !== '' ? 'ℹ️' : ($match['icon'] ?? '');
+    $severity = (int) array_search($icon, JIRA_SUMMARY_SEVERITY_ORDER, strict: true);
+    $type = (int) array_search($match['type'] ?? '', JIRA_SUMMARY_TYPE_ORDER, strict: true);
+
+    return $severity * count(JIRA_SUMMARY_TYPE_ORDER) + $type;
+}
+
+/**
  * @return list<string>
  */
-function jiraSummaryOrderViolations(?string $previous, string $type): array
+function jiraSummaryOrderViolations(?int $previous, int $rank, string $line): array
 {
-    $position = array_search($type, JIRA_SUMMARY_TYPE_ORDER, strict: true);
-
-    if ($previous === null || $position >= array_search($previous, JIRA_SUMMARY_TYPE_ORDER, strict: true)) {
+    if ($previous === null || $rank >= $previous) {
         return [];
     }
 
-    return [sprintf('findings: order the findings %s; (%s) stands after (%s)', implode(', ', JIRA_SUMMARY_TYPE_ORDER), $type, $previous)];
+    return ['findings: order the findings by severity, highest first, then by type ' . implode(', ', JIRA_SUMMARY_TYPE_ORDER)
+        . ', and put the questions last: ' . $line];
+}
+
+/**
+ * The paragraphs of a list item: the indented lines that follow its list line.
+ *
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryItemParagraphs(array $body, int $index): array
+{
+    $paragraphs = [];
+
+    while (str_starts_with($body[++$index] ?? '', '  ')) {
+        $paragraphs[] = $body[$index];
+    }
+
+    return $paragraphs;
+}
+
+/**
+ * @param array<int|string, string> $match
+ * @param list<string> $paragraphs
+ * @return list<string>
+ */
+function jiraSummaryFindingItemViolations(string $line, array $match, array $paragraphs, string $group): array
+{
+    $violations = [];
+    $question = ($match['question'] ?? '') !== '';
+
+    if (!$question && JIRA_SUMMARY_SEVERITY_COLOURS[$match['icon']] !== $match['colour']) {
+        $violations[] = 'findings: the type of a finding has the colour of its icon, '
+            . '🔴 #ae2e24, 🟡 #946f00, 🟢 #216e4e: ' . $line;
+    }
+
+    if ($group !== 'open') {
+        return $paragraphs === [] ? $violations : [...$violations, 'findings: this item carries only its list line: ' . $line];
+    }
+
+    if (!$question && preg_match('/(?:^|\s)(?:Oprava|Fix):\s/u', $line) === 1) {
+        $violations[] = 'findings: the fix stands in the paragraph "How to fix", never in the finding text: ' . $line;
+    }
+
+    $decision = $paragraphs[1] ?? '';
+    // A defect that already exists on the default branch is only mentioned: its one paragraph proposes the follow-up task.
+    $preExisting = count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_FOLLOW_UP, $paragraphs[0]) === 1;
+    $shaped = $question
+        ? $paragraphs === []
+        : $preExisting || count($paragraphs) === 2 && preg_match(JIRA_SUMMARY_HOW_TO_FIX, $paragraphs[0]) === 1
+            && (preg_match(JIRA_SUMMARY_FIX_HERE, $decision) === 1 || preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1);
+
+    return $shaped ? $violations : [
+        ...$violations,
+        'findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task", '
+            . 'which ends with the sentence that the task is not created yet; a defect already on the default branch has only "Follow-up task"; '
+            . 'a question has no further paragraph: ' . $line,
+    ];
 }
 
 /**
@@ -388,20 +528,50 @@ function jiraSummaryBlockTypeViolations(array $body): array
 {
     $violations = [];
     $previous = null;
+    $group = 'open';
 
-    foreach ($body as $line) {
+    foreach ($body as $index => $line) {
         if (preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 || preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
+            $group = preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 ? 'known' : 'tracked';
             $previous = null;
         } elseif (str_starts_with($line, 'h3. ')) {
             $violations[] = 'findings: introduce the points of an earlier review with a sentence, never a heading: ' . $line;
+        } elseif (str_starts_with($line, '  ')) {
+            continue;
         } elseif (!str_starts_with($line, '* ')) {
             $previous = null;
-        } elseif (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) !== 1) {
-            $violations[] = 'findings: a finding must open with its change type, for example *(bug):*: ' . $line;
         } else {
-            $violations = [...$violations, ...jiraSummaryOrderViolations($previous, $match['type'])];
-            $previous = $match['type'];
+            $content = jiraSummaryItemParagraphs($body, $index);
+            $pattern = $group === 'known' ? JIRA_SUMMARY_KNOWN_FINDING : JIRA_SUMMARY_FINDING_TYPE;
+
+            if (preg_match($pattern, $line, $match) !== 1) {
+                $violations[] = $group === 'known'
+                    ? 'findings: a known point opens with its change type, for example *(bug):*: ' . $line
+                    : 'findings: a finding opens with its severity icon and its coloured type, for example 🔴 {color:#ae2e24}*(bug):*{color}, '
+                        . 'and a question with ℹ️ *(question):*: ' . $line;
+
+                continue;
+            }
+
+            $rank = $group === 'known'
+                ? (int) array_search($match['type'], JIRA_SUMMARY_TYPE_ORDER, strict: true)
+                : jiraSummaryFindingRank($match);
+            $violations = [
+                ...$violations,
+                ...jiraSummaryOrderViolations($previous, $rank, $line),
+                ...($group === 'known' ? ($content === [] ? [] : ['findings: this item carries only its list line: ' . $line])
+                    : jiraSummaryFindingItemViolations($line, $match, $content, $group)),
+            ];
+            $previous = $rank;
         }
+    }
+
+    $closing = $body[count($body) - 1] ?? '';
+    $listed = preg_grep('/^\* /u', $body) !== [];
+
+    // A stack names a part this run did not review after its shared findings (references/several-pull-requests.md).
+    if ($listed && preg_match('/^(?:\* |  |h3\. |PR #[1-9])/u', $closing) !== 1) {
+        $violations[] = 'findings: the block carries no closing summary, the opening paragraph holds it: ' . $closing;
     }
 
     return $violations;
@@ -526,6 +696,18 @@ function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task): array
             $violations[] = 'content: technical template content in a visible section';
         }
 
+        if (preg_match(JIRA_SUMMARY_JIRA_STATE, $line) === 1) {
+            $violations[] = 'content: the comment never states what the JIRA state already shows: ' . $line;
+        }
+
+        if (str_contains((string) preg_replace(JIRA_SUMMARY_COLOURED, '', $line), '{color')) {
+            $violations[] = 'colour: only the type of a finding and the title of a scenario carry a colour: ' . $line;
+        }
+
+        if (str_contains($line, 'ℹ') && (mb_substr_count($line, 'ℹ') !== 1 || !str_starts_with($line, '* ℹ️ *(question):* '))) {
+            $violations[] = 'content: ℹ️ opens a question and nothing else: ' . $line;
+        }
+
         if (preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1) {
             $violations = [...$violations, ...reportCheckLengthViolations(substr($line, strlen('h3. ')), 255)];
         }
@@ -578,7 +760,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
 
     return [
         ...$marker['violations'],
-        ...(preg_match('/🤖|❌|ℹ/u', $source) === 1 ? ['content: use the current summary icons'] : []),
+        ...(preg_match('/🤖|❌/u', $source) === 1 ? ['content: use the current summary icons'] : []),
         ...jiraSummaryPublishedViolations($visible, $task),
         ...jiraSummaryVerdictViolations($lines),
         ...jiraSummaryTitleViolations($lines),
@@ -591,7 +773,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $findings, $task->documentationLinks),
-        ...jiraSummaryMentionViolations($findings, $lines, $task->author),
+        ...jiraSummaryMentionViolations($findings, $lines, $task->author, $task->productOwner),
         ...jiraSummaryTextViolations($lines, $task),
     ];
 }

@@ -19,7 +19,7 @@ const JIRA_SUMMARY_ISSUE_LINK = '#^https://(?<host>[a-z0-9]+(?:[.-][a-z0-9]+)*)/
 const JIRA_SUMMARY_WHOLE_CHANGE_LINK = '#\|https://github\.com/[^\]]+/pull/[1-9][0-9]*/files\]#u';
 
 const JIRA_SUMMARY_WHOLE_CHANGE_LINE = '#^(?:You can go through the whole change here|Celou změnu si můžeš projít tady): '
-    . '\[(?:code in the pull request|kód v pull requestu)\|https://github\.com/[^\]|]+/pull/(?<number>[1-9][0-9]*)/files\]$#Du';
+    . '\[(?:code of the change on GitHub|kód změny na GitHubu)\|https://github\.com/[^\]|]+/pull/(?<number>[1-9][0-9]*)/files\]$#Du';
 
 const JIRA_SUMMARY_CODE_LINK = '~/blob/|\#diff-~';
 
@@ -208,6 +208,7 @@ final readonly class JiraSummaryTask
         public string $revision,
         public array $trackedFixes,
         public array $documentationLinks,
+        public string $productOwner = 'none',
     ) {
     }
 
@@ -261,7 +262,7 @@ final readonly class JiraSummaryTask
  */
 function jiraSummaryOptions(array $arguments): array
 {
-    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--repository' => '', '--revision' => ''];
+    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => ''];
     $pullRequests = [];
     $trackedFixes = [];
     $documentationLinks = [];
@@ -301,6 +302,7 @@ function jiraSummaryValidOptions(array $options): bool
 {
     return in_array($options['--criteria'], ['present', 'none'], true)
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
+        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--product-owner']) === 1
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
         && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
         && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1;
@@ -336,6 +338,7 @@ function jiraSummaryCall(array $arguments): ?array
             $options['--revision'],
             $parsed['trackedFixes'],
             $parsed['documentationLinks'],
+            $options['--product-owner'],
         ),
     ];
 }

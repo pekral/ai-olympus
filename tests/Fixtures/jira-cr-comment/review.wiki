@@ -1,0 +1,46 @@
+Před sloučením zbývá opravit dva rychlé body a potvrdit obě otázky. [~accountid:712020:00000000-0000-4000-8000-00000000a001] prosím tě oprav dva body označené „Opravit v tomhle ticketu“, [~accountid:712020:00000000-0000-4000-8000-00000000b002] potřebuju tvoje rozhodnutí ke dvěma otázkám níž. Souběh s ověřením domény navrhuji jako navazující úkol. 👍 Proklikal jsem si to lokálně v aplikaci a scénáře z popisu dopadly podle zadání. Starou zprávu ve Slacku jsem nezkoušel.
+
+{expand:✅ Akceptační kritéria}
+Zadání nemá výslovná akceptační kritéria. Požadavek z popisu je splněný: po smazání zamítnuté domény se účet odblokuje, i když zůstávají jiné neověřené domény. Návrat schválení zatím nepotvrdil produktový vlastník.
+{expand}
+{expand:⚠️ Nálezy z kontroly kódu}
+Celou změnu si můžeš projít tady: [kód změny na GitHubu|https://github.com/acme/app/pull/7/files]
+* 🔴 {color:#ae2e24}*(bug):*{color} Když podpora zamítne doménu přes starou variantu zprávy ve Slacku, účet se zablokuje, ale zamítnutí se neuloží. Po smazání té domény účet zůstane blokovaný, dokud jsou jiné neověřené domény. Potvrzeno rozborem kódu, v aplikaci jsem tuhle cestu nezkoušel. [Zobrazit v kódu →|https://github.com/acme/app/pull/7/files#diff-ba0222d85b5ac51477a8376fb8a16cda3b42a67b8cc77ee83dee35f0469f8bc9R449]
+  *Jak opravit:* ve staré variantě zprávy ve Slacku uložit zamítnutí stejně jako v nové variantě, ještě před zablokováním účtu. Ještě rychlejší je starou variantu úplně odstranit, protože ji aplikace od října 2024 neposílá.
+  *Opravit v tomhle ticketu:* [~accountid:712020:00000000-0000-4000-8000-00000000a001] prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.
+* 🟡 {color:#946f00}*(bug):*{color} Ověření domény může přepsat zamítnutí, které podpora zapíše ve stejné chvíli. Pak účet po smazání domény zůstane blokovaný. Potvrzeno rozborem kódu, souběh jsem nezkoušel. [Zobrazit v kódu →|https://github.com/acme/app/pull/7/files#diff-0b470ec691384b4f171e51e070914de269eccd67e9ae16780cebb61e35c8d6efR162]
+  *Jak opravit:* při ověření domény neukládat celý záznam domény, ale zapsat jen údaje o ověření, aby zápis o zamítnutí zůstal nedotčený.
+  *Navazující úkol:* navrhuji založit samostatně, sloučení to nemusí blokovat. Oprava znamená předělat ukládání při ověření domény, takže zabere víc času. Stane se to jen tehdy, když ověření domény a zamítnutí ve Slacku proběhnou ve stejných pár vteřinách. Účet pak zůstane blokovaný stejně jako dnes a podpora ho odblokuje ručně. Úkol zatím nezakládám, založím ho, až bude potřeba.
+* 🟡 {color:#946f00}*(bug):*{color} Když se při potvrzení e-mailu nepodaří načíst zamítnuté domény, účet zůstane zablokovaný, ale potvrzení se ohlásí jako úspěšné. [Zobrazit v kódu →|https://github.com/acme/app/pull/7/files#diff-53533378b5aba36cbdcc736092fa0f679584dbcad14d4d45fc3f57837e5033f3R368]
+  *Jak opravit:* v potvrzení e-mailu nejdřív odblokovat účet a až potom smazat zápis o zamítnutí. Když se smazání nepovede, účet už bude odblokovaný.
+  *Opravit v tomhle ticketu:* [~accountid:712020:00000000-0000-4000-8000-00000000a001] prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.
+* ℹ️ *(question):* [~accountid:712020:00000000-0000-4000-8000-00000000b002] potřebuji potvrdit, jestli se má po smazání zamítnuté domény vrátit schválení kampaní do stavu před zamítnutím. Zatím to řekl jen účet, který za zadání nerozhoduje.
+* ℹ️ *(question):* [~accountid:712020:00000000-0000-4000-8000-00000000b002] co s účty, kterým se doména zamítla ještě před nasazením? Například účet novak zůstane blokovaný, dokud na něm nezbude žádná neověřená doména. Potřebuji rozhodnutí, jestli to stačí, nebo se takový účet má opravit ručně.
+{expand}
+{expand:⚠️ Testovací scénáře}
+Scénáře jsem proklikal lokálně na aktuální verzi.
+# {color:#216e4e}*✅ Smazání zamítnuté domény odblokuje účet.*{color}
+  *Předpoklad:* účet zablokovaný po zamítnutí domény, s dalšími neověřenými doménami.
+  *Kroky:* smazat zamítnutou doménu.
+  *Očekávaný výsledek:* účet je odblokovaný a schválení se vrátí.
+  *Výsledek testu:* splněno.
+# {color:#216e4e}*✅ Dvě zamítnuté domény.*{color}
+  *Předpoklad:* účet se dvěma zamítnutými doménami.
+  *Kroky:* smazat jednu zamítnutou doménu, potom druhou.
+  *Očekávaný výsledek:* po první zůstane blokace, po druhé se účet odblokuje.
+  *Výsledek testu:* splněno.
+# {color:#946f00}*⚠️ Zamítnutí na účtu zablokovaném jiným důvodem.*{color}
+  *Předpoklad:* účet zablokovaný jiným důvodem, například nezaplacenou fakturou.
+  *Kroky:* zamítnout doménu ve Slacku, potom ji smazat.
+  *Očekávaný výsledek:* blokace jiného důvodu zůstane.
+  *Výsledek testu:* nezkoušeno.
+{expand}
+{expand:Co se změnilo a co to ovlivní}
+* Po smazání domény zamítnuté ve Slacku se účet odblokuje, i když zůstávají jiné neověřené domény.
+* Účet se vrátí do schválení, ve kterém byl před zamítnutím. Schválený účet posílá kampaně bez kontroly, neschválený zůstane ve schvalování.
+* Když podpora nebo administrátor během blokace změní schválení, platí jejich rozhodnutí.
+* Domény zamítnuté před nasazením se řídí starým pravidlem.
+{expand}
+{expand:Technická značka pro AI agenty}
+{agent-marker}
+{expand}

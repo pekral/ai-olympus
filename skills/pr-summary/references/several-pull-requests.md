@@ -51,7 +51,7 @@ Every run posts a new comment, so a run that reviewed one pull request renders o
 
 ## Length on JIRA
 
-The 3 000-character cap covers the whole comment. Shorten per `SKILL.md` *Length follows the facts* inside each group, starting with the group of the pull request with the longest `What changed and what it affects` on JIRA, or `What changed` on GitHub and Bugsnag. Never drop a `Review findings` bullet, and never drop a group this run rendered.
+The 4 500-character cap covers the whole comment. Shorten per `SKILL.md` *Length follows the facts* inside each group, starting with the group of the pull request with the longest `What changed and what it affects` on JIRA, or `What changed` on GitHub and Bugsnag. Never drop a `Review findings` bullet, and never drop a group this run rendered.
 
 ## A stack on JIRA
 
@@ -62,5 +62,5 @@ A stack is several pull requests of one JIRA task, where the base branch of one 
 3. **A shared point appears once.** A point that two or more parts share stands once at the issue level, above the groups, in one `Review findings` block, and names every part it concerns by its number and title. Never repeat it inside a group.
 4. **A part that was not reviewed is named, not hidden.** Render one short line in that issue-level `Review findings` block for each such part: its number and title, and the reason in plain words (for example, the review could not run, or the part was outside this run). Never render a group for it. Only a part per item 3 of *Which pull requests count, and what a title is* gets a line: a pull request of another repository or from a fork is not named at all, and the title in the line is the title after the data step of that section.
 5. **The comment is the whole stack, so it needs every part of the run to be finished.** The caller passes the findings only after the last part finished its review. While a part of the run is still in review, publish nothing and return the name of that part.
-6. **Voice and length are those of any JIRA comment.** The 3 000-character cap covers the whole comment, and the shortening order above applies to the whole stack.
+6. **Voice and length are those of any JIRA comment.** The 4 500-character cap covers the whole comment, and the shortening order above applies to the whole stack.
 

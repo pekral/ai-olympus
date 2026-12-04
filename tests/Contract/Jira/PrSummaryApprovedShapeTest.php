@@ -55,11 +55,12 @@ function approvedShapeFindings(): array
 {
     return [
         '{expand:⚠️ Nálezy z kontroly kódu}',
-        'Celou změnu si můžeš projít tady: [kód v pull requestu|https://github.com/o/r/pull/7/files]',
+        'Celou změnu si můžeš projít tady: [kód změny na GitHubu|https://github.com/o/r/pull/7/files]',
         'Nový problém jsem nenašel, pořád platí tenhle bod z minulé kontroly:',
-        '* *(bug):* Blokuje sloučení: export zahrne i smazané objednávky. Oprava: export je musí vynechat. '
-            . 'Smazaná objednávka pak v souboru nebude. '
+        '* 🔴 {color:#ae2e24}*(bug):*{color} Blokuje sloučení: export zahrne i smazané objednávky. '
             . '[Zobrazit v kódu →|https://github.com/o/r/blob/' . approvedShapeCommit() . '/src/Export/OrderExport.php#L117]',
+        '  *Jak opravit:* export musí smazané objednávky vynechat, smazaná objednávka pak v souboru nebude.',
+        '  *Opravit v tomhle ticketu:* oprava je rychlá a navazující úkol nenavrhuji.',
         '{expand}',
     ];
 }
@@ -73,12 +74,12 @@ function approvedShapeScenarios(): array
         '{expand:⚠️ Testovací scénáře}',
         'Pro testera a pro agenta interaktivního testování. Potřeba je účet s několika objednávkami, z nichž jedna je smazaná. '
             . 'U každého scénáře je výsledek interaktivního testu.',
-        '# *⚠️ Export vynechá smazané objednávky.*',
+        '# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color}',
         '  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.',
         '  *Kroky:* Otevřít seznam objednávek a spustit export.',
         '  *Očekávaný výsledek:* Soubor obsahuje jen aktivní objednávku.',
         '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
-        '# *✅ Export aktivních objednávek se stáhne.*',
+        '# {color:#216e4e}*✅ Export aktivních objednávek se stáhne.*{color}',
         '  *Předpoklad:* Účet s jednou aktivní objednávkou.',
         '  *Kroky:* Spustit export ze seznamu objednávek.',
         '  *Očekávaný výsledek:* Stáhne se soubor s jednou objednávkou.',
@@ -209,7 +210,7 @@ test('the criteria are prose and the findings open with the whole-change link', 
         ->and(array_column($findings, 'type'))->toBe(['paragraph', 'paragraph', 'bulletList'])
         ->and($opening[1])->toBe([
             'type' => 'text',
-            'text' => 'kód v pull requestu',
+            'text' => 'kód změny na GitHubu',
             'marks' => [['type' => 'link', 'attrs' => ['href' => 'https://github.com/o/r/pull/7/files']]],
         ]);
 });
@@ -232,7 +233,8 @@ test('every scenario converts to a list item of five paragraphs with a bold titl
 
         $title = approvedShapeChildren($paragraphs[0]);
 
-        expect($title)->toHaveCount(1)->and($title[0]['marks'])->toBe($strong);
+        expect($title)->toHaveCount(1)->and($title[0]['marks'][0])->toBe($strong[0])
+            ->and($title[0]['marks'][1]['type'])->toBe('textColor');
 
         foreach ($labels as $position => $label) {
             $parts = approvedShapeChildren($paragraphs[$position + 1]);
@@ -276,3 +278,26 @@ test('an indented line that does not follow a list item line keeps its old conve
     'no list above' => ["Odstavec\n  Odsazený řádek\n", ['paragraph', 'paragraph']],
     'three spaces of indent' => ["# Položka\n   Odsazený řádek\n", ['orderedList', 'paragraph']],
 ]);
+
+test('a colour span converts to the textColor mark beside its other marks, and a code span keeps its code mark alone', function (): void {
+    $adf = approvedShapeAdf("* 🟡 {color:#946F00}*(tests):*{color} Text {color:#216e4e}{{kód}} a _důraz_{color}.\n");
+    $parts = approvedShapeChildren(approvedShapeChildren(approvedShapeChildren($adf['content'][0])[0])[0]);
+    $colour = ['type' => 'textColor', 'attrs' => ['color' => '#946f00']];
+    $green = ['type' => 'textColor', 'attrs' => ['color' => '#216e4e']];
+
+    expect($parts)->toBe([
+        ['type' => 'text', 'text' => '🟡 '],
+        ['type' => 'text', 'text' => '(tests):', 'marks' => [['type' => 'strong'], $colour]],
+        ['type' => 'text', 'text' => ' Text '],
+        ['type' => 'text', 'text' => 'kód', 'marks' => [['type' => 'code']]],
+        ['type' => 'text', 'text' => ' a ', 'marks' => [$green]],
+        ['type' => 'text', 'text' => 'důraz', 'marks' => [['type' => 'em'], $green]],
+        ['type' => 'text', 'text' => '.'],
+    ]);
+});
+
+test('a colour that is no six-digit hex value and an unclosed colour span stay literal text', function (string $source): void {
+    $adf = approvedShapeAdf($source . "\n");
+
+    expect(approvedShapeChildren($adf['content'][0]))->toBe([['type' => 'text', 'text' => $source]]);
+})->with(['{color:red}text{color}', '{color:#ae2e2}text{color}', '{color:#ae2e24}text']);

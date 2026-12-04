@@ -1,0 +1,843 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "Před sloučením zbývá opravit dva rychlé body a potvrdit obě otázky. ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "accessLevel": "",
+            "id": "712020:00000000-0000-4000-8000-00000000a001",
+            "text": "@Autor Změny"
+          },
+          "type": "mention"
+        },
+        {
+          "text": " prosím tě oprav dva body označené „Opravit v tomhle ticketu“, ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "accessLevel": "",
+            "id": "712020:00000000-0000-4000-8000-00000000b002",
+            "text": "@Produktový Vlastník"
+          },
+          "type": "mention"
+        },
+        {
+          "text": " potřebuju tvoje rozhodnutí ke dvěma otázkám níž. Souběh s ověřením domény navrhuji jako navazující úkol. 👍 Proklikal jsem si to lokálně v aplikaci a scénáře z popisu dopadly podle zadání. Starou zprávu ve Slacku jsem nezkoušel.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "attrs": {
+        "title": "✅ Akceptační kritéria"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Zadání nemá výslovná akceptační kritéria. Požadavek z popisu je splněný: po smazání zamítnuté domény se účet odblokuje, i když zůstávají jiné neověřené domény. Návrat schválení zatím nepotvrdil produktový vlastník.",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "expand"
+    },
+    {
+      "attrs": {
+        "title": "⚠️ Nálezy z kontroly kódu"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Celou změnu si můžeš projít tady: ",
+              "type": "text"
+            },
+            {
+              "marks": [
+                {
+                  "attrs": {
+                    "href": "https://github.com/acme/app/pull/7/files"
+                  },
+                  "type": "link"
+                }
+              ],
+              "text": "kód změny na GitHubu",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "🔴 ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#ae2e24"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(bug):",
+                      "type": "text"
+                    },
+                    {
+                      "text": " Když podpora zamítne doménu přes starou variantu zprávy ve Slacku, účet se zablokuje, ale zamítnutí se neuloží. Po smazání té domény účet zůstane blokovaný, dokud jsou jiné neověřené domény. Potvrzeno rozborem kódu, v aplikaci jsem tuhle cestu nezkoušel. ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "href": "https://github.com/acme/app/pull/7/files#diff-ba0222d85b5ac51477a8376fb8a16cda3b42a67b8cc77ee83dee35f0469f8bc9R449"
+                          },
+                          "type": "link"
+                        }
+                      ],
+                      "text": "Zobrazit v kódu →",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Jak opravit:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ve staré variantě zprávy ve Slacku uložit zamítnutí stejně jako v nové variantě, ještě před zablokováním účtu. Ještě rychlejší je starou variantu úplně odstranit, protože ji aplikace od října 2024 neposílá.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Opravit v tomhle ticketu:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "attrs": {
+                        "accessLevel": "",
+                        "id": "712020:00000000-0000-4000-8000-00000000a001",
+                        "text": "@Autor Změny"
+                      },
+                      "type": "mention"
+                    },
+                    {
+                      "text": " prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "🟡 ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#946f00"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(bug):",
+                      "type": "text"
+                    },
+                    {
+                      "text": " Ověření domény může přepsat zamítnutí, které podpora zapíše ve stejné chvíli. Pak účet po smazání domény zůstane blokovaný. Potvrzeno rozborem kódu, souběh jsem nezkoušel. ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "href": "https://github.com/acme/app/pull/7/files#diff-0b470ec691384b4f171e51e070914de269eccd67e9ae16780cebb61e35c8d6efR162"
+                          },
+                          "type": "link"
+                        }
+                      ],
+                      "text": "Zobrazit v kódu →",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Jak opravit:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " při ověření domény neukládat celý záznam domény, ale zapsat jen údaje o ověření, aby zápis o zamítnutí zůstal nedotčený.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Navazující úkol:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " navrhuji založit samostatně, sloučení to nemusí blokovat. Oprava znamená předělat ukládání při ověření domény, takže zabere víc času. Stane se to jen tehdy, když ověření domény a zamítnutí ve Slacku proběhnou ve stejných pár vteřinách. Účet pak zůstane blokovaný stejně jako dnes a podpora ho odblokuje ručně.",
+                      "type": "text"
+                    },
+                    {
+                      "text": " Úkol zatím nezakládám, založím ho, až bude potřeba.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "🟡 ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#946f00"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(bug):",
+                      "type": "text"
+                    },
+                    {
+                      "text": " Když se při potvrzení e-mailu nepodaří načíst zamítnuté domény, účet zůstane zablokovaný, ale potvrzení se ohlásí jako úspěšné. ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "href": "https://github.com/acme/app/pull/7/files#diff-53533378b5aba36cbdcc736092fa0f679584dbcad14d4d45fc3f57837e5033f3R368"
+                          },
+                          "type": "link"
+                        }
+                      ],
+                      "text": "Zobrazit v kódu →",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Jak opravit:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " v potvrzení e-mailu nejdřív odblokovat účet a až potom smazat zápis o zamítnutí. Když se smazání nepovede, účet už bude odblokovaný.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Opravit v tomhle ticketu:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "attrs": {
+                        "accessLevel": "",
+                        "id": "712020:00000000-0000-4000-8000-00000000a001",
+                        "text": "@Autor Změny"
+                      },
+                      "type": "mention"
+                    },
+                    {
+                      "text": " prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "ℹ️ ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "(question):",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "attrs": {
+                        "accessLevel": "",
+                        "id": "712020:00000000-0000-4000-8000-00000000b002",
+                        "text": "@Produktový Vlastník"
+                      },
+                      "type": "mention"
+                    },
+                    {
+                      "text": " potřebuji potvrdit, jestli se má po smazání zamítnuté domény vrátit schválení kampaní do stavu před zamítnutím. Zatím to řekl jen účet, který za zadání nerozhoduje.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "ℹ️ ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "(question):",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "attrs": {
+                        "accessLevel": "",
+                        "id": "712020:00000000-0000-4000-8000-00000000b002",
+                        "text": "@Produktový Vlastník"
+                      },
+                      "type": "mention"
+                    },
+                    {
+                      "text": " co s účty, kterým se doména zamítla ještě před nasazením? Například účet novak zůstane blokovaný, dokud na něm nezbude žádná neověřená doména. Potřebuji rozhodnutí, jestli to stačí, nebo se takový účet má opravit ručně.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            }
+          ],
+          "type": "bulletList"
+        }
+      ],
+      "type": "expand"
+    },
+    {
+      "attrs": {
+        "title": "⚠️ Testovací scénáře"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Scénáře jsem proklikal lokálně na aktuální verzi.",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#216e4e"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "✅ Smazání zamítnuté domény odblokuje účet.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Předpoklad:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " účet zablokovaný po zamítnutí domény, s dalšími neověřenými doménami.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Kroky:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " smazat zamítnutou doménu.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Očekávaný výsledek:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " účet je odblokovaný a schválení se vrátí.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Výsledek testu:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " splněno.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#216e4e"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "✅ Dvě zamítnuté domény.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Předpoklad:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " účet se dvěma zamítnutými doménami.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Kroky:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " smazat jednu zamítnutou doménu, potom druhou.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Očekávaný výsledek:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " po první zůstane blokace, po druhé se účet odblokuje.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Výsledek testu:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " splněno.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        },
+                        {
+                          "attrs": {
+                            "color": "#946f00"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "⚠️ Zamítnutí na účtu zablokovaném jiným důvodem.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Předpoklad:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " účet zablokovaný jiným důvodem, například nezaplacenou fakturou.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Kroky:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " zamítnout doménu ve Slacku, potom ji smazat.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Očekávaný výsledek:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " blokace jiného důvodu zůstane.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                },
+                {
+                  "content": [
+                    {
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ],
+                      "text": "Výsledek testu:",
+                      "type": "text"
+                    },
+                    {
+                      "text": " nezkoušeno.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            }
+          ],
+          "type": "orderedList"
+        }
+      ],
+      "type": "expand"
+    },
+    {
+      "attrs": {
+        "title": "Co se změnilo a co to ovlivní"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "Po smazání domény zamítnuté ve Slacku se účet odblokuje, i když zůstávají jiné neověřené domény.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "Účet se vrátí do schválení, ve kterém byl před zamítnutím. Schválený účet posílá kampaně bez kontroly, neschválený zůstane ve schvalování.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "Když podpora nebo administrátor během blokace změní schválení, platí jejich rozhodnutí.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "Domény zamítnuté před nasazením se řídí starým pravidlem.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "listItem"
+            }
+          ],
+          "type": "bulletList"
+        }
+      ],
+      "type": "expand"
+    },
+    {
+      "attrs": {
+        "title": "Technická značka pro AI agenty"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "marks": [
+                {
+                  "type": "em"
+                }
+              ],
+              "text": "cr-comment:actor=0123456789abcdef",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "expand"
+    }
+  ],
+  "type": "doc",
+  "version": 1
+}

@@ -101,8 +101,8 @@ function jiraSummaryCriteriaStatus(array $body, string $icon): array
 }
 
 /**
- * Checks the introduction and the numbered scenarios: each item is a bold title with its status icon
- * followed by four paragraphs, the prerequisite, the steps, the expected result and the test result.
+ * Checks the introduction and the numbered scenarios: each item is a bold title with its status icon in the colour of
+ * its result, followed by four paragraphs, the prerequisite, the steps, the expected result and the test result.
  *
  * @param list<string> $body
  * @return list<string>
@@ -127,8 +127,9 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
     return [
         ...jiraSummaryScenarioOpeningViolations($introduction, $items),
         ...array_map(
-            static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon, '
-                . 'then the paragraphs Prerequisite, Steps, Expected result and Test result: ' . $item[0],
+            static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon '
+                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, then the paragraphs Prerequisite, Steps, Expected result and '
+                . 'Test result: ' . $item[0],
             array_values($malformed),
         ),
         ...jiraSummaryScenarioIconViolations($items, $icon),
@@ -158,7 +159,7 @@ function jiraSummaryScenarioOpeningViolations(array $introduction, array $items)
 function jiraSummaryScenarioIconViolations(array $items, string $icon): array
 {
     $icons = array_map(
-        static fn (array $item): ?string => preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1 ? $title[1] : null,
+        static fn (array $item): ?string => preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1 ? $title['icon'] : null,
         $items,
     );
     $known = array_filter($icons, is_string(...));
@@ -176,8 +177,10 @@ function jiraSummaryScenarioIconViolations(array $items, string $icon): array
 function jiraSummaryScenarioItemIsMalformed(array $item): bool
 {
     $paragraphs = array_slice($item, 1);
+    $coloured = preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1
+        && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['colour'];
 
-    if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0]) !== 1 || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
+    if (!$coloured || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
         return true;
     }
 

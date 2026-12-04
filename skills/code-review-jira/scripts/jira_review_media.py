@@ -180,6 +180,17 @@ def confirmed_file(key, slug, name, data, expected, binding, issue_id, *, sessio
             raise
 
 
+SEVERITY_ICONS = ("🔴 ", "🟡 ", "🟢 ")
+
+
+def finding_text(paragraph):
+    """The text of a finding paragraph after its severity icon: the type prefix and what follows it."""
+    content = paragraph.get("content", [])
+    if content and content[0].get("text") in SEVERITY_ICONS and not content[0].get("marks"):
+        content = content[1:]
+    return "".join(node.get("text", "") for node in content[:2])
+
+
 def find_item(document, matches):
     found = []
     for block in document["content"]:
@@ -190,18 +201,29 @@ def find_item(document, matches):
                 continue
             for item in listing["content"]:
                 children = item["content"]
-                if item.get("type") != "listItem" or len(children) != 1 or children[0]["type"] != "paragraph":
+                if item.get("type") != "listItem" or not children or any(child["type"] != "paragraph" for child in children):
                     continue
                 paragraph = children[0]
-                prefix = paragraph.get("content", [{}])[0].get("text", "")
-                if re.match(r"^\((?:bug|tests|refactor|performance|documentation)\):", prefix) and matches(paragraph):
+                if re.match(r"^\((?:bug|tests|refactor|performance|documentation)\):", finding_text(paragraph)) and matches(paragraph):
                     found.append(item)
     require(len(found) == 1, "the approved finding must map to exactly one plain list item")
     return found[0]
 
 
+LABELS = {"How to fix:", "Jak opravit:", "Fix in this ticket:", "Opravit v tomhle ticketu:", "Follow-up task:", "Navazující úkol:"}
+
+
+def labelled(node):
+    first = (node.get("content") or [{}])[0]
+    return node.get("type") == "paragraph" and first.get("text") in LABELS and {"type": "strong"} in first.get("marks", [])
+
+
 def attach_media(item, media, caption):
-    item["content"].extend([
+    # The screenshot follows the finding paragraph and any earlier screenshot, above "How to fix" and the decision.
+    end = len(item["content"])
+    while end > 1 and labelled(item["content"][end - 1]):
+        end -= 1
+    item["content"][end:end] = ([
         {"type": "paragraph", "content": [{"type": "text", "text": caption, "marks": [{"type": "strong"}]}]},
         {"type": "mediaSingle", "attrs": {"layout": "align-start"}, "content": [{
             "type": "media", "attrs": {"id": media["id"], "width": media["width"], "height": media["height"],
