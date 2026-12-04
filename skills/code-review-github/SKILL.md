@@ -9,6 +9,8 @@ metadata:
 
 Entry contract: from this skill directory, read the file printed by `bash ../_shared/resolve-command-helper.sh --entry`.
 
+Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural defect* and *A task the assignment explicitly defers* before publishing either report.
+
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a GitHub-sourced review decides for itself.
 - Publishing is limited to linked-issue comments via `gh` and to one pull-request review through `scripts/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.

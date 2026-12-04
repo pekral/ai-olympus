@@ -74,7 +74,7 @@ test('the review body template states the 500 character limit and the two fences
 
     expect($template)->toContain('The summary holds at most 500 characters')
         ->and($template)->toContain(
-            'Two fences are allowed: the mermaid sequence diagram of the Walkthrough, and the suggested code of an Actionable comments entry',
+            'the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it',
         )
         ->and(substr_count($sample, '```'))->toBe(4)
         ->and($sample)->toContain('```mermaid')
@@ -121,30 +121,14 @@ test('the code review rule owns the visible layout in one place and names the bl
         ->and($section)->not->toContain('CI result of the reviewed head');
 });
 
-test('the code review rule has one section that bans code in a review and states what stays allowed', function (): void {
-    $rule = reviewLayoutRepoFile('rules/code-review/general.md');
-    $section = installerDocsSection($rule, '### A review carries no code');
+test('the review contract binds a behavioural claim to its exact run and keeps the disclosure gate', function (): void {
+    $section = installerDocsSection(reviewLayoutRepoFile('rules/code-review/general.md'), '#### Executed reproducer for a behavioural defect');
 
-    expect(substr_count($rule, '### A review carries no code'))->toBe(1)
-        ->and($section)->toContain(
-            'An agent never writes code into a published review output: the review body, or the review report and its record.',
-        )
-        ->and($section)->toContain('The fix is a plain sentence.')
-        ->and($section)->toContain('The faulty example is a description.')
-        ->and($section)->toContain('No fenced block and no `suggestion` block')
-        ->and($section)->toContain('the mermaid sequence diagram of the Walkthrough')
-        ->and($section)->toContain('**Code examples in rules and references stay** for the agents that generate code.')
-        ->and($section)->toContain(
-            'A snippet for the fixing agent travels in the review handoff only, never in a published output, '
-            . 'except the corrected code of a finding\'s lines',
-        )
-        ->and($section)->toContain('The suggested code of an Actionable comments entry below is the one exception.')
-        ->and($section)->toContain('A review output template that asks for a snippet is a Moderate finding.')
-        ->and($section)->toContain('**The one exception is the suggested code of an Actionable comments entry.**')
-        ->and($section)->toContain(
-            'The `Fix:` sentence stays, the hidden record keeps the sentence only, and a finding with no code fix carries the sentence alone.',
-        )
-        ->and($section)->not->toContain('A rule that asks for a snippet');
+    expect($section)->toContain('Check the revision immediately before and after the invocation.')
+        ->and($section)->toContain('the exact executed code')
+        ->and($section)->toContain('**Not verified** with the step')
+        ->and($section)->toContain('private handoff')
+        ->and($section)->toContain('S1–S3');
 });
 
 /**
@@ -218,10 +202,10 @@ test('the review body template has the Fix line and the suggested code, and the 
     expect($template)->toContain('**How to fix:** {the fastest fix, in one or two sentences}')
         ->and($template)->toContain('**Suggested code** (replaces lines {start}–{end}):')
         ->and($template)->toContain(
-            'Two fences are allowed: the mermaid sequence diagram of the Walkthrough, and the suggested code of an Actionable comments entry',
+            'the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it',
         )
         ->and($script)->toContain('a review carries no faulty example code: leave out faulty_example and faulty_example_lang')
-        ->and($script)->toContain('the visible review body holds a fenced block other than the sequence diagram and the suggested code of a finding');
+        ->and($script)->toContain('the visible review body holds a fenced block other than the sequence diagram, verified reproducers and suggested code');
 });
 
 test('the wrapper contract names the walkthrough file, its sources, and the reused route inventory', function (): void {

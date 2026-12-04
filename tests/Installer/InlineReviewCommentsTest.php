@@ -538,7 +538,8 @@ test('the inline comment template is gone and the review body template owns the 
     expect(file_exists(dirname(__DIR__, 2) . '/skills/code-review-github/templates/inline-review-comment.md'))->toBeFalse()
         ->and($template)->toContain(
             "🔴 **({type}):** {title} · `{file:line}`\n{the problem, in one sentence}\n"
-                . "**How to fix:** {the fastest fix, in one or two sentences}\n**Suggested code**",
+                . "{for a verified behavioural defect only}\n**Reproducer**",
+            "**How to fix:** {the fastest fix, in one or two sentences}\n**Suggested code**",
         )
         ->and($template)->toContain('The review carries no inline comment, so this block is the one place a person reads a finding.')
         ->and($template)->toContain('it starts with the `@login` of the finding\'s `author` when set')

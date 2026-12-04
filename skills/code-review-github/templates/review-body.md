@@ -12,7 +12,7 @@
 >
 > One line stands between the summary and **Merge Risk**, only when the record carries it: `**Review independence:** not independent — helper agents are forbidden for this project`. It is the line of a review that the session which wrote the change ran itself (the *Report lines* of the project's helper-agents setting, which the command workflow owns). The wrapper copies it from the record and refuses a record that carries any other value of that line.
 >
-> **Code in the body: the suggested code of a finding only.** The problem and the fix are plain sentences, and no other value of the body holds a fenced block, a suggestion block, or a replacement snippet. Two fences are allowed: the mermaid sequence diagram of the Walkthrough, and the suggested code of an Actionable comments entry, which the findings file sets in `suggestion`. The wrapper refuses a finding or a walkthrough that holds any other fence (`@rules/code-review/general.md` *A review carries no code*).
+> The allowed code fences are the Walkthrough diagram, the verified Reproducer before the Fix sentence, and the optional suggested code after it. Only a technical behavioural finding carries a reproducer. Preserve the exact bytes the reviewer ran on the reviewed head.
 >
 > **Where each value comes from.**
 > - **The summary, the description, the changed areas, the effort, the change type, the diagram, and the routes** come from the review run, which derives them from the diff, the assignment, and the changed files. It writes them as one JSON object in the walkthrough file, so the wrapper renders them the same way on every run (the keys are in the header of `post-inline-review.sh`). The wrapper checks that every file of a changed area is a changed file of the pull request.
@@ -24,10 +24,10 @@
 > Two blocks still cover the whole pull request: **Merge Risk** grades the merge, and **Actionable comments** lists every open finding, new and carried over, because the newest review is the evidence the merge gate reads. The hidden record keeps its own rules (`@skills/code-review-github/references/cr-wrapper-contract.md` *GitHub pull-request review*).
 > The first review, and a review whose previous revision is no earlier commit of the head after a history rewrite, describe the whole pull request and leave `since` out.
 >
-> **The summary holds at most 500 characters.** The wrapper counts code points of the normalised text (control characters removed, the text trimmed, and encoded as *Every value renders as text* states) and refuses a longer text with exit `1` and nothing posted. It never cuts a text. The author rewrites the summary shorter and publishes again. The summary is plain sentences: no line of it starts with `#`, `>`, `|`, or `<` once the control characters are removed.
+> **The summary holds at most 500 characters.** Include the count and keys of verified assignment-deferred tasks in the main summary sentence. The wrapper counts code points of the normalised text (control characters removed, the text trimmed, and encoded as *Every value renders as text* states) and refuses a longer text with exit `1` and nothing posted. It never cuts a text. The author rewrites the summary shorter and publishes again. The summary is plain sentences: no line of it starts with `#`, `>`, `|`, or `<` once the control characters are removed.
 >
 > **Every value renders as text.** The wrapper encodes each value from the walkthrough, the record, and the findings once, before it renders it: `&`, `<`, `>`, `|`, and `\` become HTML entities, `![` loses its image markup, a backtick that closes no code span on its line becomes an entity, and a line loses its indent, a leading `#`, and a run of `-`, `=`, `*`, or `_`.
-> A closed code span on one line becomes a `<code>` element whose content encodes every character Markdown or a GitHub autolink reads as syntax as an entity, so the rendered review shows `$this->authorize()` and `Collection<int, Order>` as written. The output holds no literal backtick, so GitHub never pairs a code span differently, for example after a backtick inside a link target. No value renders as HTML, an image, a table cell break, a heading, or a code block. The mermaid diagram and the suggested code of a finding are the values rendered as written, each inside its own fence.
+> A closed code span on one line becomes a `<code>` element whose content encodes every character Markdown or a GitHub autolink reads as syntax as an entity, so the rendered review shows `$this->authorize()` and `Collection<int, Order>` as written. The output holds no literal backtick, so GitHub never pairs a code span differently, for example after a backtick inside a link target. No value renders as HTML, an image, a table cell break, a heading, or a code block. The verified reproducer, mermaid diagram and the suggested code of a finding are the values rendered as written, each inside its own fence.
 > **One image only.** The one image is the screenshot that the wrapper writes itself, from the screenshot manifest, for a finding that passed the gate of `@skills/interactive-testing/references/defect-screenshots.md`: a bold caption line and the image with the same caption as its alternative text, under the decision line of that finding.
 >
 > **Name no tooling of this package.** Every visible text follows `@rules/code-review/general.md` *Visible review text names none of the package's own tooling*. The wrapper checks the summary, the Merge Risk sentence, the Walkthrough, Where to test, and the Actionable comments.
@@ -103,6 +103,12 @@ sequenceDiagram
 
 🔴 **({type}):** {title} · `{file:line}`
 {the problem, in one sentence}
+{for a verified behavioural defect only}
+**Reproducer**
+```{language}
+{exact code run on the reviewed head}
+```
+
 **How to fix:** {the fastest fix, in one or two sentences}
 **Suggested code** (replaces lines {start}–{end}):
 ```{language of the file}
