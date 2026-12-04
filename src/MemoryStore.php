@@ -86,6 +86,69 @@ final readonly class MemoryStore
         return array_map(MemoryEntry::fromRow(...), $rows);
     }
 
+    /**
+     * @return list<string>
+     */
+    public function paths(): array
+    {
+        try {
+            /** @var \PDOStatement $statement */
+            $statement = $this->pdo->query('SELECT paths FROM memory_entries');
+            /** @var list<array{paths: string}> $rows */
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $exception) {
+            throw MemoryUnavailable::operation($exception->getMessage());
+        }
+
+        $paths = [];
+
+        foreach ($rows as $row) {
+            foreach (explode("\n", $row['paths']) as $path) {
+                $paths[$path] = true;
+            }
+        }
+
+        $paths = array_keys($paths);
+        sort($paths);
+
+        return $paths;
+    }
+
+    /**
+     * @param array<string, string> $renames
+     * @return array<string, string>
+     */
+    public function replacePaths(array $renames): array
+    {
+        if ($renames === []) {
+            return [];
+        }
+
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            /** @var \PDOStatement $statement */
+            $statement = $this->pdo->query('SELECT id, paths FROM memory_entries');
+            /** @var list<array{id: int, paths: string}> $rows */
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+            $updates = $this->updatedPaths($rows, $renames);
+            $this->applyPathUpdates($updates);
+            $this->pdo->exec('DELETE FROM memory_fts');
+            $this->pdo->exec(
+                'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
+                . 'SELECT id, "trigger", lesson, rule, evidence, paths, example FROM memory_entries',
+            );
+            $this->pdo->exec('COMMIT');
+        } catch (PDOException $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->exec('ROLLBACK');
+            }
+
+            throw MemoryUnavailable::operation($exception->getMessage());
+        }
+
+        return $renames;
+    }
+
     public static function assertDriver(string $driver): void
     {
         if (!in_array($driver, PDO::getAvailableDrivers(), strict: true)) {
@@ -114,6 +177,56 @@ final readonly class MemoryStore
         }
 
         return $inserted;
+    }
+
+    /**
+     * @param list<array{id: int, paths: string}> $rows
+     * @param array<string, string> $renames
+     * @return array<int, string>
+     */
+    private function updatedPaths(array $rows, array $renames): array
+    {
+        $updates = [];
+
+        foreach ($rows as $row) {
+            $paths = array_map(
+                static fn (string $path): string => $renames[$path] ?? $path,
+                explode("\n", $row['paths']),
+            );
+
+            if (implode("\n", $paths) !== $row['paths']) {
+                $updates[$row['id']] = implode("\n", $paths);
+            }
+        }
+
+        return $updates;
+    }
+
+    /**
+     * @param array<int, string> $updates
+     */
+    private function applyPathUpdates(array $updates): void
+    {
+        if ($updates === []) {
+            return;
+        }
+
+        $cases = [];
+        $ids = [];
+        $parameters = [];
+
+        foreach ($updates as $id => $paths) {
+            $cases[] = 'WHEN :id' . $id . ' THEN :paths' . $id;
+            $ids[] = ':id' . $id;
+            $parameters[':id' . $id] = $id;
+            $parameters[':paths' . $id] = $paths;
+        }
+
+        /** @var \PDOStatement $statement */
+        $statement = $this->pdo->prepare(
+            'UPDATE memory_entries SET paths = CASE id ' . implode(' ', $cases) . ' END WHERE id IN (' . implode(', ', $ids) . ')',
+        );
+        $statement->execute($parameters);
     }
 
     private function columns(string $prefix): string

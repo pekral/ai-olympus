@@ -201,7 +201,7 @@ Resolved Critical and recurring Moderate code-review findings are kept in a per-
 vendor/bin/ai-olympus memory migrate
 ```
 
-`memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md` into the database once. Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory. The `memory add` and `memory query` subcommands, `stats` for routing metrics, and `graph` for the repository graph are described in [`docs/workflows.md`](docs/workflows.md).
+`memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md` into the database once. `memory paths` lists stored paths that are no longer files; `memory paths --update` replaces only Git-confirmed exact renames and never removes a lesson. Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory. The `memory add` and `memory query` subcommands, `stats` for routing metrics, and `graph` for the repository graph are described in [`docs/workflows.md`](docs/workflows.md).
 
 ## Documentation
 
