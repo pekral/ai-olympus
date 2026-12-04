@@ -245,3 +245,30 @@ final class WritesRemotely
         Collaborator::notify();
     }
 }
+
+final class JsonCoordinates implements JsonSerializable
+{
+    public function __construct(public int $a, public int $b, public int $c, public int $d, public int $e) {}
+    public function jsonSerialize(): array { return (array) $this; }
+}
+final class ArrayCoordinates implements Arrayable
+{
+    public function __construct(public int $a, public int $b, public int $c, public int $d, public int $e) {}
+    public function toArray(): array { return (array) $this; }
+}
+final class WritesSerialization implements JsonSerializable
+{
+    public function __construct(public int $a, public int $b, public int $c, public int $d, public int $e) {} // long
+    public function jsonSerialize(): array { file_put_contents('coordinates.json', ''); return (array) $this; }
+}
+final class SimilarSerializer
+{
+    public function __construct(public int $a, public int $b, public int $c, public int $d, public int $e) {} // long
+    public function jsonSerialize(): array { return (array) $this; }
+}
+final class JsonWithExtraOperation implements JsonSerializable
+{
+    public function __construct(public int $a, public int $b, public int $c, public int $d, public int $e) {} // long
+    public function jsonSerialize(): array { return [$this->a]; }
+    public function unrelated(): array { return (array) $this; }
+}

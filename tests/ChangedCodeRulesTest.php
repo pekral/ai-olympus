@@ -34,7 +34,11 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
                     frameworkEntryPoints: ['Listener::handle']
             NEON);
         installerWriteFile($project . '/.gitignore', "/cache\n/phpstan.phar\n");
-        installerWriteFile($project . '/vendor/framework/Contract.php', '<?php interface Contract { public function fixed($a, $b, $c, $d, $e); }');
+        installerWriteFile($project . '/vendor/framework/Contract.php', <<<'PHP'
+            <?php
+            interface Contract { public function fixed($a, $b, $c, $d, $e); }
+            interface Arrayable { public function toArray(): array; }
+            PHP);
         $existing = <<<'PHP'
             <?php
             function historical($a, $b, $c, $d, $e) { return 1; }
@@ -46,9 +50,37 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
                 $method = new ReflectionMethod($subject, 'hidden');
                 $method->getName();
             }
+            function changedSources(Subject $subject): void {
+                $method = new ReflectionMethod($subject, 'open'); // switch method
+                $method->getDeclaringClass();
+                $alias = $method;
+                $alias->invoke($subject);
+                $reader = fn () => $this->visible; // switch property
+                $reader->call($subject);
+                $staticReader = fn () => $this->visible; // switch property
+                Closure::bind($staticReader, $subject, Subject::class);
+                $history = new ReflectionMethod($subject, 'hidden');
+                $history->invoke($subject);
+                $oldReader = fn () => $this->secret;
+                $oldReader->call($subject);
+                $metadata = new ReflectionMethod($subject, 'open'); // switch method
+                $metadata->getName();
+                $discarded = new ReflectionMethod($subject, 'open'); // switch method
+                $discarded = new ReflectionMethod($subject, 'open');
+                $discarded->invoke($subject);
+                (new ReflectionMethod($subject, 'hidden'))->invoke($subject);
+                $borrowed = $history;
+                unknownConsumer($borrowed);
+                $borrowed->invoke($subject);
+                $capture = function () use ($history, $subject) { $history->invoke($subject); };
+            }
             PHP;
         installerWriteFile($project . '/tests/Éxisting.php', $existing);
         installerWriteFile($project . '/tests/OldName.php', '<?php function historicalRename($a, $b, $c, $d, $e) {}');
+        installerWriteFile($project . '/tests/Unchanged.php', <<<'PHP'
+            <?php
+            function untouchedAccess(Subject $subject): void { (new ReflectionMethod($subject, 'hidden'))->invoke($subject); }
+            PHP);
         manifestRepositoryGit($project, 'init', '-q');
         manifestRepositoryGit($project, 'add', '.');
         manifestRepositoryGit($project, 'commit', '-qm', 'base');
@@ -75,7 +107,11 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
         manifestRepositoryGit($project, 'add', 'app');
         installerWriteFile(
             $project . '/tests/Éxisting.php',
-            str_replace(["    // deleted body line\n", '$method->getName()'], ['', '$method->invoke($subject)'], $existing),
+            str_replace(
+                ["    // deleted body line\n", '$method->getName()', "'open'); // switch method", '->visible; // switch property'],
+                ['', '$method->invoke($subject)', "'hidden'); // switch method", '->secret; // switch property'],
+                $existing,
+            ),
         );
 
         $analyse = static function (string $target) use ($project): array {
@@ -105,6 +141,7 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
             return [$process->getExitCode(), $findings];
         };
         $expected = ChangedCodeRuleAnalysis::expected($fixture);
+        expect($analyse($base))->toBe([1, $expected]);
         $original = getcwd();
         $previousBase = getenv('AI_OLYMPUS_PHPSTAN_BASE');
         $fixtureLoader = new ClassLoader();
@@ -118,7 +155,7 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
         putenv('AI_OLYMPUS_PHPSTAN_BASE=' . $base);
 
         try {
-            $files = ['tests/Rules.php', 'tests/Éxisting.php', 'app/Actions/Calculate.php', 'tests/NewName.php'];
+            $files = ['tests/Rules.php', 'tests/Éxisting.php', 'app/Actions/Calculate.php', 'tests/NewName.php', 'tests/Unchanged.php'];
             $paths = array_map(static fn (string $file): string => getcwd() . '/' . $file, $files);
             expect(ChangedCodeRuleAnalysis::diagnostics($paths))->toBe($expected);
 
@@ -135,7 +172,6 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
             putenv($previousBase === false ? 'AI_OLYMPUS_PHPSTAN_BASE' : 'AI_OLYMPUS_PHPSTAN_BASE=' . $previousBase);
         }
 
-        expect($analyse($base))->toBe([1, $expected]);
         manifestRepositoryGit($project, 'add', '.');
         manifestRepositoryGit($project, 'commit', '-qm', 'head');
         expect($analyse($base))->toBe([1, $expected]);
