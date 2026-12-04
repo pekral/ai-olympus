@@ -156,6 +156,8 @@ A review-only run on GitHub follows the same design as the JIRA shape (`referenc
 5. **A finding that an already created task covers is not listed and not counted.** Only the opening paragraph names it (*Known points* below).
 6. **The comment is written for programmers, in English.** A review-only GitHub comment is technical output, so the exception of `@rules/reports/general.md` *Tracker-Published Reports — Language* applies to the whole comment; the manifest `language.github` still fixes its language when it is set.
 
+The main TL;DR sentence includes the verified count and keys from the caller’s `assignment_deferred` packet in its language. Omit every deferred point’s text from the rest of the report. An absent packet adds no clause.
+
 ### Known points
 
 A known point is a finding that a linked issue already reports (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*). This skill is the one owner of how the tracker comment shows it; the templates only point here.

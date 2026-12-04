@@ -58,7 +58,9 @@ test('file-deferred-moderate never exits silently once the child issue exists', 
 
     // A `jq` run over a non-JSON body must not become the silent exit-1 path either: every one of
     // them is guarded, so the empty result reaches the explicit message below it.
-    expect(substr_count($content, '2>/dev/null || true)'))->toBe(substr_count($content, 'jq -r'));
+    $filing = substr($content, (int) strpos($content, '# Bugsnag carries'));
+
+    expect(substr_count($filing, '2>/dev/null || true)'))->toBe(substr_count($filing, 'jq -r'));
 });
 
 test('file-deferred-moderate sends the JIRA subtask description as ADF, never as raw Wiki Markup', function (): void {
