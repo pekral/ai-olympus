@@ -1,106 +1,127 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace Pekral\AiOlympus\PHPStan;
 
+use Closure;
 use PhpParser\Node;
-use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\Expr\New_;
-use PhpParser\Node\Expr\StaticCall;
-use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Expr;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use ReflectionClassConstant;
+use ReflectionMethod;
+use ReflectionProperty;
 
-/** @implements Rule<MethodCall|StaticCall> */
-final class PrivateTestAccessRule implements Rule
+/**
+ * @implements \PHPStan\Rules\Rule<\PhpParser\Node\Expr>
+ */
+final readonly class PrivateTestAccessRule implements Rule
 {
-    public function __construct(
-        private ChangedLineManifest $manifest,
-        private ReflectionProvider $reflectionProvider,
-    ) {}
+
+    private const REFLECTION_ACCESS = [
+        'setaccessible', 'invoke', 'invokeargs', 'getclosure', 'getvalue', 'setvalue',
+        'getrawvalue', 'setrawvalue', 'setrawvaluewithoutlazyinitialization',
+    ];
+
+    public function __construct(private ChangedLineManifest $manifest, private ReflectionProvider $reflection, private ClosureSource $sources) {}
 
     public function getNodeType(): string
     {
-        return Node\Expr::class;
+        return Expr::class;
     }
 
     public function processNode(Node $node, Scope $scope): array
     {
-        if (!$node instanceof MethodCall && !$node instanceof StaticCall) {
+        $file = $scope->getTraitReflection()?->getFileName() ?? $scope->getFile();
+
+        if (!$this->manifest->isTestFile($file)) {
             return [];
         }
 
-        if (!$this->isTest($scope->getFile()) || !$this->manifest->intersects($scope->getFile(), $node->getStartLine(), $node->getEndLine())) {
+        if (!$this->manifest->intersects($file, $node->getStartLine(), $node->getEndLine())) {
             return [];
         }
 
-        $name = $node->name instanceof Node\Identifier ? strtolower($node->name->toString()) : null;
-        if (!$this->isPrivateAccessPrimitive($node, $name, $scope)) {
+        if (!$node instanceof Expr\CallLike || $node->isFirstClassCallable() || !$this->accessesPrivateMember($node, $scope)) {
             return [];
         }
 
-        return [RuleErrorBuilder::message('PHP standard: a test must not reach a private member through reflection or a bound closure. Test public behaviour or extract the responsibility into a class.')
-            ->identifier('aiOlympus.privateTestAccess')
-            ->line($node->getStartLine())
-            ->nonIgnorable()
-            ->build()];
+        return [RuleErrorBuilder::message('PHP standard: test private members through public behaviour. Remove the reflection access or bound closure.')
+            ->identifier('aiOlympus.privateTestAccess')->nonIgnorable()->build(),
+        ];
     }
 
-    private function isTest(string $file): bool
+    private function accessesPrivateMember(Expr\CallLike $node, Scope $scope): bool
     {
-        $path = str_replace('\\', '/', $file);
+        if ((!$node instanceof Expr\MethodCall && !$node instanceof Expr\StaticCall) || !$node->name instanceof Node\Identifier) {
+            return false;
+        }
 
-        return str_contains($path, '/tests/') || str_ends_with($path, 'Test.php');
+        $method = $node->name->toLowerString();
+
+        if ($node instanceof Expr\MethodCall && in_array($method, self::REFLECTION_ACCESS, strict: true)) {
+            return $this->accessesReflectedMember($node, $scope, $method);
+        }
+
+        return $node instanceof Expr\StaticCall ? $this->staticBinding($node, $method, $scope) : $this->instanceBinding($node, $method, $scope);
     }
 
-    private function isPrivateAccessPrimitive(MethodCall|StaticCall $node, ?string $name, Scope $scope): bool
+    private function staticBinding(Expr\StaticCall $node, string $method, Scope $scope): bool
     {
-        if ($name === null) {
+        if ($method !== 'bind'
+            || !$node->class instanceof Node\Name
+            || $scope->resolveTypeByName($node->class)->getClassReflection()?->getName() !== Closure::class
+        ) {
             return false;
         }
 
-        if ($node instanceof StaticCall && $node->class instanceof Node\Name && strtolower($node->class->toString()) === 'closure' && $name === 'bind') {
-            return true;
-        }
-
-        if ($node instanceof MethodCall && $name === 'bindto') {
-            return true;
-        }
-
-        if (!$node instanceof MethodCall || !in_array($name, ['setaccessible', 'invoke', 'invokeargs', 'getvalue', 'setvalue'], strict: true)) {
-            return false;
-        }
-
-        return $node->var instanceof New_ && $this->reflectsPrivateMember($node->var, $scope);
+        return BoundClosureAccess::reachesPrivate(
+            $this->sources->resolve(ReflectedMemberType::argument($node, 0, 'closure'), $node, $scope),
+            ReflectedMemberType::argument($node, 1, 'newThis'),
+            ReflectedMemberType::argument($node, 2, 'newScope'),
+            $scope,
+        );
     }
 
-    private function reflectsPrivateMember(New_ $reflection, Scope $scope): bool
+    private function instanceBinding(Expr\MethodCall $node, string $method, Scope $scope): bool
     {
-        if (!$reflection->class instanceof Node\Name || !in_array(strtolower($reflection->class->toString()), ['reflectionmethod', 'reflectionproperty'], strict: true)) {
+        if (!in_array($method, ['bindto', 'call'], strict: true)) {
             return false;
         }
 
-        $target = $reflection->args[0]->value ?? null;
-        $member = $reflection->args[1]->value ?? null;
-        if (!$member instanceof String_) {
-            return false;
-        }
+        $object = ReflectedMemberType::argument($node, 0, 'newThis');
+        $binding = $method === 'call' ? $object : ReflectedMemberType::argument($node, 1, 'newScope');
 
-        $classes = $target instanceof Node\Expr\ClassConstFetch && $target->class instanceof Node\Name
-            ? [$scope->resolveName($target->class)]
-            : ($target instanceof Node\Expr ? $scope->getType($target)->getObjectClassNames() : []);
+        $closure = $this->sources->resolve($node->var, $node, $scope);
 
-        if (count($classes) !== 1 || !$this->reflectionProvider->hasClass($classes[0])) {
-            return false;
-        }
-
-        $class = $this->reflectionProvider->getClass($classes[0]);
-
-        return strtolower($reflection->class->toString()) === 'reflectionmethod'
-            ? $class->hasNativeMethod($member->value) && $class->getNativeMethod($member->value)->isPrivate()
-            : $class->hasNativeProperty($member->value) && $class->getNativeProperty($member->value)->isPrivate();
+        return BoundClosureAccess::reachesPrivate($closure, $object, $binding, $scope);
     }
+
+    private function accessesReflectedMember(Expr\MethodCall $node, Scope $scope, string $method): bool
+    {
+        $receiver = $scope->getType($node->var);
+        $kinds = $receiver->getObjectClassNames();
+
+        if (count($kinds) !== 1
+            || !in_array($kinds[0], [ReflectionMethod::class, ReflectionProperty::class, ReflectionClassConstant::class], strict: true)
+        ) {
+            return false;
+        }
+
+        $access = ReflectedMemberType::argument($node, 0, 'accessible');
+
+        if ($method === 'setaccessible' && (!$access instanceof Expr || !$scope->getType($access)->isTrue()->yes())) {
+            return false;
+        }
+
+        $classes = $scope->getType(new Expr\PropertyFetch($node->var, 'class'))->getConstantStrings();
+        $names = $scope->getType(new Expr\PropertyFetch($node->var, 'name'))->getConstantStrings();
+
+        return count($classes) === 1 && count($names) === 1 && $this->reflection->hasClass($classes[0]->getValue())
+            && ReflectedMemberType::isPrivate($this->reflection->getClass($classes[0]->getValue()), $names[0]->getValue(), $kinds[0]);
+    }
+
 }

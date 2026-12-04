@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace Pekral\AiOlympus\PHPStan;
 
@@ -10,9 +10,12 @@ use PHPStan\Node\FileNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
-/** @implements Rule<FileNode> */
-final class ChangedLineManifestRule implements Rule
+/**
+ * @implements \PHPStan\Rules\Rule<\PHPStan\Node\FileNode>
+ */
+final readonly class ChangedLineManifestRule implements Rule
 {
+
     public function __construct(private ChangedLineManifest $manifest) {}
 
     public function getNodeType(): string
@@ -20,10 +23,18 @@ final class ChangedLineManifestRule implements Rule
         return FileNode::class;
     }
 
+    /**
+     * @param \PHPStan\Analyser\Scope&\PHPStan\Analyser\DependencyTracker $scope
+     */
     public function processNode(Node $node, Scope $scope): array
     {
+        $scope->trackValueDependency(ChangedLineManifest::class, $this->manifest->relativePath($scope->getFile()));
         $error = $this->manifest->error();
 
-        return $error === null ? [] : [RuleErrorBuilder::message($error)->identifier('aiOlympus.changedLineManifest')->nonIgnorable()->build()];
+        return $error === null
+            ? []
+            : [RuleErrorBuilder::message($error)->line($node->getStartLine())->identifier('aiOlympus.changedLineManifest')->nonIgnorable()->build(),
+            ];
     }
+
 }
