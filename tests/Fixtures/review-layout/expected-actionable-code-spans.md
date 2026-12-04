@@ -9,9 +9,9 @@
 **How to fix:** call <code>$this-&#62;authorize&#40;&#41;</code> before the query. An unclosed &#96;tick before &lt;img src=x&gt; stays text.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
-🔴 **(bug):** An expired invitation still lets the colleague in · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
-<code>expires&#95;at</code> is written but never read, so a link older than 7 days still adds a member (issue #593, *The rules*).
-**How to fix:** accept only an invitation whose expiry is still in the future.
+🔴 **(bug):** The invitation expiry has no test · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
+No test covers the <code>expires&#95;at</code> boundary of 7 days (issue #593, *The rules*).
+**How to fix:** cover the seven-day expiry boundary with a test.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
 🟡 **(bug):** The daily invitation limit has its own counter · <code>app/Http/Controllers/Workspace/InvitationController.php&#58;27</code>
