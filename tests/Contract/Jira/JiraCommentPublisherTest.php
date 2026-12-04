@@ -1971,3 +1971,23 @@ test('the JIRA publisher still refuses a review comment that carries a retired i
         removeJiraCommentPublisherFixture($fixture);
     }
 })->with(['robot' => ['🤖'], 'cross' => ['❌']]);
+
+test('the API publisher confirms a stored comment whose mentions Jira enriched, and still refuses another account', function (): void {
+    $scripts = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
+    $probe = <<<'PY'
+import json, jira_comment_api as api
+sent = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [
+    {"type": "mention", "attrs": {"id": "712020:a"}}, {"type": "text", "text": " please fix it."}]}]}
+enriched = json.loads(json.dumps(sent))
+enriched["content"][0]["content"][0]["attrs"].update(accessLevel="", text="＠Petr Example")
+other = json.loads(json.dumps(enriched))
+other["content"][0]["content"][0]["attrs"]["id"] = "712020:b"
+stored = lambda body: {"id": "17", "author": {"accountId": "qa"}, "jsdPublic": True, "body": body}
+print(json.dumps([api.comment_mismatch(stored(body), "17", "qa", sent, service_desk=True) for body in (enriched, other)]))
+PY;
+    $process = new Process(['python3', '-B', '-c', $probe], $scripts);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0)
+        ->and(trim($process->getOutput()))->toBe('[null, "readback-body"]');
+});
