@@ -487,12 +487,14 @@ test('stats persist actual offers and confirmed use, and only propose stale less
     $unknownStats = json_decode($unknown, associative: true);
     /** @var array{
      *     offered: list<string>, used: list<string>,
+     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
      *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
      * } $offeredStats
      */
     $offeredStats = json_decode($offered, associative: true);
     /** @var array{
      *     offered: list<string>, used: list<string>,
+     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
      *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
      * } $usedStats
      */
