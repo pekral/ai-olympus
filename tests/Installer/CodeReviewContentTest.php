@@ -4685,7 +4685,9 @@ test('the branch checkout gate opens the head in a detached worktree and has one
     ];
 
     expect($gate)->toContain('Set `HEAD_REF` from command output, never by writing the name into a command')
-        ->and($gate)->toContain('| jq -r \'.headRefName\')"')
+        ->and($gate)->toContain('Use the validated PR document from the shared wrapper contract.')
+        ->and($gate)->toContain('HEAD_REF="$(jq -er \'.headRefName\' "$PR_JSON")"')
+        ->and($gate)->not->toContain('HEAD_REF="$(skills/code-review-github/scripts/load-issue.sh')
         ->and($gate)->toContain('git check-ref-format --branch "$HEAD_REF"')
         ->and($gate)->toContain('^[A-Za-z0-9._/-]{1,255}$')
         ->and($gate)->toContain('<skills>/_shared/branch-worktree.sh open --path <worktree> --head "$HEAD_SHA"')
