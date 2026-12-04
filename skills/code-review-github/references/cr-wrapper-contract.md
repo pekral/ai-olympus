@@ -122,6 +122,14 @@ The verdict and every finding this gate raises land on the **GitHub PR comment o
 
 Apply the supplied inline lens scope, return the findings and evidence, and preserve the Assignment Compliance section for the consolidated tracker comment. Use the same checked-out PR head and the same verified assignment for every lens.
 
+Use the implementer’s handoff or the PR’s **Testing** section as leads for the existing checks. At the reviewed head, verify each supplied claim and fill gaps:
+
+- **Reuse** — in the reuse check, verify the project search and compare the changed blocks across files, including claimed empty results.
+- **Entry points** — in the impact walk, trace the readers and writers, check every exclusion and look for omitted paths.
+- **Criteria** — in the assignment and test checks, open each named test and compare its inputs and assertions with the criterion and every stated scenario.
+
+When evidence is missing, run the corresponding check from its usual inputs. Apply the same coverage, scope and severity rules in either case.
+
 ### 4. Publish Results
 
 > **Quiet mode (loop iterations from `@skills/process-code-review/SKILL.md`):** when the caller explicitly requests "do not publish; return findings as in-memory markdown for this loop iteration only", **skip the entire Publish Results step** — no GitHub PR comment, no non-technical tracker comment, no linked-GitHub-issue mirror. Return the assembled review markdown to the caller and stop. Only the very last (publishing) call from `process-code-review` after convergence runs Publish Results in full.
