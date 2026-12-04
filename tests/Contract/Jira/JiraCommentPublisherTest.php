@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 use Symfony\Component\Process\Process;
 
@@ -540,11 +540,11 @@ test(
             'FAKE_ACLI_EMAIL' => '',
             'PATH' => $fixture['bin'] . PATH_SEPARATOR . $systemPath,
         ], 'h2. No resolvable identity');
-    
+
         try {
             $process->run();
             $calls = (string) file_get_contents($fixture['calls']);
-    
+
             expect($process->getExitCode())->toBe(3)
                 ->and($process->getErrorOutput())->toContain('cannot derive the agent marker')
                 ->and($calls)->not->toContain('comment create')
@@ -1898,3 +1898,72 @@ test('the JIRA publisher touches no comment when two new comments match the sent
     'both carry the marker' => ['@created'],
     'neither carries the marker' => ['@created-unmarked'],
 ]);
+
+test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a question', function (): void {
+    $packageDir = dirname(__DIR__, 3);
+    $fixture = createJiraCommentPublisherFixture();
+    $source = (string) file_get_contents($packageDir . '/tests/Fixtures/jira-cr-comment/review.wiki');
+
+    $process = new Process([
+        $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
+        '--create',
+        'TEAM-42',
+        '-',
+    ], $packageDir, [
+        'FAKE_ACLI_ADF' => $fixture['adf'],
+        'FAKE_ACLI_CALLS' => $fixture['calls'],
+        'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
+        'FAKE_ACLI_CREATE_JSON' => '{"id":"10123"}',
+        'FAKE_ACLI_EMAIL' => 'bot@example.com',
+        'FAKE_ACLI_LIST_AFTER_JSON' => '{"fields":{"comment":{"comments":[{"id":"10123","author":{"accountId":"acc-1",'
+            . '"emailAddress":"bot@example.com"},"body":"@created"}],"total":1,"startAt":0}}}',
+        'FAKE_ACLI_LIST_JSON' => '{"fields":{"comment":{"comments":[],"total":0,"startAt":0}}}',
+        'FAKE_ACLI_SEARCH_JSON' => '{"issues":[{"fields":{"assignee":{"accountId":"acc-1"}}}]}',
+        'PATH' => $fixture['bin'] . PATH_SEPARATOR . jiraCommentSystemPath(),
+    ], $source);
+
+    try {
+        $process->run();
+
+        expect($source)->toContain('ℹ️')
+            ->and($process->getErrorOutput())->not->toContain('retired icon')
+            ->and($process->getExitCode())->toBe(0)
+            ->and($process->getErrorOutput())->toContain('action=created id=10123')
+            ->and((string) file_get_contents($fixture['created']))->toContain('ℹ️');
+    } finally {
+        removeJiraCommentPublisherFixture($fixture);
+    }
+});
+
+test('the JIRA publisher still refuses a review comment that carries a retired icon', function (string $icon): void {
+    $packageDir = dirname(__DIR__, 3);
+    $fixture = createJiraCommentPublisherFixture();
+    $source = (string) file_get_contents($packageDir . '/tests/Fixtures/jira-cr-comment/review.wiki');
+    $source = preg_replace('/ℹ️/u', $icon, $source, 1);
+
+    $process = new Process([
+        $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
+        '--create',
+        'TEAM-42',
+        '-',
+    ], $packageDir, [
+        'FAKE_ACLI_ADF' => $fixture['adf'],
+        'FAKE_ACLI_CALLS' => $fixture['calls'],
+        'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
+        'FAKE_ACLI_CREATE_JSON' => '{"id":"10124"}',
+        'FAKE_ACLI_EMAIL' => 'bot@example.com',
+        'FAKE_ACLI_LIST_JSON' => '{"comments":[]}',
+        'FAKE_ACLI_UPDATE_OK' => '1',
+        'PATH' => $fixture['bin'] . PATH_SEPARATOR . jiraCommentSystemPath(),
+    ], $source);
+
+    try {
+        $process->run();
+
+        expect($process->getExitCode())->toBe(1)
+            ->and($process->getErrorOutput())->toContain('summary contains a retired icon')
+            ->and((string) file_get_contents($fixture['calls']))->not->toContain('comment create');
+    } finally {
+        removeJiraCommentPublisherFixture($fixture);
+    }
+})->with(['robot' => ['🤖'], 'cross' => ['❌']]);

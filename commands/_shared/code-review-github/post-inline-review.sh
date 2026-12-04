@@ -547,6 +547,7 @@ def summary($entries; $known; $withheld; $tested):
   | ([$fixes[] | .author | select(. != null)] | unique) as $authors
   | [if $withheld > 0 and $left == [] then "The review lists no point to fix here."
      elif $left == [] then "Nothing is left to fix before the merge."
+     elif $withheld > 0 then "The review lists \($left | join(" and "))."
      else "Before the merge, \($left | join(" and ")) \(if ($fixes | length) + $questions == 1 then "remains" else "remain" end)." end]
   + $known
   + (if ($authors | length) == 1 then [$fixes | length | "\($authors[0]) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
@@ -2179,6 +2180,11 @@ Outside the diff.
   GH_PRIVATE_VALUE=false run_post "[$f_wh_only]"
   check 'a round whose only finding is withheld claims no status and has no thumbs-up' \
     "$([[ $rc -eq 0 ]] && yes_if review_has '.body | startswith("The review lists no point to fix here.\n\n") and (contains("Nothing is left to fix") | not)' || echo no)"
+  local f_listed_beside
+  f_listed_beside="{\"finding_id\":\"$id1\",\"severity\":\"Moderate\",\"title\":\"Missing guard\",\"path\":\"src/A.php\",\"line\":11,\"problem\":\"p\",\"impact\":\"i\",\"fix\":\"f\"}"
+  GH_PRIVATE_VALUE=false run_post "[$f_wh_only,$f_listed_beside]"
+  check 'a withheld finding beside a listed one counts the listed points only and claims nothing about the merge' \
+    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | startswith("The review lists one point to fix.") and (contains("Before the merge") | not) and (contains("👍") | not)' || echo no)"
   jq -c '.tested = "I clicked through the invitation form; I did not try the API."' "$tmp/walk.json" >"$tmp/walk-tested.json"
   WALK_FILE="$tmp/walk-tested.json" run_post '[]'
   check 'the tested sentence closes the opening paragraph after the thumbs-up' \
