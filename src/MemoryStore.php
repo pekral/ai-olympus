@@ -103,7 +103,7 @@ final readonly class MemoryStore
         $paths = [];
 
         foreach ($rows as $row) {
-            foreach (explode("\n", $row['paths']) as $path) {
+            foreach ($this->pathsFromStorage($row['paths']) as $path) {
                 $paths[$path] = true;
             }
         }
@@ -130,13 +130,17 @@ final readonly class MemoryStore
             $statement = $this->pdo->query('SELECT id, paths FROM memory_entries');
             /** @var list<array{id: int, paths: string}> $rows */
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
-            $updates = $this->updatedPaths($rows, $renames);
-            $this->applyPathUpdates($updates);
-            $this->pdo->exec('DELETE FROM memory_fts');
-            $this->pdo->exec(
-                'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
-                . 'SELECT id, "trigger", lesson, rule, evidence, paths, example FROM memory_entries',
-            );
+            [$updates, $applied] = $this->updatedPaths($rows, $renames);
+
+            if ($updates !== []) {
+                $this->applyPathUpdates($updates);
+                $this->pdo->exec('DELETE FROM memory_fts');
+                $this->pdo->exec(
+                    'INSERT INTO memory_fts (rowid, "trigger", lesson, rule, evidence, paths, example) '
+                    . 'SELECT id, "trigger", lesson, rule, evidence, paths, example FROM memory_entries',
+                );
+            }
+
             $this->pdo->exec('COMMIT');
         } catch (PDOException $exception) {
             if ($this->pdo->inTransaction()) {
@@ -146,7 +150,7 @@ final readonly class MemoryStore
             throw MemoryUnavailable::operation($exception->getMessage());
         }
 
-        return $renames;
+        return $applied;
     }
 
     public static function assertDriver(string $driver): void
@@ -182,24 +186,39 @@ final readonly class MemoryStore
     /**
      * @param list<array{id: int, paths: string}> $rows
      * @param array<string, string> $renames
-     * @return array<int, string>
+     * @return array{0: array<int, string>, 1: array<string, string>}
      */
     private function updatedPaths(array $rows, array $renames): array
     {
         $updates = [];
+        $applied = [];
 
         foreach ($rows as $row) {
-            $paths = array_map(
-                static fn (string $path): string => $renames[$path] ?? $path,
-                explode("\n", $row['paths']),
-            );
+            $paths = $this->pathsFromStorage($row['paths']);
+
+            foreach ($paths as $index => $path) {
+                if (!isset($renames[$path])) {
+                    continue;
+                }
+
+                $paths[$index] = $renames[$path];
+                $applied[$path] = $renames[$path];
+            }
 
             if (implode("\n", $paths) !== $row['paths']) {
                 $updates[$row['id']] = implode("\n", $paths);
             }
         }
 
-        return $updates;
+        return [$updates, $applied];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function pathsFromStorage(string $paths): array
+    {
+        return $paths === '' ? [] : explode("\n", $paths);
     }
 
     /**
