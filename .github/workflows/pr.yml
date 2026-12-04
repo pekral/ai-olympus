@@ -44,10 +44,9 @@ jobs:
             ${{ runner.os }}-php-${{ matrix.php }}-
 
       - name: Install dependencies
-        run: composer install --prefer-dist --no-progress --no-interaction
-
-      - name: Check platform requirements
-        run: composer check-platform-reqs
+        run: |
+          composer install --prefer-dist --no-progress --no-interaction
+          composer check-platform-reqs
 
       - name: "🔒 Security Audit"
         if: matrix.group == 'static analysis'
