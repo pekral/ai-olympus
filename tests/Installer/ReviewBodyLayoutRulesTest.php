@@ -42,6 +42,7 @@ test('the review body template shows the summary, Merge Risk, Walkthrough, Where
     $positions = array_map(
         static fn (string $needle): int|false => strpos($sample, $needle),
         [
+            '{what is left before the merge',
             '{what the pull request changes',
             'Merge Risk:</strong>',
             '<strong>Walkthrough</strong>',
@@ -61,7 +62,7 @@ test('the review body template opens with the summary and no label, and every bl
     $sample = reviewBodyTemplateSample();
 
     expect($sample)->not->toMatch('/TL;DR/i')
-        ->and($sample)->toStartWith('{what the pull request changes')
+        ->and($sample)->toStartWith('{what is left before the merge')
         ->and(substr_count($sample, '<details>'))->toBe(4)
         ->and(substr_count($sample, '</details>'))->toBe(4)
         ->and($sample)->not->toMatch('/pre-merge|recent review|explain change|share|<button|<img|badge/i');
@@ -214,7 +215,7 @@ test('the review body template has the Fix line and the suggested code, and the 
     $template = reviewLayoutRepoFile('skills/code-review-github/templates/review-body.md');
     $script = reviewLayoutRepoFile('commands/_shared/code-review-github/post-inline-review.sh');
 
-    expect($template)->toContain('**Fix:** {what to change, in one sentence}')
+    expect($template)->toContain('**How to fix:** {the fastest fix, in one or two sentences}')
         ->and($template)->toContain('**Suggested code** (replaces lines {start}–{end}):')
         ->and($template)->toContain(
             'Two fences are allowed: the mermaid sequence diagram of the Walkthrough, and the suggested code of an Actionable comments entry',

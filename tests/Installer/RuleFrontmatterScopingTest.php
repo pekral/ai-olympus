@@ -519,7 +519,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the focused tooling merge mode lives in `commands/_shared/orchestration/leonardo-analysis-modes.inc` (#763).
         // Re-baselined: the header has a `Gate basis:` line for a gate that green CI on the head carried (#759).
         // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
-        'rules/code-review/general.md' => '12537e7a036d8a018d553a0e0da7842b17c3d0a20771fedf0073186050f4d544',
+        // Re-baselined: the GitHub review opens with a summary paragraph, lists no covered finding, and mentions the author on each finding to fix (#823).
+        'rules/code-review/general.md' => '58d9e2e5d5aa2238bff7fc230b0baae53a49888d4f04f9c2eb8d38ac8852ce94',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
@@ -666,7 +667,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: exception 2 keeps the line under the findings heading that links the whole change (#712 review round 1).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
         // Re-baselined: the code-review summary on JIRA has a 4 500-character cap and shows severity only by icon and colour (#823).
-        'rules/reports/general.md' => '0ac97529ae4cdbb5a1e026210981b5d5eaa03c1c60494ccc3ac05f67c5bb4a63',
+        // Re-baselined: the GitHub review-only comment is technical English output as a whole (#823).
+        'rules/reports/general.md' => '7bdb38fdb2914dbfb9edfcdc7b9c33866b22311de5ccc3d6de1a40dc4309f530',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
