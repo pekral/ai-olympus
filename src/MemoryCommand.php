@@ -17,11 +17,14 @@ final class MemoryCommand
 
     private const EXAMPLES_FOR_TOP = 3;
 
+    private const REMOVAL_CANDIDATE_DAYS = 60;
+
     private const USAGE = 'Usage: ai-olympus memory migrate [--source <file.md>] [--run-dir <dir>]'
         . ' | ai-olympus memory add --entry <file.json> [--run-dir <dir>]'
         . ' | ai-olympus memory query --role <role> [--path <p> | --symbol <s>]...'
         . ' [--category <category> --cause-key <cause-key>] [--limit <n>] [--run-dir <dir>]'
-        . ' | ai-olympus memory paths [--update <old>=<new>]... [--run-dir <dir>]';
+        . ' | ai-olympus memory paths [--update <old>=<new>]... [--run-dir <dir>]'
+        . ' | ai-olympus memory stats [--offer <slug>...] [--use <slug>...] [--run-dir <dir>]';
 
     /**
      * @param array<int, string> $argv
@@ -49,6 +52,7 @@ final class MemoryCommand
                 'migrate' => self::migrate($root, $location, $flags['--source'][0] ?? self::DEFAULT_SOURCE),
                 'add' => self::add($root, $location, $flags['--entry'][0]),
                 'paths' => self::paths($root, $location, self::pathUpdates($flags) ?? []),
+                'stats' => self::stats($root, $location, $flags),
                 default => self::query($root . '/' . $location, $flags, $limit ?? self::DEFAULT_LIMIT),
             };
         } catch (MemoryUnavailable $exception) {
@@ -84,6 +88,7 @@ final class MemoryCommand
                 ['--path', '--symbol'],
             ),
             'paths' => self::pathFlags($arguments),
+            'stats' => CommandOptions::flags($arguments, ['--offer', '--use', '--run-dir']),
             default => null,
         };
     }
@@ -97,6 +102,7 @@ final class MemoryCommand
             'add' => isset($flags['--entry']),
             'query' => self::validQuery($flags),
             'paths' => self::pathUpdates($flags) !== null,
+            'stats' => self::validStats($flags),
             default => true,
         };
     }
@@ -114,6 +120,18 @@ final class MemoryCommand
             && array_filter($terms, static fn (string $term): bool => !MemoryEntry::isPath($term)) === []
             && (($category === '') === ($causeKey === ''))
             && ($category === '' || (MemoryEntry::isCategory($category) && MemoryEntry::isCauseKey($causeKey)));
+    }
+
+    /**
+     * @param array<string, list<string>> $flags
+     */
+    private static function validStats(array $flags): bool
+    {
+        $offered = $flags['--offer'] ?? [];
+        $used = $flags['--use'] ?? [];
+
+        return ($offered === [] || $used === [])
+            && array_filter([...$offered, ...$used], static fn (string $slug): bool => !MemoryEntry::isSlug($slug)) === [];
     }
 
     private static function migrate(string $root, string $location, string $source): int
@@ -254,6 +272,39 @@ final class MemoryCommand
             'memory' => $location,
             'missing' => array_values(array_diff($missing, array_keys($updated))),
             'updated' => $updated,
+        ], CommandOptions::JSON_FLAGS) . PHP_EOL;
+
+        return 0;
+    }
+
+    /**
+     * @param array<string, list<string>> $flags
+     */
+    private static function stats(string $root, string $location, array $flags): int
+    {
+        if (!is_file($root . '/' . $location)) {
+            echo json_encode([
+                'items' => [],
+                'memory' => $location,
+                'offered' => [],
+                'removal_candidates' => [],
+                'used' => [],
+            ], CommandOptions::JSON_FLAGS) . PHP_EOL;
+
+            return 0;
+        }
+
+        $store = MemoryStore::open($root . '/' . $location);
+        $today = gmdate('Y-m-d');
+        $offered = $store->record($flags['--offer'] ?? [], $today, used: false);
+        $used = $store->record($flags['--use'] ?? [], $today, used: true);
+        $statistics = $store->statistics($today, self::REMOVAL_CANDIDATE_DAYS);
+
+        echo json_encode([
+            'memory' => $location,
+            'offered' => $offered,
+            'used' => $used,
+            ...$statistics,
         ], CommandOptions::JSON_FLAGS) . PHP_EOL;
 
         return 0;

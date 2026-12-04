@@ -98,6 +98,11 @@ final readonly class MemoryEntry
         return preg_match('/^[a-z][a-z-]{0,31}$/', $value) === 1;
     }
 
+    public static function isSlug(string $value): bool
+    {
+        return preg_match('/^[a-z0-9][a-z0-9-]{0,99}$/', $value) === 1;
+    }
+
     public static function isCategory(string $value): bool
     {
         return preg_match('/^[a-z0-9_.\/-]+$/', $value) === 1;
@@ -130,10 +135,12 @@ final readonly class MemoryEntry
 
     private static function assertFormat(self $entry): void
     {
-        foreach (['slug' => '/^[a-z0-9][a-z0-9-]{0,99}$/', 'added' => '/^(\d{4}-\d{2}-\d{2})?$/'] as $field => $pattern) {
-            if (preg_match($pattern, $entry->{$field}) !== 1) {
-                throw InstallerFailure::memoryEntryInvalid(sprintf('"%s" has the wrong format', $field));
-            }
+        if (!self::isSlug($entry->slug)) {
+            throw InstallerFailure::memoryEntryInvalid('"slug" has the wrong format');
+        }
+
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})?$/', $entry->added) !== 1) {
+            throw InstallerFailure::memoryEntryInvalid('"added" has the wrong format');
         }
 
         if (!self::isRole($entry->role)) {

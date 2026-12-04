@@ -87,7 +87,8 @@ final class Installer
         echo "  vendor/bin/ai-olympus graph build | graph query <path|class|symbol>\n";
         echo '  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> '
             . '| memory query --role <role> [--path <p> --symbol <s>] '
-            . '[--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>]...' . "\n\n";
+            . '[--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>] '
+            . '| memory stats [--offer <slug>...] [--use <slug>...]...' . "\n\n";
         echo "Commands:\n";
         echo "  install                 Install rules, skills, agents, and commands for Claude Code and Codex.\n";
         echo "  stats                   Summarise local orchestration metrics (tiers, dispatches, escalations).\n";

@@ -44,7 +44,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
     expect($krang)->toContain('### Preventive memory read (implementation and first review)')
-        ->and($krang)->toContain('immediately before initial `donatello` implementation or the first full review dispatch')
+        ->and($krang)->toContain('before initial `donatello` implementation or the first full review dispatch')
         ->and($krang)->toContain('Only the applicable read procedure below may put `## Project memory — <role>`')
         ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
@@ -64,11 +64,30 @@ test('krang passes at most three role and path matched preventive lessons to imp
     }
 });
 
+test('memory telemetry records delivery and explicit fixer acknowledgement without changing lessons (issue #736)', function (): void {
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+    $preventive = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
+    $critical = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
+    $donatello = codeReviewMemoryFile('agents/donatello.md');
+
+    expect($memory)->toContain('actual `offered` and confirmed `used` counts')
+        ->and($memory)->toContain('at least 60 days')
+        ->and($memory)->toContain('without an `added` date is not inferred to be stale')
+        ->and($memory)->toContain('candidate query, deduplication, or context pack never implies use')
+        ->and($preventive)->toContain('memory stats --offer <slug>…')
+        ->and($preventive)->toContain('memory stats --use <slug>…')
+        ->and($critical)->toContain('memory stats --offer <slug>…')
+        ->and($critical)->toContain('memory stats --use <slug>…')
+        ->and($donatello)->toContain('Memory use: <slug>')
+        ->and($donatello)->toContain('never permits you to write the database yourself');
+});
+
 test('the memory commands krang runs sit inside its Bash boundary and its run cleanup (issue #343)', function (): void {
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
 
     expect($krang)->toContain('`vendor/bin/ai-olympus graph query` and `memory query`')
         ->and($krang)->toContain('`memory add` (it writes only the git-ignored code-review memory database')
+        ->and($krang)->toContain('The Bash boundary permits `memory stats` for offer/use telemetry.')
         ->and($krang)->toContain('the memory request `${BRIEF%.md}.memory-request.json`')
         ->and($krang)->toContain(
             '"${BRIEF%.md}.memory-candidates.json" "${BRIEF%.md}.memory-request.json" "${BRIEF%.md}.memory-package.json" "${BRIEF%.md}.memory-entry.json"',
@@ -87,7 +106,7 @@ test('the package documents the memory database as a file it never installs (iss
     expect(codeReviewMemoryFile('SECURITY.md'))
         ->toContain(
             '| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `ai-olympus memory migrate`, '
-            . '`memory add`, and `memory paths --update`, never `install` |',
+            . '`memory add`, `memory stats`, and `memory paths --update`, never `install` |',
         );
     expect(codeReviewMemoryFile('README.md'))
         ->toContain('### Code-review memory')

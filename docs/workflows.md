@@ -171,6 +171,7 @@ vendor/bin/ai-olympus memory migrate
 vendor/bin/ai-olympus memory add --entry .claude/run/entry.json
 vendor/bin/ai-olympus memory query --role donatello --path src/Installer.php --symbol InstallerPath --category compound-engineering --cause-key guard-missing --limit 5
 vendor/bin/ai-olympus memory paths --update old/path.php=new/path.php --run-dir .codex/run
+vendor/bin/ai-olympus memory stats
 ```
 
 `memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md`, as the default branch holds that file, into the database once.
@@ -185,5 +186,7 @@ It works before or after a Git commit.
 Its operation report has `memory`, `missing`, and `updated`, so a successful update can change the next report.
 Pass `--run-dir .codex/run` under Codex.
 Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory.
+
+`memory stats` reports every lesson's actual offer and confirmed-use counts with their latest UTC dates. It proposes a 60-day removal candidate when either event is stale; never-recorded events use the entry's `added` date, while a legacy entry without that date is not inferred to be stale. `krang` records `--offer` only after a packed lesson slice is delivered and `--use` only after a fixer explicitly acknowledges the slug with evidence. The command never removes a lesson or changes query selection.
 
 Role boundaries, handoffs, adaptive routing, context efficiency, and troubleshooting are documented in [`agents.md`](agents.md). The `--allow-subagent-writes` troubleshooting switch applies to Claude Code only; Codex uses its own sandbox and approval settings.

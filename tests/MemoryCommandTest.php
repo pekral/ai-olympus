@@ -434,6 +434,87 @@ test('paths reports an empty state without creating memory and ignores paths tha
     installerRemoveDirectory($root);
 });
 
+test('stats persist actual offers and confirmed use, and only propose stale lessons for removal', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/.claude/run/stale.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'added' => '2000-01-01',
+        'slug' => 'stale-lesson',
+    ]));
+    installerWriteFile($root . '/.claude/run/legacy.json', (string) json_encode([
+        ...memoryValidEntry(),
+        'added' => '',
+        'slug' => 'legacy-lesson',
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/stale.json')[0])->toBe(0)
+        ->and(memoryRun($root, 'add', '--entry', '.claude/run/legacy.json')[0])->toBe(0);
+
+    [$initialExit, $initial] = memoryRun($root, 'stats');
+    [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');
+    [$useExit, $used] = memoryRun($root, 'stats', '--use', 'stale-lesson');
+    /** @var array{
+     *     offered: list<string>, used: list<string>,
+     *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
+     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
+     * } $initialStats
+     */
+    $initialStats = json_decode($initial, associative: true);
+    /** @var array{
+     *     offered: list<string>, used: list<string>,
+     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
+     * } $offeredStats
+     */
+    $offeredStats = json_decode($offered, associative: true);
+    /** @var array{
+     *     offered: list<string>, used: list<string>,
+     *     removal_candidates: list<array{slug: string, not_offered: bool, not_used: bool}>
+     * } $usedStats
+     */
+    $usedStats = json_decode($used, associative: true);
+
+    expect($initialExit)->toBe(0)
+        ->and($initialStats['items'])->toContain([
+            'slug' => 'stale-lesson',
+            'offered' => 0,
+            'used' => 0,
+            'last_offered' => '',
+            'last_used' => '',
+        ])
+        ->and($initialStats['removal_candidates'])->toBe([
+            ['slug' => 'stale-lesson', 'not_offered' => true, 'not_used' => true],
+        ])
+        ->and($offerExit)->toBe(0)
+        ->and($offeredStats['offered'])->toBe(['stale-lesson'])
+        ->and($offeredStats['used'])->toBe([])
+        ->and($offeredStats['removal_candidates'])->toBe([
+            ['slug' => 'stale-lesson', 'not_offered' => false, 'not_used' => true],
+        ])
+        ->and($useExit)->toBe(0)
+        ->and($usedStats['offered'])->toBe([])
+        ->and($usedStats['used'])->toBe(['stale-lesson'])
+        ->and($usedStats['removal_candidates'])->toBe([]);
+
+    installerRemoveDirectory($root);
+});
+
+test('stats reports an empty state without creating memory', function (): void {
+    $root = memoryRepository();
+
+    [$exitCode, $stdout] = memoryRun($root, 'stats');
+
+    expect($exitCode)->toBe(0)
+        ->and(json_decode($stdout, associative: true))->toBe([
+            'items' => [],
+            'memory' => MEMORY_DATABASE,
+            'offered' => [],
+            'removal_candidates' => [],
+            'used' => [],
+        ])
+        ->and(is_file($root . '/' . MEMORY_DATABASE))->toBeFalse();
+
+    installerRemoveDirectory($root);
+});
+
 test('paths ignores pathless lessons and lists only actual stale paths', function (): void {
     $root = memoryRepository();
     installerWriteFile($root . '/src/Present.php', "<?php\n");
@@ -875,6 +956,8 @@ test('the memory command explains its usage, and a query never takes free text',
     'migrate with an unknown flag' => ['migrate', '--force', 'x'],
     'no action' => [],
     'paths with an incomplete update mapping' => ['paths', '--update', 'legacy/Old.php'],
+    'stats with an invalid lesson slug' => ['stats', '--offer', 'not a slug'],
+    'stats with both event kinds' => ['stats', '--offer', 'lesson', '--use', 'lesson'],
 ]);
 
 test('the help text advertises the memory command', function (): void {
@@ -884,7 +967,8 @@ test('the help text advertises the memory command', function (): void {
 
     expect($output)->toContain(
         'memory migrate | memory add --entry <file.json> | memory query --role <role> '
-        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>]...',
+        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>] '
+        . '| memory stats [--offer <slug>...] [--use <slug>...]...',
     );
     expect($output)->toContain('per-user code-review memory (SQLite with FTS5)');
 });
@@ -1213,7 +1297,7 @@ function memoryLegacyDatabase(string $root, bool $hiddenCauseKey = false): void
     );
 }
 
-test('opening an existing database preserves an untyped lesson and upgrades its optional columns', function (): void {
+test('opening an existing database preserves an untyped lesson and upgrades optional and telemetry columns', function (): void {
     $root = memoryRepository();
     memoryLegacyDatabase($root);
 
@@ -1224,7 +1308,13 @@ test('opening an existing database preserves an untyped lesson and upgrades its 
 
     expect($exitCode)->toBe(0);
     expect(memorySlugs($query))->toBe(['legacy-entry']);
-    expect(array_column($columns, 'name'))->toContain('category')->toContain('cause_key');
+    expect(array_column($columns, 'name'))
+        ->toContain('category')
+        ->toContain('cause_key')
+        ->toContain('offers')
+        ->toContain('uses')
+        ->toContain('last_offered')
+        ->toContain('last_used');
 
     installerRemoveDirectory($root);
 });
@@ -1247,7 +1337,12 @@ test('a failed two-column legacy upgrade rolls back its schema change and keeps 
     expect($stderr)->toStartWith('Code-review memory unavailable: SQLite with FTS5 could not open the database (')->toEndWith(
         'Continue without memory.' . PHP_EOL,
     );
-    expect(array_column($columns, 'name'))->not->toContain('category');
+    expect(array_column($columns, 'name'))
+        ->not->toContain('category')
+        ->not->toContain('offers')
+        ->not->toContain('uses')
+        ->not->toContain('last_offered')
+        ->not->toContain('last_used');
     expect($slug)->toBe('legacy-entry');
 
     installerRemoveDirectory($root);
