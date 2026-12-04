@@ -685,7 +685,7 @@ self_test() {
   git -C "$memory_repo" update-ref refs/remotes/origin/master HEAD
   git -C "$memory_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
   { rec acme/shop 7 $FP_A 2026-01-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
-    rec acme/shop 9 $FP_A 2026-01-02T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
+    rec acme/shop 9 $FP_A 2026-01-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
     rec acme/shop 11 $FP_A 2026-04-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
     rec acme/shop 13 $FP_A 2026-04-01T10:00:01Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate; } >"$tmp/moderate-boundary.jsonl"
   (cd "$memory_repo" && "$script" --store "$tmp/moderate-boundary.jsonl" --patterns >"$tmp/memory-boundary-first.json")
