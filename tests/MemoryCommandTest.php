@@ -414,7 +414,7 @@ test('paths reports an empty state without creating memory and ignores paths tha
         'paths' => ['src/Present.php'],
     ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
-    [$presentExit, $present] = memoryRun($root, 'paths');
+    [$presentExit, $present] = memoryRun($root, 'paths', '--update');
 
     expect($emptyExit)->toBe(0)
         ->and($created)->toBeFalse()
@@ -429,6 +429,21 @@ test('paths reports an empty state without creating memory and ignores paths tha
             'missing' => [],
             'updated' => [],
         ]);
+
+    installerRemoveDirectory($root);
+});
+
+test('paths fails open when a legacy database has no stored paths column', function (): void {
+    $root = memoryRepository();
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $pdo->exec('CREATE TABLE memory_entries (id INTEGER PRIMARY KEY)');
+
+    [$exitCode, $stdout, $stderr] = memoryRun($root, 'paths');
+
+    expect($exitCode)->toBe(2)
+        ->and($stdout)->toBe('')
+        ->and($stderr)->toStartWith('Code-review memory unavailable: the SQLite operation failed (')
+        ->toEndWith('Continue without memory.' . PHP_EOL);
 
     installerRemoveDirectory($root);
 });
@@ -480,6 +495,42 @@ test('paths updates an exact Git rename but retains deleted and split-path lesso
         ->and(memorySlugs($renamed))->toBe(['renamed-component'])
         ->and(memoryItems($renamed)[0]['paths'])->toBe(['modern/NewBeta.php', 'legacy/Deleted.php', 'legacy/Split.php'])
         ->and(memorySlugs($deleted))->toBe(['renamed-component']);
+
+    installerRemoveDirectory($root);
+});
+
+test('paths rolls back a failed index rebuild and leaves the old lesson path intact', function (): void {
+    $root = memoryRepository();
+    installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
+    memoryPublish($root, 'legacy');
+    installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
+        'added' => '2026-12-03',
+        'evidence' => 'https://example.test/pull/735',
+        'lesson' => 'Preserve the component guard.',
+        'paths' => ['legacy/OldAlpha.php'],
+        'role' => 'shared',
+        'rule' => 'Keep its existing guard when editing it.',
+        'slug' => 'rename-rollback',
+        'source' => 'https://example.test/pull/735',
+        'trigger' => 'Editing the original component',
+    ]));
+    expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
+
+    mkdir($root . '/modern');
+    exec('git -C ' . escapeshellarg($root) . ' mv legacy/OldAlpha.php modern/NewBeta.php 2>&1');
+    memoryPublishAll($root);
+    $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
+    $pdo->exec('DROP TABLE memory_fts; CREATE TABLE memory_fts (rowid INTEGER)');
+
+    [$exitCode, $stdout, $stderr] = memoryRun($root, 'paths', '--update');
+    $statement = $pdo->query('SELECT paths FROM memory_entries WHERE slug = "rename-rollback"');
+    $storedPath = $statement === false ? '' : (string) $statement->fetchColumn();
+
+    expect($exitCode)->toBe(2)
+        ->and($stdout)->toBe('')
+        ->and($stderr)->toStartWith('Code-review memory unavailable: the SQLite operation failed (')
+        ->toEndWith('Continue without memory.' . PHP_EOL)
+        ->and($storedPath)->toBe('legacy/OldAlpha.php');
 
     installerRemoveDirectory($root);
 });

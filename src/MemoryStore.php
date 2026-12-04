@@ -207,10 +207,6 @@ final readonly class MemoryStore
      */
     private function applyPathUpdates(array $updates): void
     {
-        if ($updates === []) {
-            return;
-        }
-
         $cases = [];
         $ids = [];
         $parameters = [];
