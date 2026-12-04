@@ -209,6 +209,7 @@ vendor/bin/ai-olympus memory migrate
 - [`docs/agents.md`](docs/agents.md) — the agent roster, capability model, handoff contract, and troubleshooting
 - [`docs/workflows.md`](docs/workflows.md) — command workflows, adaptive routing, metrics, the repository graph, and the code-review memory
 - [`docs/skills.md`](docs/skills.md) — the catalog of all 79 skills
+- [`phpstan/README.md`](phpstan/README.md) — register the PHPStan rules for changed PHP code and tests
 - [`docs/rules.md`](docs/rules.md) — the 40 rule files, grouped by scope
 
 ## Testing

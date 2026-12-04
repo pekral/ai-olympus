@@ -6,6 +6,8 @@ Referenced from `skills/resolve-issue/SKILL.md` *Pre-PR self-check*. Extracted t
 
 The pre-PR self-check verifies deterministic evidence. Its result records the checks performed and the sensitive-area classification.
 
+When the project registers `phpstan/changed-code-rules.neon` from AI Olympus, run its normal PHPStan analysis against the working checkout before opening the pull request. Export `AI_OLYMPUS_PHPSTAN_BASE` as the verified target branch commit ID. Include both production and test paths. A nonzero exit blocks PR creation. The reviewer uses the same configuration, target commit and diagnostic identifiers.
+
 ## Procedure
 
 1. **Walk the items in order** (the eight listed in the skill body) against the working tree and the diff that is about to become the pull request.

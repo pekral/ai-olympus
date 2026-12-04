@@ -1,44 +1,72 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace Pekral\AiOlympus\PHPStan;
 
+use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use RuntimeException;
 
-final class ChangedLineManifest
+/**
+ * The comparison and PHPStan's result cache use the same immutable Git base.
+ */
+final class ChangedLineManifest implements ResultCacheValueExtension
 {
-    /** @var array<string, array{lines: list<int>, sha256: string}>|null */
-    private ?array $files = null;
+
+    /**
+     * @var array<string, list<array{int, int}>>
+     */
+    private array $ranges = [];
 
     private ?string $root = null;
 
     private ?string $error = null;
 
-    public function error(): ?string
+    public function __construct()
     {
-        $this->load();
+        try {
+            $base = getenv('AI_OLYMPUS_PHPSTAN_BASE');
 
-        return $this->error;
+            if (!is_string($base) || preg_match('/\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/D', $base) !== 1) {
+                throw new RuntimeException('Set AI_OLYMPUS_PHPSTAN_BASE to the full commit ID of the trusted target branch.');
+            }
+
+            $this->root = rtrim($this->git(['rev-parse', '--show-toplevel']), "\r\n") . '/';
+            $mergeBase = trim($this->git(['merge-base', $base, 'HEAD']));
+            $diff = $this->git(
+                [
+                    '-c', 'core.quotePath=true', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '--find-renames',
+                    '--dst-prefix=b/', '--src-prefix=a/', '--unified=0', '--inter-hunk-context=0', $mergeBase, '--', '*.php',
+                ],
+            );
+            $this->readDiff($diff);
+
+            foreach (explode("\0", $this->git(['ls-files', '--others', '--exclude-standard', '-z', '--', '*.php'])) as $path) {
+                if ($path !== '') {
+                    $this->ranges[$path] = [[1, PHP_INT_MAX]];
+                }
+            }
+        } catch (RuntimeException $exception) {
+            $this->error = $exception->getMessage();
+        }
     }
 
-    public function intersects(string $file, int $startLine, int $endLine): bool
+    public function relativePath(string $file): string
     {
-        $this->load();
+        return $this->root !== null && str_starts_with($file, $this->root) ? substr($file, strlen($this->root)) : '';
+    }
 
-        if ($this->error !== null || $this->root === null || $this->files === null) {
-            return false;
-        }
+    public function isTestFile(string $file): bool
+    {
+        $path = '/' . $this->relativePath($file);
 
-        $relative = $this->relativePath($file);
-        $entry = $this->files[$relative] ?? null;
+        return str_contains($path, '/tests/') || str_ends_with($path, 'Test.php');
+    }
 
-        if ($entry === null) {
-            return false;
-        }
-
-        foreach ($entry['lines'] as $line) {
-            if ($line >= $startLine && $line <= $endLine) {
+    public function intersects(string $file, int $first, int $last): bool
+    {
+        foreach ($this->ranges[$this->relativePath($file)] ?? [] as [$start, $end]) {
+            if ($end < $start ? $first <= $start && $start < $last : $start <= $last && $first <= $end) {
                 return true;
             }
         }
@@ -46,87 +74,78 @@ final class ChangedLineManifest
         return false;
     }
 
-    private function load(): void
+    public function error(): ?string
     {
-        if ($this->files !== null || $this->error !== null) {
-            return;
-        }
-
-        $path = getenv('AI_OLYMPUS_PHPSTAN_CHANGED_LINES');
-        if (!is_string($path) || $path === '') {
-            $this->error = 'AI Olympus changed-code rules need AI_OLYMPUS_PHPSTAN_CHANGED_LINES; generate the manifest before PHPStan runs.';
-
-            return;
-        }
-
-        $json = @file_get_contents($path);
-        if ($json === false) {
-            $this->error = 'AI Olympus changed-code rules cannot read the changed-line manifest.';
-
-            return;
-        }
-
-        try {
-            /** @var mixed $decoded */
-            $decoded = json_decode($json, associative: true, flags: JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            $this->error = 'AI Olympus changed-code rules received an invalid changed-line manifest.';
-
-            return;
-        }
-
-        if (!is_array($decoded) || ($decoded['version'] ?? null) !== 1 || !is_string($decoded['root'] ?? null) || !is_array($decoded['files'] ?? null)) {
-            $this->error = 'AI Olympus changed-code rules received an incomplete changed-line manifest.';
-
-            return;
-        }
-
-        $root = realpath($decoded['root']);
-        if ($root === false) {
-            $this->error = 'AI Olympus changed-code rules cannot resolve the manifest root.';
-
-            return;
-        }
-
-        $files = [];
-        foreach ($decoded['files'] as $path => $entry) {
-            if (!is_string($path) || !is_array($entry) || !is_array($entry['lines'] ?? null) || !is_string($entry['sha256'] ?? null)) {
-                $this->error = 'AI Olympus changed-code rules received an invalid changed-line entry.';
-
-                return;
-            }
-
-            $absolute = $root . '/' . $path;
-            if (!is_file($absolute) || hash_file('sha256', $absolute) !== $entry['sha256']) {
-                $this->error = 'AI Olympus changed-line manifest is stale; generate it again before PHPStan runs.';
-
-                return;
-            }
-
-            $lines = [];
-            foreach ($entry['lines'] as $line) {
-                if (!is_int($line) || $line < 1) {
-                    $this->error = 'AI Olympus changed-code rules received an invalid changed-line number.';
-
-                    return;
-                }
-                $lines[] = $line;
-            }
-            $files[$path] = ['lines' => $lines, 'sha256' => $entry['sha256']];
-        }
-
-        $this->root = $root;
-        $this->files = $files;
+        return $this->error;
     }
 
-    private function relativePath(string $file): string
+    public function getValue(string $key): string
     {
-        if ($this->root === null) {
-            throw new RuntimeException('Changed-line manifest root is unavailable.');
+        return $this->error ?? serialize($this->ranges[$key] ?? []);
+    }
+
+    public function keyToResultCache(string $key): string
+    {
+        return $key;
+    }
+
+    public function keyFromResultCache(string $storedKey): string
+    {
+        return $storedKey;
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    private function git(array $arguments): string
+    {
+        $command = $this->root === null ? ['git'] : ['git', '-C', $this->root];
+        $process = proc_open([...$command, ...$arguments], [1 => ['pipe', 'w']], $pipes);
+
+        if (is_resource($process)) {
+            $output = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+
+            if (proc_close($process) === 0 && $output !== false) {
+                return $output;
+            }
         }
 
-        $prefix = $this->root . '/';
-
-        return str_starts_with($file, $prefix) ? substr($file, strlen($prefix)) : $file;
+        throw new RuntimeException('Cannot determine changed PHP lines. Check the Git checkout and fetch the target commit and its history.');
     }
+
+    private function readDiff(string $diff): void
+    {
+        foreach (explode("\ndiff --git ", $diff) as $patch) {
+            if (preg_match('/^\+\+\+ ([^\n]+)$/m', $patch, $header) !== 1) {
+                continue;
+            }
+
+            $name = rtrim($header[1], "\t");
+            $name = str_starts_with($name, '"') ? stripcslashes(substr($name, 1, -1)) : $name;
+
+            if (str_starts_with($name, 'b/')) {
+                $this->ranges[substr($name, 2)] = $this->hunks($patch);
+            }
+        }
+    }
+
+    /**
+     * @return list<array{int,int}>
+     */
+    private function hunks(string $patch): array
+    {
+        preg_match_all('/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/m', $patch, $matches, PREG_SET_ORDER);
+        $ranges = [];
+
+        foreach ($matches as $match) {
+            $start = (int) $match[1];
+            $count = (int) ($match[2] ?? 1);
+            // A deletion sits between two surviving lines. Both must belong to the callable.
+            $ranges[] = [$start, $start + $count - 1];
+        }
+
+        return $ranges;
+    }
+
 }

@@ -1,22 +1,44 @@
+parameters:
+    aiOlympus:
+        frameworkEntryPoints: []
+
+parametersSchema:
+    aiOlympus: structure([
+        frameworkEntryPoints: listOf(string())
+    ])
+
 services:
     -
-        class: Pekral\AiOlympus\PHPStan\ChangedLineManifest
-    -
-        class: Pekral\AiOlympus\PHPStan\ChangedLineManifestRule
-        arguments:
-            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
+        class: Pekral\AiOlympus\PHPStan\ReflectedMemberType
         tags:
-            - phpstan.rules.rule
+            - phpstan.broker.expressionTypeResolverExtension
     -
-        class: Pekral\AiOlympus\PHPStan\PrivateTestAccessRule
+        class: Pekral\AiOlympus\PHPStan\ChangedLineManifest
+        tags:
+            - phpstan.resultCacheValueExtension
+    -
+        class: Pekral\AiOlympus\PHPStan\ClosureSource
         arguments:
-            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
-            - @reflectionProvider
+            parser: @defaultAnalysisParser
+    -
+        class: Pekral\AiOlympus\PHPStan\DataCarrier
+        arguments:
+            parser: @defaultAnalysisParser
+    -
+        class: Pekral\AiOlympus\PHPStan\MethodParameterLimitRule
+        arguments:
+            frameworkEntryPoints: %aiOlympus.frameworkEntryPoints%
         tags:
             - phpstan.rules.rule
     -
         class: Pekral\AiOlympus\PHPStan\CallableParameterLimitRule
-        arguments:
-            - @Pekral\AiOlympus\PHPStan\ChangedLineManifest
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Pekral\AiOlympus\PHPStan\ChangedLineManifestRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Pekral\AiOlympus\PHPStan\PrivateTestAccessRule
         tags:
             - phpstan.rules.rule

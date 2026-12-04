@@ -1,21 +1,21 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace Pekral\AiOlympus\PHPStan;
 
 use PhpParser\Node;
-use PhpParser\Node\Expr\ArrowFunction;
-use PhpParser\Node\Expr\Closure;
-use PhpParser\Node\Stmt\ClassMethod;
-use PhpParser\Node\Stmt\Function_;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleError;
 use PHPStan\Rules\RuleErrorBuilder;
 
-/** @implements Rule<Function_|ClassMethod|Closure|ArrowFunction> */
-final class CallableParameterLimitRule implements Rule
+/**
+ * @implements \PHPStan\Rules\Rule<\PhpParser\Node\FunctionLike>
+ */
+final readonly class CallableParameterLimitRule implements Rule
 {
+
     public function __construct(private ChangedLineManifest $manifest) {}
 
     public function getNodeType(): string
@@ -25,60 +25,30 @@ final class CallableParameterLimitRule implements Rule
 
     public function processNode(Node $node, Scope $scope): array
     {
-        if (!$node instanceof Function_ && !$node instanceof ClassMethod && !$node instanceof Closure && !$node instanceof ArrowFunction) {
+        if ($node instanceof Node\Stmt\ClassMethod) {
+            // The class-level rule checks methods with their class contracts.
             return [];
         }
 
-        if (count($node->getParams()) <= 4 || !$this->manifest->intersects($scope->getFile(), $node->getStartLine(), $node->getEndLine())) {
-            return [];
-        }
+        $file = $scope->getTraitReflection()?->getFileName() ?? $scope->getFile();
 
-        if ($node instanceof ClassMethod && $this->isExemptConstructor($node, $scope)) {
-            return [];
-        }
-
-        if ($node instanceof ClassMethod && $this->isExternalSignature($node, $scope)) {
-            return [];
-        }
-
-        return [RuleErrorBuilder::message('PHP standard: a callable takes at most four parameters. Replace the long parameter list with a dedicated typed object.')
-            ->identifier('aiOlympus.callableParameterLimit')
-            ->line($node->getStartLine())
-            ->nonIgnorable()
-            ->build()];
+        return $this->applies($node, $file) ? [self::diagnostic($node)] : [];
     }
 
-    private function isExemptConstructor(ClassMethod $node, Scope $scope): bool
+    public function applies(Node\FunctionLike $node, string $file): bool
     {
-        if (strtolower($node->name->toString()) !== '__construct') {
-            return false;
-        }
-
-        return str_contains(str_replace('\\', '/', $scope->getFile()), '/app/Actions/');
+        return count($node->getParams()) > 4 && $this->manifest->intersects($file, $node->getStartLine(), $node->getEndLine());
     }
 
-    private function isExternalSignature(ClassMethod $node, Scope $scope): bool
+    /**
+     * @return \PHPStan\Rules\RuleError&\PHPStan\Rules\IdentifierRuleError&\PHPStan\Rules\LineRuleError
+     */
+    public static function diagnostic(Node\FunctionLike $node): RuleError
     {
-        if (!$scope->isInClass()) {
-            return false;
-        }
-
-        $class = $scope->getClassReflection();
-        $contracts = array_values($class->getInterfaces());
-        $parent = $class->getParentClass();
-        if ($parent !== null) {
-            $contracts[] = $parent;
-        }
-
-        foreach ($contracts as $contract) {
-            $file = $contract->getFileName();
-            if ($file === null || !str_contains(str_replace('\\', '/', $file), '/vendor/') || !$contract->hasNativeMethod($node->name->toString())) {
-                continue;
-            }
-
-            return true;
-        }
-
-        return false;
+        return RuleErrorBuilder::message(
+            'PHP standard: a callable takes at most four parameters. Replace the long parameter list with a dedicated typed object.',
+        )
+            ->identifier('aiOlympus.callableParameterLimit')->line($node->getStartLine())->nonIgnorable()->build();
     }
+
 }
