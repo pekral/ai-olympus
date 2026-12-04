@@ -684,7 +684,7 @@ test('the memory database is git-ignored, never installed, and fails safely (iss
     expect($rule)->toContain('`.claude/run/code-review-memory.sqlite`, and `.codex/run/code-review-memory.sqlite` under Codex');
     expect($rule)->toContain('A read or a write fails safely when `git check-ignore` does not confirm that the path is ignored and untracked.');
     expect($rule)->toContain('The installer never creates, changes, or deletes it.');
-    expect($rule)->toContain('It stores only solutions of resolved Critical code-review findings.');
+    expect($rule)->toContain('It stores only solutions of resolved Critical or recurring Moderate code-review findings.');
     expect($rule)->toContain('An agent never stops because the memory is unavailable.');
     expect($rule)->toContain('lists the extension under `suggest` in `composer.json` and does not require it');
 });

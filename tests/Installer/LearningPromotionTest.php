@@ -67,9 +67,6 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         ->toContain('check \'two occurrences with a threshold of three produce no candidate\'')
         ->toContain('check \'three records of one pull request count as one distinct task and give no candidate\'')
         ->toContain('check \'a recurring Moderate class becomes a memory candidate with its three pull request evidence records\'')
-        ->toContain('check \'peer reports in one pull request do not make a Moderate memory candidate\'')
-        ->toContain('check \'a one-off Moderate does not make a memory candidate\'')
-        ->toContain('check \'a finding below Moderate does not make a memory candidate\'')
         // The second list of the feedback run never overlaps the recurrences list and never misses a class outside it.
         ->toContain('check \'a recurring Critical class is in the recurrences list only, and a single one is in the second list only\'')
         ->toContain('check \'two resolved Critical pull requests four days apart are in the recurrences list and below the eligible thresholds')
@@ -86,7 +83,10 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         ->toContain('check \'two occurrences with a threshold of three give no eligible pattern\'')
         ->toContain('check \'three records of one pull request are one distinct task and no eligible pattern\'')
         ->toContain('check \'the confidence is the share of resolved records and gates the pattern\'')
-        ->toContain('check \'rewording the text of a learning changes neither its key nor its evidence\'');
+        ->toContain('check \'rewording the text of a learning changes neither its key nor its evidence\'')
+        ->toContain('check \'peer reports in one pull request do not make a Moderate memory candidate\'')
+        ->toContain('check \'a one-off Moderate does not make a memory candidate\'')
+        ->toContain('check \'a finding below Moderate does not make a memory candidate\'');
 
     expect(promotionFile('commands/_shared/propose-prevention.sh'))
         ->toContain('check \'the proposal names the target type, path, change, and the existing knowledge checked\'')
