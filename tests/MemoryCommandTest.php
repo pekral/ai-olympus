@@ -443,11 +443,13 @@ test('stats persist actual offers and confirmed use, and only propose stale less
     ]));
     installerWriteFile($root . '/.claude/run/legacy.json', (string) json_encode([
         ...memoryValidEntry(),
-        'added' => '',
+        'added' => '2000-01-01',
         'slug' => 'legacy-lesson',
     ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/stale.json')[0])->toBe(0)
         ->and(memoryRun($root, 'add', '--entry', '.claude/run/legacy.json')[0])->toBe(0);
+    (new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE))
+        ->exec('UPDATE memory_entries SET added = \'\' WHERE slug = \'legacy-lesson\'');
 
     [$initialExit, $initial] = memoryRun($root, 'stats');
     [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');

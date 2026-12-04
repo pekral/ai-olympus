@@ -39,7 +39,9 @@ The database holds the same fields in a table plus an FTS5 index over `trigger`,
 
 ### Offer and use statistics
 
-`memory stats` reports each lesson's actual `offered` and confirmed `used` counts, plus their last UTC dates. It proposes, but never removes, a lesson when it has not been offered or not been used for at least 60 days. A lesson with no event uses its `added` date as that age basis; a legacy entry without an `added` date is not inferred to be stale. `krang` records an offer only after a non-empty lesson slice is accepted into the recipient dispatch. It records use only after the fixing agent explicitly acknowledges the slug and names evidence in its handoff; an offer, candidate query, deduplication, or context pack never implies use. The report contains only slugs, counts, and dates, never lesson text. The telemetry columns upgrade atomically with existing stores and do not alter selection, ranking, dedupe, supersede, or entry retention.
+`memory stats` reports each lesson's actual `offered` and confirmed `used` counts, plus their last UTC dates. It proposes, but never removes, a lesson when it has not been offered or not been used for at least 60 days. A lesson with no event uses its `added` date as that age basis; a legacy entry without an `added` date is not inferred to be stale.
+
+`krang` records an offer only after a non-empty lesson slice is accepted into the recipient dispatch. It records use only after the fixing agent explicitly acknowledges the slug and names evidence in its handoff; an offer, candidate query, deduplication, or context pack never implies use. The report contains only slugs, counts, and dates, never lesson text. The telemetry columns upgrade atomically with existing stores and do not alter selection, ranking, dedupe, supersede, or entry retention.
 
 ### Read protocol (prevention and Critical remediation)
 
