@@ -37,6 +37,10 @@ The **code-review memory** of a project holds durable solutions of past Critical
 
 The database holds the same fields in a table plus an FTS5 index over `trigger`, `lesson`, `rule`, `evidence`, `paths`, and `example`. Existing untyped entries keep empty `category` and `cause_key` values; no run backfills them. A text field never carries a secret or personal data.
 
+### Offer and use statistics
+
+`memory stats` reports each lesson's actual `offered` and confirmed `used` counts, plus their last UTC dates. It proposes, but never removes, a lesson when it has not been offered or not been used for at least 60 days. A lesson with no event uses its `added` date as that age basis; a legacy entry without an `added` date is not inferred to be stale. `krang` records an offer only after a non-empty lesson slice is accepted into the recipient dispatch. It records use only after the fixing agent explicitly acknowledges the slug and names evidence in its handoff; an offer, candidate query, deduplication, or context pack never implies use. The report contains only slugs, counts, and dates, never lesson text. The telemetry columns upgrade atomically with existing stores and do not alter selection, ranking, dedupe, supersede, or entry retention.
+
 ### Read protocol (prevention and Critical remediation)
 
 A run reads the memory only for two narrow purposes: prevention before the initial implementation and first review round, or remediation when a code review in that run opens a **Critical** finding. A task that `<commands>/_shared/classify-risk.sh` classifies as `CRITICAL` does not trigger a read on its own.
@@ -50,6 +54,7 @@ A run reads the memory only for two narrow purposes: prevention before the initi
 3. The query runs only for `donatello` at the initial implementation dispatch and for a role that the first review round actually dispatches. Later review rounds, scoped validation, reporting, and agents outside those two phases do not receive a preventive read.
 4. Exit `0` with no items, exit `1`, exit `2`, or a failed context pack omits the slice and leaves the dispatch unchanged. Memory is advisory: the work continues without it.
 5. The result travels only in that recipient's dispatch prompt under `## Project memory — <role>`, introduced as known pitfalls to check. It never enters the shared brief, changes the assignment, scope, workflow, or checks, and never changes how lessons are written or stored.
+6. After a recipient accepts a non-empty packed slice, `krang` records only its `learnings` source slugs with `ai-olympus memory stats --offer <slug>…`. After a fixing-agent handoff explicitly confirms a slug and evidence, `krang` records it with `--use`; a failure is a note and leaves the workflow unchanged.
 
 #### Critical-finding remediation read
 
