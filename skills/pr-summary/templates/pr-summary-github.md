@@ -86,12 +86,13 @@
        the default branch has only the follow-up line. The comment is English
        and written for programmers. The findings new in this review come
        first. `### Already reported in an earlier review` renders only when
-       that group has a finding. The full rules are owned by
-       `@skills/pr-summary/SKILL.md` *Review-only run* and *The GitHub shape of
-       `Review findings`*. The section lists only the points that must be
-       resolved before the merge: a defect or an open question. It lists every
-       such point, and never an assumption, a hypothesis, or a point with no
-       evidence.
+       that group has a finding. The groups, the answer TL;DR, and
+       the rule that each finding is a TL;DR of its solution backed by evidence
+       are owned by `@skills/pr-summary/SKILL.md` *Review-only run* and *The GitHub
+       shape of `Review findings`*.
+       The section lists only the points that must be resolved before the
+       merge: a defect or an open question. It lists every such point,
+       and never an assumption, a hypothesis, or a point with no evidence.
 
      Already reported in a linked issue
        Render this section only when the caller passes at least one known point (a

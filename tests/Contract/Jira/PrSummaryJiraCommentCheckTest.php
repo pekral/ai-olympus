@@ -1357,7 +1357,10 @@ test('a finding that an already created task covers is never listed, only named 
     $template = packageSource('skills/pr-summary/templates/pr-summary-jira.md');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: findings: a finding that an already created task covers is no finding; name it with its link in the opening paragraph only: ')
+        ->and($process->getOutput())->toContain(
+            'violation: findings: a finding that an already created task covers is no finding; '
+                . 'name it with its link in the opening paragraph only: ',
+        )
         ->and($template)->not->toContain('h3. Already reported in a linked issue');
 });
 
@@ -1525,13 +1528,17 @@ function jiraSummaryComparableAdf(array $node): array
     return $node;
 }
 
-test('a point of the changes is bold only as a whole, the shape of a backward-compatibility break (issue #823)', function (string $point, int $exitCode): void {
+test('a point of the changes is bold only as a whole, the shape of a compatibility break (issue #823)', function (string $point, int $exitCode): void {
     $process = runJiraSummaryCheck(str_replace(jiraSummaryChangesLine(), $point, jiraSummaryWithoutCriteria()), 'none');
 
     expect($process->getExitCode())->toBe($exitCode)
-        ->and($process->getOutput())->toBe($exitCode === 0 ? '' : 'violation: changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $point . "\n");
+        ->and($process->getOutput())->toBe(
+            $exitCode === 0
+                ? ''
+                : 'violation: changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $point . "\n",
+        );
 })->with([
+    'one word bold' => ['* „Refresh products“ nyní aktualizuje *jen* produkty.', 2],
     'plain point' => ['* „Refresh products“ nyní aktualizuje jen produkty.', 0],
     'whole point bold' => ['* *„Refresh products“ už neaktualizuje kontakty.*', 0],
-    'one word bold' => ['* „Refresh products“ nyní aktualizuje *jen* produkty.', 2],
 ]);

@@ -151,36 +151,38 @@ test('both report templates render a Known points section with a link and the se
     'skills/code-review-github/templates/pr-comment-output.md',
 ]);
 
-test('the visible review shows the known points as one more collapsed block that no count includes', function (): void {
+test('the visible review names each known point only in its opening paragraph, and no count includes it (issue #823)', function (): void {
     $template = packageSource('skills/code-review-github/templates/review-body.md');
     $wrapper = packageSource('commands/_shared/code-review-github/post-inline-review.sh');
 
     expect($template)
-        ->toContain('One more collapsed block, **Known points**, comes after **Actionable comments**')
-        ->toContain('- **`Known points ({n})` renders only when the walkthrough sets `known_points`.**')
+        ->toContain('- **A known point is named only in the opening paragraph.**')
         ->toContain('A known point is no finding: it is in no Actionable comments entry, in no count, and in no verdict')
-        ->toContain('A last collapsed block, **Tracked security gaps**, comes after **Known points**')
+        ->toContain('A last collapsed block, **Tracked security gaps**, comes after **Actionable comments**')
         ->toContain('- **`Tracked security gaps ({n})` renders only when the walkthrough sets `tracked_security_gaps`.**')
         ->toContain('A row is `{severity, fix}`');
     expect($wrapper)
         ->toContain('known_points  optional, 1 to 30 rows {title, place, issue, covers}')
         ->toContain('known_points must hold 1 to 30 rows of a title, an optional place');
     expect(packageSource('rules/code-review/general.md'))
-        ->toContain('then a collapsed **Known points** block (only when a linked issue already reports a finding)');
+        ->toContain('one sentence with the link of each already created task that covers a finding');
 });
 
-test('the tracker comment lists the new findings first and the known points after them, on every target', function (): void {
+test('the tracker comment never lists a known point on JIRA and lists it after the new findings elsewhere (issue #823)', function (): void {
     $skill = packageSource('skills/pr-summary/SKILL.md');
     $section = packageSection($skill, '### Known points', '### An issue with several pull requests');
 
     expect($section)
-        ->toContain('- **New findings come first, then the known points.**')
+        ->toContain('- **Elsewhere, new findings come first, then the known points.**')
+        ->toContain('`check-jira-comment.php` refuses the retired group `Already reported in a linked issue`.')
         ->toContain('- **A known point is no point to resolve.** It carries no severity label and no count')
         ->toContain('`@rules/reports/general.md` *Three exceptions, and there is no fourth*');
 
-    foreach (['github', 'jira', 'bugsnag'] as $target) {
+    foreach (['github', 'bugsnag'] as $target) {
         expect(packageSource('skills/pr-summary/templates/pr-summary-' . $target . '.md'))->toContain('Already reported in a linked issue');
     }
+
+    expect(packageSource('skills/pr-summary/templates/pr-summary-jira.md'))->not->toContain('h3. Already reported in a linked issue');
 });
 
 test('the loaders carry the links the rule reads', function (): void {
@@ -278,7 +280,7 @@ test('a security known point shows only its link in every output', function (): 
     $wrapper = packageSource('commands/_shared/code-review-github/post-inline-review.sh');
 
     expect($wrapper)
-        ->toContain('then "- **Security point** — \\($link): a linked issue already reports this point."')
+        ->toContain('then "A security point is covered by the already created task \\($link)."')
         ->toContain('a security row holds only the issue URL and security true")')
         ->and(str_contains($wrapper, 'owns it there'))->toBeFalse()
         ->and(packageSource('skills/_shared/check-cr-header.sh'))
@@ -288,7 +290,7 @@ test('a security known point shows only its link in every output', function (): 
         )
         ->toContain('"a security known point with text after its link is refused: $tail_case" 3')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **A security known point carries only its link.**')
-        ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **On JIRA the bullet opens with the change type of its finding,**')
+        ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **On JIRA, and in a review-only run on GitHub, a known point is never listed.**')
         ->and(packageSource('skills/code-review-github/templates/review-body.md'))
         ->toContain('A security known point is the row `{issue, security: true}`')
         ->and(packageSource('agents/leonardo.md'))
@@ -296,7 +298,7 @@ test('a security known point shows only its link in every output', function (): 
             'is the record line `**Security point** — **Linked issue:** <URL>` and the walkthrough row `{issue, security: true}`, and nothing more.',
         );
 
-    foreach (['github', 'jira', 'bugsnag'] as $target) {
+    foreach (['github', 'bugsnag'] as $target) {
         expect(packageSource('skills/pr-summary/templates/pr-summary-' . $target . '.md'))
             ->toContain('A security known point is only the link and one neutral sentence that a linked issue already reports it.');
     }

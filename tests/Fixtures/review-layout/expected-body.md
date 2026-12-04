@@ -1,3 +1,5 @@
+Before the merge, three points to fix remain. The pull-request author should fix the three points marked “Fix in this PR”. 👍
+
 A workspace owner can now invite a colleague by e-mail from the workspace settings or the API. The colleague opens a one-time link, sets a password and joins as a member; the owner sees open invitations and can cancel them. Two Critical findings block the merge: a link works more than once, and an expired link still lets the colleague in.
 
 <details>
@@ -73,17 +75,20 @@ sequenceDiagram
 <dd>
 <br>
 
-**🔴 Critical 1 — An invitation link can be used more than once** · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
+🔴 **(bug):** An invitation link can be used more than once · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
 The controller finds the invitation by token and never marks it accepted, so a forwarded link adds another member.
-**Fix:** accept only an invitation that is not accepted yet, and mark it accepted in the same step.
+**How to fix:** accept only an invitation that is not accepted yet, and mark it accepted in the same step.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
-**🔴 Critical 2 — An expired invitation still lets the colleague in** · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
+🔴 **(bug):** An expired invitation still lets the colleague in · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
 <code>expires&#95;at</code> is written but never read, so a link older than 7 days still adds a member (issue #593, *The rules*).
-**Fix:** accept only an invitation whose expiry is still in the future.
+**How to fix:** accept only an invitation whose expiry is still in the future.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
-**🟠 Moderate 1 — The daily invitation limit has its own counter** · <code>app/Http/Controllers/Workspace/InvitationController.php&#58;27</code>
+🟡 **(bug):** The daily invitation limit has its own counter · <code>app/Http/Controllers/Workspace/InvitationController.php&#58;27</code>
 <code>app/Support/RateLimit/DailyQuota.php&#58;12</code> already counts a per-user daily quota, and the API entry point skips the new counter.
-**Fix:** use the existing daily quota in both entry points, with a limit of 20 invitations per owner a day.
+**How to fix:** use the existing daily quota in both entry points, with a limit of 20 invitations per owner a day.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
 </dd>
 </dl>
