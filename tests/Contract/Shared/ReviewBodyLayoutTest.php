@@ -186,14 +186,14 @@ function renderReview(array $walkthroughChanges = [], ?array $findings = null): 
     return $result;
 }
 
-/**
- * Compares rendered text with a committed expected file, or rewrites the file when the update flag is set.
- */
 function reviewLayoutOpening(): string
 {
     return 'Before the merge, three points to fix remain. The pull-request author should fix the three points marked “Fix in this PR”. 👍';
 }
 
+/**
+ * Compares rendered text with a committed expected file, or rewrites the file when the update flag is set.
+ */
 function reviewLayoutGolden(string $name, string $actual): string
 {
     $path = reviewLayoutFixtureDir() . '/' . $name;
@@ -261,10 +261,10 @@ test(
                 '<summary><strong>Actionable comments (3)</strong>',
             ],
         );
-    
+
         $sorted = $positions;
         sort($sorted);
-    
+
         expect($positions[0])->toBe(0)
             ->and($positions)->not->toContain(false)
             ->and($positions)->toBe($sorted);
@@ -284,14 +284,14 @@ test(
     'the summary holds 500 code points at most: 499 and 500 pass, 501 is refused and nothing is posted',
     function (int $length, bool $accepted): void {
         $review = renderReview(['tldr' => str_repeat('a', $length)]);
-    
+
         if ($accepted) {
             expect($review['exit'])->toBe(0, $review['stderr'])
                 ->and($review['visible'])->toStartWith(reviewLayoutOpening() . "\n\n" . str_repeat('a', $length) . "\n\n<details>");
-    
+
             return;
         }
-    
+
         expect($review['exit'])->toBe(1)
             ->and($review['requests'])->toBe(0)
             ->and($review['stderr'])->toContain('tldr is ' . $length . ' characters once normalised');

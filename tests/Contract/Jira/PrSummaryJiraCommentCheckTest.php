@@ -532,7 +532,10 @@ test('every finding but a question carries the paragraph How to fix and then its
 
 test('a follow-up task closes with the sentence that the task is not created yet, in either language', function (string $decision): void {
     $process = runJiraSummaryCheck(
-        jiraSummaryWithoutCriteria([jiraSummaryFirstItem() => jiraSummaryFirstFinding() . "\n  *How to fix:* keep the order.\n" . $decision]),
+        jiraSummaryWithoutCriteria([
+            jiraSummaryFirstItem() => str_replace(['🔴', '#ae2e24'], ['🟡', '#946f00'], jiraSummaryFirstFinding())
+                . "\n  *How to fix:* keep the order.\n" . $decision,
+        ]),
         'none',
     );
 
@@ -1538,7 +1541,21 @@ test('a point of the changes is bold only as a whole, the shape of a compatibili
                 : 'violation: changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $point . "\n",
         );
 })->with([
+    'asterisk inside a word' => ['* Limit se zvedne z 2*3 na 3*4 položky.', 0],
     'one word bold' => ['* „Refresh products“ nyní aktualizuje *jen* produkty.', 2],
     'plain point' => ['* „Refresh products“ nyní aktualizuje jen produkty.', 0],
     'whole point bold' => ['* *„Refresh products“ už neaktualizuje kontakty.*', 0],
+]);
+
+test('a Critical or security finding is never proposed as a follow-up task (issue #823)', function (string $finding): void {
+    $item = $finding . "\n" . jiraSummaryHowToFix() . "\n" . jiraSummaryFollowUp();
+    $process = runJiraSummaryCheck(str_replace(jiraSummaryFirstItem(), $item, jiraSummaryWithoutCriteria()), 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain(
+            'violation: findings: a Critical or security finding is fixed in this ticket and never becomes a follow-up task: ' . $finding,
+        );
+})->with([
+    'critical bug' => [jiraSummaryFirstFinding()],
+    'moderate security' => [jiraSummaryFindingLine('security', 'Token se zapisuje do logu.', '🟡')],
 ]);

@@ -165,7 +165,7 @@ function jiraSummaryChangesViolations(array $blocks): array
     foreach ($block['body'] as $line) {
         $point = substr($line, strlen('* '));
 
-        $partlyBold = preg_match('/\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
+        $partlyBold = preg_match('/(?<![\p{L}\p{N}])\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
 
         if (preg_match('/^\* \S/u', $line) === 1 && $partlyBold) {
             $violations[] = 'changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $line;
@@ -519,6 +519,11 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
         ? $paragraphs === []
         : $preExisting || count($paragraphs) === 2 && preg_match(JIRA_SUMMARY_HOW_TO_FIX, $paragraphs[0]) === 1
             && (preg_match(JIRA_SUMMARY_FIX_HERE, $decision) === 1 || preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1);
+
+    if (!$question && !$preExisting && preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1
+        && ($match['icon'] === '🔴' || $match['type'] === 'security')) {
+        $violations[] = 'findings: a Critical or security finding is fixed in this ticket and never becomes a follow-up task: ' . $line;
+    }
 
     return $shaped ? $violations : [
         ...$violations,

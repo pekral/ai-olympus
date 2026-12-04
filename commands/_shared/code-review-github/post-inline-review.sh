@@ -117,6 +117,9 @@
 #                                  A known point is no finding: one sentence of the opening paragraph names it with its
 #                                  link, and no entry and no count includes it.
 #                                  Left out when none exists
+#                    tested        optional, one sentence of 1 to 400 characters on what the walkthrough clicked through
+#                                  and what it did not try. It closes the opening paragraph, after 👍, and mentions nobody.
+#                                  Left out when no walkthrough ran
 #
 # Behavior of post:
 #   1. Validate the findings, the walkthrough, and the record. A bad document, a record that check-cr-header.sh
@@ -339,6 +342,7 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.type != "question" or (.decision == null and .suggestion == null and .kind == null); "a question carries no decision, no suggestion, and no kind")
     | req(.decision != "on-default-branch" or .suggestion == null; "a bug already on the default branch gets no fix advice: leave out suggestion")
     | req((.decision == "follow-up") == (.follow_up_reason != null); "follow_up_reason is set exactly when decision is follow-up")
+    | req(.decision != "follow-up" or (.severity != "Critical" and .type != "security" and .security_assessment == null); "a Critical or security finding is fixed in this pull request: it never becomes a follow-up task")
     | req(.follow_up_reason == null or (.follow_up_reason | isstr(400) and (test("@[A-Za-z0-9]") | not)); "follow_up_reason must be 1 to 400 characters and mention nobody")
     | req(.suggestion == null or (.suggestion | isstr(4000) and (printable | test("\\S"))); "suggestion must be 1 to 4000 characters of code when set")
     | req(.suggestion == null or (.suggestion | printable | test("<!--\\s*cr-") | not); "suggestion must not contain an agent marker")
@@ -439,7 +443,8 @@ def level_name: ["Trivial", "Simple", "Moderate", "Complex", "Critical"][. - 1];
 def testfile: ascii_downcase | test($test_re);
 ($files[0] | map(.filename, (.previous_filename // empty)) | map({key: ., value: true}) | from_entries) as $changed
 | req(type == "object"; "the walkthrough must be a JSON object")
-| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "since"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "since", "tested"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(.tested == null or (.tested | isstr(400) and (test("@[A-Za-z0-9]") | not)); "walkthrough tested must be 1 to 400 characters and mention nobody when set")
 | req(.since == null or (.since | type == "string" and test("^[0-9a-f]{40}$")); "walkthrough since must be a full 40-character commit SHA when set")
 | req(.tldr | isstr(1000); "walkthrough tldr must be 1 to 500 characters")
 | req(.tldr | printable | split("\n") | all(test("^\\s*[#>|<]") | not); "the walkthrough tldr is plain sentences: no line starts with #, >, |, or <")
@@ -462,7 +467,7 @@ def testfile: ascii_downcase | test($test_re);
       and (.severity | IN("High", "Moderate", "Low"))
       and (.fix | isstr(300) and test("^https://(github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]{0,8}|[a-z0-9][a-z0-9-]*\\.atlassian\\.net/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$"))));
     "tracked_security_gaps takes only original severity and a verified fix URL")
-| req([.tldr, .description, .title, (.areas | if type == "array" then .[] | objects | .layer, .summary, (.files | arrays | .[]) else empty end), (.test_routes // [] | .[] | .path, .try), (.known_points // [] | .[] | .title, .covers)] | map(select(type == "string") | printable) | all(nocode); "the walkthrough carries no code: no fenced block in the tldr, the description, the title, a layer, a summary, a file, or a line to try")
+| req([.tldr, .description, .title, (.areas | if type == "array" then .[] | objects | .layer, .summary, (.files | arrays | .[]) else empty end), (.test_routes // [] | .[] | .path, .try), (.known_points // [] | .[] | .title, .covers), .tested] | map(select(type == "string") | printable) | all(nocode); "the walkthrough carries no code: no fenced block in the tldr, the description, the title, a layer, a summary, a file, or a line to try")
 | req((.areas | type) == "array" and (.areas | length) >= 1 and (.areas | length) <= 20; "walkthrough areas must hold 1 to 20 rows")
 | req(.areas | all(type == "object" and ((keys - ["layer", "files", "summary"]) | length) == 0 and (.layer | isstr(100)) and (.summary | isstr(300))
     and ((.files | type) == "array") and (.files | length) >= 1 and (.files | length) <= 500 and (.files | all(relpath))); "every walkthrough area needs a layer, a summary, and 1 to 500 relative file paths")
@@ -476,6 +481,7 @@ def testfile: ascii_downcase | test($test_re);
     since: (.since | if . == null then null else .[0:7] end),
     title: (.title | if . == null then null else oneline | inert end),
     description: (.description | oneline | inert),
+    tested: (.tested | if . == null then null else oneline | inert end),
     areas: [.areas[] | {layer: (.layer | cell), summary: (.summary | cell),
         files: ((.files | length) as $n | (.files[0:4] | map("`" + gsub("`"; "") + "`" | inert) | join(", ")) + (if $n > 4 then " and \($n - 4) more" else "" end))}],
     effort: "\(.effort.level) (\(.effort.level | level_name)) | ~\(.effort.minutes) minutes",
@@ -533,13 +539,14 @@ def code_part: if .suggestion == null then "" else "\n**Suggested code**\(replac
 def entry: "\(icon) **(\(.label)):** \(.title | oneline)\(place)\n\(.problem | oneline)\(fix_part)\(typed_security)\(if .show then code_part else "" end)\(decision_line)\(shot_lines)";
 # The opening paragraph: what is left before the merge, the already created tasks that cover a finding, who must act
 # (each mention starts its sentence), the proposed follow-up tasks, and the closing thumbs-up.
-def summary($entries; $known):
+def summary($entries; $known; $withheld; $tested):
   [$entries[] | select(.label != "question" and .decision == "fix")] as $fixes
   | ([$entries[] | select(.label == "question")] | length) as $questions
   | ([$entries[] | select(.label != "question" and .decision != "fix")] | length) as $follow
   | ([($fixes | length | select(. > 0) | count_of("point to fix"; "points to fix")), ($questions | select(. > 0) | count_of("question to confirm"; "questions to confirm"))]) as $left
   | ([$fixes[] | .author | select(. != null)] | unique) as $authors
-  | [if $left == [] then "Nothing is left to fix before the merge."
+  | [if $withheld > 0 and $left == [] then "The review lists no point to fix here."
+     elif $left == [] then "Nothing is left to fix before the merge."
      else "Before the merge, \($left | join(" and ")) \(if ($fixes | length) + $questions == 1 then "remains" else "remain" end)." end]
   + $known
   + (if ($authors | length) == 1 then [$fixes | length | "\($authors[0]) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
@@ -547,9 +554,10 @@ def summary($entries; $known):
        + ([$fixes[] | select(.author == null)] | length | if . == 0 then [] else ["The pull-request author should fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."] end) end)
   + (if $questions == 0 then [] elif $questions == 1 then ["The question below needs a human decision."] else ["The \($questions | words) questions below need a human decision."] end)
   + (if $follow == 0 then [] elif $follow == 1 then ["I propose one point as a follow-up task."] else ["I propose \($follow | words) points as follow-up tasks."] end)
-  | join(" ") + " 👍";
+  | join(" ") + (if $withheld > 0 then "" else " 👍" end) + (if $tested == null then "" else " " + $tested end);
 def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<dl>\n<dd>\n<br>\n\n\($content)\n\n</dd>\n</dl>\n</details>";
 [.[] | select(.class == "listed") | .f] as $listed
+| ([.[] | select(.class == "withheld")] | length) as $withheld_count
 # The suggested code fits the budget of the body: it is shown in entry order, Critical first, while the code parts
 # shown so far fit `$budget` characters; from the first code part past the budget on, every code part is left out, and
 # each entry keeps its Fix sentence.
@@ -559,7 +567,7 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
        | if $c > 0 and (.full | not) and .used + $c <= $budget then .used += $c | .out += [$f + {show: true}]
          else (if $c > 0 then .full = true else . end) | .out += [$f + {show: false}] end)) as $coded
 | [$coded.out[] | entry] as $entries
-| summary($coded.out; $walk.known) as $summary
+| summary($coded.out; $walk.known; $withheld_count; $walk.tested) as $summary
 | $walk.tldr as $tldr_block
 | collapsed("<strong>Merge Risk:</strong> <strong>\($risk.icon) \($risk.grade | .[0:1] | ascii_upcase)\($risk.grade | .[1:])</strong> · up to <code>\($short)</code>"; $risk.sentence) as $risk_block
 | (([$walk.description]
@@ -2158,6 +2166,26 @@ Outside the diff.
     run_post "[$(jq -c "$dbad" <<<"$f_mod")]"
     check "an invalid decision is refused: $dbad" "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   done
+  local fbad
+  for fbad in '.severity = "Critical"' '.type = "security"' '.security_assessment = "Untrusted data: the token."'; do
+    run_post "[$(jq -c "$fbad | .decision = \"follow-up\" | .follow_up_reason = \"It takes longer.\"" <<<"$f_mod")]"
+    check "a Critical or security finding never becomes a follow-up task: $fbad" \
+      "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'never becomes a follow-up task' "$tmp/stderr" && echo yes || echo no)"
+  done
+
+  # 13b. a withheld finding never lets the opening paragraph say that nothing is left, and the tested sentence closes it
+  local f_wh_only
+  f_wh_only="{\"finding_id\":\"$id3\",\"severity\":\"Critical\",\"title\":\"Hard-coded token\",\"path\":\"src/A.php\",\"line\":10,\"problem\":\"p\",\"impact\":\"i\",\"fix\":\"f\",\"do_not_file_publicly\":true}"
+  GH_PRIVATE_VALUE=false run_post "[$f_wh_only]"
+  check 'a round whose only finding is withheld claims no status and has no thumbs-up' \
+    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | startswith("The review lists no point to fix here.\n\n") and (contains("Nothing is left to fix") | not)' || echo no)"
+  jq -c '.tested = "I clicked through the invitation form; I did not try the API."' "$tmp/walk.json" >"$tmp/walk-tested.json"
+  WALK_FILE="$tmp/walk-tested.json" run_post '[]'
+  check 'the tested sentence closes the opening paragraph after the thumbs-up' \
+    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | startswith("Nothing is left to fix before the merge. 👍 I clicked through the invitation form; I did not try the API.\n\n")' || echo no)"
+  jq -c '.tested = "@octocat clicked it."' "$tmp/walk.json" >"$tmp/walk-tested-bad.json"
+  WALK_FILE="$tmp/walk-tested-bad.json" run_post '[]'
+  check 'a tested sentence that mentions someone is refused' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
 
   # 14. suggested code: a finding's code renders as a fenced block under its Fix sentence, in the language of its file,
   # with a fence no line of the code closes; the body never fails on its length, a withheld finding shows no code, and
