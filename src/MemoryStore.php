@@ -4,8 +4,6 @@ declare(strict_types = 1);
 
 namespace Pekral\AiOlympus;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -154,7 +152,7 @@ final readonly class MemoryStore
 
     public function record(array $slugs, string $date, bool $used): array
     {
-        return $this->recordTelemetry($slugs, $date, $used ? 'uses' : 'offers', $used ? 'last_used' : 'last_offered');
+        return (new MemoryStatistics($this->pdo))->record($slugs, $date, $used);
     }
 
     /**
@@ -162,23 +160,7 @@ final readonly class MemoryStore
      */
     public function statistics(string $today, int $days): array
     {
-        $cutoff = (new DateTimeImmutable($today, new DateTimeZone('UTC')))
-            ->modify('-' . $days . ' days')
-            ->format('Y-m-d');
-
-        $items = [];
-        $candidates = [];
-
-        foreach ($this->statisticsRows() as $row) {
-            [$item, $candidate] = $this->statisticsRow($row, $cutoff);
-            $items[] = $item;
-
-            if ($candidate !== null) {
-                $candidates[] = $candidate;
-            }
-        }
-
-        return ['items' => $items, 'removal_candidates' => $candidates];
+        return (new MemoryStatistics($this->pdo))->statistics($today, $days);
     }
 
     public static function assertDriver(string $driver): void
@@ -209,96 +191,6 @@ final readonly class MemoryStore
         }
 
         return $inserted;
-    }
-
-    private function recordTelemetry(array $slugs, string $date, string $count, string $last): array
-    {
-        $slugs = array_values(array_unique($slugs));
-        sort($slugs);
-
-        if ($slugs === []) {
-            return [];
-        }
-
-        $parameters = array_combine(
-            array_map(static fn (int $index): string => ':slug' . $index, array_keys($slugs)),
-            $slugs,
-        );
-        $placeholders = implode(', ', array_keys($parameters));
-
-        try {
-            $this->pdo->exec('BEGIN IMMEDIATE');
-            $found = $this->updateTelemetry($parameters, $placeholders, $date, $count, $last);
-            $this->pdo->exec('COMMIT');
-        } catch (PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-
-            throw MemoryUnavailable::operation($exception->getMessage());
-        }
-
-        return $found;
-    }
-
-    /**
-     * @return list<array{slug: string, offers: string, uses: string, last_offered: string, last_used: string, added: string}>
-     */
-    private function statisticsRows(): array
-    {
-        try {
-            /** @var \PDOStatement $statement */
-            $statement = $this->pdo->query('SELECT slug, offers, uses, last_offered, last_used, added FROM memory_entries ORDER BY slug');
-
-            return $statement->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $exception) {
-            throw MemoryUnavailable::operation($exception->getMessage());
-        }
-    }
-
-    /**
-     * @param array{slug: string, offers: string, uses: string, last_offered: string, last_used: string, added: string} $row
-     * @return array<int, array<string, bool|int|string>|null>
-     */
-    private function statisticsRow(array $row, string $cutoff): array
-    {
-        $notOffered = $this->olderThan($row['last_offered'] === '' ? $row['added'] : $row['last_offered'], $cutoff);
-        $notUsed = $this->olderThan($row['last_used'] === '' ? $row['added'] : $row['last_used'], $cutoff);
-        $candidate = !$notOffered && !$notUsed
-            ? null
-            : [
-                'not_offered' => $notOffered, 'not_used' => $notUsed, 'slug' => $row['slug'],
-            ];
-
-        return [
-            [
-                'last_offered' => $row['last_offered'], 'last_used' => $row['last_used'],
-                'offered' => (int) $row['offers'], 'slug' => $row['slug'], 'used' => (int) $row['uses'],
-            ], $candidate,
-        ];
-    }
-
-    private function updateTelemetry(array $parameters, string $placeholders, string $date, string $count, string $last): array
-    {
-        /** @var \PDOStatement $foundStatement */
-        $foundStatement = $this->pdo->prepare('SELECT slug FROM memory_entries WHERE slug IN (' . $placeholders . ') ORDER BY slug');
-        $foundStatement->execute($parameters);
-        /** @var list<array{slug: string}> $rows */
-        $rows = $foundStatement->fetchAll(PDO::FETCH_ASSOC);
-        $found = array_column($rows, 'slug');
-
-        if ($found === []) {
-            return [];
-        }
-
-        /** @var \PDOStatement $update */
-        $update = $this->pdo->prepare(
-            'UPDATE memory_entries SET ' . $count . ' = ' . $count . ' + 1, '
-            . $last . ' = :date WHERE slug IN (' . $placeholders . ')',
-        );
-        $update->execute([':date' => $date] + $parameters);
-
-        return $found;
     }
 
     /**
@@ -447,11 +339,6 @@ final readonly class MemoryStore
         $index->execute($values + [':id' => $this->pdo->lastInsertId()]);
 
         return 1;
-    }
-
-    private function olderThan(string $date, string $cutoff): bool
-    {
-        return $date !== '' && $date <= $cutoff;
     }
 
     private static function upgrade(PDO $pdo): void
