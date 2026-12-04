@@ -185,8 +185,7 @@ final readonly class MemoryStore
      */
     private function updatedPaths(array $rows, array $renames): array
     {
-        $updates = [];
-        $applied = [];
+        [$updates, $applied] = [[], []];
 
         foreach ($rows as $row) {
             $paths = $row['paths'] === '' ? [] : explode("\n", $row['paths']);
@@ -207,16 +206,15 @@ final readonly class MemoryStore
     private function applyPathUpdates(array $updates): void
     {
         $cases = [];
-        $ids = [];
         $parameters = [];
 
         foreach ($updates as $id => $paths) {
             $cases[] = 'WHEN :id' . $id . ' THEN :paths' . $id;
-            $ids[] = ':id' . $id;
             $parameters[':id' . $id] = $id;
             $parameters[':paths' . $id] = $paths;
         }
 
+        $ids = array_map(static fn (int $id): string => ':id' . $id, array_keys($updates));
         /** @var \PDOStatement $statement */
         $statement = $this->pdo->prepare(
             'UPDATE memory_entries SET paths = CASE id ' . implode(' ', $cases) . ' END WHERE id IN (' . implode(', ', $ids) . ')',
