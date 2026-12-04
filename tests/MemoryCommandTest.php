@@ -414,7 +414,7 @@ test('paths reports an empty state without creating memory and ignores paths tha
         'paths' => ['src/Present.php'],
     ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
-    [$presentExit, $present] = memoryRun($root, 'paths', '--update');
+    [$presentExit, $present] = memoryRun($root, 'paths');
 
     expect($emptyExit)->toBe(0)
         ->and($created)->toBeFalse()
@@ -449,17 +449,26 @@ test('paths fails open when a legacy database has no stored paths column', funct
     installerRemoveDirectory($root);
 });
 
-test('paths updates edited one-to-one renames after prior copies but retains deleted and split-path lessons', function (): void {
+test('paths applies explicit mappings to committed and uncommitted moves without deleting lessons', function (): void {
     $root = memoryRepository();
     installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
     installerWriteFile($root . '/legacy/Changed.php', "one\ntwo\nthree\nfour\nfive\n");
     installerWriteFile($root . '/legacy/Split.php', "first\nsecond\n");
+    installerWriteFile($root . '/legacy/Staged.php', "<?php\n");
+    installerWriteFile($root . '/legacy/Unstaged.php', "<?php\n");
     memoryPublish($root, 'legacy');
     installerWriteFile($root . '/.claude/run/entry.json', (string) json_encode([
         'added' => '2026-12-03',
         'evidence' => 'https://example.test/pull/735',
         'lesson' => 'Preserve the component guard.',
-        'paths' => ['legacy/OldAlpha.php', 'legacy/Changed.php', 'legacy/Deleted.php', 'legacy/Split.php'],
+        'paths' => [
+            'legacy/OldAlpha.php',
+            'legacy/Changed.php',
+            'legacy/Deleted.php',
+            'legacy/Split.php',
+            'legacy/Staged.php',
+            'legacy/Unstaged.php',
+        ],
         'role' => 'shared',
         'rule' => 'Keep its existing guard when editing it.',
         'slug' => 'renamed-component',
@@ -481,30 +490,66 @@ test('paths updates edited one-to-one renames after prior copies but retains del
     installerWriteFile($root . '/modern/PartTwo.php', "second\n");
     installerWriteFile($root . '/modern/Unrelated.php', "<?php\n");
     memoryPublishAll($root);
+    exec('git -C ' . escapeshellarg($root) . ' mv legacy/Staged.php modern/Staged.php 2>&1');
+    rename($root . '/legacy/Unstaged.php', $root . '/modern/Unstaged.php');
 
     [, $before] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
     [$reportedExit, $reported] = memoryRun($root, 'paths');
-    [$updatedExit, $updated] = memoryRun($root, 'paths', '--update');
+    [$updatedExit, $updated] = memoryRun(
+        $root,
+        'paths',
+        '--update',
+        'legacy/Changed.php=modern/Changed.php',
+        '--update',
+        'legacy/OldAlpha.php=modern/NewBeta.php',
+        '--update',
+        'legacy/Staged.php=modern/Staged.php',
+        '--update',
+        'legacy/Unstaged.php=modern/Unstaged.php',
+    );
     [, $renamed] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
     [, $changed] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/Changed.php');
+    [, $staged] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/Staged.php');
+    [, $unstaged] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/Unstaged.php');
     [, $deleted] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'legacy/Deleted.php');
 
     expect($reportedExit)->toBe(0)
         ->and(memorySlugs($before))->toBe([])
         ->and(json_decode($reported, associative: true))->toBe([
             'memory' => MEMORY_DATABASE,
-            'missing' => ['legacy/Changed.php', 'legacy/Deleted.php', 'legacy/OldAlpha.php', 'legacy/Split.php'],
+            'missing' => [
+                'legacy/Changed.php',
+                'legacy/Deleted.php',
+                'legacy/OldAlpha.php',
+                'legacy/Split.php',
+                'legacy/Staged.php',
+                'legacy/Unstaged.php',
+            ],
             'updated' => [],
         ])
         ->and($updatedExit)->toBe(0)
         ->and(json_decode($updated, associative: true))->toBe([
             'memory' => MEMORY_DATABASE,
             'missing' => ['legacy/Deleted.php', 'legacy/Split.php'],
-            'updated' => ['legacy/Changed.php' => 'modern/Changed.php', 'legacy/OldAlpha.php' => 'modern/NewBeta.php'],
+            'updated' => [
+                'legacy/Changed.php' => 'modern/Changed.php',
+                'legacy/OldAlpha.php' => 'modern/NewBeta.php',
+                'legacy/Staged.php' => 'modern/Staged.php',
+                'legacy/Unstaged.php' => 'modern/Unstaged.php',
+            ],
         ])
         ->and(memorySlugs($renamed))->toBe(['renamed-component'])
         ->and(memorySlugs($changed))->toBe(['renamed-component'])
-        ->and(memoryItems($renamed)[0]['paths'])->toBe(['modern/NewBeta.php', 'modern/Changed.php', 'legacy/Deleted.php', 'legacy/Split.php'])
+        ->and(memorySlugs($staged))->toBe(['renamed-component'])
+        ->and(memorySlugs($unstaged))->toBe(['renamed-component'])
+        ->and(memoryItems($renamed)[0]['paths'])->toBe([
+            'modern/NewBeta.php',
+            'modern/Changed.php',
+            'legacy/Deleted.php',
+            'legacy/Split.php',
+            'modern/Staged.php',
+            'modern/Unstaged.php',
+        ])
         ->and(memorySlugs($deleted))->toBe(['renamed-component']);
 
     installerRemoveDirectory($root);
@@ -533,7 +578,12 @@ test('paths rolls back a failed index rebuild and leaves the old lesson path int
     $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
     $pdo->exec('DROP TABLE memory_fts; CREATE TABLE memory_fts (rowid INTEGER)');
 
-    [$exitCode, $stdout, $stderr] = memoryRun($root, 'paths', '--update');
+    [$exitCode, $stdout, $stderr] = memoryRun(
+        $root,
+        'paths',
+        '--update',
+        'legacy/OldAlpha.php=modern/NewBeta.php',
+    );
     $statement = $pdo->query('SELECT paths FROM memory_entries WHERE slug = "rename-rollback"');
     $storedPath = $statement === false ? '' : (string) $statement->fetchColumn();
 
@@ -771,7 +821,7 @@ test('the memory command explains its usage, and a query never takes free text',
     'a run directory the memory never lives in' => ['query', '--role', 'donatello', '--symbol', 'a', '--run-dir', 'build/run'],
     'migrate with an unknown flag' => ['migrate', '--force', 'x'],
     'no action' => [],
-    'paths with duplicate update flags' => ['paths', '--update', '--update'],
+    'paths with an incomplete update mapping' => ['paths', '--update', 'legacy/Old.php'],
 ]);
 
 test('the help text advertises the memory command', function (): void {
@@ -781,7 +831,7 @@ test('the help text advertises the memory command', function (): void {
 
     expect($output)->toContain(
         'memory migrate | memory add --entry <file.json> | memory query --role <role> '
-        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>] | memory paths [--update]',
+        . '[--path <p> --symbol <s>] [--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>]...',
     );
     expect($output)->toContain('per-user code-review memory (SQLite with FTS5)');
 });

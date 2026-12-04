@@ -21,7 +21,7 @@ final class MemoryCommand
         . ' | ai-olympus memory add --entry <file.json> [--run-dir <dir>]'
         . ' | ai-olympus memory query --role <role> [--path <p> | --symbol <s>]...'
         . ' [--category <category> --cause-key <cause-key>] [--limit <n>] [--run-dir <dir>]'
-        . ' | ai-olympus memory paths [--update] [--run-dir <dir>]';
+        . ' | ai-olympus memory paths [--update <old>=<new>]... [--run-dir <dir>]';
 
     /**
      * @param array<int, string> $argv
@@ -48,7 +48,7 @@ final class MemoryCommand
             return match ($action) {
                 'migrate' => self::migrate($root, $location, $flags['--source'][0] ?? self::DEFAULT_SOURCE),
                 'add' => self::add($root, $location, $flags['--entry'][0]),
-                'paths' => self::paths($root, $location, isset($flags['--update'])),
+                'paths' => self::paths($root, $location, self::pathUpdates($flags) ?? []),
                 default => self::query($root . '/' . $location, $flags, $limit ?? self::DEFAULT_LIMIT),
             };
         } catch (MemoryUnavailable $exception) {
@@ -96,6 +96,7 @@ final class MemoryCommand
         return match ($action) {
             'add' => isset($flags['--entry']),
             'query' => self::validQuery($flags),
+            'paths' => self::pathUpdates($flags) !== null,
             default => true,
         };
     }
@@ -226,7 +227,10 @@ final class MemoryCommand
         return 0;
     }
 
-    private static function paths(string $root, string $location, bool $update): int
+    /**
+     * @param array<string, string> $updates
+     */
+    private static function paths(string $root, string $location, array $updates): int
     {
         if (!is_file($root . '/' . $location)) {
             echo json_encode(['memory' => $location, 'missing' => [], 'updated' => []], CommandOptions::JSON_FLAGS) . PHP_EOL;
@@ -239,8 +243,12 @@ final class MemoryCommand
             $store->paths(),
             static fn (string $path): bool => !is_file($root . '/' . $path),
         ));
-        $renames = self::renamedPaths($root, $missing);
-        $updated = $update ? $store->replacePaths($renames) : [];
+        $updates = array_filter(
+            $updates,
+            static fn (string $to, string $from): bool => in_array($from, $missing, strict: true) && is_file($root . '/' . $to),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $updated = $store->replacePaths($updates);
 
         echo json_encode([
             'memory' => $location,
@@ -252,122 +260,35 @@ final class MemoryCommand
     }
 
     /**
-     * Exact Git renames always apply. A changed rename follows only when Git finds no copy from the same source, so a split stays untouched.
-     *
-     * @param list<string> $missing
-     * @return array<string, string>
-     */
-    private static function renamedPaths(string $root, array $missing): array
-    {
-        if ($missing === []) {
-            return [];
-        }
-
-        exec(
-            'git -C ' . escapeshellarg($root)
-            . ' log --format=commit:%H --name-status --find-renames=50% --find-copies=50% --find-copies-harder --all',
-            $lines,
-        );
-
-        $history = self::renameHistory($lines);
-        $renames = [];
-
-        foreach ($missing as $path) {
-            $target = self::renamedTarget($history, $path);
-
-            if ($target !== $path && is_file($root . '/' . $target)) {
-                $renames[$path] = $target;
-            }
-        }
-
-        ksort($renames);
-
-        return $renames;
-    }
-
-    /**
-     * @param list<string> $lines
-     * @return array<string, string>
-     */
-    private static function renameHistory(array $lines): array
-    {
-        $history = [];
-        $renames = [];
-        $copiedSources = [];
-        $commit = '';
-
-        foreach ($lines as $line) {
-            if (str_starts_with($line, 'commit:')) {
-                $commit = $line;
-
-                continue;
-            }
-
-            $parts = explode("\t", $line);
-
-            if (count($parts) !== 3) {
-                continue;
-            }
-
-            $source = $commit . "\0" . $parts[1];
-
-            if (str_starts_with($parts[0], 'R')) {
-                $renames[$source] = [$parts[2], $parts[0] === 'R100'];
-
-                continue;
-            }
-
-            if (str_starts_with($parts[0], 'C')) {
-                $copiedSources[$source] = true;
-            }
-        }
-
-        foreach ($renames as $source => [$to, $exact]) {
-            [, $from] = explode("\0", $source, 2);
-
-            if ($exact || !isset($copiedSources[$source])) {
-                $history[$from] = $to;
-            }
-        }
-
-        return $history;
-    }
-
-    /**
-     * @param array<string, string> $history
-     */
-    private static function renamedTarget(array $history, string $path): string
-    {
-        while (isset($history[$path])) {
-            $path = $history[$path];
-        }
-
-        return $path;
-    }
-
-    /**
      * @param array<int, string> $arguments
      * @return array<string, list<string>>|null
      */
     private static function pathFlags(array $arguments): ?array
     {
-        $updates = array_keys($arguments, '--update', strict: true);
+        return CommandOptions::flags($arguments, ['--run-dir', '--update'], ['--update']);
+    }
 
-        if (count($updates) > 1) {
-            return null;
+    /**
+     * @param array<string, list<string>> $flags
+     * @return array<string, string>|null
+     */
+    private static function pathUpdates(array $flags): ?array
+    {
+        $updates = [];
+
+        foreach ($flags['--update'] ?? [] as $mapping) {
+            $paths = explode('=', $mapping, 2);
+
+            if (count($paths) !== 2 || !MemoryEntry::isPath($paths[0]) || !MemoryEntry::isPath($paths[1])
+                || $paths[0] === $paths[1] || isset($updates[$paths[0]])
+            ) {
+                return null;
+            }
+
+            $updates[$paths[0]] = $paths[1];
         }
 
-        if ($updates !== []) {
-            unset($arguments[$updates[0]]);
-        }
-
-        $flags = CommandOptions::flags(array_values($arguments), ['--run-dir']);
-
-        if ($flags !== null && $updates !== []) {
-            $flags['--update'] = [];
-        }
-
-        return $flags;
+        return $updates;
     }
 
     private static function store(string $root, string $location): MemoryStore
