@@ -80,12 +80,28 @@ test('the pre-PR handoff supplies all three evidence fields published under Test
     $template = packageSource('skills/resolve-issue/templates/pull-request-body.md');
     $testing = explode("\n## ", explode('## ✅ Testing', $template, 2)[1], 2)[0];
 
-    foreach (['Reuse', 'Entry points', 'Criteria'] as $field) {
+    $wrapper = packageSource('skills/code-review-github/references/cr-wrapper-contract.md');
+    $review = explode('### 4. Publish Results', explode('### 3. Run Reviews', $wrapper, 2)[1], 2)[0];
+
+    $checks = [
+        'Reuse' => 'verify the project search and compare the changed blocks across files',
+        'Entry points' => 'trace the readers and writers, check every exclusion and look for omitted paths',
+        'Criteria' => 'open each named test and compare its inputs and assertions with the criterion',
+    ];
+
+    foreach ($checks as $field => $check) {
         expect($selfCheck)->toContain('- **' . $field . '**')
-            ->and($testing)->toContain('- **' . $field . '**');
+            ->and($testing)->toContain('- **' . $field . '**')
+            ->and($review)->toContain('**' . $field . '**', $check);
     }
 
-    expect($selfCheck)->toContain('terms and scope that yielded no match', 'lacks a passing test with the stated data, return `Blocked`');
+    expect($selfCheck)->toContain(
+        'check the project for an existing implementation',
+        'compare the changed blocks with each other across hunks and files',
+        'terms and scope that yielded no match',
+        'lacks a passing test with the stated data, return `Blocked`',
+    );
+    expect($review)->toContain('verify each supplied claim', 'When evidence is missing, run the corresponding check from its usual inputs.');
     expect(packageSource('skills/resolve-issue/references/diff-impact-check.md'))->toContain(
         'all readers and writers',
         'excluded entry point give the reason',
