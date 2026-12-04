@@ -449,7 +449,7 @@ test('paths fails open when a legacy database has no stored paths column', funct
     installerRemoveDirectory($root);
 });
 
-test('paths updates edited one-to-one renames beside additions but retains deleted and split-path lessons', function (): void {
+test('paths updates edited one-to-one renames after prior copies but retains deleted and split-path lessons', function (): void {
     $root = memoryRepository();
     installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
     installerWriteFile($root . '/legacy/Changed.php', "one\ntwo\nthree\nfour\nfive\n");
@@ -467,6 +467,10 @@ test('paths updates edited one-to-one renames beside additions but retains delet
         'trigger' => 'Editing the original component',
     ]));
     expect(memoryRun($root, 'add', '--entry', '.claude/run/entry.json')[0])->toBe(0);
+
+    mkdir($root . '/copies');
+    installerWriteFile($root . '/copies/ChangedCopy.php', "one\ntwo\nthree\nfour\nfive\n");
+    memoryPublishAll($root);
 
     mkdir($root . '/modern');
     exec('git -C ' . escapeshellarg($root) . ' mv legacy/OldAlpha.php modern/NewBeta.php 2>&1');

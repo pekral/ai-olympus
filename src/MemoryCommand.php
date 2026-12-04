@@ -265,7 +265,7 @@ final class MemoryCommand
 
         exec(
             'git -C ' . escapeshellarg($root)
-            . ' log --format= --name-status --find-renames=50% --find-copies=50% --find-copies-harder --all',
+            . ' log --format=commit:%H --name-status --find-renames=50% --find-copies=50% --find-copies-harder --all',
             $lines,
         );
 
@@ -294,27 +294,38 @@ final class MemoryCommand
         $history = [];
         $renames = [];
         $copiedSources = [];
+        $commit = '';
 
         foreach ($lines as $line) {
+            if (str_starts_with($line, 'commit:')) {
+                $commit = $line;
+
+                continue;
+            }
+
             $parts = explode("\t", $line);
 
             if (count($parts) !== 3) {
                 continue;
             }
 
+            $source = $commit . "\0" . $parts[1];
+
             if (str_starts_with($parts[0], 'R')) {
-                $renames[$parts[1]] = [$parts[2], $parts[0] === 'R100'];
+                $renames[$source] = [$parts[2], $parts[0] === 'R100'];
 
                 continue;
             }
 
             if (str_starts_with($parts[0], 'C')) {
-                $copiedSources[$parts[1]] = true;
+                $copiedSources[$source] = true;
             }
         }
 
-        foreach ($renames as $from => [$to, $exact]) {
-            if ($exact || !isset($copiedSources[$from])) {
+        foreach ($renames as $source => [$to, $exact]) {
+            [, $from] = explode("\0", $source, 2);
+
+            if ($exact || !isset($copiedSources[$source])) {
                 $history[$from] = $to;
             }
         }
