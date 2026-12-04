@@ -435,6 +435,7 @@ test('paths reports an empty state without creating memory and ignores paths tha
 
 test('paths fails open when a legacy database has no stored paths column', function (): void {
     $root = memoryRepository();
+    installerEnsureDirectory($root . '/.claude/run');
     $pdo = new PDO('sqlite:' . $root . '/' . MEMORY_DATABASE);
     $pdo->exec('CREATE TABLE memory_entries (id INTEGER PRIMARY KEY)');
 
