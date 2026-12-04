@@ -454,7 +454,7 @@ test('stats persist actual offers and confirmed use, and only propose stale less
 
     [$initialExit, $initial] = memoryRun($root, 'stats');
     [$offerExit, $offered] = memoryRun($root, 'stats', '--offer', 'stale-lesson', '--offer', 'unknown-lesson');
-    [$useExit, $used] = memoryRun($root, 'stats', '--use', 'stale-lesson');
+    [$useExit, $used] = memoryRun($root, 'stats', '--use', 'stale-lesson', '--use', 'unknown-lesson');
     /** @var array{
      *     offered: list<string>, used: list<string>,
      *     items: list<array{slug: string, offered: int, used: int, last_offered: string, last_used: string}>,
