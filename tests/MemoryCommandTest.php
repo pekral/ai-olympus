@@ -449,7 +449,7 @@ test('paths fails open when a legacy database has no stored paths column', funct
     installerRemoveDirectory($root);
 });
 
-test('paths updates one-to-one Git renames with edits but retains deleted and split-path lessons', function (): void {
+test('paths updates edited one-to-one renames beside additions but retains deleted and split-path lessons', function (): void {
     $root = memoryRepository();
     installerWriteFile($root . '/legacy/OldAlpha.php', "<?php\n");
     installerWriteFile($root . '/legacy/Changed.php', "one\ntwo\nthree\nfour\nfive\n");
@@ -475,6 +475,7 @@ test('paths updates one-to-one Git renames with edits but retains deleted and sp
     unlink($root . '/legacy/Split.php');
     installerWriteFile($root . '/modern/PartOne.php', "first\n");
     installerWriteFile($root . '/modern/PartTwo.php', "second\n");
+    installerWriteFile($root . '/modern/Unrelated.php', "<?php\n");
     memoryPublishAll($root);
 
     [, $before] = memoryRun($root, 'query', '--role', 'donatello', '--path', 'modern/NewBeta.php');
