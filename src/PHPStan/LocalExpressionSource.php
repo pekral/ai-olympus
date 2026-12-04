@@ -35,17 +35,25 @@ final readonly class LocalExpressionSource
         }
 
         $source = $call->var;
+        $classReceiver = false;
         $before = static fn (Stmt $item): bool => $item->getEndFilePos() < $call->getStartFilePos();
         $statements = array_filter($this->statements($call, $scope), $before);
 
         foreach (array_reverse($statements) as $statement) {
+            if (!$classReceiver && $source instanceof Expr\MethodCall && ReflectedMemberType::classLookupKind($source) !== null) {
+                $source = $source->var;
+                $classReceiver = true;
+            }
+
             if (!$source instanceof Expr\Variable || !is_string($source->name)) {
                 break;
             }
 
             $source = $this->previousValue($statement, $source, $source->name);
 
-            if ($source instanceof Expr && $this->changed($source, $scope)) {
+            if ($source instanceof Expr && $this->changed($source, $scope)
+                && (!$classReceiver || ReflectedMemberType::isClassReflection($source, $scope))
+            ) {
                 return true;
             }
         }
@@ -63,10 +71,16 @@ final readonly class LocalExpressionSource
         }
 
         // A method receiver retains its identity. An occurrence in an argument may be passed by reference.
-        $uses = $expr instanceof Expr\MethodCall && $expr->var instanceof Expr\Variable && $expr->var->name === $name ? $expr->args : $statement;
-        $matches = static fn (Node $item): bool => $item instanceof Expr\Variable && $item->name === $name;
+        $finder = new NodeFinder();
+        $receivers = [];
 
-        return (new NodeFinder())->findFirst($uses, $matches) instanceof Node ? null : $variable;
+        foreach ($finder->findInstanceOf($statement, Expr\MethodCall::class) as $call) {
+            $receivers[spl_object_id($call->var)] = true;
+        }
+
+        $matches = static fn (Node $item): bool => $item instanceof Expr\Variable && $item->name === $name && !isset($receivers[spl_object_id($item)]);
+
+        return $finder->findFirst($statement, $matches) instanceof Node ? null : $variable;
     }
 
     private function changed(Expr $source, Scope $scope): bool

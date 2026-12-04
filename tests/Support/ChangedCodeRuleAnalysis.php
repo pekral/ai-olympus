@@ -61,6 +61,8 @@ final class ChangedCodeRuleAnalysis extends RuleTestCase
             ['Éxisting.php', 14, 'aiOlympus.privateTestAccess'],
             ['Éxisting.php', 16, 'aiOlympus.privateTestAccess'],
             ['Éxisting.php', 18, 'aiOlympus.privateTestAccess'],
+            ['Reflection.php', 6, 'aiOlympus.privateTestAccess'],
+            ['Reflection.php', 9, 'aiOlympus.privateTestAccess'],
             ['Calculate.php', 4, 'aiOlympus.callableParameterLimit'],
         ];
 
