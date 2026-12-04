@@ -108,8 +108,8 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
         installerWriteFile(
             $project . '/tests/Éxisting.php',
             str_replace(
-                ["    // deleted body line\n", '$method->getName()', "'open'); // switch method", '->visible; // switch property'],
-                ['', '$method->invoke($subject)', "'hidden'); // switch method", '->secret; // switch property'],
+                ["    // deleted body line\n", '$method->getName()', '\'open\'); // switch method', '->visible; // switch property'],
+                ['', '$method->invoke($subject)', '\'hidden\'); // switch method', '->secret; // switch property'],
                 $existing,
             ),
         );
