@@ -64,7 +64,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
     }
 });
 
-test('memory telemetry records delivery and explicit fixer acknowledgement without changing lessons (issue #736)', function (): void {
+test('memory telemetry binds each command to delivery or acknowledged use (issue #736)', function (): void {
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $preventive = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
     $critical = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
@@ -88,6 +88,22 @@ test('memory telemetry records delivery and explicit fixer acknowledgement witho
         ->and($critical)->toContain('After the recipient accepts the non-empty slice')
         ->and($preventive)->toContain('names a displayed source slug with concrete evidence')
         ->and($critical)->toContain('names a displayed source slug with concrete evidence')
+        ->and($preventive)->toContain(
+            'After the recipient accepts the non-empty slice, `krang` records exactly its displayed source slugs with '
+            . '`<binary> memory stats --offer <slug>… --run-dir .claude/run`; a failed metrics write is a `note` and never changes the dispatch.',
+        )
+        ->and($preventive)->toContain(
+            'After a `donatello` handoff names a displayed source slug with concrete evidence, `krang` records that accepted slug with '
+            . '`<binary> memory stats --use <slug>… --run-dir .claude/run`; it never infers use from an offer.',
+        )
+        ->and($critical)->toContain(
+            'After the recipient accepts the non-empty slice, record exactly its displayed source slugs with '
+            . '`<binary> memory stats --offer <slug>… --run-dir .claude/run`; a failed metrics write is a `note` and never changes remediation.',
+        )
+        ->and($critical)->toContain(
+            'After the fixing handoff names a displayed source slug with concrete evidence, record that accepted slug with '
+            . '`<binary> memory stats --use <slug>… --run-dir .claude/run`; never infer use from an offer.',
+        )
         ->and($donatello)->toContain('Memory use: <displayed source slug> — <concrete evidence pointer>')
         ->and($donatello)->toContain('never permits you to write the database yourself');
 });
