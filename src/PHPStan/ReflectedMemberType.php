@@ -53,7 +53,22 @@ final readonly class ReflectedMemberType implements ExpressionTypeResolverExtens
             return $this->fromStaticCall($expr, $scope);
         }
 
-        return $expr instanceof Expr\MethodCall && $expr->name instanceof Node\Identifier ? $this->fromClassReflection($expr, $scope, $expr->name) : null;
+        return $expr instanceof Expr\MethodCall ? $this->fromClassReflection($expr, $scope) : null;
+    }
+
+    public static function classLookupKind(Expr\MethodCall $expr): ?string
+    {
+        return match ($expr->name instanceof Node\Identifier ? $expr->name->toLowerString() : null) {
+            'getmethod' => ReflectionMethod::class,
+            'getproperty' => ReflectionProperty::class,
+            'getreflectionconstant' => ReflectionClassConstant::class,
+            default => null,
+        };
+    }
+
+    public static function isClassReflection(Expr $source, Scope $scope): bool
+    {
+        return (new ObjectType(ReflectionClass::class))->isSuperTypeOf($scope->getType($source))->yes();
     }
 
     public static function isPrivate(ClassReflection $class, string $name, string $kind): bool
@@ -114,16 +129,11 @@ final readonly class ReflectedMemberType implements ExpressionTypeResolverExtens
     /**
      * @param \PHPStan\Analyser\Scope&\PHPStan\Analyser\DependencyTracker $scope
      */
-    private function fromClassReflection(Expr\MethodCall $expr, Scope $scope, Node\Identifier $method): ?Type
+    private function fromClassReflection(Expr\MethodCall $expr, Scope $scope): ?Type
     {
-        $kind = match ($method->toLowerString()) {
-            'getmethod' => ReflectionMethod::class,
-            'getproperty' => ReflectionProperty::class,
-            'getreflectionconstant' => ReflectionClassConstant::class,
-            default => null,
-        };
+        $kind = self::classLookupKind($expr);
 
-        if ($kind === null || !(new ObjectType(ReflectionClass::class))->isSuperTypeOf($scope->getType($expr->var))->yes()) {
+        if ($kind === null || !self::isClassReflection($expr->var, $scope)) {
             return null;
         }
 

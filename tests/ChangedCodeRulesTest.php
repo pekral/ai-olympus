@@ -81,6 +81,21 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
             <?php
             function untouchedAccess(Subject $subject): void { (new ReflectionMethod($subject, 'hidden'))->invoke($subject); }
             PHP);
+        $reflection = <<<'PHP'
+            <?php
+            final class PublicFixture { public static function execute(): void {} }
+            final class PrivateFixture { private static function execute(): void {} }
+            function inspectReflection(): void {
+                $class = new ReflectionClass(PublicFixture::class);
+                $class->getMethod('execute')->invoke(null);
+                $method = $class->getMethod('execute');
+                $class = null;
+                $method->invoke(null);
+                $historical = new ReflectionClass(PrivateFixture::class);
+                $historical->getMethod('execute')->invoke(null);
+            }
+            PHP;
+        installerWriteFile($project . '/tests/Reflection.php', $reflection);
         manifestRepositoryGit($project, 'init', '-q');
         manifestRepositoryGit($project, 'add', '.');
         manifestRepositoryGit($project, 'commit', '-qm', 'base');
@@ -113,6 +128,8 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
                 $existing,
             ),
         );
+
+        installerWriteFile($project . '/tests/Reflection.php', str_replace('PublicFixture::class', 'PrivateFixture::class', $reflection));
 
         $analyse = static function (string $target) use ($project): array {
             $autoloadArg = '--autoload-file=' . $project . '/autoload.php';
@@ -155,7 +172,7 @@ it('enforces registered PHPStan rules on the exact Git change before and after a
         putenv('AI_OLYMPUS_PHPSTAN_BASE=' . $base);
 
         try {
-            $files = ['tests/Rules.php', 'tests/Éxisting.php', 'app/Actions/Calculate.php', 'tests/NewName.php', 'tests/Unchanged.php'];
+            $files = ['tests/Rules.php', 'tests/Éxisting.php', 'app/Actions/Calculate.php', 'tests/NewName.php', 'tests/Unchanged.php', 'tests/Reflection.php'];
             $paths = array_map(static fn (string $file): string => getcwd() . '/' . $file, $files);
             expect(ChangedCodeRuleAnalysis::diagnostics($paths))->toBe($expected);
 
