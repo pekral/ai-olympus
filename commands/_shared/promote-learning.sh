@@ -943,12 +943,12 @@ EOF
   { rec moderate-race 7 2026-09-01T10:00:00Z resolved '' moderate; rec moderate-race 9 2026-09-05T10:00:00Z resolved '' moderate;
     rec moderate-race 11 2026-09-09T10:00:00Z resolved '' moderate; } >"$proj/$D3/merged.jsonl"
   run 'the status of a recurring Moderate class runs' 0 status --dir "$D3"
-  check 'a recurring Moderate class awaits analysis as a memory candidate' "$(jq -e '.patterns[0].eligible == true and .patterns[0].awaiting == "analysis" and .patterns[0].memory.eligible == true and .patterns[0].memory.reason == null and .patterns[0].memory.tasks == 3' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  check 'a recurring Moderate class awaits analysis as a memory candidate' "$(jq -e '.patterns[0].eligible == true and .patterns[0].awaiting == "analysis" and .patterns[0].memory.eligible == true and .patterns[0].memory.reason == null and .patterns[0].tasks == 3' "$tmp/out" >/dev/null && echo 0 || echo 1)"
   analysis moderate-race
   run 'a recurring Moderate class is proposed as a rule' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mod.md"
   check 'a recurring Moderate class still becomes a candidate of the rule target, as before the severity gate' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "approval" and .tasks == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" ]] && grep -q '^# Prevent the recurring defect class moderate-race' "$tmp/mod.md" && echo 0 || echo 1)"
   rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"
-  analysis moderate-race '.target.type = "memory" | .target.path = ".claude/run/code-review-memory.sqlite"'
+  analysis moderate-race '.target.type = "memory" | .target.path = ".claude/run/code-review-memory.sqlite" | .target.knowledge = [{path: "rules/php/core-standards.md", coverage: "none", note: "It names no lock."}]'
   run 'a recurring Moderate class is proposed for the memory' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mod.md"
   check 'a recurring Moderate class becomes a memory candidate with its three pull request evidence records' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "memory-write" and .critical == 0 and .tasks == 3 and (.evidence | length) == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" && -e "$proj/$D3/promotion.jsonl" ]] && echo 0 || echo 1)"
   rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"

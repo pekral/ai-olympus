@@ -161,7 +161,7 @@ test(
     },
 );
 
-test('krang writes a confirmed Critical lesson before overall review convergence (issue #732)', function (): void {
+test('krang writes a confirmed lesson before overall review convergence (issues #732 and #734)', function (): void {
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
     $bar = codeReviewMemoryFile('commands/_shared/orchestration/learning-promotion.inc');
@@ -169,13 +169,17 @@ test('krang writes a confirmed Critical lesson before overall review convergence
     $promotion = codeReviewMemoryFile('skills/code-review/references/learning-promotion.md');
 
     expect($krang)->toContain('Load `commands/_shared/orchestration/critical-memory-read.inc`')
-        ->and($krang)->toContain('run step 7 for fixed Criticals despite open-Critical guard')
+        ->and($krang)->toContain(
+            'run step 7 for Criticals or eligible Moderates, before next fix or Blocked/handover',
+        )
         ->and($krang)->toContain('before next fix or Blocked/handover')
         ->and($procedure)->toContain('a Moderate finding with the same canonical `category` and `cause_key` reaches the existing recurrence threshold')
         ->and($procedure)->toContain('even when another finding keeps the run non-converged')
         ->and($procedure)->toContain('Replay at final convergence is safe because the duplicate check prevents a second successful insert')
         ->and($bar)->toContain('The next independent review round records this specific finding as fixed on the revision it reviewed')
         ->and($bar)->toContain('whole-run convergence is not required')
+        ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open')
+        ->and($krang)->not->toContain('run the Critical-finding memory read when no Critical is open')
         ->and($memory)->toContain('A Blocked or handed-over run retains each committed entry')
         ->and($promotion)->toContain('a merged identity never replaces that proof');
 });
