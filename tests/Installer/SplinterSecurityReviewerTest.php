@@ -86,75 +86,13 @@ test('splinter publishes nothing and appends only its report to the shared brief
         ->and($splinter)->toContain('**A security finding is never deferred.**');
 });
 
-test('krang dispatches splinter in every parallel CR round and converges only when both views are clean (issue #379)', function (): void {
-    $krang = krangContractText();
+test('the single reviewer owns security across normal and direct reviews', function (): void {
+    $review = packageSource('agents/leonardo.md');
+    $delivery = packageSource('commands/_shared/security-delivery.inc');
 
-    expect($krang)->toContain('## Parallel CR round — the views together, then `leonardo`')
-        ->and($krang)->toContain('1. **Write the context pack, then dispatch the views at once.**')
-        ->and($krang)->toContain('`agents/splinter.md` *Parallel CR round*')
-        ->and($krang)->toContain('A `splinter` that is `Blocked`, unregistered, or without `Clean` leaves the round not converged')
-        ->and($krang)->toContain('the views and `leonardo` (when it runs a lens itself) review in isolated read-only git worktrees');
-
-    expect((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc'))
-        ->toContain('it holds only when the handoffs of `leonardo`, `splinter`, `bebop`, `rocksteady`, and `baxter` are all clean')
-        ->toContain('   - **Convergence gate:**');
-
-    expect((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc'))->toContain(
-        'When the `splinter` handoff is `Blocked`, `splinter` is unregistered, or its report has no `Clean` field, '
-        . '**load `commands/_shared/orchestration/splinter-not-run.inc`**.',
-    );
-    expect((string) file_get_contents(dirname(__DIR__, 2) . '/rules/code-review/review-process.md'))
-        ->toContain('`commands/_shared/orchestration/splinter-not-run.inc`, and both finding templates point here')
-        ->toContain('its handoff is `Blocked`, or the report has no `Clean` field, the independent view did not run.');
+    expect($review)->toContain('You own every security check in every round', 'Never set `SECURITY_OWNER=leonardo`')
+        ->and($delivery)->toContain('Omit the delegated-security suffix', 'Raised by: leonardo-security');
 });
-
-test('leonardo merges the splinter view under one owner rule and the security agenda names the new owner (issue #379)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $leonardo = packageSource('agents/leonardo.md');
-    $reviewProcess = (string) file_get_contents($packageDir . '/rules/code-review/review-process.md');
-    $owner = '`@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*';
-
-    expect($leonardo)->not->toContain('there is no separate security agent')
-        ->and($leonardo)->not->toContain('Single-reviewer dispatch model')
-        ->and($leonardo)->toContain('security is owned by `splinter` in a *Parallel CR round* (issue #763)')
-        ->and($leonardo)->toContain(
-            '3. **Merge the views into your review body.** Apply `@rules/code-review/review-process.md` *Merging the round views into the one CR comment*',
-        )
-        ->and($leonardo)->toContain('*Merging the `splinter` view into the one CR comment* for `splinter`')
-        ->and($leonardo)->not->toContain('is a view that ran')
-        ->and($leonardo)->not->toContain('as open only when its cited')
-        ->and($leonardo)->toContain('Record only the reports of the same round: a view report of an earlier round')
-        ->and($reviewProcess)->toContain('## Merging the `splinter` view into the one CR comment (issue #379)')
-        ->and($reviewProcess)->toContain('- **A finding that one view raises stays.**')
-        ->and($reviewProcess)->toContain('- **A duplicate becomes one finding.**')
-        ->and($reviewProcess)->toContain('Its values are `splinter` (only the `splinter` view raised it), `leonardo`')
-        ->and($reviewProcess)->toContain('`Independent security view not run — dispatch splinter`')
-        ->and($reviewProcess)->toContain(
-            '- **`Clean: no` is a view that ran.** Merge its findings by the rules above. '
-            . 'On a full run they leave the round not converged: return `not converged` and publish nothing '
-            . '(`commands/_shared/krang-workflow.inc` step 6 *Convergence gate*). It never renders the not-run header line.',
-        )
-        ->and($reviewProcess)->toContain(
-            'Record a `splinter` finding of an earlier round'
-            . ' as open only when its cited `file:line` still shows the defect on the current head',
-        )
-        ->and(krangContractText())->toContain($owner);
-
-    $binding = packageSource('commands/_shared/security-delivery.inc');
-    expect($binding)->toContain('- **Raised by:** `splinter` | `leonardo` | `both`')
-        ->toContain('Independent security view not run — dispatch splinter')
-        ->toContain($owner);
-    expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('`commands/_shared/security-delivery.inc`');
-
-    foreach (['skills/code-review/templates/review-output.md', 'skills/code-review-github/templates/pr-comment-output.md'] as $template) {
-        expect((string) file_get_contents($packageDir . '/' . $template))
-            ->toContain('- **Raised by:** {verified finding source from the bound review fields}')
-            ->toContain('{required independent security warning from the bound review fields}')
-            ->toContain('render the complete supplied warning verbatim. A missing binding blocks publication.')
-            ->toContain('Omit the warning for `Clean: no` and every other run.');
-    }
-});
-
 test('the Codex orchestrator lists every specialist of the roster by name (issue #379)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $krang = (string) file_get_contents($packageDir . '/codex/agents/krang.toml');
@@ -191,10 +129,9 @@ test('the convergence gate counts the splinter findings and never defers a secur
     $packageDir = dirname(__DIR__, 2);
 
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('the Critical and Moderate findings of the independent `splinter` security view count in `criticalCount` and `moderateCount`')
+        ->toContain('the Critical and Moderate findings of the inline security review count in `criticalCount` and `moderateCount`')
         ->and((string) file_get_contents($packageDir . '/rules/code-review/general.md'))
-        ->toContain('**The security view runs in every round.**')
-        ->toContain('a security finding of any view is never deferred');
+        ->toContain('Apply S1–S3 to each consolidated finding.');
 });
 
 test('splinter has consent and Bash boundary rows that allow no publish (issue #379)', function (): void {

@@ -145,7 +145,7 @@ test('krang resolves the setting once and dispatches no raphael while it is off'
             '**Interactive testing:** resolve it once per run with `<skills>/_shared/resolve-interactive-testing.sh`, in the gather phase.',
         )
         ->and($krang)->toContain(
-            'unless the brief\'s `## Interactive testing` is `off`**: then dispatch no `raphael`, leave `raphael` out of the `round views:` line',
+            'adding `--interactive-testing-off` for the trusted project setting',
         )
         ->and($krang)->toContain('pass no `--runtime-acceptance` to the planner')
         ->and($krang)->toContain('run `<skills>/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)')

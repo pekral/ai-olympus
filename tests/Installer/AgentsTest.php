@@ -713,7 +713,7 @@ test('krang delegates the end-to-end run by dispatching donatello and leonardo t
 
     // True delegation: each step is dispatched as the matching specialist agent through the Task tool.
     expect($content)->toContain('Dispatch `donatello` through the Task tool');
-    expect($content)->toContain('Otherwise: **run the *Parallel CR round*** on the opened PR');
+    expect($content)->toContain('Otherwise: **run the *Code review round*** on the opened PR');
     // The implementation step still routes through resolve-issue (owned by donatello), and the convergence gate is named.
     expect($content)->toContain('@skills/resolve-issue');
     expect($content)->toContain('0 Critical');
@@ -1459,17 +1459,14 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     expect($content)->not->toContain('argos');
 });
 
-test('parallel agents share their split output through the brief under an append lock with a barrier before consolidation', function (): void {
+test('the reviewer and runtime tester serialize their handoffs through the same brief lock', function (): void {
     $krang = krangContractText();
 
-    // Every CR round dispatches leonardo, splinter, raphael, and casey at once, so the mechanism is active.
-    expect($krang)->toContain('Parallel handoff sharing (active in every CR round)');
+    expect($krang)->toContain('Handoff sharing.');
     // Concurrency-safe append: a per-brief append lock guards every `cat >>` so parallel writes never interleave.
     expect($krang)->toContain('Concurrency-safe append');
     expect($krang)->toContain('$BRIEF.lock');
-    // The round holds a barrier until every handoff is in the brief, then one leonardo publishes.
-    expect($krang)->toContain('Hold the barrier of a parallel round.');
-    expect($krang)->toContain('## Parallel CR round — the views together, then `leonardo`');
+    expect($krang)->toContain('## Code review round');
 
     // The CR agent still takes the append lock unconditionally, so a future parallel step needs no retrofit.
     $leonardo = packageSource('agents/leonardo.md');

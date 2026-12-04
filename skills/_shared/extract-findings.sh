@@ -211,7 +211,7 @@ def security_assessment_errors:
       ($r.s1.result == "met" or $r.s2.result == "met" or $r.s3.result == "met") as $has_met
        | ($r.s1.result == "not-met" and $r.s2.result == "not-met" and $r.s3.result == "not-met") as $all_not_met
        | [
-           (if $r.splinter_provenance | IN($view_origins.raised, $view_origins.other) then empty else "invalid independent review provenance" end),
+           (if $r.splinter_provenance | IN($view_origins.raised, $view_origins.inline, $view_origins.other) and type == "string" then empty else "invalid independent review provenance" end),
            (if $r.security_assessment | IN("met", "unknown", "not-met") then empty else "security_assessment must be met, unknown, or not-met" end),
            assessment_condition_errors("s1"; $r.s1)[],
            assessment_condition_errors("s2"; $r.s2)[],
@@ -389,6 +389,7 @@ def subsystem_of($text):
         ] | join("; ")),
         finding: {
           severity: $v.severity,
+          inline_security: ((($v.fields["raised by"] // "") | ascii_downcase) == $view_origins.inline),
           security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view)),
           filed: (if $v.fields | has("filed disposition") then $v.fields["filed disposition"] | fromjson else null end),
           security_assessment_claim: $assessment,
@@ -508,7 +509,7 @@ def combined_assessment($security; $conditions):
      category: $f.category, cause_key: $f.cause_key,
      severity: (if $f.severity == "critical" then "critical" else ($f.level // "medium") end),
      security: (is_security($f) or $assessment == "met"),
-     splinter_provenance: (if $f.security_lens then $view_origins.raised else $view_origins.other end),
+     splinter_provenance: (if $f.inline_security then $view_origins.inline elif $f.security_lens then $view_origins.raised else $view_origins.other end),
      security_assessment: $assessment,
      s1: $conditions[0], s2: $conditions[1], s3: $conditions[2], file: $f.file, line: $f.line,
      description: (if ($f.title | test("\\S")) then $f.title else ($f.cause_hypothesis | .[0:200]) end),
@@ -528,7 +529,7 @@ def combined_assessment($security; $conditions):
           (if ($r.severity | severity_rank) > (.severity | severity_rank) then .severity = $r.severity else . end)
           | (if ($r.status | status_rank) > (.status | status_rank) then .status = $r.status | .evidence = $r.evidence else . end)
           | .security = (.security or $r.security)
-          | .splinter_provenance = (if .splinter_provenance == $view_origins.raised or $r.splinter_provenance == $view_origins.raised then $view_origins.raised else $view_origins.other end)
+          | .splinter_provenance = (if .splinter_provenance == $view_origins.raised or $r.splinter_provenance == $view_origins.raised then $view_origins.raised elif .splinter_provenance == $view_origins.inline or $r.splinter_provenance == $view_origins.inline then $view_origins.inline else $view_origins.other end)
           | if (.disposition // null) != ($r.disposition // null) then del(.disposition) else . end
           | if has("security_assessment") or ($r | has("security_assessment")) then
             .s1 = stricter_condition((.s1 // $r.s1); ($r.s1 // .s1))
@@ -1337,6 +1338,11 @@ self_test() {
   raised_by_round q12 "$view_both"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q12.md" >"$tmp/q12.out"
   check 'round: either security-view name keeps the same independent provenance' "$(jq -e --arg origin "$view_one" '.security == false and .splinter_provenance == $origin and .security_assessment == "unknown"' "$tmp/q12.out" >/dev/null && echo 0 || echo 1)"
+  local inline_origin
+  inline_origin="$(jq -er '.inline' <<<"$SECURITY_VIEW_ORIGINS")"
+  raised_by_round inline-origin "$inline_origin"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/inline-origin.md" >"$tmp/inline-origin.out"
+  check 'round: an inline security candidate retains its origin and requires assessment' "$(jq -e --arg origin "$inline_origin" '.splinter_provenance == $origin and .security_assessment == "unknown"' "$tmp/inline-origin.out" >/dev/null && echo 0 || echo 1)"
   raised_by_round q13 "$other_view"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q13.out"
   check 'round: a finding raised by another reviewer has no security-view provenance' "$(jq -e --arg origin "not-$view_one" '.security == false and .splinter_provenance == $origin' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"

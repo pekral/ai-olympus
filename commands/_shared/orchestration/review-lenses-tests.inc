@@ -1,6 +1,6 @@
 # Code Review — test view lenses
 
-Extracted from `commands/_shared/orchestration/specialized-reviews.inc` so the test view (`baxter`) reads only the lenses it runs (issue #763). **Loading trigger:** `baxter` runs in a *Parallel CR round* (`agents/baxter.md`), or `leonardo` runs the test lenses itself on a standalone review (`commands/_shared/orchestration/tracker-review-lenses.inc`). A section this file names *above* or *below* without a file is in this file.
+Leonardo reads this file when the tests checks apply. Reuse evidence from the same head throughout the round.
 
 ## Specialized Reviews — test lenses
 

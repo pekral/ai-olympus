@@ -45,7 +45,7 @@ extend those steps in the dispatch prompt');
     expect($krang)->toContain('## Review-only mode — `/report-code-review`');
     expect($krang)->toContain('`Review report done`');
     expect($krang)->toContain('A missing test is a finding for the author of the changes, never a commit of this run');
-    expect($krang)->toContain('Dispatch no `donatello` and no other `raphael`. Dispatch `april` only in step 4a, after the review is published');
+    expect($krang)->toContain('Dispatch no implementer.');
     expect($krang)->not->toContain('Dispatch no `donatello`, no other `raphael`, and no `april`');
     expect($krang)->not->toContain('*Missing-tests mode*');
     expect($krang)->not->toContain('missing-tests commit');
@@ -55,15 +55,8 @@ extend those steps in the dispatch prompt');
     expect($leonardo)->toContain('**When the dispatch carries `review_only`**');
     expect($leonardo)->toContain('skip the step-10 fix loop');
     expect($leonardo)->toContain('review the pull request\'s head SHA in your review worktree, because no review checks out the main tree');
-    expect($leonardo)->toContain(
-        'The security lenses, `@skills/security-review/SKILL.md` among them, run over the current diff of the pull request exactly once in the round',
-    );
-    expect($krang)->toContain(
-        'The security lenses, `@skills/security-review/SKILL.md` among them, run over the current diff of the pull request exactly once in the round',
-    );
-    expect($krang)->toContain(
-        'It serves the application from its own test worktree, never from the main tree: it runs `@skills/code-review/references/branch-checkout-gate.md`',
-    );
+    expect($leonardo)->toContain('The security checks run inline once over the current PR.');
+    expect($krang)->toContain('actual walkthrough results for this head before review');
     expect($leonardo)->toContain('pass `review-only` and the published findings to `pr-summary`');
     $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)
@@ -74,11 +67,9 @@ extend those steps in the dispatch prompt');
         ->toContain('**A review-only run posts a new review too.**')
         ->toContain('**A deferred tracker report — `tracker-report: deferred`.**');
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/tracker-review-lenses.inc'))
-        ->toContain('`@skills/security-review/SKILL.md` — **skipped in a round where `splinter` runs.**')
-        ->toContain('it runs inline, once.');
+        ->toContain('`@skills/security-review/SKILL.md` — run inline');
     expect(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))
-        ->toContain('**`splinter` is that agent in a *Parallel CR round***')
-        ->toContain('it runs exactly once over the current diff, and its findings land in the one review comment of this run.');
+        ->toContain('@skills/security-review/SKILL.md — run once inline');
 });
 
 test('security is the most important part of every code review', function (): void {
@@ -91,17 +82,15 @@ test('security is the most important part of every code review', function (): vo
         ->toContain('it shortens another lens and never a security lens')
         ->toContain('In each severity list of the published review, the security findings come first.');
     expect(packageSource('agents/leonardo.md'))
-        ->toContain('**Security agenda (the most important part of every review');
+        ->toContain('You own every security check in every round.');
 });
 
 test('report-code-review adds the interactive-testing result to the review report', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
     expect(krangContractText())
-        ->toContain('Then run one *Parallel CR round* with `review_only` in every dispatch prompt')
-        ->toContain(
-            'publishes the one review report, with the `splinter` view merged in and the `interactive-testing` result and the database report in it',
-        );
+        ->toContain('run one *Code review round* with `review_only`')
+        ->toContain('Obtain the selected runtime acceptance evidence');
     expect(packageSource('agents/leonardo.md'))
         ->toContain('pass the `raphael` walkthrough report from the brief to the wrapper');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
@@ -119,7 +108,7 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
     $command = (string) file_get_contents($packageDir . '/commands/report-code-review.md');
 
     expect($mode)
-        ->toContain('a JIRA key, or a Bugsnag error URL, state `tracker-report: deferred`, so `leonardo` publishes the pull-request review only')
+        ->toContain('a JIRA key or a Bugsnag error, pass `tracker-report: deferred`')
         ->toContain('a GitHub PR URL, a JIRA key, or a Bugsnag error URL, dispatch `april` through the Task tool')
         ->toContain('names a GitHub issue other than the source, tell `april` to publish the GitHub-shaped report on it too')
         ->toContain('`@skills/code-review-github/references/cr-wrapper-contract.md` *Linked GitHub issues*')
@@ -166,20 +155,4 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
     expect($command)
         ->toContain('`leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker')
         ->toContain('report once, after the review, when the source names a tracker.');
-});
-
-test('report-code-review runs leonardo, splinter, raphael, and casey in one parallel round', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $krang = krangContractText();
-
-    expect($krang)
-        ->toContain('`bebop ∥ rocksteady ∥ baxter ∥ splinter ∥ raphael ∥ casey (review-only) → leonardo (merge, publish) → april (review-only reporting)`')
-        ->toContain('Hold the barrier, run the `leonardo` dispatch of *Parallel CR round* step 2 with `review_only`');
-    expect(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))
-        ->toContain(
-            '`commands/_shared/krang-workflow.inc` dispatches `casey` in every *Parallel CR round*, beside the '
-            . 'views `bebop`, `rocksteady`, `baxter`, `splinter`, and `raphael`',
-        )
-        ->toContain('A review-only run (`/report-code-review`) is one such round.');
-    expect((string) file_get_contents($packageDir . '/agents/casey.md'))->not->toContain('--create');
 });

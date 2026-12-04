@@ -24,16 +24,7 @@ The strategic sentinel and **the roster's only code-review agent**, named after 
 
 ### <a href="../assets/agents/splinter.png"><img src="../assets/agents/thumbnails/splinter.png" alt="splinter avatar" width="48" align="left"></a> `splinter` — independent security reviewer
 
-The wise sensei, named after **Splinter**, who sees the danger the Turtles miss. In each code review round, beside the other views, it reads the same pull-request head for **security only** and returns one report: the independent view of the security of the change. It runs `security-review`, `security-audit` in its *Diff mode*, `security-bounty-hunter`, `security-threat-analysis`, `laravel-security`, `laravel-authorization-review` where they apply, `laravel-public-files-audit` in its *Review mode* on every review of a Laravel project, and `git-history-exposure-audit` in its *Review mode* on a public repository, and it applies every rule under `rules/security/`. Read-only: it never edits a file, commits, pushes, merges, or publishes.
-
-- **Trigger:** dispatched by `krang` in every parallel CR round (`commands/_shared/krang-workflow.inc` *Parallel CR round*), against the same head SHA as the other views, on every tier that runs a CR round.
-- **Why it is a separate agent:** the ownership. `splinter` runs every security lens, so in a round where it runs `leonardo` runs none of them and keeps only the security judgement of the merge. `bebop`, `rocksteady`, and `baxter` report a security defect they meet on a changed line as a finding. `splinter` never reads the findings of another view for the round and never waits for them. When `splinter` did not run, `commands/_shared/orchestration/splinter-not-run.inc` gives the full security lens set back to `leonardo`.
-- **How the views merge:** `leonardo` stays the publisher of the one CR review (on GitHub one pull-request review with no inline comment: every finding in its Actionable comments block and the hidden record in its body). The merge rules (a duplicate becomes one finding, a disagreement resolves toward the stricter verdict, and the `Raised by` field names the agent that raised each finding) live in `@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*. A round converges only when every view is clean under the convergence gate, and a security finding is never deferred.
-- **Orchestrates:** `security-review`, `security-audit`, `security-bounty-hunter`, `security-threat-analysis`, `laravel-security`, `laravel-authorization-review`, `laravel-public-files-audit`, and `git-history-exposure-audit`.
-- **Rules applied:** `@rules/security/backend.md`, `@rules/security/frontend.md`, `@rules/security/mobile.md`, `@rules/security/general.md`.
-- **Safety:** read-only and publishes nothing. It writes only the shared brief and the audit trail under `.claude/run/*` and its own review worktree under `.claude/worktrees/agent-cr-*-splinter`. In that worktree it writes only the `security-audit` *Diff mode* run directory under `.claude/run/security-audit/`, and it never uses a base run it did not write itself. It performs no external write, so it has no consent row above L1 (`@rules/compound-engineering/orchestration.md` *Externally-visible actions & consent levels*).
-- **Registration dependency:** dispatchable only after the installer copies `agents/splinter.md` to `.claude/agents/`, or installs its adapter in `.codex/agents/`. An unregistered `splinter` stops a full run `Blocked` with the remediation, because no other agent stands in for an independent view. A review-only run reports `Independent security view not run — dispatch splinter`.
-- **Why `model: opus` at `high` effort.** A security reading that misses a defect costs a production incident, and a weaker second reading buys no independence worth having. The roster therefore pays for the stronger model outright, like `leonardo`. `codex/agents/splinter.toml` declares the Codex tiers.
+Splinter remains available for an explicitly requested independent security assessment. In normal reviews Leonardo checks security inline alongside assignment, quality and tests, and includes all findings in one report.
 
 ### <a href="../assets/agents/bebop.png"><img src="../assets/agents/thumbnails/bebop.png" alt="bebop avatar" width="48" align="left"></a> `bebop`, `rocksteady`, and `baxter` — the independent review views
 
@@ -338,11 +329,9 @@ user → krang                                         (top-level; resolves sour
          ▼
        FAST tier? ── yes ─→ no CR pass: krang promotes the PR out of Draft after the scoped pass below, records stage|skipped|leonardo
          │     │ no
-       Task ▶ bebop ∥ rocksteady ∥ baxter ∥ splinter ∥ raphael ∥ casey   (one parallel CR round, each appends to the brief; bebop: assignment, rocksteady: quality, baxter: tests, splinter: security, raphael: interactive testing, casey: database report)
-         │        └─ barrier → Task ▶ leonardo (merges the views, publishes)
-         │        └─ barrier → findings (incl. failed test scenarios) → Task ▶ donatello fixes → next round (maxIterations default 2)
-         │        └─ converged, every other view already reported clean → leonardo publishes in its own round run; krang promotes the PR after Finalization
-         │        └─ converged otherwise (both security views clean) → Task ▶ leonardo (publish) → one CR review with the merged security view + Interactive testing + database report
+       Task ▶ leonardo (one inline review; selected running-app QA supplies evidence)
+         │        └─ findings → donatello fixes → next round
+         │        └─ converged → publication and Finalization
          │           (leonardo dispatch guarded by registration check — fallback: review inline in code-review-github)
          ▼
        Task ▶ donatello    (fast scoped validation mode — final gate after convergence; skipped over an already-validated head, never skipped on a FAST run)

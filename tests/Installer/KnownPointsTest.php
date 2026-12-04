@@ -87,7 +87,7 @@ test('krang reads the linked issues when it gathers and compares after the barri
         ->toContain('never search the tracker for an issue that is not linked')
         ->toContain(knownPointsOwnerHeading() === '' ? '' : '*Known points — a finding that a linked issue already reports (issue #682)*');
     expect($round)
-        ->toContain('`leonardo`, `splinter`, `raphael`, and `casey` alike')
+        ->toContain('for every consolidated finding')
         ->toContain('review-state.sh known --state <state> --finding <id> --source <task URL or JIRA key> --issue <URL> --inspect')
         ->toContain('A security finding requires the verified human owner and unchanged reach in the rule.')
         ->toContain('Test every finding against S1–S3 of `@rules/code-review/general.md` before you mark it')

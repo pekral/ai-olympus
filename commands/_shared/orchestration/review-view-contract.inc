@@ -1,6 +1,6 @@
 # Review view contract — what every view of a code review round does the same way
 
-Read by `bebop`, `rocksteady`, and `baxter` (issue #763). **Loading trigger:** a view agent runs in a *Parallel CR round* (`commands/_shared/krang-workflow.inc`). The three agents state only their own lenses and read this file for everything they share, so no view needs the definition of the publishing agent. A section this file names *above* or *below* without a file is in this file.
+Read by `bebop`, `rocksteady`, and `baxter` (issue #763). **Loading trigger:** an operator requests a separate view explicitly. The standard review runs inline; this contract is for a view agent (`commands/_shared/krang-workflow.inc`). The three agents state only their own lenses and read this file for everything they share, so no view needs the definition of the publishing agent. A section this file names *above* or *below* without a file is in this file.
 
 ## The round
 

@@ -40,7 +40,7 @@ try {
             continue;
         }
 
-        if ((!$ordinary && ($finding['splinter_provenance'] ?? null) !== 'splinter')
+        if ((!$ordinary && !in_array($finding['splinter_provenance'] ?? null, ['splinter', 'leonardo-security'], true))
             || ($finding['security_assessment'] ?? null) !== 'not-met'
         ) {
             exit(3);
