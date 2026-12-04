@@ -609,7 +609,8 @@ def label(text):
 
 tuned = {'type': 'listItem', 'content': [
     {'type': 'paragraph', 'content': [{'type': 'text', 'text': '🔴 '},
-                                      {'type': 'text', 'text': '(bug):', 'marks': [{'type': 'strong'}, {'type': 'textColor', 'attrs': {'color': '#ae2e24'}}]},
+                                      {'type': 'text', 'text': '(bug):',
+                                       'marks': [{'type': 'strong'}, {'type': 'textColor', 'attrs': {'color': '#ae2e24'}}]},
                                       {'type': 'text', 'text': ' Send'}]},
     label('Jak opravit:'), label('Opravit v tomhle ticketu:')]}
 doc['content'][0]['content'][0]['content'].append(tuned)
