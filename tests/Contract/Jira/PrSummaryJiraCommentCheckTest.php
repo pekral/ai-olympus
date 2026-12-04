@@ -1334,22 +1334,10 @@ test('the skill and the template pass the reviewed commit to the check before ev
         ->and($template)->toContain('--jira-issue <issue-url> --revision <commit> <source-file> on the rendered source, with the Reviewed revision');
 });
 
-/**
- * The bullet opening of the group `Already reported in a linked issue`, as the JIRA template renders it, with a plain sentence in place of the guidance.
- */
-function jiraSummaryKnownPointOpening(): string
-{
-    $template = packageSource('skills/pr-summary/templates/pr-summary-jira.md');
-
-    return preg_match('/^h3\. Already reported in a linked issue\R\R(?<opening>\* (?:\*\([a-z]+\):\* )?)/m', $template, $match) === 1
-        ? $match['opening']
-        : '';
-}
-
-function jiraSummaryWithKnownPoints(string ...$bullets): string
+function jiraSummaryWithFindingGroup(string ...$lines): string
 {
     $end = "{expand}\n\n{expand:⚠️ Testovací scénáře}";
-    $group = "\nh3. Už nahlášené v propojeném issue\n\n" . implode("\n", $bullets) . "\n" . $end;
+    $group = "\n" . implode("\n", $lines) . "\n" . $end;
     $summary = jiraSummaryWithoutCriteria([$end => $group]);
 
     expect($summary)->not->toBe(jiraSummaryWithoutCriteria());
@@ -1357,54 +1345,25 @@ function jiraSummaryWithKnownPoints(string ...$bullets): string
     return $summary;
 }
 
-test('the JIRA template opens the known-point bullet with a change type, and the check accepts a summary built from it', function (): void {
-    $opening = jiraSummaryKnownPointOpening();
+test('a finding that an already created task covers is never listed, only named in the opening paragraph (issue #823)', function (): void {
     $process = runJiraSummaryCheck(
-        jiraSummaryWithKnownPoints($opening . 'Propojené issue už hlásí stejný problém. [ACME-12|https://example.atlassian.net/browse/ACME-12]'),
+        jiraSummaryWithFindingGroup(
+            'h3. Už nahlášené v propojeném issue',
+            '',
+            '* *(bug):* Propojené issue už hlásí stejný problém. [ACME-12|https://example.atlassian.net/browse/ACME-12]',
+        ),
         'none',
     );
-
-    expect($opening)->toMatch('/^\* \*\((?:security|bug|tests|refactor|performance|documentation)\):\* $/')
-        ->and($process->getOutput())->toBe('')
-        ->and($process->getExitCode())->toBe(0);
-});
-
-test('a known-point bullet that opens with plain text, the old template shape, fails the check', function (): void {
-    $process = runJiraSummaryCheck(
-        jiraSummaryWithKnownPoints('* Propojené issue už hlásí stejný problém. [ACME-12|https://example.atlassian.net/browse/ACME-12]'),
-        'none',
-    );
+    $template = packageSource('skills/pr-summary/templates/pr-summary-jira.md');
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput())->toContain('violation: findings: a known point opens with its change type, for example *(bug):*');
-});
-
-test('known points of every change type pass the check in the order of their types, with no icon and no mention', function (): void {
-    $link = ' [ACME-12|https://example.atlassian.net/browse/ACME-12]';
-    $points = [
-        '* *(security):* Propojené issue už hlásí tento bod.' . $link,
-        '* *(bug):* Propojené issue už hlásí stejnou chybu.' . $link,
-        '* *(tests):* Propojené issue už hlásí chybějící test.' . $link,
-        '* *(refactor):* Propojené issue už hlásí opakovaný kód.' . $link,
-    ];
-    $process = runJiraSummaryCheck(jiraSummaryWithKnownPoints(...$points), 'none');
-    $mentioned = runJiraSummaryCheck(
-        jiraSummaryWithKnownPoints('* *(tests):* [~accountid:' . jiraSummaryAuthor() . '] Propojené issue už hlásí chybějící test.' . $link),
-        'none',
-    );
-
-    expect($process->getOutput())->toBe('')
-        ->and($process->getExitCode())->toBe(0)
-        ->and($mentioned->getExitCode())->toBe(2)
-        ->and($mentioned->getOutput())->toContain(
-            'violation: mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * *(tests):*',
-        );
+        ->and($process->getOutput())->toContain('violation: findings: a finding that an already created task covers is no finding; name it with its link in the opening paragraph only: ')
+        ->and($template)->not->toContain('h3. Already reported in a linked issue');
 });
 
 test('a tracked security gap preserves its severity and accepts only the verified fix PR', function (): void {
     $fix = 'https://github.com/acme/app/pull/42';
-    $source = jiraSummaryWithKnownPoints(
-        '* *(security):* A related issue already records the point. [ACME-12|https://example.atlassian.net/browse/ACME-12]',
+    $source = jiraSummaryWithFindingGroup(
         'h3. Sledované bezpečnostní mezery',
         '* 🟡 {color:#946f00}*(security):*{color} Už je na výchozí větvi. [Oprava|' . $fix . ']',
     );
@@ -1426,8 +1385,7 @@ test('a tracked security gap preserves its severity and accepts only the verifie
 
 test('a tracked security gap shows its severity by icon and colour, never by a word', function (): void {
     $fix = 'https://github.com/acme/app/pull/42';
-    $source = jiraSummaryWithKnownPoints(
-        '* *(security):* A related issue already records the point. [ACME-12|https://example.atlassian.net/browse/ACME-12]',
+    $source = jiraSummaryWithFindingGroup(
         'h3. Sledované bezpečnostní mezery',
         '* *(security):* *Moderate* — Už je na výchozí větvi. [Oprava|' . $fix . ']',
     );
@@ -1566,3 +1524,14 @@ function jiraSummaryComparableAdf(array $node): array
 
     return $node;
 }
+
+test('a point of the changes is bold only as a whole, the shape of a backward-compatibility break (issue #823)', function (string $point, int $exitCode): void {
+    $process = runJiraSummaryCheck(str_replace(jiraSummaryChangesLine(), $point, jiraSummaryWithoutCriteria()), 'none');
+
+    expect($process->getExitCode())->toBe($exitCode)
+        ->and($process->getOutput())->toBe($exitCode === 0 ? '' : 'violation: changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $point . "\n");
+})->with([
+    'plain point' => ['* „Refresh products“ nyní aktualizuje jen produkty.', 0],
+    'whole point bold' => ['* *„Refresh products“ už neaktualizuje kontakty.*', 0],
+    'one word bold' => ['* „Refresh products“ nyní aktualizuje *jen* produkty.', 2],
+]);

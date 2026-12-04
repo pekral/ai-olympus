@@ -26,25 +26,34 @@
 #                    side                  optional, `RIGHT` (default, the new file) or `LEFT` (the old file); never rendered
 #                    problem               required, one or two plain sentences, 4000 characters at most
 #                    impact                required except on a `dry` finding, one sentence; never rendered
-#                    fix                   required except on a `dry` finding, one plain sentence that says what to change
-#                                          and never holds code: no fenced block
+#                    fix                   required except on a `dry` finding, a `question`, and an `on-default-branch`
+#                                          finding, one plain sentence that says what to change and never holds code: no
+#                                          fenced block; rendered as the `**How to fix:**` line
 #                    suggestion            optional, the code that fixes the finding: the corrected code of the lines from
 #                                          `start_line` (or `line`) to `line`, 1 to 4000 characters, with no agent marker.
 #                                          Rendered as written under the Fix line, in a fence of the file's language that no
 #                                          line of the code closes; left out for a fix that is no code change
 #                    kind                  optional, `dry`: a DRY / reuse finding, always Moderate
 #                    existing              required on a `dry` finding, `<path>:<line>` of the existing implementation
-#                    author                optional `@login` of the pull request author; rendered as the last line of the
-#                                          Actionable comments entry of the finding
+#                    author                optional `@login` of the pull request author; rendered at the start of the
+#                                          `**Fix in this PR:**` sentence of the finding and in the opening paragraph
+#                    decision              optional, `fix` (default), `follow-up`, or `on-default-branch`: the decision line
+#                                          of the entry. `follow-up` needs `follow_up_reason`; `on-default-branch` is a bug
+#                                          that already exists on the default branch, rendered with no fix advice
+#                    follow_up_reason      required with `follow-up` and only there, one sentence of 400 characters at most
+#                                          that mentions nobody
 #                    do_not_file_publicly  optional boolean; a security finding that must not reach a public repository
-#                    type                  optional, `bug`, `tests`, `refactor`, `performance`, `documentation`, or `security`; never
-#                                          rendered. A screenshot is shown only for a finding whose type is set and is not `security`
+#                    type                  optional, `bug`, `tests`, `refactor`, `performance`, `documentation`, `security`, or
+#                                          `question`; rendered as the bold prefix `(<type>):` of the entry (left out: `refactor`
+#                                          for a `dry` finding, `security` for a typed security finding, `bug` otherwise). A
+#                                          question has no fix, no decision, and no suggestion. A screenshot is shown only for a
+#                                          finding whose type is set and is not `security`
 #                    rule, provenance, evidence, expected_behavior, test_hint, answered
 #                                          optional text (4000 characters at most); accepted and never rendered: the
 #                                          full finding lives in the hidden record
 #                    raised_by             optional, `splinter`, `leonardo`, `both`, or one or more view names (`bebop`,
 #                                          `rocksteady`, `baxter`, `splinter`, `leonardo`) joined with ` + `; never rendered
-#                    level                 optional, `High`, `Medium`, or `Low`; a Moderate only; never rendered
+#                    level                 optional, `High`, `Medium`, or `Low`; a Moderate only; `Low` takes the 🟢 icon
 #                  A review carries no other code, so `faulty_example` and `faulty_example_lang` are refused, and so is
 #                  a title, problem, impact, fix, or existing value that holds a fenced block.
 #   --screenshots  Optional, with --slug and the independently authorized --qa-sha256. The screenshot manifest of skills/interactive-testing/references/defect-screenshots.md.
@@ -105,7 +114,8 @@
 #                                  row {issue, security: true} instead: it carries no title, no place, and no sentence,
 #                                  and the wrapper renders the link and one fixed neutral sentence, so the review
 #                                  describes nothing that the linked issue does not. A row with any other key is refused.
-#                                  A known point is no finding: the Known points block lists it and no count includes it.
+#                                  A known point is no finding: one sentence of the opening paragraph names it with its
+#                                  link, and no entry and no count includes it.
 #                                  Left out when none exists
 #
 # Behavior of post:
@@ -136,12 +146,13 @@
 #      entry of the Actionable comments block. The body is the visible layout, the record wrapped by
 #      `cr_review_meta_wrap` (skills/_shared/cr-header.sh), the `<!-- cr-comment:lines=… -->` fingerprint that
 #      skills/_shared/carry-operator-lines.php writes, and `<!-- cr-comment:actor=<login> -->`.
-#   An Actionable comments entry is `**<icon> <severity> <n> — <title>** · <file:line>`, the problem, and `**Fix:** …`;
-#   a `dry` finding's Fix names the existing implementation when it sets no `fix`. A finding with `suggestion` adds
+#   An Actionable comments entry is `<icon> **(<type>):** <title> · <file:line>`, the problem, `**How to fix:** …`, and
+#   one decision line (`**Fix in this PR:** …` or `**Follow-up task:** …`); a `dry` finding's fix names the existing
+#   implementation when it sets no `fix`. The entries are ordered by severity, then by type, and a question comes last. A finding with `suggestion` adds
 #   `**Suggested code** (replaces line(s) …):` and the code in a fence of the file's language, one backtick longer than
 #   the longest backtick run of the code. When the body would pass 65536 characters, the code of the last entries is left
-#   out (their Fix line stays, stderr names the count); the code never fails the publish. The entry ends with the `@login`
-#   mention line when `author` is set. The icon is 🔴 for Critical and 🟠 for Moderate.
+#   out (their How to fix line stays, stderr names the count); the code never fails the publish. The icon is 🔴 for
+#   Critical, 🟡 for Moderate, 🟢 for a Moderate of level Low, and ℹ️ for a question.
 #   Every value the body renders goes through one encoder (`inert` in JQ_DEFS). A closed code span on one line becomes a
 #   `<code>` element whose content encodes every character Markdown or a GitHub autolink reads as syntax as an entity,
 #   so it renders as written. Outside it, `&`, `<`, `>`, `|`, and `\` become HTML entities, `![` loses its image markup, a
@@ -151,9 +162,9 @@
 #   of the walkthrough and the findings (line starts, fences, the diagram comment marker) read the text after the control
 #   characters are removed. The mermaid diagram and the suggested code are the values rendered as written, each inside
 #   its own fence.
-#   The body shows nothing but the layout of templates/review-body.md: the TL;DR, the Merge Risk block, the Walkthrough
-#   block, the Where to test block (only when `test_routes` is set), and (when a finding is published) the Actionable
-#   comments block, Critical first, and then the Known points block (only when `known_points` is set). It carries no CI result, no pre-merge checks, no recent review information, no
+#   The body shows nothing but the layout of templates/review-body.md: the opening paragraph (what is left before the merge,
+#   the known points, who must act), the TL;DR, the Merge Risk block, the Walkthrough block, the Where to test block (only
+#   when `test_routes` is set), and (when a finding is published) the Actionable comments block. It carries no CI result, no pre-merge checks, no recent review information, no
 #   button, no share link, and no `cr-inline` marker.
 #
 # resolve
@@ -307,7 +318,7 @@ req(type == "array"; "the findings document must be a JSON array")
 | map(
     req(type == "object"; "every finding must be an object")
     | req((has("faulty_example") or has("faulty_example_lang")) | not; "a review carries no faulty example code: leave out faulty_example and faulty_example_lang")
-    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing", "splinter_provenance", "security_assessment", "s1", "s2", "s3", "disposition"]) | length) == 0; "a finding holds an unknown key")
+    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing", "splinter_provenance", "security_assessment", "s1", "s2", "s3", "disposition", "decision", "follow_up_reason"]) | length) == 0; "a finding holds an unknown key")
     | req((.finding_id | type) == "string" and (.finding_id | test("^[rf]-[0-9a-f]{16}$")); "finding_id must be r- or f- and 16 hex digits")
     | req(.severity == "Critical" or .severity == "Moderate"; "severity must be Critical or Moderate")
     | req(.title | isstr(200); "title must be 1 to 200 characters")
@@ -322,15 +333,20 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.kind == "dry" or (.impact | isstr(4000)); "impact must be 1 to 4000 characters")
     | req(.kind != "dry" or ((.existing | type) == "string" and (.existing | test("^[^\\s`]+:[1-9][0-9]*$")) and (.existing | sub(":[0-9]+$"; "") | relpath)); "existing must be the <path>:<line> of the existing implementation")
     | req(.kind == "dry" or .existing == null; "existing belongs to a dry finding")
-    | req(.kind == "dry" or (.fix | isstr(4000)); "fix must be 1 to 4000 characters: one plain sentence on what to change")
-    | req(.kind != "dry" or (.fix | optstr); "fix must be 1 to 4000 characters when set")
+    | req(.kind == "dry" or .type == "question" or .decision == "on-default-branch" or (.fix | isstr(4000)); "fix must be 1 to 4000 characters: one plain sentence on what to change")
+    | req(.fix | optstr; "fix must be 1 to 4000 characters when set")
+    | req(.decision == null or (.decision | IN("fix", "follow-up", "on-default-branch")); "decision must be fix, follow-up, or on-default-branch when set")
+    | req(.type != "question" or (.decision == null and .suggestion == null and .kind == null); "a question carries no decision, no suggestion, and no kind")
+    | req(.decision != "on-default-branch" or .suggestion == null; "a bug already on the default branch gets no fix advice: leave out suggestion")
+    | req((.decision == "follow-up") == (.follow_up_reason != null); "follow_up_reason is set exactly when decision is follow-up")
+    | req(.follow_up_reason == null or (.follow_up_reason | isstr(400) and (test("@[A-Za-z0-9]") | not)); "follow_up_reason must be 1 to 400 characters and mention nobody")
     | req(.suggestion == null or (.suggestion | isstr(4000) and (printable | test("\\S"))); "suggestion must be 1 to 4000 characters of code when set")
     | req(.suggestion == null or (.suggestion | printable | test("<!--\\s*cr-") | not); "suggestion must not contain an agent marker")
     | req(.suggestion == null or (.suggestion | test("[\\x{061C}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]") | not); "suggestion must not hold a bidirectional control character")
     | req(.do_not_file_publicly == null or (.do_not_file_publicly | type) == "boolean"; "do_not_file_publicly must be a boolean")
-    | req(.type == null or (.type | IN("bug", "tests", "refactor", "performance", "documentation", "security")); "type must be bug, tests, refactor, performance, documentation, or security when set")
+    | req(.type == null or (.type | IN("bug", "tests", "refactor", "performance", "documentation", "security", "question")); "type must be bug, tests, refactor, performance, documentation, security, or question when set")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
-    | req([.title, .problem, .impact, .fix, .existing] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, and existing hold no fenced block")
+    | req([.title, .problem, .impact, .fix, .existing, .follow_up_reason] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, existing, and follow_up_reason hold no fenced block")
     | req((.rule | if . == null then null else codespan | printable end) | marker_free; "rule must not contain an agent marker")
     | req(.raised_by == null or (.raised_by | IN("both", "leonardo-security")) or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be leonardo-security, both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
     | req(.level == null or (.severity == "Moderate" and (.level == "High" or .level == "Medium" or .level == "Low")); "level must be High, Medium, or Low and belongs to a Moderate")
@@ -356,13 +372,17 @@ req(type == "array"; "the findings document must be a JSON array")
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
         withhold: (.do_not_file_publicly == true),
         type,
+        label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment != null then "security" else "bug" end)),
+        low: (.level == "Low"),
+        decision: (if .type == "question" then null else .decision // "fix" end),
+        follow_up_reason: (.follow_up_reason | if . == null then null else inert | if test("[.!?]$") then . else . + "." end end),
         author,
         splinter_provenance,
         security_assessment,
         s1, s2, s3,
         disposition
       }
-    | req([.problem, .impact, .fix, .existing] | all(marker_free); "a text field must not contain an agent marker")
+    | req([.problem, .impact, .fix, .existing, .follow_up_reason] | all(marker_free); "a text field must not contain an agent marker")
   )
 # The flag holds for the finding id, and no merge drops it: every entry of a marked id carries it before the dedup below
 # keeps one entry per id, path, and line.
@@ -467,8 +487,8 @@ def testfile: ascii_downcase | test($test_re);
     known: [(.known_points // [])[] | (.issue | capture("(?:/issues/(?<n>[0-9]+)|/browse/(?<k>[A-Z][A-Z0-9_]*-[0-9]+))$")) as $ref
         | "[\(if $ref.n != null then "#" + $ref.n else $ref.k end)](\(.issue))" as $link
         | if .security == true
-          then "- **Security point** — \($link): a linked issue already reports this point."
-          else "- **\(.title | cell)**\(if .place == null then "" else " · " + ("`\(.place | gsub("`"; ""))`" | inert) end) — \($link): \(.covers | cell)" end]
+          then "A security point is covered by the already created task \($link)."
+          else "The already created task \($link) covers **\(.title | cell)**\(if .place == null then "" else " (" + ("`\(.place | gsub("`"; ""))`" | inert) + ")" end): \(.covers | cell)" end]
   }
 | req((.tldr | length) >= 1 and (.tldr | length) <= 500; "the walkthrough tldr is \(.tldr | length) characters once normalised; it must hold 1 to 500, so write it shorter")
 JQ
@@ -477,11 +497,22 @@ JQ
 # carry-operator-lines.php before JQ_REVIEW builds the request. Every finding that is not withheld is one Actionable
 # comments entry, on a changed line or not: the review carries no inline comment.
 IFS= read -r -d '' JQ_PAYLOAD <<'JQ' || true
-def icon: if . == "Critical" then "🔴" else "🟠" end;
+def icon: if .label == "question" then "ℹ️" elif .severity == "Critical" then "🔴" elif .low then "🟢" else "🟡" end;
+def rank: .label as $label | (if .label == "question" then 3 elif .severity == "Critical" then 0 elif .low then 2 else 1 end) * 10
+  + (["security", "bug", "tests", "refactor", "performance", "documentation"] | index($label) // 9);
+def words: if . <= 10 then ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][.] else tostring end;
+def count_of($one; $many): "\(words) \(if . == 1 then $one else $many end)";
 def oneline: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
 def place: if .line == null then "" else " · " + ("`\(.path | gsub("`"; "")):\(.line)`" | inert) end;
 def fix_text: if .kind == "dry" then (.fix // "Use the existing implementation in \(.existing) instead of repeating the logic.") else .fix end;
-def mention: if .author == null then "" else "\n\(.author)" end;
+def fix_part: if .label == "question" or .decision == "on-default-branch" then "" else "\n**How to fix:** \(fix_text | oneline)" end;
+def later: " I am not creating the task yet, I will create it when it is needed.";
+def decision_line:
+  if .label == "question" then ""
+  elif .decision == "follow-up" then "\n**Follow-up task:** \(.follow_up_reason | oneline)\(later)"
+  elif .decision == "on-default-branch" then "\n**Follow-up task:** the bug already exists on the default branch, I propose to handle it separately.\(later)"
+  elif .author == null then "\n**Fix in this PR:** The fix is quick and no follow-up task is proposed."
+  else "\n**Fix in this PR:** \(.author) please fix this in this PR, the fix is quick and no follow-up task is proposed." end;
 def condition_text($name; $value):
   "\n**\($name) result:** \($value.result)\n**\($name) evidence:** \(($value.evidence // "Unknown") | oneline | inert_code)";
 def typed_security:
@@ -499,22 +530,36 @@ def fence($s): ((([$s | match("`+"; "g") | .length] | max) // 0) as $m | [$m, 2]
 def code_block: fence(.suggestion) as $f | "\($f)\(.lang)\n\(.suggestion)\n\($f)";
 def replaces: if .line == null or .side == "LEFT" then "" elif .start_line != null then " (replaces lines \(.start_line)–\(.line))" else " (replaces line \(.line))" end;
 def code_part: if .suggestion == null then "" else "\n**Suggested code**\(replaces):\n\(code_block)" end;
-def entry($n): "**\(.severity | icon) \(.severity) \($n) — \(.title | oneline)**\(place)\n\(.problem | oneline)\n**Fix:** \(fix_text | oneline)\(typed_security)\(if .show then code_part else "" end)\(shot_lines)\(mention)";
+def entry: "\(icon) **(\(.label)):** \(.title | oneline)\(place)\n\(.problem | oneline)\(fix_part)\(typed_security)\(if .show then code_part else "" end)\(decision_line)\(shot_lines)";
+# The opening paragraph: what is left before the merge, the already created tasks that cover a finding, who must act
+# (each mention starts its sentence), the proposed follow-up tasks, and the closing thumbs-up.
+def summary($entries; $known):
+  [$entries[] | select(.label != "question" and .decision == "fix")] as $fixes
+  | ([$entries[] | select(.label == "question")] | length) as $questions
+  | ([$entries[] | select(.label != "question" and .decision != "fix")] | length) as $follow
+  | ([($fixes | length | select(. > 0) | count_of("point to fix"; "points to fix")), ($questions | select(. > 0) | count_of("question to confirm"; "questions to confirm"))]) as $left
+  | ([$fixes[] | .author | select(. != null)] | unique) as $authors
+  | [if $left == [] then "Nothing is left to fix before the merge."
+     else "Before the merge, \($left | join(" and ")) \(if ($fixes | length) + $questions == 1 then "remains" else "remain" end)." end]
+  + $known
+  + (if ($authors | length) == 1 then [$fixes | length | "\($authors[0]) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
+     else [$authors[] as $a | [$fixes[] | select(.author == $a)] | length | "\($a) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
+       + ([$fixes[] | select(.author == null)] | length | if . == 0 then [] else ["The pull-request author should fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."] end) end)
+  + (if $questions == 0 then [] elif $questions == 1 then ["The question below needs a human decision."] else ["The \($questions | words) questions below need a human decision."] end)
+  + (if $follow == 0 then [] elif $follow == 1 then ["I propose one point as a follow-up task."] else ["I propose \($follow | words) points as follow-up tasks."] end)
+  | join(" ") + " 👍";
 def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<dl>\n<dd>\n<br>\n\n\($content)\n\n</dd>\n</dl>\n</details>";
 [.[] | select(.class == "listed") | .f] as $listed
 # The suggested code fits the budget of the body: it is shown in entry order, Critical first, while the code parts
 # shown so far fit `$budget` characters; from the first code part past the budget on, every code part is left out, and
 # each entry keeps its Fix sentence.
-| ([$listed[] | select(.severity == "Critical")] + [$listed[] | select(.severity == "Moderate")]
+| ($listed | sort_by(rank)
    | reduce .[] as $f ({used: 0, full: false, out: []};
        ($f | code_part | length) as $c
        | if $c > 0 and (.full | not) and .used + $c <= $budget then .used += $c | .out += [$f + {show: true}]
          else (if $c > 0 then .full = true else . end) | .out += [$f + {show: false}] end)) as $coded
-| [$coded.out[] | select(.severity == "Critical")] as $critical_f
-| [$coded.out[] | select(.severity == "Moderate")] as $moderate_f
-| ($critical_f | to_entries | map(.key as $i | .value | entry($i + 1))) as $critical
-| ($moderate_f | to_entries | map(.key as $i | .value | entry($i + 1))) as $moderate
-| ($critical + $moderate) as $entries
+| [$coded.out[] | entry] as $entries
+| summary($coded.out; $walk.known) as $summary
 | $walk.tldr as $tldr_block
 | collapsed("<strong>Merge Risk:</strong> <strong>\($risk.icon) \($risk.grade | .[0:1] | ascii_upcase)\($risk.grade | .[1:])</strong> · up to <code>\($short)</code>"; $risk.sentence) as $risk_block
 | (([$walk.description]
@@ -527,7 +572,6 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
 | (if ($walk.routes | length) == 0 then null else collapsed("<strong>Where to test</strong>"; (["| Method and path | What to try |", "| :--- | :--- |"] + $walk.routes) | join("\n")) end) as $test_block
 | (if ($entries | length) == 0 then null
    else collapsed("<strong>Actionable comments (\($entries | length))</strong>"; $entries | join("\n\n")) end) as $actionable_block
-| (if ($walk.known | length) == 0 then null else collapsed("<strong>Known points (\($walk.known | length))</strong>"; $walk.known | join("\n")) end) as $known_block
 | (if ($walk.tracked | length) == 0 then null
    else collapsed("<strong>Tracked security gaps (\($walk.tracked | length))</strong>"; $walk.tracked | join("\n")) end) as $tracked_block
 | {
@@ -536,8 +580,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
     blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block]),
-    body: ([$tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $known_block, $tracked_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
-    visible_text: ([$walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.known + $walk.tracked | map(select(. != null)) | join("\n\n"))
+    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $tracked_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
+    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked | map(select(. != null)) | join("\n\n"))
   }
 JQ
 
@@ -1305,9 +1349,10 @@ MD
   f_in="{\"finding_id\":\"$id1\",\"severity\":\"Critical\",\"title\":\"Unescaped output\",\"path\":\"src/A.php\",\"line\":11,\"problem\":\"The value reaches the page unescaped.\",\"impact\":\"An attacker runs a script in the page.\",\"fix\":\"Escape the value before it is printed.\",\"rule\":\"@rules/security/backend.md#xss\",\"provenance\":\"regression — introduced in this revision\",\"evidence\":\"logic-trace — line 11\",\"expected_behavior\":\"The value is escaped.\",\"test_hint\":\"Feature test.\",\"raised_by\":\"splinter\",\"answered\":\"https://github.com/o/r/pull/7#issuecomment-1\"}"
   f_out="{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"Duplicate query\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"Outside the diff.\",\"impact\":\"Two queries per page.\",\"fix\":\"Reuse the existing query.\"}"
   f_mod="{\"finding_id\":\"$id6\",\"severity\":\"Moderate\",\"title\":\"Query in a loop\",\"path\":\"src/A.php\",\"line\":10,\"problem\":\"One query per row.\",\"impact\":\"The page slows down with the row count.\",\"fix\":\"Load the rows with one query.\",\"author\":\"@octocat\",\"level\":\"High\"}"
-  local entry_in='**🔴 Critical 1 — Unescaped output** · <code>src/A.php&#58;11</code>
+  local entry_in='🔴 **(bug):** Unescaped output · <code>src/A.php&#58;11</code>
 The value reaches the page unescaped.
-**Fix:** Escape the value before it is printed.'
+**How to fix:** Escape the value before it is printed.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.'
 
   # 1. a finding on a changed line is an Actionable comments entry of one review that carries no inline comment, and
   typed_origin_roundtrip() {
@@ -1429,7 +1474,9 @@ MD
   # 3. the visible body is the approved layout, byte for byte: the findings count, Merge Risk, Walkthrough, and the
   # Actionable comments of every published finding, Critical first, on a changed line or not.
   local want_visible
-  want_visible="Workspace owners can now invite a colleague by e-mail. The colleague joins the workspace through a one-time link.
+  want_visible="Before the merge, three points to fix remain. @octocat please fix the three points marked “Fix in this PR”. 👍
+
+Workspace owners can now invite a colleague by e-mail. The colleague joins the workspace through a one-time link.
 
 <details>
 <summary><strong>Merge Risk:</strong> <strong>🟡 Medium</strong> · up to <code>aaaaaaa</code></summary>
@@ -1494,25 +1541,27 @@ ${bt}
 <dd>
 <br>
 
-**🔴 Critical 1 — Unescaped output** · <code>src/A.php&#58;11</code>
+🔴 **(bug):** Unescaped output · <code>src/A.php&#58;11</code>
 The value reaches the page unescaped.
-**Fix:** Escape the value before it is printed.
+**How to fix:** Escape the value before it is printed.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
-**🟠 Moderate 1 — Query in a loop** · <code>src/A.php&#58;10</code>
+🟡 **(bug):** Query in a loop · <code>src/A.php&#58;10</code>
 One query per row.
-**Fix:** Load the rows with one query.
-@octocat
+**How to fix:** Load the rows with one query.
+**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.
 
-**🟠 Moderate 2 — Duplicate query** · <code>src/A.php&#58;100</code>
+🟡 **(bug):** Duplicate query · <code>src/A.php&#58;100</code>
 Outside the diff.
-**Fix:** Reuse the existing query.
+**How to fix:** Reuse the existing query.
+**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
 </dd>
 </dl>
 </details>"
   run_post "[$f_mod,$f_in,$f_out]"
   check 'the visible body is the approved layout, byte for byte' "$([[ $rc -eq 0 ]] && [[ "$(visible_of)" == "$want_visible" ]] && echo yes || echo no)"
-  check 'the summary paragraph opens the review body, with no label and no findings count line' "$(yes_if review_has '(.body | startswith("Workspace owners can now invite")) and (.body | contains("Actionable comments posted") | not)')"
+  check 'the summary paragraph opens the review body, with no label and no findings count line' "$(yes_if review_has '(.body | startswith("Before the merge, three points to fix remain. @octocat please fix the three points marked “Fix in this PR”. 👍\n\nWorkspace owners can now invite")) and (.body | contains("Actionable comments posted") | not)')"
   check 'the visible order is the summary, Merge Risk, Walkthrough, Where to test, Actionable comments' \
     "$(yes_if review_has '.body | (index("Workspace owners can now") < index("Merge Risk:</strong>")) and (index("Merge Risk:</strong>") < index("<strong>Walkthrough</strong>")) and (index("<strong>Walkthrough</strong>") < index("<strong>Where to test</strong>")) and (index("<strong>Where to test</strong>") < index("<strong>Actionable comments"))')"
   check 'the Where to test block lists the method and the path of each route with one line to try' \
@@ -1523,7 +1572,7 @@ Outside the diff.
     "$(yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | ([match("```|~~~"; "g")] | length == 2) and contains("```mermaid\nsequenceDiagram")')"
   check 'the Actionable comments hold no fenced block and no suggestion block' \
     "$(yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | split("<strong>Actionable comments")[1] | (test("```|~~~|suggestion") | not)')"
-  check 'every actionable comment ends with a Fix sentence' "$(yes_if review_has '.body | [match("\\*\\*Fix:\\*\\* [^\n]+"; "g")] | length == 3')"
+  check 'every actionable comment has a How to fix sentence and a decision line' "$(yes_if review_has '.body | ([match("\\*\\*How to fix:\\*\\* [^\n]+"; "g")] | length == 3) and ([match("\\*\\*Fix in this PR:\\*\\* [^\n]+"; "g")] | length == 3)')"
   check 'output lists every finding, on a changed line or not' "$(yes_if out_has "[.listed[].finding_id] == [\"$id6\", \"$id1\", \"$id2\"]")"
   check 'a review with three findings carries no inline comment' "$(yes_if review_has 'has("comments") | not')"
   check 'the review stderr names the listed count and no inline count' "$(grep -q 'listed=3$' "$tmp/stderr" && ! grep -q 'comments=' "$tmp/stderr" && echo yes || echo no)"
@@ -1532,34 +1581,34 @@ Outside the diff.
   run_post '[]'
   check 'a round with no finding posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && yes_if review_has '(has("comments") | not) and (.body | contains("\n\n<!-- cr-review-meta\n"))' || echo no)"
   check 'a round with no finding shows the summary, Merge Risk, and Walkthrough, and no Actionable comments block' \
-    "$(yes_if review_has '.body | startswith("Workspace owners") and contains("<summary><strong>Merge Risk:</strong>") and contains("<strong>Walkthrough</strong>") and (contains("Actionable comments") | not)')"
+    "$(yes_if review_has '.body | startswith("Nothing is left to fix before the merge. 👍\n\nWorkspace owners") and contains("<summary><strong>Merge Risk:</strong>") and contains("<strong>Walkthrough</strong>") and (contains("Actionable comments") | not)')"
   run_post "[$f_out]"
   check 'a finding outside the diff posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && review_has 'has("comments") | not' && yes_if out_has '.review_url != null and (.listed | length) == 1' || echo no)"
-  check 'an outside-diff finding is a line of the Actionable comments block' "$(yes_if review_has '.body | contains("**🟠 Moderate 1 — Duplicate query** · <code>src/A.php&#58;100</code>\nOutside the diff.\n**Fix:** Reuse the existing query.")')"
+  check 'an outside-diff finding is a line of the Actionable comments block' "$(yes_if review_has '.body | contains("🟡 **(bug):** Duplicate query · <code>src/A.php&#58;100</code>\nOutside the diff.\n**How to fix:** Reuse the existing query.\n**Fix in this PR:** The fix is quick and no follow-up task is proposed.")')"
   local f_gap_noline
   f_gap_noline="{\"finding_id\":\"$id4\",\"severity\":\"Critical\",\"title\":\"Criterion 2 unmet\",\"problem\":\"The export ignores the selection.\",\"impact\":\"Every order is exported.\",\"fix\":\"Export only the selected orders.\"}"
   run_post "[$f_gap_noline]"
   check 'a finding with no line is an Actionable comments entry without a place' \
-    "$(yes_if review_has '.body | contains("**🔴 Critical 1 — Criterion 2 unmet**\nThe export ignores the selection.\n**Fix:** Export only the selected orders.")')"
+    "$(yes_if review_has '.body | contains("🔴 **(bug):** Criterion 2 unmet\nThe export ignores the selection.\n**How to fix:** Export only the selected orders.")')"
   WALK_FILE="$tmp/walk-nodiagram.json" run_post '[]'
   WALK_FILE="$tmp/walk-nodiagram.json" run_post '[]'
   check 'a change that touches no page or route has no Where to test block' "$(yes_if review_has '.body | contains("Where to test") | not')"
   check 'a walkthrough with no diagram renders no sequence diagram and no fenced block in the body' \
     "$(yes_if review_has '(.body | split("\n\n<!-- cr-review-meta\n")[0] | test("```|~~~|Sequence Diagram") | not) and (.body | contains("**Estimated code review effort:** 1 (Trivial) | ~5 minutes\n**Change:** Bug fix"))')"
 
-  # 4b. a known point is shown in its own block and never counted as a finding
+  # 4b. a known point is named in the opening paragraph with its link and never listed or counted as a finding
   jq -c '. + {known_points: [{title: "Copied step", place: "src/A.php:11", issue: "https://github.com/o/r/issues/12", covers: "Issue 12 describes the copied step in the same invitation flow."},
     {title: "Slow export", issue: "https://acme.atlassian.net/browse/ACME-7", covers: "ACME-7 reports the same slow export."}]}' "$tmp/walk.json" >"$tmp/walk-known.json"
   WALK_FILE="$tmp/walk-known.json" run_post "[$f_in]"
   check 'a walkthrough with known points posts one review' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && echo yes || echo no)"
-  check 'the Known points block lists each known point with its link and its sentence' \
-    "$(yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | contains("<strong>Known points (2)</strong>") and contains("- **Copied step** · <code>src/A.php&#58;11</code> — [#12](https://github.com/o/r/issues/12): Issue 12 describes the copied step in the same invitation flow.") and contains("- **Slow export** — [ACME-7](https://acme.atlassian.net/browse/ACME-7): ACME-7 reports the same slow export.")')"
-  check 'the Known points block follows the Actionable comments block' \
-    "$(yes_if review_has '.body | index("<strong>Actionable comments (1)</strong>") < index("<strong>Known points (2)</strong>")')"
+  check 'the opening paragraph names each known point with its link and its sentence' \
+    "$(yes_if review_has '.body | startswith("Before the merge, one point to fix remains. The already created task [#12](https://github.com/o/r/issues/12) covers **Copied step** (<code>src/A.php&#58;11</code>): Issue 12 describes the copied step in the same invitation flow. The already created task [ACME-7](https://acme.atlassian.net/browse/ACME-7) covers **Slow export**: ACME-7 reports the same slow export. The pull-request author should fix the point marked “Fix in this PR”. 👍\n\n")')"
+  check 'a known point has no block and no entry of its own' \
+    "$(yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | (contains("Known points") | not) and ([match("Copied step"; "g")] | length == 1)')"
   check 'a known point is in no Actionable comments count' "$(yes_if review_has '.body | contains("<strong>Actionable comments (1)</strong>")')"
   WALK_FILE="$tmp/walk-known.json" run_post '[]'
-  check 'a round with known points and no finding shows the Known points block and no Actionable comments block' \
-    "$(yes_if review_has '.body | contains("<strong>Known points (2)</strong>") and (contains("Actionable comments") | not)')"
+  check 'a round with known points and no finding names them in the opening paragraph and shows no Actionable comments block' \
+    "$(yes_if review_has '.body | startswith("Nothing is left to fix before the merge. The already created task [#12]") and (contains("Actionable comments") | not)')"
   check 'a round with no known point shows no Known points block' "$(WALK_FILE="$tmp/walk.json" run_post '[]'; yes_if review_has '.body | contains("Known points") | not')"
   jq -c '.known_points[0].covers = "Issue 12 covers <details open> | here"' "$tmp/walk-known.json" >"$tmp/walk-known-markup.json"
   WALK_FILE="$tmp/walk-known-markup.json" run_post '[]'
@@ -1585,7 +1634,7 @@ Outside the diff.
   jq -c '.known_points += [{issue: "https://github.com/o/r/issues/13", security: true}]' "$tmp/walk-known.json" >"$tmp/walk-known-sec.json"
   WALK_FILE="$tmp/walk-known-sec.json" run_post '[]'
   check 'a security known point shows only its link and a neutral sentence' \
-    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | contains("<strong>Known points (3)</strong>") and contains("- **Security point** — [#13](https://github.com/o/r/issues/13): a linked issue already reports this point.")' || echo no)"
+    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | contains("ACME-7 reports the same slow export. A security point is covered by the already created task [#13](https://github.com/o/r/issues/13). 👍")' || echo no)"
   for kbad in \
     '{"issue":"https://github.com/o/r/issues/13","security":true,"title":"SQL injection"}' \
     '{"issue":"https://github.com/o/r/issues/13","security":true,"place":"src/A.php:11"}' \
@@ -1616,10 +1665,10 @@ Outside the diff.
   }
   walk_with_tldr "$tl_under"
   WALK_FILE="$tmp/walk-tldr.json" run_post '[]'
-  check 'a TL;DR of 499 characters is published whole' "$([[ $rc -eq 0 ]] && yes_if jq -e --arg t "$tl_under" '.body | startswith($t + "\n\n<details>")' "$tmp/review.json" || echo no)"
+  check 'a TL;DR of 499 characters is published whole' "$([[ $rc -eq 0 ]] && yes_if jq -e --arg t "$tl_under" '.body | contains("👍\n\n" + $t + "\n\n<details>")' "$tmp/review.json" || echo no)"
   walk_with_tldr "$tl_at"
   WALK_FILE="$tmp/walk-tldr.json" run_post '[]'
-  check 'a TL;DR of exactly 500 characters is published whole' "$([[ $rc -eq 0 ]] && yes_if jq -e --arg t "$tl_at" '.body | startswith($t + "\n\n<details>")' "$tmp/review.json" || echo no)"
+  check 'a TL;DR of exactly 500 characters is published whole' "$([[ $rc -eq 0 ]] && yes_if jq -e --arg t "$tl_at" '.body | contains("👍\n\n" + $t + "\n\n<details>")' "$tmp/review.json" || echo no)"
   walk_with_tldr "$tl_over"
   WALK_FILE="$tmp/walk-tldr.json" run_post '[]'
   check 'a TL;DR of 501 characters is refused, not cut, and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'tldr is 501 characters once normalised' "$tmp/stderr" && echo yes || echo no)"
@@ -1651,7 +1700,7 @@ Outside the diff.
   f_gap="{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"Gap\",\"path\":\"src/A.php\",\"line\":33,\"start_line\":12,\"problem\":\"p\",\"impact\":\"i\",\"fix\":\"f\"}"
   run_post "[$f_multi,$f_left,$f_gap]"
   check 'a multi-line finding, a removed line, and a range across a hunk gap are entries at their last line, with no inline comment' \
-    "$([[ $rc -eq 0 ]] && review_has '(has("comments") | not) and (.body | contains("**🔴 Critical 1 — Removed guard** · <code>src/A.php&#58;30</code>") and contains("**🟠 Moderate 1 — Range** · <code>src/A.php&#58;12</code>") and contains("**🟠 Moderate 2 — Gap** · <code>src/A.php&#58;33</code>"))' && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && review_has '(has("comments") | not) and (.body | contains("🔴 **(bug):** Removed guard · <code>src/A.php&#58;30</code>") and contains("🟡 **(bug):** Range · <code>src/A.php&#58;12</code>") and contains("🟡 **(bug):** Gap · <code>src/A.php&#58;33</code>") and (index("Removed guard") < index("Range")) and (index("Range") < index("Gap")))' && echo yes || echo no)"
 
   # 8. visibility: public withholds a do_not_file_publicly finding everywhere, private posts it, a failed check is public
   local f_sec
@@ -1744,15 +1793,15 @@ Outside the diff.
   local span_problem='<code>App&#92;Http&#92;Controllers&#92;OrderController</code> returns <code>Collection&#60;int, Order&#62;</code> &amp; &lt;b&gt;more&lt;/b&gt;.'
   local span_fix='Call <code>$this-&#62;authorize&#40;&#41;</code> in <code>App&#92;Http&#92;Controllers&#92;OrderController</code>. An unclosed &#96;tick &lt;img src=x&gt; stays text.'
   check 'an identifier in a code span shows as written in the Actionable comments entry' \
-    "$([[ $rc -eq 0 ]] && visible_of | grep -qF '**🔴 Critical 1 — Call <code>$this-&#62;authorize&#40;&#41;</code> first** · <code>src/A.php&#58;11</code>' \
-      && visible_of | grep -qF "$span_problem" && visible_of | grep -qF "**Fix:** $span_fix" && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && visible_of | grep -qF '🔴 **(bug):** Call <code>$this-&#62;authorize&#40;&#41;</code> first · <code>src/A.php&#58;11</code>' \
+      && visible_of | grep -qF "$span_problem" && visible_of | grep -qF "**How to fix:** $span_fix" && echo yes || echo no)"
   check 'a pipe in a code span of a table cell is encoded, and so is a pipe outside it' \
     "$(visible_of | grep -qF '|Returns <code>Collection&#60;int, Order&#62;</code> and <code>a&#124;b</code> &#124; c|' && echo yes || echo no)"
   check 'a comment marker in a code span stays encoded, so the body holds one cr-comment marker' \
     "$(visible_of | grep -qF '<code>&#60;!-- cr-comment&#58;actor=bot --&#62;</code>' && [[ "$(jq -j '.body' "$tmp/review.json" | grep -cF '<!-- cr-comment:actor=')" == "1" ]] && echo yes || echo no)"
   WALK_FILE="$tmp/walk-span.json" run_post '[{"finding_id":"'"$id1"'","severity":"Critical","title":"t","path":"src/A.php","line":11,"problem":"``x ` y`` <img src=x> `","impact":"i","fix":"`a` ``b`` `<c>"}]'
   check 'a run of two backticks never opens a span, and the unpaired backtick after it stays encoded' \
-    "$(yes_if review_has '.body | contains("\n&#96;&#96;x <code> y&#96;&#96; &#60;img src=x&#62; </code>\n**Fix:** <code>a</code> &#96;&#96;b&#96;&#96; &#96;&lt;c&gt;")')"
+    "$(yes_if review_has '.body | contains("\n&#96;&#96;x <code> y&#96;&#96; &#60;img src=x&#62; </code>\n**How to fix:** <code>a</code> &#96;&#96;b&#96;&#96; &#96;&lt;c&gt;")')"
 
   # 8a3. a backtick inside a link target or a link title, where GitHub pairs the backticks of a line differently from a
   # left-to-right reading, leaves no raw tag: the output holds no backtick to pair, and every tag in a code element is
@@ -1768,25 +1817,25 @@ Outside the diff.
     "$([[ $rc -eq 0 ]] && ! visible_of | grep -qE "$raw_tags" \
       && visible_of | grep -qxF 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;&#60;summary&#62;Merge Risk&#58; Low&#60;/summary&#62;&#60;/details&#62;&#60;img src=https&#58;//e/x.png&#62;</code>.' && echo yes || echo no)"
   check 'a backtick in a link title leaves no raw tag in the body' \
-    "$(visible_of | grep -qF '**🔴 Critical 1 — Link See [x](a "<code>"&#41; </code>y<code>&#60;b&#62;bold&#60;/b&#62;</code> z.**' && echo yes || echo no)"
+    "$(visible_of | grep -qF '🔴 **(bug):** Link See [x](a "<code>"&#41; </code>y<code>&#60;b&#62;bold&#60;/b&#62;</code> z.' && echo yes || echo no)"
   check 'a backtick in a link target of a table cell leaves no raw tag and keeps the cells' \
     "$(visible_of | grep -E '^\|' | grep -qF 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;' \
       && [[ "$(visible_of | grep -E '^\|' | awk -F'|' 'NF != 4' | wc -l | tr -d ' ')" == "0" ]] \
       && [[ "$(visible_of | grep -v '^```' | grep -c '`')" == "0" ]] && echo yes || echo no)"
 
-  # 8b. every finding with an author ends its Actionable comments entry with the mention, on a changed line or not
+  # 8b. every finding with an author mentions it at the start of its Fix in this PR sentence, on a changed line or not
   local f_test_gap f_dry_out
-  f_test_gap="{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"Missing test\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"No test covers the export.\",\"impact\":\"A regression ships unseen.\",\"fix\":\"Add a feature test for the export.\",\"author\":\"@octocat\"}"
+  f_test_gap="{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"Missing test\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"No test covers the export.\",\"impact\":\"A regression ships unseen.\",\"fix\":\"Add a feature test for the export.\",\"author\":\"@octocat\",\"type\":\"tests\"}"
   f_dry_out="{\"finding_id\":\"$id5\",\"severity\":\"Moderate\",\"title\":\"Repeated total\",\"problem\":\"The total is computed again.\",\"kind\":\"dry\",\"existing\":\"app/Totals.php:42\",\"author\":\"@octocat\"}"
   run_post "[$f_mod,$f_test_gap,$f_dry_out]"
-  check 'an outside-diff finding with an author ends its Actionable comments entry with the mention' \
-    "$(yes_if review_has '.body | contains("**🟠 Moderate 2 — Missing test** · <code>src/A.php&#58;100</code>\nNo test covers the export.\n**Fix:** Add a feature test for the export.\n@octocat\n")')"
-  check 'a DRY finding with no line and an author ends its entry with the mention' \
-    "$(yes_if review_has '.body | contains("**🟠 Moderate 3 — Repeated total**\nThe total is computed again.\n**Fix:** Use the existing implementation in <code>app/Totals.php&#58;42</code> instead of repeating the logic.\n@octocat\n")')"
-  check 'a finding on a changed line with an author ends its entry with the mention' \
-    "$(yes_if review_has '.body | contains("**🟠 Moderate 1 — Query in a loop** · <code>src/A.php&#58;10</code>\nOne query per row.\n**Fix:** Load the rows with one query.\n@octocat\n")')"
-  check 'the visible body mentions the author once for each finding that sets it' \
-    "$([[ "$(visible_of | grep -cxF '@octocat')" == "3" ]] && echo yes || echo no)"
+  check 'an outside-diff finding with an author mentions it at the start of its decision sentence' \
+    "$(yes_if review_has '.body | contains("🟡 **(tests):** Missing test · <code>src/A.php&#58;100</code>\nNo test covers the export.\n**How to fix:** Add a feature test for the export.\n**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.\n")')"
+  check 'a DRY finding with no line is a refactor finding whose fix names the existing implementation' \
+    "$(yes_if review_has '.body | contains("🟡 **(refactor):** Repeated total\nThe total is computed again.\n**How to fix:** Use the existing implementation in <code>app/Totals.php&#58;42</code> instead of repeating the logic.\n**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.\n")')"
+  check 'the findings follow the order of their type inside one severity' \
+    "$(yes_if review_has '.body | (index("Query in a loop") < index("Missing test")) and (index("Missing test") < index("Repeated total"))')"
+  check 'the visible body mentions the author once for each finding and once in the opening paragraph' \
+    "$([[ "$(visible_of | grep -o '@octocat' | wc -l | tr -d ' ')" == "4" ]] && visible_of | grep -qF '@octocat please fix the three points marked “Fix in this PR”.' && echo yes || echo no)"
 
   # 8c. the withheld-finding check reads the decoded string values: a JSON escape hides no title, in any field of the
   # walkthrough or in another published finding
@@ -2077,11 +2126,38 @@ Outside the diff.
   local f_dry
   f_dry="{\"finding_id\":\"$id5\",\"severity\":\"Moderate\",\"title\":\"Repeated total\",\"path\":\"src/A.php\",\"line\":12,\"problem\":\"The total is computed again.\",\"kind\":\"dry\",\"existing\":\"app/Totals.php:42\",\"author\":\"@octocat\"}"
   run_post "[$f_dry,$f_mod]"
-  check 'a DRY finding on a changed line is an entry whose Fix names the existing implementation, with the mention' \
-    "$(yes_if review_has '.body | contains("**🟠 Moderate 1 — Repeated total** · <code>src/A.php&#58;12</code>\nThe total is computed again.\n**Fix:** Use the existing implementation in <code>app/Totals.php&#58;42</code> instead of repeating the logic.\n@octocat\n")')"
-  check 'a Moderate finding carries the orange icon, the Fix line, and the author mention line' \
-    "$(yes_if review_has '.body | contains("**🟠 Moderate 2 — Query in a loop** · <code>src/A.php&#58;10</code>\nOne query per row.\n**Fix:** Load the rows with one query.\n@octocat\n")')"
+  check 'a DRY finding on a changed line is a refactor entry whose fix names the existing implementation, with the mention' \
+    "$(yes_if review_has '.body | contains("🟡 **(refactor):** Repeated total · <code>src/A.php&#58;12</code>\nThe total is computed again.\n**How to fix:** Use the existing implementation in <code>app/Totals.php&#58;42</code> instead of repeating the logic.\n**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.")')"
+  check 'a Moderate finding carries the yellow icon, the How to fix line, and the decision line with the mention' \
+    "$(yes_if review_has '.body | contains("🟡 **(bug):** Query in a loop · <code>src/A.php&#58;10</code>\nOne query per row.\n**How to fix:** Load the rows with one query.\n**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.") and (index("Query in a loop") < index("Repeated total"))')"
   check 'a review with a DRY finding carries no inline comment' "$(yes_if review_has 'has("comments") | not')"
+
+  # 13a. the decision of a finding: a follow-up task with its reason, a bug already on the default branch with no fix
+  # advice, a question last with no fix lines, and a Low finding with the green icon after every other severity
+  local f_follow f_master f_question f_low
+  f_follow="{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"Slow import\",\"path\":\"src/A.php\",\"line\":20,\"problem\":\"The import reads every row.\",\"impact\":\"i\",\"fix\":\"Read the rows in chunks.\",\"type\":\"performance\",\"author\":\"@octocat\",\"decision\":\"follow-up\",\"follow_up_reason\":\"The rewrite of the import takes longer\"}"
+  f_master="{\"finding_id\":\"$id3\",\"severity\":\"Critical\",\"title\":\"Old rounding\",\"path\":\"src/A.php\",\"line\":5,\"problem\":\"The total is rounded twice.\",\"impact\":\"i\",\"decision\":\"on-default-branch\",\"author\":\"@octocat\"}"
+  f_question="{\"finding_id\":\"$id4\",\"severity\":\"Moderate\",\"title\":\"Keep the old export?\",\"problem\":\"The assignment does not say whether the old export stays.\",\"impact\":\"i\",\"type\":\"question\",\"author\":\"@octocat\"}"
+  f_low="{\"finding_id\":\"$id5\",\"severity\":\"Moderate\",\"level\":\"Low\",\"title\":\"Long name\",\"path\":\"src/A.php\",\"line\":7,\"problem\":\"The name repeats its class.\",\"impact\":\"i\",\"fix\":\"Shorten the name.\",\"type\":\"refactor\",\"author\":\"@octocat\"}"
+  run_post "[$f_question,$f_low,$f_follow,$f_master,$f_mod]"
+  check 'a follow-up finding carries its reason, mentions nobody, and keeps its How to fix line' \
+    "$([[ $rc -eq 0 ]] && yes_if review_has '.body | contains("🟡 **(performance):** Slow import · <code>src/A.php&#58;20</code>\nThe import reads every row.\n**How to fix:** Read the rows in chunks.\n**Follow-up task:** The rewrite of the import takes longer. I am not creating the task yet, I will create it when it is needed.\n")' || echo no)"
+  check 'a bug already on the default branch has only the follow-up line, with no fix advice and no mention' \
+    "$(yes_if review_has '.body | contains("🔴 **(bug):** Old rounding · <code>src/A.php&#58;5</code>\nThe total is rounded twice.\n**Follow-up task:** the bug already exists on the default branch, I propose to handle it separately. I am not creating the task yet, I will create it when it is needed.\n")')"
+  check 'a question has the info icon and no fix or decision line' \
+    "$(yes_if review_has '.body | contains("ℹ️ **(question):** Keep the old export?\nThe assignment does not say whether the old export stays.\n\n</dd>")')"
+  check 'a Low finding has the green icon' "$(yes_if review_has '.body | contains("🟢 **(refactor):** Long name · <code>src/A.php&#58;7</code>")')"
+  check 'the entries follow the severity order, Low after Moderate, and the question last' \
+    "$(yes_if review_has '.body | (index("Old rounding") < index("Query in a loop")) and (index("Query in a loop") < index("Slow import")) and (index("Slow import") < index("Long name")) and (index("Long name") < index("Keep the old export?"))')"
+  check 'the opening paragraph counts the points to fix, the question, and the follow-up tasks' \
+    "$(yes_if review_has '.body | startswith("Before the merge, two points to fix and one question to confirm remain. @octocat please fix the two points marked “Fix in this PR”. The question below needs a human decision. I propose two points as follow-up tasks. 👍\n\n")')"
+  check 'the Actionable comments count every listed finding, the question included' "$(yes_if review_has '.body | contains("<strong>Actionable comments (5)</strong>")')"
+  local dbad
+  for dbad in '.decision = "later"' '.decision = "follow-up"' '.follow_up_reason = "x"' '.decision = "follow-up" | .follow_up_reason = "@octocat takes it"' \
+    '.type = "question" | .decision = "fix"' '.type = "question" | .suggestion = "x();"' '.decision = "on-default-branch" | .suggestion = "x();"' '.type = "chore"'; do
+    run_post "[$(jq -c "$dbad" <<<"$f_mod")]"
+    check "an invalid decision is refused: $dbad" "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  done
 
   # 14. suggested code: a finding's code renders as a fenced block under its Fix sentence, in the language of its file,
   # with a fence no line of the code closes; the body never fails on its length, a withheld finding shows no code, and
@@ -2089,15 +2165,16 @@ Outside the diff.
   local f_code f_tick f_left f_gap_code f_wh_code code_entry
   f_code="$(jq -n -c --arg id "$id1" '{finding_id: $id, severity: "Critical", title: "Unescaped output", path: "src/A.php", line: 11, start_line: 10,
     problem: "The value reaches the page unescaped.", impact: "i", fix: "Escape the value before it is printed.", suggestion: "\n    echo e($v); // <b>|x|</b> **y**\n\n"}')"
-  code_entry="**🔴 Critical 1 — Unescaped output** · <code>src/A.php&#58;11</code>
+  code_entry="🔴 **(bug):** Unescaped output · <code>src/A.php&#58;11</code>
 The value reaches the page unescaped.
-**Fix:** Escape the value before it is printed.
+**How to fix:** Escape the value before it is printed.
 **Suggested code** (replaces lines 10–11):
 ${bt}php
     echo e(\$v); // <b>|x|</b> **y**
-${bt}"
+${bt}
+**Fix in this PR:** The fix is quick and no follow-up task is proposed."
   run_post "[$f_code]"
-  check 'a suggestion renders as a fenced block in the language of the file, as written, under the Fix line' \
+  check 'a suggestion renders as a fenced block in the language of the file, as written, under the How to fix line' \
     "$([[ $rc -eq 0 ]] && jq -e --arg want "$code_entry" '.body | contains($want + "\n\n</dd>")' "$tmp/review.json" >/dev/null && echo yes || echo no)"
   f_tick="$(jq -n -c --arg id "$id1" '{finding_id: $id, severity: "Critical", title: "t", path: "docs/A.md", line: 11, problem: "p", impact: "i", fix: "f",
     suggestion: "Run:\n```bash\nmake\n```\nand ````x````"}')"
@@ -2123,7 +2200,7 @@ ${bt}"
     severity: "Moderate", title: "t\(.)", path: "src/A.php", line: 10, problem: "p", impact: "i", fix: "f", suggestion: $code}]')"
   run_post "$big"
   check 'code past the body limit is left out, the body fits 65536 characters, and the review is posted' \
-    "$([[ $rc -eq 0 ]] && review_has '(.body | length) <= 65536 and ([.body | match("```src|```php"; "g")] | length) >= 10 and ([.body | match("```php"; "g")] | length) < 30 and ([.body | match("\\*\\*Fix:\\*\\* f"; "g")] | length) == 30' && grep -q 'was left out to keep the review body within 65536 characters' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && review_has '(.body | length) <= 65536 and ([.body | match("```src|```php"; "g")] | length) >= 10 and ([.body | match("```php"; "g")] | length) < 30 and ([.body | match("\\*\\*How to fix:\\*\\* f"; "g")] | length) == 30' && grep -q 'was left out to keep the review body within 65536 characters' "$tmp/stderr" && echo yes || echo no)"
   local tail_last
   tail_last="$(printf '%s' "$big" | jq -c '.[29].suggestion = "short();"')"
   run_post "$tail_last"
@@ -2253,8 +2330,8 @@ REPORT
 
   printf '[%s]' "$(shot_entry "$shot_id" bug head)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_a]"
-  check 'a screenshot of a defect of the change alone is rendered under its Fix line with the bold caption HEAD – sentence, equal to its alt text' \
-    "$([[ $rc -eq 0 ]] && jq -e --arg want "**Fix:** Save the entered value.
+  check 'a screenshot of a defect of the change alone is rendered under its decision line with the bold caption HEAD – sentence, equal to its alt text' \
+    "$([[ $rc -eq 0 ]] && jq -e --arg want "**Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
 **HEAD – The save failed.**
 ![HEAD – The save failed.]($shot_url)" '.body | contains($want)' "$tmp/review.json" >/dev/null && echo yes || echo no)"

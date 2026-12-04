@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-test('a review-only run mentions the author of the changes on each missing-test and DRY finding (issue #175)', function (): void {
+test('a review-only run mentions the author of the changes on each finding to fix in the pull request (issues #175, #823)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $template = (string) file_get_contents($packageDir . '/skills/code-review-github/templates/pr-comment-output.md');
@@ -11,26 +11,27 @@ test('a review-only run mentions the author of the changes on each missing-test 
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
 
     expect($rule)
-        ->toContain('- **Second exception: a missing test or a DRY finding in a review-only run.**')
-        ->toContain('2. a DRY finding')
-        ->toContain('The run never writes the missing test itself; the author of the changes writes it.')
+        ->toContain('- **Second exception: a finding to fix in a review-only run.**')
+        ->toContain('1. on GitHub at the start of the `**Fix in this PR:**` sentence')
+        ->toContain('The run never writes the fix itself; the author of the changes writes it.')
         ->toContain('Every other finding, and every run that is not review-only, names no author.');
     expect($rule)->not->toContain('missing-tests commit');
 
     expect($template)->toContain('- **Author:** `@<login>` — the pull request\'s `author.login`.');
     expect($template)->not->toContain('## Missing tests added');
 
-    expect($wrapper)->toContain('mention the author of the changes on each missing-test and DRY finding');
+    expect($wrapper)->toContain('mention the author of the changes on each finding to fix in this pull request');
     expect($wrapper)->not->toContain('## Missing tests added');
 
     expect($prSummary)
-        ->toContain('On GitHub and Bugsnag, end the bullet that retells a missing-test or a DRY finding with the author mention')
+        ->toContain('On Bugsnag, end the bullet that retells a missing-test or a DRY finding with the author mention')
+        ->toContain('On GitHub the author is mentioned only at the start of a *Fix in this PR* line and in the opening paragraph.')
         ->toContain('on JIRA the author is mentioned only at the start of an *Opravit v tomhle ticketu* paragraph')
         ->toContain('When the review has no point to resolve, render one sentence that says so, and no bullets.');
     expect($prSummary)->not->toContain('## Missing tests added');
 
     expect(packageSource('agents/leonardo.md'))
-        ->toContain('Tell the wrapper to mention the author on each missing-test and DRY finding, so the author writes the missing test');
+        ->toContain('Tell the wrapper to mention the author on each finding to fix in this pull request, so the author fixes it');
 
     expect($donatello)->not->toContain('Missing-tests mode');
     expect($donatello)->not->toContain('Tests done (missing)');

@@ -71,19 +71,34 @@
        verbatim.
 
      Review findings (review-only run, in place of `How to test`)
-       The findings new in this review come first. `### Already reported in an
-       earlier review` renders only when that group has a finding. The groups, the
-       answer TL;DR, and the rule that each finding is a TL;DR of its solution
-       backed by evidence are owned by `@skills/pr-summary/SKILL.md`
-       *Review-only run*. The section lists only the points that must be resolved
-       before the merge: a defect or an open question. It lists every such point,
-       and never an assumption, a hypothesis, or a point with no evidence.
+       The comment opens with one summary paragraph: what is left before the
+       merge, one sentence with the link of each already created task that
+       covers a finding, who must act (each @login at the start of its
+       sentence), the proposed follow-up tasks, then 👍. Each finding is:
+
+         🔴 **(bug):** <what is wrong, with its evidence>
+         **How to fix:** <the fastest fix, one or two sentences>
+         **Fix in this PR:** @login please fix this in this PR, the fix is quick and no follow-up task is proposed.
+
+       or ends with `**Follow-up task:** <reason>. I am not creating the task
+       yet, I will create it when it is needed.` Icons: 🔴 Critical, 🟡
+       Moderate, 🟢 Low, ℹ️ question (last, no fix lines). A bug already on
+       the default branch has only the follow-up line. The comment is English
+       and written for programmers. The findings new in this review come
+       first. `### Already reported in an earlier review` renders only when
+       that group has a finding. The full rules are owned by
+       `@skills/pr-summary/SKILL.md` *Review-only run* and *The GitHub shape of
+       `Review findings`*. The section lists only the points that must be
+       resolved before the merge: a defect or an open question. It lists every
+       such point, and never an assumption, a hypothesis, or a point with no
+       evidence.
 
      Already reported in a linked issue
        Render this section only when the caller passes at least one known point (a
-       finding that a linked issue already reports). It follows `How to test`, or
-       the `Review findings` of a review-only run, and it comes after every new
-       finding. Omit the heading when there is none. The rule is owned by
+       finding that a linked issue already reports), and never in a review-only
+       run: there the opening paragraph names each known point with its link,
+       and the point is not listed or counted. It follows `How to test` and
+       comes after every new finding. Omit the heading when there is none. The rule is owned by
        `@skills/pr-summary/SKILL.md` *Known points*.
 
      Closing links line
