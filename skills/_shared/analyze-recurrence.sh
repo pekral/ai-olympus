@@ -102,10 +102,17 @@ JQ_SIG='def sig: "\(.revision) \(.time) \(.status)";'
 # The defect class and the occurrence are written once. The recurrence report and the pattern report both start with them.
 JQ_CLASS=''
 IFS= read -r -d '' JQ_CLASS <<'EOF' || true
+def epoch: fromdateiso8601;
 # A record with no identified cause names no defect class.
 def classes: map(select(.category != "unclassified" and .category != "assignment")) | group_by([.repo, .category, .cause_key]);
 # One occurrence per pull request: its earliest record.
 def per_pr: group_by(.pr) | map(min_by(.time));
+def window_members($window; $threshold):
+  (map(. + {t: (.time | epoch)}) | sort_by([.t, .pr])) as $occ
+  | ([ range(0; $occ | length) as $i
+       | $occ[$i].t as $start
+       | [ $occ[] | select(.t >= $start and .t <= $start + $window * 86400) ]
+       | select(length >= $threshold) ] | add // [] | unique_by(.pr) | sort_by([.t, .pr]));
 def occurrence: {
   repo, pr, url: "https://github.com/\(.repo)/pull/\(.pr)", finding: .id, fingerprint, subsystem,
   severity, revision, time, disposition, status
@@ -115,8 +122,6 @@ EOF
 # The report shape lives here once: an empty report and a full one differ only in their values.
 JQ_REPORT=''
 IFS= read -r -d '' JQ_REPORT <<'EOF' || true
-def epoch: fromdateiso8601;
-
 ($state.records // {}) as $seen
 | ($state.threshold == $n and $state.window_days == $w) as $same
 | [ .[] | . + {changed: (($same | not) or ($seen[.id] != sig))} ] as $recs
@@ -132,12 +137,8 @@ def epoch: fromdateiso8601;
       $recs | classes
       | map(
           .[0] as $head
-          | (per_pr | map(. + {t: (.time | epoch)}) | sort_by([.t, .pr])) as $occ
           # A window opens at an occurrence and spans $w days; it qualifies when it holds $n pull requests.
-          | ([ range(0; $occ | length) as $i
-               | $occ[$i].t as $start
-               | [ $occ[] | select(.t >= $start and .t <= $start + $w * 86400) ]
-               | select(length >= $n) ] | add // [] | unique_by(.pr) | sort_by([.t, .pr])) as $members
+          | (per_pr | window_members($w; $n)) as $members
           | select(($members | length) > 0 and ($members | any(.changed)))
           | {
               repo: $head.repo,
@@ -158,13 +159,6 @@ EOF
 # pattern is also listed under `recurrences`, in the shape of the recurrence report, so propose-prevention.sh reads it.
 JQ_PATTERNS=''
 IFS= read -r -d '' JQ_PATTERNS <<'EOF' || true
-def epoch: fromdateiso8601;
-def recurring($items):
-  ($items | map(. + {t: (.time | epoch)}) | sort_by([.t, .pr])) as $occ
-  | ([ range(0; $occ | length) as $i
-      | $occ[$i].t as $start
-      | [ $occ[] | select(.t >= $start and .t <= $start + $rw * 86400) ]
-      | select(length >= $rt) ] | add // [] | unique_by(.pr) | sort_by([.t, .pr]));
 (classes
  | map(
      .[0] as $head
@@ -177,7 +171,7 @@ def recurring($items):
      | ($critical | map(select(.status == "resolved"))) as $resolved_critical
      | (map(select(.severity == "moderate"))) as $moderate
      | ($moderate | map(select(.status == "resolved")) | per_pr) as $resolved_moderate
-     | ($resolved_moderate | recurring(.)) as $recurring_moderate
+     | ($resolved_moderate | window_members($rw; $rt)) as $recurring_moderate
      | (if ($resolved_critical | length) > 0 then $resolved_critical else $recurring_moderate end) as $memory
      | ($memory | per_pr | sort_by([.time, .pr])) as $mocc
      | {
@@ -681,6 +675,26 @@ self_test() {
     rec acme/shop 7 $FP_D 2026-09-01T12:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/models moderate; } >"$tmp/moderate-onepr.jsonl"
   run_case 'three Moderate records of one pull request give a pattern report' 0 -- --store "$tmp/moderate-onepr.jsonl" --patterns
   check 'peer reports in one pull request do not make a Moderate memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0 and (.memory_recurrences | length) == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+  # The memory view resolves the same default-branch recurrence threshold and window as the ordinary report.
+  local memory_repo="$tmp/memory-recurrence"
+  mkdir -p "$memory_repo"
+  git -C "$memory_repo" init -q
+  printf '%s\n' '{ "extra": { "ai-olympus": { "recurrence": { "threshold": 3, "window-days": 90 } } } }' >"$memory_repo/composer.json"
+  git -C "$memory_repo" add composer.json
+  git -C "$memory_repo" -c user.name=t -c user.email=t@t commit -q -m manifest
+  git -C "$memory_repo" update-ref refs/remotes/origin/master HEAD
+  git -C "$memory_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  { rec acme/shop 7 $FP_A 2026-01-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
+    rec acme/shop 9 $FP_A 2026-01-02T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
+    rec acme/shop 11 $FP_A 2026-04-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate;
+    rec acme/shop 13 $FP_A 2026-04-01T10:00:01Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate; } >"$tmp/moderate-boundary.jsonl"
+  (cd "$memory_repo" && "$script" --store "$tmp/moderate-boundary.jsonl" --patterns >"$tmp/memory-boundary-first.json")
+  (cd "$memory_repo" && "$script" --store "$tmp/moderate-boundary.jsonl" --patterns >"$tmp/memory-boundary-second.json")
+  check 'the configured Moderate memory threshold includes the window boundary and excludes the next second' "$(jq -e '
+      .recurrence_threshold == 3 and .recurrence_window_days == 90
+      and .patterns[0].memory.eligible == true and .patterns[0].memory.tasks == 3
+      and (.memory_recurrences[0].occurrences | map(.pr)) == [7, 9, 11]' "$tmp/memory-boundary-first.json" >/dev/null && echo 0 || echo 1)"
+  check 'the configured Moderate memory boundary report is byte-stable' "$(cmp -s "$tmp/memory-boundary-first.json" "$tmp/memory-boundary-second.json" && echo 0 || echo 1)"
   rec acme/shop 7 $FP_A 2026-09-01T10:00:00Z resolved confirmed 1111111111111111111111111111111111111111 app/actions moderate >"$tmp/moderate-one.jsonl"
   run_case 'one resolved Moderate record gives a pattern report' 0 -- --store "$tmp/moderate-one.jsonl" --patterns
   check 'a one-off Moderate does not make a memory candidate' "$(jq -e '.patterns[0].memory.eligible == false and .patterns[0].memory.reason == "not-recurring" and .patterns[0].memory.tasks == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"

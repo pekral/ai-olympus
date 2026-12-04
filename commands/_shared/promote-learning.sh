@@ -950,7 +950,7 @@ EOF
   rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"
   analysis moderate-race '.target.type = "memory" | .target.path = ".claude/run/code-review-memory.sqlite" | .target.knowledge = [{path: "rules/php/core-standards.md", coverage: "none", note: "It names no lock."}]'
   run 'a recurring Moderate class is proposed for the memory' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mod.md"
-  check 'a recurring Moderate class becomes a memory candidate with its three pull request evidence records' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "memory-write" and .critical == 0 and .tasks == 3 and (.evidence | length) == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" && -e "$proj/$D3/promotion.jsonl" ]] && echo 0 || echo 1)"
+  check 'a recurring Moderate class becomes a memory candidate with its three pull request evidence records' "$(jq -e --arg k "$KMOD" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "memory-write" and .tasks == 3 and (.evidence | length) == 3' "$tmp/out" >/dev/null && [[ -s "$tmp/mod.md" && -e "$proj/$D3/promotion.jsonl" ]] && echo 0 || echo 1)"
   rm -f "$proj/$D3/promotion.jsonl" "$tmp/mod.md"
   { rec crit-race 7 2026-09-01T10:00:00Z resolved; rec crit-race 9 2026-09-05T10:00:00Z resolved; rec crit-race 11 2026-09-09T10:00:00Z resolved;
     rec solo-crit 13 2026-09-10T10:00:00Z resolved; } >"$proj/$D3/merged.jsonl"

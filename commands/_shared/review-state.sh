@@ -2133,6 +2133,17 @@ EOF
   check 'scenarios 1 and 2: a repeated finding and one on another line keep their identity' "$(jq -e '(.findings | length) == 3 and all(.findings[]; .status == "confirmed") and .rounds[1].new == 0' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   check 'the moved finding carries its new line' "$(jq -e 'any(.findings[]; .file == "app/Http/Orders.php" and .line == 57)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
 
+  # A post-round Moderate write uses this run-local state: peer reports share one round, while a later round
+  # supplies the independent repeat. The feedback analyzer retains its separate, pull-request-based evidence.
+  local R=".claude/run/review-round-recurrence.json"
+  (cd "$repo" && "$script" init --state "$R" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/moderate-peers.md" 1 "$F_STRUCT" "$F_STRUCT"
+  run_case 'peer Moderate reports in one review round are recorded' 0 -- record --state "$R" --input "$tmp/moderate-peers.md"
+  check 'peer Moderate reports stay one run-local finding in one round' "$(jq -e '(.findings | length) == 1 and .findings[0].reports == 2 and (.rounds | map(.iteration)) == [1]' "$repo/$R" >/dev/null && echo 0 || echo 1)"
+  report "$tmp/moderate-repeat.md" 2 "$F_STRUCT"
+  run_case 'the same Moderate finding in the next review round is recorded' 0 -- record --state "$R" --input "$tmp/moderate-repeat.md" --changed-files "$tmp/changed-none"
+  check 'two review rounds preserve one Moderate identity for the post-round recurrence evidence' "$(jq -e '(.findings | length) == 1 and .findings[0].status == "confirmed" and (.rounds | map(.iteration)) == [1, 2] and .rounds[1].new == 0' "$repo/$R" >/dev/null && echo 0 || echo 1)"
+
   # --- scenario 6: an unresolved finding persists; a resolved claim changes nothing -------------------------
   cp "$repo/$S" "$tmp/before-r3"
   report "$tmp/r3.md" 3 "$F_SQL_MOVED" "$F_STRUCT" "$F_CRIT"

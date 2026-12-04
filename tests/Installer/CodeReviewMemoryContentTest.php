@@ -174,6 +174,7 @@ test('krang writes a confirmed lesson before overall review convergence (issues 
         )
         ->and($krang)->toContain('before next fix or Blocked/handover')
         ->and($procedure)->toContain('a Moderate finding with the same canonical `category` and `cause_key` reaches the existing recurrence threshold')
+        ->and($procedure)->toContain('Count peer reports in one round once; use the review-state records for rounds')
         ->and($procedure)->toContain('even when another finding keeps the run non-converged')
         ->and($procedure)->toContain('Replay at final convergence is safe because the duplicate check prevents a second successful insert')
         ->and($bar)->toContain('The next independent review round records this specific finding as fixed on the revision it reviewed')
