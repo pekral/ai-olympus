@@ -474,25 +474,16 @@ EOF
 # let it be dismissed, deferred, or described in a known point.
 JQ_ROUND=''
 IFS= read -r -d '' JQ_ROUND <<'EOF' || true
-# Match words in prose, file names and identifiers. Split camel case before folding case, so
-# ResetPassword and CSRFGuard still name surfaces. Digits and underscores also separate words.
+# Whole words can also be components of a file or rule identifier, as in AuthorChecklist or CSPGuard.
+def surface_word($terms):
+  "(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])" as $camel
+  | "(?:(?<![[:alpha:]])|\($camel))(?i:\($terms))(?:(?![[:alpha:]])|\($camel))";
 def names_security_surface:
-  gsub("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"; " ")
-  | test("(?:^|[^[:alpha:]])(?:
-      (?:o|pre|re|un|de)?auth(?:[nz]|enticat(?:e[ds]?|ing|ions?|ors?|able)|ori[sz](?:e[ds]?|ing|ations?|ers?|able))?
-    | webauthn | authorit(?:y|ies) | (?:auto|re)?logins? | (?:ht)?passw(?:ds?|ords?(?:less|hash(?:es)?|reset)?)
-    | sessions?(?:id)? | (?:set(?:raw)?)?cookies? | tokeni[sz](?:e[ds]?|ing|ation|ers?)
-    | (?:csrf(?:middleware)?|xsrf|access|refresh|bearer|session|auth|id|api|guest|plaintext)?tokens?
-    | csrf | xss | idor | ssrf | csp | cors | tls | pii
-    | inject(?:s|ed|ing|ions?|ors?|able)? | secrets? | (?:un)?credential(?:s|l?ed|l?ing|less)?
-    | (?:b|s|m|(?:un)?en|de)?crypt(?:s|ed|ing|ions?|[oe]rs?|able)? | crypto(?:graph(?:y|ic(?:ally)?|ers?)|currenc(?:y|ies))?
-    | signatures? | permissions? | polic(?:y|ies) | (?:un|under|over)?privilege[ds]?
-    | open[^[:alnum:]]?redirect(?:s|ed|ing|ions?)? | (?:re)?upload(?:s|ed|ing|ers?)? | traversals?
-    | (?:pre|re)?payments? | billing | rate[^[:alnum:]]?limit(?:s|ed|ing|ers?)? | brute(?:forc(?:e[ds]?|ing))?
-    | (?:cyber|in)?security | (?:un)?saniti[sz](?:e[ds]?|ing|ation|ers?)
-    | (?:un)?escap(?:e[ds]?|ing|ers?|eshell(?:arg|cmd)) | deseriali[sz](?:e[ds]?|ing|ation|ers?|able)
-    | mass[^[:alnum:]]?assign(?:s|ed|ing|ments?|able)? | certificat(?:es?|ions?)
-  )(?![[:alpha:]])"; "ix");
+  # Mask only known ordinary words. Keep the broad fallback for unfamiliar forms and mixed titles.
+  gsub(surface_word("(?:co)?author(?:s|ed|ing)?|corridors?|possessions?|secretar(?:y|ies)|escapades?|betoken(?:s|ed|ing)?"); " ")
+  | test("(?ix:auth|login|passw|session|cookie|token|csrf|xss|inject|secret|credential|crypt|signature|
+      permission|polic|privilege|idor|ssrf|open.?redirect|upload|traversal|payment|billing|pii|rate.?limit|
+      brute|security|saniti[sz]|escap|deseriali[sz]|mass.?assign|certificat)|" + surface_word("csp|cors|tls"));
 def is_security($f):
   false
   or ($f.category | test("^(rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)(/|$))"))
@@ -1329,7 +1320,8 @@ self_test() {
   {
     head_of "$SHA1" 2026-10-01T10:00:00Z
     surface_findings false 'Author checklist' 'Coauthors' 'Corridor length' 'Possession label' 'Secretary checklist' 'Escapade title' 'Changes betoken progress'
-    surface_findings true 'Authentication' 'Authorization' 'Login' 'Password' 'Session' 'Access token' \
+    surface_findings false 'Authors and coauthors' 'LeadAuthorChecklist' 'Corset fitting'
+    surface_findings true 'AuthorCSPGuard' 'Authentication' 'Authorization' 'Login' 'Password' 'Session' 'Access token' \
       'Changed method signature' 'Constructor dependency injection' 'Token budget of the brief' \
       'Unauthorized' 'Encrypted' 'Sanitizing' 'Mass assignment' 'rate_limiter' 'ResetPasswordForm' 'CSRFGuard' \
       'Cookies' 'Credentials' 'Secrets' 'Cryptography' 'Permissions' 'Policies' 'Unprivileged' 'IDOR' 'SSRF' 'XSS' \
@@ -1337,7 +1329,9 @@ self_test() {
       'Deserialization' 'CSP' 'CORS' 'TLS' 'Certificates' \
       'Credentialed requests share cached responses' 'Uncredentialed request' 'Credentialless iframe' \
       'The csrftoken value appears in logs' 'csrfmiddlewaretoken' 'xsrftoken' 'refreshtoken' 'sessiontoken' \
-      'webauthn' 'passwordhash'
+      'webauthn' 'passwordhash' \
+      'A cookieless origin is required for attachments' 'Message authenticity is unchecked' \
+      'Sessionization buckets differ' 'Author checklist mentions a cookieless origin' 'PassWordForm layout'
     finding Moderate 'Rule path' 'docs/true/guide.md:4' '@rules/php/SessionManager.md#layout' 'logic-trace — x'
     finding Moderate 'Rule anchor' 'docs/true/guide.md:4' '@rules/php/general.md#verifyPasswordHash' 'logic-trace — x'
     finding Moderate 'File path' 'docs/true/ResetPassword.php:4' "$STRUCT" 'logic-trace — x'
