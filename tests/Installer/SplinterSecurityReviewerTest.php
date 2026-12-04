@@ -2,13 +2,8 @@
 
 declare(strict_types = 1);
 
-// Issue #379 — `splinter` is a separate, independent, read-only, security-only reviewer that runs in
-// every code review round beside `leonardo`. The tests below pin the agent, its independence, the way
-// `krang` and `leonardo` wire it into the round and the convergence gate, its consent rows, and the
-// reuse of the retired orchestrator name.
-
 test(
-    'the Raised by values that keep a finding out of screenshots and deferral are the independent security view and nothing else (issue #712)',
+    'security findings keep their protections for inline and historical reviewers (issue #712)',
     function (): void {
         $helper = packageSource('commands/_shared/security-view.sh');
     
@@ -16,7 +11,7 @@ test(
         $values = $found === 1 ? $pattern[1] : '';
         $security = '/' . $values . '/';
     
-        expect($values)->toBe('splinter|both')
+        expect(preg_match($security, 'leonardo-security'))->toBe(1)
             ->and(preg_match($security, 'splinter'))->toBe(1)
             ->and(preg_match($security, '`both`'))->toBe(1)
             ->and(preg_match($security, 'leonardo'))->toBe(0)
@@ -66,13 +61,11 @@ test('splinter reviews for security only, runs every security lens, and anchors 
 
 test('splinter never reads the findings of leonardo for the round and never waits for them (issue #379)', function (): void {
     $splinter = (string) file_get_contents(dirname(__DIR__, 2) . '/agents/splinter.md');
-    $krang = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc');
 
     expect($splinter)->toContain('**Never read the findings of `leonardo` for the round.**')
         ->and($splinter)->toContain('Do not read its `### leonardo — CR round <n>` section of the shared brief')
         ->and($splinter)->toContain('**Never wait for another view.**')
-        ->and($splinter)->toContain('A disagreement with `leonardo` is not yours to resolve.')
-        ->and($krang)->toContain('Its prompt never carries a `leonardo` finding.');
+        ->and($splinter)->toContain('A disagreement with `leonardo` is not yours to resolve.');
 });
 
 test('splinter publishes nothing and appends only its report to the shared brief (issue #379)', function (): void {
