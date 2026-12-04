@@ -172,7 +172,7 @@ test(
     
         expect($krang)->toContain($guard)
             ->and($krang)->toContain(
-                'When the handoff of `leonardo` or `splinter` carries one, load `commands/_shared/orchestration/security-findings-outside-assignment.inc`',
+                'When the handoff of `leonardo` carries one, load `commands/_shared/orchestration/security-findings-outside-assignment.inc`',
             )
             ->and($reference)->toContain('**Loading trigger:** the handoff of `leonardo` or `splinter` in step 6 carries an item')
             ->and($reference)->not->toContain($guard)

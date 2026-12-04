@@ -14,7 +14,7 @@ The dispatch carries the pull request URL and its head SHA, the shared brief pat
 
 ## The context pack — load nothing the pack holds
 
-`krang` builds the pack for each base and head pair, next to the brief, in `${BRIEF%.md}.pack/<base SHA>-<head SHA>/` (`commands/_shared/krang-workflow.inc` *Parallel CR round* step 1). `<base SHA>` is the `baseRefOid` and `<head SHA>` the `headRefOid` of the loader document, so a retargeted base is a new pack.
+`krang` builds the pack for each base and head pair, next to the brief, in `${BRIEF%.md}.pack/<base SHA>-<head SHA>/` (`commands/_shared/krang-workflow.inc` *Code review round* step 1). `<base SHA>` is the `baseRefOid` and `<head SHA>` the `headRefOid` of the loader document, so a retargeted base is a new pack.
 
 **How `krang` builds it, and why it is atomic.**
 

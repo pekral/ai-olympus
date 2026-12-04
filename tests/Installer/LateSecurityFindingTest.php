@@ -59,11 +59,7 @@ test('the review-state contract owns the late rule and leonardo points at it (is
         ->not->toContain('a finding that is not security-relevant, and a `Reviewed revision`');
 
     expect(lateSecurityFindingFile('commands/_shared/krang-workflow.inc'))
-        ->toContain('When the `splinter` handoff of the previous round reported `Clean: no`, pass `review depth: full` whatever `scope` printed');
-
+        ->toContain('An open security finding requires full depth.');
     expect(lateSecurityFindingFile('agents/leonardo.md'))
-        ->toContain(
-            'Use `review-state.sh late` (`commands/_shared/orchestration/review-review-state.inc` '
-            . '*From the cap round on, the orchestrator decides*) only for a `splinter` report that arrived after its round closed',
-        );
+        ->toContain('Full-range security obligations still run against the entire PR.');
 });

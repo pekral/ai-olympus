@@ -2064,14 +2064,8 @@ test('the CI-reuse mechanism is retired with the loop gate it served (issue #144
     expect($gates)->toContain('**Once the work is finished — the full gate, once.**');
 });
 
-test('code review rule breaks a parallel-reviewer severity divergence toward the higher severity (issue #172)', function (): void {
-    $content = codeReviewRuleContents();
-
-    expect($content)->toContain('## Severity divergence between parallel reviewers (issue #172)');
-    expect($content)->toContain('**The higher severity wins.**');
-    expect($content)->toContain('**One finding, not two.**');
-    expect($content)->toContain('State the divergence in both handoffs.');
-    expect($content)->toContain('A rule-declared severity is not subject to the tie-break.');
+test('one defect found by several lenses receives the stricter severity and one count', function (): void {
+    expect(codeReviewRuleContents())->toContain('Record the same defect on the same changed line once, at the stricter severity. Count it once.');
 });
 
 test('code review rule assigns the remediation-conformance verdict to exactly one reviewer (issue #174)', function (): void {
@@ -2810,9 +2804,9 @@ test('each database engine branch names its own lens and the unresolved case kee
 
     // Issue #180: on MySQL the review runs no inline query lens; the advisory `casey` report owns it.
     expect($contract)->toContain(
-        '- **`mysql` / `mariadb` → no inline DB lens; the `casey` agent writes the database report.**',
+        '- **`mysql` / `mariadb` → advisory query analysis.**',
     );
-    expect($contract)->toContain('The review never runs `mysql-problem-solver` inline.');
+    expect($contract)->toContain('using the trusted Tinker guard and static fallback when required.');
 
     // PostgreSQL gets the lens the rules already redirect it to, in its read-only mode, carrying
     // the engine's own deploy-safe fix rather than the MySQL one.
@@ -2842,7 +2836,7 @@ test('each database engine branch names its own lens and the unresolved case kee
 
     // One diff is never read through two engines' semantics.
     expect($contract)->toContain('- **Never analyse one diff through two engines.**');
-    expect($contract)->toContain('`casey` never applies the MySQL analysis to a PostgreSQL diff, and a MySQL diff never runs `postgres-patterns`.');
+    expect($contract)->toContain('Leonardo never applies the MySQL analysis to a PostgreSQL diff, and a MySQL diff never runs `postgres-patterns`.');
 
     // The PostgreSQL lens still fills the one section.
     expect($contract)->toContain('On PostgreSQL, pass the diff scope to `postgres-patterns` and capture its findings');
@@ -2885,10 +2879,10 @@ test('every CR wrapper and template renders the Database Analysis section for ei
     $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain(
         'the engine-resolved DB lens — `postgres-patterns` with `MODE=cr` on PostgreSQL, '
-        . 'while on MySQL / MariaDB the query analysis is the advisory `database report` report and never runs inline',
+        . 'while on MySQL / MariaDB query analysis runs inline as an advisory report',
     );
     expect(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))
-        ->toContain('**`mysql` / `mariadb` → no inline DB lens; the `casey` agent writes the database report.**');
+        ->toContain('**`mysql` / `mariadb` → advisory query analysis.**');
 
     // Each wrapper runs the lens scope the command workflow supplies.
     $lenses = packageSource('commands/_shared/orchestration/tracker-review-lenses.inc');
@@ -2897,8 +2891,8 @@ test('every CR wrapper and template renders the Database Analysis section for ei
         $contract = crContractText($wrapper) . "\n" . $lenses;
         expect($contract)->toContain('Apply the supplied inline lens scope');
 
-        expect($contract)->toContain('**Database operations detected in the diff → the engine decides where the query analysis runs.**');
-        expect($contract)->toContain('`@skills/postgres-patterns/SKILL.md` with `MODE=cr` inline on PostgreSQL; on MySQL / MariaDB');
+        expect($contract)->toContain('**Database operations detected in the diff.**');
+        expect($contract)->toContain('Resolve the engine once, then apply the gating query, schema and advisory analysis');
         expect($contract)->toContain('The section reports only the DB lens\'s findings, whichever engine branch produced them');
     }
 
@@ -2944,10 +2938,8 @@ test('every CR wrapper and template renders the Database Analysis section for ei
     // The reviewer agent lists the conditional lenses it lets the wrapper drive; since issue #180 it
     // runs no MySQL query lens and points at the advisory `casey` report instead.
     $leonardo = packageSource('agents/leonardo.md');
-    expect($leonardo)->toContain('the engine-resolved DB lens (`postgres-patterns` with `MODE=cr` on PostgreSQL)');
-    expect($leonardo)->toContain(
-        '`mysql-problem-solver`, the PostgreSQL query plan, and the NoSQL analysis belong to the `casey` agent\'s advisory database report',
-    );
+    expect($leonardo)->toContain('Include the advisory database work in this review.');
+    expect($leonardo)->toContain('the `## Database report` section from your inline advisory analysis');
 });
 
 test('a Blade or Livewire diff triggers all three frontend lenses (issue #60)', function (): void {
@@ -3354,7 +3346,7 @@ test('the schema-pattern lens does not re-open the mutually exclusive engine bra
     expect($contract)->toContain('The *Never analyse one diff through two engines* rule above does not reach it.');
     expect($contract)->toContain(
         'The schema-pattern lens is a second *dimension* over the one resolved engine, not a second engine, '
-        . 'so on MySQL / MariaDB it runs inline in the review **beside** the `casey` report, never instead of it.',
+        . 'so on MySQL / MariaDB it runs inline in the review **beside** the advisory report, never instead of it.',
     );
 
     // #62's own sentence has to survive — this change must not widen or narrow it.
@@ -3371,7 +3363,7 @@ test('the schema-pattern lens is gated against mysql-problem-solver on both side
     expect($contract)->toContain('keep running on every engine and keep gating');
     expect($contract)->toContain('**The schema-pattern lens owns the shape of the feature**');
     expect($contract)->toContain(
-        'a slow query over a new partition carries one performance item in the `casey` report '
+        'a slow query over a new partition carries one performance item in the advisory report '
         . 'and one partition-shape finding from `mysql-patterns` in the review',
     );
     expect($contract)->toContain('What neither does is restate the other\'s point in its own words.');
@@ -4302,7 +4294,9 @@ test('every shipped skill is either in the CR set or classified as deliberately 
     $doubleCovered = array_values(array_intersect($crSet, $classified));
     sort($doubleCovered);
 
-    expect($doubleCovered)->toBe(['create-issue', 'pr-summary', 'process-code-review', 'resolve-issue', 'simplification-audit']);
+    expect($doubleCovered)->toBe(
+        ['create-issue', 'laravel-public-files-audit', 'pr-summary', 'process-code-review', 'resolve-issue', 'simplification-audit'],
+    );
     // One skill, one group - two groups would make the rule below ambiguous for that skill.
     expect(array_diff_assoc($classified, array_unique($classified)))->toBe([]);
 });

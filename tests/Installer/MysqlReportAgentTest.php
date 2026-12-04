@@ -14,46 +14,38 @@ test('casey ships on both platforms as a read-only agent (issue #180)', function
         ->and($codex)->toContain('First read `.codex/agent-instructions/casey.md` in full');
 });
 
-test('the casey report is advisory and never gates convergence or the merge (issue #180)', function (): void {
+test('the inline database report is advisory and never gates convergence or the merge (issue #180)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
 
-    expect($reference)->toContain('- **Database report — the `casey` agent.**')
+    expect($reference)->toContain('- **Database report — advisory analysis.**')
         ->and($reference)->toContain('Every part reports **critical** problems only')
-        ->and($reference)->toContain('in the `mysql-report` marker namespace. It is not a `cr-comment`')
-        ->and($reference)->toContain(
-            'the convergence gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4), or the merge gate of `merge-github-pr`',
-        )
+        ->and($reference)->toContain('Its critical items never block convergence or merge.')
         ->and($casey)->toContain('**You advise; you never gate.**')
         ->and($casey)->toContain('upsert-comment.sh <PR-URL> - mysql-report');
 });
 
-test('krang dispatches casey in every parallel cr round, and casey stops on PostgreSQL (issue #180)', function (): void {
+test('the selected advisory review uses the resolved database engine (issue #180)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
     $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
 
-    expect($krang)->toContain('- **Database report (`casey`) — advisory, in every round.**')
-        ->and($krang)->toContain('stops `Not applicable` only on a diff with no SQL operation and no NoSQL access');
+    expect($krang)->toContain('Leonardo runs the selected advisory database analysis inline.')
+        ->and($krang)->toContain('Pass the complete changed paths');
     expect($casey)->toContain('`pgsql` runs the PostgreSQL part, never the MySQL one.')
         ->and($casey)->not->toContain('Not applicable — PostgreSQL project')
         ->and($casey)->toContain('**Step 5 publishes nothing.**');
 });
 
-test('no review runs mysql-problem-solver inline, and a caller that cannot dispatch casey says so (issue #180)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $reference = packageSource('commands/_shared/orchestration/specialized-reviews.inc');
-    $leonardo = packageSource('agents/leonardo.md');
-    $wrapper = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/tracker-review-lenses.inc');
+test('one reviewer owns the advisory database check and reports unavailable evidence', function (): void {
+    $reference = packageSource('commands/_shared/orchestration/review-lenses-database.inc');
 
-    expect($reference)->toContain('The review never runs `mysql-problem-solver` inline.')
-        ->and($reference)->toContain('writes `Database report not run — dispatch casey` in its own output')
-        ->and($reference)->toContain('A review inside a subagent never writes the not-run line')
-        ->and($leonardo)->toContain('on MySQL / MariaDB and on an unresolved engine you run no inline `mysql-problem-solver`')
-        ->and($leonardo)->toContain('- **Database report:** `needed — sql <mysql | mariadb | pgsql | unresolved | none>, nosql <yes | no>`')
-        ->and($wrapper)->toContain('never `mysql-problem-solver` inline.')
-        ->and($wrapper)->toContain('A top-level caller that cannot dispatch it writes `Database report not run — dispatch casey` in its output.');
+    expect($reference)->toContain('runs `@skills/mysql-problem-solver/SKILL.md` with `MODE=cr-report` over the diff')
+        ->and($reference)->toContain('using the trusted Tinker guard and static fallback when required')
+        ->and($reference)->toContain('Report unavailable evidence explicitly.')
+        ->and(packageSource('commands/_shared/orchestration/tracker-review-lenses.inc'))
+        ->toContain('Resolve the engine once, then apply the gating query, schema and advisory analysis');
 });
 
 test('mysql-problem-solver declares the report-only MODE=cr-report (issue #180)', function (): void {
@@ -102,14 +94,14 @@ test('the casey NoSQL trigger runs in every project and has one owner (criterion
     expect($reference)->toContain('- **NoSQL part.** The diff changes NoSQL access, in every project, whatever the SQL engine resolved to.')
         ->and($reference)->toContain('a diff can fire one, two, or all three.')
         ->and($reference)->toContain('A Redis diff goes through `@skills/redis-patterns/SKILL.md` with `MODE=cr` in its `access-cost` scope')
-        ->and($reference)->toContain('`casey` runs `redis-patterns` with `MODE=cr` in its `access-cost` scope on every Redis diff.')
+        ->and($reference)->toContain('Leonardo runs `redis-patterns` with `MODE=cr` in its `access-cost` scope on every Redis diff.')
         ->and($reference)->toContain(
             'The review\'s cache lens keeps its whole scope, including TTL, key, stampede, lock, limiter, eviction, `KEYS *`, and per-command loops',
         )
-        ->and($reference)->toContain('`casey` never restates a cache-lens item')
-        ->and($reference)->toContain('Every other store gets one general advisory pass by `casey` itself, with no skill of its own')
+        ->and($reference)->toContain('Leonardo never restates a cache-lens item')
+        ->and($reference)->toContain('Every other store gets one general advisory pass by Leonardo, with no skill of its own')
         ->and($reference)->toContain('a call per item in a loop (N+1), and an unbounded read')
-        ->and($reference)->toContain('`casey` connects to no NoSQL server and analyses statically.')
+        ->and($reference)->toContain('Leonardo connects to no NoSQL server and analyses statically.')
         ->and($reference)->toContain('NoSQL access is not on this list: it fires its own trigger, independent of the engine')
         ->and(substr_count($reference, 'DynamoDB / NoSQL access'))->toBe(0)
         ->and($casey)->toContain('The engine never decides whether the NoSQL part runs.')
@@ -117,7 +109,7 @@ test('the casey NoSQL trigger runs in every project and has one owner (criterion
         ->and($casey)->not->toContain('keep only its critical items')
         ->and($casey)->toContain('You connect to no NoSQL server.')
         ->and($casey)->toContain('The trigger, the dispatch rule, and the advisory status are defined once in')
-        ->and($krang)->toContain('runs the NoSQL part in every project');
+        ->and($krang)->toContain('Leonardo runs the selected advisory database analysis inline.');
 });
 
 test('casey analyses a PostgreSQL query plan from a local instance only, and postgres-patterns keeps the feature shape (criterion 9)', function (): void {
@@ -127,12 +119,12 @@ test('casey analyses a PostgreSQL query plan from a local instance only, and pos
     $postgres = (string) file_get_contents($packageDir . '/skills/postgres-patterns/SKILL.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    expect($reference)->toContain('`casey` analyses the query plan, and only from a **local** PostgreSQL instance')
+    expect($reference)->toContain('Leonardo analyses the query plan, and only from a **local** PostgreSQL instance')
         ->and($reference)->toContain('It never connects to a shared test, staging, or production server.')
         ->and($reference)->toContain('`EXPLAIN ANALYZE` on a `SELECT` only')
         ->and($reference)->toContain('writes no query-plan analysis, never guesses a plan')
         ->and($reference)->toContain('`PostgreSQL query plan not analysed — DB access: static analysis only — <reason>`')
-        ->and($reference)->toContain('`casey` never applies the MySQL analysis to a PostgreSQL diff, and a MySQL diff never runs `postgres-patterns`.')
+        ->and($reference)->toContain('Leonardo never applies the MySQL analysis to a PostgreSQL diff, and a MySQL diff never runs `postgres-patterns`.')
         ->and($reference)->toContain('the same engine in two dimensions, never a second engine')
         ->and($reference)->not->toContain('A PostgreSQL diff never gets a `casey` report')
         ->and($casey)->toContain('→ *PostgreSQL part*')
@@ -766,7 +758,7 @@ test(
         )
             ->and($casey)->toContain('with the full report and its `TL;DR`. The publishing `leonardo` renders it as the `## Database report` section')
             ->and($casey)->toContain('and `skills/mysql-problem-solver/SKILL.md` `MODE=cr-report` owns when the report carries a `TL;DR`.')
-            ->and($reference)->toContain('Both places carry the whole report, its `TL;DR` included.')
+            ->and($reference)->toContain('Include the whole advisory report, its `TL;DR` included, in the one consolidated review.')
             ->and($reference)->toContain(
                 '- **The `TL;DR`.** `skills/mysql-problem-solver/SKILL.md` `MODE=cr-report` owns when the report carries a '
                     . '`TL;DR` and its content rules, and `skills/mysql-problem-solver/templates/cr-report.md` owns its shape.',
@@ -826,10 +818,10 @@ test(
                     . 'non-aggregate function, which gets plain `EXPLAIN`',
             )
             ->and($orchestration)->toContain(
-                '| `casey` | Run plain `EXPLAIN` / `SHOW` (and `EXPLAIN ANALYZE` on a `SELECT` only) against a local MySQL / '
+                '| `casey`, or `leonardo` for the inline database report | Run plain `EXPLAIN` / `SHOW` (and `EXPLAIN ANALYZE` on a `SELECT` only) against a local MySQL / '
                     . 'MariaDB or PostgreSQL database | L1 | `agents/casey.md` *Bash boundary* — a locally started database only; '
                     . 'never a shared test, staging, or production host, and never a statement that writes data or schema |',
             )
-            ->and(substr_count($orchestration, '| `casey` |'))->toBe(2);
+            ->and(substr_count($orchestration, '| `casey` |'))->toBe(1);
     },
 );

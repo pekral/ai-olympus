@@ -80,7 +80,7 @@ test('the early publish keeps every check of a publish and leaves the promotion 
     expect(packageSource('agents/leonardo.md'))->not->toContain('publish: after-barrier');
 
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('Then dispatch `leonardo` in code review mode with `publish: when-final`, the state path, `review depth: <depth>`, and these lines')
+        ->toContain('Send one blocking Task to `leonardo` with the bound inputs, optional walkthrough, and `publish: when-final`')
         ->toContain('When the gate passed and no new round opened, promote the pull request yourself')
         ->toContain('or to promote a pull request whose last round `leonardo` published in its own run, after *Finalization*');
     expect(packageSource('commands/_shared/krang-workflow.inc'))->not->toContain('publish: after-barrier');

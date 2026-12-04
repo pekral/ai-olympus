@@ -122,7 +122,7 @@ test('the convergence gate counts the splinter findings and never defers a secur
     $packageDir = dirname(__DIR__, 2);
 
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('the Critical and Moderate findings of the inline security review count in `criticalCount` and `moderateCount`')
+        ->toContain('The Critical and Moderate findings of the inline security review count in `criticalCount` and `moderateCount`')
         ->and((string) file_get_contents($packageDir . '/rules/code-review/general.md'))
         ->toContain('Apply S1–S3 to each consolidated finding.');
 });

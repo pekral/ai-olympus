@@ -519,7 +519,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the focused tooling merge mode lives in `commands/_shared/orchestration/leonardo-analysis-modes.inc` (#763).
         // Re-baselined: the header has a `Gate basis:` line for a gate that green CI on the head carried (#759).
         // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
-        'rules/code-review/general.md' => '68c8619e6fd61467bb0bb8dc060c74009d6c8b8eaff497a5c0895a363908afa1',
+        'rules/code-review/general.md' => '5deab9688f249ff6f225fe9b15d04bd284e95aa836ef57ebad14b90cdc8761fc',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

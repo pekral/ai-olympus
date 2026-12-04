@@ -107,7 +107,7 @@ test('leonardo publishes the known points and counts none of them', function ():
 
     expect($leonardo)
         ->toContain(
-            'For the same head SHA, read your newest round, the `splinter` report and each selected optional report from the archive, '
+            'For the same head SHA, read your newest round and any selected walkthrough from the archive, '
             . 'and `### krang — known points` from the brief',
         )
         ->toContain('the `known_points` of the loop state are the `## Known points` section of the record and the walkthrough key `known_points`')
@@ -319,7 +319,7 @@ test('every caller of the tracker summary passes the known points', function ():
 
 test('krang may run every review-state command its known-point step names, on both platforms', function (): void {
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('`<commands>/_shared/review-state.sh scope` (*Parallel CR round* step 1), `evaluate`, and `known` (step 3;');
+        ->toContain('`<commands>/_shared/review-state.sh scope` (*Code review round* step 1), `evaluate`, and `known` (step 3;');
     expect(packageSource('codex/agents/krang.toml'))
         ->toContain('`review-state.sh` in its `scope`, `evaluate`, and `known` commands');
 });

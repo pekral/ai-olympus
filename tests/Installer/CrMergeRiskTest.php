@@ -241,18 +241,18 @@ test(
             ->and($instruction)->not->toContain('in `focused-dependency-config-security` mode');
     },
 )->with([
-    ['agents/leonardo.md', 'this mode skips no security lens'],
+    ['agents/leonardo.md', 'The whole *Security agenda'],
     [
         'commands/_shared/orchestration/merge-request.inc',
-        'The whole security agenda of `agents/leonardo.md` runs unchanged, and `splinter` keeps every lens',
+        'the normal inline security checks for the same head',
     ],
     ['skills/code-review-github/SKILL.md', 'It skips no security pass: the whole security agenda of the review runs unchanged'],
 ]);
 
-test('the focused scope dispatches the independent security view in its normal form', function (): void {
+test('the focused scope includes the inline security review on the same head', function (): void {
     $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
 
-    expect($dispatch)->toContain('`splinter` in its normal *Parallel CR round* form');
+    expect($dispatch)->toContain('`leonardo` in its focused tooling merge mode with the normal inline security checks for the same head');
 });
 
 test(

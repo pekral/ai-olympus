@@ -362,7 +362,7 @@ test('agents directory ships the leonardo security-CR subagent with required fro
     expect($content)->toContain('model: opus');
     expect($content)->toContain('@skills/security-review/SKILL.md');
     expect($content)->toContain('@skills/laravel-security/SKILL.md');
-    expect($content)->toContain('@skills/security-bounty-hunter/SKILL.md');
+    expect($content)->toContain('verify the protective invariant with isolated regression evidence');
     expect($content)->toContain('@skills/security-threat-analysis/SKILL.md');
     // Read-only stance: never edits, commits, pushes, or merges.
     expect($content)->toContain('read-only');
@@ -461,14 +461,14 @@ test('the CR itself runs the broken-object-level-authorization lens leonardo use
     // runs it, so every CR run covers IDOR / BOLA — not only the ones leonardo drives. Leonardo names
     // it twice: once as an analysis lens, once as the wrapper-run lens she must not repeat.
     expect($leonardo)->toContain('@skills/laravel-authorization-review/SKILL.md');
-    expect(substr_count($leonardo, '@skills/laravel-authorization-review/SKILL.md'))->toBe(3);
+    expect(packageSource('commands/_shared/orchestration/specialized-reviews.inc'))->toContain('laravel-authorization-review/SKILL.md` with `MODE=cr`');
 
     // The counts around the security set must move with it, or the handoff under-reports the pass.
     expect($leonardo)->toContain('five security skills as analysis lenses');
-    expect($leonardo)->toContain('Run the remaining three yourself over the same diff');
+    expect($leonardo)->toContain('Complete the security checks in this round.');
     expect($leonardo)->toContain('the three security skills\' outputs');
     expect($leonardo)->toContain('**Do not run the authorization lens a second time.**');
-    expect($leonardo)->toContain('which of the five security skills executed');
+    expect($leonardo)->toContain('Record each required security check and its result in the private round evidence.');
 
     // A lens that cannot run is reported as skipped, never as a clean pass.
     expect($leonardo)->toContain('rather than reporting a clean authorization pass nobody ran');
@@ -531,7 +531,7 @@ test('leonardo never runs the CR wrapper standalone before the fix loop gates it
 
     // Steps 5 and 7 fold into every loop iteration, so their findings gate convergence.
     expect($leonardo)->toContain('Fold their findings into **every** iteration of the step-10 loop');
-    expect($leonardo)->toContain('a lens checked only once, outside the loop, cannot gate convergence');
+    expect($leonardo)->toContain('A lens checked only once, outside the loop, cannot gate convergence');
     expect($leonardo)->toContain('This derivation happens inside the step-10 loop\'s final, published iteration');
 
     // Step 10 is named as the single execution point of the wrapper.
@@ -2238,9 +2238,9 @@ test('krang dispatches every step blocking so a turn never ends mid-flight (issu
     expect($content)->not->toContain('two blocking Task calls in a single message');
     expect($content)->toContain('Blocked: the harness does not allow a blocking dispatch');
 
-    // The CR round dispatches four blocking calls in one message, so the turn holds until all four return.
+    // Review completion requires the single reviewer to return.
     expect($content)->not->toContain('The barrier holds on that alone, whatever order the harness actually runs them in');
-    expect($content)->toContain('Step 6 dispatches the views in one message, each blocking');
+    expect($content)->toContain('Send one blocking Task to `leonardo`');
 });
 
 test('krang keeps a dispatch ledger keyed by role, head sha and round (issue #172)', function (): void {
@@ -2382,7 +2382,7 @@ test('krang anchors run cleanup to every terminal path instead of the step-7 num
 
     // Step 6's non-convergence hard stop cleans up too, CR worktree included.
     expect($content)->toContain('Run *Run cleanup* before telling the user');
-    expect($content)->toContain('any CR worktree `leonardo` or `splinter` recorded in its handoff');
+    expect($content)->toContain('any CR worktree `leonardo` recorded in its handoff');
 
     // No remaining cross-reference binds cleanup to the step number as its only anchor.
     expect($content)->not->toContain('removes it during cleanup (step 7)');
