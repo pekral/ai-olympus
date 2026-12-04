@@ -396,6 +396,8 @@ def subsystem_of($text):
           s1_result_claim: $s1_result, s1_evidence: $s1,
           s2_result_claim: $s2_result, s2_evidence: $s2,
           s3_result_claim: $s3_result, s3_evidence: $s3,
+          # Preserve identifier case for the surface check before category and cause become identity keys.
+          surface_rule: ([$parts[0], ($parts[1] // $r.ital)] | join(" ")),
           category: (if $parts != null then ($parts[0] | sub("\\.md$"; "") | ascii_downcase)
                      elif $v.section | test("^Functional Review"; "i") then "assignment" else "unclassified" end),
           cause_key: (if $parts != null and ($parts | length) > 1 then ($parts[1] | slug)
@@ -472,13 +474,30 @@ EOF
 # let it be dismissed, deferred, or described in a known point.
 JQ_ROUND=''
 IFS= read -r -d '' JQ_ROUND <<'EOF' || true
+# Match words in prose, file names and identifiers. Split camel case before folding case, so
+# ResetPassword and CSRFGuard still name surfaces. Digits and underscores also separate words.
+def names_security_surface:
+  gsub("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"; " ")
+  | test("(?:^|[^[:alpha:]])(?:
+      (?:o|pre|re|un|de)?auth(?:[nz]|enticat(?:e[ds]?|ing|ions?|ors?|able)|ori[sz](?:e[ds]?|ing|ations?|ers?|able))?
+    | authorit(?:y|ies) | (?:auto|re)?logins? | (?:ht)?passw(?:ds?|ords?(?:less)?)
+    | sessions?(?:id)? | (?:set(?:raw)?)?cookies? | tokens?(?:i[sz](?:e[ds]?|ing|ation|ers?))?
+    | csrf | xss | idor | ssrf | csp | cors | tls | pii
+    | inject(?:s|ed|ing|ions?|ors?|able)? | secrets? | credentials?
+    | (?:b|s|m|(?:un)?en|de)?crypt(?:s|ed|ing|ions?|[oe]rs?|able)? | crypto(?:graph(?:y|ic(?:ally)?|ers?)|currenc(?:y|ies))?
+    | signatures? | permissions? | polic(?:y|ies) | (?:un|under|over)?privilege[ds]?
+    | open[^[:alnum:]]?redirect(?:s|ed|ing|ions?)? | (?:re)?upload(?:s|ed|ing|ers?)? | traversals?
+    | (?:pre|re)?payments? | billing | rate[^[:alnum:]]?limit(?:s|ed|ing|ers?)? | brute(?:forc(?:e[ds]?|ing))?
+    | (?:cyber|in)?security | (?:un)?saniti[sz](?:e[ds]?|ing|ation|ers?)
+    | (?:un)?escap(?:e[ds]?|ing|ers?|eshell(?:arg|cmd)) | deseriali[sz](?:e[ds]?|ing|ation|ers?|able)
+    | mass[^[:alnum:]]?assign(?:s|ed|ing|ments?|able)? | certificat(?:es?|ions?)
+  )(?![[:alpha:]])"; "ix");
 def is_security($f):
   false
   or ($f.category | test("^(rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)(/|$))"))
   or ($f.rule_text | test("rules/security/|skills/(security-review|security-audit|git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)/"; "i"))
   or ($f.evidence // "" | ascii_downcase | test("^[^a-z0-9]*exploit-path"))
-  or ([$f.category, $f.cause_key, $f.file, $f.title] | join(" ") | ascii_downcase
-      | test("auth|login|passw|session|cookie|token|csrf|xss|inject|secret|credential|crypt|signature|permission|polic|privilege|idor|ssrf|open.?redirect|upload|traversal|payment|billing|pii|rate.?limit|brute|security|sanitiz|escap|deserializ|mass.?assign|\\bcsp\\b|\\bcors\\b|\\btls\\b|certificat"));
+  or ([$f.surface_rule, $f.file, $f.title] | any(.[]; names_security_surface));
 
 def concrete_absence($e): ($e | type) == "string" and ($e | test("^(absent|no):\\s*\\S"; "i"));
 def concrete_presence($e): ($e | type) == "string" and ($e | test("^(met|present):\\s*\\S"; "i"));
@@ -1296,6 +1315,33 @@ self_test() {
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Session token is logged' 'src/Foo/Bar.php:1' "$STRUCT" 'logic-trace — x'; } >"$tmp/q7.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q7.md" >"$tmp/q7.out"
   check 'round: a finding that names a security surface is security-relevant' "$(jq -e '.security == true' "$tmp/q7.out" >/dev/null && echo 0 || echo 1)"
+  # Keep each title in its own record. The directory says which marks the report must produce.
+  local n=0
+  surface_findings() {
+    local expected="$1" title
+    shift
+    for title in "$@"; do
+      n=$((n + 1))
+      finding Moderate "$title" "docs/$expected/$n.md:4" "$STRUCT" 'logic-trace — the checklist omits a section'
+    done
+  }
+  {
+    head_of "$SHA1" 2026-10-01T10:00:00Z
+    surface_findings false 'Author checklist' 'Coauthors' 'Corridor length' 'Possession label' 'Secretary checklist' 'Escapade title'
+    surface_findings true 'Authentication' 'Authorization' 'Login' 'Password' 'Session' 'Access token' \
+      'Changed method signature' 'Constructor dependency injection' 'Token budget of the brief' \
+      'Unauthorized' 'Encrypted' 'Sanitizing' 'Mass assignment' 'rate_limiter' 'ResetPasswordForm' 'CSRFGuard' \
+      'Cookies' 'Credentials' 'Secrets' 'Cryptography' 'Permissions' 'Policies' 'Unprivileged' 'IDOR' 'SSRF' 'XSS' \
+      'Open redirects' 'Uploads' 'Path traversal' 'Payments' 'Billing' 'PII' 'Brute force' 'Security' 'Escaping' \
+      'Deserialization' 'CSP' 'CORS' 'TLS' 'Certificates'
+    finding Moderate 'Rule path' 'docs/true/guide.md:4' '@rules/php/SessionManager.md#layout' 'logic-trace — x'
+    finding Moderate 'Rule anchor' 'docs/true/guide.md:4' '@rules/php/general.md#verifyPasswordHash' 'logic-trace — x'
+    finding Moderate 'File path' 'docs/true/ResetPassword.php:4' "$STRUCT" 'logic-trace — x'
+    finding Moderate 'File path' 'docs/false/AuthorChecklist.php:4' "$STRUCT" 'logic-trace — x'
+  } >"$tmp/surface-words.md"
+  "$script" --round --repo acme/shop --pr 7 --input "$tmp/surface-words.md" >"$tmp/surface-words.out"
+  check 'round: ordinary words and security surface names get their own security mark' "$(jq -es --argjson count "$((n + 4))" '
+      length == $count and all(.[]; .security == (.file | startswith("docs/true/")))' "$tmp/surface-words.out" >/dev/null && echo 0 || echo 1)"
   # S1 and an exploit path: an exploit-path evidence and every security lens make a finding security-relevant,
   # whatever words its rule and title carry. The security view itself is `security_lens` (security-view.sh).
   local HIST="@skills/git-history-exposure-audit/SKILL.md"
