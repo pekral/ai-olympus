@@ -33,6 +33,7 @@
 #                                          `start_line` (or `line`) to `line`, 1 to 4000 characters, with no agent marker.
 #                                          Rendered as written under the Fix line, in a fence of the file's language that no
 #                                          line of the code closes; left out for a fix that is no code change
+#                    behavioral, reproducer   an observable defect requires a head-bound, assertion-failed test and its private run evidence
 #                    kind                  optional, `dry`: a DRY / reuse finding, always Moderate
 #                    existing              required on a `dry` finding, `<path>:<line>` of the existing implementation
 #                    author                optional `@login` of the pull request author; rendered at the start of the
@@ -54,7 +55,7 @@
 #                    raised_by             optional, `splinter`, `leonardo`, `both`, or one or more view names (`bebop`,
 #                                          `rocksteady`, `baxter`, `splinter`, `leonardo`) joined with ` + `; never rendered
 #                    level                 optional, `High`, `Medium`, or `Low`; a Moderate only; `Low` takes the 🟢 icon
-#                  A review carries no other code, so `faulty_example` and `faulty_example_lang` are refused, and so is
+#                  Keep runnable proof in reproducer only, so `faulty_example` and `faulty_example_lang` are refused, and so is
 #                  a title, problem, impact, fix, or existing value that holds a fenced block.
 #   --screenshots  Optional, with --slug and the independently authorized --qa-sha256. The screenshot manifest of skills/interactive-testing/references/defect-screenshots.md.
 #                  After every check below has passed, the script uploads each screenshot that passes
@@ -83,6 +84,7 @@
 #                  `Partial`).
 #   --walkthrough-file
 #                  A JSON object, the data of the TL;DR and of the Walkthrough block (templates/review-body.md):
+#                    assignment_deferred  optional {source,tasks}: verified references only, one task per point
 #                    tldr          required, what the pull request changes in plain sentences. At most 500 code points
 #                                  once the text is normalised: a longer text is refused, never cut (exit 1), so the
 #                                  author rewrites it shorter
@@ -222,6 +224,7 @@ source "$SKILL_ROOT/_shared/domain-vocabulary.sh"
 usage() {
   cat >&2 <<'EOF'
 Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+       post-inline-review.sh check-mirror <SHA> <FINDINGS_FILE> <MIRROR_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
        post-inline-review.sh --self-test
 
@@ -230,6 +233,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file 
   --commit-id   the head SHA the round reviewed; a head that moved is refused
   --meta-file   the hidden machine record of the round (templates/pr-comment-output.md)
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
+  --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
   --fixed       finding ids whose inline threads are resolved
@@ -321,7 +325,7 @@ req(type == "array"; "the findings document must be a JSON array")
 | map(
     req(type == "object"; "every finding must be an object")
     | req((has("faulty_example") or has("faulty_example_lang")) | not; "a review carries no faulty example code: leave out faulty_example and faulty_example_lang")
-    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing", "splinter_provenance", "security_assessment", "s1", "s2", "s3", "disposition", "decision", "follow_up_reason"]) | length) == 0; "a finding holds an unknown key")
+    | req(((keys - ["finding_id", "severity", "title", "path", "line", "start_line", "side", "problem", "fix", "suggestion", "do_not_file_publicly", "type", "rule", "provenance", "impact", "evidence", "expected_behavior", "test_hint", "raised_by", "answered", "author", "level", "kind", "existing", "splinter_provenance", "security_assessment", "s1", "s2", "s3", "disposition", "decision", "follow_up_reason", "behavioral", "reproducer"]) | length) == 0; "a finding holds an unknown key")
     | req((.finding_id | type) == "string" and (.finding_id | test("^[rf]-[0-9a-f]{16}$")); "finding_id must be r- or f- and 16 hex digits")
     | req(.severity == "Critical" or .severity == "Moderate"; "severity must be Critical or Moderate")
     | req(.title | isstr(200); "title must be 1 to 200 characters")
@@ -348,6 +352,17 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.suggestion == null or (.suggestion | printable | test("<!--\\s*cr-") | not); "suggestion must not contain an agent marker")
     | req(.suggestion == null or (.suggestion | test("[\\x{061C}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]") | not); "suggestion must not hold a bidirectional control character")
     | req(.do_not_file_publicly == null or (.do_not_file_publicly | type) == "boolean"; "do_not_file_publicly must be a boolean")
+    | req((.behavioral | type) == "boolean"; "classify each finding as behavioral true or false")
+    | req((.behavioral == true or .type == "bug") == (.reproducer != null);
+        "a behavioral claim requires an executed reproducer; put the unproven claim under Not verified")
+    | req(.reproducer == null or (.reproducer |
+        type == "object" and keys == ["assertion", "code", "command", "head", "language", "outcome"]
+        and .head == $head and .outcome == "assertion-failed"
+        and (.language | type == "string" and test("^[a-zA-Z0-9_+-]{1,20}$") and . != "suggestion")
+        and (.code | isstr(4000) and test("\\S") and (. == printable) and (split("\n") | length <= 60))
+        and ([.code,.command,.assertion] | all(type == "string" and (test("<!--|-->|--!>|[\\p{Cf}]") | not)))
+        and (.command | isstr(500)) and (.assertion | isstr(1000)));
+        "the reproducer needs bounded code and the observed failing assertion on the reviewed head; put an unverified claim under Not verified")
     | req(.type == null or (.type | IN("bug", "tests", "refactor", "performance", "documentation", "security", "question")); "type must be bug, tests, refactor, performance, documentation, security, or question when set")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
     | req([.title, .problem, .impact, .fix, .existing, .follow_up_reason] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, existing, and follow_up_reason hold no fenced block")
@@ -360,6 +375,7 @@ req(type == "array"; "the findings document must be a JSON array")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
     | {
         finding_id,
+        reproducer,
         severity,
         title: (.title | inert),
         path,
@@ -374,7 +390,7 @@ req(type == "array"; "the findings document must be a JSON array")
         suggestion: (.suggestion | if . == null then null else printable | split("\n") | map(sub("[ \t]+$"; "")) | join("\n") | sub("^\n+"; "") | sub("\\s+$"; "") end),
         lang: (.path | if . == null then "" else split("/") | last
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
-        withhold: (.do_not_file_publicly == true),
+        withhold: (.do_not_file_publicly == true or (.reproducer != null and (.type == "security" or .security_assessment == "met" or .security_assessment == "unknown" or ([.s1,.s2,.s3] | any(.result == "met" or .result == "unknown")) or ((.rule // "") | contains("rules/security/"))))),
         type,
         label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment != null then "security" else "bug" end)),
         low: (.level == "Low"),
@@ -443,7 +459,7 @@ def level_name: ["Trivial", "Simple", "Moderate", "Complex", "Critical"][. - 1];
 def testfile: ascii_downcase | test($test_re);
 ($files[0] | map(.filename, (.previous_filename // empty)) | map({key: ., value: true}) | from_entries) as $changed
 | req(type == "object"; "the walkthrough must be a JSON object")
-| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "since", "tested"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "assignment_deferred", "since", "tested"]) | length) == 0; "the walkthrough holds an unknown key")
 | req(.tested == null or (.tested | isstr(400) and (test("@[A-Za-z0-9]") | not)); "walkthrough tested must be 1 to 400 characters and mention nobody when set")
 | req(.since == null or (.since | type == "string" and test("^[0-9a-f]{40}$")); "walkthrough since must be a full 40-character commit SHA when set")
 | req(.tldr | isstr(1000); "walkthrough tldr must be 1 to 500 characters")
@@ -461,6 +477,10 @@ def testfile: ascii_downcase | test($test_re);
            else ((keys - ["title", "place", "issue", "covers"]) | length) == 0
              and (.title | isstr(200)) and (.place == null or (.place | isstr(200) and test("^[^\\s`<>|]+$")))
              and (.covers | isstr(400)) end)))); "known_points must hold 1 to 30 rows of a title, an optional place, the https URL of a GitHub issue or a JIRA issue, and one sentence on what the issue covers; a security row holds only the issue URL and security true")
+| req(.assignment_deferred == null or (.assignment_deferred | type == "object" and keys == ["source","tasks"]
+    and (.source | isstr(300)) and (.tasks | type == "array" and length > 0 and length <= 30)
+    and ([.source,.tasks[]] | all(type == "string" and test("^(https://github\\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/issues/[1-9][0-9]{0,8}|[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$"))));
+    "assignment_deferred requires a source and one task reference per deferred point")
 | req(.tracked_security_gaps == null or (
     (.tracked_security_gaps | type) == "array" and (.tracked_security_gaps | length) > 0 and (.tracked_security_gaps | length) <= 30
     and all(.tracked_security_gaps[]; type == "object" and keys == ["fix", "severity"]
@@ -477,7 +497,9 @@ def testfile: ascii_downcase | test($test_re);
 | req(.change_type as $c | ["Feature", "Bug fix", "Refactor", "Performance", "Security", "Tests", "Documentation", "Chore"] | any(. == $c); "walkthrough change_type must be Feature, Bug fix, Refactor, Performance, Security, Tests, Documentation, or Chore")
 | req(.diagram == null or (.diagram | type == "string" and length <= 4000 and (printable | test("^sequenceDiagram") and nocode and (test("<!--") | not) and ((split("\n") | length) <= 60))); "the walkthrough diagram must be a mermaid sequenceDiagram of 60 lines at most, with no fenced block and no comment marker")
 | {
-    tldr: (.tldr | printable | gsub("^\\s+|\\s+$"; "") | inert),
+    tldr: ((.tldr | printable | gsub("^\\s+|\\s+$"; "") | inert) as $summary | (if .assignment_deferred == null then $summary else ($summary | sub("[.]$"; "")) end) + (if .assignment_deferred == null then "" else
+      .assignment_deferred.tasks | length as $n | (unique | map(if startswith("https://") then "#" + (split("/") | last) else . end) | join(", ")) as $keys |
+      ", and \($n) deferred \(if $n == 1 then "point is" else "points are" end) linked to related tasks (\($keys))." end)),
     since: (.since | if . == null then null else .[0:7] end),
     title: (.title | if . == null then null else oneline | inert end),
     description: (.description | oneline | inert),
@@ -534,9 +556,11 @@ def shot_lines: .finding_id as $id | [$shots[] | select(.finding_id == $id) | "\
 # least), so no line of the code closes it, and the language of the finding's file. The code renders as written.
 def fence($s): ((([$s | match("`+"; "g") | .length] | max) // 0) as $m | [$m, 2] | max + 1) as $n | ("`" * $n);
 def code_block: fence(.suggestion) as $f | "\($f)\(.lang)\n\(.suggestion)\n\($f)";
+def proof_block: .reproducer | fence(.code) as $f | "\($f)\(.language)\n\(.code)\n\($f)";
+def proof_part: if .reproducer == null then "" else "\n\n**Reproducer**\n\(proof_block)\n" end;
 def replaces: if .line == null or .side == "LEFT" then "" elif .start_line != null then " (replaces lines \(.start_line)–\(.line))" else " (replaces line \(.line))" end;
 def code_part: if .suggestion == null then "" else "\n**Suggested code**\(replaces):\n\(code_block)" end;
-def entry: "\(icon) **(\(.label)):** \(.title | oneline)\(place)\n\(.problem | oneline)\(fix_part)\(typed_security)\(if .show then code_part else "" end)\(decision_line)\(shot_lines)";
+def entry: "\(icon) **(\(.label)):** \(.title | oneline)\(place)\n\(.problem | oneline)\(proof_part)\(fix_part)\(typed_security)\(if .show then code_part else "" end)\(decision_line)\(shot_lines)";
 # The opening paragraph: what is left before the merge, the already created tasks that cover a finding, who must act
 # (each mention starts its sentence), the proposed follow-up tasks, and the closing thumbs-up.
 def summary($entries; $known; $withheld; $tested):
@@ -588,7 +612,7 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
     code_used: $coded.used,
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
-    blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block]),
+    blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block] + [$listed[] | select(.reproducer != null) | proof_block]),
     body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $tracked_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
     visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked | map(select(. != null)) | join("\n\n"))
   }
@@ -608,7 +632,7 @@ def count($re): [match($re; "g")] | length;
 # The body lines lose their trailing blanks on the way (the line fingerprint trims them), so each allowed block is
 # trimmed the same way, and the longest block is removed first, so a block that holds another one is removed whole.
 | if (reduce (.blocks | map(split("\n") | map(sub("[ \t]+$"; "")) | join("\n")) | sort_by(-length) | .[]) as $b ($visible; split($b) | join("")) | count("```|~~~")) == 0
-  then . else error("the visible review body holds a fenced block other than the sequence diagram and the suggested code of a finding") end
+  then . else error("the visible review body holds a fenced block other than the sequence diagram, verified reproducers and suggested code") end
 | if ($body | length) <= 65536 then $r else error("the review body is longer than the 65536 characters GitHub accepts") end
 JQ
 
@@ -795,6 +819,8 @@ publish_screenshots() {
   if ! jq --arg commit "$commit" --rawfile body "$TMP_ROOT/body.md" "$JQ_REVIEW" "$TMP_ROOT/draft.json" >/dev/null 2>&1; then
     die 1 "the review with its images exceeds the body limit; nothing was uploaded"
   fi
+  jq '[.[].caption]' "$TMP_ROOT/shots.json" >"$TMP_ROOT/captions.json"
+  check_public_text "$TMP_ROOT/captions.json"
   n="$(jq 'length' <<<"$ok")"
   for ((i = 0; i < n; i++)); do
     entry="$(jq -c ".[$i]" <<<"$ok")"
@@ -839,7 +865,72 @@ publish_screenshots() {
     | sort_by(.state == "head")' "$TMP_ROOT/shots.new" >"$TMP_ROOT/shots.json"
 }
 
+load_findings() {
+  local commit="$1" findings_src="$2" proof_runs="$3" proof_digest="$4"
+  if [[ "$findings_src" == "-" ]]; then
+    cat >"$TMP_ROOT/findings.raw"
+  else
+    [[ -r "$findings_src" ]] || die 1 "cannot read the findings file: $findings_src"
+    cat "$findings_src" >"$TMP_ROOT/findings.raw"
+  fi
+  jq --arg head "$commit" "$JQ_DEFS"$'\n'"$JQ_NORMALIZE" "$TMP_ROOT/findings.raw" >"$TMP_ROOT/findings.json" 2>"$TMP_ROOT/normalize.err" \
+    || die 1 "invalid findings document: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/normalize.err" | head -n 1)"
+
+  # Independent test executor supplies its digest through the run handoff. Snapshot once
+  # so classification and rendering cannot consume different results during publication.
+  printf '[]' >"$TMP_ROOT/proof-runs.json"
+  if jq -e 'any(.[]; .reproducer != null)' "$TMP_ROOT/findings.raw" >/dev/null; then
+    [[ -n "$proof_runs" && -f "$proof_runs" && ! -L "$proof_runs" ]] || die 1 'missing private reproducer results; report the claim under Not verified'
+    cat "$proof_runs" >"$TMP_ROOT/proof-runs.json"
+    [[ "$(shasum -a 256 <"$TMP_ROOT/proof-runs.json" | cut -d' ' -f1)" == "$proof_digest" ]] || die 1 'reproducer results changed after execution'
+    jq -e --slurpfile runs "$TMP_ROOT/proof-runs.json" '
+      all(.[] | select(.reproducer != null); . as $finding |
+        [$runs[0][] | select(.finding_id == $finding.finding_id)] as $match |
+        ($match | length) == 1 and ($match[0] |
+          .reproducer == $finding.reproducer and .exit_code == 1 and
+          (.output | type == "string" and length > 0 and length <= 16000 and contains($finding.reproducer.assertion))))
+      ' "$TMP_ROOT/findings.raw" >/dev/null || die 1 'reproducer does not match the observed failing assertion; report the claim under Not verified'
+  fi
+}
+
+# Compare both the literal source (including link destinations) and the words Markdown displays.
+# Head, language, result status and generic test launchers are shared public vocabulary.
+check_public_text() {
+  local projection="$1" leaked
+  leaked="$(jq -nr --slurpfile text "$projection" --slurpfile raw "$TMP_ROOT/findings.raw" \
+    --slurpfile runs "$TMP_ROOT/proof-runs.json" --slurpfile classified "$TMP_ROOT/classified.json" "$JQ_DEFS"$'\n''
+    def keys_for_scan: ., scan_key | gsub("^\\s+|\\s+$"; "") | select(length > 0);
+    def command_details:
+      select(. != null)
+      | . as $command
+      | [splits("\\s+") | select(length > 0) | sub("^--[^=]+="; "")
+         | select(test("^(?:-+|-[a-zA-Z]|--(?:filter|group|verbose|quiet|colors?|no-colors?|stop-on-failure|coverage))$") | not)
+         | select(test("^(?:(?:vendor/bin/)?(?:pest|phpunit)|php|artisan|composer|npm|npx|pnpm|yarn|pytest|python[23]?|go|cargo|bundle|rspec|make|test|tests|run|exec|[.]/[.][.][.])$") | not)] as $details
+      | if $details == [] then empty else $command, $details[] end;
+    ([$classified[0][] | select(.class == "withheld") | .f.finding_id] | unique) as $ids
+    | if $ids == [] then "" else
+      ([$text[0][] | keys_for_scan] | join("\n")) as $public
+      | [$raw[0][] | select(.finding_id | IN($ids[])) | .finding_id as $id
+         | [.finding_id, .title, (.reproducer.code // empty), (.reproducer.assertion // empty),
+            (.reproducer.command | command_details), ($runs[0][] | select(.finding_id == $id) | .reproducer.command as $cmd
+              | .output | split("\n")[] | select(. != $cmd or ([$cmd | command_details] | length > 0)))]
+         | map(keys_for_scan) | unique
+         | select(any(.[]; . as $needle | $public | test($needle | re_quote; "i"))) | $id]
+      | unique | join(",") end')" || die 1 "could not check withheld findings in public text"
+  [[ -z "$leaked" ]] || die 1 "the public text names the withheld finding(s) ${leaked}; nothing was published"
+}
+
+cmd_check_mirror() {
+  [[ $# == 3 || ($# == 6 && "$4" == --reproducer-runs && "$6" =~ ^[0-9a-f]{64}$) ]] || { usage; exit 1; }
+  [[ "$1" =~ ^[0-9a-f]{40}$ && -f "$3" && -s "$3" ]] || die 1 "expected the reviewed head and a non-empty mirror"
+  load_findings "$1" "$2" "${5:-}" "${6:-}"
+  jq --argjson private false "$JQ_CLASSIFY" "$TMP_ROOT/findings.json" >"$TMP_ROOT/classified.json"
+  jq -Rs '[.]' "$3" >"$TMP_ROOT/projections.json"
+  check_public_text "$TMP_ROOT/projections.json"
+}
+
 cmd_post() {
+  local proof_runs="" proof_digest=""
   local commit="" findings_src="" meta_file="" walk_file="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
   while [[ $# -gt 0 ]]; do
     arg="$1"
@@ -853,6 +944,12 @@ cmd_post() {
         [[ $# -ge 2 ]] || die 1 "--meta-file needs a value"
         meta_file="$2"
         shift 2
+        ;;
+      --reproducer-runs)
+        [[ $# -ge 3 && "$3" =~ ^[0-9a-f]{64}$ ]] || die 1 "--reproducer-runs needs the private run file and the executor's SHA-256"
+        proof_runs="$2"
+        proof_digest="$3"
+        shift 3
         ;;
       --decision-state)
         [[ $# -ge 2 ]] || die 1 "--decision-state needs a value"
@@ -928,14 +1025,7 @@ cmd_post() {
     || die 1 "the Merge Risk block could not be read from the review record, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/risk.err" | head -n 1)"
   [[ -r "$walk_file" && -s "$walk_file" ]] || die 1 "cannot read the walkthrough file: $walk_file"
 
-  if [[ "$findings_src" == "-" ]]; then
-    cat >"$TMP_ROOT/findings.raw"
-  else
-    [[ -r "$findings_src" ]] || die 1 "cannot read the findings file: $findings_src"
-    cat "$findings_src" >"$TMP_ROOT/findings.raw"
-  fi
-  jq "$JQ_DEFS"$'\n'"$JQ_NORMALIZE" "$TMP_ROOT/findings.raw" >"$TMP_ROOT/findings.json" 2>"$TMP_ROOT/normalize.err" \
-    || die 1 "invalid findings document: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/normalize.err" | head -n 1)"
+  load_findings "$commit" "$findings_src" "$proof_runs" "$proof_digest"
 
   github_actor_resolve github.com || exit 3
   read_head
@@ -979,6 +1069,22 @@ cmd_post() {
   fi
   jq --arg test_re "$TEST_RE" --slurpfile files "$TMP_ROOT/scope.json" "$JQ_DEFS"$'\n'"$JQ_WALK" "$walk_file" >"$TMP_ROOT/walk.json" 2>"$TMP_ROOT/walk.err" \
     || die 1 "the walkthrough was refused, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/walk.err" | head -n 1)"
+
+  # Validate task references before the tracker receives a request. One task may own several points.
+  if jq -e '.assignment_deferred != null' "$walk_file" >/dev/null; then
+    local source_task related_task
+    local -a related_tasks=()
+    source_task="$(jq -r '.assignment_deferred.source' "$walk_file")"
+    if [[ "$source_task" == https://* && "$source_task" != "https://github.com/$NWO/issues/"* ]]; then
+      die 1 'the assignment-deferred source belongs to another repository'
+    fi
+    while IFS= read -r related_task; do
+      related_tasks+=("$related_task")
+    done < <(jq -r '.assignment_deferred.tasks | unique[]' "$walk_file")
+    bash "$SKILL_ROOT/process-code-review/scripts/file-deferred-moderate.sh" --verify-related \
+      "https://github.com/$NWO/pull/$NUMBER" "$commit" "$source_task" "${related_tasks[@]}" >/dev/null ||
+      die 1 'the deferred task relation could not be verified; nothing was published'
+  fi
 
   jq --argjson private "$private" "$JQ_CLASSIFY" "$TMP_ROOT/findings.json" >"$TMP_ROOT/classified.json"
 
@@ -1030,21 +1136,10 @@ cmd_post() {
     ' >/dev/null || die 1 'the filed finding differs from the verified tracker decision'
   fi
 
-  # Hidden HTML is public, and the walkthrough and the other findings are visible: a record, a walkthrough, or a published
-  # finding that names a withheld finding by its id or its title is refused. The check reads the decoded string values
-  # of the JSON inputs, never their bytes, so a JSON escape (`\/`, `\"`, `\\`, `\uXXXX`) hides nothing, and it
-  # compares one scan key (scan_key) on both sides, with the Unicode case folded. It reads the title of every raw entry of
-  # a withheld id, a duplicate the dedup dropped included, and every raw entry whose id is not withheld.
-  local leaked
-  leaked="$(jq -n -r --rawfile meta "$TMP_ROOT/meta.md" --slurpfile walk "$walk_file" --slurpfile raw "$TMP_ROOT/findings.raw" \
-    --slurpfile classified "$TMP_ROOT/classified.json" "$JQ_DEFS"$'\n''
-    ([$classified[0][] | select(.class == "withheld") | .f.finding_id] | unique) as $ids
-    | ([$meta] + [$walk[0] | .. | strings] + [$raw[0][] | select((.finding_id | IN($ids[])) | not) | .. | strings]
-       | map(scan_key) | join("\n")) as $m
-    | [$raw[0][] | select(.finding_id | IN($ids[])) | {id: .finding_id, t: (.title | scan_key | ltrimstr(" ") | rtrimstr(" "))}
-       | select(.id as $id | .t as $t | ($m | test($id | re_quote; "i")) or ($t != "" and ($m | test($t | re_quote; "i")))) | .id]
-    | unique | join(",")')"
-  [[ -z "$leaked" ]] || die 1 "the review record, the walkthrough, or a published finding names the withheld finding(s) ${leaked}; a finding marked do_not_file_publicly stays out of every public text on a public repository, nothing was published"
+  # Scan the unwrapped record and decoded public fields, including fields omitted by rendering.
+  jq -n --rawfile meta "$TMP_ROOT/meta.md" --slurpfile walk "$walk_file" --slurpfile listed "$TMP_ROOT/public-findings.json" '
+    [$meta, ($walk[0] | .. | strings), ($listed[0][] | (.reproducer.code // empty), (del(.reproducer) | .. | strings))]' >"$TMP_ROOT/projections.json"
+  check_public_text "$TMP_ROOT/projections.json"
 
   cr_review_meta_wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"
   printf '[]' >"$TMP_ROOT/shots.json"
@@ -1201,11 +1296,23 @@ if [[ "${1:-}" == api ]]; then
   set -- "$1" "${@:4}"
 fi
 case "$*" in
+  "pr view 7 --repo o/r --json "*)
+    printf '{"url":"https://github.com/o/r/pull/7","number":7,"headRefOid":"%s","title":"Review %s","body":"https://example.atlassian.net/browse/%s","closingIssuesReferences":[{"url":"https://github.com/o/r/issues/3","number":3}]}' \
+      "$GH_ASSIGNMENT_HEAD" "${GH_ASSIGNMENT_KEY:-DEMO-3}" "${GH_ASSIGNMENT_KEY:-DEMO-3}" ;;
   "issue view 8 --repo o/r --json "*) echo '{"number":8,"url":"https://github.com/o/r/issues/8","title":"Duplicate lookup","state":"OPEN","body":"Track the second lookup."}' ;;
   "api user --jq .login") printf '%s\n' "$GH_ACTOR" ;;
   "repo view "*)
     if [[ "${GH_VISIBILITY_FAILS:-0}" == "1" ]]; then echo 'gh: Not Found' >&2; exit 1; fi
     printf '%s\n' "$GH_PRIVATE"
+    ;;
+  "api graphql "*'source:issue('*)
+    if [[ -f "$GH_DEFER_LINK" ]]; then parent='{"id":"SOURCE"}'; else parent=null; fi
+    printf '{"data":{"repository":{"source":{"id":"SOURCE","parent":null},"task":{"id":"TASK","parent":%s}}}}\n' "$parent"
+    ;;
+  "api graphql "*addSubIssue*)
+    printf 'write\n' >>"$GH_DEFER_WRITES"
+    if [[ "${GH_DEFER_IGNORE:-0}" == 0 ]]; then touch "$GH_DEFER_LINK"; fi
+    echo '{"data":{}}'
     ;;
   "api graphql "*resolveReviewThread*)
     printf '%s\n' "$*" >>"$GH_RESOLVES"
@@ -1317,6 +1424,11 @@ MD
   run_post() {
     local findings="$1"
     shift
+    # Every current packet classifies its claim. The older layout fixtures exercise
+    # structural findings unless they explicitly supply a behavioural case.
+    if [[ "${POST_RAW_FINDINGS:-0}" != 1 ]] && jq -e 'type == "array" and all(.[]; type == "object")' <<<"$findings" >/dev/null 2>&1; then
+      findings="$(jq -c 'map(if has("behavioral") then . else .behavioral = (.type == "bug") end)' <<<"$findings")"
+    fi
     : >"$tmp/review.calls"
     : >"$tmp/graphql.calls"
     : >"$tmp/ledger.audit"
@@ -1328,6 +1440,7 @@ MD
       proof_digest="${POST_QA_SHA:-$(shasum -a 256 <"$(dirname -- "$POST_SHOTS")/demo.screenshot-evidence.json" | cut -d' ' -f1)}"
       extra=(--screenshots "$POST_SHOTS" --slug demo --qa-sha256 "$proof_digest" --language "${POST_LANG:-en}")
     fi
+    if [[ -n "${POST_RUNS:-}" ]]; then extra+=(--reproducer-runs "$POST_RUNS" "$(shasum -a 256 <"$POST_RUNS" | cut -d' ' -f1)"); fi
     if [[ -n "${POST_STATE:-}" ]]; then extra+=(--decision-state "$POST_STATE"); fi
     set +e
     out="$(cd "${POST_CWD:-$PWD}" && env "$@" PATH="$bin:$PATH" GH_MARKER="$GH_MARKER_TEXT" GH_SHOT_PUTS="$tmp/shot.puts" GH_ACTOR=bot GH_PRIVATE="${GH_PRIVATE_VALUE:-true}" GH_FILES="${GH_FILES_FILE:-$tmp/files.json}" GH_COMPARE="${GH_COMPARE_FILE:-$tmp/compare.ahead}" GH_TREE="${GH_TREE_FILE:-$tmp/tree.json}" \
@@ -2333,6 +2446,7 @@ REPORT
   sed -n '/^## Interactive testing/,$p' "$tmp/meta-walk-failed.md" >>"$shot_record"
   shot_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_record" | jq -er '.finding_id')"
   f_shot_a="$(jq -c --arg id "$shot_id" '. + {finding_id:$id, type: "bug", title:"Cannot save form", problem:"(Order form · HEAD) Saving the form fails.", impact:"The customer cannot save an order.", fix:"Save the entered value."} | del(.rule,.raised_by)' <<<"$f_in")"
+  f_shot_a="$(jq -c --arg head "$sha" '. + {reproducer:{head:$head,language:"php",code:"expect($saved)->toBeTrue();",command:"pest SaveFormTest.php",assertion:"Expected true, got false",outcome:"assertion-failed"}}' <<<"$f_shot_a")"
   f_shot_sec="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "security"}')"
   f_shot_priv="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "bug", do_not_file_publicly: true}')"
   shot_entry() {
@@ -2344,6 +2458,9 @@ REPORT
   }
   shot_manifest="$shotrepo/.claude/run/demo.screenshots.json"
   local canonical="$tmp/shot-canonical.png" shot_digest shot_evidence f_shot_reg approval
+  f_shot_priv="$(jq -c --argjson sample "$f_shot_a" '.reproducer = ($sample.reproducer + {code: "expect($privateCheck)->toBeTrue();"})' <<<"$f_shot_priv")"
+  local POST_RUNS="$tmp/reproducer-runs.json"
+  jq -n --argjson public "$f_shot_a" --argjson withheld "$f_shot_priv" '[$public,$withheld | {finding_id,reproducer,exit_code:1,output:"Expected true, got false"}]' >"$POST_RUNS"
   shot_evidence="$shotrepo/.claude/run/demo.screenshot-evidence.json"
   php "$SKILL_ROOT/_shared/sanitize-png.php" "$shot_png" "$canonical" 2>/dev/null
   shot_digest="$(shasum -a 256 <"$canonical" | cut -d' ' -f1)"
@@ -2504,7 +2621,8 @@ REPORT
     "$([[ $rc -eq 0 && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && grep -q 'stays text only' "$tmp/stderr" && grep -q '|note|' "$tmp/ledger.audit" && echo yes || echo no)"
 
   # A refused post and a moved head upload nothing.
-  COMMIT_ID="$other" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_a]"
+  jq --arg head "$other" 'map(.reproducer.head = $head)' "$POST_RUNS" >"$tmp/moved-runs.json"
+  COMMIT_ID="$other" POST_RUNS="$tmp/moved-runs.json" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg head "$other" '.reproducer.head = $head' <<<"$f_shot_a")]"
   check 'a head that moved (exit 4) uploads nothing' "$([[ $rc -eq 4 && ! -s "$tmp/shot.puts" && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   META_FILE="$tmp/meta-bad.md" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$f_shot_a]"
   check 'a refused record (exit 1) uploads nothing' "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
@@ -2512,6 +2630,117 @@ REPORT
   check 'a refused visible text (exit 1) uploads nothing' "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
   POST_CWD="$shotrepo" run_post "[$f_shot_a]"
   check 'a review without a manifest makes no upload call' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
+
+  local authored_proof
+  authored_proof="$(jq -c '.author = "@octocat"' <<<"$f_shot_a")"
+  run_post "[$authored_proof]"
+  check 'a proven behavioural finding keeps its executed bytes, fix sentence, and author decision together' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("Saving the form fails.\n\n**Reproducer**\n```php\nexpect($saved)->toBeTrue();\n```\n\n**How to fix:** Save the entered value.\n**Fix in this PR:** @octocat please fix this in this PR")' || echo no)"
+  jq --argjson f "$f_shot_priv" '.tldr = $f.reproducer.code' "$tmp/walk.json" >"$tmp/withheld-code-walk.json"
+  GH_PRIVATE_VALUE=false WALK_FILE="$tmp/withheld-code-walk.json" run_post "[$f_shot_priv]"
+  check 'withheld proof code cannot leak through the summary without a finding title' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  # Only neutral fixture data enters these public projection checks.
+  local private_sample private_runs private_digest diagnostic
+  diagnostic='Neutral ledger fixture detail'
+  private_sample="$(jq -c '.behavioral = true | .reproducer.command = "pest LedgerSampleTest.php" |
+    .reproducer.assertion = "Ledger sample did not match"' <<<"$f_shot_priv")"
+  private_runs="$tmp/sample-runs.json"
+  jq -n --argjson f "$private_sample" --arg detail "$diagnostic" '[$f | {finding_id,reproducer,exit_code:1,
+    output:(.reproducer.assertion + "\n" + $detail)}]' >"$private_runs"
+  private_digest="$(shasum -a 256 <"$private_runs" | cut -d' ' -f1)"
+  printf '[%s]' "$private_sample" >"$tmp/sample-findings.json"
+  for detail in 'Ledger sample did not match' 'LedgerSampleTest.php' "$diagnostic"; do
+    { cat "$tmp/meta.md"; printf '\n<!-- %s -->\n' "$detail"; } >"$tmp/sample-record.md"
+    GH_PRIVATE_VALUE=false META_FILE="$tmp/sample-record.md" POST_RUNS="$private_runs" run_post "[$private_sample]"
+    check "private fixture detail is refused in a hidden record: $detail" "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+    jq --arg detail "$detail" '.tldr = $detail' "$tmp/walk.json" >"$tmp/sample-walk.json"
+    GH_PRIVATE_VALUE=false WALK_FILE="$tmp/sample-walk.json" POST_RUNS="$private_runs" run_post "[$private_sample]"
+    check "private fixture detail is refused in the visible summary: $detail" "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+    printf 'A summary.\n<!-- %s -->\n' "$detail" >"$tmp/mirror.md"
+    if bash "$script" check-mirror "$sha" "$tmp/sample-findings.json" "$tmp/mirror.md" --reproducer-runs "$private_runs" "$private_digest" 2>"$tmp/mirror.err"; then rc=0; else rc=$?; fi
+    check "a mirror with private fixture detail is refused: $detail" "$([[ $rc == 1 ]] && grep -q 'withheld finding' "$tmp/mirror.err" && echo yes || echo no)"
+  done
+  printf 'The form saves after the fix.' >"$tmp/mirror.md"
+  check 'a clean public mirror passes the projection check' "$(yes_if bash "$script" check-mirror "$sha" "$tmp/sample-findings.json" "$tmp/mirror.md" --reproducer-runs "$private_runs" "$private_digest")"
+  jq 'map(.reproducer.command = "composer test")' "$tmp/sample-findings.json" >"$tmp/common-command-findings.json"
+  jq 'map(.reproducer.command = "composer test" | .output = ("composer test\n" + .output))' "$private_runs" >"$tmp/common-command-runs.json"
+  printf 'The project runs composer test.' >"$tmp/mirror.md"
+  check 'a common test command remains available to other public findings' "$(yes_if bash "$script" check-mirror "$sha" "$tmp/common-command-findings.json" "$tmp/mirror.md" --reproducer-runs "$tmp/common-command-runs.json" "$(shasum -a 256 <"$tmp/common-command-runs.json" | cut -d' ' -f1)")"
+  local safe_control
+  safe_control="$(jq -c '.type="security" | .behavioral=true' <<<"$f_shot_a")"
+  run_post "[$safe_control]"
+  check 'a safe defensive control assertion carries its proof in a private technical report' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();")' || echo no)"
+  GH_PRIVATE_VALUE=false run_post "[$safe_control]"
+  check 'a security control proof stays private on a public repository' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
+  POST_RAW_FINDINGS=1 run_post "[$f_out]"
+  check 'an unclassified claim cannot be published without a proof decision' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  POST_RUNS='' run_post "[$f_shot_a]"
+  check 'no receipt cannot publish a behavioural claim' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  jq 'map(.output = "A different assertion failed")' "$POST_RUNS" >"$tmp/wrong-assertion.json"
+  POST_RUNS="$tmp/wrong-assertion.json" run_post "[$f_shot_a]"
+  check 'an unrelated runner failure cannot publish the claim' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+
+  local relation_helper="$SKILL_ROOT/process-code-review/scripts/file-deferred-moderate.sh"
+  local parent_task='https://github.com/o/r/issues/3' child_task='https://github.com/o/r/issues/8'
+  local reviewed_pr='https://github.com/o/r/pull/7'
+  export GH_ASSIGNMENT_HEAD="$sha"
+  export GH_DEFER_LINK="$tmp/defer.link" GH_DEFER_WRITES="$tmp/defer.writes"
+  local relation_env=("PATH=$bin:$PATH" "AUDIT_TRAIL_FILE=$tmp/ledger.audit" "AUDIT_TRAIL_ROLE=krang")
+  jq --arg p "$parent_task" --arg c "$child_task" '.assignment_deferred={source:$p,tasks:[$c,$c]}' "$tmp/walk.json" >"$tmp/deferred-walk.json"
+  WALK_FILE="$tmp/deferred-walk.json" run_post '[]'
+  check 'an unverified deferred task cannot enter the summary' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  if env "${relation_env[@]}" GH_DEFER_IGNORE=1 bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null 2>&1; then
+    check 'a successful write without a native relation fails its read-back' no
+  else
+    check 'a successful write without a native relation fails its read-back' "$([[ $? == 4 ]] && echo yes || echo no)"
+  fi
+  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
+  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
+  WALK_FILE="$tmp/deferred-walk.json" run_post '[]'
+  check 'two points in one related task add one summary clause and no finding or repeat write' "$([[ $rc == 0 && $(wc -l <"$GH_DEFER_WRITES") -eq 2 ]] &&
+    yes_if review_has '(.body | split("\n\n")[1] | endswith("2 deferred points are linked to related tasks (#8).")) and (.body | contains("Actionable comments (") | not)' || echo no)"
+
+  jq '.assignment_deferred.source = "https://github.com/o/r/issues/4"' "$tmp/deferred-walk.json" >"$tmp/other-assignment.json"
+  WALK_FILE="$tmp/other-assignment.json" run_post '[]'
+  check 'a related task of a different assignment in the same repository is refused' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+
+  local unrelated='https://github.com/o/r/issues/4'
+  if env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$unrelated" "$child_task" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  check 'an unrelated source is refused before a link write' "$([[ $rc == 4 && $(wc -l <"$GH_DEFER_WRITES") -eq 2 ]] && echo yes || echo no)"
+  if env "${relation_env[@]}" bash "$relation_helper" --file-for-assignment "$reviewed_pr" "$sha" "$unrelated" "Sample task" "$tmp/meta.md" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  check 'an unrelated source is refused before filing a task' "$([[ $rc == 4 ]] && echo yes || echo no)"
+
+  cat >"$bin/acli" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  'jira workitem view DEMO-3 --fields *all --json')
+    echo '{"key":"DEMO-3","id":"3","fields":{}}' ;;
+  'jira workitem view DEMO-3 --fields issuelinks --json')
+    if [[ -f "$JIRA_TEST_LINK" ]]; then
+      echo '{"key":"DEMO-3","fields":{"issuelinks":[{"type":{"name":"Relates"},"inwardIssue":{"key":"DEMO-8"}}]}}'
+    else
+      echo '{"key":"DEMO-3","fields":{"issuelinks":[{"type":{"name":"Blocks"},"outwardIssue":{"key":"DEMO-8"}}]}}'
+    fi
+    ;;
+  'jira workitem link create --out DEMO-3 --in DEMO-8 --type relates to --yes')
+    echo create >>"$JIRA_TEST_LINK"
+    ;;
+  *) exit 98 ;;
+esac
+STUB
+  chmod +x "$bin/acli"
+  export JIRA_SITE=example.atlassian.net
+  export JIRA_TEST_LINK="$tmp/jira-relation"
+  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
+  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
+  jq '.assignment_deferred = {source:"DEMO-3",tasks:["DEMO-8"]}' "$tmp/walk.json" >"$tmp/jira-walk.json"
+  WALK_FILE="$tmp/jira-walk.json" run_post '[]'
+  check 'the verified JIRA assignment contributes its related task' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("1 deferred point is linked to related tasks (DEMO-8).")' || echo no)"
+  GH_ASSIGNMENT_KEY=DEMO-4 WALK_FILE="$tmp/jira-walk.json" run_post '[]'
+  check 'a relation on a different JIRA assignment is refused' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  JIRA_SITE=wrong-tracker.example.invalid WALK_FILE="$tmp/jira-walk.json" run_post '[]'
+  check 'a JIRA key on a different tracker site is refused' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  check 'JIRA requires Relates, reads the inverse direction, and creates the link once' "$([[ $(wc -l <"$JIRA_TEST_LINK") -eq 1 ]] && echo yes || echo no)"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "self-test: $failures of $checks checks failed" >&2
@@ -2525,6 +2754,12 @@ main() {
     --self-test)
       self_test
       return 0
+      ;;
+    check-mirror)
+      shift
+      TMP_ROOT="$(mktemp -d)"
+      cmd_check_mirror "$@"
+      return
       ;;
     post | resolve) ;;
     *)

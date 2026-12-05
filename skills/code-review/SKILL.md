@@ -155,6 +155,8 @@ Move every finding that satisfies all four detection conditions — and is not e
 ## Output Rules
 
 - **Truthful reporting (issue #74) — every statement must be verified, never assumed.** The whole published review — `Status`, `Counts`, findings, and every "check ran" claim — states only what the run actually verified: findings are reproduced (not "this could break"), counts are the real surviving counts for this head commit, a pass is reported as run only when it ran (a delegated security marker records a delegation, not a delivery, and must link the delegate's real output), and no `file:line` / test result / coverage figure / rule citation is fabricated.
+For every functional or security-labelled behavioural claim, follow `@rules/code-review/general.md` *Executed reproducer for a behavioural defect*. Run the safe assertion on the reviewed head, retain the exact code for the fix loop, and record an unproven effect under *Not verified*. Apply *A task the assignment explicitly defers* before collecting findings.
+
 A point the run could not verify goes on the `Not verified:` header line with the step that settles it — never as an assumption, an estimate, or a confidence level. Before a point goes there, run the settle step of `@rules/code-review/review-process.md` *Settle open points before publishing — procedure*; a point it settles goes on the `Settled points:` header line instead. Canonical contract in `@rules/code-review/review-process.md` *Output Rules — Truthful reporting (issue #74)*.
 - Output only findings
 - No praise, no summaries of what was checked

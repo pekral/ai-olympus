@@ -1,5 +1,5 @@
 {
-  "tldr": "A workspace owner can now invite a colleague by e-mail from the workspace settings or the API. The colleague opens a one-time link, sets a password and joins as a member; the owner sees open invitations and can cancel them. Two Critical findings block the merge: a link works more than once, and an expired link still lets the colleague in.",
+  "tldr": "A workspace owner can now invite a colleague by e-mail from the workspace settings or the API. The colleague opens a one-time link, sets a password and joins as a member; the owner sees open invitations and can cancel them. The assignment requires a transaction and an expiry test. Both are missing.",
   "title": "Workspace invitations",
   "description": "The change lets a workspace owner invite a colleague by e-mail. The colleague accepts through a one-time link and joins as a member. Invitations are stored with a token and an expiry, the owner can list and cancel open invitations, and both the web settings and the API can send them.",
   "areas": [

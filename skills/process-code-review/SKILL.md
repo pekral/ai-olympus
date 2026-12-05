@@ -29,14 +29,14 @@ For every Critical and Moderate finding, extract the reproducer fields published
 - **Suggested Fix** — what to change and where, never as code (`@rules/code-review/general.md` *A review carries no code*); `n/a — <reason>` when the Fix narrative suffices
 
 Read the reproducer fields off `comments[]` and `body` / `descriptionText` returned by the deterministic loader for the originating tracker instead of re-fetching the issue:
-- **GitHub-originated reviews:** `skills/code-review-github/scripts/load-issue.sh <URL>` — always the full GitHub URL, never a bare number (the loader rejects it). Never call `gh issue view`, `gh pr view`, or `gh api /repos/.../issues/...` directly.
+- **GitHub-originated reviews:** Read the technical PR review from `reviews[].body` as well as legacy comments. `skills/code-review-github/scripts/load-issue.sh <URL>` — always the full GitHub URL, never a bare number (the loader rejects it). Never call `gh issue view`, `gh pr view`, or `gh api /repos/.../issues/...` directly.
 - **JIRA-originated reviews:** `skills/code-review-jira/scripts/load-issue.sh <KEY|URL>`. Never call `acli` directly.
 
 **Close each finding's whole class** (`references/close-the-defect-class.md`).
 
 Use these to write a failing test **before** applying the fix, unless the Test Hint reads `none is needed` because the fix changes no behaviour (`@skills/test-audit/SKILL.md`) — then apply the fix directly:
 
-1. Turn the Faulty Example into a test at the layer of the Test Hint.
+1. For a behavioural claim, take the exact code, inputs and assertion from the verified reproducer in the private handoff (or its trusted review's Reproducer fence). Inspect the code before running it and match its bytes and revision against the retained run. Run it failing-first at the reviewed head and retain it as the regression test. Wrap a standalone request/snippet in the project harness without changing its input or assertion. When the current head differs, re-check the same assertion there. If it already passes, verify the existing fix. If the code is missing or fails for a different reason, return the point as *Not verified*. For a historical prose-only review, derive the test from the Faulty Example and identify it as newly derived.
 2. Assert the Expected Behavior — the test must fail on the current code.
 3. Make the Suggested Fix change (or the Fix narrative when it is `n/a`); rerun the test, through `<commands>/_shared/run-gate.sh --exclusive --command "<command>"` with `--resource test-services`, until it passes.
 

@@ -9,6 +9,8 @@ metadata:
 
 Entry contract: from this skill directory, read the file printed by `bash ../_shared/resolve-command-helper.sh --entry`.
 
+Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural defect* and *A task the assignment explicitly defers* before publishing either report.
+
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a GitHub-sourced review decides for itself.
 - Publishing is limited to linked-issue comments via `gh` and to one pull-request review through `scripts/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.
@@ -49,7 +51,7 @@ Run the always-run set, the conditional set, and the reuse-first gate exactly as
 ### 4. Publish Results
 
 #### Pull-request review (the one publication on the pull request)
-- Publish the round as one pull-request review with no inline comment: the visible body of `templates/review-body.md` (an opening paragraph and a summary paragraph, then collapsed Merge Risk, Walkthrough, Where to test, Actionable comments, and optional Tracked security gaps blocks, and nothing else), with every published finding as an entry of the Actionable comments block, and the record rendered from `templates/pr-comment-output.md` as hidden HTML in the review body, exactly as `references/cr-wrapper-contract.md` *GitHub pull-request review* and *Findings in the review body* define. A review carries no code (`@rules/code-review/general.md` *A review carries no code*).
+- Publish the round as one pull-request review with no inline comment: the visible body of `templates/review-body.md` (an opening paragraph and a summary paragraph, then collapsed Merge Risk, Walkthrough, Where to test, Actionable comments, and optional Tracked security gaps blocks, and nothing else), with every published finding as an entry of the Actionable comments block, and the record rendered from `templates/pr-comment-output.md` as hidden HTML in the review body, exactly as `references/cr-wrapper-contract.md` *GitHub pull-request review* and *Findings in the review body* define. The permitted fences and public disclosure boundary follow `@rules/code-review/general.md` *A review carries no code*.
 
 #### Linked-issue consolidated summary (mandatory — one new comment per linked issue and CR run)
 - The linked GitHub issues in `closingIssues[]` are this wrapper's **only** non-technical destination, so the shared *Non-technical tracker summary* and *Linked GitHub issues* blocks collapse into this one delegation: invoke `@skills/pr-summary/SKILL.md` with the **GitHub** tracker target, exactly once per linked issue, under the consolidation contract in `references/cr-wrapper-contract.md`.

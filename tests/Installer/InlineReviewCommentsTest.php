@@ -358,6 +358,8 @@ test('leonardo publishes the review through the wrapper only, with no inline com
             . 'through `<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> '
                 . '--commit-id <reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`',
         )
+        ->and(substr_count($leonardo, '--reproducer-runs <file> <digest>'))->toBeGreaterThanOrEqual(2)
+        ->and($leonardo)->not->toContain('except the suggested code of a finding')
         ->and($leonardo)->toContain('That one review is the whole publish: no `cr-comment` pull-request comment is posted.')
         ->and($leonardo)->toContain('reaches the handoff only')
         ->and($orchestration)->toContain('(`upsert-comment.sh`, `post-inline-review.sh`, `delete-owned-github-comment.sh`,')
@@ -538,7 +540,8 @@ test('the inline comment template is gone and the review body template owns the 
     expect(file_exists(dirname(__DIR__, 2) . '/skills/code-review-github/templates/inline-review-comment.md'))->toBeFalse()
         ->and($template)->toContain(
             "🔴 **({type}):** {title} · `{file:line}`\n{the problem, in one sentence}\n"
-                . "**How to fix:** {the fastest fix, in one or two sentences}\n**Suggested code**",
+                . "{for a verified behavioural defect only}\n**Reproducer**",
+            "**How to fix:** {the fastest fix, in one or two sentences}\n**Suggested code**",
         )
         ->and($template)->toContain('The review carries no inline comment, so this block is the one place a person reads a finding.')
         ->and($template)->toContain('it starts with the `@login` of the finding\'s `author` when set')

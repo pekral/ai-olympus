@@ -1,6 +1,6 @@
 Before the merge, three points to fix remain. The pull-request author should fix the three points marked “Fix in this PR”. 👍
 
-A workspace owner can now invite a colleague by e-mail from the workspace settings or the API. The colleague opens a one-time link, sets a password and joins as a member; the owner sees open invitations and can cancel them. Two Critical findings block the merge: a link works more than once, and an expired link still lets the colleague in.
+A workspace owner can now invite a colleague by e-mail from the workspace settings or the API. The colleague opens a one-time link, sets a password and joins as a member; the owner sees open invitations and can cancel them. The assignment requires a transaction and an expiry test. Both are missing.
 
 <details>
 <summary><strong>Merge Risk:</strong> <strong>🟡 Medium</strong> · up to <code>7c1d2aa</code></summary>
@@ -8,7 +8,7 @@ A workspace owner can now invite a colleague by e-mail from the workspace settin
 <dd>
 <br>
 
-A new sign-in path over workspace membership. Two Critical findings block the merge: an invitation link works more than once, and an expired link still adds a member. The change is easy to revert (no data rewrite).
+A new sign-in path over workspace membership. The assignment requires a transaction and an expiry test. Both are missing. The change is easy to revert (no data rewrite).
 
 </dd>
 </dl>
@@ -75,14 +75,14 @@ sequenceDiagram
 <dd>
 <br>
 
-🔴 **(bug):** An invitation link can be used more than once · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
-The controller finds the invitation by token and never marks it accepted, so a forwarded link adds another member.
-**How to fix:** accept only an invitation that is not accepted yet, and mark it accepted in the same step.
+🔴 **(bug):** The acceptance controller omits the required transaction · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
+The controller writes the member and invitation separately. The assignment requires both changes in one transaction.
+**How to fix:** keep both writes in one transaction.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
-🔴 **(bug):** An expired invitation still lets the colleague in · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
-<code>expires&#95;at</code> is written but never read, so a link older than 7 days still adds a member (issue #593, *The rules*).
-**How to fix:** accept only an invitation whose expiry is still in the future.
+🔴 **(bug):** The invitation expiry has no test · <code>app/Http/Controllers/InvitationAcceptController.php&#58;22</code>
+No test covers the <code>expires&#95;at</code> boundary of 7 days (issue #593, *The rules*).
+**How to fix:** cover the seven-day expiry boundary with a test.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.
 
 🟡 **(bug):** The daily invitation limit has its own counter · <code>app/Http/Controllers/Workspace/InvitationController.php&#58;27</code>

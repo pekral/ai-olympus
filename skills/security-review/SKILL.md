@@ -230,6 +230,8 @@ When the findings fold into a code review, the CR severity scale has only Critic
 - recommended fix
 
 ### Reproducer fields (mandatory for every finding)
+Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural defect* to claims about observable security behaviour. Run a safe defensive assertion on the reviewed revision when permitted. Preserve S1–S3 and disclosure restrictions when reporting the verified control condition or the still-unverified behavioural effect.
+
 - **Faulty Example** — one sentence that describes the input, the request, or the state that reproduces the vulnerability, with no code and no runnable attacker payload (redact secrets, tokens, and PII)
 - **Expected Behavior** — single assertable security guarantee (rejection, authorization denial, escaped output, no side effect)
 - **Test Hint** — one sentence pointing at the test layer (unit, feature, HTTP) and entry point

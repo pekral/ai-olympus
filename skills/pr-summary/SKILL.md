@@ -156,6 +156,8 @@ A review-only run on GitHub follows the same design as the JIRA shape (`referenc
 5. **A finding that an already created task covers is not listed and not counted.** Only the opening paragraph names it (*Known points* below).
 6. **The comment is written for programmers, in English.** A review-only GitHub comment is technical output, so the exception of `@rules/reports/general.md` *Tracker-Published Reports — Language* applies to the whole comment; the manifest `language.github` still fixes its language when it is set.
 
+The main TL;DR sentence includes the verified count and keys from the caller’s `assignment_deferred` packet in its language. Omit every deferred point’s text from the rest of the report. An absent packet adds no clause.
+
 ### Known points
 
 A known point is a finding that a linked issue already reports (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*). This skill is the one owner of how the tracker comment shows it; the templates only point here.
@@ -276,6 +278,9 @@ GitHub and Bugsnag carry the same two sections and the same closing line, differ
 ## Publishing
 
 **A GitHub target in a foreign repository can restrict AI text.** Before the first publish to a GitHub pull request or issue, run `<skills>/_shared/contribution-policy.sh --base <owner/repo of the target> [--head <owner/repo of the branch> | --fork]`. On `repository=own`, or on `ai-policy=none`, publish as below. On every other result, apply `@rules/git/pull-requests.md` *Foreign repository with a contribution policy — a human writes the description*: publish nothing in that repository and return the rendered body to the caller with the policy source, so it reaches the user in the final report. A JIRA or Bugsnag target is unchanged.
+
+For each public review summary and linked-issue mirror, use the original findings packet from the private round handoff. Treat unknown visibility as public.
+Run `<commands>/_shared/code-review-github/post-inline-review.sh check-mirror <head> <findings-file> <rendered-file>` on the final source, including hidden Markdown. Add `--reproducer-runs <file> <digest>` from the executor when the packet carries a reproducer. Publish those checked bytes only after exit zero. If the private inputs for the review are unavailable, hold the public mirror. Apply the same check before a fallback write.
 
 Post the summary as a comment to the related PR or issue if available, using the template that matches the target tracker. Publish through the shared helpers so each tracker receives its tracker-native markup — never via raw `gh issue comment` / `gh pr comment` / `acli jira workitem comment add` calls.
 
