@@ -31,7 +31,7 @@ function observeLowRiskMergeRecord(string $state, array $arguments): void
 }
 
 /**
- * @return array<string, mixed>
+ * @return array<array-key, mixed>
  */
 function observeLowRiskMergeSummary(string $state): array
 {
@@ -43,7 +43,6 @@ function observeLowRiskMergeSummary(string $state): array
 
     assert(is_array($summary));
 
-    /** @var array<string, mixed> $summary */
     return $summary;
 }
 
