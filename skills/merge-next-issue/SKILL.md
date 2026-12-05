@@ -22,7 +22,7 @@ Resolve one oldest eligible GitHub issue from the current checkout, test the fin
 
 ## Execution
 
-Hold the `krang` role and run `commands/merge-next-issue.md` with no arguments. The command delegates to `commands/_shared/orchestration/merge-next-issue.inc`, which selects the issue and invokes the one-unit batch path with its mandatory interactive-acceptance barrier.
+Use the direct entry resolved by the entry contract with no arguments. It selects one issue and applies the mandatory final-head acceptance barrier before merge.
 
 ## Done when
 
