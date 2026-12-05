@@ -47,7 +47,7 @@ test('the merge and review workflows keep observation separate from merge select
     $review = packageSource('commands/_shared/orchestration/process-code-review.inc');
 
     expect($merge)->toContain('Observe-only low-risk candidates')
-        ->and($merge)->toContain('never selects a merge path')
+        ->and($merge)->toContain('remains the only path-selection value')
         ->and($lowRisk)->toContain('low-risk-observation')
         ->and($lowRisk)->toContain('low-risk-observation.md')
         ->and($observation)->toContain('observe-low-risk-merge.sh record')
