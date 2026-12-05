@@ -17,7 +17,7 @@ Entry contract: from this skill directory, read the file printed by `bash ../_sh
 - This skill never hands a merge to `@skills/merge-github-pr-fast/SKILL.md`. That skill is the user's own explicit `/merge-github-pr-fast` command (`@rules/git/pull-requests.md` *Fast hotfix merge — an explicit, owner-invoked exception*), and no caller of this skill chooses it
 - Every merge holds a **passing** full quality-gate run on the exact head commit being merged (*Pre-merge quality gate*) — accepted from the run recorded by `the command workflow` *Finalization* for those exact bytes, carried forward from an earlier head after a rebase that only moved the base (`@skills/resolve-issue/references/quality-gates.md` *Rebase that moves the head — analyse the incoming changes first*, with CI green on the merged head), or executed here; a merge never proceeds without one
 - The only tolerated CI failure is a **GitHub Actions billing / account-limit error**, and only because that same gate run stands in for the missing CI signal. An explicit "merge anytime" request waives waiting for **CI**, never the gate (see *GitHub Actions billing exception* below). Any other failure — real test failure, lint, static analysis — still blocks.
-- **Interactive-acceptance mode.** Read `references/interactive-acceptance-binding.md` before merge writes and the CLI call.
+- For interactive acceptance, follow `references/interactive-acceptance-binding.md`.
 
 ---
 
@@ -137,7 +137,6 @@ The project's fixers and checkers do not run during the branch's working life �
 
 ### 4. Merge
 
-- **Acceptance binding.** In this mode, apply `references/interactive-acceptance-binding.md` after the gate and before the CLI call.
 - Merge with the CLI, using the project's default strategy, on every path pinned to the gated head (`--match-head-commit`)
 - On the low-risk path, merge pinned to the gated head (`--match-head-commit <gated head>`), with the base tip read again as the last command before the merge (`references/low-risk-path.md`); a passing gate record never skips the check
 
