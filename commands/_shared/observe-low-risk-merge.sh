@@ -12,7 +12,7 @@ DEFAULT_STATE_DIR="${AI_OLYMPUS_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/stat
 usage() {
   cat >&2 <<'EOF'
 Usage:
-  observe-low-risk-merge.sh record --pr <number> --head <sha> --base <sha>
+  observe-low-risk-merge.sh record --repository <owner/repo> --pr <number> [--head <sha>] [--base <sha>]
       [--candidate eligible|ineligible|unknown] [--outcome pending|review-blocked|merged]
       [--if-present]
       [--state-dir <directory>]
@@ -28,6 +28,10 @@ fail() {
 
 is_sha() {
   [[ "$1" =~ ^[0-9a-fA-F]{40,64}$ ]]
+}
+
+is_repository() {
+  [[ "$1" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]
 }
 
 is_candidate() {
@@ -65,13 +69,14 @@ unlock_state_dir() {
 }
 
 record() {
-  local state_dir="$DEFAULT_STATE_DIR" pr="" head="" base="" candidate="" outcome="" if_present=no
+  local state_dir="$DEFAULT_STATE_DIR" repository="" pr="" head="" base="" candidate="" outcome="" if_present=no
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --state-dir | --pr | --head | --base | --candidate | --outcome)
+    --state-dir | --repository | --pr | --head | --base | --candidate | --outcome)
       [[ $# -ge 2 ]] || { usage; return 1; }
       case "$1" in
       --state-dir) state_dir="$2" ;;
+      --repository) repository="$2" ;;
       --pr) pr="$2" ;;
       --head) head="$2" ;;
       --base) base="$2" ;;
@@ -85,30 +90,47 @@ record() {
     esac
   done
 
+  is_repository "$repository" || fail '--repository must be owner/repository'
   [[ "$pr" =~ ^[1-9][0-9]*$ ]] || fail '--pr must be a positive number'
-  is_sha "$head" || fail '--head must be a full commit id'
-  is_sha "$base" || fail '--base must be a full commit id'
   [[ -z "$candidate" ]] || is_candidate "$candidate" || fail '--candidate is invalid'
   [[ -z "$outcome" ]] || is_outcome "$outcome" || fail '--outcome is invalid'
   [[ -n "$candidate" || -n "$outcome" ]] || fail 'record needs --candidate or --outcome'
+  if [[ "$candidate" != unknown ]]; then
+    is_sha "$head" || fail '--head must be a full commit id'
+    is_sha "$base" || fail '--base must be a full commit id'
+  fi
+  if [[ "$candidate" == unknown && -z "$head" && -z "$base" ]]; then
+    fail 'unknown observations need a known head or base commit id'
+  fi
+  if [[ -n "$outcome" ]]; then
+    is_sha "$head" || fail '--head must be a full commit id'
+    is_sha "$base" || fail '--base must be a full commit id'
+  fi
+
+  repository="$(printf '%s' "$repository" | tr '[:upper:]' '[:lower:]')"
 
   ensure_state_dir "$state_dir"
   lock_state_dir "$state_dir"
   trap unlock_state_dir EXIT
 
-  local normalized_head normalized_base record_path stored_candidate="" stored_outcome="" stored_base=""
+  local normalized_head="" normalized_base="" record_path stored_candidate="" stored_outcome=""
+  local stored_repository="" stored_base=""
   normalized_head="$(printf '%s' "$head" | tr '[:upper:]' '[:lower:]')"
   normalized_base="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
-  record_path="$state_dir/records/${pr}-${normalized_head}.json"
+  record_path="$state_dir/records/$(printf '%s\0%s\0%s\0%s' "$repository" "$pr" "$normalized_head" "$normalized_base" | shasum -a 256 | awk '{print $1}').json"
   if [[ -e "$record_path" ]]; then
     [[ ! -L "$record_path" ]] || fail 'record must not be a symbolic link'
+    stored_repository="$(jq -r '.repository // empty' -- "$record_path")" || fail 'existing record is invalid'
     stored_candidate="$(jq -r '.candidate // empty' -- "$record_path")" || fail 'existing record is invalid'
     stored_outcome="$(jq -r '.outcome // empty' -- "$record_path")" || fail 'existing record is invalid'
     stored_base="$(jq -r '.base // empty' -- "$record_path")" || fail 'existing record is invalid'
-    if ! is_candidate "$stored_candidate" || ! is_outcome "$stored_outcome" || ! is_sha "$stored_base"; then
+    if ! is_repository "$stored_repository" || ! is_candidate "$stored_candidate" || ! is_outcome "$stored_outcome"; then
       fail 'existing record is invalid'
     fi
-    [[ "$(printf '%s' "$stored_base" | tr '[:upper:]' '[:lower:]')" == "$normalized_base" ]] || fail 'base differs from the existing record'
+    if [[ "$stored_candidate" != unknown ]] && { ! is_sha "$stored_base" || ! is_sha "$(jq -r '.head // empty' -- "$record_path")"; }; then
+      fail 'existing record is invalid'
+    fi
+    [[ "$stored_repository" == "$repository" ]] || fail 'repository differs from the existing record'
     if [[ -n "$candidate" && "$candidate" != "$stored_candidate" ]]; then
       fail 'candidate differs from the existing record'
     fi
@@ -127,16 +149,17 @@ record() {
   updated_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   temporary="$(mktemp "$state_dir/records/.record.XXXXXX")"
   jq -n \
+    --arg repository "$repository" \
     --argjson pr "$pr" \
     --arg head "$normalized_head" \
     --arg base "$normalized_base" \
     --arg candidate "$candidate" \
     --arg outcome "$outcome" \
     --arg updated_at "$updated_at" \
-    '{version: 1, pr: $pr, head: $head, base: $base, candidate: $candidate, outcome: $outcome, updated_at: $updated_at}' \
+    '{version: 1, repository: $repository, pr: $pr, head: $head, base: $base, candidate: $candidate, outcome: $outcome, updated_at: $updated_at}' \
     > "$temporary"
   mv -f -- "$temporary" "$record_path"
-  jq -c '{recorded: true, pr, head, base, candidate, outcome}' -- "$record_path"
+  jq -c '{recorded: true, repository, pr, head, base, candidate, outcome}' -- "$record_path"
 }
 
 summary() {
@@ -167,11 +190,13 @@ summary() {
   fi
 
   jq -s '
-    def valid: .version == 1 and (.pr | type == "number") and (.head | test("^[0-9a-f]{40,64}$"))
-      and (.base | test("^[0-9a-f]{40,64}$"))
+    def valid: .version == 1 and (.repository | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"))
+      and (.pr | type == "number")
       and (.candidate as $candidate | ["eligible", "ineligible", "unknown"] | index($candidate))
-      and (.outcome as $outcome | ["pending", "review-blocked", "merged"] | index($outcome));
-    def pr_count(condition): ([.[] | select(condition) | .pr] | unique | length);
+      and (.outcome as $outcome | ["pending", "review-blocked", "merged"] | index($outcome))
+      and (if .candidate == "unknown" then (.head | test("^$|^[0-9a-f]{40,64}$")) and (.base | test("^$|^[0-9a-f]{40,64}$"))
+        else (.head | test("^[0-9a-f]{40,64}$")) and (.base | test("^[0-9a-f]{40,64}$")) end);
+    def pr_count(condition): ([.[] | select(condition) | [.repository, .pr]] | unique | length);
     if all(.[]; valid) then
       {
         records: length,
@@ -190,11 +215,13 @@ self_test() {
   SELF_TEST_TMP="$temporary"
   trap 'rm -rf -- "$SELF_TEST_TMP"' EXIT
   local head='1111111111111111111111111111111111111111' base='2222222222222222222222222222222222222222'
-  "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --candidate eligible >/dev/null
-  "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --outcome review-blocked >/dev/null
-  "$0" record --state-dir "$temporary" --pr 7 --head "${head/1/3}" --base "$base" --candidate eligible --outcome merged >/dev/null
+  "$0" record --state-dir "$temporary" --repository acme/one --pr 7 --head "$head" --base "$base" --candidate eligible >/dev/null
+  "$0" record --state-dir "$temporary" --repository acme/one --pr 7 --head "$head" --base "$base" --outcome review-blocked >/dev/null
+  "$0" record --state-dir "$temporary" --repository acme/one --pr 7 --head "${head/1/3}" --base "$base" --candidate eligible --outcome merged >/dev/null
   "$0" summary --state-dir "$temporary" | jq -e '.records == 2 and .candidates == 1 and .misses == 1 and .unknown == 0 and .pending == 0' >/dev/null
-  if "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --candidate ineligible >/dev/null 2>&1; then
+  "$0" record --state-dir "$temporary" --repository acme/two --pr 7 --head "$head" --candidate unknown >/dev/null
+  "$0" summary --state-dir "$temporary" | jq -e '.unknown == 1 and .candidates == 1' >/dev/null
+  if "$0" record --state-dir "$temporary" --repository acme/one --pr 7 --head "$head" --base "$base" --candidate ineligible >/dev/null 2>&1; then
     fail 'conflicting candidate unexpectedly succeeded'
   fi
 }
