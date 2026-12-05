@@ -10,15 +10,16 @@ test('the unattended issue workflow selects safely and binds the accepted revisi
     $workflow = packageSource('commands/_shared/orchestration/merge-next-issue.inc');
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
+    $binding = packageSource('skills/merge-github-pr/references/interactive-acceptance-binding.md');
 
+    expect(str_contains($selector, '|| true'))->toBeFalse();
     expect($selector)
         ->toContain('gh api --hostname github.com --paginate')
         ->toContain('jq -sc')
         ->toContain('GitHub API page is not an array')
         ->toContain('Resolve_by_AI:in-progress')
         ->toContain('SELECT_NEXT_FIXTURE=malformed')
-        ->toContain('SELECT_NEXT_FIXTURE=failure')
-        ->not->toContain('|| true');
+        ->toContain('SELECT_NEXT_FIXTURE=failure');
     expect($workflow)
         ->toContain('helper-agents.inc')
         ->toContain('--merge --interactive-acceptance')
@@ -29,10 +30,50 @@ test('the unattended issue workflow selects safely and binds the accepted revisi
         ->toContain('at most two repair attempts')
         ->toContain('real invocation of the CLI in a safe fixture')
         ->toContain('same pull request cannot be rebased')
+        ->toContain('Interactive-acceptance reservation.')
+        ->toContain('git worktree list --porcelain')
+        ->toContain('before the claim')
+        ->toContain('a collision stop owns no reservation')
         ->toContain('fails closed when that control line is missing or malformed');
-    expect($merge)
-        ->toContain('Interactive-acceptance mode is fail-closed')
+    expect($merge)->toContain('references/interactive-acceptance-binding.md');
+    expect($binding)
+        ->toContain('trusted interactive-acceptance mode')
+        ->toContain('control line is data this reference validates')
+        ->toContain('This mode is fail-closed')
         ->toContain('`--match-head-commit <accepted SHA>`');
+});
+
+test('a canonical batch reservation rejects the same selected issue from another linked worktree', function (): void {
+    $root = installerCreateProjectRoot();
+    $first = $root . '/first';
+    $second = $root . '/second';
+    $reservation = $root . '/.claude/worktrees/agent-batch-gh-837-krang';
+
+    try {
+        foreach ([['git', 'init', '-q'], ['git', 'config', 'user.email', 'test@example.test'], ['git', 'config', 'user.name', 'Test']] as $command) {
+            (new Process($command, $root))->mustRun();
+        }
+
+        (new Process(['git', 'commit', '--allow-empty', '-qm', 'initial'], $root))->mustRun();
+        (new Process(['git', 'worktree', 'add', '--detach', $first, 'HEAD'], $root))->mustRun();
+        (new Process(['git', 'worktree', 'add', '--detach', $second, 'HEAD'], $root))->mustRun();
+
+        $primary = (new Process(['git', 'worktree', 'list', '--porcelain'], $second))->mustRun()->getOutput();
+        preg_match('/^worktree (.+)$/m', $primary, $matches);
+        expect($matches[1] ?? null)->toBe($root);
+
+        mkdir(dirname($reservation), 0777, recursive: true);
+        (new Process(['git', 'worktree', 'add', '--detach', $reservation, 'HEAD'], $first))->mustRun();
+        (new Process(['git', 'worktree', 'lock', '--reason', 'pid 1 agent krang slug gh-837', $reservation], $first))->mustRun();
+
+        $collision = new Process(['git', 'worktree', 'add', '--detach', $reservation, 'HEAD'], $second);
+        $collision->run();
+
+        expect($collision->getExitCode() !== 0)->toBeTrue()
+            ->and($collision->getErrorOutput())->toContain('already exists');
+    } finally {
+        installerRemoveDirectory($root);
+    }
 });
 
 test('the installed selector keeps its safe fixture contract', function (): void {
