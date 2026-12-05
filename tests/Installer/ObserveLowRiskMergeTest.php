@@ -12,11 +12,13 @@ test('the local observer records an eligible candidate and counts a blocked revi
 
     try {
         (new Process([
-            'bash', $script, 'record', '--state-dir', $state, '--pr', '772', '--head', $head, '--base', $base, '--candidate', 'eligible',
+            'bash', $script, 'record', '--state-dir', $state, '--pr', '772', '--head', $head,
+            '--base', $base, '--candidate', 'eligible',
         ]))->mustRun();
 
         (new Process([
-            'bash', $script, 'record', '--state-dir', $state, '--pr', '772', '--head', $head, '--base', $base, '--outcome', 'review-blocked', '--if-present',
+            'bash', $script, 'record', '--state-dir', $state, '--pr', '772', '--head', $head,
+            '--base', $base, '--outcome', 'review-blocked', '--if-present',
         ]))->mustRun();
 
         $summary = (new Process(['bash', $script, 'summary', '--state-dir', $state]))->mustRun()->getOutput();
