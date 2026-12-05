@@ -70,8 +70,8 @@
 #       string-literal keys, or that holds a heredoc, a nowdoc, a backtick, an end tag, an attribute, an
 #       unterminated string or comment, or text before the open tag;
 #     - a config where PHP and the scan could end a token at another byte: a byte outside printable ASCII,
-#       TAB, and LF anywhere (a CR stays readable only right before an LF, so a CRLF file is read; this
-#       covers a NUL, a stray CR, a byte order mark, and every multibyte encoding), and a `$`, a `{`, or a
+#       TAB, and LF outside comments (well-formed UTF-8 is also read inside comments; a CR stays
+#       readable only right before an LF, so a CRLF file is read), and a `$`, a `{`, or a
 #       backslash inside a double-quoted string, wherever the string stands. A single-quoted string ends at
 #       the first quote that no backslash escapes; only `\\` and `\'` move its end, and the scan models both;
 #     - a statement before the return that changes how a name inside the array resolves: a `namespace`
@@ -100,14 +100,16 @@
 #       class whose short name is Application (PHP_AWK splits the file into tokens and drops comments and
 #       white space; it reads every PHP file of bootstrap/, public/index.php, artisan, and each PHP file of
 #       app/, config/, and routes/ that holds the text application, never a .env* file);
-#     - a PHP file of bootstrap/ that creates any object with new;
-#     - a bootstrap/app.php that, after an open tag and only declare(strict_types=0|1) directives and class
-#       use statements, does not return Application::configure(basePath: dirname(__DIR__)) or
+#     - a PHP file of bootstrap/ that creates an object with new, except the framework HTTP response
+#       and 404 exception classes named in known_boot_object() in a recognised bootstrap/app.php;
+#     - a bootstrap/app.php that, after an open tag, declare(strict_types=0|1) directives, class
+#       use statements, and optionally a shutdown registration of a literal static closure,
+#       does not return Application::configure(basePath: dirname(__DIR__)) or
 #       Application::configure() of Illuminate\Foundation\Application, or that calls configure again;
 #     - a public/index.php or artisan whose tokens differ from the stock file of the Laravel 11 and 12
 #       skeleton (STOCK_INDEX, STOCK_ARTISAN), unless the file holds no token;
 #     - a file PHP_AWK reads that it cannot split into tokens with certainty: no open tag at the start, a
-#       close tag before the end, a heredoc or a nowdoc, a backtick string, a NUL byte, a carriage return
+#       close tag before the end, a heredoc or unsupported nowdoc, a backtick string, a NUL byte, a carriage return
 #       that a byte other than a line feed follows (PHP ends a // or # comment there; a CRLF file is read),
 #       or an unterminated comment, string, or interpolation; and such a file larger than 1 MiB, which
 #       PHP_AWK does not read;
@@ -199,8 +201,9 @@
 #                                    path and goes on with a form the scan cannot read (not-verified)
 #   http-reachable         high      (runtime) a HEAD request to a finding path answers 2xx
 #   The name checks read the name only. The content of a reported file is never read, opened, hashed,
-#   or copied. A deployment file is read line by line with awk for served path tokens (DEPLOY_AWK); a
-#   line is never printed.
+#   or copied. A deployment file is read line by line with awk for served path tokens (DEPLOY_AWK).
+#   Ruby Psych, when available, distinguishes YAML comments from lines inside scalar values. A line
+#   is never printed.
 #
 # Evidence (metadata only)
 #   size=<bytes> mtime=<UTC> mode=<octal> git=<tracked|ignored|untracked|none>, the git status of the
@@ -683,9 +686,10 @@ add_root() {
 # that holds `function` or `const` rebind a name inside the array, so they are not modelled. A
 # heredoc, a nowdoc, a backtick, an end tag, an attribute, an unterminated string or comment, and text before
 # the open tag are not modelled either. PHP and the lexer must end every token at the same byte, so the
-# lexer accepts a positive set only: printable ASCII, TAB, and a CR right before an LF; in a double-quoted
+# lexer accepts a positive set only: printable ASCII, TAB, a CR right before an LF and well-formed UTF-8
+# within comments; in a double-quoted
 # string no `$`, `{`, or backslash; a `<?php` that a blank follows; and no `declare` but strict_types=0|1. A
-# byte of any other kind (a CR that no LF follows, a multibyte byte, a control byte) is a not-verified
+# byte of any other kind (a CR that no LF follows, a multibyte byte outside a comment, a control byte) is a not-verified
 # record, so the scan never guesses where PHP ends a comment or a string. It prints one record per entry,
 # fields separated by a tab:
 #   <line> OK <tag> <path below the project root, "." for the root, ".." components kept> <lexical path>
@@ -699,17 +703,29 @@ add_root() {
 CONFIG_AWK='
 function bad_at(lno) { if (!badl) badl = lno }
 function push(type, val, lno, esc) { n++; tt[n] = type; tv[n] = val; tl[n] = lno; te[n] = esc }
-function lex(s, lno,    i, c, d, len, w, nx, cr) {
+# Only well-formed UTF-8 inside comments can extend the ASCII lexer. Check the
+# raw bytes in the C locale without treating any of them as PHP delimiters.
+function check_comment(s, lno) {
+  gsub(/[\302-\337][\200-\277]|\340[\240-\277][\200-\277]|[\341-\354\356-\357][\200-\277][\200-\277]|\355[\200-\237][\200-\277]|\360[\220-\277][\200-\277][\200-\277]|[\361-\363][\200-\277][\200-\277][\200-\277]|\364[\200-\217][\200-\277][\200-\277]/, "", s)
+  if (s ~ /[^\t -~]/) bad_at(lno)
+}
+function lex(s, lno,    i, c, d, len, w, nx, cr, end) {
   cr = (substr(s, length(s)) == "\r")
   if (cr) s = substr(s, 1, length(s) - 1)
-  if (s ~ "[^\t -~]") bad_at(lno)
   len = length(s); i = 1
   while (i <= len) {
     c = substr(s, i, 1); d = substr(s, i, 2)
-    if (inblk) { if (d == "*/") { inblk = 0; i += 2 } else i++; continue }
+    if (inblk) {
+      end = index(substr(s, i), "*/")
+      check_comment(end ? substr(s, i, end - 1) : substr(s, i), lno)
+      if (!end) return
+      inblk = 0; i += end + 1; continue
+    }
+    if (c ~ /[^\t -~]/) bad_at(lno)
     if (instr) {
       if (c == "\\") {
         nx = substr(s, i + 1, 1)
+        if (nx ~ /[^\t -~]/) bad_at(lno)
         if (q != sq) bad_at(lno)
         else if (nx != "\\" && nx != sq) esc = 1
         buf = buf nx; i += 2; continue
@@ -728,7 +744,12 @@ function lex(s, lno,    i, c, d, len, w, nx, cr) {
       }
       bad_at(lno)
     }
-    if (d == "//" || (c == "#" && substr(s, i + 1, 1) != "[")) { if (index(substr(s, i), "?>")) bad_at(lno); return }
+    if (d == "//" || (c == "#" && substr(s, i + 1, 1) != "[")) {
+      w = substr(s, i)
+      check_comment(w, lno)
+      if (index(w, "?>")) bad_at(lno)
+      return
+    }
     if (d == "/*") { inblk = 1; i += 2; continue }
     if (d == "?>" || d == "<?" || substr(s, i, 3) == "<<<" || c == "`" || c == "#") { bad_at(lno); i++; continue }
     if (c == sq || c == "\"") { instr = 1; q = c; buf = ""; esc = 0; sl = lno; i++; continue }
@@ -1061,7 +1082,7 @@ OVERRIDE_MEMBER='(->|::|\$)?\b(app|base|bootstrap|config|database|lang|public|re
 # PHP_AWK reads one PHP file on stdin as data, never as code, and splits it into tokens: white space (space,
 # TAB, LF, and CR, as PHP reads it) and comments are dropped, a name is kept in lower case (PHP names are
 # case-insensitive), and a string is one token. A form it does not model is one "uncertain" line and nothing
-# else: a missing open tag, a close tag before the end of the file, a heredoc or nowdoc, a backtick string, a
+# else: a missing open tag, a close tag before the end of the file, a heredoc or unsupported nowdoc, a backtick string, a
 # CR that a byte other than an LF follows (PHP ends a // or # comment at a CR, PHP_AWK only at an LF), and an
 # unterminated comment, string, or interpolation. A { $ } or $ { } interpolation in a double-quoted string is read as code up to its
 # closing brace, so a quote inside it does not end the string. Each hit is one line:
@@ -1069,9 +1090,9 @@ OVERRIDE_MEMBER='(->|::|\$)?\b(app|base|bootstrap|config|database|lang|public|re
 #   class            a class named Application
 #   alias            a name whose last part is Application, followed by as (use ... as, group use)
 #   new-application  new followed by a name whose last part is Application
-#   new              new anywhere (mode boot and app: a file of bootstrap/)
+#   new              new (mode boot and app), except the two known constructors in a recognised app file
 # Mode app (bootstrap/app.php) prints "boot<TAB>stock" when the file is empty, or holds only an open tag,
-# declare(strict_types=0|1) directives and class use statements, and then returns
+# declare(strict_types=0|1) directives, class use statements, an optional literal shutdown callback registration, and then returns
 # Application::configure(basePath: dirname(__DIR__)) or Application::configure(), where Application is the
 # full name Illuminate\Foundation\Application or the short name that a use statement imports from it and
 # no other use statement imports, and no later token is configure; otherwise "boot<TAB>other". Mode dump
@@ -1093,6 +1114,22 @@ function skipdq(i,   c, d) {
     i++
   }
   return fail("an unterminated string")
+}
+function skipnowdoc(i,    header, label, j, eol, line, end) {
+  header = substr(s, i)
+  if (!match(header, /^<<<[ \t]*\047[A-Za-z_][A-Za-z0-9_]*\047\r?\n/)) return fail("a heredoc or unsupported nowdoc")
+  label = substr(header, 1, RLENGTH)
+  j = i + RLENGTH
+  sub(/^<<<[ \t]*\047/, "", label); sub(/\047\r?\n$/, "", label)
+  while (j <= n) {
+    eol = index(substr(s, j), "\n")
+    line = eol ? substr(s, j, eol - 1) : substr(s, j)
+    match(line, /^[ \t]*/)
+    end = RLENGTH + length(label)
+    if (substr(line, RLENGTH + 1, length(label)) == label && substr(line, end + 1, 1) !~ /[A-Za-z0-9_\200-\377]/) return j + end
+    j = eol ? j + eol : n + 1
+  }
+  return fail("an unterminated nowdoc")
 }
 function code(i, nested,   c, d, depth, j, k, line) {
   depth = 0
@@ -1119,7 +1156,10 @@ function code(i, nested,   c, d, depth, j, k, line) {
     }
     if (c == "\"") { j = skipdq(i + 1); if (!j) return 0; add(substr(s, i, j - i + 1), nested); i = j + 1; continue }
     if (c == "`") return fail("a backtick string")
-    if (substr(s, i, 3) == "<<<") return fail("a heredoc or a nowdoc")
+    if (substr(s, i, 3) == "<<<") {
+      j = skipnowdoc(i); if (!j) return 0
+      add(substr(s, i, j - i), nested); i = j; continue
+    }
     if (c == "{") { depth++; add(c, nested); i++; continue }
     if (c == "}") { if (nested && depth == 0) return i; depth--; add(c, nested); i++; continue }
     if (c == "$" && isid(d)) {
@@ -1137,26 +1177,50 @@ function code(i, nested,   c, d, depth, j, k, line) {
   if (nested) return fail("an unterminated interpolation")
   return n + 1
 }
-function stock(   t, imp, clash, u, c, k) {
-  t = 1; imp = 0; clash = 0
+function class_name(c,   slash, prefix) {
+  if (c ~ /^\\/) return substr(c, 2)
+  slash = index(c, "\\")
+  prefix = slash ? substr(c, 1, slash - 1) : c
+  if (prefix in imports) return imports[prefix] (slash ? substr(c, slash) : "")
+  return c
+}
+function stock(   t, u, alias, c, k, depth) {
+  t = 1
   while (1) {
     if (T[t] == "declare" && T[t + 1] == "(" && T[t + 2] == "strict_types" && T[t + 3] == "=" && (T[t + 4] == "0" || T[t + 4] == "1") && T[t + 5] == ")" && T[t + 6] == ";") { t += 7; continue }
-    if (T[t] == "use" && isid(substr(T[t + 1], 1, 1)) && T[t + 2] == ";") {
-      u = T[t + 1]; sub(/^\\/, "", u)
-      if (u == "illuminate\\foundation\\application") imp = 1; else if (last(u) == "application") clash = 1
-      t += 3; continue
+    if (T[t] == "use" && T[t + 1] ~ /^\\?[a-z_][a-z0-9_\\]*$/) {
+      u = T[t + 1]; sub(/^\\/, "", u); alias = last(u)
+      t += 2
+      if (T[t] == "as" && T[t + 1] ~ /^[a-z_][a-z0-9_]*$/) { alias = T[t + 1]; t += 2 }
+      if (T[t] != ";" || alias in imports) return 0
+      imports[alias] = u
+      t++; continue
     }
     break
   }
-  if (T[t] != "return") return 0
-  c = T[t + 1]; sub(/^\\/, "", c)
-  if (!(c == "illuminate\\foundation\\application" || (c == "application" && imp && !clash))) return 0
+  # Registering a closure does not execute its body during bootstrap. The
+  # normal framework path checks still see the closure in the source.
+  if ((T[t] == "register_shutdown_function" || T[t] == "\\register_shutdown_function") && T[t + 1] == "(" && T[t + 2] == "static" && T[t + 3] == "function" && T[t + 4] == "(" && T[t + 5] == ")" && T[t + 6] == ":" && T[t + 7] == "void" && T[t + 8] == "{") {
+    depth = 1
+    for (t += 9; t <= nt && depth; t++) {
+      if (T[t] == "{") depth++
+      if (T[t] == "}") depth--
+    }
+    if (depth || T[t] != ")" || T[t + 1] != ";") return 0
+    t += 2
+  }
+  if (T[t] != "return" || class_name(T[t + 1]) != "illuminate\\foundation\\application") return 0
   if (T[t + 2] != "::" || T[t + 3] != "configure" || T[t + 4] != "(") return 0
   if (T[t + 5] == ")") k = t + 6
   else if (T[t + 5] == "basepath" && T[t + 6] == ":" && T[t + 7] == "dirname" && T[t + 8] == "(" && T[t + 9] == "__dir__" && T[t + 10] == ")" && T[t + 11] == ")") k = t + 12
   else return 0
   for (; k <= nt; k++) if (T[k] == "configure") return 0
   return 1
+}
+function known_boot_object(t,   c) {
+  if (!stock_app || T[t + 2] != "(") return 0
+  c = class_name(T[t + 1])
+  return c == "illuminate\\http\\jsonresponse" || c == "symfony\\component\\httpkernel\\exception\\notfoundhttpexception"
 }
 { if (index(substr($0, 1, length($0) - 1), "\r")) fail("a carriage return that a byte other than a line feed follows"); s = (NR > 1) ? s "\n" $0 : $0 }
 END {
@@ -1167,16 +1231,17 @@ END {
     else code(p + 5, 0)
   }
   if (failed) exit
+  stock_app = (mode == "app" && (nt == 0 || stock()))
   for (t = 1; t <= nt; t++) {
     if (T[t] == "extends" && last(T[t + 1]) == "application") hit("extends")
     if (T[t] == "class" && T[t + 1] == "application" && T[t - 1] != "::") hit("class")
     if (last(T[t]) == "application" && T[t + 1] == "as") hit("alias")
     if (T[t] == "new") {
       if (last(T[t + 1]) == "application") hit("new-application")
-      if (mode == "boot" || mode == "app") hit("new")
+      if (mode == "boot" || (mode == "app" && !known_boot_object(t))) hit("new")
     }
   }
-  if (mode == "app") print "boot\t" ((nt == 0 || stock()) ? "stock" : "other")
+  if (mode == "app") print "boot\t" (stock_app ? "stock" : "other")
   if (mode == "dump") {
     gsub(/\r/, "\\r", shebang); print "shebang\t" shebang
     for (t = 1; t <= nt; t++) { x = T[t]; gsub(/\n/, "\\n", x); gsub(/\r/, "\\r", x); print "tok\t" x }
@@ -1657,12 +1722,38 @@ FNR == NR { if ($0 != "") pfx[++np] = $0; next }
 }
 '
 
+# Mask YAML comment lines only when an AST establishes that they are outside
+# all scalar values. The parser constructs syntax nodes without interpreting
+# tags or resolving aliases. Missing Ruby, invalid input, and input whose
+# physical line numbers could differ from the parser use the original file.
+yaml_without_comments() {
+  ruby --disable-gems -rpsych -e '
+    input = STDIN.read.force_encoding(Encoding::UTF_8)
+    exit 1 unless input.valid_encoding? && !input.match?(/\r(?!\n)|\u0085|\u2028|\u2029/)
+    nodes = [Psych.parse_stream(input)]
+    scalar_ends = {}
+    until nodes.empty?
+      node = nodes.pop
+      if node.is_a?(Psych::Nodes::Scalar) && node.end_line > node.start_line
+        start = node.start_line + 1
+        scalar_ends[start] = [scalar_ends.fetch(start, 0), node.end_line].max
+      end
+      nodes.concat(node.children) if node.children
+    end
+    scalar_end = -1
+    input.each_line.with_index do |line, index|
+      scalar_end = [scalar_end, scalar_ends.fetch(index, -1)].max
+      print(index > scalar_end && line.match?(/\A *#/) ? "\n" : line)
+    end
+  ' <"$1" >"$2" 2>/dev/null
+}
+
 # The paths a deployment step names below a served path: public/, storage/app/public/, and every path a
 # config entry serves, whether or not the checkout holds it. A token whose file name a name check matches
 # is a finding; a step that names a served path and goes on with a form the scan cannot read is a
 # not-verified line.
 deploy_checks() {
-  local file line kind token check i k p size plain
+  local file input line kind token check i k p size plain
   local -a files=() lines=() tokens=()
   deploy_files
   ((${#DEPLOY_REL[@]})) || return 0
@@ -1684,7 +1775,16 @@ deploy_checks() {
       not_verified "$(esc "$file") - the deployment file holds a NUL byte or cannot be measured, so the scan does not read it; check it by hand and run the scan again"
       continue
     fi
-    awk -v "sq='" "$DEPLOY_AWK" "$SCRATCH/prefixes" "${DEPLOY_ABS[k]}" >"$SCRATCH/deploy" 2>/dev/null ||
+    input="${DEPLOY_ABS[k]}"
+    case "$file" in
+    *.yml | *.yaml)
+      if ((size <= 1048576)) && command -v ruby >/dev/null 2>&1 &&
+        yaml_without_comments "$input" "$SCRATCH/deploy-yaml"; then
+        input="$SCRATCH/deploy-yaml"
+      fi
+      ;;
+    esac
+    awk -v "sq='" "$DEPLOY_AWK" "$SCRATCH/prefixes" "$input" >"$SCRATCH/deploy" 2>/dev/null ||
       { not_verified "$(esc "$file") - the deployment file could not be read; run the scan again"; continue; }
     while IFS=$'\t' read -r line kind token; do
       [[ "$line" =~ ^[0-9]+$ ]] || continue
@@ -3174,8 +3274,8 @@ use App\Support\{Bar, Baz as Qux};'
 
   # S14: a tokenization differential. PHP and the hand-written lexer must end every token at the same
   # byte, or a links entry that PHP returns stays unread and the scan exits 0 over a served directory.
-  # The lexer reads only printable ASCII, TAB, and a CR before an LF; a `$`, a `{`, or a backslash in a
-  # double-quoted string; and `declare(strict_types=0|1);`. Every other byte or form is a not-verified
+  # The lexer reads printable ASCII, TAB, a CR before an LF, valid UTF-8 in comments, plain strings
+  # and `declare(strict_types=0|1);`. Every other byte or form is a not-verified
   # line. Each fixture links public/dl to database/dumps, a directory that holds a dump and that no
   # other file names, so the scan reads the project clean unless it reads the entry or reports the file.
   local NL CR SL DL B v bom x95
@@ -3208,12 +3308,18 @@ use App\Support\{Bar, Baz as Qux};'
   for v in $'\xc3\xa9' $'\xef\xbb\xbf' $'\x95' $'\x0b' $'\x0c' $'\x7f' $'\x1b' $'\x01'; do
     B=$((B + 1))
     st_hidden "s14-by$B-c" "<?php${NL}// a${v}b${NL}return [$SL];${NL}"
-    st_nv "s14: a byte outside printable ASCII in a comment is a not-verified line, exit 3 (byte $B)" "s14-by$B-c" 'config/filesystems.php - line 2 holds PHP'
+    if ((B <= 2)); then
+      st_hidden_read "s14: valid UTF-8 in a line comment leaves the links entry readable (form $B)" "s14-by$B-c"
+    else
+      st_nv "s14: an unsupported byte in a comment is a not-verified line, exit 3 (byte $B)" "s14-by$B-c" 'config/filesystems.php - line 2 holds PHP'
+    fi
     st_hidden "s14-by$B-s" "<?php${NL}return ['x' => 'a${v}b', $SL];${NL}"
     st_nv "s14: a byte outside printable ASCII in a string is a not-verified line, exit 3 (byte $B)" "s14-by$B-s" 'config/filesystems.php - line 2 holds PHP'
     st_hidden "s14-by$B-w" "<?php${NL}return ${v}[$SL];${NL}"
     st_nv "s14: a byte outside printable ASCII between tokens is a not-verified line, exit 3 (byte $B)" "s14-by$B-w" 'config/filesystems.php - line 2 holds PHP'
   done
+  st_hidden s14-utf8-block "<?php${NL}/* A$(printf '\342\200\224')B ${NL}*/ return [$SL];${NL}"
+  st_hidden_read 's14: valid UTF-8 in a block comment leaves the links entry readable' s14-utf8-block
   st_hidden s14-bom "${bom}<?php${NL}return [$SL];${NL}"
   st_nv 's14: a byte order mark before the open tag is a not-verified line, exit 3' s14-bom 'config/filesystems.php - line 1 holds PHP'
   # (c): a {$ ... } interpolation holds a quote, so PHP reads one string and the lexer reads two.
@@ -3355,6 +3461,22 @@ use App\Support\{Bar, Baz as Qux};'
   st_commit "$r" base
   st_run m3-clean static --root "$r"
   st_check 'm3: another directory name and a clean file name are no finding, exit 0' test "$ST_RC" = 0
+  if ruby --disable-gems -rpsych -e 'Psych.parse_stream("name: deploy")' >/dev/null 2>&1; then
+    st_clean m3-yaml
+    mkdir -p "$r/.github/workflows"
+    cat >"$r/.github/workflows/deploy.yml" <<'EOF'
+name: deploy
+# The assets live in `public/build`.
+steps:
+  - run: |
+      cat <<'NOTE'
+      # example path: public/fixture.sql
+      NOTE
+EOF
+    st_run m3-yaml static --root "$r"
+    st_check 'm3: YAML comments are masked but a scalar retains its path and line number' \
+      test "$ST_RC" = 5 -a -n "$(grep -F $'gitignore-deploy\tmedium\t.github/workflows/deploy.yml\tline=6 ref=public/fixture.sql' "$ST_TMP/out.m3-yaml")"
+  fi
   # shellcheck disable=SC2016  # the deployment paths are shell text, never expanded
   for i in 'public/$NAME.sql' 'storage/app/downloads/{a,b}.sql' 'public/`date`.sql' 'storage/app/downloads/a\ b.sql' 'public/${DIR}/x'; do
     st_links m3-dyn "        public_path('downloads') => storage_path('app/downloads'),"
@@ -3681,6 +3803,40 @@ st_apppath_cases() {
   st_app app-af
   printf '<?php\n\n$x = <<<EOT\n/*\nEOT;\nclass App extends Application {} // */\n' >"$r/app/Foundation/App.php"
   st_app_nv app-af 'a heredoc in a file that names Application' 'app/Foundation/App.php - the scan cannot split this PHP file into tokens with certainty'
+
+  st_app app-nowdoc
+  cat >"$r/app/Foundation/Description.php" <<'EOF'
+<?php
+$description = <<<'MARKDOWN'
+    Application usage with examples like "class Example extends Application".
+    MARKDOWN_notes belongs to the text.
+    MARKDOWN;
+EOF
+  st_run app-nowdoc static --root "$r"
+  st_check 's17: an indented PHP nowdoc is a literal string, exit 0' test "$ST_RC" = 0
+  printf 'class Example extends Application {}\n' >>"$r/app/Foundation/Description.php"
+  st_app_nv app-nowdoc-follow 'a class declaration after the nowdoc' 'app/Foundation/Description.php - the file extends, declares, aliases, or creates the framework Application class'
+
+  st_app app-shutdown
+  cat >"$r/bootstrap/app.php" <<'EOF'
+<?php
+use Illuminate\Foundation\Application;
+use Illuminate\Http\JsonResponse as Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+register_shutdown_function(static function (): void { if (false) { return; } });
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withExceptions(static function ($exceptions): void {
+        $exceptions->render(static fn () => new Response([]));
+        $exceptions->map(Example::class, static fn () => new NotFoundHttpException());
+    })->create();
+EOF
+  st_run app-shutdown static --root "$r"
+  st_check 's17: a literal shutdown callback and known HTTP constructors read clean' test "$ST_RC" = 0
+  sed 's/Illuminate\\Http\\JsonResponse/Example\\JsonResponse/' "$r/bootstrap/app.php" >"$r/bootstrap/original"
+  mv "$r/bootstrap/original" "$r/bootstrap/app.php"
+  st_app_nv app-other-response 'a constructor imported from another namespace' 'bootstrap/app.php - the file creates an object with new'
 
   st_app app-ag
   printf '<?php\n\ntrait MovesPaths\n{\n    public function\n        storagePath($path = %s): string { return %s; }\n}\n' "''" "'/srv/dumps'" >"$r/app/Foundation/MovesPaths.php"
