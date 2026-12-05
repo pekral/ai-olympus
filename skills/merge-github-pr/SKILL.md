@@ -35,6 +35,12 @@ Only a zero exit permits the flow to continue. The GitHub tool fallback follows 
 
 The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.critical-paths` in its default-branch manifest, and the trusted classifier answers `low-risk-merge=yes` for the exact head (`@rules/git/pull-requests.md` *Low-risk merge path*). Read `references/low-risk-path.md` and follow it. It replaces the code-review gate, the delegated security coverage check, and the CI wait below with one security-only check, run before step 3 executes any code from the head. Every other case takes the full path, and every check below applies as written.
 
+#### Observe-only low-risk candidates
+
+Before selecting either merge path, record the classifier's `low-risk-observation=` field for the exact base and head through `<commands>/_shared/observe-low-risk-merge.sh`. It evaluates the candidate without the project opt-in and never selects a merge path. `low-risk-merge=` remains the only selection value.
+
+The helper writes only on the operator's machine. Its records contain the pull-request number, base and head commit ids, the candidate verdict, and the review or merge outcome. They contain no patch, finding text, review text, or tracker data. After a full review blocks an eligible candidate with a Critical, Moderate, or security finding, record `--outcome review-blocked` for that exact head. After GitHub confirms a merge, record `--outcome merged`. Use `--if-present` for outcome writes because a pull request can predate observation. An observation failure never changes review, CI, quality-gate, approval, or merge behavior and is reported as unknown.
+
 Derive the verdict from the step-1 JSON:
 
 - **Scope first.** Follow `references/merge-exemptions.md`. A focused code-review record (the trusted copy of `<skills>/_shared/cr-header.sh --focused-marker <loader-file>` prints `focused-marker=yes`: the header block carries the label `Focused scope` in any shape or value, canonically `Focused scope: dependency/configuration/security`, or the strict header view rejects a header line; read per `references/trusted-record-parser.md` item 4, where only line 1 `focused-marker=no` reads as not focused) meets the converged-review gate below only when the trusted `--merge-scope` re-run on the exact head prints `merge-scope=focused-tooling` and a `merge-scope-fingerprint=` equal to the record's `Reviewed diff fingerprint:`.

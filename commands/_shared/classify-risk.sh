@@ -1763,51 +1763,72 @@ merge_risk() {
     done
   done
 
-  local low_scan low_entries=0 low_failure="" low_risk="no" low_rule low_classification low_tier opt_in_reason="" low_files="" link_failure=""
-  if opt_in_reason="$(low_risk_opt_in)"; then
-    opt_in_reason=""
-    low_scan="$(low_risk_scan <<<"$diff_text")"
-    while IFS= read -r line; do
-      case "$line" in
-      N\|*) low_entries="${line#N|}" ;;
-      P\|*) low_files+="${line#P|}"$'\n' ;;
-      X\|*) [[ -n "$low_failure" ]] || low_failure="${line#X|}" ;;
-      esac
-    done <<<"$low_scan"
-    low_files+="$files"
-    low_files="$(awk 'NF && !seen[$0]++' <<<"$low_files")"
+  # The observation verdict deliberately ignores only the project's opt-in. It
+  # never selects a merge path. This lets a project compare candidates with the
+  # normal review outcome before it enables the low-risk path.
+  local low_scan low_entries=0 low_failure="" low_risk="no" low_rule low_classification low_tier opt_in_reason="" low_files="" link_failure="" observation="unknown" observation_rule
+  low_scan="$(low_risk_scan <<<"$diff_text")"
+  while IFS= read -r line; do
+    case "$line" in
+    N\|*) low_entries="${line#N|}" ;;
+    P\|*) low_files+="${line#P|}"$'\n' ;;
+    X\|*) [[ -n "$low_failure" ]] || low_failure="${line#X|}" ;;
+    esac
+  done <<<"$low_scan"
+  low_files+="$files"
+  low_files="$(awk 'NF && !seen[$0]++' <<<"$low_files")"
 
-    if [[ -z "$low_failure" && -n "$base_arg" ]]; then
-      link_failure="$(low_risk_links "$base_arg" <<<"$low_files")"
-      [[ -z "$link_failure" ]] || low_failure="${link_failure#X|}"
-    fi
-
-    low_classification="$(classify --files - --ignore-assignment <<<"$low_files")" || return 1
-    low_tier="$(awk -F= '$1 == "tier" { print $2; exit }' <<<"$low_classification")"
-  else
-    low_tier="not-evaluated"
+  if [[ -z "$low_failure" && -n "$base_arg" ]]; then
+    link_failure="$(low_risk_links "$base_arg" <<<"$low_files")"
+    [[ -z "$link_failure" ]] || low_failure="${link_failure#X|}"
   fi
 
+  if low_classification="$(classify --files - --ignore-assignment <<<"$low_files")"; then
+    low_tier="$(awk -F= '$1 == "tier" { print $2; exit }' <<<"$low_classification")"
+  else
+    low_tier="unknown"
+  fi
+
+  if [[ "$low_tier" == unknown || -z "$base_arg" ]]; then
+    observation='unknown'
+    observation_rule='unknown: base or candidate classification unavailable'
+  elif [[ -n "$low_failure" ]]; then
+    observation='ineligible'
+    observation_rule="ineligible: ${low_failure%%|*}"
+  elif [[ "$low_entries" -eq 0 ]]; then
+    observation='ineligible'
+    observation_rule='ineligible: the diff has no entry'
+  elif [[ "$low_tier" != "FAST" ]]; then
+    observation='ineligible'
+    observation_rule="ineligible: tier $low_tier from the diff alone"
+  elif [[ "$verified" != "ok" ]]; then
+    observation='ineligible'
+    observation_rule='ineligible: verification poor'
+  elif [[ "$rollback" != "cheap" ]]; then
+    observation='ineligible'
+    observation_rule='ineligible: rollback costly'
+  else
+    observation='eligible'
+    observation_rule='eligible: tier FAST from the diff alone, verification ok, rollback cheap, every path inside the allow-list'
+  fi
+
+  if opt_in_reason="$(low_risk_opt_in)"; then
+    opt_in_reason=""
+  fi
   if [[ -n "$opt_in_reason" ]]; then
     low_rule="no: $opt_in_reason"
-  elif [[ -n "$low_failure" ]]; then
-    low_rule="no: ${low_failure%%|*}"
   elif [[ -z "$base_arg" ]]; then
     low_rule='no: base-unavailable'
-  elif [[ "$low_entries" -eq 0 ]]; then
-    low_rule='no: the diff has no entry'
-  elif [[ "$low_tier" != "FAST" ]]; then
-    low_rule="no: tier $low_tier from the diff alone"
-  elif [[ "$verified" != "ok" ]]; then
-    low_rule='no: verification poor'
-  elif [[ "$rollback" != "cheap" ]]; then
-    low_rule='no: rollback costly'
-  else
+  elif [[ "$observation" == eligible ]]; then
     low_risk="yes"
     low_rule='yes: opted in, tier FAST from the diff alone, verification ok, rollback cheap, every path inside the allow-list'
+  else
+    low_rule="no: ${observation_rule#*: }"
   fi
   printf 'low-risk-merge=%s\n' "$low_risk"
   printf 'low-risk-merge-rule=%s\n' "$low_rule"
+  printf 'low-risk-observation=%s\n' "$observation"
+  printf 'low-risk-observation-rule=%s\n' "$observation_rule"
   [[ -z "$low_failure" ]] || printf 'low-risk-excluded=%s\n' "$(safe_display "$low_failure")"
   printf '%s\n' "$classification"
   return 0
@@ -2845,6 +2866,8 @@ TEXT
   local lowrisk=(--merge-risk --base "$lr_base" --ignore-assignment --coverage ok --gate green)
   expect_line 'a tested fix inside the allowed set merges on the low-risk path' 'low-risk-merge=yes' \
     "${lowrisk[@]}" --diff "$fix"
+  expect_line 'an eligible low-risk path is observed as a candidate' 'low-risk-observation=eligible' \
+    "${lowrisk[@]}" --diff "$fix"
   expect_line 'the low-risk verdict states its rule' \
     'low-risk-merge-rule=yes: opted in, tier FAST from the diff alone, verification ok, rollback cheap, every path inside the allow-list' \
     "${lowrisk[@]}" --diff "$fix"
@@ -2975,6 +2998,8 @@ TEXT
   expect_line 'a project that has not opted in takes the full path' 'low-risk-merge-rule=no: not-enabled' \
     --merge-risk --base "$lr_off_base" --ignore-assignment --coverage ok --gate green --diff "$fix"
   expect_line 'a project that has not opted in never says yes' 'low-risk-merge=no' \
+    --merge-risk --base "$lr_off_base" --ignore-assignment --coverage ok --gate green --diff "$fix"
+  expect_line 'an opt-out still observes an eligible candidate' 'low-risk-observation=eligible' \
     --merge-risk --base "$lr_off_base" --ignore-assignment --coverage ok --gate green --diff "$fix"
   printf '%s\n' '{ "extra": { "ai-olympus": { "merge": { "low-risk-path": true }, "risk": { "critical-paths": ["^src/Billing/"] } } } }' >"$tmp/lr-off/composer.json"
   expect_line 'the working tree cannot opt a project in' 'low-risk-merge-rule=no: not-enabled' \
