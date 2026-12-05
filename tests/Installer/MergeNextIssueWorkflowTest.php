@@ -60,7 +60,7 @@ test('a canonical batch reservation rejects the same selected issue from another
 
         $primary = (new Process(['git', 'worktree', 'list', '--porcelain'], $second))->mustRun()->getOutput();
         preg_match('/^worktree (.+)$/m', $primary, $matches);
-        expect($matches[1] ?? null)->toBe($root);
+        expect(realpath($matches[1] ?? ''))->toBe(realpath($root));
 
         mkdir(dirname($reservation), 0777, recursive: true);
         (new Process(['git', 'worktree', 'add', '--detach', $reservation, 'HEAD'], $first))->mustRun();
