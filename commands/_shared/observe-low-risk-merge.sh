@@ -171,13 +171,14 @@ summary() {
       and (.base | test("^[0-9a-f]{40,64}$"))
       and (.candidate as $candidate | ["eligible", "ineligible", "unknown"] | index($candidate))
       and (.outcome as $outcome | ["pending", "review-blocked", "merged"] | index($outcome));
+    def pr_count(condition): ([.[] | select(condition) | .pr] | unique | length);
     if all(.[]; valid) then
       {
         records: length,
-        candidates: ([.[] | select(.candidate == "eligible")] | length),
-        misses: ([.[] | select(.candidate == "eligible" and .outcome == "review-blocked")] | length),
-        unknown: ([.[] | select(.candidate == "unknown")] | length),
-        pending: ([.[] | select(.outcome == "pending")] | length)
+        candidates: pr_count(.candidate == "eligible"),
+        misses: pr_count(.candidate == "eligible" and .outcome == "review-blocked"),
+        unknown: pr_count(.candidate == "unknown"),
+        pending: pr_count(.outcome == "pending")
       }
     else error("invalid observation record") end
   ' "${records[@]}"
@@ -191,7 +192,8 @@ self_test() {
   local head='1111111111111111111111111111111111111111' base='2222222222222222222222222222222222222222'
   "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --candidate eligible >/dev/null
   "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --outcome review-blocked >/dev/null
-  "$0" summary --state-dir "$temporary" | jq -e '.records == 1 and .candidates == 1 and .misses == 1 and .unknown == 0 and .pending == 0' >/dev/null
+  "$0" record --state-dir "$temporary" --pr 7 --head "${head/1/3}" --base "$base" --candidate eligible --outcome merged >/dev/null
+  "$0" summary --state-dir "$temporary" | jq -e '.records == 2 and .candidates == 1 and .misses == 1 and .unknown == 0 and .pending == 0' >/dev/null
   if "$0" record --state-dir "$temporary" --pr 7 --head "$head" --base "$base" --candidate ineligible >/dev/null 2>&1; then
     fail 'conflicting candidate unexpectedly succeeded'
   fi

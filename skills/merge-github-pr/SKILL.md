@@ -37,9 +37,7 @@ The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.cr
 
 #### Observe-only low-risk candidates
 
-Before selecting either merge path, record the classifier's `low-risk-observation=` field for the exact base and head through `<commands>/_shared/observe-low-risk-merge.sh`. It evaluates the candidate without the project opt-in and never selects a merge path. `low-risk-merge=` remains the only selection value.
-
-The helper writes only on the operator's machine. Its records contain the pull-request number, base and head commit ids, the candidate verdict, and the review or merge outcome. They contain no patch, finding text, review text, or tracker data. After a full review blocks an eligible candidate with a Critical, Moderate, or security finding, record `--outcome review-blocked` for that exact head. After GitHub confirms a merge, record `--outcome merged`. Use `--if-present` for outcome writes because a pull request can predate observation. An observation failure never changes review, CI, quality-gate, approval, or merge behavior and is reported as unknown.
+Record the exact classifier observation as `references/low-risk-observation.md` directs. It is local telemetry: `low-risk-merge=` remains the only path-selection value.
 
 Derive the verdict from the step-1 JSON:
 
