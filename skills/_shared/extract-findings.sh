@@ -322,7 +322,7 @@ def subsystem_of($text):
     end;
 
 (gsub("\r"; "") | gsub("[\\x00-\\x08\\x0b-\\x1f\\x7f]"; "") | split("\n")) as $lines
-| (reduce $lines[] as $l (
+| (try (reduce $lines[] as $l (
     {fence: false, section: "", items: [], cur: null, field: null, skip: false, defer: [], inline: false};
     ($l | cap("^#{3,6}\\s+(?:\\S+\\s+)?(?<sev>Critical|Moderate)\\s+[0-9]+\\.\\s*(?<title>.*)$")) as $h
     | ($l | cap("^\\s*-\\s+\\*\\*(?<name>[^*:]+):\\*\\*\\s*(?<rest>.*)$")) as $f
@@ -339,7 +339,7 @@ def subsystem_of($text):
       elif .cur == null and ($l | test("^Inline: [0-9]+ finding\\(s\\) in ")) then .inline = true
       elif .cur == null and (.section | test("^Deferred to sub-issues"; "i")) then
         if ($l | test("^\\s*([-*]|[0-9]+\\.)\\s")) then
-          (if (.defer | length) <= $maxDefer then .defer += [$l[0:4000]] else . end)
+          (if (.defer | length) < $maxDefer then .defer += [$l[0:4000]] else error("extract-findings-deferred-limit") end)
         elif ($l | test("\\S")) and (.defer | length) > 0 and (.defer[-1] | length) < 4000 then
           .defer[-1] |= ((. + " " + $l) | .[0:4000])
         else . end
@@ -349,7 +349,10 @@ def subsystem_of($text):
         | .field = $k | .cur.fields[$k] = $f.rest
       elif .cur != null then addline($l)
       else . end
-  ) | close) as $s
+  ) | close) catch
+    (if . == "extract-findings-deferred-limit" then
+      {items: [], defer: [], inline: false, deferred_limit: true}
+     else error(.) end)) as $s
 | ($head["reviewed revision"] // "" | unq | ascii_downcase) as $rev
 | ($head["last updated"] // "" | unq | norm_time) as $time
 | ([ "status", "counts", "reviewed revision", "last updated" ] | map(. as $k | select($head | has($k) | not))) as $missing
@@ -439,7 +442,7 @@ def subsystem_of($text):
         (if ($missing | length) > 0 then "input is not a code-review report: missing header line(s): \($missing | map(ascii_upcase[:1] + .[1:]) | join(", "))" else empty end),
         (if ($missing | index(["reviewed revision"]) | not) and ($rev | test("^[0-9a-f]{7,64}$") | not) then "header \"Reviewed revision\" is not a commit SHA" else empty end),
         (if ($missing | index(["last updated"]) | not) and $time == null then "header \"Last updated\" is not an ISO-8601 timestamp with a UTC offset" else empty end),
-        (if ($s.defer | length) > $maxDefer then "the Deferred to sub-issues section lists more than \($maxDefer) entries" else empty end),
+        (if $s.deferred_limit then "the Deferred to sub-issues section lists more than \($maxDefer) entries" else empty end),
         ($conv[] | .error | select(. != ""))
       ]),
     findings: ($conv | map(.finding))
@@ -1131,11 +1134,18 @@ self_test() {
   {
     printf '# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n'
     printf '**Reviewed revision:** %s\n**Last updated:** 2026-10-04T10:00:00Z\n\n## Deferred to sub-issues\n\n' "$SHA3"
+    awk 'BEGIN { for (i = 0; i < 200; i++) print "- a" }'
+  } >"$tmp/limitdefer.md"
+  run_case 'a Deferred section with exactly 200 entries is read' 0 no -- --repo acme/shop --pr 13 --input "$tmp/limitdefer.md"
+  {
+    printf '# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n'
+    printf '**Reviewed revision:** %s\n**Last updated:** 2026-10-04T10:00:00Z\n\n## Deferred to sub-issues\n\n' "$SHA3"
     awk 'BEGIN { for (i = 0; i < 250000; i++) print "- a" }'
   } >"$tmp/manydefer.md"
   SECONDS=0
   run_case 'a Deferred section with more than 200 entries is rejected' 3 yes -- --repo acme/shop --pr 13 --input "$tmp/manydefer.md"
-  check 'the rejection names the Deferred entry limit' "$(grep -q 'more than 200 entries' "$tmp/case.err" && [[ "$SECONDS" -lt 60 ]] && echo 0 || echo 1)"
+  check 'the rejection names the Deferred entry limit' "$(grep -q 'more than 200 entries' "$tmp/case.err" && echo 0 || echo 1)"
+  check 'the Deferred entry limit is rejected within 60 seconds' "$([[ "$SECONDS" -lt 60 ]] && echo 0 || echo 1)"
 
   # Malformed or incomplete input is rejected with exit 3 and writes nothing.
   rm -f "$tmp/bad.jsonl"
