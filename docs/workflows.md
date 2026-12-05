@@ -26,6 +26,18 @@ $verify-merge-readiness https://github.com/owner/repository/issues/123
 
 The workflow verifies acceptance criteria, review freshness, the exact-head quality gate, CI, and mergeability. It skips a new CR round when neither the business logic nor the assignment changed since the reviewed revision, consolidates superseded preparation comments into one source-issue TL;DR, and stops before merge. In Codex, the root session holds the `krang` role and spawns the registered specialists when custom agents are available.
 
+To process one unattended queue item all the way to merge, use the zero-argument workflow. It selects the oldest open GitHub issue labelled `Resolve_by_AI`, skips issues already labelled `Resolve_by_AI:in-progress`, prepares exactly one pull request, interactively accepts its final head, repairs only that pull request when necessary, then merges it through the ordinary merge gate. An empty queue is a successful no-op. The run preserves unrelated worktrees and removes only clean state it created.
+
+```text
+# Claude Code
+/merge-next-issue
+
+# Codex, Cursor, and Antigravity
+$merge-next-issue
+```
+
+For a scheduler, invoke the matching non-interactive client from the repository root and lock below Git's common directory, so every worktree shares the same lock without requiring `.codex/run` to exist. Set the cron `PATH` or use the absolute path to the client executable. For example on Linux, put this in a small executable wrapper called by cron: `common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"; /usr/bin/flock -n "$common_dir/merge-next-issue.lock" /absolute/path/to/codex exec '$merge-next-issue' >> "$common_dir/merge-next-issue.log" 2>&1`. On macOS, use `lockf -k -s -t 0 "$common_dir/merge-next-issue.lock"` before the same client invocation. The workflow uses only the repository's existing GitHub authority; it does not request wider permissions.
+
 To prepare a batch, pass several references. The root session holds the `krang` role for every issue and runs one pipeline for each, each in its own git worktree, at most 3 at a time. A blocker on one issue never stops the others. The optional `--merge` flag merges each prepared pull request through `merge-github-pr` after it rebases onto the latest default branch. Every gate, install, and test command runs through `commands/_shared/run-gate.sh` (a validation manifest through `commands/_shared/run-validation.sh --exclusive`), so two worktrees never run a heavy job at the same time. The session publishes one aggregated report.
 
 ```text

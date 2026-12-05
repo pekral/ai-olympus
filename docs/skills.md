@@ -1,6 +1,6 @@
 # Skill Catalog
 
-All 79 skills this package ships, grouped by what you reach for them for. Each description is the
+All 80 skills this package ships, grouped by what you reach for them for. Each description is the
 skill's own `description:` front-matter, trimmed to one line — nothing here claims a capability the
 skill does not declare.
 
@@ -28,6 +28,7 @@ link to read the skill itself.
 | [`resolve-issue`](../skills/resolve-issue/) | Resolving an issue from any supported tracker (GitHub, JIRA, Bugsnag) |
 | [`prepare-issue-context`](../skills/prepare-issue-context/) | Preparing data and context before /resolve-issue, TDD, or CR runs |
 | [`verify-merge-readiness`](../skills/verify-merge-readiness/) | A GitHub issue, a GitHub pull request, or a JIRA issue must have its pull request brought to a merge-ready state without merging, then summarized in one source-issue TL;DR while superseded preparation comments are removed safely |
+| [`merge-next-issue`](../skills/merge-next-issue/) | One oldest unclaimed GitHub issue in the current repository must be resolved, interactively tested, and merged without an issue argument |
 | [`merge-review-comments`](../skills/merge-review-comments/) | The operator explicitly asks to merge the latest review comments of one tracker item (a GitHub issue, a JIRA issue, or a Bugsnag error) into one complete comment; only the operator can start it |
 | [`do-it`](../skills/do-it/) | Free-form instructions with several tasks must become a prioritised queue of issues and be executed to converged pull requests: an existing issue is reused, the order comes from priority, difficulty, and duration, and the parallel batches come from `plan-parallel.sh` |
 | [`process-code-review`](../skills/process-code-review/) | Processing pull request code review feedback |
