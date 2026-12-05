@@ -10,6 +10,7 @@ For a matching top-level invocation, hold the `krang` role, bind the original ar
 | `$deliver-page-redesign` | `commands/redesign-page.md` |
 | `$test-assignment` | `commands/test-assignment.md` |
 | `$verify-merge-readiness` | `commands/prepare-issue-for-merge.md` |
+| `$merge-next-issue` | `commands/merge-next-issue.md` |
 | `$code-review-github`, `$code-review-jira`, `$code-review-bugsnag` | `commands/report-code-review.md` with the original source and fresh flag |
 | `$github-issue-triage` when the user asks for pending analysis | `commands/_shared/orchestration/pending-analysis.inc` |
 | `$merge-github-pr` when the user requests a merge | `commands/_shared/orchestration/merge-request.inc`, then the bounded merge checks |
