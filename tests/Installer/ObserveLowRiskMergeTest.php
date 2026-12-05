@@ -9,13 +9,20 @@ function observeLowRiskMergeScript(): string
     return dirname(__DIR__, 2) . '/commands/_shared/observe-low-risk-merge.sh';
 }
 
-function observeLowRiskMergeProcess(array $arguments, array $environment = []): Process
+/**
+ * @param list<string> $arguments
+ * @param array<string, string|\Stringable|false>|null $environment
+ */
+function observeLowRiskMergeProcess(array $arguments, ?array $environment = null): Process
 {
     return new Process([
         '/bin/bash', observeLowRiskMergeScript(), ...$arguments,
     ], env: $environment);
 }
 
+/**
+ * @param list<string> $arguments
+ */
 function observeLowRiskMergeRecord(string $state, array $arguments): void
 {
     observeLowRiskMergeProcess([
@@ -32,7 +39,12 @@ function observeLowRiskMergeSummary(string $state): array
         'summary', '--state-dir', $state,
     ])->mustRun()->getOutput();
 
-    return json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR);
+    $summary = json_decode($output, associative: true, flags: JSON_THROW_ON_ERROR);
+
+    assert(is_array($summary));
+
+    /** @var array<string, mixed> $summary */
+    return $summary;
 }
 
 test('the local observer records an eligible candidate and counts a qualifying blocked review as a miss', function (): void {
