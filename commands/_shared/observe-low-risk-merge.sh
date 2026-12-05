@@ -50,7 +50,8 @@ ensure_state_dir() {
 }
 
 lock_state_dir() {
-  local state_dir="$1" attempts=0 lock="$state_dir/.lock"
+  local state_dir="$1" attempts=0
+  local lock="$state_dir/.lock"
   while ! mkdir -- "$lock" 2>/dev/null; do
     attempts=$((attempts + 1))
     (( attempts < 100 )) || fail 'timed out waiting for the local observation lock'
@@ -104,7 +105,9 @@ record() {
     stored_candidate="$(jq -r '.candidate // empty' -- "$record_path")" || fail 'existing record is invalid'
     stored_outcome="$(jq -r '.outcome // empty' -- "$record_path")" || fail 'existing record is invalid'
     stored_base="$(jq -r '.base // empty' -- "$record_path")" || fail 'existing record is invalid'
-    is_candidate "$stored_candidate" && is_outcome "$stored_outcome" && is_sha "$stored_base" || fail 'existing record is invalid'
+    if ! is_candidate "$stored_candidate" || ! is_outcome "$stored_outcome" || ! is_sha "$stored_base"; then
+      fail 'existing record is invalid'
+    fi
     [[ "$(printf '%s' "$stored_base" | tr '[:upper:]' '[:lower:]')" == "$normalized_base" ]] || fail 'base differs from the existing record'
     if [[ -n "$candidate" && "$candidate" != "$stored_candidate" ]]; then
       fail 'candidate differs from the existing record'
