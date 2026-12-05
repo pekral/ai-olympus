@@ -181,7 +181,8 @@ test(
                 $skill,
             )->toContain(
                 '**A file where PHP and the scan could end a token at another byte is not verified too** (a byte outside printable ASCII, '
-                    . 'TAB, and LF, where only a CR before an LF stays readable; a `$`, a `{`, or a backslash inside a double-quoted '
+                    . 'TAB, and LF, where only a CR before an LF stays readable and valid UTF-8 is accepted in comments; '
+                    . 'a `$`, a `{`, or a backslash inside a double-quoted '
                     . 'string, wherever it stands; an open tag that no blank follows; a `declare` directive other than '
                     . '`strict_types=0` or `strict_types=1`)',
             )
