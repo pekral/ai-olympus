@@ -1184,8 +1184,6 @@ function packageSource(string $relativePath): string
         'agents/leonardo.md' => [
             'commands/_shared/orchestration/leonardo-analysis-modes.inc',
             'commands/_shared/orchestration/review-view-contract.inc',
-            'agents/bebop.md',
-            'agents/rocksteady.md',
             'agents/baxter.md',
             'commands/_shared/orchestration/review-lenses-assignment.inc',
             'commands/_shared/orchestration/review-lenses-quality.inc',

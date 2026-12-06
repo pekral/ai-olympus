@@ -110,6 +110,7 @@ test('every command that names krang holds the krang role instead of starting kr
         'commands/do-it.md',
         'commands/merge-next-issue.md',
         'commands/prepare-issue-for-merge.md',
+        'commands/prepare-pr-for-merge.md',
         'commands/redesign-page.md',
         'commands/report-code-review.md',
         'commands/test-assignment.md',

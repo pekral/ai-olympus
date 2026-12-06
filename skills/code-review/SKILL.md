@@ -77,6 +77,8 @@ Fall back to a Bugsnag MCP server only when the script is unavailable.
 
 ### Acceptance-Criteria Gate (mandatory, runs first)
 
+Reuse complete assignment outputs verified by the trusted caller for the current PR, diff and assignment revision. When the caller supplies no delegated result, run the assignment gates inline.
+
 **This gate runs before every other analysis step, and its result is the review's primary pass/fail signal.** A review exists to answer one question first — does the change do what the assignment asked for — and every other lens answers a second-order question about how it does it. Run this gate immediately after **Issue Context Analysis** has extracted the criteria, before the Assignment Conformance Gate, before Core Analysis, and before every Specialized Review.
 
 1. **Decide whether the assignment enumerates explicit acceptance criteria.** Explicit means the assignment itself lists them as criteria: a checklist (`- [ ]`), a *"Jak otestovat"* / *"How to test"* section, numbered scenarios, or an issue template's acceptance-criteria field. Prose that merely describes the desired behaviour is not an explicit list.

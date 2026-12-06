@@ -80,24 +80,6 @@
       "thumbnail": "thumbnails/april.png"
     },
     {
-      "id": "bebop",
-      "displayName": "Bebop",
-      "role": "Assignment view",
-      "accent": "#e879f9",
-      "summary": "Reads a change against its assignment and reports what is met, what is missing, and what else it changes.",
-      "portrait": "bebop.png",
-      "thumbnail": "thumbnails/bebop.png"
-    },
-    {
-      "id": "rocksteady",
-      "displayName": "Rocksteady",
-      "role": "Quality view",
-      "accent": "#94a3b8",
-      "summary": "Reads a change for architecture, reuse, simplicity, and the project rules.",
-      "portrait": "rocksteady.png",
-      "thumbnail": "thumbnails/rocksteady.png"
-    },
-    {
       "id": "baxter",
       "displayName": "Baxter Stockman",
       "role": "Test view",

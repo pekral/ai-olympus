@@ -53,7 +53,7 @@
 #                                          optional text (4000 characters at most); accepted and never rendered: the
 #                                          full finding lives in the hidden record
 #                    raised_by             optional, `splinter`, `leonardo`, `both`, or one or more view names (`bebop`,
-#                                          `rocksteady`, `baxter`, `splinter`, `leonardo`) joined with ` + `; never rendered
+#                                          `rocksteady`, `shredder`, `baxter`, `splinter`, `leonardo`) joined with ` + `; never rendered
 #                    level                 optional, `High`, `Medium`, or `Low`; a Moderate only; `Low` takes the 🟢 icon
 #                  Keep runnable proof in reproducer only, so `faulty_example` and `faulty_example_lang` are refused, and so is
 #                  a title, problem, impact, fix, or existing value that holds a fenced block.
@@ -367,7 +367,7 @@ req(type == "array"; "the findings document must be a JSON array")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
     | req([.title, .problem, .impact, .fix, .existing, .follow_up_reason] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, existing, and follow_up_reason hold no fenced block")
     | req((.rule | if . == null then null else codespan | printable end) | marker_free; "rule must not contain an agent marker")
-    | req(.raised_by == null or (.raised_by | IN("both", "leonardo-security")) or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|baxter|splinter|leonardo)( [+] (bebop|rocksteady|baxter|splinter|leonardo))*$"))); "raised_by must be leonardo-security, both, or view names joined with +: bebop, rocksteady, baxter, splinter, leonardo")
+    | req(.raised_by == null or (.raised_by | IN("both", "leonardo-security")) or ((.raised_by | type) == "string" and (.raised_by | test("^(bebop|rocksteady|shredder|baxter|splinter|leonardo)( [+] (bebop|rocksteady|shredder|baxter|splinter|leonardo))*$"))); "raised_by must be leonardo-security, both, or view names joined with +: bebop, rocksteady, shredder, baxter, splinter, leonardo")
     | req(.level == null or (.severity == "Moderate" and (.level == "High" or .level == "Medium" or .level == "Low")); "level must be High, Medium, or Low and belongs to a Moderate")
     | req(.author == null or ((.author | type) == "string" and (.author | test("^@[A-Za-z0-9][A-Za-z0-9-]{0,38}$"))); "author must be an @login")
     | req(.splinter_provenance == null or (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter")); "splinter_provenance must be splinter, leonardo-security or not-splinter")

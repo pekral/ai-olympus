@@ -588,14 +588,14 @@ test('every agent definition declares the model its role calls for', function ()
     $expected = [
         'april' => 'sonnet',
         'baxter' => 'sonnet',
-        'bebop' => 'sonnet',
+
         'casey' => 'sonnet',
         'donatello' => 'sonnet',
         'krang' => 'opus',
         'leonardo' => 'opus',
         'michelangelo' => 'opus',
         'raphael' => 'sonnet',
-        'rocksteady' => 'opus',
+
         'shredder' => 'opus',
         'splinter' => 'opus',
     ];
@@ -665,14 +665,14 @@ test(
         $expected = [
             'april' => 'medium',
             'baxter' => 'medium',
-            'bebop' => 'high',
+
             'casey' => 'high',
             'donatello' => 'high',
             'krang' => 'high',
             'leonardo' => 'high',
             'michelangelo' => 'high',
             'raphael' => 'medium',
-            'rocksteady' => 'high',
+
             'shredder' => 'high',
             'splinter' => 'high',
         ];
@@ -2198,7 +2198,7 @@ test('leonardo subjects the security plan publication to its own disclosure guar
 test('the read-only CR agent carries the web tools the third-party documentation walk requires (issue #151)', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    foreach (['rocksteady'] as $agent) {
+    foreach (['leonardo'] as $agent) {
         $content = (string) file_get_contents($packageDir . '/agents/' . $agent . '.md');
 
         // Without these two the ordered source walk's step 2 is unperformable, so the agent either
@@ -2494,7 +2494,7 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
     expect($rule)->toContain('Bash is granted for a named, closed purpose per agent');
     expect($rule)->toContain('No outbound network request of any kind');
     expect($rule)->toContain(
-        'Read-only agents (`leonardo`, `splinter`, `bebop`, `rocksteady`, `baxter`, `april`, `krang`, `casey`, `shredder`) '
+        'Read-only agents (`leonardo`, `splinter`, `baxter`, `april`, `krang`, `casey`, `shredder`) '
         . 'never create, modify, or delete a tracked file through Bash',
     );
     expect($rule)->toContain('**Residual risk — stated plainly, never assumed away.**');
@@ -2535,8 +2535,7 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
         'shredder' => 'Write, Edit, WebSearch, WebFetch',
         'raphael' => 'Write, Edit, WebSearch, WebFetch',
         'splinter' => 'Write, Edit',
-        'rocksteady' => 'Write, Edit',
-        'bebop' => 'Write, Edit, WebSearch, WebFetch',
+
         'baxter' => 'Write, Edit, WebSearch, WebFetch',
         'donatello' => 'WebSearch, WebFetch',
     ];

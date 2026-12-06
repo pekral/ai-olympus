@@ -12,14 +12,14 @@ test('every canonical agent has a project-scoped Codex adapter', function (): vo
     $expectedModels = [
         'april' => ['gpt-6-luna', 'medium'],
         'baxter' => ['gpt-6-luna', 'medium'],
-        'bebop' => ['gpt-6-luna', 'high'],
+
         'casey' => ['gpt-6-luna', 'high'],
         'donatello' => ['gpt-5.6-terra', 'high'],
         'leonardo' => ['gpt-6.1-sol', 'high'],
         'shredder' => ['gpt-6.1-sol', 'high'],
         'michelangelo' => ['gpt-6-astra', 'high'],
         'raphael' => ['gpt-6-luna', 'medium'],
-        'rocksteady' => ['gpt-6.1-sol', 'high'],
+
         'krang' => ['gpt-6.1-sol', 'high'],
         'splinter' => ['gpt-6.1-sol', 'high'],
     ];

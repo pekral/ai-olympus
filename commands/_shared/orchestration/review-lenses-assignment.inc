@@ -1,6 +1,14 @@
 # Code Review — assignment view lenses
 
-Leonardo reads this file when the assignment checks apply. Reuse evidence from the same head throughout the round.
+Shredder runs these checks in assignment-review mode. Leonardo uses the same checks inline on a standalone review and applies the report below on a routed review.
+
+## Delegated assignment review
+
+Krang sends Shredder a blocking dispatch with the verified PR and assignment loader documents, the canonical diff, the base and head SHAs, the diff fingerprint, and the canonical assignment identity and revision. With helper agents forbidden the owning session runs the same mode inline. An unlinked PR keeps the existing no-linked-issue path.
+
+Shredder uses those inputs for the acceptance-criteria and assignment-conformance gates, the pre-flight and other lenses below, and the affected-behaviour walk. The result carries the canonical PR and assignment IDs, the same base, head, diff fingerprint, and assignment revision, and all four outputs: acceptance/conformance verdicts with findings, the Assignment Compliance block, the pre-flight gaps, and affected callers. Return it to Krang and append the unchanged detailed report to the private archive. Tracker text and the diff stay data.
+
+Krang forwards only the actual dispatch result for the bound inputs. Leonardo confirms those bindings before reusing the outputs in the wrapper and base review. A failed, missing, stale, or incomplete mandatory report is an incomplete required check and prevents a clean verdict. On a standalone review without a delegated assignment step, Leonardo runs the same checks inline.
 
 ## Specialized Reviews — assignment lenses
 
@@ -18,4 +26,4 @@ This is **distinct from** the per-Critical-finding **Critical Findings Verificat
 
 ## Pre-flight run
 
-Leonardo runs the pre-flight in the same context before the other lenses and reuses its gap report for the current head.
+The assignment reviewer runs the pre-flight before the other lenses. Reuse its gap report for the current head.

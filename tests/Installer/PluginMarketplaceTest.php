@@ -108,6 +108,7 @@ test('the surviving slash command installs into the Claude Code project director
         // and agent it delegates to was already installed.
         expect(is_file($root . '/.claude/commands/do-it.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/prepare-issue-for-merge.md'))->toBeTrue();
+        expect(is_file($root . '/.claude/commands/prepare-pr-for-merge.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/merge-next-issue.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/redesign-page.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/report-code-review.md'))->toBeTrue();
@@ -116,7 +117,7 @@ test('the surviving slash command installs into the Claude Code project director
         expect(is_file($root . '/.claude/command-support/_shared/krang-workflow.inc'))->toBeTrue();
 
         $claudeCommandFiles = glob($root . '/.claude/commands/*.md');
-        expect(is_array($claudeCommandFiles) ? count($claudeCommandFiles) : 0)->toBe(6);
+        expect(is_array($claudeCommandFiles) ? count($claudeCommandFiles) : 0)->toBe(7);
 
         // Codex has no native user-defined slash commands. Its root instructions load these
         // contracts before a user-facing skill, so both platforms use the same routing rules.
@@ -145,9 +146,15 @@ test('commands ships exactly the commands the package exposes', function (): voi
     $names = array_map(static fn (string $path): string => basename($path), is_array($files) ? $files : []);
     sort($names);
 
-    expect($names)->toBe(
-        ['do-it.md', 'merge-next-issue.md', 'prepare-issue-for-merge.md', 'redesign-page.md', 'report-code-review.md', 'test-assignment.md'],
-    );
+    expect($names)->toBe([
+        'do-it.md',
+        'merge-next-issue.md',
+        'prepare-issue-for-merge.md',
+        'prepare-pr-for-merge.md',
+        'redesign-page.md',
+        'report-code-review.md',
+        'test-assignment.md',
+    ]);
 
     $markdown = [];
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/commands'));
@@ -160,7 +167,7 @@ test('commands ships exactly the commands the package exposes', function (): voi
 
     // Claude discovers plugin commands recursively. Support contracts are `.inc` files, so this
     // repository exposes no nested internal command through the marketplace channel.
-    expect($markdown)->toHaveCount(6);
+    expect($markdown)->toHaveCount(7);
 });
 
 test('both installation paths are documented with the difference between them', function (): void {

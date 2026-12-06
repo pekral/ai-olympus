@@ -39,7 +39,7 @@ The engine never decides whether the NoSQL part runs. `pgsql` runs the PostgreSQ
 
 ## Parallel CR round
 
-`krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `splinter`, and `raphael` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Code review round*). The review has not finished yet, so the round changes four steps of the *Workflow* and adds a fifth:
+`krang` dispatches you for an explicitly requested separate database view, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Code review round*). The review has not finished yet, so the round changes four steps of the *Workflow* and adds a fifth:
 `krang` dispatches `casey` only when the trusted `reviewer dispatch:` record says `casey=run`. A skip stays in `krang`'s ledger and does not create a `casey` handoff.
 
 
