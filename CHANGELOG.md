@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: the GitHub review publisher keeps the reproducer of a finding from a security review view out of the public review body on a public repository, whatever type the finding carries.
 - 🐛 **Fixed**: `/merge-next-issue` selects only an issue whose author holds write or admin permission on the repository, and names every skipped issue. The preventive memory read puts every path of its query command in single quotes.
 - 🐛 **Fixed**: every heavy command takes a slot of the CPU semaphore (`lock.cpu-slots`, 2 by default), not only static analysis and the fixers. A test run, a full gate, and a dependency install of one project no longer run beside the heavy runs of other projects without a limit, so Claude Code, Codex, Cursor, and Google Antigravity working on the same machine run at most that many heavy commands at once. A command that runs under a holder's locks counts against the holder's slot.
 - 🐛 **Fixed**: a finding about an author checklist no longer gets a security mark just because “author” contains “auth”. Per issue #824.
