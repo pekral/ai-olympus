@@ -59,22 +59,30 @@ Missing `for`/`id` pairing and disconnected error messages are the most commonly
 ### Error association with Livewire
 
 ```blade
-<label for="email">Email <span aria-hidden="true">*</span></label>
-<input
-    id="email"
-    type="email"
-    wire:model.blur="email"
-    autocomplete="email"
-    @error('email') aria-invalid="true" aria-describedby="email-error" @enderror
->
-@error('email')
-    <span id="email-error" role="alert" class="text-danger">{{ $message }}</span>
-@enderror
+<form wire:submit="save">
+    <label for="email">Email <span aria-hidden="true">*</span></label>
+    <p id="email-hint">Use the address that receives account messages.</p>
+    <input
+        id="email"
+        type="email"
+        wire:model.blur="email"
+        autocomplete="email"
+        aria-describedby="email-hint @error('email') email-error @enderror"
+        @error('email') aria-invalid="true" @enderror
+    >
+    <div id="email-error">
+        @error('email')
+            <p role="alert" class="text-danger">{{ $message }}</p>
+        @enderror
+    </div>
+
+    <button type="submit" wire:loading.attr="disabled" wire:target="save">Save</button>
+</form>
 ```
 
-`@error` controls both the `aria-invalid`/`aria-describedby` wiring and the message, so the link is always consistent with the validation state. Use `fieldset`/`legend` to group related controls (radio sets, address blocks).
+Keep the error container in the DOM and add its ID to `aria-describedby` only while server validation reports an error. On the next valid submit, Livewire removes the error text and `aria-invalid`; do not move focus to a success banner. Use `fieldset`/`legend` to group related controls (radio sets, address blocks).
 
-**Filament forms** already emit connected labels, `aria-describedby` error wiring, and required markers. Reuse Filament form components instead of hand-rolling markup; do not strip their generated attributes.
+**Filament v4 forms** generate label, description, validation-error, and required-field associations for their native components. Reuse them rather than rebuilding the markup. A custom `aria-describedby` attribute can replace generated IDs, so preserve the generated description IDs, inspect the rendered field, and verify the installed Filament version before extending the attribute.
 
 ---
 
@@ -131,41 +139,44 @@ Every interactive element must be reachable and operable by keyboard alone. Buil
 ### Modal / dialog with focus trap
 
 ```blade
-<div x-data="{ open: @entangle('showModal') }" x-show="open" x-cloak
-     role="dialog" aria-modal="true" aria-labelledby="modal-title"
-     x-on:keydown.escape.window="open = false"
-     x-trap.noscroll="open"
-     {{-- x-trap (Alpine focus plugin) cycles Tab/Shift+Tab inside and restores focus on close --}}
-     tabindex="-1">
-    <h2 id="modal-title">{{ $title }}</h2>
-    {{ $slot }}
-    <button type="button" wire:click="$set('showModal', false)">Close</button>
+<div x-data="{ open: false, close() { this.open = false } }">
+    <button type="button" x-ref="opener" x-on:click="open = true">Edit profile</button>
+
+    <div x-show="open" x-cloak
+         role="dialog" aria-modal="true" aria-labelledby="profile-modal-title"
+         x-on:keydown.escape.window="close()"
+         x-trap.inert.noscroll="open">
+        <h2 id="profile-modal-title">Edit profile</h2>
+        {{ $slot }}
+        <button type="button" x-on:click="close()">Close</button>
+    </div>
 </div>
 ```
 
-`x-trap` from the official Alpine Focus plugin handles the trap and restoring focus to the opener. If the plugin is not installed, save `document.activeElement` on open and call `.focus()` on it when closing.
+`x-trap` from the official Alpine Focus plugin cycles Tab/Shift+Tab inside the dialog and restores focus to the opener by default. Check the real interaction: if a Livewire update removes the opener, focus the logical next control instead. Filament v4 native modals already manage their focus trap and restore focus by default; do not duplicate that behaviour unless custom modal code changes it.
 
 ---
 
 ## Focus & live regions for Livewire updates
 
-A Livewire request swaps DOM fragments; focus and announcements must survive it.
+A Livewire request morphs DOM fragments. Focus and announcements must survive that update.
 
 - **Loading feedback:** `wire:loading` / `wire:target` toggle visible state without script.
 - **Announce async results** with a polite live region so screen readers hear them:
 
 ```blade
-<div aria-live="polite" aria-atomic="true" class="sr-only">
+{{-- Render this container before the request can put text in it. --}}
+<div role="status" aria-atomic="true" class="sr-only">
     <span wire:loading wire:target="save">Saving…</span>
+    @if (session('status'))
+        <span>{{ session('status') }}</span>
+    @endif
 </div>
-@if (session('status'))
-    <div role="status" aria-live="polite">{{ session('status') }}</div>
-@endif
 ```
 
 - **Urgent errors** use `aria-live="assertive"` (or `role="alert"`), nothing else.
-- **Return focus after a modal closes** — dispatch a Livewire/Alpine event and `.focus()` the trigger, or rely on `x-trap`.
-- **Preserve focus across re-render** — give moving elements a stable `wire:key`; without it Livewire may discard the focused node.
+- **Return focus after a modal closes** — use `x-trap` or focus the trigger yourself; when that trigger no longer exists, focus the logical next control.
+- **Preserve focus across re-render** — Livewire normally retains stable DOM state. Use a persistent wrapper around conditionally-created controls, and use `wire:key` for changing or re-ordered collections; a key alone does not guarantee focus preservation.
 - **Disable controls during requests** with `wire:loading.attr="disabled"` so double-submits are blocked accessibly.
 
 ---
@@ -200,7 +211,7 @@ These criteria are the ones templated Blade/Livewire UI most often misses. They 
 
 ### Target size — SC 2.5.8 (AA)
 
-Interactive targets must be at least **24×24 CSS px** (or have 24px spacing around them). Icon-only buttons and tight table-row actions are the usual offenders.
+Interactive targets must be at least **24×24 CSS px**. A smaller target is allowed only when the centre of every adjacent target is at least 24 CSS px away. Icon-only buttons and tight table-row actions are the usual offenders.
 
 ```blade
 {{-- BAD: 16px hit area --}}
@@ -226,6 +237,10 @@ Every focusable element needs a clearly visible focus indicator. Never strip the
 <button class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
         wire:click="save">Save</button>
 ```
+
+### Focus not obscured — SC 2.4.11 (AA)
+
+SC 2.4.7 checks that a focus indicator is visible. SC 2.4.11 separately requires that author-created content does not completely hide the focused component. Test keyboard scrolling with sticky headers, fixed action bars, popovers, and open dialogs at the supported viewport sizes. Give the scrolling container enough `scroll-padding` or the focused target enough `scroll-margin` for the fixed UI; do not treat a visible ring behind a header as passing.
 
 ### Redundant entry — SC 3.3.7 (A)
 
@@ -261,6 +276,38 @@ When validation fails and a fix is known, the message must suggest the correctio
 
 ---
 
+## Reproducible keyboard and dynamic-state checks
+
+Run this short walkthrough in the host project. An automated scan cannot prove the interaction or a screen reader announcement.
+
+1. Tab to a dialog trigger, press Enter or Space, and confirm focus enters the dialog. Tab and Shift+Tab must stay inside it; Escape and Close must return focus to the trigger, or to the logical next control when that trigger disappeared.
+2. Submit the form with an invalid server-side value. Confirm the field has `aria-invalid`, its error is announced and associated through `aria-describedby`, and focus stays where the user can correct the value. Correct it and submit again; confirm the error is removed and the persistent status region announces the result without receiving focus.
+3. Use only Tab and Shift+Tab to reach every control after a Livewire update. Confirm a fixed header, action bar, popover, or dialog never completely covers the focused control.
+4. Repeat the dialog and validation flow with the screen reader and browser combinations the host project supports. Record unsupported combinations as a verification gap, not as a pass.
+
+### Playwright + axe for a concrete invalid state
+
+Use this only in a consuming project that already has Playwright and `@axe-core/playwright`; this skill does not add either dependency. The scan proves the rendered invalid state has no axe violation in the form. It does not replace the manual walkthrough above.
+
+```ts
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+test('registration exposes the server validation error', async ({ page }) => {
+    await page.goto('/register');
+    await page.getByLabel('Email').fill('not-an-email');
+    await page.getByRole('button', { name: 'Create account' }).click();
+
+    await expect(page.getByRole('alert')).toContainText('Enter a valid email address.');
+    await expect(page.getByLabel('Email')).toHaveAttribute('aria-describedby', /email-error/);
+
+    const results = await new AxeBuilder({ page }).include('form').analyze();
+    expect(results.violations).toEqual([]);
+});
+```
+
+---
+
 ## Anti-patterns
 
 ```blade
@@ -276,18 +323,33 @@ When validation fails and a fix is known, the message must suggest the correctio
 ## Checklist
 
 - [ ] Every `<input>`/`<select>`/`<textarea>` has a connected `<label for>`.
-- [ ] Errors link via `@error` → `aria-describedby` and carry `role="alert"`.
+- [ ] Server-validation errors link via `@error` → `aria-describedby`, carry `role="alert"`, and are removed after a corrected submit.
 - [ ] No `wire:click`/`x-on:click` on a `<div>`/`<span>` without role, `tabindex`, and key handling.
 - [ ] Icon-only buttons have `aria-label`; their icons are `aria-hidden`.
 - [ ] Decorative images use `alt=""` and `aria-hidden="true"`.
-- [ ] Modals trap focus and restore it on close (`x-trap` or manual save/restore).
-- [ ] Async Livewire results announce via `aria-live`; controls disable during requests.
-- [ ] Moving elements have a stable `wire:key` so focus survives re-render.
+- [ ] Modals trap focus and restore it on close (`x-trap` or manual save/restore); native Filament modal focus behaviour is not duplicated.
+- [ ] Async Livewire results announce through a status container that exists before its text; controls disable during requests.
+- [ ] Livewire conditionals retain a stable wrapper; changing collections use `wire:key`; focus is checked after updates.
 - [ ] Token color pairs meet AA contrast in light and dark; state is not color-only.
 - [ ] Animations respect `motion-reduce:` / `prefers-reduced-motion`.
 - [ ] Interactive targets are at least 24×24 CSS px (SC 2.5.8).
 - [ ] Focus indicators are visible via `focus-visible:` and never stripped without replacement (SC 2.4.7).
+- [ ] Sticky or overlaying UI never completely obscures the focused control after keyboard scroll (SC 2.4.11).
 - [ ] Multi-step flows never re-ask data already entered (SC 3.3.7).
 - [ ] Drag-to-reorder interactions have a single-pointer alternative (SC 2.5.7).
 - [ ] Validation messages suggest the correction without leaking sensitive data (SC 3.3.3).
 - [ ] Filament's generated accessibility attributes are left intact.
+- [ ] The manual dialog, invalid-submit, corrected-submit, and screen-reader walkthrough is recorded for the host project.
+
+---
+
+## References
+
+- [WCAG 2.2 — Target Size (Minimum) (2.5.8)](https://www.w3.org/TR/WCAG22/#target-size-minimum)
+- [WCAG 2.2 — Focus Visible (2.4.7)](https://www.w3.org/TR/WCAG22/#focus-visible)
+- [WCAG 2.2 — Focus Not Obscured (Minimum) (2.4.11)](https://www.w3.org/TR/WCAG22/#focus-not-obscured-minimum)
+- [WCAG 2.2 — Status Messages (4.1.3)](https://www.w3.org/TR/WCAG22/#status-messages)
+- [WAI-ARIA Authoring Practices — Modal Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+- [Livewire 3 — Morphing](https://livewire.laravel.com/docs/3.x/morphing)
+- [Filament 4 — Form field accessibility](https://filamentphp.com/docs/4.x/forms/overview#associating-instructions-and-validation-errors-with-inputs)
+- [Playwright — Accessibility testing](https://playwright.dev/docs/accessibility-testing)
