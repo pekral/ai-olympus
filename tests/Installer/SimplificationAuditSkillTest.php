@@ -47,7 +47,7 @@ test('no skill or agent but the code review wires simplification-audit as a step
     sort($callers);
 
     // Diff mode runs in every code review: the reviewer and the lens list name it, and no other caller does.
-    expect($callers)->toBe(['agents/leonardo.md', 'agents/rocksteady.md', 'commands/_shared/orchestration/review-lenses-quality.inc']);
+    expect($callers)->toBe(['agents/leonardo.md', 'commands/_shared/orchestration/review-lenses-quality.inc']);
 });
 
 test('simplification-audit forbids every write, run, and publish an audit could reach for', function (): void {

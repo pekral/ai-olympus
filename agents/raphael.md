@@ -47,7 +47,7 @@ A QA pass touches the one thing no other agent in this roster touches: a live in
 
 ## Parallel CR round
 
-`krang` dispatches you beside `bebop`, `rocksteady`, `baxter`, `splinter`, and `casey` in each code review round, and `leonardo` runs after the barrier (`commands/_shared/krang-workflow.inc` *Code review round*).
+`krang` dispatches you when the round requires a walkthrough, before `leonardo` begins its review (`commands/_shared/krang-workflow.inc` *Code review round*).
 `krang` dispatches `raphael` only when the trusted `reviewer dispatch:` record says `raphael=run` and interactive testing is on. A skip stays in `krang`'s ledger and does not create a QA handoff.
 
 

@@ -1,5 +1,5 @@
 <div align="left">
-    <img alt="AI Olympus — twelve AI agents for Laravel and PHP, available in Claude Code, Codex, and Cursor" src="assets/logo.webp" width="960" height="480">
+    <img alt="AI Olympus — ten AI agents for PHP and Laravel" src="assets/logo.webp" width="960" height="480">
 
 <h1>AI Olympus</h1>
 
@@ -10,7 +10,7 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 80 reusable skills, and twelve specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 80 reusable skills, and ten specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5,
 
 ## Installation
 
-Once `0.6.1` is published on Packagist, run these commands from your Composer project root:
+Install the current release from your Composer project root.
 
 ```bash
 composer require pekral/ai-olympus:0.6.1 --dev
@@ -40,8 +40,8 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
-- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the twelve agents and their Codex adapters
-- `.claude/commands` — the six Claude Code slash commands; their shared support is in `.claude/command-support`
+- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the ten agents and their Codex adapters
+- `.claude/commands` — the seven Claude Code slash commands; their shared support is in `.claude/command-support`
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
 - `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
 - `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
@@ -58,7 +58,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 /plugin install ai-olympus@ai-olympus
 ```
 
-This loads all 80 skills, the twelve agents, and the six commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+This loads all 80 skills, the ten agents, and the seven commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Configuration
 
@@ -124,6 +124,8 @@ With several references, or with the optional `--merge` flag, the same command p
 /do-it add the CSV export of orders, then a date filter for it, and fix the typo on the login page
 ```
 
+Claude Code also accepts `/prepare-pr-for-merge` as an alias for `/prepare-issue-for-merge`.
+
 The six command workflows have these Codex skill names; pass the same arguments after the name:
 
 | Claude Code command | Codex skill |
@@ -139,7 +141,9 @@ To publish a release, explicitly invoke `/publish-github-release <version>` in C
 
 [`rules/compound-engineering/orchestration.md`](rules/compound-engineering/orchestration.md) *Starting the orchestrator — the top-level role and the nested hand-over* explains why `krang` is not started as a subagent.
 
-`krang` routes implementation to `donatello`, each code review round to the independent views `bebop` (assignment), `rocksteady` (quality), `baxter` (tests), `splinter` (security), `raphael` (interactive testing, when the change is user-visible), and `casey` (an advisory database report) in parallel, and then to `leonardo`, which merges their reports and publishes the one review, a page redesign to `michelangelo` before anything is built, context retrieval to `shredder` when the relevance gate asks for it, and the final report to `april`. Merging stays a separate, explicit step. For a hotfix, only you can start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex): it runs one security-only check of the diff, stops on a Critical finding or a check that did not complete, and otherwise merges when CI on the head commit is green or the quality gate passed on that exact commit.
+`krang` routes implementation to `donatello`. In a routed review, `shredder` checks the change against the linked assignment. `leonardo` owns quality, tests, security, and applicable database analysis, and publishes one consolidated review. When interactive testing is selected, `raphael` supplies walkthrough results for the same PR revision before review. See the [review workflow contract](commands/_shared/krang-workflow.inc).
+
+`krang` routes page redesign to `michelangelo`, context retrieval to `shredder` when needed, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
 A batch unit first tries `gh pr update-branch --rebase` to reach the latest default branch. When that stops on a conflict, `donatello` resolves it locally. On a repository with CI it force-pushes the rebased branch back into the same pull request with `--force-with-lease` and waits for CI. Without CI it opens a new pull request on a new `<branch>-vN` branch, and nothing is force-pushed: `krang` alone closes the pull request that the new one supersedes, after a pointer comment, and every helper agent only reports the replaced number.
 
@@ -152,7 +156,7 @@ A batch unit first tries `gh pr update-branch --rebase` to reach the latest defa
 | Agents | Shared role definitions with Codex and Cursor adapters | `.claude/agents`, `.codex/agents`, `.codex/agent-instructions`, `.cursor/agents` |
 | Commands | `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` | `.claude/commands` (support: `.claude/command-support`); `.codex/commands`; Cursor uses the matching shared skill |
 
-The Markdown files in `.codex/rules` are an instruction library, **not native Codex command-approval rules**: the root `AGENTS.md` tells Codex which of them to read. The six slash commands are installed for Claude Code only. Codex loads the matching command contracts before it invokes the corresponding skill.
+The Markdown files in `.codex/rules` are an instruction library, **not native Codex command-approval rules**: the root `AGENTS.md` tells Codex which of them to read. The seven slash commands are installed for Claude Code only. Codex loads the matching command contracts before it invokes the corresponding skill.
 
 The workflows require tests for the changed behaviour and zero Critical and no undeferred Moderate review findings before merge. On a pull request from a branch of the same repository, a converged code review with no blocking finding counts as the approval, because GitHub does not let the author approve their own pull request. A pull request from a fork still needs a GitHub approval. One opt-in path replaces the review and the CI wait. A project sets `merge.low-risk-path: true` and `risk.critical-paths` in its manifest; then, when the default-branch copy of `commands/_shared/classify-risk.sh --merge-risk` answers `low-risk-merge=yes` for the exact head (a `FAST` diff of regular application source and test files inside the allow-list in that script header, none of them critical for the project), `merge-github-pr` reads the diff in one security-only check, then merges on a green full quality gate of that head. Without the opt-in every merge keeps the review and green CI.
 
@@ -166,15 +170,13 @@ The roster is named after Teenage Mutant Ninja Turtles characters. Each agent st
 |---|---|---|---|---|
 | <img src="assets/agents/thumbnails/krang.png" alt="Krang avatar" width="40"> | `krang` | orchestrator, the front door | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/donatello.png" alt="Donatello avatar" width="40"> | `donatello` | implementer, opens a draft PR | `sonnet` · high | `gpt-5.6-terra` · high |
-| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | merges the review views and publishes the one review, read-only | `opus` · high | `gpt-6.1-sol` · high |
+| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | runs and publishes the consolidated review, read-only on project code | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/splinter.png" alt="Splinter avatar" width="40"> | `splinter` | independent security reviewer, read-only | `opus` · high | `gpt-6.1-sol` · high |
-| <img src="assets/agents/thumbnails/bebop.png" alt="Bebop avatar" width="40"> | `bebop` | assignment view of a review, read-only | `sonnet` · high | `gpt-6-luna` · high |
-| <img src="assets/agents/thumbnails/rocksteady.png" alt="Rocksteady avatar" width="40"> | `rocksteady` | quality view of a review, read-only | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/baxter.png" alt="Baxter Stockman avatar" width="40"> | `baxter` | test view of a review, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/raphael.png" alt="Raphael avatar" width="40"> | `raphael` | acceptance tester on a local instance, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/michelangelo.png" alt="Michelangelo avatar" width="40"> | `michelangelo` | page redesign proposal | `opus` · high | `gpt-6-astra` · high |
 | <img src="assets/agents/thumbnails/casey.png" alt="Casey Jones avatar" width="40"> | `casey` | advisory database report, read-only | `sonnet` · high | `gpt-6-luna` · high |
-| <img src="assets/agents/thumbnails/shredder.png" alt="Shredder avatar" width="40"> | `shredder` | context retrieval, read-only | `opus` · high | `gpt-6.1-sol` · high |
+| <img src="assets/agents/thumbnails/shredder.png" alt="Shredder avatar" width="40"> | `shredder` | assignment review and context retrieval, read-only | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/april.png" alt="April O’Neil avatar" width="40"> | `april` | final tracker report and announcements | `sonnet` · medium | `gpt-6-luna` · medium |
 
 Role boundaries, the handoff contract, and the avatar assets are in [`docs/agents.md`](docs/agents.md). Running a single specialist, the six command workflows, and how agents hand work over are in [`docs/workflows.md`](docs/workflows.md).
@@ -187,7 +189,7 @@ Every `krang` run classifies the task with `commands/_shared/classify-risk.sh`, 
 
 A code review covers four areas and nothing else: functionality against the assignment, security, database optimisation, and code rules. It drops every point outside the assignment, proposes no follow-up issue, and still reports a security vulnerability found outside the assignment. Architecture is reviewed through ten principles with one finding shape (changed location, concrete problem, impact, smallest remedy). A duplicated piece of existing logic is a Moderate finding, and a Moderate finding still blocks the merge.
 
-From the second round of a review-and-fix loop, `leonardo` raises only new Critical findings and every security finding; an earlier finding stays tracked until it is fixed. The `Review findings` section of the non-technical report (`pr-summary`) lists only the points that must be resolved before the merge. The owners are `rules/code-review/general.md` (*What a code review checks, and nothing else*, *Later rounds raise only new Critical findings*, *Reuse Existing Logic*) and `rules/code-review/core-analysis.md` (*Architecture principles*).
+From the second round of a review-and-fix loop, `leonardo` raises only new Critical findings and every security finding. Earlier findings stay tracked until the workflow resolves them. In JIRA, `pr-summary` labels each listed finding with the decision to fix it in the current ticket or address it in a follow-up. The opening paragraph links tasks that already cover findings. The review rules are in [`rules/code-review/general.md`](rules/code-review/general.md) and [`rules/code-review/core-analysis.md`](rules/code-review/core-analysis.md).
 
 ### Safety guards
 
@@ -232,7 +234,13 @@ Review the [changelog](CHANGELOG.md) before changing the version constraint, sav
 
 ## Changelog
 
-See [CHANGELOG](CHANGELOG.md).
+[AI Olympus 0.6.1](https://github.com/pekral/ai-olympus/releases/tag/0.6.1) was released on 6 December 2026.
+
+- Every heavy command, including a test run, a full gate, and a dependency install, takes a shared CPU slot.
+- `/merge-next-issue` considers only issues whose authors have write or admin access to the repository and reports the issues it skips.
+- GitHub and JIRA review summaries open with the remaining work and who needs to act. Public GitHub reviews withhold reproduction code from security review findings.
+
+See the [full changelog](CHANGELOG.md).
 
 ## Contributing
 

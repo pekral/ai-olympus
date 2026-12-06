@@ -1,6 +1,6 @@
 ---
 name: baxter
-description: "Use in every code review round, beside bebop, rocksteady, splinter, raphael, and casey: baxter is the test view. It reads one pull-request head for the tests of the change and returns one report: the changed-line coverage verdict, the acceptance-criteria test mapping, the test-integrity scan with the regression proof, and the test-value lens of test-audit. It runs no security, quality, or assignment lens, publishes nothing, and appends its report to the shared brief; leonardo merges every view into the one CR comment. Read-only — never edits, commits, pushes, or merges."
+description: "Use when the operator explicitly requests a separate test review view: baxter is the test view. It reads one pull-request head for the tests of the change and returns one report: the changed-line coverage verdict, the acceptance-criteria test mapping, the test-integrity scan with the regression proof, and the test-value lens of test-audit. It runs no security, quality, or assignment lens, publishes nothing, and appends its report to the shared brief; leonardo merges every view into the one CR comment. Read-only — never edits, commits, pushes, or merges."
 tools: Read, Glob, Grep, Bash
 disallowedTools: Write, Edit, WebSearch, WebFetch
 model: sonnet

@@ -21,8 +21,7 @@ function parallelViewsLensFiles(): array
 {
     return [
         'baxter' => ['commands/_shared/orchestration/review-lenses-tests.inc'],
-        'bebop' => ['commands/_shared/orchestration/review-lenses-assignment.inc'],
-        'rocksteady' => ['commands/_shared/orchestration/review-lenses-quality.inc'],
+        'shredder' => ['commands/_shared/orchestration/review-lenses-assignment.inc'],
     ];
 }
 
@@ -53,12 +52,11 @@ test('the view contract is self-contained and never names the definition of leon
 dataset('instruction size budgets', [
     'assignment lens file' => ['commands/_shared/orchestration/review-lenses-assignment.inc', 7_000],
     'baxter definition' => ['agents/baxter.md', 7_500],
-    'bebop definition' => ['agents/bebop.md', 7_500],
     'database lens file' => ['commands/_shared/orchestration/review-lenses-database.inc', 20_000],
     'leonardo analysis modes' => ['commands/_shared/orchestration/leonardo-analysis-modes.inc', 15_000],
     'leonardo definition' => ['agents/leonardo.md', 88_000],
     'quality lens file' => ['commands/_shared/orchestration/review-lenses-quality.inc', 46_000],
-    'rocksteady definition' => ['agents/rocksteady.md', 10_500],
+    'shredder definition' => ['agents/shredder.md', 14_000],
     'specialized reviews index' => ['commands/_shared/orchestration/specialized-reviews.inc', 29_000],
     'test lens file' => ['commands/_shared/orchestration/review-lenses-tests.inc', 4_500],
     'view contract' => ['commands/_shared/orchestration/review-view-contract.inc', 15_500],
@@ -86,10 +84,10 @@ test('the instructions a view loads stay far below the instructions leonardo loa
 test('the Bash capability boundary names the web, read-only, worktree, and audit rosters of the views (issue #763)', function (): void {
     $rule = parallelViewsRaw('rules/compound-engineering/orchestration.md');
 
-    expect($rule)->toContain('(granted only to `leonardo`, `splinter`, and `rocksteady`)')
-        ->and($rule)->toContain('**Read-only agents (`leonardo`, `splinter`, `bebop`, `rocksteady`, `baxter`, `april`, `krang`, `casey`, `shredder`)')
+    expect($rule)->toContain('(granted only to `leonardo` and `splinter`)')
+        ->and($rule)->toContain('**Read-only agents (`leonardo`, `splinter`, `baxter`, `april`, `krang`, `casey`, `shredder`)')
         ->and($rule)->toContain(
-            'for `leonardo`, `splinter`, `bebop`, `rocksteady`, and `baxter` only, a review worktree under `.claude/worktrees/agent-cr-*-<view>`',
+            'for `leonardo`, `splinter`, `shredder`, and `baxter` only, a review worktree under `.claude/worktrees/agent-cr-*-<view>`',
         )
-        ->and($rule)->toContain('(`leonardo`, `splinter`, and `rocksteady` only) its `WebFetch` / `WebSearch` calls');
+        ->and($rule)->toContain('(`leonardo` and `splinter` only) its `WebFetch` / `WebSearch` calls');
 });

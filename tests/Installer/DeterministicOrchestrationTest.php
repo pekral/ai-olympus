@@ -17,6 +17,7 @@ test('every deterministic orchestration helper is shipped, executable, and self-
         'plan-route',
         'plan-parallel',
         'check-handoff',
+        'implementation-handoff',
         'render-report',
         'record-metrics',
         'read-manifest',
@@ -202,6 +203,18 @@ test('handoffs are bounded, structured, and keep evidence out of the document', 
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
     expect($donatello)->toContain('<commands>/_shared/check-handoff.sh --role implementation');
     expect($donatello)->toContain('never paste a diff, never paste test output');
+});
+
+test('the initial implementation consumes the versioned result before advancing to review', function (): void {
+    $handoff = packageSource('commands/_shared/orchestration/implementation-handoff.inc');
+    $workflow = packageSection(krangContractText(), '## The end-to-end run', '## Output');
+
+    expect($workflow)->toMatch('/run \*Accept the result\*.*After accepting a `completed` result, \*\*re-classify/s')
+        ->and($handoff)->toContain('implementation-handoff.sh accept', 'Retain the PR journal through a crash')
+        ->and(packageSource('skills/resolve-issue/references/pull-request.md'))->toContain(
+            'use its `open-pr` helper with the original title and body file',
+        )
+        ->and(packageSource('agents/donatello.md'))->toContain('A recovered PR uses that section\'s recovery path');
 });
 
 test('the routine report is rendered from run data, and april is reserved for real writing', function (): void {

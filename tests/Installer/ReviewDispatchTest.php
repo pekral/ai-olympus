@@ -13,6 +13,16 @@ test('delivery and review-only use the same single-reviewer round and bound late
         ->and($round)->not->toContain('Task call to `bebop`', 'round views:', 'splinter-not-run.inc', '.view-');
 });
 
+test('Shredder checks a linked assignment before Leonardo owns the quality review and publication', function (): void {
+    $round = packageSection(packageSource('commands/_shared/krang-workflow.inc'), '## Code review round', '## Review-only mode');
+    $assignment = packageSource('commands/_shared/orchestration/review-lenses-assignment.inc');
+
+    expect($round)->toMatch('/dispatch `shredder` in assignment-review mode.*Send one blocking Task to `leonardo`/s')
+        ->and($assignment)->toContain('same base, head, diff fingerprint, and assignment revision', 'incomplete required check')
+        ->and(packageSource('agents/shredder.md'))->toContain('## Assignment review mode', 'review-lenses-assignment.inc')
+        ->and(packageSource('agents/leonardo.md'))->toContain('review-lenses-quality.inc');
+});
+
 test('one inline review covers the required lenses and preserves the merge blockers', function (): void {
     $review = packageSource('agents/leonardo.md');
     $lenses = packageSource('commands/_shared/orchestration/specialized-reviews.inc');

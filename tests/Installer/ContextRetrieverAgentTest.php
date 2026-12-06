@@ -21,10 +21,10 @@ test('shredder ships on both platforms as a read-only agent with its own Codex t
         ->and($codex)->toContain('First read `.codex/agent-instructions/shredder.md` in full');
 });
 
-test('shredder never solves the task and runs only on a verdict that asked for context (issue #133)', function (): void {
+test('Shredder context mode only reads sources enabled by the relevance gate', function (): void {
     $shredder = (string) file_get_contents(dirname(__DIR__, 2) . '/agents/shredder.md');
 
-    expect($shredder)->toContain('**You never solve the task.** You do not implement, review, plan, analyse a problem')
+    expect($shredder)->toContain('Every other dispatch is context retrieval and starts only on a relevance verdict that requires context')
         ->and($shredder)->toContain('When `gate.context_required` is not `true`, stop with `Blocked: the gate did not require context`')
         ->and($shredder)->toContain('A source the gate disabled is not queried at all')
         ->and($shredder)->toContain('give them the same `key`, so the script returns the fact once with every reference')

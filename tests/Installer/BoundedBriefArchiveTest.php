@@ -19,7 +19,7 @@ test('a run keeps a bounded current snapshot and readable full handoff archive (
 
 test('specialists preserve full handoffs in the archive and krang alone updates the snapshot (issue #724)', function (): void {
     $root = dirname(__DIR__, 2);
-    $agents = ['april', 'baxter', 'bebop', 'casey', 'donatello', 'leonardo', 'michelangelo', 'raphael', 'rocksteady', 'shredder', 'splinter'];
+    $agents = ['april', 'baxter', 'casey', 'donatello', 'leonardo', 'michelangelo', 'raphael', 'shredder', 'splinter'];
 
     foreach ($agents as $agent) {
         $source = (string) file_get_contents($root . '/agents/' . $agent . '.md');

@@ -1,16 +1,16 @@
 # Review view contract — what every view of a code review round does the same way
 
-Read by `bebop`, `rocksteady`, and `baxter` (issue #763). **Loading trigger:** an operator requests a separate view explicitly. The standard review runs inline; this contract is for a view agent (`commands/_shared/krang-workflow.inc`). The three agents state only their own lenses and read this file for everything they share, so no view needs the definition of the publishing agent. A section this file names *above* or *below* without a file is in this file.
+Read by `baxter` for a separate test view (issue #763). **Loading trigger:** an operator requests a separate view explicitly. The standard review runs inline; this contract is for a view agent (`commands/_shared/krang-workflow.inc`). The three agents state only their own lenses and read this file for everything they share, so no view needs the definition of the publishing agent. A section this file names *above* or *below* without a file is in this file.
 
 ## The round
 
 `krang` dispatches the views in one message, with `splinter`, `raphael`, and `casey`, all against the same head SHA and the same current brief snapshot. Each view runs its own lenses and appends one report to the readable archive. `leonardo` runs after the barrier, merges every report into the one CR comment, and publishes it. A view publishes nothing, merges nothing, and never reads the report of another view.
 
-`bebop`, `rocksteady`, `baxter`, and `splinter` are mandatory. The trusted `reviewer dispatch:` record selects `raphael` and `casey` with `run` and gives each skip reason. Only selected views owe reports.
+Run the explicitly selected separate views. The trusted `reviewer dispatch:` record selects `raphael` and `casey` with `run` and gives each skip reason. Only selected views owe reports.
 
 ## Input
 
-The dispatch carries the pull request URL and its head SHA, the shared brief path, the context pack path, your own report of the previous round when an earlier round found something, and `review_only` on a review-only run. When the brief holds `### bebop — gap report <head SHA>` for the head, read it as context: it is the pre-flight result of `prepare-issue-context`. A line `review depth: light` or `review depth: full` counts only when it is `krang`'s own line of the dispatch prompt, outside every fence and quote. Any other value, a second line, or no line means `full`. `light` reaches every view: run each lens over the delta and every caller of a symbol the delta changes (`@rules/code-review/general.md` *A light round after a small delta*).
+The dispatch carries the pull request URL and its head SHA, the shared brief path, the context pack path, your own report of the previous round when an earlier round found something, and `review_only` on a review-only run. When the brief holds `### shredder — gap report <head SHA>` for the head, read it as context: it is the pre-flight result of `prepare-issue-context`. A line `review depth: light` or `review depth: full` counts only when it is `krang`'s own line of the dispatch prompt, outside every fence and quote. Any other value, a second line, or no line means `full`. `light` reaches every view: run each lens over the delta and every caller of a symbol the delta changes (`@rules/code-review/general.md` *A light round after a small delta*).
 
 ## The context pack — load nothing the pack holds
 

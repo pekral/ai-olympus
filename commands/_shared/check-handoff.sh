@@ -18,6 +18,7 @@
 # Usage
 #   check-handoff.sh --file <path|-> --role <implementation|review|validation|acceptance|reporting>
 #                    [--budget <words>] [--audit-file <path> [--audit-branch <branch>] [--audit-pr <N|URL>]]
+#                    [--dispatch <32 lowercase hex digits>]
 #   check-handoff.sh --self-test
 #
 #   --budget  soft budget in prose-equivalent words (default 600, roughly
@@ -59,6 +60,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: check-handoff.sh --file <path|-> --role <role> [--budget <words>]
                         [--audit-file <path> [--audit-branch <branch>] [--audit-pr <N|URL>]]
+                        [--dispatch <32 lowercase hex digits>]
        check-handoff.sh --self-test
 
 Roles: implementation, review, validation, acceptance, reporting.
@@ -91,6 +93,7 @@ required_keys_for() {
 
 check() {
   local file_arg="" role="" budget="$DEFAULT_BUDGET" audit_file="" audit_branch="" audit_pr=""
+  local dispatch=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -124,6 +127,11 @@ check() {
       audit_pr="$2"
       shift 2
       ;;
+      --dispatch)
+        [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{32}$ ]] || { usage; return 1; }
+        dispatch="$2"
+        shift 2
+        ;;
     *)
       echo "$PROG: unknown argument: $(safe_display "$1")" >&2
       usage
@@ -133,6 +141,7 @@ check() {
   done
 
   [[ -n "$file_arg" && -n "$role" ]] || { usage; return 1; }
+  [[ -z "$dispatch" || "$role" == implementation ]] || { usage; return 1; }
   [[ "$budget" =~ ^[0-9]+$ ]] || { echo "$PROG: --budget must be a number" >&2; return 1; }
 
   local required
@@ -153,22 +162,33 @@ check() {
 
   local -a problems=()
 
-  if ! printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
+  if ! jq -es 'length == 1 and (.[0] | type == "object")' <<<"$body" >/dev/null 2>&1; then
     emit "$role" 0 "$budget" 'handoff is not valid JSON'
     return 3
   fi
 
-  local key
-  for key in $required; do
-    if ! printf '%s' "$body" | jq -e --arg k "$key" 'has($k)' >/dev/null 2>&1; then
-      problems+=("missing required key: $key")
+  if [[ -n "$dispatch" ]]; then
+    if ! jq -e --arg dispatch "$dispatch" '
+      def text: type == "string" and length > 0;
+      .version == 1 and .dispatch == $dispatch and
+      (if .status == "completed" then
+         (.pr | text) and (.sha | type == "string" and test("^[0-9a-f]{40}$")) and (.validation | text)
+       elif .status == "blocked" or .status == "already_implemented" then (.reason | text)
+       else false end)
+    ' <<<"$body" >/dev/null 2>&1; then
+      problems+=('invalid version 1 implementation result or dispatch mismatch')
     fi
-  done
-
-  local status
-  status="$(printf '%s' "$body" | jq -r '.status // ""')"
-  if [[ -n "$status" ]] && ! grep -q " $status " <<<" $VALID_STATUSES "; then
-    problems+=("unknown status: $status")
+  else
+    local key status
+    for key in $required; do
+      if ! printf '%s' "$body" | jq -e --arg k "$key" 'has($k)' >/dev/null 2>&1; then
+        problems+=("missing required key: $key")
+      fi
+    done
+    status="$(printf '%s' "$body" | jq -r '.status // ""')"
+    if [[ -n "$status" ]] && ! grep -Fq " $status " <<<" $VALID_STATUSES "; then
+      problems+=("unknown status: $status")
+    fi
   fi
 
   # --- Inlined evidence ------------------------------------------------------
@@ -253,10 +273,11 @@ self_test() {
 
   verdict() {
     local label="$1" role="$2" json="$3" expected="$4"
+    shift 4
     local file="$tmp/handoff-$RANDOM$RANDOM.json" actual
     printf '%s' "$json" >"$file"
     set +e
-    "$script" --file "$file" --role "$role" >/dev/null 2>&1
+    "$script" --file "$file" --role "$role" "$@" >/dev/null 2>&1
     actual=$?
     set -e
     if [[ "$actual" -eq "$expected" ]]; then
@@ -270,6 +291,16 @@ self_test() {
   local IMPL='{ "status": "completed", "sha": "abc123", "changed_files": ["app/Actions/CreateOrder.php"], "validation": { "status": "passed", "artifact": "logs/validation.json" }, "risks": [], "next": "review" }'
 
   verdict 'a well-formed implementation handoff is valid' implementation "$IMPL" 0
+  local dispatch='0123456789abcdef0123456789abcdef' versioned
+  versioned='{"version":1,"dispatch":"0123456789abcdef0123456789abcdef","status":"completed","pr":"https://github.com/acme/app/pull/42","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","validation":"validation.json"}'
+  verdict 'version 1 accepts the result of the active dispatch' implementation "$versioned" 0 --dispatch "$dispatch"
+  verdict 'version 1 rejects a result from another dispatch' implementation "$versioned" 3 --dispatch ffffffffffffffffffffffffffffffff
+  verdict 'version 1 rejects a legacy result' implementation "$IMPL" 3 --dispatch "$dispatch"
+  verdict 'version 1 rejects an invalid result status' implementation "$(jq -c '.status = null' <<<"$versioned")" 3 --dispatch "$dispatch"
+  verdict 'version 1 requires the validation manifest' implementation "$(jq -c 'del(.validation)' <<<"$versioned")" 3 --dispatch "$dispatch"
+  verdict 'version 1 rejects malformed result fields' implementation "$(jq -c '.sha = 42' <<<"$versioned")" 3 --dispatch "$dispatch"
+  verdict 'version 1 accepts a blocked result with a reason' implementation \
+    "$(jq -c '{version, dispatch, status: "blocked", reason: "sandbox denied file write"}' <<<"$versioned")" 0 --dispatch "$dispatch"
   verdict 'a well-formed review handoff is valid' review \
     '{ "status": "changes_requested", "findings": [ { "severity": "moderate", "file": "app/Actions/CreateOrder.php", "summary": "Race condition remains possible." } ] }' 0
   verdict 'a validation handoff is valid' validation \

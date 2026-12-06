@@ -58,11 +58,11 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($procedure)->toContain('Known pitfalls to check:')
         ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error)')
         ->and($procedure)->toContain(
-            'Do not run this procedure for the `bebop` pre-flight, a skipped role, scoped validation, reporting, or a later review round.',
+            'Do not run this procedure for the `shredder` assignment review, a skipped role, scoped validation, reporting, or a later review round.',
         )
         ->and($procedure)->not->toContain('memory add');
 
-    foreach (['donatello', 'leonardo', 'bebop', 'rocksteady', 'baxter', 'splinter', 'casey', 'raphael'] as $agent) {
+    foreach (['donatello', 'leonardo', 'shredder', 'baxter', 'splinter', 'casey', 'raphael'] as $agent) {
         expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('authorised prevention or Critical-remediation phase');
     }
 });

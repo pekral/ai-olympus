@@ -101,6 +101,33 @@ test('a normal upgrade preserves customized old agent definitions and reports th
     }
 });
 
+test('an upgrade removes retired agent symlinks and preserves customized definitions', function (): void {
+    $root = installerCreateProjectRoot();
+    $originalCwd = (string) getcwd();
+    $package = dirname(__DIR__, 2);
+
+    try {
+        foreach (renamedAgentTargets() as $directory => $extension) {
+            $source = $extension === 'md' ? 'agents' : 'codex/agents';
+            installerWriteFile($root . '/' . $directory . '/local.' . $extension, 'custom agent');
+            symlink($package . '/' . $source . '/bebop.' . $extension, $root . '/' . $directory . '/bebop.' . $extension);
+            installerWriteFile($root . '/' . $directory . '/rocksteady.' . $extension, 'custom Rocksteady');
+        }
+
+        chdir($root);
+        expect(Installer::run(['ai-olympus', 'install', '--force']))->toBe(0);
+
+        foreach (renamedAgentTargets() as $directory => $extension) {
+            expect(is_link($root . '/' . $directory . '/bebop.' . $extension))->toBeFalse()
+                ->and(file_get_contents($root . '/' . $directory . '/rocksteady.' . $extension))->toBe('custom Rocksteady')
+                ->and(is_file($root . '/' . $directory . '/shredder.' . $extension))->toBeTrue();
+        }
+    } finally {
+        chdir($originalCwd);
+        installerRemoveDirectory($root);
+    }
+});
+
 test('installing the security agent over an unmodified 0.3.1 splinter keeps the new definition', function (): void {
     $root = installerCreateProjectRoot();
     $originalCwd = (string) getcwd();
