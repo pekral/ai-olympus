@@ -375,7 +375,8 @@ esac
         context = run / "fixture.jira-publication.json"
         editing = mode in ("edit", "legacy-byline", "edit-lost", "mismatched-readback", "target", "actor", "issue",
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
-                           "platform-edit", "jsm-unknown", "unknown-project", "sync-edit")
+                           "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
+                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
                     pull_requests=["7"], wiki_sha256=digest(source.read_bytes()))
@@ -397,6 +398,26 @@ esac
                 del old["jsdPublic"]
             save(root / "comments", [old])
             arguments = ["--operator-edit", "--comment-id", "17", "--previous-adf", str(previous)]
+            if mode == "edit-answers":
+                answers = (b"{expand:Answers since the last review}\n"
+                           b"* The owner confirmed that staff can keep the form open.\n"
+                           b"  *No action:* the change already keeps the form open.\n{expand}\n")
+                source.write_bytes(source.read_bytes().replace(b"{expand:What changed", answers + b"{expand:What changed", 1))
+                plan["wiki_sha256"] = digest(source.read_bytes())
+            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media"):
+                plan.pop("previous_sha256")
+                plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
+                old["updated"] = "2026-11-20T10:02:00.000+0000" if mode == "rest-edit-stale" else plan["previous_updated"]
+                if mode == "rest-edit-unchanged":
+                    source.write_bytes(wiki())
+                    plan["wiki_sha256"] = digest(source.read_bytes())
+                else:
+                    old["body"]["content"][0]["content"][0]["text"] += " Manually edited in Jira."
+                if mode == "rest-edit-with-media":
+                    media = {"type": "media", "attrs": {"id": media_id("1")}}
+                    old["body"]["content"].insert(-1, {"type": "mediaSingle", "content": [media]})
+                save(root / "comments", [old])
+                arguments = ["--operator-edit", "--comment-id", "17"]
         else:
             legacy = mode == "legacy-review"
             review_sha = build_review(root, captured=mode not in ("create-lost", "text", "concurrent"),
@@ -431,7 +452,13 @@ esac
 
         if receipt is not None:
             save(root / "result.json", {"exit": result.returncode, "stdout": result.stdout, "stderr": result.stderr, "requests": calls})
-        if mode in ("edit", "edit-lost", "media", "legacy-review", "text", "concurrent",
+        if mode == "rest-edit-unchanged":
+            assert result.returncode == 0 and "action=unchanged id=17" in result.stderr, result.stderr
+            assert mutations == [] and read(root / "comments")[0] == old
+        elif mode == "rest-edit-with-media":
+            assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
+            assert mutations == [] and read(root / "comments")[0] == old
+        elif mode in ("edit", "edit-lost", "rest-edit", "edit-answers", "media", "legacy-review", "text", "concurrent",
                     "platform", "platform-edit", "qa-flip", "no-base", "late-base",
                     "no-area", "wrong-area", "bad-sentence", "sentence-mismatch"):
             assert result.returncode == 0, (mode, result.stderr, calls)
@@ -441,6 +468,9 @@ esac
                 assert mutations == ["PUT " + ISSUE_PATH + "/comment/17"]
                 assert "Store a complete delivery" in json.dumps(body) and "Store and Release are available" in json.dumps(body)
                 assert sum(call == "GET " + ISSUE_PATH + "/comment/17" for call in calls) == 3
+                if mode == "edit-answers":
+                    answers = [node for node in body["content"] if node.get("attrs", {}).get("title") == "Answers since the last review"]
+                    assert len(answers) == 1 and "No action:" in json.dumps(answers)
             elif mode in ("media", "legacy-review", "platform"):
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + ["POST " + ISSUE_PATH + "/comment"]
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
@@ -494,7 +524,7 @@ esac
                       "visibility": "previous-comment", "no-context": "publication-context", "wiki-change": "approved-wiki",
                       "manual": "previous-comment", "partial": "comment-snapshot", "head-moved": "review", "review-moved": "review",
                       "sync": "media", "mismatched-readback": "readback-body id=17", "sync-edit": "comment-intent",
-                      "unknown-project": "issue", "jsm-unknown": "previous-comment"}
+                      "unknown-project": "issue", "jsm-unknown": "previous-comment", "rest-edit-stale": "readback-body"}
             assert result.returncode == 3 and stages[mode] in result.stderr, (mode, result.stderr, calls)
             expected = {"mismatched-readback": ["PUT " + ISSUE_PATH + "/comment/17"],
                         "review-before-comment": ["POST " + ISSUE_PATH + "/attachments"] * 3}

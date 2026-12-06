@@ -13,6 +13,8 @@ const JIRA_SUMMARY_MAX_CHANGES_CHARACTERS = 600;
 
 const JIRA_SUMMARY_SECTIONS_WITHOUT_CRITERIA = 3;
 
+const JIRA_SUMMARY_ANSWERS = ['Answers since the last review', 'Odpovědi od posledního review'];
+
 const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
 
 const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) [^*]+\*\{color\}$/u';
@@ -673,6 +675,30 @@ function jiraSummaryShapeViolations(array $layout, string $criteria): array
 }
 
 /**
+ * @param list<array{title: string, group: int, body: list<string>}> $blocks
+ * @return list<string>
+ */
+function jiraSummaryAnswerViolations(array $blocks): array
+{
+    if ($blocks === []) {
+        return [];
+    }
+
+    if (count($blocks) !== 1 || $blocks[0]['group'] !== 0 || $blocks[0]['body'] === []) {
+        return ['answers: use one populated issue-level answers section'];
+    }
+
+    foreach (array_chunk($blocks[0]['body'], 2) as $answer) {
+        if (count($answer) !== 2 || preg_match('/^\* \S/u', $answer[0]) !== 1
+            || preg_match('/^  \*(?:No action|Bez akce|Fix in this ticket|Opravit v tomhle ticketu|Follow-up task|Navazující úkol):\* \S/u', $answer[1]) !== 1) {
+            return ['answers: each answer needs one bullet and one action paragraph'];
+        }
+    }
+
+    return [];
+}
+
+/**
  * @param list<string> $shared
  */
 function jiraSummarySharedPartReason(string $line, array $shared, JiraSummaryTask $task): string
@@ -762,6 +788,9 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
     $lines = $marker['visible'];
     $visible = implode("\n", $lines) . "\n";
     $layout = jiraSummaryLayout($lines);
+    $isAnswers = static fn (array $block): bool => in_array($block['title'], JIRA_SUMMARY_ANSWERS, true);
+    $answers = array_values(array_filter($layout['blocks'], $isAnswers));
+    $layout['blocks'] = array_values(array_filter($layout['blocks'], static fn (array $block): bool => !$isAnswers($block)));
     $findings = jiraSummaryFindingsBlocks($layout);
     $numbers = array_values(array_map(
         static fn (string $heading): string => ltrim(explode(' ', $heading)[2], '#'),
@@ -773,17 +802,18 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...(preg_match('/🤖|❌/u', $source) === 1 ? ['content: use the current summary icons'] : []),
         ...jiraSummaryPublishedViolations($visible, $task),
         ...jiraSummaryVerdictViolations($lines),
-        ...jiraSummaryTitleViolations($lines),
+        ...jiraSummaryTitleViolations($layout, $lines),
         ...array_values(array_map(static fn (string $line): string => 'groups: a heading names an unrelated pull request: ' . $line,
             array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line, $match) === 1
                 && !in_array($match['number'], $task->pullRequests, true)))),
 
         ...jiraSummaryShapeViolations($layout, $criteria),
+        ...jiraSummaryAnswerViolations($answers),
         ...jiraSummaryFindingsViolations($findings),
         ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
-        ...jiraSummaryStrayCodeLinkViolations($lines, $findings, $task->documentationLinks),
-        ...jiraSummaryMentionViolations($findings, $lines, $task->author, $task->productOwner),
+        ...jiraSummaryStrayCodeLinkViolations($lines, [...$findings, ...$answers], $task->documentationLinks),
+        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner),
         ...jiraSummaryTextViolations($lines, $task),
     ];
 }

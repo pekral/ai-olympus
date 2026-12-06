@@ -12,6 +12,7 @@
 # Usage
 #   review-carry-forward.sh decide --pr-url <URL> --scratch <dir> [--source <ref>] [--fresh]
 #   review-carry-forward.sh assignment-fingerprint --pr-url <URL> [--source <ref>]
+#   review-carry-forward.sh comments --pr-url <URL> [--source <ref>]
 #   review-carry-forward.sh answer --pr-url <URL> --comment <GitHub comment URL | JIRA comment id>
 #                          --after <ISO-8601 UTC> [--source <ref>]
 #   review-carry-forward.sh --self-test
@@ -178,7 +179,8 @@
 #   assignment changed / no recorded assignment        the assignment fingerprint differs, or the review has none
 #   new reviewer feedback                              a trusted, marker-less comment newer than the review exists
 #   fresh review requested by the user — head unchanged    --fresh, and nothing else changed
-#   A changed `Reviewed revision` with a matching diff fingerprint is a history rewrite: it carries forward.
+#   A changed `Reviewed revision` with a matching diff fingerprint returns `findings-carry-forward`
+#   with `rebase only — diff unchanged`. Current assignment and reviewer feedback still require disposition.
 #
 # `answer` — the deterministic test of a recorded answer that rules/code-review/general.md *An answered finding
 #   stays in the report — the answer is shown, never applied* owns. --after is required, and a comment that is not
@@ -193,7 +195,7 @@
 #   after a fixed-pattern check.
 #
 # Output (stdout, one JSON line)
-#   decide                  {"decision": "carry-forward" | "round", "reasons": [...], "reads": [...], "review_url",
+#   decide                  {"decision": "carry-forward" | "findings-carry-forward" | "round", "reasons": [...], "reads": [...], "review_url",
 #                            "reviewed_revision", "recorded_fingerprint", "current_fingerprint", "recorded_assignment",
 #                            "current_assignment"}. `reads` names every loader read, acli read, and git fetch the run
 #                            performed, one entry each, so the caller writes one audit line for each.
@@ -201,11 +203,11 @@
 #   answer                  {"url", "author", "created", "restricted", "repository_public", "github_allowed"}
 #
 # Exit codes
-#   0  decide: a verdict was printed (either decision); the other modes: the value was printed
+#   0  decide: a verdict was printed; the other modes: the value was printed
 #   1  usage error, including answer without --after
 #   2  a required tool is missing
 #   3  assignment-fingerprint or answer: the value cannot be established; the reason is on stderr
-#   A caller carries the review forward only on exit 0 with "decision": "carry-forward". Anything else is a round.
+#   Carry forward only on exit 0 with "decision": "carry-forward" or "findings-carry-forward", as the caller's workflow specifies.
 set -euo pipefail
 
 PROG="${0##*/}"
@@ -535,6 +537,20 @@ cmd_decide() {
 
   local decision=carry-forward
   [[ ${#REASONS[@]} -eq 0 ]] || decision=round
+  if [[ "$FRESH" -eq 0 && -n "$revision" && -n "$current_fp" && "$current_fp" == "$recorded_fp" \
+    && "$revision" != "$(jq -r '.headRefOid' "$TMP/pr.json")" ]]; then
+    local detail eligible=1
+    for detail in ${REASONS[@]+"${REASONS[@]}"}; do
+      case "$detail" in
+      'assignment changed' | 'new reviewer feedback') ;;
+      *) eligible=0 ;;
+      esac
+    done
+    if [[ "$eligible" -eq 1 ]]; then
+      decision=findings-carry-forward
+      REASONS=('rebase only — diff unchanged' ${REASONS[@]+"${REASONS[@]}"})
+    fi
+  fi
   jq -n -c --arg decision "$decision" --arg url "$review_url" --arg rev "$revision" --arg rfp "$recorded_fp" \
     --arg cfp "$current_fp" --arg rafp "$recorded_afp" --arg cafp "$current_afp" \
     '($ARGS.positional | index("|reads|")) as $cut
@@ -718,7 +734,7 @@ read_review_header() {
 
 # check_head — recompute the effective-diff fingerprint from the loader's head and compare it. Sets current_fp.
 check_head() {
-  local head base base_oid number
+  local head base base_oid number refreshed_base
   head="$(jq -r '.headRefOid // ""' "$TMP/pr.json")"
   base="$(jq -r '.baseRefName // ""' "$TMP/pr.json")"
   base_oid="$(jq -r '.baseRefOid // ""' "$TMP/pr.json")"
@@ -731,11 +747,29 @@ check_head() {
   sweep_run_dirs
   read_done "git ls-remote origin refs/pull/$number/head refs/heads/$base"
   read_done "git fetch origin refs/pull/$number/head refs/heads/$base"
-  if ! diff_fingerprint "$head" "$base" "$base_oid" "$number" >"$TMP/fp" || ! current_fp="$(cat "$TMP/fp")"; then
-    current_fp=''
-    reason 'head unverified'
-    return 0
+  if ! diff_fingerprint "$head" "$base" "$base_oid" "$number" >"$TMP/fp"; then
+    # The base can advance between the PR loader and ls-remote. Retry only when a
+    # fresh loader confirms a different base for the same PR, branch, and head.
+    refreshed_base=''
+    if load_github "$PR_URL" "$TMP/pr-refresh.json"; then
+      refreshed_base="$(jq -rs '.[0] as $prior | .[1]
+        | select(.url == $prior.url and .repo.nameWithOwner == $prior.repo.nameWithOwner
+                 and .number == $prior.number and .headRefOid == $prior.headRefOid and .baseRefName == $prior.baseRefName)
+        | .baseRefOid // empty' "$TMP/pr.json" "$TMP/pr-refresh.json")"
+    fi
+    if [[ ! "$refreshed_base" =~ ^[0-9a-f]{40}$ || "$refreshed_base" == "$base_oid" ]]; then
+      reason 'head unverified'
+      return 0
+    fi
+    if [[ -n "$RUN_DIR" ]]; then rm -rf -- "$RUN_DIR"; RUN_DIR=''; fi
+    read_done "git ls-remote origin refs/pull/$number/head refs/heads/$base"
+    read_done "git fetch origin refs/pull/$number/head refs/heads/$base"
+    if ! diff_fingerprint "$head" "$base" "$refreshed_base" "$number" >"$TMP/fp"; then
+      reason 'head unverified'
+      return 0
+    fi
   fi
+  current_fp="$(cat "$TMP/fp")"
   if [[ "$recorded_fp" =~ $SHA_SHAPE && "$current_fp" != "$recorded_fp" ]]; then
     reason 'diff changed'
   fi
@@ -777,6 +811,68 @@ cmd_assignment_fingerprint() {
   fi
   afp="$(sha256 <"$TMP/assignment.json")"
   jq -n -c --arg a "$afp" '{assignment_fingerprint: $a}'
+}
+
+cmd_comments() {
+  parse_mode_args comments "$@"
+  new_tmp
+  REASONS=()
+  READS=()
+  local complete=true actor='' file
+  load_pr "$PR_URL" || blocked_comments 'pull request unreadable'
+  if ! assignment_items "$SOURCE" || ! jq -e '.reviewCommentsComplete == true' "$TMP/pr.json" >/dev/null; then
+    complete=false
+  fi
+  local -a payloads=("$TMP/pr.json")
+  for file in "$TMP"/issue-*.json "$TMP/jira.json"; do
+    [[ ! -f "$file" ]] || payloads[${#payloads[@]}]="$file"
+  done
+  if [[ -f "$TMP/jira.json" ]]; then
+    read_done 'acli: the account of the operator (jira-actor.sh)'
+    actor="$(jira_actor_account_id 2>/dev/null || true)"
+  fi
+  local reads
+  reads="$(printf '%s\n' "${READS[@]}" | jq -Rsc 'split("\n")[:-1]')"
+  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --argjson complete "$complete" --argjson reads "$reads" 'include "review-trust";
+    def timestamp:
+      if type != "string" then null
+      elif test("Z$") then (try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
+      else (try (.[0:19] + "Z" | fromdateiso8601) catch null) as $utc
+        | if $utc == null then null else
+          (try capture("(?<sign>[+-])(?<hour>[0-9]{2}):?(?<minute>[0-9]{2})$") catch null) as $zone
+          | if $zone == null then null else $utc - ((($zone.hour | tonumber) * 3600 + ($zone.minute | tonumber) * 60)
+            * (if $zone.sign == "-" then -1 else 1 end)) end end end;
+    def later($cutoff): ($cutoff | timestamp) as $after | (.created | timestamp) as $time
+      | $after == null or $time == null or $time > $after;
+    (.[0] | [newest_trusted_report] | first // null) as $review
+    | ([.[] | select(.key != null) | .comments[]?
+        | select($actor != "" and .authorAccountId == $actor and (.body | type) == "string"
+                 and (.body | test("cr-comment:actor=[0-9a-f]{16}\\b")))
+        | . + {epoch: (.created | timestamp)} | select(.epoch != null)] | max_by(.epoch) // null) as $jiraReview
+    | [.[] | . as $item
+      | if .key != null then
+          .comments[]? | { source: $item.url, channel: "jira", author, account_id: .authorAccountId, created,
+                            url: (if $item.url and .id then "\($item.url)?focusedCommentId=\(.id)" else null end),
+                            trusted: trusted_jira_comment($actor; ($item.assignee // "")), restricted: (.visibility != null), body }
+          | select(later($jiraReview.created // $review.createdAt))
+        else
+          ((.comments[]? | . + {channel: (if $item.kind == "pr" then "pr-comment" else "issue-comment" end)}),
+           (.reviews[]? | select(.state != "PENDING") | . + {channel: "pr-review"}),
+           (.reviewComments[]? | . + {channel: "pr-thread"}))
+          | {source: $item.url, channel, author, created: (.createdAt // .submittedAt), url,
+             trusted: trusted_github_comment, restricted: false, body}
+          | select(later($review.createdAt))
+        end] as $comments
+    | {pr: .[0].url, head: .[0].headRefOid, previous_pr_review_at: $review.createdAt,
+      previous_jira_review_at: $jiraReview.created, previous_jira_review_id: $jiraReview.id,
+      complete: ($complete and all($comments[]; (.created | timestamp) != null)),
+      reads: $reads, comments: ($comments | sort_by(.created | timestamp))}
+  ' "${payloads[@]}" || blocked_comments 'comments could not be collected'
+}
+
+blocked_comments() {
+  printf '%s: %s\n' "$PROG" "$1" >&2
+  exit 3
 }
 
 cmd_answer() {
@@ -909,7 +1005,9 @@ self_test() {
   cat >"$GITHUB_LOADER" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
-  "$pr_url") cat "$fx/pr.json" ;;
+  "$pr_url")
+    cat "$fx/pr.json"
+    if [[ -f "$fx/pr-next.json" ]]; then mv "$fx/pr-next.json" "$fx/pr.json"; fi ;;
   "$issue_url") cat "$fx/issue.json" ;;
   *) exit 3 ;;
 esac
@@ -1057,7 +1155,13 @@ EOF
   # A history rewrite that keeps the content carries forward.
   set_head "$rewritten"
   pr_fixture "$rewritten" "$fx/c-good.jsonl"
-  decide_case 'a content-identical history rewrite carries the review forward' "$CF" -- --pr-url "$pr_url"
+  local findings_carry='.decision == "findings-carry-forward" and .reasons == ["rebase only — diff unchanged"]
+    and .current_fingerprint != null and .current_fingerprint == .recorded_fingerprint'
+  decide_case 'a content-identical history rewrite carries the findings forward' "$findings_carry" -- --pr-url "$pr_url"
+  pr_fixture "$rewritten" "$fx/c-good.jsonl" '.comments += [{author: "owner", authorAssociation: "OWNER", body: "Apply the total to every row.", createdAt: "2026-10-02T13:00:00Z", url: "u"}]'
+  decide_case 'new feedback on a content-identical rewrite keeps the findings and reports the changed inputs' \
+    '.decision == "findings-carry-forward" and .reasons == ["rebase only — diff unchanged", "assignment changed", "new reviewer feedback"]' -- --pr-url "$pr_url"
+  decide_case 'an explicit fresh request bypasses findings carry on a rewrite' '.decision == "round"' -- --pr-url "$pr_url" --fresh
 
   # The diff changed.
   set_head "$changed"
@@ -1081,6 +1185,9 @@ EOF
   "${g[@]}" --git-dir="$origin" update-ref refs/heads/main "$rewritten"
   pr_fixture "$head" "$fx/c-good.jsonl"
   decide_case 'a base branch that moved after the loader read runs the round' "$(round_for 'head unverified')" -- --pr-url "$pr_url"
+  jq -c --arg base "$rewritten" '.baseRefOid = $base' "$fx/pr.json" >"$fx/pr-next.json"
+  decide_case 'one coherent loader refresh proves a base that moved during the read' \
+    '.decision == "carry-forward" and .current_fingerprint == .recorded_fingerprint and .current_fingerprint != null' -- --pr-url "$pr_url"
   tracking_after="$("${g[@]}" -C "$work" rev-parse refs/remotes/origin/main)"
   out="$tracking_before $tracking_after"
   expect 'the fetch updates no remote-tracking ref' "$([[ "$tracking_before" == "$tracking_after" ]] && echo 0 || echo 1)"
@@ -1511,6 +1618,17 @@ EOF
     '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator", body: "Report\n_cr-comment:actor=abc_", created: "x", visibility: null}]'
   jira_case 'an edited JIRA description runs the round' "$(round_for 'assignment changed')" '.descriptionText = "Export all orders"'
 
+  jira_fixture '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator",
+    body: "cr-comment:actor=0123456789abcdef", created: "2026-10-02T10:00:00.000+0000"}]'
+  pr_fixture "$head" "$fx/c-jira.jsonl" '.closingIssues = [] | .reviewComments = [
+    {url: "u", author: "other", authorAssociation: "NONE", body: "What happens with no rows?", createdAt: "2026-10-03T08:00:00Z"}]'
+  out="$(cd "$work" && cmd_comments --pr-url "$pr_url" --source ACME-1)"
+  expect 'comment inventory uses each review cutoff and keeps untrusted feedback as data' "$(jq -e '
+    .complete and .previous_jira_review_id == "102" and (.comments | length) == 2
+    and any(.comments[]; .channel == "jira" and .trusted and .restricted)
+    and any(.comments[]; .channel == "pr-thread" and (.trusted | not))' <<<"$out" >/dev/null 2>&1 && echo 0 || echo 1)"
+  jira_fixture
+
   # answer: the recorded answer to a finding, tested deterministically.
   pr_fixture "$head" "$fx/c-good.jsonl" '.comments += [
       {author: "owner", authorAssociation: "OWNER", body: "The query is bounded by the page size.", createdAt: "2026-10-02T12:00:00Z",
@@ -1578,6 +1696,7 @@ main() {
   --self-test) require_tools; self_test; return $? ;;
   decide) shift; require_tools; cmd_decide "$@" ;;
   assignment-fingerprint) shift; require_tools; cmd_assignment_fingerprint "$@" ;;
+  comments) shift; require_tools; cmd_comments "$@" ;;
   answer) shift; require_tools; cmd_answer "$@" ;;
   -h | --help) sed -n '12,17p' "$HERE/$PROG" | sed 's/^# \{0,1\}//'; return 0 ;;
   *) die_usage "unknown mode: $(safe_display "${1:-}")" ;;

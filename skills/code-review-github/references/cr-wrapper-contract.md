@@ -55,6 +55,8 @@ Rounds after the first review the **delta since the revision the previous round 
 
 #### Issue Context Analysis
 
+During a routed review-only `review phase: collect` with a selected walkthrough, the branch checkout gate is replaced for the static phase by reading the exact verified refs with `git show` and `git diff`. The reviewer defers changed-line coverage until the walkthrough handoff and checkout evidence are verified. Preserve the normal checkout and coverage rules on other paths.
+
 Before reviewing code, load and analyze the full assignment. The wrapper names **what the assignment is** for its tracker; the four steps below are the same everywhere.
 
 1. Fetch the complete assignment through the wrapper's loader — description, all comments, and all referenced attachments or links come off the resulting JSON document.

@@ -123,17 +123,16 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
 
     expect($mode)
         ->toContain('a JIRA key or a Bugsnag error, pass `tracker-report: deferred`')
-        ->toContain('a GitHub PR URL, a JIRA key, or a Bugsnag error URL, dispatch `april` through the Task tool')
         ->toContain('names a GitHub issue other than the source, tell `april` to publish the GitHub-shaped report on it too')
         ->toContain('`@skills/code-review-github/references/cr-wrapper-contract.md` *Linked GitHub issues*')
-        ->toContain('4a. **Publish the tracker report through `april`, once, after the review is published.**')
+        ->toContain('After a new review or a verified carry with changed dispositions')
         ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
         ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
         ->toContain('an `Assignment Compliance` block')
-        ->toContain(
-            'It publishes a new comment (`--create`), reads it back, and returns `Reporting done` with the link, or `Reporting done (already covered)`',
-        )
-        ->toContain('**The run is finished only after `april` returned one of those two states.**')
+        ->toContain('For GitHub and Bugsnag use `--create` and read the write back.')
+        ->toContain('April uses `upsert-comment.sh --summary --operator-edit --comment-id <id>`')
+        ->toContain('When a tracker publication is required, the run finishes after `april` returns one of those two states.')
+        ->toContain('A verified carry or a report kept intact under the rule above completes without a publication dispatch.')
         ->toContain('ends `Blocked`')
         ->toContain('**A source that names no tracker dispatches no `april`.**')
         ->toContain('the tracker comment URL that `april` returned');

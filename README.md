@@ -124,7 +124,7 @@ With several references, or with the optional `--merge` flag, the same command p
 /do-it add the CSV export of orders, then a date filter for it, and fix the typo on the login page
 ```
 
-Claude Code also accepts `/prepare-pr-for-merge` as an alias for `/prepare-issue-for-merge`.
+Claude Code also accepts `/prepare-pr-for-merge` as an alias for `/prepare-issue-for-merge`. Both `/prepare-pr-for-merge` and `/report-code-review` start with the root session acting as `krang`.
 
 The six command workflows have these Codex skill names; pass the same arguments after the name:
 
@@ -141,7 +141,9 @@ To publish a release, explicitly invoke `/publish-github-release <version>` in C
 
 [`rules/compound-engineering/orchestration.md`](rules/compound-engineering/orchestration.md) *Starting the orchestrator — the top-level role and the nested hand-over* explains why `krang` is not started as a subagent.
 
-`krang` routes implementation to `donatello`. In a routed review, `shredder` checks the change against the linked assignment. `leonardo` owns quality, tests, security, and applicable database analysis, and publishes one consolidated review. When interactive testing is selected, `raphael` supplies walkthrough results for the same PR revision before review. See the [review workflow contract](commands/_shared/krang-workflow.inc).
+`krang` routes implementation to `donatello`. It checks the versioned handoff against the active dispatch and current PR head. If PR creation is interrupted, the run looks up the recorded PR before creating one. See the [implementation handoff contract](commands/_shared/orchestration/implementation-handoff.inc).
+
+When interactive testing is selected, `raphael` runs the walkthrough while `leonardo` reviews the same PR revision. `shredder` checks the change against the linked assignment. `leonardo` consolidates quality, test, security, and applicable database findings. `april` can prepare the tracker draft during the round. Publication follows verification of the required review and walkthrough results. See the [review workflow contract](commands/_shared/krang-workflow.inc).
 
 `krang` routes page redesign to `michelangelo`, context retrieval to `shredder` when needed, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
@@ -187,7 +189,11 @@ Every `krang` run classifies the task with `commands/_shared/classify-risk.sh`, 
 
 ### What a code review checks
 
-A code review covers four areas and nothing else: functionality against the assignment, security, database optimisation, and code rules. It drops every point outside the assignment, proposes no follow-up issue, and still reports a security vulnerability found outside the assignment. Architecture is reviewed through ten principles with one finding shape (changed location, concrete problem, impact, smallest remedy). A duplicated piece of existing logic is a Moderate finding, and a Moderate finding still blocks the merge.
+A code review covers functionality against the assignment, security, database optimisation, and code rules. It checks requirements from trusted tracker comments against the current change. Architecture findings name the changed location, observed problem, impact, and smallest fix. See the [code review rules](rules/code-review/general.md).
+
+In `/report-code-review`, a rebase that leaves the effective diff unchanged keeps the existing technical findings. Krang evaluates new comments against the current code. April can update the existing text-only Jira report on the same comment. A report that would lose existing media stays intact. See the [review-only workflow](commands/_shared/orchestration/review-only-mode.inc).
+
+Raphael can produce a private copy of a verified UI screenshot with an arrow pointing at the defect and an optional label of up to two short sentences. The original screenshot remains the evidence. When the bug cannot be shown in a browser, the existing report entry stays intact. See the [screenshot workflow](skills/interactive-testing/references/defect-screenshots.md#annotated-reader-copy).
 
 From the second round of a review-and-fix loop, `leonardo` raises only new Critical findings and every security finding. Earlier findings stay tracked until the workflow resolves them. In JIRA, `pr-summary` labels each listed finding with the decision to fix it in the current ticket or address it in a follow-up. The opening paragraph links tasks that already cover findings. The review rules are in [`rules/code-review/general.md`](rules/code-review/general.md) and [`rules/code-review/core-analysis.md`](rules/code-review/core-analysis.md).
 

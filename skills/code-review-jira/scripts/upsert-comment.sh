@@ -172,7 +172,7 @@ Usage: upsert-comment.sh [--create | --comment-id <ID>] <KEY|URL> <BODY_FILE|-> 
 
   --summary   require the CR-summary path: the source ends with the technical marker block that holds the slot
   --operator-edit
-              with --summary, --comment-id and --previous-adf: requires the operator's direct request and run publication context
+              with --summary and --comment-id: reads the previous ADF through Jira REST using the run publication context
   --create    always create a new comment; never update an existing one
   --comment-id <ID>
               update exactly this comment of this actor and namespace; never create
@@ -239,7 +239,7 @@ while [[ "${1:-}" == --* ]]; do
       ;;
   esac
 done
-if [[ "$OPERATOR_EDIT" == 1 && ( "$SUMMARY_REQUIRED" != 1 || "$CREATE_ONLY" == 1 || -z "$TARGET_COMMENT_ID" || -z "$PREVIOUS_ADF" ) ]]; then
+if [[ "$OPERATOR_EDIT" == 1 && ( "$SUMMARY_REQUIRED" != 1 || "$CREATE_ONLY" == 1 || -z "$TARGET_COMMENT_ID" ) ]]; then
   usage
   exit 1
 fi

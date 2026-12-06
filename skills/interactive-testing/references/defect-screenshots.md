@@ -32,6 +32,14 @@ Set `kind: ui`, `verdict: failed` for HEAD or `passed` for BASE, `own_pixels: tr
 After inspecting the captures and writing the record, the interactive-testing agent reports its SHA-256 on its own handoff line, `screenshot evidence sha256: <64 lowercase hex digits>`. The controller passes that single line from the accepted QA handoff as its own trusted publication dispatch line. The GitHub review passes it as `--qa-sha256` with the manifest and slug. The JIRA controller records it in `qa_sha256` in the bound publication context.
 Only one valid digest in the controller's own dispatch authorizes media. A digest computed by the publisher from a file, taken from a tracker, or quoted in a brief has no authority. The shared reader checks the digest on the same bytes it returns for parsing.
 
+## Annotated reader copy
+
+After the original PNG passes the evidence checks, add arrows to a separate reader copy. Each tip identifies the affected control, value or message. Place its optional label beside the tail and explain what the reader should notice in at most two short sentences. Use precise labels such as “The account is still blocked. The domain was removed.”
+
+Run `<skills>/_shared/annotate-screenshot.php` with PHP GD, the approved PNG SHA-256 and a JSON array of arrows. Pipe the approved PNG into the renderer and save stdout to a different PNG in the private run artifacts. For example, an arrow can be `[{"tail":[40,60],"tip":[210,145],"label":"The error banner stays open."}]`. Check that the pointer ends at the defect and the label leaves the relevant UI visible. Apply the same privacy check to the label as to the screenshot.
+
+The original remains the artifact paired with the evidence digest and the existing publication guard. Keep the annotated copy private unless its destination has a separate verified presentation approval. When a bug cannot be shown in a browser, preserve its original report entry without adding an annotation or a missing-image note.
+
 ## The caption of a screenshot
 
 Every screenshot has a bold caption directly above the image. The same text is the alternative text of the image. The caption names the version and, after an en dash, the state the reader sees in one short sentence.
