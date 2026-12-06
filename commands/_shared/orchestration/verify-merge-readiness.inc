@@ -139,7 +139,8 @@ Record in the shared brief:
 
 Each step that runs a trusted copy builds its own, uses it, and removes it within that step (`@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* items 6 and 7). No copy is shared between agents or kept for a later step, because code of the pull request runs as the same account between steps.
 Dispatch `leonardo` to run the pull-policy and preparation path in
-`@skills/process-code-review/SKILL.md`. In a batch, `leonardo` runs only the fingerprint decision
+`@skills/process-code-review/SKILL.md`. Stop that dispatch at the fingerprint decision below.
+It runs no fresh review lenses. In a batch, `leonardo` runs only the fingerprint decision
 below, because it never pushes. For every unit of a batch, with or without `--merge`, the root
 session first runs *Bring a unit to the default branch tip* of
 `commands/_shared/orchestration/batch-preparation.inc`. That path assigns the rebase and the push to
@@ -167,10 +168,13 @@ start any carry it gives. The comparison below decides every other case.
 - A stale comment, a Draft flag, or a history-only rebase is not by itself a reason to spend a CR
   round. Record `CR skipped — content-identical diff` with both fingerprints in the brief.
 
-When review is required, `leonardo` runs the bounded review/fix loop from
-`@skills/process-code-review/SKILL.md`. The loop converges only on the gate in that skill's
-*Review loop* step 4. If it does not converge,
-leave the PR Draft and stop after publishing a truthful blocked TL;DR.
+When a fresh review is required, Krang drives the shared *Code review round* in
+`commands/_shared/krang-workflow.inc`, including the selected Raphael walkthrough and April's
+merge-preparation draft. Leonardo owns the review. The loop converges only on the gate in
+`@skills/process-code-review/SKILL.md` *Review loop* step 4. If it does not converge, leave the
+PR Draft and report the blocker. Publish a blocked TL;DR to JIRA only when the shared round's
+JIRA check verifies the results. Before a fresh round, finish any preparation or rebase that can
+change the bound head.
 
 ### 3. Prove merge readiness on the exact head
 
@@ -212,7 +216,9 @@ gate to manufacture a ready verdict.
 
 ### 4. Publish one TL;DR, then remove superseded comments
 
-**Prepare the draft while the review round runs.** Most of the final comment does not depend on the review verdict. When review work exists (step 2), dispatch `april` in *Merge-preparation draft mode* as one more blocking `Task` in the first message that dispatches the review round, on every path. It blocks like the other dispatches of that message and returns with the barrier of the round, so the draft runs beside the round and the turn still ends only when every handoff is in. In the operator batch the same dispatch starts in the background in the same turn. The draft publishes nothing and deletes nothing. It loads the source issue and the pull request, reads both comment sets, and renders `What changed`, `How to test`, and the deletion manifest candidates. It renders no `Decisions before merge`, because the round can open or settle a decision. It returns the draft to the brief with the head SHA it was prepared on.
+**Prepare the draft while the review round runs.** Step 2 starts `april` in *Merge-preparation draft mode* alongside Leonardo and the selected Raphael walkthrough, through the shared *Code review round*. The draft publishes nothing and deletes nothing. It returns to the brief with the PR identity and head SHA it was prepared on.
+
+**Before sending to JIRA after a fresh round**, apply the shared round's JIRA check and pass its verified review head to April. With a trusted carry or content-identical skip and no new round, use the existing readiness checks for the current PR.
 
 **Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It renders `Decisions before merge` again from the brief's `## Open decisions` and `## Decided before merge`, and it fills the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block. It reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
 

@@ -383,8 +383,8 @@ test('the batch is a named path in the concurrency, orchestration, and git rules
         ->and($concurrency)->toContain('The third is the operator batch (*Parallel units* below)')
         ->and($concurrency)->toContain('the orchestrator never creates a worktree for a single unit of any other request');
 
-    expect($orchestration)->toContain('The one exception is that batch: one blocking `Task` call per unit in one message, each unit in its own worktree.')
-        ->and($orchestration)->toContain('The operator batch of `/prepare-issue-for-merge` and `/do-it` is the second exception')
+    expect($orchestration)->toContain('The parallel implementation batch remains one blocking `Task` per unit in its own worktree.')
+        ->and($orchestration)->toContain('**The operator batch of `/prepare-issue-for-merge` and `/do-it`.**')
         ->and($orchestration)->toContain('(`commands/_shared/orchestration/batch-preparation.inc`)')
         ->and($orchestration)->toContain('- **One exception: the operator batch.** A session that runs `/prepare-issue-for-merge` with several references')
         ->and($orchestration)->toContain('It ends its turn without a result only while every unit waits for a running dispatch.')

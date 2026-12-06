@@ -236,6 +236,8 @@ For a finding from an inline or independent security lens, include its separate 
 
 {conformant → "All stated assignment requirements are satisfied." | gaps → list every Critical functional / business-logic gap below — still counted in the Counts line above}
 
+{One line per effective requirement with its verdict, evidence on the reviewed revision, and source. Cite the loader's permalink for a requirement added or changed by a comment. An incomplete check is `not verified`.}
+
 ### 🔴 Critical 1. <short title>  *(gaps case only)*
 
 (same fields as `## Findings` — Location / Rule / Provenance / Impact / Evidence / Faulty Example / Expected behavior / Test hint / Suggested fix; **Rule** cites the unmet requirement / acceptance criterion and its source instead of a `@rules/*.md` path)
