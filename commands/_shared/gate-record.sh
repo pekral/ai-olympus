@@ -636,7 +636,7 @@ gate_lock_dirs() {
   return 0
 }
 
-# The size of the CPU-only semaphore: the manifest key `lock.cpu-slots`, 1 to 8, default 2.
+# The size of the CPU semaphore that every heavy run takes a slot of: the manifest key `lock.cpu-slots`, 1 to 8, default 2.
 gate_cpu_slots() {
   local manifest="${PROJECT_MANIFEST:-}" slots
   [[ -n "$manifest" ]] || manifest='{}'
@@ -1033,8 +1033,9 @@ gate_lock_inherit() {
 # exist on macOS, so it is not used. The locks live in the machine directory, outside every
 # repository, so every project and worktree of the account shares them. The arguments after the
 # timeout declare the resources the command uses (`checkout`, `test-services`, `cpu`); the run takes
-# their locks in that order, whatever the order of the arguments. A command that declares none takes
-# the machine-wide lock, which excludes every other lock, exactly as the single lock did before.
+# their locks in that order, whatever the order of the arguments, and a run that holds no lock of a
+# parent always ends with a CPU slot. A command that declares none takes the machine-wide lock, which
+# excludes every other lock, exactly as the single lock did before.
 # A caller waits for a live holder up to <timeout> seconds. While it waits, it says so and names the
 # lock and its holder. A holder that shows no progress is reported and never reclaimed here: its
 # process is alive, so only `gate-lock.sh repair` may stop it.
@@ -1058,6 +1059,15 @@ gate_lock_acquire() {
     GATE_INHERITING=1
     ;;
   3) return 3 ;;
+  1)
+    # Every heavy command takes a slot of the CPU semaphore, whatever the resources it declares, so at
+    # most `lock.cpu-slots` heavy commands run on the machine at once, from any project and any AI tool
+    # that shares the machine directory. A command that runs under a holder's locks counts against the
+    # holder's slot, so it takes none of its own.
+    if [[ "${#units[@]}" -gt 0 && " ${units[*]} " != *" cpu "* ]]; then
+      units+=(cpu)
+    fi
+    ;;
   esac
   status=0
 

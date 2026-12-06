@@ -106,6 +106,8 @@ test('run-gate self-test covers the record, the lock, concurrency, and every ref
         'at most two CPU-only tools run at once and the second slot is used',
         'the manifest key lock.cpu-slots sets the size of the semaphore',
         'a CPU-only tool does not wait for a test run',
+        'every heavy command takes a CPU slot: with one slot, test runs of two projects never run at the same time',
+        'every heavy command takes a CPU slot: with one slot, an install waits for a CPU-only tool of another project',
         'an undeclared command waits for a declared one of any project',
         'a declared command waits for an undeclared one and the machine-wide lock stays exclusive',
         'a run takes checkout first, then waits for the test services, and holds no CPU slot yet',
@@ -754,10 +756,11 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('ai-olympus-checkout-%s.lock')
         ->toContain('ai-olympus-services-%s.lock')
         ->toContain('ai-olympus-cpu-%s.lock')
-        ->toContain('# The size of the CPU-only semaphore: the manifest key `lock.cpu-slots`, 1 to 8, default 2.');
+        ->toContain('# The size of the CPU semaphore that every heavy run takes a slot of: the manifest key `lock.cpu-slots`, 1 to 8, default 2.');
     expect(gateExecutableCode('gate-record.sh'))->toContain('gate_lock_take_unit "$unit" || return $?');
     $recordCode = gateExecutableCode('gate-record.sh');
     expect($recordCode)->toContain('gate_lock_inherit "${units[@]+"${units[@]}"}" || status=$?');
+    expect($recordCode)->toContain('units+=(cpu)');
     expect($recordCode)->toContain('parsed="$(github_target_from_remote 2>/dev/null || true)"');
     expect($recordCode)->not->toContain('github\\.com');
     expect($read('skills/_shared/github-target.sh'))->toContain('-e \'s#^ssh:/{2}git@github\\.com/#https://github.com/#\'');
@@ -789,7 +792,8 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
 
     $qualityGates = $read('skills/resolve-issue/references/quality-gates.md');
     expect($qualityGates)
-        ->toContain('### One lock per resource — a command waits only for a command that uses the same resource')
+        ->toContain('### One lock per resource — a command waits for a command that uses the same resource and for a CPU slot')
+        ->toContain('every heavy command also takes one slot of the CPU semaphore')
         ->toContain('**The locks are taken in one fixed order: the checkout, then the test services of the project, then a CPU slot**')
         ->toContain('**A command that declares no resource keeps the machine-wide lock**')
         ->toContain('**The machine gate record stays keyed to the git tree.**')
@@ -803,7 +807,7 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('and neither takes nor releases those locks. It takes a lock of its own set that the holder does not hold, after the holder\'s locks')
         ->toContain('a GitHub origin as `owner/name` in lower case (`github_target_from_remote`)');
     expect($read('rules/git/general.md'))
-        ->toContain('**A heavy command waits only for a command that uses the same resource.**')
+        ->toContain('**A heavy command waits for a command that uses the same resource, and for a CPU slot.**')
         ->toContain('A command that declares no resource takes the machine-wide lock and waits for every other heavy command');
     expect($read('commands/_shared/orchestration/stale-lock-repair.inc'))
         ->toContain('There is one lock per resource:')
