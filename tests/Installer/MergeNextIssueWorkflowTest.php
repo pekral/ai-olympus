@@ -15,15 +15,21 @@ test('the unattended issue workflow selects safely and binds the accepted revisi
     expect(str_contains($selector, '|| true'))->toBeFalse();
     expect($selector)
         ->toContain('gh api --hostname github.com --paginate')
-        ->toContain('jq -sc')
+        ->toContain('jq -sr')
         ->toContain('GitHub API page is not an array')
         ->toContain('Resolve_by_AI:in-progress')
+        ->toContain('collaborators/$login/permission')
+        ->toContain('"$permission" == admin || "$permission" == write')
+        ->toContain('SELECT_NEXT_FIXTURE=untrusted')
+        ->toContain('SELECT_NEXT_FIXTURE=permission-failure')
         ->toContain('SELECT_NEXT_FIXTURE=malformed')
         ->toContain('SELECT_NEXT_FIXTURE=failure');
     expect($workflow)
         ->toContain('helper-agents.inc')
         ->toContain('--merge --interactive-acceptance')
         ->toContain('operator\'s explicit consent to the one merge')
+        ->toContain('whose author holds write or admin permission on the repository')
+        ->toContain('never select or resolve it in this command')
         ->toContain('It never selects a second issue');
     expect($batch)
         ->toContain('baseRefName')
