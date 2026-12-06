@@ -52,8 +52,8 @@ recover_pr() {
         (.head_repo | type == "string") and (.branch | type == "string") and (.base | type == "string"))
   ' "$journal")" || blocked 'invalid pull request journal'
   valid_repo "$(jq -r .head_repo <<<"$intent")" || blocked 'invalid head repository'
-  git check-ref-format "refs/heads/$(jq -r .branch <<<"$intent")" &&
-    git check-ref-format "refs/heads/$(jq -r .base <<<"$intent")" || blocked 'invalid journal branch'
+  git check-ref-format "refs/heads/$(jq -r .branch <<<"$intent")" || blocked 'invalid journal head branch'
+  git check-ref-format "refs/heads/$(jq -r .base <<<"$intent")" || blocked 'invalid journal base branch'
   result="$(lookup_pr "$intent")" || exit 3
   [[ "$(jq -r .status <<<"$result")" == recovered ]] ||
     blocked 'PR creation outcome is unresolved; keep the journal and retry recovery'
@@ -67,9 +67,10 @@ open_pr() (
     recover_pr "$journal" "$repo"
     return
   fi
-  valid_repo "$repo" && valid_repo "$head_repo" || blocked 'invalid repository'
-  git check-ref-format "refs/heads/$branch" && git check-ref-format "refs/heads/$base" ||
-    blocked 'invalid pull request branch'
+  valid_repo "$repo" || blocked 'invalid base repository'
+  valid_repo "$head_repo" || blocked 'invalid head repository'
+  git check-ref-format "refs/heads/$branch" || blocked 'invalid pull request head branch'
+  git check-ref-format "refs/heads/$base" || blocked 'invalid pull request base branch'
   [[ -n "$title" && -r "$body" ]] || blocked 'missing pull request title or body'
   intent="$(jq -cn --arg repo "$repo" --arg head_repo "$head_repo" --arg branch "$branch" --arg base "$base" \
     '{version: 1, repo: $repo, head_repo: $head_repo, branch: $branch, base: $base}')"
@@ -111,8 +112,8 @@ accept_result() {
       jq -e --arg manifest "$manifest" --argjson pr "$pr" '
         $pr.status == "recovered" and .pr == $pr.pr and .sha == $pr.sha and .validation == $manifest
       ' <<<"$result" >/dev/null || blocked 'implementation result does not match the current PR head or manifest'
-      [[ -f "$manifest" && ! -L "$manifest" ]] &&
-        jq -es --arg sha "$(jq -r .sha <<<"$result")" 'length == 1 and .[0].head_sha == $sha' "$manifest" >/dev/null ||
+      [[ -f "$manifest" && ! -L "$manifest" ]] || blocked 'missing implementation manifest'
+      jq -es --arg sha "$(jq -r .sha <<<"$result")" 'length == 1 and .[0].head_sha == $sha' "$manifest" >/dev/null ||
         blocked 'implementation manifest does not match the current PR head'
       ;;
     already_implemented)
