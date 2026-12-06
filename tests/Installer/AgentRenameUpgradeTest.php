@@ -112,9 +112,16 @@ test('an upgrade removes retired agent symlinks and preserves customized definit
             installerWriteFile($root . '/' . $directory . '/local.' . $extension, 'custom agent');
             symlink($package . '/' . $source . '/bebop.' . $extension, $root . '/' . $directory . '/bebop.' . $extension);
             installerWriteFile($root . '/' . $directory . '/rocksteady.' . $extension, 'custom Rocksteady');
+            installerWriteFile($root . '/' . $directory . '/shredder.' . $extension, 'context-only Shredder');
         }
 
         chdir($root);
+        expect(Installer::run(['ai-olympus', 'install']))->toBe(0);
+
+        foreach (renamedAgentTargets() as $directory => $extension) {
+            expect(is_link($root . '/' . $directory . '/bebop.' . $extension))->toBeTrue();
+        }
+
         expect(Installer::run(['ai-olympus', 'install', '--force']))->toBe(0);
 
         foreach (renamedAgentTargets() as $directory => $extension) {

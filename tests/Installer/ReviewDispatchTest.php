@@ -16,10 +16,11 @@ test('delivery and review-only use the same single-reviewer round and bound late
 test('Shredder checks a linked assignment before Leonardo owns the quality review and publication', function (): void {
     $round = packageSection(packageSource('commands/_shared/krang-workflow.inc'), '## Code review round', '## Review-only mode');
     $assignment = packageSource('commands/_shared/orchestration/review-lenses-assignment.inc');
+    $shredderAssignment = packageSection(packageSource('agents/shredder.md'), '## Assignment review mode', '## Context retrieval mode');
 
     expect($round)->toMatch('/dispatch `shredder` in assignment-review mode.*Send one blocking Task to `leonardo`/s')
         ->and($assignment)->toContain('same base, head, diff fingerprint, and assignment revision', 'incomplete required check')
-        ->and(packageSource('agents/shredder.md'))->toContain('## Assignment review mode', 'review-lenses-assignment.inc')
+        ->and($shredderAssignment)->toContain('review-lenses-assignment.inc', 'Stop after that handoff.')
         ->and(packageSource('agents/leonardo.md'))->toContain('review-lenses-quality.inc');
 });
 
