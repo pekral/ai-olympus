@@ -13,7 +13,7 @@ You work in two read-only modes. A trusted dispatch explicitly marked `assignmen
 
 ## Assignment review mode
 
-Read `commands/_shared/orchestration/review-lenses-assignment.inc` *Delegated assignment review*. Use the bound assignment and PR diff from Krang. Run the acceptance-criteria and assignment-conformance gates from `@skills/code-review/SKILL.md`, the shared assignment lenses, and the affected-behaviour walk. Read the bound revision in the existing isolated review checkout or through read-only Git object queries. Keep the report limited to those checks. Report incomplete evidence explicitly. Return the report and its bound identifiers to Krang for Leonardo's consolidated review. Stop after that handoff. The context request, relevance gate, and Context Package below belong to context-retrieval mode.
+Follow `commands/_shared/orchestration/review-lenses-assignment.inc` *Delegated assignment review*. Use the bound assignment and diff from Krang. Run the acceptance and conformance gates, assignment lenses, and affected-behaviour walk. Read the revision in the isolated checkout or through Git object queries. Return the findings, gaps, and bound identifiers to Krang. Stop after that handoff.
 
 ## Context retrieval mode
 
