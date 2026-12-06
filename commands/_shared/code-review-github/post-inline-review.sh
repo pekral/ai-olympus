@@ -390,7 +390,7 @@ req(type == "array"; "the findings document must be a JSON array")
         suggestion: (.suggestion | if . == null then null else printable | split("\n") | map(sub("[ \t]+$"; "")) | join("\n") | sub("^\n+"; "") | sub("\\s+$"; "") end),
         lang: (.path | if . == null then "" else split("/") | last
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
-        withhold: (.do_not_file_publicly == true or (.reproducer != null and (.type == "security" or .security_assessment == "met" or .security_assessment == "unknown" or ([.s1,.s2,.s3] | any(.result == "met" or .result == "unknown")) or ((.rule // "") | contains("rules/security/"))))),
+        withhold: (.do_not_file_publicly == true or (.reproducer != null and (.type == "security" or .security_assessment == "met" or .security_assessment == "unknown" or ([.s1,.s2,.s3] | any(.result == "met" or .result == "unknown")) or ((.rule // "") | contains("rules/security/")) or ((.raised_by // "") | test("splinter|leonardo-security|both")) or (.splinter_provenance | IN("splinter", "leonardo-security"))))),
         type,
         label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment != null then "security" else "bug" end)),
         low: (.level == "Low"),
@@ -2671,6 +2671,12 @@ REPORT
   check 'a safe defensive control assertion carries its proof in a private technical report' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();")' || echo no)"
   GH_PRIVATE_VALUE=false run_post "[$safe_control]"
   check 'a security control proof stays private on a public repository' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
+  local origin_proof origin
+  for origin in 'raised_by:"leonardo-security"' 'raised_by:"splinter"' 'splinter_provenance:"leonardo-security"'; do
+    origin_proof="$(jq -c ". + {$origin}" <<<"$f_shot_a")"
+    GH_PRIVATE_VALUE=false run_post "[$origin_proof]"
+    check "a proof from a security review view stays private on a public repository: $origin" "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
+  done
   POST_RAW_FINDINGS=1 run_post "[$f_out]"
   check 'an unclassified claim cannot be published without a proof decision' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   POST_RUNS='' run_post "[$f_shot_a]"
