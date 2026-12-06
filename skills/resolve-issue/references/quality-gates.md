@@ -176,7 +176,9 @@ A project whose manifest sets none of `pr-gate`, `gate-fresh`, and `gate-evidenc
 
 ### One lock per resource — a command waits for a command that uses the same resource and for a CPU slot
 
-The lock protects shared local services, and a conflict depends on the resource a command touches, not on the tool or the machine. Two test runs of one project wipe each other's data in the test databases, the local NoSQL, and the cache. A test run of another project, and a dependency install in another checkout, share none of that. Every heavy command therefore takes the locks of the resources it declares, and waits for a holder of the same lock. The CPU and the memory of the machine are shared by every command, so every heavy command also takes one slot of the CPU semaphore: at most `lock.cpu-slots` heavy commands run on the machine at once, whatever the project and whichever AI tool started them (Claude Code, Codex, Cursor, Google Antigravity), because every tool shares the machine directory. A command that runs under a holder's locks counts against the holder's slot.
+The lock protects shared local services, and a conflict depends on the resource a command touches, not on the tool or the machine. Two test runs of one project wipe each other's data in the test databases, the local NoSQL, and the cache. A test run of another project, and a dependency install in another checkout, share none of that. Every heavy command therefore takes the locks of the resources it declares, and waits for a holder of the same lock.
+
+The CPU and the memory of the machine are shared by every command, so every heavy command also takes one slot of the CPU semaphore: at most `lock.cpu-slots` heavy commands run on the machine at once, whatever the project and whichever AI tool started them (Claude Code, Codex, Cursor, Google Antigravity), because every tool shares the machine directory. A command that runs under a holder's locks counts against the holder's slot.
 
 | Resource (`--resource`) | Commands | Lock |
 |---|---|---|
