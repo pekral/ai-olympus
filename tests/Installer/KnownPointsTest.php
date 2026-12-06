@@ -107,8 +107,7 @@ test('leonardo publishes the known points and counts none of them', function ():
 
     expect($leonardo)
         ->toContain(
-            'For the same head SHA, read your newest round and any selected walkthrough from the archive, '
-            . 'and `### krang — known points` from the brief',
+            'Read the finalized review, any selected walkthrough and `### krang — known points` for that same binding.',
         )
         ->toContain('the `known_points` of the loop state are the `## Known points` section of the record and the walkthrough key `known_points`')
         ->toContain('A known point is no finding, so it stays out of `Counts:`, out of the Actionable comments, and out of every verdict.');

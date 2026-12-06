@@ -521,7 +521,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the merge-risk grade reads the diff only, and the line renders the `merge-risk-segments=` value verbatim.
         // Re-baselined: the GitHub review opens with a summary paragraph, lists no covered finding, and mentions the author on each finding to fix (#823).
         // #794 replaces only the published-code rule with the executed proof and assignment-deferral contract.
-        'rules/code-review/general.md' => 'de084546b0fb6006cabe794f010d2f0797d1680405d4e27f3199c637dde1ac5d',
+        // The functional review names the source and evidence for effective requirements from comments.
+        'rules/code-review/general.md' => '50639d7dfd55b97fb46b2a90199f9867d0804e25da5c1ba1b192e05bf68778b7',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
