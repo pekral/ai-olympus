@@ -2672,10 +2672,21 @@ REPORT
   GH_PRIVATE_VALUE=false run_post "[$safe_control]"
   check 'a security control proof stays private on a public repository' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
   local origin_proof origin
-  for origin in 'raised_by:"leonardo-security"' 'raised_by:"splinter"' 'splinter_provenance:"leonardo-security"'; do
+  for origin in 'raised_by:"leonardo-security"' 'raised_by:"splinter"' 'raised_by:"both"' 'splinter_provenance:"leonardo-security"' 'splinter_provenance:"splinter"'; do
     origin_proof="$(jq -c ". + {$origin}" <<<"$f_shot_a")"
     GH_PRIVATE_VALUE=false run_post "[$origin_proof]"
     check "a proof from a security review view stays private on a public repository: $origin" "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("expect($saved)->toBeTrue();") | not' || echo no)"
+  done
+  printf 'A summary.\n%s\n' "$(jq -r .reproducer.code <<<"$f_shot_a")" >"$tmp/origin-mirror.md"
+  jq -n --argjson f "$f_shot_a" '[$f | {finding_id,reproducer,exit_code:1,output:.reproducer.assertion}]' >"$tmp/origin-runs.json"
+  for origin in '{}' '{raised_by:"both"}'; do
+    jq -c "[. + {behavioral: true} + $origin]" <<<"$f_shot_a" >"$tmp/origin-findings.json"
+    if bash "$script" check-mirror "$sha" "$tmp/origin-findings.json" "$tmp/origin-mirror.md" --reproducer-runs "$tmp/origin-runs.json" "$(shasum -a 256 <"$tmp/origin-runs.json" | cut -d' ' -f1)" 2>"$tmp/mirror.err"; then rc=0; else rc=$?; fi
+    if [[ "$origin" == '{}' ]]; then
+      check 'a mirror may hold the proof code of a finding from no security review view' "$([[ $rc == 0 ]] && echo yes || echo no)"
+    else
+      check 'a mirror that holds the proof code of a finding from a security review view is refused' "$([[ $rc == 1 ]] && grep -q 'withheld finding' "$tmp/mirror.err" && echo yes || echo no)"
+    fi
   done
   POST_RAW_FINDINGS=1 run_post "[$f_out]"
   check 'an unclassified claim cannot be published without a proof decision' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
