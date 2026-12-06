@@ -95,10 +95,6 @@ final class InstallerAgentMigration
             $oldTarget = $target . '/' . $filename;
             $replacement = $current . '.' . $extension;
 
-            if (isset(self::RETIRED_AGENTS[$previous]) && !self::replacementIsCurrent($source, $target, $replacement)) {
-                continue;
-            }
-
             if (self::isRemovableCopy($source, $target, $filename, $replacement)) {
                 $removed += (int) unlink($oldTarget);
             }
@@ -139,6 +135,10 @@ final class InstallerAgentMigration
     private static function isRemovableCopy(string $source, string $target, string $filename, string $replacement): bool
     {
         if (!is_file($target . '/' . $replacement) || is_file($source . '/' . $filename)) {
+            return false;
+        }
+
+        if (isset(self::RETIRED_AGENTS[pathinfo($filename, PATHINFO_FILENAME)]) && !self::replacementIsCurrent($source, $target, $replacement)) {
             return false;
         }
 
