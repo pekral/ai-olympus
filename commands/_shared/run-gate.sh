@@ -1000,6 +1000,23 @@ RECLAIMER
   check 'a parent that holds the checkout of one worktree does not cover the checkout of another' \
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the checkout lock is held by PID $other_holder"* ]] && echo pass)"
   rm -rf "$chk" "$other_chk"
+
+  # Every holder takes a CPU slot, the last kind of the fixed order. Its command runs under the locks it holds and
+  # takes no slot of its own, even when every slot is taken, and a test-services lock the holder lacks is refused.
+  local slot
+  live_lock "$svc"
+  live_lock "$cpu1"
+  for slot in 2 3 4 5 6 7 8; do live_lock "$(lock_of "$plain" cpu "$slot")" "$other_holder"; done
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$plain" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
+  check 'a parent that holds the test services and a CPU slot runs its command for the same resources while every slot is taken' \
+    "$([[ "$code" -eq 0 && "$(gate_selftest_calls gate-ok)" -eq 1 ]] && echo pass)"
+  : >"$GATE_SELFTEST_CALLS"
+  code=0; (cd "$project" && AI_OLYMPUS_LOCK_HELD_BY="$$" "$script" --exclusive --resource test-services --command 'vendor/bin/gate-ok' >"$tmp/res.json" 2>/dev/null) || code=$?
+  check 'the command of that parent is refused with exit 3 for the test services of another project' \
+    "$([[ "$code" -eq 3 && "$(gate_selftest_calls gate-ok)" -eq 0 && "$(jq -r .reason "$tmp/res.json")" == *"the test-services lock would be taken after a lock of the command that started this one"* && ! -e "$other_svc" ]] && echo pass)"
+  rm -rf "$svc" "$cpu1"
+  for slot in 2 3 4 5 6 7 8; do rm -rf "$(lock_of "$plain" cpu "$slot")"; done
   { kill "$other_holder" && wait "$other_holder"; } 2>/dev/null || true
 
   # A machine-wide run that waits behind the parent's locks must not hold up the command of that parent:
