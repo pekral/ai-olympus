@@ -164,7 +164,7 @@ Three rules shape the Laravel work, all in `rules/laravel/laravel.md` *Carbon an
 
 ### Agents
 
-The roster is named after Teenage Mutant Ninja Turtles characters. Each agent starts on its default model tier and escalates only on a recorded reason; the values come from `agents/*.md` and `codex/agents/*.toml`.
+The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.1](https://github.com/pekral/ai-olympus/blob/0.6.1/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
 
 | | Agent | Role | Claude Code | Codex |
 |---|---|---|---|---|
