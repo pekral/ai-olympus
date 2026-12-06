@@ -15,13 +15,16 @@ final class InstallerAgentMigration
         'apollo' => 'michelangelo',
         'argus' => 'raphael',
         'athena' => 'leonardo',
-        'bebop' => 'shredder',
         'daedalus' => 'krang',
         'hephaestus' => 'donatello',
         'hermes' => 'april',
         'metalhead' => 'shredder',
-        'rocksteady' => 'leonardo',
         'splinter' => 'krang',
+    ];
+
+    private const RETIRED_AGENTS = [
+        'bebop' => 'shredder',
+        'rocksteady' => 'leonardo',
     ];
 
     /**
@@ -87,11 +90,18 @@ final class InstallerAgentMigration
 
         $removed = 0;
 
-        foreach (self::RENAMES as $previous => $current) {
+        foreach (self::RENAMES + self::RETIRED_AGENTS as $previous => $current) {
             $filename = $previous . '.' . $extension;
             $oldTarget = $target . '/' . $filename;
+            $replacement = $current . '.' . $extension;
 
-            if (self::isRemovableCopy($source, $target, $filename, $current . '.' . $extension)) {
+            if (isset(self::RETIRED_AGENTS[$previous]) && (!is_file($target . '/' . $replacement)
+                || self::digest($target . '/' . $replacement) !== self::digest($source . '/' . $replacement))
+            ) {
+                continue;
+            }
+
+            if (self::isRemovableCopy($source, $target, $filename, $replacement)) {
                 $removed += (int) unlink($oldTarget);
             }
         }
