@@ -211,7 +211,7 @@ These criteria are the ones templated Blade/Livewire UI most often misses. They 
 
 ### Target size — SC 2.5.8 (AA)
 
-Interactive targets must be at least **24×24 CSS px**. A smaller target is allowed only when the centre of every adjacent target is at least 24 CSS px away. Icon-only buttons and tight table-row actions are the usual offenders.
+Interactive pointer targets must be at least **24×24 CSS px**. An undersized target meets the spacing exception only when a 24 CSS-pixel-diameter circle centred on its bounding box intersects neither another target nor the circle around another undersized target. The other normative exceptions are an equivalent compliant control on the same page, inline text constrained by its line height, an unmodified user-agent control, and an essential or legally required presentation. Icon-only buttons and tight table-row actions are the usual offenders.
 
 ```blade
 {{-- BAD: 16px hit area --}}
@@ -332,7 +332,7 @@ test('registration exposes the server validation error', async ({ page }) => {
 - [ ] Livewire conditionals retain a stable wrapper; changing collections use `wire:key`; focus is checked after updates.
 - [ ] Token color pairs meet AA contrast in light and dark; state is not color-only.
 - [ ] Animations respect `motion-reduce:` / `prefers-reduced-motion`.
-- [ ] Interactive targets are at least 24×24 CSS px (SC 2.5.8).
+- [ ] Interactive targets are at least 24×24 CSS px, or their documented SC 2.5.8 exception is satisfied; the spacing exception uses the 24 CSS-pixel circle non-intersection test.
 - [ ] Focus indicators are visible via `focus-visible:` and never stripped without replacement (SC 2.4.7).
 - [ ] Sticky or overlaying UI never completely obscures the focused control after keyboard scroll (SC 2.4.11).
 - [ ] Multi-step flows never re-ask data already entered (SC 3.3.7).
