@@ -3,12 +3,12 @@
 declare(strict_types = 1);
 
 /**
+ * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int} $layout
  * @param list<string> $lines
  * @return list<string>
  */
-function jiraSummaryTitleViolations(array $lines): array
+function jiraSummaryTitleViolations(array $layout, array $lines): array
 {
-    $layout = jiraSummaryLayout($lines);
     $shared = $layout['groups'] > 0 ? jiraSummaryGroupBlocks($layout['blocks'], 0)[1] ?? null : null;
     $headings = array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1);
     $numbers = array_values(array_map(static fn (string $heading): string => explode(' ', $heading)[2], $headings));

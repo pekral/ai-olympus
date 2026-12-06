@@ -282,6 +282,7 @@ test('the public Jira publisher requires a bound dispatch and confirms its sole 
     'no-context', 'wiki-change', 'manual', 'media', 'legacy-review', 'text', 'partial', 'head-moved', 'review-moved', 'review-before-comment',
     'sync', 'create-lost', 'upload-lost', 'concurrent', 'platform', 'platform-edit', 'jsm-unknown', 'unknown-project', 'sync-edit',
     'qa-flip', 'no-base', 'late-base', 'no-area', 'wrong-area', 'bad-sentence', 'sentence-mismatch',
+    'rest-edit', 'rest-edit-stale', 'rest-edit-unchanged', 'rest-edit-with-media', 'edit-answers',
 ]);
 
 test('the Jira media probe binds the public attachment bytes and accepts only the exact media redirect', function (): void {

@@ -41,17 +41,22 @@ def comment_mismatch(comment, number, actor, document, *, service_desk):
         return "readback-identity"
     if comment.get("jsdPublic", not service_desk) is not True or comment.get("visibility") is not None:
         return "readback-visibility"
-    return None if same_stored_body(comment["body"], document) else "readback-body"
+    return None if document is None or same_stored_body(comment["body"], document) else "readback-body"
 
 
-def same_stored_body(stored, sent):
+def same_stored_body(stored, sent, *, include_media=True):
     # Jira adds the display name and the access level to a stored mention, so a mention compares by its account ID only.
-    return run_bytes("jq", "-L", str(HERE), 'include "summary-content"; (.stored | bare_mentions) == (.sent | bare_mentions)',
+    normalize = "bare_mentions" if include_media else "summary_content"
+    return run_bytes("jq", "-L", str(HERE), f'include "summary-content"; (.stored | {normalize}) == (.sent | {normalize})',
                      data=json.dumps({"stored": stored, "sent": sent}).encode()).strip() == b"true"
 
 
-def check_comment(comment, number, actor, body, *, service_desk):
-    require(comment_mismatch(comment, number, actor, body, service_desk=service_desk) is None, "comment identity, visibility or body changed")
+def check_comment(comment, number, actor, body, *, service_desk, updated=None):
+    mismatch = comment_mismatch(comment, number, actor, body, service_desk=service_desk)
+    if mismatch:
+        raise CommentReadbackError(f"previous-comment {mismatch}")
+    if updated is not None and comment.get("updated") != updated:
+        raise CommentReadbackError("previous-comment readback-body")
 
 
 def readback_comment(site, path, header, number, actor, document, *, service_desk):
@@ -108,6 +113,7 @@ def put_comment(site, path, header, document):
 ISSUE = r"https://([a-z0-9-]+\.atlassian\.net)/browse/([A-Z][A-Z0-9_]+-[1-9][0-9]*)"
 ID = r"[1-9][0-9]*"
 DIGEST = r"[0-9a-f]{64}"
+UPDATED = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})"
 FAILED_READ = (Unconfirmed, OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError, http.client.HTTPException)
 
 
@@ -118,6 +124,64 @@ def context_file(ledger):
 def publication_context(path):
     require(not run_bytes("git", "ls-files", "--", str(path)).strip(), "publication context is tracked")
     return json.loads(private_bytes(path, 16384))
+
+
+def issue_comment_path(site, key, issue_id, header):
+    issue_path = "/rest/api/3/issue/" + issue_id
+    issue = fetch(site, issue_path + "?fields=project", header)
+    issue_origin(issue, site, key, issue_id)
+    project_type = issue["fields"]["project"]["projectTypeKey"]
+    require(project_type in ("software", "business", "service_desk"), "unknown Jira visibility contract")
+    return issue_path + "/comment", project_type == "service_desk"
+
+
+def snapshot_edit(issue_url, issue_id, actor, comment_id):
+    destination = re.fullmatch(ISSUE, issue_url)
+    require(destination and re.fullmatch(ID, issue_id) and re.fullmatch(ID, comment_id)
+            and re.fullmatch(r"[A-Za-z0-9:_-]+", actor), "invalid edit target")
+    site, key = destination.groups()
+    session = authenticated_identity(site, actor)
+    require(session[:2] == (site, actor), "unexpected Jira session")
+    header = session[2]
+    path, service_desk = issue_comment_path(site, key, issue_id, header)
+    comment = fetch(site, path + "/" + comment_id, header)
+    check_comment(comment, comment_id, actor, None, service_desk=service_desk)
+    require(expected_summary(comment["body"]), "the stored body is not a review summary")
+    stored_marker(comment["body"], actor_digest())
+    updated = comment.get("updated", "")
+    require(re.fullmatch(UPDATED, updated), "invalid edit timestamp")
+    print(json.dumps({"issue": issue_url, "issue_id": issue_id, "actor": actor, "comment_id": comment_id,
+                      "previous_updated": updated}, separators=(",", ":")))
+
+
+def prepare_edit(snapshot_path, wiki_path, review_path):
+    snapshot = publication_context(Path(snapshot_path).absolute())
+    review = publication_context(Path(review_path).absolute())
+    require(set(snapshot) == {"issue", "issue_id", "actor", "comment_id", "previous_updated"}, "invalid edit snapshot")
+    required = {"repository", "pull_requests", "revision", "criteria", "review_author"}
+    require(set(review) - {"documentation_links", "product_owner"} == required, "invalid edit review binding")
+    destination = re.fullmatch(ISSUE, snapshot["issue"])
+    require(destination and re.fullmatch(UPDATED, snapshot["previous_updated"]), "invalid edit snapshot")
+    wiki = private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
+    plan = {"mode": "operator-edit", **snapshot, **review, "wiki_sha256": hashlib.sha256(wiki).hexdigest()}
+    site, key = destination.groups()
+    slug = Path(os.environ["AUDIT_TRAIL_FILE"]).stem
+    with locked_ledger(slug, writable=True) as (file, ledger):
+        publication_guard(ledger, site, key)
+        context = context_file(file)
+        require(not run_bytes("git", "ls-files", "--", str(context)).strip(), "publication context is tracked")
+        if context.exists() or context.is_symlink():
+            require(same_json(publication_context(context), plan), "publication context already names another operation")
+        else:
+            with tempfile.NamedTemporaryFile(dir=context.parent, delete=False) as prepared:
+                try:
+                    prepared.write(json.dumps(plan, separators=(",", ":")).encode())
+                    prepared.flush()
+                    os.fsync(prepared.fileno())
+                    os.link(prepared.name, context, follow_symlinks=False)
+                finally:
+                    os.unlink(prepared.name)
+        print(str(context))
 
 
 def publication_guard(ledger, site, key, target=None, issue_id=None):
@@ -321,7 +385,8 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             work = Path(temporary)
             plan = publication_context(context_file(file))
             common = {"mode", "issue", "issue_id", "actor", "wiki_sha256", "repository", "pull_requests", "revision", "criteria", "review_author"}
-            edit = {"comment_id", "previous_sha256"}
+            previous_field = "previous_sha256" if previous_path else "previous_updated"
+            edit = {"comment_id", previous_field}
             create = {"review_pr", "review_home", "review_id", "review_body_sha256", "qa_sha256"}
             require(set(plan) - {"documentation_links", "product_owner"} == common | (edit if comment_id else create), "unexpected publication context fields")
             documentation = plan.get("documentation_links", [])
@@ -333,8 +398,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     and plan.get("comment_id", "") == comment_id
                     and plan["mode"] == ("operator-edit" if comment_id else "create"), "invalid publication context")
             if comment_id:
-                require(re.fullmatch(ID, comment_id) and re.fullmatch(DIGEST, plan["previous_sha256"]), "invalid edit binding")
-                operation = f'edit/{comment_id}/{plan["previous_sha256"]}'
+                require(re.fullmatch(ID, comment_id) and re.fullmatch(DIGEST if previous_path else UPDATED, plan[previous_field]),
+                        "invalid edit binding")
+                operation = f'edit/{comment_id}/{plan[previous_field]}'
             else:
                 require(plan["review_home"] in ("review", "comment") and re.fullmatch(ID, plan["review_id"])
                         and re.fullmatch(DIGEST, plan["qa_sha256"]),
@@ -360,13 +426,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             _, _, header = session
             digest = actor_digest()
             stage = "issue"
-            issue_path = "/rest/api/3/issue/" + issue_id
-            issue = fetch(site, issue_path + "?fields=project", header)
-            issue_origin(issue, site, key, issue_id)
-            project_type = issue["fields"]["project"]["projectTypeKey"]
-            require(project_type in ("software", "business", "service_desk"), "unknown Jira visibility contract")
-            service_desk = project_type == "service_desk"
-            path = issue_path + "/comment"
+            path, service_desk = issue_comment_path(site, key, issue_id, header)
             reserved = False
             evidence = "wiki SHA-256 " + plan["wiki_sha256"]
             source = None
@@ -384,11 +444,23 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             if comment_id:
                 stage = "previous-comment"
                 path += "/" + comment_id
-                previous = json.loads(read_pinned(Path(previous_path).absolute(), plan["previous_sha256"], True))
+                stored = fetch(site, path, header)
+                updated = plan.get("previous_updated")
+                previous = json.loads(read_pinned(Path(previous_path).absolute(), plan["previous_sha256"], True)) if previous_path else None
+                check_comment(stored, comment_id, actor, previous, service_desk=service_desk, updated=updated)
+                previous = stored["body"]
                 document = wiki_document(marked_wiki(wiki, stored_marker(previous, digest)))
-                require(expected_summary(previous) and not same_json(previous, document), "prior body is not a changed summary")
-                check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk)
-                evidence += " prior SHA-256 " + plan["previous_sha256"]
+                require(expected_summary(previous), "prior body is not a review summary")
+                if same_stored_body(previous, document, include_media=bool(previous_path)):
+                    print(plan["issue"] + "?focusedCommentId=" + comment_id)
+                    print("action=unchanged id=" + comment_id, file=sys.stderr)
+                    return 0
+                if not previous_path:
+                    stage = "previous-comment media must be preserved"
+                    require(run_bytes("jq", 'any(.. | objects; .type == "media")',
+                                      data=json.dumps(previous).encode()).strip() == b"false",
+                            "the stored report has media that must be preserved")
+                evidence += " prior " + plan[previous_field]
             else:
                 stage = "review"
                 document = wiki_document(marked_wiki(wiki, "cr-comment:actor=" + digest))
@@ -426,7 +498,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             durable_intent(file, ledger, target, action + " comment intent; no automatic retry")
             if comment_id:
                 stage = "previous-comment"
-                check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk)
+                check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk, updated=updated)
                 known = comment_id
             stage = "comment-response"
             try:
@@ -469,7 +541,22 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--guard-legacy":
+    if len(sys.argv) == 5 and sys.argv[1] == "--prepare-edit":
+        try:
+            prepare_edit(*sys.argv[2:])
+        except FAILED_READ:
+            print("jira-summary: edit publication context unavailable", file=sys.stderr)
+            sys.exit(3)
+    elif len(sys.argv) == 6 and sys.argv[1] == "--snapshot-edit":
+        try:
+            snapshot_edit(*sys.argv[2:])
+        except CommentReadbackError as error:
+            print("jira-summary: " + str(error), file=sys.stderr)
+            sys.exit(3)
+        except FAILED_READ:
+            print("jira-summary: edit snapshot unavailable", file=sys.stderr)
+            sys.exit(3)
+    elif len(sys.argv) == 4 and sys.argv[1] == "--guard-legacy":
         try:
             guard_legacy(*sys.argv[2:])
         except FAILED_READ:

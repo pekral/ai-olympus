@@ -2226,6 +2226,14 @@ test('the read-only CR agent carries the web tools the third-party documentation
     expect($docs)->not->toContain('A read-only reviewer needs `Read, Glob, Grep, Bash` only.');
 });
 
+test('April has an explicit allowlist for the fixed Atlassian server', function (): void {
+    $april = packageSource('agents/april.md');
+
+    expect($april)->toContain('mcp__atlassian__listJiraIssueComments', 'mcp__atlassian__addOrEditJiraIssueComment')
+        ->toContain('disallowedTools: Write, Edit, WebSearch, WebFetch');
+    expect($april)->not->toContain('mcp__atlassian__*', 'mcp__atlassian__executeWrite');
+});
+
 test('krang dispatches every step blocking so a turn never ends mid-flight (issue #172)', function (): void {
     $content = krangContractText();
 
