@@ -171,7 +171,7 @@ start any carry it gives. The comparison below decides every other case.
 When a fresh review is required, Krang drives the shared *Code review round* in
 `commands/_shared/krang-workflow.inc`, including the selected Raphael walkthrough and April's
 merge-preparation draft. Leonardo owns the review. The loop converges only on the gate in
-`@skills/process-code-review/SKILL.md` *Review loop* step 4. If it does not converge, leave the
+`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4. If it does not converge, leave the
 PR Draft and report the blocker. Publish a blocked TL;DR to JIRA only when the shared round's
 JIRA check verifies the results. Before a fresh round, finish any preparation or rebase that can
 change the bound head.
