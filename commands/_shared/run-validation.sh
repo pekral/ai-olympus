@@ -281,7 +281,7 @@ run_manifest() {
   #
   # A check is a heavy command: Pest, Rector, and PHPStan each start worker processes. The run
   # takes the locks of the resources its manifest uses: the test services of the project for
-  # `tests`, a CPU slot for `static_analysis` and `lint`. It waits for a holder of those locks and
+  # `tests`, a CPU slot for `static_analysis` and `lint`, and a CPU slot for every run. It waits for a holder of those locks and
   # for a machine-wide holder, and holds the locks until the last command ends. A run that a heavy
   # command of a holder started shares the locks of that holder.
   local lock_status=0
@@ -450,8 +450,8 @@ STUB
   mkdir -p "$cpu_1" "$cpu_2"
   printf '%s\n' "$live" >"$cpu_1/holder"
   printf '%s\n' "$live" >"$cpu_2/holder"
-  verdict 'a tests-only manifest does not wait for the CPU slots' \
-    '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest tests/FooTest.php"] }' 0 passed false
+  verdict 'a tests-only manifest waits for a CPU slot too and reports the resource' \
+    '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest tests/FooTest.php"] }' 6 locked false 'the cpu slot 1 lock is held by PID '
   verdict 'a manifest with lint waits when every CPU slot is taken and reports the resource' \
     '{ "head_sha": "abc1234", "lint": ["vendor/bin/pint --test"] }' 6 locked false 'the cpu slot 1 lock is held by PID '
   rm -rf "$cpu_1"

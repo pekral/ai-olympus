@@ -102,8 +102,9 @@ Usage: run-gate.sh --tier full|pr [--actor <name>]
 Runs the manifest gate of the tier once per git tree, under the test-services lock of the
 project, and writes a record that verify-gate.sh accepts. Exit 0 passed, 4 failed, 5 not
 configured. --exclusive runs the given commands under the locks of the declared resources
-(checkout, test-services, cpu), or under the machine-wide lock when it declares none, and
-writes no record.
+(checkout, test-services, cpu) plus one CPU slot, or under the machine-wide lock when it
+declares none, and writes no record. Every heavy run takes a CPU slot, so at most
+lock.cpu-slots heavy runs share the machine.
 EOF
 }
 
@@ -837,6 +838,12 @@ RECLAIMER
     "$(serial_of "$plain" '--resource checkout' "$plain" '--resource checkout' && echo pass)"
   check 'the manifest key lock.cpu-slots sets the size of the semaphore' \
     "$(serial_of "$one_slot" '--resource cpu' "$one_slot" '--resource cpu' && echo pass)"
+  local one_slot_other="$tmp/one-slot-other"
+  gate_selftest_project "$one_slot_other" "{ \"extra\": { \"ai-olympus\": { $base, \"lock\": { \"cpu-slots\": 1 } } } }"
+  check 'every heavy command takes a CPU slot: with one slot, test runs of two projects never run at the same time' \
+    "$(serial_of "$one_slot" '--resource test-services' "$one_slot_other" '--resource test-services' && echo pass)"
+  check 'every heavy command takes a CPU slot: with one slot, an install waits for a CPU-only tool of another project' \
+    "$(serial_of "$one_slot" '--resource cpu' "$one_slot_other" '--resource checkout' && echo pass)"
   check 'a CPU-only tool does not wait for a test run' \
     "$(overlap_of "$plain" '--resource test-services' "$project" '--resource cpu' && echo pass)"
   check 'an undeclared command waits for a declared one of any project' \
