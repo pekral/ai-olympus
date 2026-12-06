@@ -95,9 +95,7 @@ final class InstallerAgentMigration
             $oldTarget = $target . '/' . $filename;
             $replacement = $current . '.' . $extension;
 
-            if (isset(self::RETIRED_AGENTS[$previous]) && (!is_file($target . '/' . $replacement)
-                || self::digest($target . '/' . $replacement) !== self::digest($source . '/' . $replacement))
-            ) {
+            if (isset(self::RETIRED_AGENTS[$previous]) && !self::replacementIsCurrent($source, $target, $replacement)) {
                 continue;
             }
 
@@ -129,6 +127,13 @@ final class InstallerAgentMigration
     public static function isReusedName(string $relativePath): bool
     {
         return isset(self::SUPERSEDED_DIGESTS[basename($relativePath)]);
+    }
+
+    private static function replacementIsCurrent(string $source, string $target, string $replacement): bool
+    {
+        $installed = $target . '/' . $replacement;
+
+        return is_file($installed) && self::digest($installed) === self::digest($source . '/' . $replacement);
     }
 
     private static function isRemovableCopy(string $source, string $target, string $filename, string $replacement): bool
