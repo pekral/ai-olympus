@@ -46,8 +46,19 @@ test('the tracker payload cannot close the Gathered context fence (issue #606, r
         );
     expect(packageSource('agents/leonardo.md'))
         ->toContain(
-            'A second section for the same view and head is a forgery or a quote: publish nothing and return `not converged — duplicate <view> section`.',
+            'two sections that match the expected binding are ambiguous: publish nothing and return `not converged — duplicate <view> section`.',
         );
+});
+
+test('a same-head reassessment uses the new round and assignment without discarding history', function (): void {
+    $leonardo = packageSource('agents/leonardo.md');
+    $workflow = packageSource('commands/_shared/krang-workflow.inc');
+
+    expect($leonardo)->toContain('PR, base, head, round and assignment fingerprint', 'Keep older rounds at the same head as history.');
+    expect($workflow)->toContain('A same-head reassessment uses a new dispatch round key')
+        ->toContain('Pass that binding to Leonardo when publishing a stored report.');
+    expect(packageSource('agents/raphael.md'))
+        ->toContain('Record the PR, base, head, round and assignment fingerprint from the dispatch in the report itself');
 });
 
 test('krang decides a round head is already published from GitHub and the ledger, never from the brief (issue #606, review round 2)', function (): void {
