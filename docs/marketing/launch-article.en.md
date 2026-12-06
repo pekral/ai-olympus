@@ -56,7 +56,7 @@ available answer when it read.
 A reviewer who wrote the code is not a reviewer. That is not an AI limitation — it is why we invented
 pull requests.
 
-So the roster got split. Nine agents, each with its own capability boundary, and none of them
+So the roster got split. Twelve agents, each with its own capability boundary, and none of them
 reviewing code it wrote itself:
 
 - **`krang`** resolves the source, decides the route, and dispatches. It also owns the backlog:
@@ -73,6 +73,10 @@ reviewing code it wrote itself:
 - **`splinter`** is the independent security reviewer. It reads the same pull-request head as
   `leonardo`, for security only, without reading `leonardo`'s findings. It holds `Read`, `Glob`,
   `Grep`, `Bash`, `WebSearch`, `WebFetch`, and no `Write` or `Edit`. It publishes nothing.
+- **`bebop`**, **`rocksteady`**, and **`baxter`** are review views that can run beside `leonardo`:
+  `bebop` checks the change against the assignment, `rocksteady` checks its quality, and `baxter`
+  checks its tests. Each holds `Read`, `Glob`, `Grep`, `Bash` (`rocksteady` also `WebSearch` and
+  `WebFetch`), no `Write` or `Edit`, and each publishes nothing.
 - **`casey`** reads the diff of a pull request for its database access, SQL and NoSQL, and writes one
   advisory report on critical problems only. The report never gates the review or the merge. It holds
   `Read`, `Glob`, `Grep`, `Bash`, and no `Write` or `Edit`.
@@ -90,7 +94,7 @@ the review was published.
 
 ## Why a Composer plugin, not a copied file
 
-The standards ship as a Composer package: 39 rule files and 77 skills, installed into
+The standards ship as a Composer package: 40 rule files and 80 skills, installed into
 `.claude/rules` and `.claude/skills` by a binary.
 
 ```bash
@@ -191,7 +195,7 @@ review I would have skipped at 6pm on a Friday.
 
 - **Claude Code and Codex only.** There is no Cursor, Copilot, or Windsurf target. Both supported
   harnesses are installed automatically; the old `--editor` switch remains removed.
-- **Agent runs consume your selected harness plan or API allowance.** Nine agents, a review loop that
+- **Agent runs consume your selected harness plan or API allowance.** Twelve agents, a review loop that
   can run up to three iterations, and a full local build per push is not a free-tier workload.
 - **The Bash boundary is advisory, not enforced.** Every agent holds `Bash`, and `Bash` subsumes both
   write access and network access no matter what `disallowedTools` says. A "read-only" agent's own
