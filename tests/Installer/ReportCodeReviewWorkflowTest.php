@@ -56,7 +56,7 @@ extend those steps in the dispatch prompt');
     expect($leonardo)->toContain('skip the step-10 fix loop');
     expect($leonardo)->toContain('review the pull request\'s head SHA in your review worktree, because no review checks out the main tree');
     expect($leonardo)->toContain('The security checks run inline once over the current PR.');
-    expect($krang)->toContain('actual walkthrough results for this head before review');
+    expect($krang)->toContain('Raphael\'s actual completed walkthrough', 'with `review phase: consolidate`');
     expect($leonardo)->toContain('pass `review-only` and the published findings to `pr-summary`');
     $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)
@@ -90,7 +90,7 @@ test('report-code-review adds the interactive-testing result to the review repor
 
     expect(krangContractText())
         ->toContain('run one *Code review round* with `review_only`')
-        ->toContain('Obtain the selected runtime acceptance evidence');
+        ->toContain('Use the shared round\'s parallel dispatch, verification and consolidation.');
     expect(packageSource('agents/leonardo.md'))
         ->toContain('pass the `raphael` walkthrough report from the brief to the wrapper');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
@@ -98,6 +98,20 @@ test('report-code-review adds the interactive-testing result to the review repor
     expect((string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md'))
         ->toContain('A review-only caller (`/report-code-review`) fixes nothing: it requests no repair')
         ->toContain('5. Repair nothing on your own initiative.');
+});
+
+test('review reports compare explicit requirements from the source and PR conversation against the reviewed diff', function (): void {
+    $wrapper = packageSource('skills/code-review-github/references/cr-wrapper-contract.md');
+    $assignment = packageSource('skills/assignment-compliance-check/SKILL.md');
+
+    expect($assignment)->toContain('explicit requirements in trusted comments on the source issue and on the PR')
+        ->toContain('the verdict, and evidence from the reviewed diff or the relevant code at that revision');
+    expect($wrapper)->toContain('The report includes decisions from new comments even when the code diff did not change.')
+        ->toContain('Never stamp an older assessment with a freshly computed fingerprint.');
+    expect(packageSource('skills/code-review-github/templates/pr-comment-output.md'))
+        ->toContain('One line per effective requirement with its verdict, evidence on the reviewed revision, and source.');
+    expect(packageSource('commands/_shared/orchestration/review-only-mode.inc'))
+        ->toContain('Include the effective requirements comparison from `## Functional Review` in the operator handoff.');
 });
 
 test('review-only mode splits publishing: leonardo publishes the pull-request review and april the tracker report', function (): void {

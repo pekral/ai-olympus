@@ -2232,15 +2232,12 @@ test('krang dispatches every step blocking so a turn never ends mid-flight (issu
     expect($content)->toContain('### Dispatch blocking, not fire-and-forget');
     expect($content)->toContain('pass `run_in_background: false`');
     expect($content)->toContain('There is **no** step of this pipeline whose result you do not consume');
-    // The former parallel CR pair is one blocking dispatch now, so there is no both-handoffs barrier
-    // to implement — but the turn still must not end on `dispatched` (issue #179).
-    expect($content)->toContain('**The CR round is one blocking turn.**');
-    expect($content)->not->toContain('two blocking Task calls in a single message');
+    expect($content)->toContain('send the blocking `Task` calls in one message');
+    expect($content)->toContain('spawn every selected role before waiting, then join all the handles');
     expect($content)->toContain('Blocked: the harness does not allow a blocking dispatch');
 
-    // Review completion requires the single reviewer to return.
-    expect($content)->not->toContain('The barrier holds on that alone, whatever order the harness actually runs them in');
-    expect($content)->toContain('Send one blocking Task to `leonardo`');
+    expect($content)->toContain('The round stays open until the handoffs are in.');
+    expect($content)->toContain('Send one blocking Task to `leonardo` with `review phase: consolidate`');
 });
 
 test('krang keeps a dispatch ledger keyed by role, head sha and round (issue #172)', function (): void {

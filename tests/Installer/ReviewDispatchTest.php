@@ -8,7 +8,7 @@ test('delivery and review-only use the same single-reviewer round and bound late
 
     expect($workflow)->toContain('run the *Code review round*')
         ->and(packageSource('commands/_shared/orchestration/review-only-mode.inc'))->toContain('run one *Code review round*')
-        ->and($round)->toContain('Send one blocking Task to `leonardo`', 'review-state.sh scope', 'current delta and unresolved findings')
+        ->and($round)->toContain('Start `leonardo` with `review phase: collect`', 'review-state.sh scope', 'current delta and unresolved findings')
         ->and($round)->toContain('full PR range', 'incomplete required check')
         ->and($round)->not->toContain('Task call to `bebop`', 'round views:', 'splinter-not-run.inc', '.view-');
 });
@@ -18,10 +18,27 @@ test('Shredder checks a linked assignment before Leonardo owns the quality revie
     $assignment = packageSource('commands/_shared/orchestration/review-lenses-assignment.inc');
     $shredderAssignment = packageSection(packageSource('agents/shredder.md'), '## Assignment review mode', '## Context retrieval mode');
 
-    expect($round)->toMatch('/dispatch `shredder` in assignment-review mode.*Send one blocking Task to `leonardo`/s')
+    expect($round)->toMatch('/dispatch `shredder` in assignment-review mode.*Start `leonardo` with `review phase: collect`/s')
         ->and($assignment)->toContain('same base, head, diff fingerprint, and assignment revision', 'incomplete required check')
         ->and($shredderAssignment)->toContain('review-lenses-assignment.inc', 'Stop after that handoff.')
         ->and(packageSource('agents/leonardo.md'))->toContain('review-lenses-quality.inc');
+});
+
+test('JIRA reporting for a fresh round waits for verified review and QA from the same head', function (): void {
+    $workflow = packageSource('commands/_shared/krang-workflow.inc');
+    $round = packageSection($workflow, '## Code review round', '## Review-only mode');
+    $reviewOnly = packageSource('commands/_shared/orchestration/review-only-mode.inc');
+    $merge = packageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $april = packageSource('agents/april.md');
+    $draft = packageSection($april, '## Review report draft mode', '## Merge-preparation draft mode');
+
+    expect($round)->toContain('`raphael` when the selector says `raphael=run`', '`april` in *Review report draft mode*')
+        ->toMatch('/After the join.*--verify-heads.*Consolidate once/s')
+        ->and($workflow)->toContain('Apply *Code review round* step 3\'s JIRA check')
+        ->and($reviewOnly)->toContain('A blocked or stale required result prevents the report dispatch.')
+        ->and($merge)->toContain('Krang drives the shared *Code review round*', 'pass its verified review head to April')
+        ->and($draft)->toContain('This mode writes no external comment and deletes nothing.')
+        ->and($april)->toContain('A missing, conflicting or mismatched binding blocks the write.');
 });
 
 test('one inline review covers the required lenses and preserves the merge blockers', function (): void {

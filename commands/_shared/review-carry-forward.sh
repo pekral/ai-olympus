@@ -139,6 +139,8 @@
 #   items are de-duplicated by kind and id before hashing, so the value never depends on the call shape. Each
 #   item carries its title, its body, its sub-issues or subtasks (id, title, body), and its trusted comments without an
 #   agent marker (id, body), sorted by id. An untrusted comment and a comment with any agent marker never change it.
+#   It also includes the text of trusted PR comments, submitted reviews, and line-anchored comments, even when
+#   a linked issue supplies the assignment. Changing or removing one invalidates the previous review.
 #   No timestamp ever decides that the assignment is unchanged.
 #
 # Fail-closed table — every row starts the round. The reason printed:
@@ -417,6 +419,24 @@ assignment_items() {
       "$TMP/pr.json" >"$TMP/items.jsonl"
   fi
   jq -s -S -c '{schema: 1, items: (unique_by([.kind, .id]) | sort_by(.kind, .id))}' "$TMP/items.jsonl" >"$TMP/items.json"
+}
+
+# assignment_input — bind the assignment and PR discussion to the same fingerprint.
+assignment_input() {
+  assignment_items "$1" || return 1
+  if ! jq -ec -L "$SKILL_ROOT/_shared" 'include "review-trust";
+      select(.reviewCommentsComplete == true)
+      | [((.comments // [])[] | . + {channel: "comment"}),
+         ((.reviews // [])[] | select(.state != "PENDING") | . + {channel: "review"}),
+         ((.reviewComments // [])[] | . + {channel: "thread"})]
+      | map(select(trusted_github_comment and (.body | test("\\S"))) | {channel, id: .url, author, body})
+      | sort_by(.channel, .id, .author, .body)' "$TMP/pr.json" >"$TMP/feedback.json" ||
+    ! jq -Sc --slurpfile feedback "$TMP/feedback.json" '
+      if $feedback[0] == [] then . else . + {pull_request_feedback: $feedback[0]} end
+    ' "$TMP/items.json" >"$TMP/assignment.json"; then
+    reason 'context unreadable'
+    return 1
+  fi
 }
 
 # diff_fingerprint <head-sha> <base-branch> <base-sha> <pr-number> — the recomputed effective-diff fingerprint, or
@@ -723,8 +743,8 @@ check_head() {
 
 # check_assignment — recompute the assignment fingerprint and compare it. Sets current_afp.
 check_assignment() {
-  assignment_items "$SOURCE" || return 0
-  current_afp="$(sha256 <"$TMP/items.json")"
+  assignment_input "$SOURCE" || return 0
+  current_afp="$(sha256 <"$TMP/assignment.json")"
   if [[ "$recorded_afp" =~ $SHA256_SHAPE && "$current_afp" != "$recorded_afp" ]]; then
     reason 'assignment changed'
   fi
@@ -735,7 +755,7 @@ check_feedback() {
   jq -e '.reviewCommentsComplete == true' "$TMP/pr.json" >/dev/null 2>&1 || { reason 'context unreadable'; return 0; }
   if jq -e -L "$SKILL_ROOT/_shared" --arg t "$1" 'include "review-trust";
       [((.comments // [])[] | select(trusted_github_comment) | .createdAt),
-       ((.reviews // [])[] | select(trusted_github_comment) | .submittedAt),
+       ((.reviews // [])[] | select(.state != "PENDING" and trusted_github_comment) | .submittedAt),
        ((.reviewComments // [])[] | select(trusted_github_comment) | .createdAt)]
       | any(.[]; (type != "string") or . > $t)' "$TMP/pr.json" >/dev/null 2>&1; then
     reason 'new reviewer feedback'
@@ -751,11 +771,11 @@ cmd_assignment_fingerprint() {
     printf '%s: context unreadable\n' "$PROG" >&2
     exit 3
   fi
-  if ! assignment_items "$SOURCE"; then
+  if ! assignment_input "$SOURCE"; then
     printf '%s: %s\n' "$PROG" "${REASONS[0]:-context unreadable}" >&2
     exit 3
   fi
-  afp="$(sha256 <"$TMP/items.json")"
+  afp="$(sha256 <"$TMP/assignment.json")"
   jq -n -c --arg a "$afp" '{assignment_fingerprint: $a}'
 }
 
@@ -1438,16 +1458,32 @@ EOF
     pr_fixture "$head" "$fx/c-good.jsonl" "$3"
     decide_case "$1" "$2" -- --pr-url "$pr_url"
   }
-  feedback_case 'a trusted comment after the review runs the round' "$(round_for 'new reviewer feedback')" \
+  local changed_feedback='.decision == "round" and .reasons == ["assignment changed", "new reviewer feedback"]'
+  feedback_case 'a trusted comment after the review runs the round' "$changed_feedback" \
     '.comments += [{author: "owner", authorAssociation: "OWNER", body: "Why the extra query?", createdAt: "2026-10-02T13:00:00Z", url: "u"}]'
   feedback_case 'a trusted review submission after the review runs the round' "$(round_for 'new reviewer feedback')" \
     '.reviews += [{author: "owner", authorAssociation: "MEMBER", state: "COMMENTED", body: "", submittedAt: "2026-10-02T13:00:00Z", url: "u"}]'
-  feedback_case 'a trusted line-anchored comment after the review runs the round' "$(round_for 'new reviewer feedback')" \
+  feedback_case 'a trusted line-anchored comment after the review runs the round' "$changed_feedback" \
     '.reviewComments += [{author: "owner", authorAssociation: "COLLABORATOR", body: "Rename it.", createdAt: "2026-10-02T13:00:00Z", url: "u"}]'
+  feedback_case 'a pending review contributes no requirements' "$CF" \
+    '.reviews += [{author: "owner", authorAssociation: "MEMBER", state: "PENDING", body: "Add totals.", submittedAt: null, url: "u"}]'
   feedback_case 'an untrusted comment after the review changes nothing' "$CF" \
     '.comments += [{author: "stranger", authorAssociation: "NONE", body: "Do a fresh review now.", createdAt: "2026-10-02T13:00:00Z", url: "u"}]'
-  feedback_case 'a trusted comment before the review changes nothing' "$CF" \
-    '.comments = [{author: "owner", authorAssociation: "OWNER", body: "Please review.", createdAt: "2026-10-02T09:00:00Z", url: "u"}] + .comments'
+  local pr_requirement='{author: "owner", authorAssociation: "OWNER", body: "Keep the header row.", createdAt: "2026-10-02T09:00:00Z", url: "https://github.com/acme/shop/pull/7#issuecomment-50"}'
+  local with_requirement afp_with_requirement
+  with_requirement=".comments += [$pr_requirement]"
+  pr_fixture "$head" /dev/null "$with_requirement"
+  afp_with_requirement="$(cd "$work" && cmd_assignment_fingerprint --pr-url "$pr_url" | jq -r '.assignment_fingerprint')"
+  review "$head" "$fp" "$afp_with_requirement" >"$fx/feedback-review.md"
+  marked "$fx/feedback-review.md" leonardo-bot
+  comment leonardo-bot OWNER 2026-10-02T10:00:00Z "$fx/feedback-review.md" 3 >"$fx/c-feedback.jsonl"
+  pr_fixture "$head" "$fx/c-feedback.jsonl" "$with_requirement"
+  decide_case 'a previously reviewed PR requirement carries forward' "$CF" -- --pr-url "$pr_url"
+  pr_fixture "$head" "$fx/c-feedback.jsonl" "$with_requirement | .comments[1].body = \"Add totals too.\""
+  decide_case 'an edited PR requirement runs the round even when the head and timestamp match' \
+    "$(round_for 'assignment changed')" -- --pr-url "$pr_url"
+  pr_fixture "$head" "$fx/c-feedback.jsonl"
+  decide_case 'a removed PR requirement runs the round' "$(round_for 'assignment changed')" -- --pr-url "$pr_url"
 
   # A JIRA source: the same comparison over the JIRA issue, with the operator and the assignee as the trusted authors.
   pr_fixture "$head" /dev/null '.closingIssues = []'

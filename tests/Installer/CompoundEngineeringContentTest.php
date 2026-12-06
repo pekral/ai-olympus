@@ -1706,14 +1706,10 @@ test('orchestration rule batches independent reads into one round and every read
     expect($rule)->toContain('**A call whose input is another call\'s output.**');
     expect($rule)->toContain('**A write that must observe an earlier write\'s result.**');
     expect($rule)->toContain('**A `Task` dispatch to a subagent.**');
-    // Two dispatches in one round do run concurrently — the reason they are never batched is the
-    // forbidden fan-out and the working-tree write-lock, not a claim that they stay sequential.
-    expect($rule)->toContain('Two `Task` calls in one round **do** run concurrently');
-    // Deliberate re-baseline: the fan-out is no longer forbidden everywhere. The one sanctioned
-    // exception is the two implementation units of a parallel batch (concurrency.md).
-    expect($rule)->toContain('*Processing of multiple sources — sequential by default, several at a time only when the planner proves it safe* forbids');
-    expect($rule)->toContain('The one exception is that batch: one blocking `Task` call per unit in one message, each unit in its own worktree.');
-    expect($rule)->not->toContain('does not make them concurrent');
+    expect($rule)->toContain('one blocking `Task` per unit in its own worktree');
+    expect($rule)->toContain('may overlap for the same PR and head');
+    expect($rule)->toContain('Join the required results before consolidating or advancing.');
+    expect($rule)->toContain('This exception grants no concurrent fix or publication.');
 
     // Each agent whose context load is a batchable step references the rule from that step.
     foreach (['krang', 'donatello', 'leonardo', 'april'] as $agent) {

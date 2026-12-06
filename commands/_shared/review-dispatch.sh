@@ -4,6 +4,7 @@ set -euo pipefail
 
 usage() {
   printf '%s\n' 'Usage: review-dispatch.sh --files <path|-> [--interactive-testing-off]' >&2
+  printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested>' >&2
 }
 
 DB_RE='(^|/)(database|migrations|models|repositories|modelmanagers)/|(^|/)config/(database|cache)\.php$|\.sql$'
@@ -20,6 +21,26 @@ emit() {
   fi
   printf 'reviewer=leonardo\ndatabase=%s\ndatabase-reason=%s\nraphael=%s\nraphael-reason=%s\n' \
     "$database" "$database_reason" "$raphael" "$raphael_reason"
+}
+
+verify_heads() {
+  local pinned="$1" live="$2" reviewed="$3" qa_mode="$4" tested="$5" reason
+  if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
+    reason='pinned head missing or invalid'
+  elif [[ "$live" != "$pinned" ]]; then
+    reason='pull request head changed or unreadable'
+  elif [[ "$reviewed" != "$pinned" ]]; then
+    reason='Leonardo result missing or stale'
+  elif [[ "$qa_mode" == run && "$tested" != "$pinned" ]]; then
+    reason='Raphael result missing or stale'
+  elif [[ "$qa_mode" != run && ( "$qa_mode" != skip || -n "$tested" ) ]]; then
+    reason='invalid Raphael selection or unexpected result'
+  else
+    printf 'verified-head=%s\n' "$pinned"
+    return 0
+  fi
+  printf 'blocked=%s\n' "$reason" >&2
+  return 1
 }
 
 self_test() (
@@ -57,9 +78,31 @@ self_test() (
   assert_views run skip
   assert_row raphael-reason 'interactive testing switched off for this project'
   printf '%s\n' 'ok    unknown and incomplete inputs select both checks unless interactive testing is off'
+
+  local head=1111111111111111111111111111111111111111 stale=2222222222222222222222222222222222222222
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" run "$head")"
+  [[ "$output" == "verified-head=$head" ]]
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '')"
+  [[ "$output" == "verified-head=$head" ]]
+  assert_stale() {
+    local reason="$1"
+    shift
+    if output="$(bash "$script" --verify-heads "$head" "$@" 2>&1)"; then return 1; fi
+    [[ "$output" == "blocked=$reason" ]]
+  }
+  assert_stale 'pull request head changed or unreadable' "$stale" "$head" run "$head"
+  assert_stale 'Leonardo result missing or stale' "$head" "$stale" run "$head"
+  assert_stale 'Raphael result missing or stale' "$head" "$head" run "$stale"
+  assert_stale 'Raphael result missing or stale' "$head" "$head" run ''
+  assert_stale 'invalid Raphael selection or unexpected result' "$head" "$head" skip "$head"
+  assert_stale 'invalid Raphael selection or unexpected result' "$head" "$head" off ''
+  if output="$(bash "$script" --verify-heads '' '' '' run '' 2>&1)"; then return 1; fi
+  [[ "$output" == 'blocked=pinned head missing or invalid' ]]
+  printf '%s\n' 'ok    selected review evidence must match the pinned and live heads'
 )
 
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
+if [[ $# == 6 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
 
 interactive_off=false
 if [[ "$#" -eq 3 && "$3" == '--interactive-testing-off' ]]; then interactive_off=true
