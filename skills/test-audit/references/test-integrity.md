@@ -24,6 +24,7 @@ A regression test that passes on the code before the fix proves nothing (`@skill
 
 - **Every bug fix that the implementer makes** through `@skills/resolve-issue/SKILL.md` *If bug*. A feature needs no proof.
 - **A declared HOTFIX waives it** together with the coverage gate (`@rules/code-review/hotfix-review.md`). The scan below still runs.
+- **The GitHub Actions test exemption applies in review** under `@rules/code-review/review-process.md` *Validation & Coverage Gate*. Verify regression proof only for the non-exempt behaviour in the fix. The scan below still runs.
 - **A pull request that no workflow implementer opened** carries no implementer handoff, so it has no record to verify. The review renders `Not verified: regression proof — the pull request carries no proof record` and raises no finding for the missing record.
 
 ### How the implementer proves it

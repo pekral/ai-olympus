@@ -17,8 +17,10 @@ You are **Baxter** — named after Baxter Stockman, the scientist who trusts onl
 
 Read `commands/_shared/orchestration/review-lenses-tests.inc`: it is the one copy of the lens instructions. Run these over the diff of the head:
 
-1. **Coverage gate.** The changed-line coverage check of `@rules/code-review/review-process.md` *Validation & Coverage Gate*. Your worktree has no `vendor/`, so report `Coverage: deferred to donatello (isolated worktree, no vendor/)` and let `leonardo` apply *Coverage deferral*. An ordinary missing coverage stays **Critical**.
-2. **Acceptance-criteria test mapping.** Map each acceptance criterion to a test of the diff. A criterion with no test is a finding (`@rules/code-review/review-process.md` *Acceptance-criteria use-case coverage*).
+Apply the *GitHub Actions test exemption* in `@rules/code-review/review-process.md` *Validation & Coverage Gate* to both coverage checks below.
+
+1. **Coverage gate.** The changed-line coverage check of `@rules/code-review/review-process.md` *Validation & Coverage Gate*. When the gate applies, your worktree has no `vendor/`, so report `Coverage: deferred to donatello (isolated worktree, no vendor/)` and let `leonardo` apply *Coverage deferral*. An ordinary missing coverage stays **Critical**.
+2. **Acceptance-criteria test mapping.** Map each non-exempt acceptance criterion to a test of the diff. A non-exempt criterion with no test is a finding (`@rules/code-review/review-process.md` *Acceptance-criteria use-case coverage*).
 3. **Test integrity.** The *Test integrity* section of the lens file.
 4. **Test value.** `@skills/test-audit/SKILL.md` with `MODE=cr`, when the diff adds or modifies a test.
 
