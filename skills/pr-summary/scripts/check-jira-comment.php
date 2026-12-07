@@ -197,12 +197,12 @@ function jiraSummaryBodyLines(array $blocks): array
  * @param list<string> $body
  * @return list<string>
  */
-function jiraSummaryQuestionLines(array $body): array
+function jiraSummaryQuestionLines(array $body, bool $openOnly = false): array
 {
     return array_values(array_filter(
         $body,
         static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
-            && ($match['question'] ?? '') !== '' && !jiraSummaryQuestionHasAnswer($body, $index),
+            && ($match['question'] ?? '') !== '' && (!$openOnly || !jiraSummaryQuestionHasAnswer($body, $index)),
         ARRAY_FILTER_USE_BOTH,
     ));
 }
@@ -237,7 +237,8 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
 {
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
-    $questions = jiraSummaryQuestionLines($body);
+    $allQuestions = jiraSummaryQuestionLines($body);
+    $questions = jiraSummaryQuestionLines($body, openOnly: true);
     // A mention starts its sentence: right after the label of the line or the type of the question.
     $endsWith = static fn (string $line, string $id): bool => $id !== 'none'
         && preg_match('/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u', $line) === 1
@@ -254,7 +255,7 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         $permitted = match (true) {
             $index === 0 => array_diff($ids, $expected) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
             in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
-            in_array($line, $questions, true) => $ids === [] || $endsWith($line, $productOwner),
+            in_array($line, $allQuestions, true) => $ids === [] || $endsWith($line, $productOwner),
             default => $ids === [],
         };
 

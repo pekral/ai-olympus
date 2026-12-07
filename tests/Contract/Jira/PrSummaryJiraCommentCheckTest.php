@@ -340,7 +340,7 @@ test('a question for a human keeps the pending findings title', function (): voi
 
 test('an attributed thread answer closes the question and links the original response', function (): void {
     $reply = 'https://example.atlassian.net/browse/ACME-6720?focusedCommentId=123';
-    $question = jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?');
+    $question = jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner());
     $answer = '  ✅ *Odpověď* (Anna Nová, 30. 11.): zrušené objednávky se přeskočí. [Odpověď ve vlákně|' . $reply . ']';
     $source = jiraSummaryWithoutCriteria([
         jiraSummaryVerdict() => 'Otázka k synchronizaci je zodpovězená.',
@@ -351,7 +351,8 @@ test('an attributed thread answer closes the question and links the original res
     $accepted = runJiraSummaryCheck($source, 'none', productOwner: jiraSummaryProductOwner());
 
     expect($accepted->getExitCode())->toBe(0, $accepted->getOutput())
-        ->and(jiraSummaryPublishedTargets(jiraSummaryPublishedAdf($source)))->toContain('link ' . $reply);
+        ->and(jiraSummaryPublishedTargets(jiraSummaryPublishedAdf($source)))
+        ->toContain('link ' . $reply, 'mention ' . jiraSummaryProductOwner());
 
     $otherIssue = runJiraSummaryCheck(str_replace('ACME-6720?focusedCommentId', 'ACME-6721?focusedCommentId', $source), 'none');
     expect($otherIssue->getExitCode())->toBe(2)
