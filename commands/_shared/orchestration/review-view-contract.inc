@@ -78,6 +78,8 @@ Read `$BRIEF` as the current snapshot. Append `### <view> — <view name> view <
 6. `Clean:` `yes` when the report holds no Critical, no Moderate, and no point under *Needs verification*, otherwise `no`.
 7. `Timing:` `wall-clock <s>`, `context loading <s>`, and `instructions loaded <n> characters`. The last value is the sum of `wc -m` over the definition of your agent, this file, and each lens file you read. Measure the time with `date +%s` at the start and at each end.
 
+**Interactive-testing handoff.** When the selected `raphael` view reports `Local testability:`, preserve every scenario result, named account and reason unchanged in the consolidated review context. Pass it to `pr-summary` as its only local-testability input. A `QA done (account-restricted scenarios intentionally skipped)` result comes from a verified named-account restriction before local setup; it is neither a failing criterion nor a regression and never becomes a review finding.
+
 The report is in English, or in the manifest's `language.github` when it is set (`@rules/general/general.md` *Project manifest*).
 
 ## The verdict file
