@@ -8,14 +8,14 @@ Everything on this page describes the **Composer** path. A project without Compo
 
 The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. It runs the full quality checks on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4, and lints every PHP file on PHP 8.2 and 8.3.
 
-Once release `0.6.1` is published with the Git tag `0.6.1`, install it from Packagist with:
+Install release `0.6.2` from Packagist:
 
 ```bash
-composer require pekral/ai-olympus:0.6.1 --dev
+composer require pekral/ai-olympus:0.6.2 --dev
 vendor/bin/ai-olympus install --force --prune
 ```
 
-Commit the consuming project's `composer.lock` to keep installations reproducible. The `0.6.1` constraint pins this version. Use `^0.6` to allow `0.6.x` patches. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
+Commit the consuming project's `composer.lock` to keep installations reproducible. The `0.6.2` constraint pins this version. Use `^0.6` to allow `0.6.x` patches. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
 
 ## Global settings and attribution
 
