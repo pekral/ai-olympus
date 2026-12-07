@@ -24,10 +24,6 @@ final readonly class ForwardingMethodCallbackCollector implements Collector
 
     public function processNode(Node $node, Scope $scope): ?array
     {
-        if (!$node instanceof Expr\Array_) {
-            return null;
-        }
-
         if ($this->manifest->isTestFile($scope->getFile()) || count($node->items) !== 2) {
             return null;
         }
