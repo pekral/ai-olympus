@@ -154,12 +154,16 @@ def snapshot_edit(issue_url, issue_id, actor, comment_id):
                       "previous_updated": updated}, separators=(",", ":")))
 
 
+MEDIA_BINDING = {"review_pr", "review_home", "review_id", "review_body_sha256", "qa_sha256"}
+
+
 def prepare_edit(snapshot_path, wiki_path, review_path):
     snapshot = publication_context(Path(snapshot_path).absolute())
     review = publication_context(Path(review_path).absolute())
     require(set(snapshot) == {"issue", "issue_id", "actor", "comment_id", "previous_updated"}, "invalid edit snapshot")
     required = {"repository", "pull_requests", "revision", "criteria", "review_author"}
-    require(set(review) - {"documentation_links", "product_owner"} == required, "invalid edit review binding")
+    binding = set(review) - {"documentation_links", "product_owner"}
+    require(binding in (required, required | MEDIA_BINDING), "invalid edit review binding")
     destination = re.fullmatch(ISSUE, snapshot["issue"])
     require(destination and re.fullmatch(UPDATED, snapshot["previous_updated"]), "invalid edit snapshot")
     wiki = private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
@@ -373,6 +377,18 @@ def prepare_media(binding, slug, manifest, approval, document, work, source, ses
     revalidate(pr, binding["key"], head, repo, number, review, work)
 
 
+def bound_review(plan, key, work):
+    review_pr = plan["review_pr"]
+    require(review_pr in [f'https://github.com/{plan["repository"]}/pull/{n}' for n in plan["pull_requests"]],
+            "review PR differs from dispatch", StaleReview)
+    source = source_review(review_pr, key, plan["revision"], work)
+    review = source[-1]
+    require(str(review["id"]) == plan["review_id"] and review["home"] == plan["review_home"]
+            and hashlib.sha256(review["body"].encode()).hexdigest() == plan["review_body_sha256"],
+            "latest trusted review differs from dispatch", StaleReview)
+    return source
+
+
 def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
     stage = "publication-context"
     known = ""
@@ -387,8 +403,10 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             common = {"mode", "issue", "issue_id", "actor", "wiki_sha256", "repository", "pull_requests", "revision", "criteria", "review_author"}
             previous_field = "previous_sha256" if previous_path else "previous_updated"
             edit = {"comment_id", previous_field}
-            create = {"review_pr", "review_home", "review_id", "review_body_sha256", "qa_sha256"}
-            require(set(plan) - {"documentation_links", "product_owner"} == common | (edit if comment_id else create), "unexpected publication context fields")
+            with_media = bool(manifest)
+            require(not (with_media and previous_path), "a legacy edit cannot add media")
+            expected = common | (edit if comment_id else set()) | (MEDIA_BINDING if with_media or not comment_id else set())
+            require(set(plan) - {"documentation_links", "product_owner"} == expected, "unexpected publication context fields")
             documentation = plan.get("documentation_links", [])
             require(isinstance(documentation, list) and all(isinstance(url, str) for url in documentation), "invalid documentation links")
             require(isinstance(plan.get("product_owner", "none"), str), "invalid product owner")
@@ -402,10 +420,11 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                         "invalid edit binding")
                 operation = f'edit/{comment_id}/{plan[previous_field]}'
             else:
-                require(plan["review_home"] in ("review", "comment") and re.fullmatch(ID, plan["review_id"])
-                        and re.fullmatch(DIGEST, plan["qa_sha256"]),
-                        "invalid create binding")
                 operation = f'create/{plan["review_home"]}/{plan["review_id"]}'
+            if with_media or not comment_id:
+                require(plan["review_home"] in ("review", "comment") and re.fullmatch(ID, plan["review_id"])
+                        and re.fullmatch(DIGEST, plan["qa_sha256"]) and re.fullmatch(DIGEST, plan["review_body_sha256"]),
+                        "invalid media review binding")
             site, key = destination.groups()
             stage = "destination"
             require(input_target in (key, plan["issue"]), "Jira target differs from dispatch")
@@ -451,7 +470,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 previous = stored["body"]
                 document = wiki_document(marked_wiki(wiki, stored_marker(previous, digest)))
                 require(expected_summary(previous), "prior body is not a review summary")
-                if same_stored_body(previous, document, include_media=bool(previous_path)):
+                if not with_media and same_stored_body(previous, document, include_media=bool(previous_path)):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
                     return 0
@@ -462,36 +481,36 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                             "the stored report has media that must be preserved")
                 evidence += " prior " + plan[previous_field]
             else:
-                stage = "review"
                 document = wiki_document(marked_wiki(wiki, "cr-comment:actor=" + digest))
-                review_pr = plan["review_pr"]
-                require(review_pr in [f'https://github.com/{plan["repository"]}/pull/{n}' for n in plan["pull_requests"]],
-                        "review PR differs from dispatch", StaleReview)
-                source = source_review(review_pr, key, plan["revision"], work)
-                review = source[-1]
-                require(str(review["id"]) == plan["review_id"] and review["home"] == plan["review_home"]
-                        and hashlib.sha256(review["body"].encode()).hexdigest() == plan["review_body_sha256"],
-                        "latest trusted review differs from dispatch", StaleReview)
-                evidence += f' review {review["home"]}/{review["id"]} at {source[1]}'
-
                 stage = "comment-snapshot"
                 comments, _ = comment_snapshot(site, path, header)
                 reject_duplicate(comments, document)
+
+            if with_media or not comment_id:
+                stage = "review"
+                source = bound_review(plan, key, work)
+                pr, head, repo, number, original = source
+                evidence += f' review {original["home"]}/{original["id"]} at {head}'
                 stage = "media"
 
                 def before_upload():
-                    pr, head, repo, number, original = source
                     revalidate(pr, key, head, repo, number, original, work)
+                    if comment_id:
+                        check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk, updated=updated)
                     reserve()
 
                 prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document, work,
                               source, session, issue_id, locked, before_upload)
-                stage = "comment-snapshot"
-                comments, before = comment_snapshot(site, path, header)
-                reject_duplicate(comments, document)
+                if not comment_id:
+                    stage = "comment-snapshot"
+                    comments, before = comment_snapshot(site, path, header)
+                    reject_duplicate(comments, document)
                 stage = "review"
-                pr, head, repo, number, original = source
                 revalidate(pr, key, head, repo, number, original, work)
+                if comment_id and not reserved and same_stored_body(previous, document):
+                    print(plan["issue"] + "?focusedCommentId=" + comment_id)
+                    print("action=unchanged id=" + comment_id, file=sys.stderr)
+                    return 0
 
             stage = "comment-intent"
             reserve()

@@ -376,7 +376,8 @@ esac
         editing = mode in ("edit", "legacy-byline", "edit-lost", "mismatched-readback", "target", "actor", "issue",
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
                            "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
-                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media")
+                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media",
+                           "rest-edit-add-media", "rest-edit-protect-media")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
                     pull_requests=["7"], wiki_sha256=digest(source.read_bytes()))
@@ -404,7 +405,8 @@ esac
                            b"  *No action:* the change already keeps the form open.\n{expand}\n")
                 source.write_bytes(source.read_bytes().replace(b"{expand:What changed", answers + b"{expand:What changed", 1))
                 plan["wiki_sha256"] = digest(source.read_bytes())
-            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media"):
+            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media",
+                        "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media"):
                 plan.pop("previous_sha256")
                 plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
                 old["updated"] = "2026-11-20T10:02:00.000+0000" if mode == "rest-edit-stale" else plan["previous_updated"]
@@ -413,7 +415,7 @@ esac
                     plan["wiki_sha256"] = digest(source.read_bytes())
                 else:
                     old["body"]["content"][0]["content"][0]["text"] += " Manually edited in Jira."
-                if mode == "rest-edit-with-media":
+                if mode in ("rest-edit-with-media", "rest-edit-protect-media"):
                     media = {"type": "media", "attrs": {"id": media_id("1")}}
                     old["body"]["content"].insert(-1, {"type": "mediaSingle", "content": [media]})
                 if mode == "rest-edit-with-inline-media":
@@ -436,6 +438,11 @@ esac
                 capture["sha256"] = digest(image.read_bytes())
                 save(proof, changed)
             arguments = ["--create", "--screenshots", str(manifest), "--slug", "fixture"]
+        if mode in ("rest-edit-add-media", "rest-edit-protect-media"):
+            review_sha = build_review(root, captured=True, legacy=False)
+            proof = run / "fixture.screenshot-evidence.json"
+            plan.update(review_pr=PULL, review_id="9", qa_sha256=digest(proof.read_bytes()), review_home="review", review_body_sha256=review_sha)
+            arguments += ["--screenshots", str(manifest), "--slug", "fixture"]
         if mode != "no-context":
             save(context, plan)
         if mode == "wiki-change":
@@ -458,24 +465,25 @@ esac
         if mode == "rest-edit-unchanged":
             assert result.returncode == 0 and "action=unchanged id=17" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media"):
+        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-protect-media"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("edit", "edit-lost", "rest-edit", "edit-answers", "media", "legacy-review", "text", "concurrent",
+        elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "edit-answers", "media", "legacy-review", "text", "concurrent",
                     "platform", "platform-edit", "qa-flip", "no-base", "late-base",
                     "no-area", "wrong-area", "bad-sentence", "sentence-mismatch"):
             assert result.returncode == 0, (mode, result.stderr, calls)
             assert result.stdout.strip() == URL + "?focusedCommentId=17"
             body = read(root / "comments")[0]["body"]
-            if editing:
+            if editing and mode != "rest-edit-add-media":
                 assert mutations == ["PUT " + ISSUE_PATH + "/comment/17"]
                 assert "Store a complete delivery" in json.dumps(body) and "Store and Release are available" in json.dumps(body)
                 assert sum(call == "GET " + ISSUE_PATH + "/comment/17" for call in calls) == 3
                 if mode == "edit-answers":
                     answers = [node for node in body["content"] if node.get("attrs", {}).get("title") == "Answers since the last review"]
                     assert len(answers) == 1 and "No action:" in json.dumps(answers)
-            elif mode in ("media", "legacy-review", "platform"):
-                assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + ["POST " + ISSUE_PATH + "/comment"]
+            elif mode in ("media", "legacy-review", "platform", "rest-edit-add-media"):
+                publish_call = "PUT " + ISSUE_PATH + "/comment/17" if editing else "POST " + ISSUE_PATH + "/comment"
+                assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + [publish_call]
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
                 for item, ids, captions in ((first, ["41"], ["HEAD – Uložení selhalo."]),
