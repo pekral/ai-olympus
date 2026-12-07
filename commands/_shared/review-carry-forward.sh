@@ -372,7 +372,7 @@ issue_url_key() {
 
 # assignment_items <source> — write the assignment items to $TMP/items.json; exit 1 after recording a reason.
 assignment_items() {
-  local source="$1" kind url i=0 actor actor_digest
+  local source="$1" kind url i=0 actor actor_digest manifest product_owner=''
   kind="$(source_kind "$source")"
   case "$kind" in
   bugsnag | unknown) reason 'source not supported'; return 1 ;;
@@ -411,11 +411,15 @@ assignment_items() {
     actor="$(jira_actor_account_id 2>/dev/null || true)"
     read_done 'acli: the marker of the operator (jira-actor.sh)'
     actor_digest="$(jira_current_actor_digest)"
-    jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" 'include "review-trust";
+    read_done 'default-branch manifest (read-manifest.sh)'
+    manifest="$(bash "$HERE/read-manifest.sh")" || { reason 'project decision-makers unverified'; return 1; }
+    product_owner="$(jq -r '.jira["product-owner"]? | strings' <<<"$manifest")"
+    jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --arg product_owner "$product_owner" 'include "review-trust";
       def assignment_comments:
         (.assignee // "") as $assignee
+        | (.assigneeAccountId // "") as $assignee_id
         | [(.comments // [])[]
-           | select(trusted_jira_comment($actor; $assignee) or jira_relayed_operator_note($actor; $digest))
+           | select(jira_assignment_comment($actor; $product_owner; $assignee_id; $assignee) or jira_relayed_operator_note($actor; $digest))
            | {id: ((.id // "") | tostring), body}] | sort_by(.id);
       {kind: "jira-issue", id: .key, title: (.summary // ""), body: (.descriptionText // ""),
        sub: ([(.subtasks // [])[] | assignment_comments as $comments
@@ -984,7 +988,8 @@ self_test() {
   (
     cd "$work"
     printf 'base\n' >app.txt
-    "${g[@]}" add app.txt && "${g[@]}" commit -q -m base
+    printf '%s\n' '{"extra":{"ai-olympus":{"jira":{"product-owner":"acc-product-owner"}}}}' >composer.json
+    "${g[@]}" add app.txt composer.json && "${g[@]}" commit -q -m base
     "${g[@]}" branch -M main
     "${g[@]}" checkout -q -b feature
     printf 'base\nchange\n' >app.txt
@@ -1002,6 +1007,7 @@ self_test() {
   "${g[@]}" init -q --bare "$origin"
   "${g[@]}" -C "$work" remote add origin "$origin"
   "${g[@]}" -C "$work" push -q origin main "$head:refs/pull/7/head" 2>/dev/null
+  "${g[@]}" -C "$work" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   "${g[@]}" -C "$work" checkout -q main
   mkdir -p "$work/.claude/run"
 
@@ -1056,7 +1062,7 @@ EOF
   }
   jira_fixture() {
     jq -n -c '{key: "ACME-1", url: "https://acme.atlassian.net/browse/ACME-1", summary: "Export", descriptionText: "Export orders",
-      assignee: "Dana Dev", commentsComplete: true,
+      assignee: "Dana Dev", assigneeAccountId: "acc-dana", commentsComplete: true,
       subtasks: [{key: "ACME-2", summary: "CSV", descriptionText: "As CSV", commentsComplete: true}],
       comments: [{id: "100", author: "Op", authorAccountId: "acc-operator", body: "Only the selected ones.",
                   created: "2026-10-01T09:00:00.000+0000", visibility: null},
@@ -1627,6 +1633,12 @@ EOF
     '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator", body: "Add totals.", created: "x", visibility: null}]'
   jira_case 'a JIRA comment from another account changes nothing' "$CF" \
     '.comments += [{id: "102", author: "Reporter", authorAccountId: "acc-reporter", body: "Add totals.", created: "x", visibility: null}]'
+  jira_case 'a product owner decision from the default-branch manifest runs the round' "$(round_for 'assignment changed')" \
+    '.comments += [{id: "102", authorAccountId: "acc-product-owner", body: "Keep the header row.", created: "2026-10-02T09:00:00Z"}]'
+  jira_case 'a Jira assignee decision uses the stable account ID' "$(round_for 'assignment changed')" \
+    '.comments += [{id: "102", authorAccountId: "acc-dana", body: "Keep the header row."}]'
+  jira_case 'a Jira display name cannot substitute for a known assignee account' "$CF" \
+    '.comments += [{id: "102", author: .assignee, authorAccountId: "acc-reporter", body: "Keep the header row."}]'
   jira_case 'a JIRA comment with an agent marker changes nothing' "$CF" \
     '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator", body: "Report\n_cr-comment:actor=abc_", created: "x", visibility: null}]'
   jira_case 'a relayed JIRA decision by the authenticated operator runs the round' "$(round_for 'assignment changed')" \
@@ -1653,7 +1665,7 @@ EOF
   jira_fixture '.comments += [{id:"103", authorAccountId:"acc-operator", body:"Preserve the header.\n_agent-note:actor=0123456789abcdef_", created:"2026-10-03T09:00:00Z"}]'
   out="$(cd "$work" && cmd_comments --pr-url "$pr_url" --source ACME-1)"
   expect 'comment inventory exposes a note as assignment evidence only' "$(jq -e '
-    any(.comments[]; .id == "103" and .created == "2026-10-03T09:00:00Z" and .relayed_operator_candidate and (.trusted | not))'
+    any(.comments[]; .id == "103" and .created == "2026-10-03T09:00:00Z" and .relayed_operator_candidate and (.trusted | not))' \
     <<<"$out" >/dev/null 2>&1 && echo 0 || echo 1)"
   jira_fixture
 

@@ -1561,6 +1561,7 @@ test('the comment-analysis rule resolves trust per tracker and names the JIRA li
 
     // JIRA: the name-match fallback is stated as corroboration, never as a permission check.
     expect($rule)->toContain('**JIRA — no role data exists, so the fallback is a name match, and it is weaker.**');
+    expect($rule)->toContain('compare the comment\'s `authorAccountId` with the item\'s `assigneeAccountId`');
     expect($rule)->toContain('matches the issue\'s own `assignee`');
     expect($rule)->toContain('a display-name match is corroboration, not a permission check');
 
@@ -1937,7 +1938,8 @@ test('the two stale marker statements this feature made false are corrected (iss
     $tracker = (string) file_get_contents($packageDir . '/rules/compound-engineering/tracker.md');
     $deleteHelper = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/delete-owned-comment.sh');
 
-    expect($tracker)->toContain('The loader also returns `authorAccountId` and `mentionAccountIds`')
+    expect($tracker)->toContain('the comment\'s `authorAccountId`')
+        ->and($tracker)->toContain('the comment\'s `mentionAccountIds`')
         ->and($tracker)->not->toContain('the loader returns only the author\'s display name');
 
     expect($deleteHelper)->toContain('that fallback TL;DR carries the `cr-comment:actor=` marker too')
