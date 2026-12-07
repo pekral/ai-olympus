@@ -59,7 +59,7 @@ Test scenarios open with one paragraph for the tester and for the interactive te
 
 A scenario is ✅ only when it passed with evidence. A scenario that did not run or failed is ⚠️, and its test result says why. A model scenario must be labelled and never claims a live test. Keep technical instructions below the template boundary. The development panel shows associated pull requests when GitHub for Jira is configured and the real issue key is included in the pull request title.
 
-A JIRA comment has no Clarifying questions section. Follow *Tracker report publication* in `commands/_shared/orchestration/review-only-mode.inc` for review-only questions. In other modes, put each question with its criterion or finding.
+A JIRA comment has no Clarifying questions section. Follow *Tracker report publication* from the caller for review-only questions. In other modes, put each question with its criterion or finding.
 
 Reporting another review round
 

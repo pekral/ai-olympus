@@ -306,9 +306,12 @@ test('the deploy verdict never says that nothing is merged or deployed (issue #7
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
 
     expect($shape)->toContain('It states these things, in this order:')
-        ->and($shape)->toContain('The paragraph never says that nothing is merged or deployed: the reader knows it, so the sentence is noise.')
+        ->and($shape)->toContain(
+            'The initial report omits merge and deployment state. A bound repeated review follows the verified-state exception in the template.',
+        )
         ->and($shape)->not->toContain('That nothing is merged or deployed.')
         ->and($shape)->not->toContain('Nothing is merged or deployed."')
         ->and($template)->toContain('Never say that nothing is merged or deployed.]')
+        ->and($template)->toContain('when that state is verified.')
         ->and($template)->not->toContain('State whether the change has been merged or deployed.');
 });
