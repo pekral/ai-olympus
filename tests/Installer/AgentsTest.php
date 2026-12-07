@@ -1209,14 +1209,15 @@ test('a missing login never ends the UI check of a user-visible change', functio
     // Changing an existing record on a local development or test database is allowed, inside fixed limits.
     $start = (int) strpos($skill, '## Missing test data');
     $missingData = substr($skill, $start, (int) strpos($skill, '## Execution') - $start);
-    expect($missingData)->toContain('5. **A temporary change of an existing record.**');
-    expect($missingData)->toContain('only when sources 1 to 4 cannot produce the state');
+    expect($missingData)->toContain('4. **A temporary change of an existing test record.**');
+    expect($missingData)->toContain('Prefer a database fixture over manual browser setup.');
+    expect($missingData)->toContain('Any action the scenario evaluates still runs through the browser.');
     expect($missingData)->toContain('- **The database is shown to be a development or test database.**');
     expect(substr_count($missingData, '`@rules/security/general.md` *Production is never touched*'))->toBe(1);
     expect(substr_count($missingData, '`@rules/security/general.md` *Environment values are never read*'))->toBe(1);
-    expect($missingData)->toContain('When the database cannot be shown, no existing record changes');
-    expect($missingData)->toContain('Use no database client and no raw SQL statement that writes.');
-    expect($missingData)->toContain('never set a status, a flag, or a computed value directly to force a pass');
+    expect($missingData)->toContain('When the database cannot be shown, make no data write');
+    expect($missingData)->toContain('Use a transaction for related SQL writes and bind all data values.');
+    expect($missingData)->toContain('Never set a status, a flag, or a computed value directly to force a pass');
     expect($missingData)->toContain('It never sets the result that the criterion checks.');
     expect($missingData)->toContain('- **Access stays untouched.** Never change the credentials, role, permissions, membership,');
     expect($missingData)->toContain('owner, tenant, verification, two-factor, session, or token state of an existing record.');
@@ -3302,11 +3303,11 @@ test('the interactive-testing skill closes its own browser tabs and cleans up te
         ->toContain('1. **The project\'s own cleanup mechanism.**')
         ->toContain('A mechanism that wipes, resets, or truncates the database is never used.')
         ->toContain('2. **One scratch script.**')
-        ->toContain('in one pass, through the application\'s own code')
+        ->toContain('in one pass through the application console or through parameterized SQL on the same verified local database.')
         ->toContain('3. **The browser.**')
         ->toContain('The report states that the browser fallback ran and why.')
         ->toContain('*Local target only*, *The database is shown to be a development or test database*,')
-        ->toContain('*Only through the application\'s code*, *Access stays untouched*, *Restore every change*,')
+        ->toContain('*Database writes are scoped to test fixtures*, *Access stays untouched*, *Restore every change*,')
         ->toContain('and *No unauthorized side effects*')
         ->toContain('- **Values are data, never code.**')
         ->toContain('`json_decode(file_get_contents(...), true)`')
@@ -3333,7 +3334,7 @@ test('the interactive-testing skill closes its own browser tabs and cleans up te
     $limits = [
         'Local target only',
         'The database is shown to be a development or test database',
-        'Only through the application\'s code',
+        'Database writes are scoped to test fixtures',
         'Access stays untouched',
         'Restore every change',
         'No unauthorized side effects',
