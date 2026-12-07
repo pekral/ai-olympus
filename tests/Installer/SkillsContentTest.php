@@ -242,23 +242,18 @@ test('no shipped surface restates the withdrawn convergence wording', function (
     }
 });
 
-test('merge-github-pr billing exception honours an explicit merge-anytime request', function (): void {
+test('merge-github-pr substitutes for billing only after checking every blocking job', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
 
-    // An explicit "merge anytime" request waives waiting for CI — never the pre-merge gate.
-    expect($merge)->toContain('Explicit "merge anytime" request waives only the CI signal, never the gate.');
-    // The waiver never widens beyond confirmed billing / account-limit entries.
-    expect($merge)->toContain('strictly **billing-only**');
-    // A general merge request must not trigger the waiver.
-    expect($merge)->toContain('A general "merge this PR" request is **not** an explicit "merge anytime"');
-    // The waiver must stay auditable in the merge report.
-    expect($merge)->toContain('waived by the caller\'s explicit "merge anytime" request');
-    expect($merge)->toContain('the gate run that still had to pass');
-    // The failing-CI constraint must name the billing exception as the only sanctioned relaxation,
-    // so no generic "explicitly instructed" escape hatch can override a real CI failure.
+    expect($merge)->toContain('Read the GitHub Actions annotations for every blocking check on the current head');
+    expect($merge)->toContain('If a job ran, an annotation is missing, or the reason is ambiguous, keep the merge blocked.');
+    expect($merge)->toContain('A mixture of billing failures and real failures also blocks.');
+    expect($merge)->toContain('without waiting for billing or asking for confirmation');
+    expect($merge)->toContain('List each substituted check and its billing annotation.');
+    expect($merge)->toContain('Include the local build command, result, and verified head or tree.');
     expect($merge)->toContain('the only sanctioned relaxation is the *GitHub Actions billing exception* below');
-    expect($merge)->not->toContain('Never merge PRs with failing CI (unless explicitly instructed)');
+    expect($merge)->not->toContain('merge anytime');
 });
 
 test('dependency-only pull requests are exempt from the code-review merge gate', function (): void {
@@ -1526,7 +1521,7 @@ test('the full gate starts at the landing, never at the first mention of the mer
 
     // The pre-push part 3 and the billing step of the CI section point to it in one line each.
     expect($gates)->toContain('A branch that changes Markdown only starts none of them: *When the full gate starts');
-    expect($gates)->toContain('A branch that changes Markdown only runs none of them (*When the full gate starts');
+    expect($gates)->toContain('The Markdown-only pre-push timing rule still applies before the push.');
 
     // The always-loaded rule carries all five rules and the link, because the session that talks to the operator never loads the reference.
     $git = (string) file_get_contents($packageDir . '/rules/git/general.md');
@@ -1619,19 +1614,19 @@ test('a gate fix commit re-opens the code review unless it is pure tool output (
 
     // The gate itself is unconditional — no caller instruction reaches it.
     expect($merge)->toContain('**A gate that cannot be run is a hard stop.**');
-    expect($merge)->toContain('It never waives the *Pre-merge quality gate*');
+    expect($merge)->toContain('The step 2 billing fallback requires verified full local evidence for the merge revision.');
 });
 
-test('merge-anytime waives waiting for CI, never the pre-merge gate (issue #65, revised)', function (): void {
+test('billing fallback requires verified full local evidence in both entry points (issue #839)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
 
-    // Before the deferral the waiver skipped a build that had already run earlier in the branch.
-    // Now the pre-merge gate is the only build there is, so the waiver must not reach it.
-    expect($merge)->toContain('**Explicit "merge anytime" request waives only the CI signal, never the gate.**');
-    expect($merge)->toContain('The *Pre-merge quality gate* in step 3 runs regardless — no caller instruction skips it.');
-    expect($merge)->not->toContain('waives the substitute build');
-    expect($merge)->not->toContain('the green local build remains mandatory');
+    expect($merge)->toContain('Run step 3 when that record is missing, stale, or failed.');
+    expect($merge)->toContain('A failed build or a fast-check result cannot substitute for CI.');
+    expect($merge)->toContain('GitHub branch protections remain in force.');
+    expect(packageSource('skills/resolve-issue/references/quality-gates.md'))
+        ->toContain('Apply that fallback without an extra confirmation or a wait for billing to recover.')
+        ->toContain('Verify and reuse a passing full gate record for this exact head or identical tree when available.');
 });
 
 test('the three build-dedup mechanisms are retired with the repeats they removed (issues #119, #124, #212)', function (): void {

@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- GitHub Actions jobs that could not start because of billing use the verified full local gate automatically during merge preparation and merge (#839).
+
 ## [0.6.1] - 2026-12-06
 
 - 🐛 **Fixed**: the GitHub review publisher keeps the reproducer of a finding from a security review view out of the public review body on a public repository, whatever type the finding carries.
