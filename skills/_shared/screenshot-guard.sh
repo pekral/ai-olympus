@@ -167,6 +167,9 @@ def capture_ok($head):
   and (.finding_type | IN("bug","tests","refactor","performance","documentation"))
   and (.sha256 | type == "string" and test("^[0-9a-f]{64}$")) and (.viewport | IN("desktop","mobile"))
   and (.step | type == "string" and length > 0) and (.regression | type) == "boolean"
+  and (if has("preview") then (.preview | type == "object" and keys == ["arrows","sha256"]
+         and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+         and (.arrows | type == "array" and length >= 1 and length <= 6)) else true end)
   and (if .state == "head" then .verdict == "failed" and .revision == $head
        elif .state == "base" then .verdict == "passed" and (.revision | type == "string" and test("^[0-9a-f]{40}$")) and .revision != $head
        else false end);

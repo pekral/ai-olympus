@@ -71,7 +71,10 @@ def caption(capture, sentence, language):
 
 
 def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
-    name = head[:12] + "-" + entry["finding_id"] + "-" + entry["state"] + ".png"
+    name = head[:12] + "-" + entry["finding_id"] + "-" + entry["state"]
+    if "preview" in capture:
+        name += "-annotated-" + capture["preview"]["sha256"][:12]
+    name += ".png"
     path = "pr-" + number + "/" + name
     prefix = "https://github.com/" + repo + "/blob/"
     urls = []
@@ -180,8 +183,13 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
             require(entry["default_branch"] == default and capture["revision"] == baseline_revision(repo, default), "baseline has changed")
         require(fid in items, "the published finding is absent")
         data = canonical_png(slug, entry["file"], capture["sha256"])
+        digest = capture["sha256"]
+        if "preview" in capture:
+            preview = capture["preview"]
+            data = run_bytes("php", str(SHARED / "annotate-screenshot.php"), digest, json.dumps(preview["arrows"]), preview["sha256"], data=data)
+            digest = preview["sha256"]
         reviewed_asset(visible, pr, repo, number, head, entry, capture, data)
-        return (fid, state, step, items[fid], data, capture["sha256"], capture["revision"], capture["regression"],
+        return (fid, state, step, items[fid], data, digest, capture["revision"], capture["regression"],
                 caption(capture, "observed", language))
 
     for entry in entries:

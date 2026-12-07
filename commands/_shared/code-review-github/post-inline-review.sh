@@ -803,6 +803,7 @@ publish_screenshots() {
       | select($capture.finding_type == $e.finding_type and $capture.file == $e.file
           and $capture.observed == $e.observed and $capture.observed_review == $e.observed_review)
       | . + {step:$capture.step, viewport:$capture.viewport, revision:$capture.revision, regression:$capture.regression,
+             preview: ($capture.preview.sha256 // null),
              caption: ($capture.prefix[$lang] + " – " + $capture.observed_review)}]
       | group_by(.finding_id)
       | map(select(if .[0].regression then (map(.state) | sort) == ["base","head"] else map(.state) == ["head"] end))
@@ -814,7 +815,8 @@ publish_screenshots() {
   printf '[]' >"$TMP_ROOT/shots.new"
   # Dry-render the maximum-size URLs for this set before making any asset write.
   jq -c --arg prefix "https://github.com/${NWO}/blob/0000000000000000000000000000000000000000/pr-${NUMBER}/${commit:0:12}-" \
-    'map(. + {url:($prefix + .finding_id + "-" + .state + ".png?raw=true")})' <<<"$ok" >"$TMP_ROOT/shots.json"
+    'map(. + {url:($prefix + .finding_id + "-" + .state +
+             (if .preview then "-annotated-" + .preview[0:12] else "" end) + ".png?raw=true")})' <<<"$ok" >"$TMP_ROOT/shots.json"
   render_passes "$commit"
   if ! jq --arg commit "$commit" --rawfile body "$TMP_ROOT/body.md" "$JQ_REVIEW" "$TMP_ROOT/draft.json" >/dev/null 2>&1; then
     die 1 "the review with its images exceeds the body limit; nothing was uploaded"

@@ -1,6 +1,6 @@
 # Defect screenshots
 
-Expanded procedure for `@skills/interactive-testing/SKILL.md` *Report* and the capture-evidence step of the interactive-testing agent. A reproduced UI defect can show its verified screenshot under its GitHub finding. The JIRA summary can show the same verified pixels next to its finding. This file owns what may be captured, what may be published, and how. The publishers enforce the same conditions in code (`<skills>/_shared/screenshot-guard.sh`).
+Expanded procedure for `@skills/interactive-testing/SKILL.md` *Report* and the capture-evidence step of the interactive-testing agent. Put the approved annotated screenshot directly under each verified UI finding it proves, in both the GitHub review and the JIRA summary. A regression shows both approved states in BASE → HEAD order. Each image has its own caption. This file owns what may be captured, what may be published, and how. The publishers enforce the same conditions in code (`<skills>/_shared/screenshot-guard.sh`).
 
 ## Which finding gets a screenshot
 
@@ -38,7 +38,9 @@ After the original PNG passes the evidence checks, add arrows to a separate read
 
 Run `<skills>/_shared/annotate-screenshot.php` with PHP GD, the approved PNG SHA-256 and a JSON array of arrows. Pipe the approved PNG into the renderer and save stdout to a different PNG in the private run artifacts. For example, an arrow can be `[{"tail":[40,60],"tip":[210,145],"label":"The error banner stays open."}]`. Check that the pointer ends at the defect and the label leaves the relevant UI visible. Apply the same privacy check to the label as to the screenshot.
 
-The original remains the artifact paired with the evidence digest and the existing publication guard. Keep the annotated copy private unless its destination has a separate verified presentation approval. When a bug cannot be shown in a browser, preserve its original report entry without adding an annotation or a missing-image note.
+The original remains the artifact paired with the evidence digest and the existing publication guard. Add `preview: {"arrows": [<the exact arrow objects>], "sha256": "<digest of the inspected reader copy>"}` to that capture in the independent QA evidence before the controller receives its digest. Both publishers render the preview again from the approved original and require the approved preview digest. An incompatible render or missing permission leaves the finding in text. Older evidence without a preview still uses the approved crop.
+
+In the report, put each preview directly beneath the finding it supports, with a caption naming the visible result. Keep the original in the private run artifacts. When a bug cannot be shown in a browser, preserve its original report entry without adding an annotation or a missing-image note.
 
 ## The caption of a screenshot
 
