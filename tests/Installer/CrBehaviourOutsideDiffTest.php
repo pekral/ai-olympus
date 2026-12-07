@@ -12,6 +12,11 @@ test('the code review reports every untouched part of the application whose beha
 
     expect($walk)->toContain('- **Behaviour changed outside the diff — mandatory impact walk.**')
         ->and($walk)->toContain('Search the whole project for every caller and consumer of each symbol outside the diff.')
+        ->and($walk)->toContain('Go to definition for each call on a changed line')
+        ->and($walk)->toContain('Stop after two transitions')
+        ->and($walk)->toContain('Continue to a security-sensitive destination')
+        ->and($walk)->toContain('Record a route only when it supports a finding, a Not verified entry, or a header line')
+        ->and($walk)->toContain('Raise at most one finding on a changed line.')
         ->and($walk)->toContain(
             'An affected part the assignment asks for is an entry, not a finding. An affected part the assignment does not ask for is a finding.',
         );
