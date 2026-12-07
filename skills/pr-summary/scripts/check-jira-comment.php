@@ -77,8 +77,7 @@ const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 
 const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]\n"
     . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
-    . "  Checks the Wiki Markup source of a pr-summary JIRA comment before it is published.\n"
-    . "  --known-fix <pending|merged>:<linked|missing>=<issue-url>|<fix-pr-url>  One verified external fix.\n"
+    . "  Checks the Wiki source. --known-fix <pending|merged>:<linked|missing>=<issue>|<pr>\n"
     . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
     . "  --criteria none    the issue states no requirements; the criteria block is one sentence that says so\n"
     . "  --author <id>      the JIRA account ID of the author of the changes; the opening paragraph and every line\n"
@@ -593,12 +592,8 @@ function jiraSummaryBlockTypeViolations(array $body): array
             $previous = null;
         } elseif (str_starts_with($line, 'h3. ')) {
             $violations[] = 'findings: introduce the points of an earlier review with a sentence, never a heading: ' . $line;
-        } elseif (str_starts_with($line, '  ') || $group === 'known') {
+        } elseif (str_starts_with($line, '  ') || $group === 'known' || jiraSummaryIsKnownFixRow($line)) {
             continue;
-        } elseif (jiraSummaryIsKnownFixRow($line)) {
-            if ($group !== 'open' || jiraSummaryItemParagraphs($body, $index) !== []) {
-                $violations[] = 'findings: an externally tracked point has one neutral line and no fix instructions';
-            }
         } elseif (!str_starts_with($line, '* ')) {
             $previous = null;
         } else {
@@ -863,9 +858,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryShapeViolations($layout, $criteria, $priorQuestions),
         ...jiraSummaryAnswerViolations($answers),
         ...jiraSummaryFindingsViolations($findings),
-        ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
-        ...jiraSummaryKnownFixViolations($findings, $lines, $task->knownFixes),
-        ...jiraSummaryCrossTaskFixViolations(jiraSummaryBodyLines($findings), $task->jiraIssue),
+        ...jiraSummaryExternalFixViolations($findings, $lines, $task->trackedFixes, $task->knownFixes, $task->jiraIssue),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
         ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),

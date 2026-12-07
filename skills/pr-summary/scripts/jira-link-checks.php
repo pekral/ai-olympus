@@ -228,8 +228,7 @@ final readonly class JiraSummaryTask
             return true;
         }
 
-        if (in_array($href, array_map(jiraSummaryKnownFixUrl(...), $this->knownFixes), true)
-            || jiraSummaryAllowsTrackedFix($href, $this->repository, $this->trackedFixes)) {
+        if (jiraSummaryAllowsKnownOrTrackedFix($href, $this->repository, $this->knownFixes, $this->trackedFixes)) {
             return true;
         }
 
@@ -270,39 +269,34 @@ final readonly class JiraSummaryTask
 function jiraSummaryOptions(array $arguments): array
 {
     $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => ''];
-    $pullRequests = [];
-    $trackedFixes = [];
-    $documentationLinks = [];
-    $knownFixes = [];
-    $repeatable = ['--pull-request', '--tracked-fix', '--documentation-link', '--known-fix'];
+    $repeatable = [
+        '--documentation-link' => [],
+        '--known-fix' => [],
+        '--pull-request' => [],
+        '--tracked-fix' => [],
+    ];
 
     while (
         count($arguments) > 1
-        && (array_key_exists($arguments[0], $options) || in_array($arguments[0], $repeatable, true))
+        && (array_key_exists($arguments[0], $options) || array_key_exists($arguments[0], $repeatable))
     ) {
         $name = (string) array_shift($arguments);
         $value = (string) array_shift($arguments);
 
-        if ($name === '--pull-request') {
-            $pullRequests[] = $value;
-        } elseif ($name === '--tracked-fix') {
-            $trackedFixes[] = $value;
-        } elseif ($name === '--known-fix') {
-            $knownFixes[] = $value;
-        } elseif ($name === '--documentation-link') {
-            $documentationLinks[] = $value;
+        if (array_key_exists($name, $repeatable)) {
+            $repeatable[$name][] = $value;
         } else {
             $options[$name] = $value;
         }
     }
 
     return [
-        'documentationLinks' => $documentationLinks,
-        'knownFixes' => $knownFixes,
+        'documentationLinks' => $repeatable['--documentation-link'],
+        'knownFixes' => $repeatable['--known-fix'],
         'options' => $options,
-        'pullRequests' => $pullRequests,
+        'pullRequests' => $repeatable['--pull-request'],
         'rest' => $arguments,
-        'trackedFixes' => $trackedFixes,
+        'trackedFixes' => $repeatable['--tracked-fix'],
     ];
 }
 
@@ -334,12 +328,7 @@ function jiraSummaryCall(array $arguments): ?array
         && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
         && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
 
-    if (!$valid || array_filter($parsed['knownFixes'], static fn (string $fix): bool => !jiraSummaryValidKnownFix(
-        $fix,
-        $options['--jira-issue'],
-        $options['--repository'],
-        $parsed['pullRequests'],
-    )) !== []) {
+    if (!$valid || !jiraSummaryKnownFixesAreValid($parsed['knownFixes'], $options, $parsed['pullRequests'])) {
         return null;
     }
 

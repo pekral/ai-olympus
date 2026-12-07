@@ -24,6 +24,16 @@ function jiraSummaryAllowsTrackedFix(string $href, string $repository, array $ex
 }
 
 /**
+ * @param list<string> $knownFixes
+ * @param list<string> $trackedFixes
+ */
+function jiraSummaryAllowsKnownOrTrackedFix(string $href, string $repository, array $knownFixes, array $trackedFixes): bool
+{
+    return in_array($href, array_map(jiraSummaryKnownFixUrl(...), $knownFixes), true)
+        || jiraSummaryAllowsTrackedFix($href, $repository, $trackedFixes);
+}
+
+/**
  * @param list<string> $expected
  * @return list<string>
  */
@@ -107,8 +117,10 @@ function jiraSummaryKnownFixUrl(string $fix): string
  */
 function jiraSummaryValidKnownFix(string $spec, string $jiraIssue, string $repository, array $pullRequests): bool
 {
-    if (preg_match('#^(?:pending|merged):(?:linked|missing)=(?<issue>[^|]+)\|(?<pr>https://github\.com/'
-        . '(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<number>[1-9][0-9]*))$#D', $spec, $match) !== 1) {
+    $matches = preg_match('#^(?:pending|merged):(?:linked|missing)=(?<issue>[^|]+)\|(?<pr>https://github\.com/'
+        . '(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<number>[1-9][0-9]*))$#D', $spec, $match);
+
+    if ($matches !== 1) {
         return false;
     }
 
@@ -117,6 +129,19 @@ function jiraSummaryValidKnownFix(string $spec, string $jiraIssue, string $repos
         && $match['issue'] !== $jiraIssue
         && strcasecmp($match['repository'], $repository) === 0
         && !in_array($match['number'], $pullRequests, true);
+}
+
+/**
+ * @param list<string> $knownFixes
+ * @param array<string, string> $options
+ * @param list<string> $pullRequests
+ */
+function jiraSummaryKnownFixesAreValid(array $knownFixes, array $options, array $pullRequests): bool
+{
+    return array_filter(
+        $knownFixes,
+        static fn (string $fix): bool => !jiraSummaryValidKnownFix($fix, $options['--jira-issue'], $options['--repository'], $pullRequests),
+    ) === [];
 }
 
 function jiraSummaryKnownFixRow(string $spec, bool $czech): string
@@ -144,9 +169,10 @@ function jiraSummaryKnownFixViolations(array $findings, array $lines, array $exp
     $body = jiraSummaryBodyLines($findings);
     $observed = array_filter($body, jiraSummaryIsKnownFixRow(...));
 
-    if ($expected !== [] && preg_grep(JIRA_SUMMARY_FIX_HERE, $body) === []
-        && preg_match('/^(?:Before the merge,? .*\b(?:points? to fix|must be fixed)\b|Před sloučením zbývá opravit)/iu', $lines[0] ?? '') === 1) {
-        return ['findings: an external fix does not count as a fix in this ticket'];
+    $openingViolations = jiraSummaryKnownFixOpeningViolations($expected, $body, $lines);
+
+    if ($openingViolations !== []) {
+        return $openingViolations;
     }
 
     foreach ($expected as $fix) {
@@ -164,13 +190,86 @@ function jiraSummaryKnownFixViolations(array $findings, array $lines, array $exp
         return ['findings: an external fix row must match the verified review'];
     }
 
+    $report = implode("\n", $lines);
+
     foreach (array_count_values(array_map(jiraSummaryKnownFixUrl(...), $expected)) as $url => $count) {
-        if (substr_count(implode("\n", $lines), '|' . $url . ']') !== $count) {
+        if (substr_count($report, '|' . $url . ']') !== $count) {
             return ['findings: an external fix pull request link belongs only in its verified row'];
         }
     }
 
     return [];
+}
+
+/**
+ * @param list<string> $expected
+ * @param list<string> $body
+ * @param list<string> $lines
+ * @return list<string>
+ */
+function jiraSummaryKnownFixOpeningViolations(array $expected, array $body, array $lines): array
+{
+    $opensWithFixes = preg_match('/^(?:Before the merge,? .*\b(?:points? to fix|must be fixed)\b|Před sloučením zbývá opravit)/iu', $lines[0] ?? '') === 1;
+
+    return $expected !== [] && preg_grep(JIRA_SUMMARY_FIX_HERE, $body) === [] && $opensWithFixes
+        ? ['findings: an external fix does not count as a fix in this ticket']
+        : [];
+}
+
+/**
+ * @param list<array{title: string, group: int, body: list<string>}> $findings
+ * @return list<string>
+ */
+function jiraSummaryKnownFixShapeViolations(array $findings): array
+{
+    foreach ($findings as $finding) {
+        $group = 'open';
+
+        foreach ($finding['body'] as $index => $line) {
+            $group = jiraSummaryKnownFixGroup($group, $line);
+
+            if (jiraSummaryKnownFixRowIsMalformed($finding['body'], $index, $line, $group)) {
+                return ['findings: an externally tracked point has one neutral line and no fix instructions'];
+            }
+        }
+    }
+
+    return [];
+}
+
+function jiraSummaryKnownFixGroup(string $group, string $line): string
+{
+    return match (true) {
+        preg_match(JIRA_SUMMARY_KNOWN_HEADING, $line) === 1 => 'known',
+        preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1 => 'tracked',
+        default => $group,
+    };
+}
+
+/**
+ * @param list<string> $body
+ */
+function jiraSummaryKnownFixRowIsMalformed(array $body, int $index, string $line, string $group): bool
+{
+    return jiraSummaryIsKnownFixRow($line)
+        && ($group !== 'open' || str_starts_with($body[$index + 1] ?? '', '  '));
+}
+
+/**
+ * @param list<array{title: string, group: int, body: list<string>}> $findings
+ * @param list<string> $lines
+ * @param list<string> $tracked
+ * @param list<string> $expected
+ * @return list<string>
+ */
+function jiraSummaryExternalFixViolations(array $findings, array $lines, array $tracked, array $expected, string $jiraIssue): array
+{
+    return [
+        ...jiraSummaryTrackedFixViolations($findings, $lines, $tracked),
+        ...jiraSummaryKnownFixShapeViolations($findings),
+        ...jiraSummaryKnownFixViolations($findings, $lines, $expected),
+        ...jiraSummaryCrossTaskFixViolations(jiraSummaryBodyLines($findings), $jiraIssue),
+    ];
 }
 
 /**
@@ -180,8 +279,10 @@ function jiraSummaryKnownFixViolations(array $findings, array $lines, array $exp
 function jiraSummaryCrossTaskFixViolations(array $body, string $jiraIssue): array
 {
     foreach ($body as $index => $line) {
-        if (preg_match(JIRA_SUMMARY_HOW_TO_FIX, $line) !== 1
-            || preg_match(JIRA_SUMMARY_FIX_HERE, $body[$index + 1] ?? '') !== 1) {
+        $isFixInThisTicket = preg_match(JIRA_SUMMARY_HOW_TO_FIX, $line) === 1
+            && preg_match(JIRA_SUMMARY_FIX_HERE, $body[$index + 1] ?? '') === 1;
+
+        if (!$isFixInThisTicket) {
             continue;
         }
 
