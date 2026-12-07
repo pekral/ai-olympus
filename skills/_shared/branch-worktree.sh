@@ -450,6 +450,8 @@ on_terminal() {
   python3 -c 'import os, pty, sys
 pid, fd = pty.fork()
 if pid == 0:
+    os.environ.pop("GIT_PAGER", None)
+    os.environ["TERM"] = "xterm-256color"
     os.execvp(sys.argv[1], sys.argv[1:])
 while True:
     try:
