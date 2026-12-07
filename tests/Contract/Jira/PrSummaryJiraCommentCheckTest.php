@@ -1177,7 +1177,7 @@ test('the summary check and the support comment check read a developer token the
         ),
         'none',
     );
-    $support = ReportCheckRun::over('skills/analyze-support-issue/scripts/check-comment.php', "h2. TL;DR\n" . $text);
+    $support = ReportCheckRun::over('skills/analyze-support-issue/scripts/check-comment.php', "*Verdikt.*\n" . $text);
 
     expect($summary->getOutput())->toContain('violation: ' . $violation)
         ->and($support->getOutput())->toContain('violation: ' . $violation);
