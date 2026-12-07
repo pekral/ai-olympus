@@ -11,8 +11,8 @@ from jira_review_media import HERE, SHARED, canonical_png, find_item, finding_te
 
 GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
-PULL_LINK = re.compile(r"(?<![/@%])(" + PULL + r")(?![A-Za-z0-9_%-])", re.IGNORECASE)
-PULL_TARGET = re.compile("(" + PULL + r")(?:[/?#]\S*)?", re.IGNORECASE)
+PULL_LINK = re.compile(r"""(?<![/@%])https://github\.com/[^\s<>()\[\]"'{}]+""", re.IGNORECASE)
+PULL_TARGET = re.compile("(" + PULL + r")(?:/(?:files|commits(?:/[a-f0-9]{7,40})?|checks))?/?(?:[?#]\S*)?", re.IGNORECASE)
 
 
 class StaleReview(Unconfirmed):
@@ -26,7 +26,7 @@ def references_pull_request(node, pr):
     if kind == "text":
         urls = [mark.get("attrs", {}).get("href") for mark in node.get("marks", []) if mark.get("type") == "link"]
         if not urls:
-            return any(match[1].casefold() == pr.casefold() for match in PULL_LINK.finditer(node.get("text", "")))
+            urls = [match[0].rstrip(".,;!:?") for match in PULL_LINK.finditer(node.get("text", ""))]
     elif kind in ("inlineCard", "blockCard", "embedCard"):
         urls = [node.get("attrs", {}).get("url")]
     else:

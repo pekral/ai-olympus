@@ -24,7 +24,8 @@ PULL = "https://github.com/example/project/pull/7"
 HEAD, BASE, ASSET = "a" * 40, "b" * 40, "c" * 40
 ISSUE_PATH = f"/rest/api/3/issue/{ISSUE}"
 BACKEND = "jira-prod-eu-33-as-3.prod.atl-paas.net"
-REPORT_LINK_MODES = ("report-link-comment", "report-link-description", "report-link-other", "report-link-label", "report-link-removed")
+REPORT_LINK_MODES = ("report-link-comment", "report-link-description", "report-link-other", "report-link-label",
+                     "report-link-path", "report-link-text-path", "report-link-removed")
 
 
 def read(path):
@@ -417,9 +418,15 @@ esac
             existing = [old]
             if mode in REPORT_LINK_MODES and mode != "report-link-description":
                 url = "https://github.com/example/other/pull/7" if mode in ("report-link-other", "report-link-label") else PULL
+                if mode == "report-link-comment":
+                    url += "/files#diff-1"
                 node = {"type": "inlineCard", "attrs": {"url": url}}
                 if mode in ("report-link-label", "report-link-removed"):
                     node = {"type": "text", "text": PULL, "marks": [{"type": "link", "attrs": {"href": url}}]}
+                if mode == "report-link-path":
+                    node = {"type": "inlineCard", "attrs": {"url": PULL + "/../8"}}
+                if mode == "report-link-text-path":
+                    node = {"type": "text", "text": "Pull request: " + PULL + "/../8"}
                 existing.append({**stored_comment(pr_link_adf(node)), "id": "15"})
             save(root / "comments", existing)
             source.write_bytes(wiki().replace(b"The change cannot be deployed yet.",
@@ -441,7 +448,7 @@ esac
             assert prepared.returncode == 0, prepared.stderr
             publish = ["--operator-edit", "--comment-id", "17"] if editing_report else ["--create", "--operator-create"]
             result = launch(root, mode, ["--summary", *publish, KEY, str(source)])
-            if mode in ("report-link-other", "report-link-label", "report-link-removed"):
+            if mode in ("report-link-other", "report-link-label", "report-link-path", "report-link-text-path", "report-link-removed"):
                 assert result.returncode == 3 and "review" in result.stderr, result.stderr
                 assert all(call.startswith("GET ") for call in (root / "calls").read_text().splitlines())
                 if mode == "report-link-removed":
