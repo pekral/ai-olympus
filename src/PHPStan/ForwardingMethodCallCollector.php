@@ -24,27 +24,47 @@ final readonly class ForwardingMethodCallCollector implements Collector
 
     public function processNode(Node $node, Scope $scope): ?array
     {
-        if ((!$node instanceof Expr\MethodCall && !$node instanceof Expr\StaticCall)
-            || !$node->name instanceof Node\Identifier || $this->manifest->isTestFile($scope->getFile())
-        ) {
+        if ($this->manifest->isTestFile($scope->getFile())) {
             return null;
         }
 
-        $classes = $node instanceof Expr\MethodCall
-            ? $scope->getType($node->var)->getObjectClassReflections()
-            : ($node->class instanceof Node\Name ? $scope->resolveTypeByName($node->class)->getObjectClassReflections() : []);
-        $caller = $scope->isInClass() ? $scope->getClassReflection()?->getName() : null;
-        $calls = [];
+        $method = $this->method($node);
 
-        foreach ($classes as $class) {
-            $call = ForwardingCall::from($class, $node->name->toLowerString(), $caller, $scope);
-
-            if ($call !== null) {
-                $calls[] = $call;
-            }
+        if ($method === null) {
+            return null;
         }
 
-        return $calls === [] ? null : $calls;
+        return ForwardingCall::collect(
+            $this->classes($node, $scope),
+            $method,
+            $scope->isInClass() ? $scope->getClassReflection()?->getName() : null,
+            $scope,
+        );
+    }
+
+    private function method(Node $node): ?string
+    {
+        if ((!$node instanceof Expr\MethodCall && !$node instanceof Expr\StaticCall) || !$node->name instanceof Node\Identifier) {
+            return null;
+        }
+
+        return $node->name->toLowerString();
+    }
+
+    /**
+     * @return list<\PHPStan\Reflection\ClassReflection>
+     */
+    private function classes(Node $node, Scope $scope): array
+    {
+        if ($node instanceof Expr\MethodCall) {
+            return $scope->getType($node->var)->getObjectClassReflections();
+        }
+
+        if ($node instanceof Expr\StaticCall && $node->class instanceof Node\Name) {
+            return $scope->resolveTypeByName($node->class)->getObjectClassReflections();
+        }
+
+        return [];
     }
 
 }

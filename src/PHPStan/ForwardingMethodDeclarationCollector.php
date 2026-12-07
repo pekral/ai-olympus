@@ -49,25 +49,36 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
 
     private function forwardsOneCall(ClassMethod $method): bool
     {
-        if ($method->isAbstract() || str_starts_with($method->name->toLowerString(), '__') || count($method->stmts ?? []) !== 1) {
-            return false;
+        $call = $this->call($method);
+
+        return $call instanceof Expr\CallLike && !$call->isFirstClassCallable() && $this->argumentsAreForwarded($call, $method);
+    }
+
+    private function call(ClassMethod $method): ?Expr
+    {
+        if ($method->isAbstract() || str_starts_with($method->name->toLowerString(), '__')) {
+            return null;
+        }
+
+        if (count($method->stmts ?? []) !== 1) {
+            return null;
         }
 
         $statement = $method->stmts[0];
-        $call = $statement instanceof Stmt\Return_ ? $statement->expr : ($statement instanceof Stmt\Expression ? $statement->expr : null);
 
-        if (!$call instanceof Expr\CallLike || $call->isFirstClassCallable()) {
+        return match (true) {
+            $statement instanceof Stmt\Return_ => $statement->expr,
+            $statement instanceof Stmt\Expression => $statement->expr,
+            default => null,
+        };
+    }
+
+    private function argumentsAreForwarded(Expr\CallLike $call, ClassMethod $method): bool
+    {
+        $parameters = $this->parameters($method);
+
+        if ($parameters === null) {
             return false;
-        }
-
-        $parameters = [];
-
-        foreach ($method->params as $parameter) {
-            if (!$parameter->var instanceof Expr\Variable || !is_string($parameter->var->name)) {
-                return false;
-            }
-
-            $parameters[$parameter->var->name] = true;
         }
 
         foreach ($call->getArgs() as $argument) {
@@ -80,6 +91,24 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     }
 
     /**
+     * @return array<string, true>|null
+     */
+    private function parameters(ClassMethod $method): ?array
+    {
+        $parameters = [];
+
+        foreach ($method->params as $parameter) {
+            if (!$parameter->var instanceof Expr\Variable || !is_string($parameter->var->name)) {
+                return null;
+            }
+
+            $parameters[$parameter->var->name] = true;
+        }
+
+        return $parameters;
+    }
+
+    /**
      * @param array<string, true> $parameters
      */
     private function isForwardedArgument(Expr $argument, array $parameters): bool
@@ -88,26 +117,16 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
             return isset($parameters[$argument->name]);
         }
 
-        if ($argument instanceof Node\Scalar || $argument instanceof Expr\ConstFetch || $argument instanceof Expr\ClassConstFetch) {
-            return true;
-        }
-
-        if (!$argument instanceof Expr\Array_) {
-            return false;
-        }
-
-        foreach ($argument->items as $item) {
-            if ($item === null || $item->unpack || !$this->isFixedArrayItem($item)) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->isFixedValue($argument);
     }
 
     private function isFixedArrayItem(Expr\ArrayItem $item): bool
     {
-        return (!$item->key instanceof Expr || $this->isFixedValue($item->key)) && $this->isFixedValue($item->value);
+        if ($item->key instanceof Expr && !$this->isFixedValue($item->key)) {
+            return false;
+        }
+
+        return $this->isFixedValue($item->value);
     }
 
     private function isFixedValue(Expr $value): bool
@@ -120,6 +139,11 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
             return false;
         }
 
+        return $this->isFixedArray($value);
+    }
+
+    private function isFixedArray(Expr\Array_ $value): bool
+    {
         foreach ($value->items as $item) {
             if ($item === null || $item->unpack || !$this->isFixedArrayItem($item)) {
                 return false;

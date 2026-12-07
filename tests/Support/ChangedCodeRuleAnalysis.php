@@ -6,6 +6,10 @@ namespace Tests\Support;
 
 use Pekral\AiOlympus\PHPStan\CallableParameterLimitRule;
 use Pekral\AiOlympus\PHPStan\ChangedLineManifestRule;
+use Pekral\AiOlympus\PHPStan\ForwardingMethodCallbackCollector;
+use Pekral\AiOlympus\PHPStan\ForwardingMethodCallCollector;
+use Pekral\AiOlympus\PHPStan\ForwardingMethodDeclarationCollector;
+use Pekral\AiOlympus\PHPStan\ForwardingMethodRule;
 use Pekral\AiOlympus\PHPStan\MethodParameterLimitRule;
 use Pekral\AiOlympus\PHPStan\PrivateTestAccessRule;
 use PHPStan\Rules\Rule;
@@ -34,6 +38,7 @@ final class ChangedCodeRuleAnalysis extends RuleTestCase
             MethodParameterLimitRule::class,
             PrivateTestAccessRule::class,
             ChangedLineManifestRule::class,
+            ForwardingMethodRule::class,
         ];
 
         foreach ($rules as $rule) {
@@ -90,6 +95,22 @@ final class ChangedCodeRuleAnalysis extends RuleTestCase
     protected function getRule(): Rule
     {
         return self::getContainer()->getByType($this->ruleClass);
+    }
+
+    /**
+     * @return list<\PHPStan\Collectors\Collector<\PhpParser\Node, mixed>>
+     */
+    protected function getCollectors(): array
+    {
+        if ($this->ruleClass !== ForwardingMethodRule::class) {
+            return [];
+        }
+
+        return [
+            self::getContainer()->getByType(ForwardingMethodDeclarationCollector::class),
+            self::getContainer()->getByType(ForwardingMethodCallCollector::class),
+            self::getContainer()->getByType(ForwardingMethodCallbackCollector::class),
+        ];
     }
 
 }
