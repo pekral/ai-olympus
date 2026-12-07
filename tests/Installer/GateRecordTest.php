@@ -271,9 +271,7 @@ test('the merge and the readiness check keep CI and never merge on a non-zero ve
         'Run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <headRefOid>` '
         . '(`references/trusted-record-parser.md`) on the checked-out head',
     );
-    expect($merge)->toContain(
-        'It replaces **only** the acceptance of the textual `Quality gate:` line; on the full path CI must still be green on the merged head (step 2)',
-    );
+    expect($merge)->toContain('It replaces the textual `Quality gate:` line. The CI conditions of step 2 and the clean-tree check still apply.');
     expect($merge)->toContain('Never accept the textual record in its place, and never merge on a non-zero verdict.');
     expect($merge)->toContain('A refusal is never a pass, and the textual record never stands in for it.');
     expect($merge)->toContain('Run it through `<commands>/_shared/run-gate.sh --tier full` and act on its exit code');
