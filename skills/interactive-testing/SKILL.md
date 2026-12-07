@@ -181,9 +181,11 @@ When no source can produce the data inside these limits, the scenario is `Blocke
 
 Before local readiness and before creating a test account, inspect the requested diff for a new condition on account names or IDs: an allow-list, a feature flag for named accounts, or an equivalent named-account guard. Confirm the condition and each account name or ID from the code; never infer the restriction from the assignment text.
 
-When the diff has that restriction, do not run the interactive test for the guarded behaviour and do not create a temporary account with an allow-listed name or ID. The restriction describes the product state to verify, not a fixture target to bypass. Leave every affected scenario pending with the local-testability result `no, because the change applies only to selected test accounts` and name the same reason in its test result.
+When the new behavior is available only to those accounts, apply the restriction to the whole test run. Skip the interactive run before starting the application, signing in, or preparing fixtures. Never create a temporary account with an allow-listed name or ID. Leave every scenario in the report pending with the local-testability result `no, because the change applies only to selected test accounts`. Give the same reason in each test result.
 
-Pass the following verified result to `pr-summary`: the account names or IDs, that other accounts stay unchanged, the fact that the interactive test did not run, and one local-testability result for every scenario. `pr-summary` only renders this result; it does not inspect the diff or invent a local condition. A scenario that is not restricted uses `yes` only when the prepared local environment actually exercises it, `yes, when <condition>` only when *Local readiness* or *Missing test data* can prepare that condition locally, and otherwise `no, because <reason>`.
+Pass the verified handoff to `pr-summary`: the account names or IDs, that other accounts stay unchanged, why the interactive test did not run, and the local-testability result for each scenario. `pr-summary` renders that handoff.
+
+For an unrestricted scenario, use `yes` when the verified local setup can exercise it. Use `yes, when <condition>` when *Local readiness* or *Missing test data* can prepare that condition locally. Use `no, because <reason>` when a verified prerequisite cannot be provided locally. The marker states feasibility regardless of whether the test ran. Report the execution verdict and its evidence separately.
 
 ## Browser tabs
 
