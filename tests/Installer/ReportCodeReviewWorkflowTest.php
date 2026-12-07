@@ -162,7 +162,9 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
             'which a *Review-only reporting* dispatch is for its tracker report '
             . '(L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
         )
-        ->toContain('Publish with `--create`, so the comment of an earlier run stays unchanged')
+        ->toContain('For Jira with an owned comment, use the snapshot-bound edit above.')
+        ->toContain('A text-only comment can receive approved screenshot previews through that edit.')
+        ->toContain('Otherwise publish with `--create` and confirm it by its identity')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
 
     expect((string) file_get_contents($packageDir . '/skills/code-review-bugsnag/SKILL.md'))
