@@ -172,6 +172,8 @@ self_test() {
   SELF_TEST_TMP="$(mktemp -d)"
   trap cleanup_self_test EXIT
   local tmp="$SELF_TEST_TMP"
+  # This fixture creates its own gate records in independent temporary repositories.
+  unset AI_OLYMPUS_LOCK_HELD_BY
   export GATE_SELFTEST_CALLS="$tmp/calls"
 
   local base='"validation": { "executables": ["vendor/bin/gate-ok", "vendor/bin/gate-fail", "vendor/bin/fresh-ok", "vendor/bin/fresh-fail", "vendor/bin/pwn"] }'
