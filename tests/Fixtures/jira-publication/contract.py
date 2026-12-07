@@ -24,6 +24,7 @@ PULL = "https://github.com/example/project/pull/7"
 HEAD, BASE, ASSET = "a" * 40, "b" * 40, "c" * 40
 ISSUE_PATH = f"/rest/api/3/issue/{ISSUE}"
 BACKEND = "jira-prod-eu-33-as-3.prod.atl-paas.net"
+REPORT_LINK_MODES = ("report-link-comment", "report-link-description", "report-link-other", "report-link-label", "report-link-removed")
 
 
 def read(path):
@@ -45,6 +46,10 @@ def issue_result(issue=ISSUE):
 
 def stored_comment(body, actor=ACTOR):
     return {"id": "17", "author": {"accountId": actor}, "jsdPublic": True, "body": body}
+
+
+def pr_link_adf(node):
+    return {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [node]}]}
 
 
 def keep_log(root, name, line):
@@ -85,8 +90,17 @@ class Connection:
                                   "fields": {"project": {"projectTypeKey": project}}})
         if path == ISSUE_PATH + "?fields=attachment":
             return Response(200, {**issue_result(), "fields": {"attachment": read(self.root / "attachments")}})
+        if path == ISSUE_PATH + "?fields=description":
+            description = pr_link_adf({"type": "text", "text": "Pull request: " + PULL}) if self.mode == "report-link-description" else None
+            return Response(200, {**issue_result(), "fields": {"description": description}})
         if path.startswith(ISSUE_PATH + "/comment?"):
             comments = read(self.root / "comments")
+            if self.mode == "report-link-removed":
+                snapshot = self.root / "comment-snapshot-count"
+                count = int(snapshot.read_text()) if snapshot.exists() else 0
+                snapshot.write_text(str(count + 1))
+                if count >= 2:
+                    comments = [comment for comment in comments if comment["id"] != "15"]
             return Response(200, {"startAt": 0, "total": len(comments) + (self.mode == "partial"), "comments": comments})
         if path in (ISSUE_PATH + "/comment/16", ISSUE_PATH + "/comment/17", ISSUE_PATH + "/comment/18"):
             comments = read(self.root / "comments")
@@ -108,7 +122,7 @@ class Connection:
     def mutate(self, method, path, body):
         # The response deliberately drops or withholds the ID in uncertainty scenarios.
         ledger = (self.root / ".codex/run/fixture.audit").read_text()
-        if self.mode.startswith("questions-") or (self.mode in ("report-new", "report-update") and "top-level question comment intent" in ledger):
+        if self.mode.startswith("questions-") or (self.mode.startswith("report-") and "top-level question comment intent" in ledger):
             assert method == "POST" and path == ISSUE_PATH + "/comment"
             assert "top-level question comment intent; no automatic retry" in ledger
             document = json.loads(body)
@@ -143,9 +157,9 @@ class Connection:
             del saved["jsdPublic"]
         if self.mode == "mismatched-readback":
             saved["body"]["content"][0]["content"][0]["text"] = "Edited between write and confirmation."
-        if self.mode in ("report-new", "report-update"):
+        if self.mode.startswith("report-"):
             saved["updated"] = "2026-11-20T10:02:00.000+0000"
-        prior = read(self.root / "comments") if self.mode == "report-new" else []
+        prior = read(self.root / "comments") if self.mode.startswith("report-") and self.mode != "report-update" else []
         save(self.root / "comments", [*prior, saved])
         if self.mode == "create-lost":
             raise TimeoutError
@@ -172,7 +186,8 @@ def fake_github(args):
         previous = root / "heads"
         head = BASE if mode == "head-moved" and previous.exists() else HEAD
         previous.touch()
-        print(json.dumps({"url": PULL, "headRefOid": head, "isCrossRepository": False, "title": f"{KEY} Save deliveries"}))
+        title = "Save deliveries" if mode in REPORT_LINK_MODES else f"{KEY} Save deliveries"
+        print(json.dumps({"url": PULL, "headRefOid": head, "isCrossRepository": False, "title": title}))
         return
     assert args[:3] == ["api", "--hostname", "github.com"] and "-X" not in args, args
     endpoint = next(a for a in args[1:] if a.startswith("repos/example/project"))
@@ -390,7 +405,7 @@ esac
         source.write_bytes(wiki("Store", "Release", {"no-area": None, "wrong-area": "Send form · HEAD"}.get(mode, "Send form · BASE → HEAD")))
         manifest = run / "fixture.screenshots.json"
         context = run / "fixture.jira-publication.json"
-        if mode in ("report-new", "report-update"):
+        if mode.startswith("report-"):
             editing_report = mode == "report-update"
             old_wiki = wiki().replace(b"{agent-marker}", ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode())
             if editing_report:
@@ -399,7 +414,14 @@ esac
                                      capture_output=True, check=True).stdout
             old = {**stored_comment(json.loads(old_adf)), "id": "17" if editing_report else "16",
                    "updated": "2026-11-20T10:01:00.000+0000"}
-            save(root / "comments", [old])
+            existing = [old]
+            if mode in REPORT_LINK_MODES and mode != "report-link-description":
+                url = "https://github.com/example/other/pull/7" if mode in ("report-link-other", "report-link-label") else PULL
+                node = {"type": "inlineCard", "attrs": {"url": url}}
+                if mode in ("report-link-label", "report-link-removed"):
+                    node = {"type": "text", "text": PULL, "marks": [{"type": "link", "attrs": {"href": url}}]}
+                existing.append({**stored_comment(pr_link_adf(node)), "id": "15"})
+            save(root / "comments", existing)
             source.write_bytes(wiki().replace(b"The change cannot be deployed yet.",
                 b"The change cannot be deployed yet. [~accountid:owner] I added the product question in a separate comment."))
             questions = root / "questions.wiki"
@@ -419,6 +441,12 @@ esac
             assert prepared.returncode == 0, prepared.stderr
             publish = ["--operator-edit", "--comment-id", "17"] if editing_report else ["--create", "--operator-create"]
             result = launch(root, mode, ["--summary", *publish, KEY, str(source)])
+            if mode in ("report-link-other", "report-link-label", "report-link-removed"):
+                assert result.returncode == 3 and "review" in result.stderr, result.stderr
+                assert all(call.startswith("GET ") for call in (root / "calls").read_text().splitlines())
+                if mode == "report-link-removed":
+                    assert (root / "reviews").exists()
+                return
             assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=17", result.stderr
             results = read(root / "comments")
             main_report = results[-1]

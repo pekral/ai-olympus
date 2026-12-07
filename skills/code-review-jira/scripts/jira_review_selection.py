@@ -11,16 +11,37 @@ from jira_review_media import HERE, SHARED, canonical_png, find_item, finding_te
 
 GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
+PULL_LINK = re.compile(r"(?<![/@%])(" + PULL + r")(?![A-Za-z0-9_%-])", re.IGNORECASE)
+PULL_TARGET = re.compile("(" + PULL + r")(?:[/?#]\S*)?", re.IGNORECASE)
 
 
 class StaleReview(Unconfirmed):
     """The source of the complete summary changed before publication."""
 
 
-def current_head(pr, key, head):
+def references_pull_request(node, pr):
+    if not isinstance(node, dict):
+        return False
+    kind = node.get("type")
+    if kind == "text":
+        urls = [mark.get("attrs", {}).get("href") for mark in node.get("marks", []) if mark.get("type") == "link"]
+        if not urls:
+            return any(match[1].casefold() == pr.casefold() for match in PULL_LINK.finditer(node.get("text", "")))
+    elif kind in ("inlineCard", "blockCard", "embedCard"):
+        urls = [node.get("attrs", {}).get("url")]
+    else:
+        return any(references_pull_request(child, pr) for child in node.get("content", []))
+
+    return any(isinstance(url, str) and (match := PULL_TARGET.fullmatch(url)) is not None
+               and match[1].casefold() == pr.casefold() for url in urls)
+
+
+def current_head(pr, key, head, *, jira_has_pr=None):
     value = json.loads(run_cli("gh", "pr", "view", pr, "--json", "url,headRefOid,title,isCrossRepository"))
-    require(value["url"] == pr and value["headRefOid"] == head and value["isCrossRepository"] is False
-            and re.search(r"(?<![A-Z0-9_-])" + re.escape(key) + r"(?![A-Z0-9_-])", value["title"]), "pull request head or Jira source changed", StaleReview)
+    require(value["url"] == pr and value["headRefOid"] == head and value["isCrossRepository"] is False,
+            "pull request head or repository changed", StaleReview)
+    title_has_key = re.search(r"(?<![A-Z0-9_-])" + re.escape(key) + r"(?![A-Z0-9_-])", value["title"])
+    require(title_has_key or (jira_has_pr is not None and jira_has_pr(pr)), "pull request is not linked to the Jira source", StaleReview)
 
 
 def current_review(repo, number, head, work):
@@ -48,9 +69,9 @@ def current_review(repo, number, head, work):
     return selected
 
 
-def revalidate(pr, key, head, repo, number, review, work):
+def revalidate(pr, key, head, repo, number, review, work, *, jira_has_pr=None):
     try:
-        current_head(pr, key, head)
+        current_head(pr, key, head, jira_has_pr=jira_has_pr)
         require(current_review(repo, number, head, work) == review, "the accepted review changed")
     except (Unconfirmed, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as reason:
         raise StaleReview("the accepted review could not be reconfirmed") from reason
@@ -106,12 +127,12 @@ def finding_item(document, pr, head, record, kind):
     return find_item(document, matches)
 
 
-def source_review(pr, key, head, work):
+def source_review(pr, key, head, work, *, jira_has_pr=None):
     target = re.fullmatch(PULL, pr)
     require(target and re.fullmatch(r"[0-9a-f]{40}", head), "invalid review target", StaleReview)
     repo, number = target.groups()
     run_cli("bash", str(SHARED / "assert-current-repo.sh"), pr)
-    current_head(pr, key, head)
+    current_head(pr, key, head, jira_has_pr=jira_has_pr)
     return pr, head, repo, number, current_review(repo, number, head, work)
 
 

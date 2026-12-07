@@ -15,7 +15,8 @@ from jira_attachment_media import (DestinationChanged, Unconfirmed, actor_digest
                                    public_get, require, run_bytes)
 from jira_review_media import (HERE, UncertainWrite, attachment_proof, attach_media, confirmed_file,
                                durable_intent, durable_record, locked_ledger, pending_uploads)
-from jira_review_selection import StaleReview, baseline_revision, default_branch, revalidate, selection, source_review
+from jira_review_selection import (StaleReview, baseline_revision, default_branch, references_pull_request,
+                                   revalidate, selection, source_review)
 from jira_private_file import private_bytes
 from jira_target import issue_origin
 
@@ -322,6 +323,20 @@ def comment_snapshot(site, path, header):
             return comments, seen
 
 
+def issue_has_pull_request(site, key, issue_id, header, pr):
+    issue_path = "/rest/api/3/issue/" + issue_id
+    issue = fetch(site, issue_path + "?fields=description", header)
+    issue_origin(issue, site, key, issue_id)
+    if references_pull_request(issue["fields"].get("description"), pr):
+        return True
+
+    comments, _ = comment_snapshot(site, issue_path + "/comment", header)
+    # A previous review summary cannot establish its own link to the ticket.
+    return any(comment.get("visibility") is None and comment.get("jsdPublic", True) is True
+               and not expected_summary(comment["body"]) and references_pull_request(comment["body"], pr)
+               for comment in comments)
+
+
 def reject_duplicate(comments, document):
     run_bytes("jq", "-e", "-L", str(HERE), 'include "summary-content"; (.document | summary_content) as $source '
               '| all(.comments[]; (.body | summary_content) != $source)',
@@ -335,7 +350,7 @@ def baseline_current(repo, branch, revision):
         return False
 
 
-def prepare_media(binding, slug, manifest, approval, document, work, source, session, issue_id, locked, before_upload):
+def prepare_media(binding, slug, manifest, approval, document, work, source, session, issue_id, locked, before_upload, *, jira_has_pr):
     pr, head, repo, number, review = source
     try:
         *_, default, pairs = selection(binding, slug, manifest, document, work, source=source, approval=approval)
@@ -390,14 +405,14 @@ def prepare_media(binding, slug, manifest, approval, document, work, source, ses
                 print("jira-summary: regression pair incomplete after readback; text only", file=sys.stderr)
                 continue
             attach_media(item, media, caption)
-    revalidate(pr, binding["key"], head, repo, number, review, work)
+    revalidate(pr, binding["key"], head, repo, number, review, work, jira_has_pr=jira_has_pr)
 
 
-def bound_review(plan, key, work):
+def bound_review(plan, key, work, jira_has_pr):
     review_pr = plan["review_pr"]
     require(review_pr in [f'https://github.com/{plan["repository"]}/pull/{n}' for n in plan["pull_requests"]],
             "review PR differs from dispatch", StaleReview)
-    source = source_review(review_pr, key, plan["revision"], work)
+    source = source_review(review_pr, key, plan["revision"], work, jira_has_pr=jira_has_pr)
     review = source[-1]
     require(str(review["id"]) == plan["review_id"] and review["home"] == plan["review_home"]
             and hashlib.sha256(review["body"].encode()).hexdigest() == plan["review_body_sha256"],
@@ -650,28 +665,31 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     reject_duplicate(comments, document)
 
             if review_bound:
+                def jira_has_pr(pr):
+                    return issue_has_pull_request(site, key, issue_id, header, pr)
+
                 stage = "review"
-                source = bound_review(plan, key, work)
+                source = bound_review(plan, key, work, jira_has_pr)
                 pr, head, repo, number, original = source
                 evidence += f' review {original["home"]}/{original["id"]} at {head}'
                 stage = "media"
 
                 def before_upload():
-                    revalidate(pr, key, head, repo, number, original, work)
+                    revalidate(pr, key, head, repo, number, original, work, jira_has_pr=jira_has_pr)
                     if comment_id:
                         check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk, updated=updated)
                     reserve()
 
                 if with_media:
                     prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document, work,
-                                  source, session, issue_id, locked, before_upload)
+                                  source, session, issue_id, locked, before_upload, jira_has_pr=jira_has_pr)
                 if not comment_id:
                     stage = "comment-snapshot"
                     comments, before = comment_snapshot(site, path, header)
                     if mode is None:
                         reject_duplicate(comments, document)
                 stage = "review"
-                revalidate(pr, key, head, repo, number, original, work)
+                revalidate(pr, key, head, repo, number, original, work, jira_has_pr=jira_has_pr)
                 if comment_id and not reserved and same_stored_body(previous, document):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
