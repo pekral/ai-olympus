@@ -3,8 +3,6 @@
 Advisory only: this report does not block the merge and is not part of the code review.
 Stores: <mysql | mariadb | pgsql | unresolved — the review's `Not verified:` entry; redis | mongodb | dynamodb | elasticsearch | …> · Head: <short SHA> · DB access: <the plain database client | Laravel Tinker | static analysis only — <reason>>
 
-### TL;DR
-
 - **1. <the proposal in one sentence>.**
   - **Facts:** <fact> (<source>); <fact> (<source>)
   - **If left as it is:** <the consequence for this query on this path>
