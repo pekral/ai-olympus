@@ -381,7 +381,8 @@ req(type == "array"; "the findings document must be a JSON array")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
     | req((security_signal | not) or .reproducer != null or (.evidence | type == "string" and test("\\S"));
         "a security finding requires evidence of the affected control or an executed defensive check")
-    | req(.type != "security" or (.security_assessment | IN("not-met", "unknown") | not);
+    | req(.security_assessment != "unknown"; "an unresolved security candidate belongs in private verification evidence")
+    | req(.type != "security" or .security_assessment != "not-met";
         "the security label requires a confirmed authorization or trust boundary violation")
     | {
         finding_id,
@@ -1734,6 +1735,9 @@ Outside the diff.
   run_post "[$(jq -c 'del(.evidence)' <<<"$f_in")]"
   check 'security without evidence is refused before a review is posted' \
     "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'a security finding requires evidence' "$tmp/stderr" && echo yes || echo no)"
+  run_post "[$(jq -c '.security_assessment = "unknown"' <<<"$f_in")]"
+  check 'an unresolved security candidate is refused even when the candidate has evidence of the underlying behavior' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'an unresolved security candidate belongs in private' "$tmp/stderr" && echo yes || echo no)"
   run_post "[$f_out]"
   check 'a finding outside the diff posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && review_has 'has("comments") | not' && yes_if out_has '.review_url != null and (.listed | length) == 1' || echo no)"
   check 'an outside-diff finding is a line of the Actionable comments block' "$(yes_if review_has '.body | contains("🟡 **(bug):** Duplicate query · <code>src/A.php&#58;100</code>\nOutside the diff.\n**How to fix:** Reuse the existing query.\n**Fix in this PR:** The fix is quick and no follow-up task is proposed.")')"
