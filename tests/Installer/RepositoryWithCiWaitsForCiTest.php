@@ -41,10 +41,10 @@ test('a ci billing failure runs the checkers and tests locally as the full gate'
             'detected as the *GitHub Actions billing exception* of `@skills/merge-github-pr/SKILL.md` states. Any other failure is red under step 4.',
         )
         ->and($gates)->toContain(
-            'Run the project\'s checkers and tests on that head before you hand the branch on: the project\'s full gate through '
+            'Without a verified passing record, run the project\'s full gate on that head through '
             . '`<commands>/_shared/run-gate.sh --tier full`.',
         )
-        ->and($gates)->toContain('CI does not run on a later push of the run either, so run the same checkers and tests before each later push.')
+        ->and($gates)->toContain('Confirm billing again for that head before applying the fallback.')
         ->and($gates)->toContain('`checks: run — CI billing failure on <sha>`')
         ->and($gates)->not->toContain('`<commands>/_shared/run-gate.sh --tier pr` when the manifest sets `pr-gate`');
 });

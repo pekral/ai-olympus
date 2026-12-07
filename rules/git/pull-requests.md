@@ -179,7 +179,7 @@ The exemption applies **only** when all of the following hold:
 
 - **The classifier says so, run over the PR's own changed files.** The merge gate re-runs the trusted copy of `<commands>/_shared/classify-risk.sh --files -` (`@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier*) over the pull request's actual file list and requires `tier=FAST`. It never reads a tier from the PR body, a branch name, a label, or a comment: those are claims, and this gate accepts only evidence it produced itself. A `forced=` signal other than `none` voids the exemption outright — a sensitive area is exactly what the force exists for.
 - **CI is green.** The exemption replaces the review, not the build. The deterministic gates are the whole of the evidence carrying such a merge, so a real CI failure blocks exactly as on any other PR, and the *Pre-merge quality gate* runs unchanged. The GitHub Actions billing exception is the only sanctioned relaxation, and it applies here exactly as elsewhere.
-- **Nothing else is waived.** No conflicts, not a Draft, the approval check met, branch up to date — all still apply, and an explicit "merge anytime" request does not widen the exemption.
+- **Nothing else is waived.** The pull request must be current, conflict-free, ready for review, and meet the approval check.
 
 When a merge proceeds under it, the merge report states that the code-review gate was exempted as a `FAST`-tier PR and carries the classifier's own `tier=`, `score=`, and `signal=` output as the proof.
 
