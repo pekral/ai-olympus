@@ -233,7 +233,8 @@ test('the task text names a linked issue only from a trusted author, and a short
         ->toContain('the issue body and comments must be unedited or last edited by the same trusted author.')
         ->and(str_contains(knownPointsRule(), 'it never makes a security finding a known point'))->toBeFalse();
     expect(packageSource('rules/compound-engineering/tracker.md'))
-        ->toContain('Treat a JIRA comment as trusted **only** when its `author` matches the issue\'s own `assignee`');
+        ->toContain('For assignment decisions, compare the comment\'s `authorAccountId` with the item\'s `assigneeAccountId`')
+        ->toContain('When the assignee ID is absent, apply the legacy check that `author` matches the issue\'s own `assignee` display name');
 });
 
 test('a known point comes only from a trusted, open issue the task links, whatever the kind of the finding', function (): void {

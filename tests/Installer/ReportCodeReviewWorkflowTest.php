@@ -104,7 +104,9 @@ test('review reports compare explicit requirements from the source and PR conver
     $wrapper = packageSource('skills/code-review-github/references/cr-wrapper-contract.md');
     $assignment = packageSource('skills/assignment-compliance-check/SKILL.md');
 
-    expect($assignment)->toContain('explicit requirements in trusted comments on the source issue and on the PR')
+    expect($assignment)->toContain(
+        'establish the effective assignment using `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*',
+    )
         ->toContain('the verdict, and evidence from the reviewed diff or the relevant code at that revision');
     expect($wrapper)->toContain('The report includes decisions from new comments even when the code diff did not change.')
         ->toContain('Never stamp an older assessment with a freshly computed fingerprint.');
