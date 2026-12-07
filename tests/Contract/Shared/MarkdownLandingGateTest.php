@@ -42,8 +42,8 @@ test('the Markdown landing gate checks an exact text-only diff and routes other 
         expect($check->getOutput())->toBe("markdown-gate=check head=$head base=$base\n");
     }
 })->with([
-    'binary data with Markdown suffix' => ['binary', 5],
     'binary data with a text diff attribute' => ['binary-with-text-attribute', 5],
+    'binary data with Markdown suffix' => ['binary', 5],
     'empty diff' => ['empty', 5],
     'Markdown with spaces' => ['markdown', 0],
     'mixed Markdown and PHP' => ['mixed', 5],
