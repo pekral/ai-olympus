@@ -76,6 +76,7 @@ it('reports a changed forwarding method with callers in one production class', f
             class ChildRecords extends ParentRecords { public function inherited(int $group): array { return $this->load($group, [], []); } }
             class Listener extends Records { public function handle(int $group): array { return $this->load($group, [], []); } }
             class Action extends Records { public function __invoke(int $group): array { return $this->load($group, [], []); } }
+            class DynamicRecords { public function __call(string $name, array $arguments): array { return []; } }
             class StaticRecords {
                 public static function load(int $group): array { return [$group]; }
                 public static function byGroup(int $group): array { return self::load($group); }
@@ -94,6 +95,8 @@ it('reports a changed forwarding method with callers in one production class', f
                 public function usesEntryPoint(Listener $listener): array { return $listener->handle(7); }
                 public function usesAction(Action $action): array { return $action(8); }
                 public function usesStatic(): array { return StaticRecords::byGroup(9); }
+                public function usesDynamicStatic(): array { $class = StaticRecords::class; return $class::byGroup(9); }
+                public function usesDynamicMethod(DynamicRecords $records): array { return $records->missing(); }
                 public function usesUnchanged(Records $records): array { return $records->unchanged(10); }
                 public function usesGlobalOnly(Records $records): array { return $records->globalOnly(); }
             }
@@ -106,6 +109,9 @@ it('reports a changed forwarding method with callers in one production class', f
             <?php
             class OtherReport {
                 public function callback(Records $records): array { return [$records, 'shared']; }
+                public function staticCallback(): array { return [StaticRecords::class, 'load']; }
+                public function incompleteCallback(): array { return [null, 'missing']; }
+                public function invalidCallback(Records $records): array { return [$records, 1]; }
             }
             PHP);
         installerWriteFile($project . '/tests/GroupReportTest.php', <<<'PHP'

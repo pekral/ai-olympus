@@ -27,15 +27,12 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
 
     public function processNode(Node $node, Scope $scope): ?array
     {
-        if (!$node instanceof ClassMethod || !$scope->isInClass() || !$this->forwardsOneCall($node)) {
+        if (!$this->forwardsOneCall($node)) {
             return null;
         }
 
         $class = $scope->getClassReflection();
-
-        if (!$class instanceof ClassReflection) {
-            return null;
-        }
+        assert($class instanceof ClassReflection);
 
         return [
             'class' => $class->getName(),
