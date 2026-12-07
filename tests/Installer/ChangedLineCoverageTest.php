@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types = 1);
+
+use Symfony\Component\Process\Process;
+
+const CHANGED_LINE_COVERAGE_SCRIPT = 'commands/_shared/changed-line-coverage.sh';
+
+/**
+ * @param array<string, string> $baseFiles
+ * @param array<string, string> $headFiles
+ * @return array{directory: string, base: string, report: string}
+ */
+function changedLineCoverageFixture(array $baseFiles, array $headFiles): array
+{
+    $directory = sys_get_temp_dir() . '/ai-olympus-changed-line-coverage-' . bin2hex(random_bytes(4));
+    mkdir($directory, 0777, recursive: true);
+    (new Process(['git', 'init', '-q'], $directory))->mustRun();
+    (new Process(['git', 'config', 'user.name', 'Test'], $directory))->mustRun();
+    (new Process(['git', 'config', 'user.email', 'test@example.invalid'], $directory))->mustRun();
+
+    foreach ($baseFiles as $path => $content) {
+        installerWriteFile($directory . '/' . $path, $content);
+    }
+
+    (new Process(['git', 'add', '.'], $directory))->mustRun();
+    (new Process(['git', 'commit', '-qm', 'base'], $directory))->mustRun();
+    $base = trim((new Process(['git', 'rev-parse', 'HEAD'], $directory))->mustRun()->getOutput());
+
+    foreach (array_keys($baseFiles) as $path) {
+        if (!array_key_exists($path, $headFiles)) {
+            unlink($directory . '/' . $path);
+        }
+    }
+
+    foreach ($headFiles as $path => $content) {
+        installerWriteFile($directory . '/' . $path, $content);
+    }
+
+    (new Process(['git', 'add', '-A'], $directory))->mustRun();
+    (new Process(['git', 'commit', '-qm', 'head'], $directory))->mustRun();
+
+    return [
+        'base' => $base,
+        'directory' => $directory,
+        'report' => $directory . '/coverage.xml',
+    ];
+}
+
+/**
+ * @param array{directory: string, base: string, report: string} $fixture
+ */
+function changedLineCoverageRun(array $fixture): Process
+{
+    $process = new Process([
+        'bash',
+        dirname(__DIR__, 2) . '/' . CHANGED_LINE_COVERAGE_SCRIPT,
+        '--base',
+        $fixture['base'],
+        '--clover',
+        $fixture['report'],
+    ], $fixture['directory']);
+    $process->run();
+
+    return $process;
+}
+
+function changedLineCoverageSource(int $return): string
+{
+    return "<?php\n\nfunction answer(): int\n{\n    return {$return};\n}\n";
+}
+
+test('the changed-line coverage helper reports an uncovered changed executable line', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/Answer.php', [[5, 'stmt', 0]]],
+    ]));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->not->toBe(0)
+            ->and($process->getOutput() . $process->getErrorOutput())->toContain('src/Answer.php:5');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper accepts a covered changed executable line and ignores a changed comment', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => "<?php\n\nfunction answer(): int\n{\n    // Changed documentation.\n    return 2;\n}\n"],
+    );
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/Answer.php', [[6, 'stmt', 1]]],
+    ]));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->toBe(0);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper refuses a changed PHP source file absent from the report', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/Other.php', [[5, 'stmt', 1]]],
+    ]));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->not->toBe(0)
+            ->and($process->getOutput() . $process->getErrorOutput())->toContain('src/Answer.php');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper ignores a new function declaration and accepts its covered statement', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => "<?php\n"],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/Answer.php', [[3, 'method', 0], [5, 'stmt', 1]]],
+    ]));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->toBe(0);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper refuses a dirty tracked working tree', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/Answer.php', [[5, 'stmt', 1]]],
+    ]));
+    file_put_contents($fixture['directory'] . '/src/Answer.php', changedLineCoverageSource(3));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->not->toBe(0)
+            ->and($process->getOutput() . $process->getErrorOutput())->toContain('tracked working tree is dirty');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper refuses malformed Clover XML', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], '<coverage><project>');
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->not->toBe(0)
+            ->and($process->getOutput() . $process->getErrorOutput())->toContain('Clover');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper refuses a Clover document type before XML parsing', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => changedLineCoverageSource(1)],
+        ['src/Answer.php' => changedLineCoverageSource(2)],
+    );
+    file_put_contents($fixture['report'], '<!DOCTYPE coverage [<!ENTITY remote SYSTEM "https://example.invalid/coverage">]><coverage/>');
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->not->toBe(0)
+            ->and($process->getOutput() . $process->getErrorOutput())->toContain('document type or entity');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
+test('the changed-line coverage helper handles a renamed PHP source file with spaces', function (): void {
+    $before = "<?php\n\nfunction answer(): int\n{\n    \$unchanged = 'A statement carried through the rename';\n    return 1;\n}\n";
+    $after = str_replace('return 1;', 'return 2;', $before);
+    $fixture = changedLineCoverageFixture(['src/Old Answer.php' => $before], ['src/New Answer.php' => $after]);
+    file_put_contents($fixture['report'], coverageDiffCheckBuildClover([
+        ['src/New Answer.php', [[5, 'stmt', 0], [6, 'stmt', 1]]],
+    ]));
+
+    try {
+        $process = changedLineCoverageRun($fixture);
+
+        expect($process->getExitCode())->toBe(0);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});

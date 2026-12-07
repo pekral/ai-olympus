@@ -76,7 +76,7 @@ The same `extra.ai-olympus` object is the **project manifest**: settings the rul
       "fast-checks": [{ "command": "vendor/bin/phpstan analyse --no-progress", "files": "\\.php$" }, "vendor/bin/pest tests/Unit/PinTest.php"],
       "gate-fresh": ["composer audit"],
       "gate-evidence": "storage/logs/gates",
-      "coverage": "vendor/bin/pest --coverage --min=100",
+      "coverage": {"command": "vendor/bin/pest --coverage --min=100", "ci-check": "Changed-line coverage"},
       "env": { "CLAUDECODE": "1" },
       "validation": { "executables": ["vendor/bin/castor"] },
       "risk": { "critical-paths": ["^serverless.*\\.yml$", "^resources/db/"] },
@@ -96,7 +96,8 @@ The same `extra.ai-olympus` object is the **project manifest**: settings the rul
 | `fast-checks` | `run-fast-checks.sh`, the implementer once at convergence; `discover-fixers.sh --key fast-checks` | The project's own fast checks: static analysis, a coding-standard checker, linters, and fast tests that pin text, size, or structure. They run once, after the code review converged, on every repository, on the files the branch changes only, under the machine lock. A string runs as written; an object `{"command", "files"}` receives each changed file that matches the `files` regex as its own argument, and is skipped when none matches. They never replace CI or the pre-merge gate. When the key is absent, `krang` proposes it once through a pull request, with the checkers `discover-fixers.sh --key fast-checks` finds. Absent: no fast check runs. |
 | `gate-fresh` | `run-gate.sh`, `verify-gate.sh` | Commands whose result is never reused from a record; they run fresh on every verification. Absent or empty: `composer audit` when `composer.lock` exists. |
 | `gate-evidence` | `run-gate.sh`, `verify-gate.sh` | The directory for gate records and logs. It must be relative, git-ignored, and hold no tracked file. Absent: `.claude/run/gates`. |
-| `coverage` | test and review skills | The project's coverage command. |
+| `coverage` | test and review skills | Local coverage command as a string, or an object with a `command` field. |
+| `coverage.ci-check` | code review | Exact GitHub Actions check name that enforces changed-line coverage. A successful result can supply review coverage when the job ran on the exact PR head. |
 | `env` | every project tool command an agent runs, `run-validation.sh` | Environment variables exported to those commands, always through `read-manifest.sh --env`. A name that changes which program runs or what it loads (`PATH`, `HOME`, `GIT_*`, `LD_*`, `DYLD_*`, `BASH_ENV`, …) is refused. |
 | `validation.executables` | `run-validation.sh` | Extra `vendor/bin/<name>` executables a validation manifest may run. |
 | `parallel.max-units` | `plan-parallel.sh`, `batch-preparation.md` | The one limit of units that run at the same time. `commands/_shared/plan-parallel.sh` reads it as the size of a batch, and the cap of `commands/_shared/orchestration/batch-preparation.inc` reads it as a ceiling. 1 to 3, where 3 is the cap of that batch file; any other value falls back to the default. Absent: 2 for `plan-parallel.sh` and 3 for the cap of the batch file. A limit of 1 runs every unit alone. The gate locks stay per resource: a command that declares none waits for every other heavy job. |
@@ -115,6 +116,18 @@ The same `extra.ai-olympus` object is the **project manifest**: settings the rul
 | `timezone` | PHP standards | The zone the code computes and stores in; every date call passes it explicitly. |
 | `tenancy` | authorization review, Laravel architecture | `database` when each tenant has its own database, so the tenant connection is the tenant boundary. |
 | `product-docs` | code review | URL of the customer-facing product documentation checked for user-facing behaviour. |
+
+### Changed-line coverage in CI
+
+Give the check the same name as `coverage.ci-check`. Check out the exact pull-request head and fetch enough history to resolve its merge base with the target SHA. Generate a Clover report from that checkout and run the installed helper in the check:
+
+```bash
+vendor/bin/pest --coverage-clover=coverage.xml
+bash vendor/pekral/ai-olympus/commands/_shared/changed-line-coverage.sh \
+  --base "$PR_BASE_SHA" --clover coverage.xml --source src
+```
+
+Set `PR_BASE_SHA` to the pull request’s base SHA from the CI event. Repeat `--source` for additional production source paths. Keep the scope aligned with the coverage configuration. The helper uses Clover’s executable PHP line map and prints uncovered changed lines as `file:line`. Keep the job’s checkout and coverage logs so review can verify the exact head, base, and result.
 
 **The manifest is read from the default branch.** `commands/_shared/read-manifest.sh` prints `extra.ai-olympus` from `origin/<default>:composer.json`, never from the working tree, because the manifest changes what the package executes. A branch that edits the manifest proposes a change; the change governs only after the merge. The default branch is the branch `refs/remotes/origin/HEAD` names, and never a guessed `main` or `master`. When `gh` can answer, that branch must also match the default branch GitHub reports. When `origin/HEAD` is unset or out of date, the manifest is empty and the package keeps its built-in behaviour: run `git remote set-head origin --auto` once in the project.
 

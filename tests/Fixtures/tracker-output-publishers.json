@@ -63,6 +63,9 @@
         "skills/_shared/templates/memory-entry-written.md",
         "skills/code-review/templates/prevention-proposal.md"
     ],
+    "skills/code-review/references/pre-review-branch-currentness.md": [
+        "skills/code-review/templates/rebase-required.md"
+    ],
     "skills/code-review/references/prevention-proposal.md": [
         "skills/code-review/templates/prevention-proposal.md"
     ],

@@ -50,7 +50,7 @@ CURRENT_CATEGORY="$(printf '%s' "$ISSUE_JSON" | jq -r '.statusCategory // empty'
 CURRENT_RESOLUTION="$(printf '%s' "$ISSUE_JSON" | jq -r '.resolution // empty')"
 ISSUE_URL="$(printf '%s' "$ISSUE_JSON" | jq -r '.url // empty')"
 [[ "$CURRENT_KEY" == "$KEY" && -n "$CURRENT_STATUS" && -n "$CURRENT_CATEGORY" ]] || { echo "transition-to-waiting-for-author.sh: the canonical issue snapshot is incomplete." >&2; exit 3; }
-if [[ -n "$CURRENT_RESOLUTION" ]] || contains_terminal "$(printf '%s' "$CURRENT_STATUS" | tr '[:upper:]' '[:lower:]')"; then
+if [[ ( "$CURRENT_CATEGORY" != new && "$CURRENT_CATEGORY" != indeterminate ) || -n "$CURRENT_RESOLUTION" ]] || contains_terminal "$(printf '%s' "$CURRENT_STATUS" | tr '[:upper:]' '[:lower:]')"; then
   echo "transition-to-waiting-for-author.sh: $KEY is already finished — no transition." >&2
   exit 4
 fi
@@ -76,7 +76,7 @@ NEW_STATUS="$(printf '%s' "$NEW_JSON" | jq -r '.status // empty')"
 NEW_CATEGORY="$(printf '%s' "$NEW_JSON" | jq -r '.statusCategory // empty')"
 NEW_RESOLUTION="$(printf '%s' "$NEW_JSON" | jq -r '.resolution // empty')"
 [[ "$NEW_KEY" == "$KEY" && -n "$NEW_STATUS" && -n "$NEW_CATEGORY" ]] || { echo "transition-to-waiting-for-author.sh: the canonical read-back is incomplete." >&2; exit 3; }
-if [[ -n "$NEW_RESOLUTION" ]] || contains_terminal "$(printf '%s' "$NEW_STATUS" | tr '[:upper:]' '[:lower:]')"; then
+if [[ ( "$NEW_CATEGORY" != new && "$NEW_CATEGORY" != indeterminate ) || -n "$NEW_RESOLUTION" ]] || contains_terminal "$(printf '%s' "$NEW_STATUS" | tr '[:upper:]' '[:lower:]')"; then
   echo "transition-to-waiting-for-author.sh: the transition finished the issue — not confirmed." >&2
   exit 4
 fi

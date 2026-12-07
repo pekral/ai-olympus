@@ -18,8 +18,10 @@ if [[ "$1 $2 $3" == "jira auth status" ]]; then
 fi
 
 if [[ "$1 $2 $3" == "jira workitem view" ]]; then
-  jq -n --arg s "$(<"$state/status")" --arg r "$(<"$state/resolution")" --arg a "$(<"$state/assignee")" \
-    '{key: "TEAM-42", fields: {summary: "Task", status: {name: $s, statusCategory: {key: "indeterminate"}},
+  category="${FAKE_JIRA_STATUS_CATEGORY:-indeterminate}"
+  [[ ! -s "$state/status-category" ]] || category="$(<"$state/status-category")"
+  jq -n --arg s "$(<"$state/status")" --arg r "$(<"$state/resolution")" --arg a "$(<"$state/assignee")" --arg c "$category" \
+    '{key: "TEAM-42", fields: {summary: "Task", status: {name: $s, statusCategory: {key: $c}},
       resolution: (if $r == "" then null else {name: $r} end),
       assignee: (if $a == "" then null else {displayName: $a, accountId: "acc-1"} end)}}'
   exit 0
@@ -33,6 +35,7 @@ fi
 if [[ "$1 $2 $3" == "jira workitem transition" ]]; then
   [[ "${FAKE_TRANSITION_LANDS:-1}" == 1 ]] && printf '%s' "$7" > "$state/status"
   [[ -z "${FAKE_SET_RESOLUTION:-}" ]] || printf '%s' "$FAKE_SET_RESOLUTION" > "$state/resolution"
+  [[ -z "${FAKE_TRANSITION_CATEGORY:-}" ]] || printf '%s' "$FAKE_TRANSITION_CATEGORY" > "$state/status-category"
   exit 0
 fi
 
@@ -456,12 +459,7 @@ test(
         $codexAgents = glob($packageDir . '/codex/agents/*.toml');
         $roster = [...($claudeAgents === false ? [] : $claudeAgents), ...($codexAgents === false ? [] : $codexAgents)];
 
-        $krangWithoutPreflight = (string) preg_replace(
-            '/For the pre-review currentness gate only,.*?No direct read-only review route receives this permission\./s',
-            '',
-            installedRoleInstructions('krang'),
-        );
-        $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', $krangWithoutPreflight);
+        $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', installedRoleInstructions('krang'));
 
         expect(count($roster))->toBeGreaterThan(10);
 
@@ -556,6 +554,21 @@ test(
     'a resolved issue' => ['Code Review', 'Fixed', 'Waiting for feedback'],
     'a terminal issue' => ['Done', '', 'Waiting for feedback'],
 ]);
+
+test('the waiting-for-author helper refuses the terminal Jira category before and after the write', function (bool $alreadyDone): void {
+    $fixture = readyToDeployFixture();
+    readyToDeployJiraState($fixture, 'Archived for retention');
+
+    try {
+        $environment = $alreadyDone ? ['FAKE_JIRA_STATUS_CATEGORY' => 'done'] : ['FAKE_TRANSITION_CATEGORY' => 'done'];
+        $process = readyToDeployRun($fixture, WAITING_FOR_AUTHOR_TRANSITION, ['TEAM-42', 'Waiting for feedback'], $environment);
+
+        expect($process->getExitCode())->toBe(4)
+            ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toHaveCount($alreadyDone ? 0 : 1);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+})->with([true, false]);
 
 test('the waiting-for-author helper rejects an unconfirmed transition read-back', function (): void {
     $fixture = readyToDeployFixture();
@@ -1533,7 +1546,13 @@ test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes 
 });
 
 test('the JIRA write helpers share one key normaliser, synonym match, and JQL check instead of a copy each', function (): void {
-    $helpers = ['transition-to-in-progress.sh', 'transition-to-code-review.sh', 'transition-to-ready-to-deploy.sh', 'transition-to-waiting-for-author.sh', 'assign-to-pr-author.sh'];
+    $helpers = [
+        'transition-to-in-progress.sh',
+        'transition-to-code-review.sh',
+        'transition-to-ready-to-deploy.sh',
+        'transition-to-waiting-for-author.sh',
+        'assign-to-pr-author.sh',
+    ];
 
     foreach ($helpers as $helper) {
         $source = packageSource('skills/code-review-jira/scripts/' . $helper);
