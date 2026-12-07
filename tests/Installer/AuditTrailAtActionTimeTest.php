@@ -102,8 +102,8 @@ test('manual audit entries use the structured helper, never a raw audit redirect
 
     expect($section)
         ->toContain('audit-trail.sh append --class <class> --target <text> --result <text>')
-        ->toContain('raw redirection to an `.audit` file is unsupported')
-        ->not->toContain('or with the `cat >>`');
+        ->toContain('raw redirection to an `.audit` file is unsupported');
+    expect($section)->not->toContain('or with the `cat >>`');
 });
 
 dataset('audit wrappers', [
