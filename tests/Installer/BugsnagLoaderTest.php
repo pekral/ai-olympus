@@ -2,6 +2,8 @@
 
 declare(strict_types = 1);
 
+use Symfony\Component\Process\Process;
+
 // The Bugsnag loader talks to a remote API over several HTTP responses, and what
 // it does across those responses — following a `Link: rel="next"` header, stopping
 // at the first project page that carries the slug, keeping a pruned event from
@@ -115,4 +117,63 @@ test('the loader returns the id of each comment, so a publisher can confirm its 
         ->toContain('id:        (.id // null),')
         ->toContain('.comments[0].id');
     expect($april)->toContain('against the `id` field of each returned comment');
+});
+
+test('Bugsnag updates the bound marked report and posts only the separate questions', function (): void {
+    $directory = sys_get_temp_dir() . '/bugsnag-publisher-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    $script = $directory . '/curl';
+    file_put_contents($script, <<<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+method=GET
+url="${!#}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -X) method="$2"; shift ;;
+  esac
+  shift
+done
+printf '%s %s\n' "$method" "$url" >> "$FIXTURE/calls"
+case "$method $url" in
+  'GET https://api.bugsnag.com/user/organizations') echo '[{"id":"11","slug":"acme"}]' ;;
+  'GET https://api.bugsnag.com/organizations/11/projects?'*) echo '[{"id":"22","slug":"app"}]' ;;
+  'GET https://api.bugsnag.com/projects/22/errors/aa/comments')
+    jq -s '.' "$FIXTURE/stored" ;;
+  'PATCH https://api.bugsnag.com/comments/33')
+    jq -c '{id:"33",collaborator:{id:"44"},message}' > "$FIXTURE/stored"
+    cat "$FIXTURE/stored" ;;
+  'POST https://api.bugsnag.com/projects/22/errors/aa/comments')
+    jq -c '{id:"55",collaborator:{id:"44"},message}' > "$FIXTURE/questions"
+    cat "$FIXTURE/questions" ;;
+  *) exit 99 ;;
+esac
+printf '\n200'
+SH);
+    chmod($script, 0700);
+    file_put_contents($directory . '/stored', json_encode([
+        'id' => '33', 'collaborator' => ['id' => '44'], 'message' => "Previous report\n\ncr-comment:actor=44",
+    ], JSON_THROW_ON_ERROR));
+    $command = dirname(__DIR__, 2) . '/skills/code-review-bugsnag/scripts/upsert-comment.sh';
+    $env = ['PATH' => $directory . PATH_SEPARATOR . (string) getenv('PATH'), 'FIXTURE' => $directory, 'BUGSNAG_TOKEN' => 'fixture'];
+    $report = new Process([$command, '--comment-id', '33', 'acme/app/aa', '-'], env: $env, input: 'Updated report');
+    $questionBody = "The change affects one account. I suggest keeping the current rule. Do you agree?\n\nThis question does not block the merge.";
+    $questions = new Process([$command, '--create', 'acme/app/aa', '-'], env: $env, input: $questionBody);
+
+    try {
+        $report->run();
+        $questions->run();
+        $calls = (string) file_get_contents($directory . '/calls');
+        $stored = json_decode((string) file_get_contents($directory . '/stored'), associative: true, flags: JSON_THROW_ON_ERROR);
+        $new = json_decode((string) file_get_contents($directory . '/questions'), associative: true, flags: JSON_THROW_ON_ERROR);
+
+        expect($report->getExitCode())->toBe(0, $report->getErrorOutput())
+            ->and($questions->getExitCode())->toBe(0, $questions->getErrorOutput())
+            ->and(substr_count($calls, 'PATCH https://api.bugsnag.com/comments/33'))->toBe(1)
+            ->and(substr_count($calls, 'POST https://api.bugsnag.com/projects/22/errors/aa/comments'))->toBe(1)
+            ->and($stored['message'])->toBe("Updated report\n\ncr-comment:actor=44")
+            ->and($new['message'])->toBe($questionBody);
+    } finally {
+        (new Process(['rm', '-rf', $directory]))->mustRun();
+    }
 });

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# upsert-comment.sh — append-only Bugsnag error comment publisher used by
-# CR-track skills. Every invocation POSTs a fresh comment via the Data Access
-# API, mirroring code-review-github/scripts/upsert-comment.sh: each CR run owns
-# its own self-contained entry instead of editing an earlier one in place.
-# Bugsnag renders comment bodies as plain text (no hidden HTML markers), so —
-# unlike the GitHub publisher — no invisible per-actor marker is appended; the
-# authenticated token already identifies the author.
+# Publish standalone Bugsnag comments or an actor-owned review report.
+# A repeat report edits the exact existing comment on the bound error.
+# Standalone questions use the plain create path without a marker.
 #
 # Usage:
 #   upsert-comment.sh <URL|ORG/PROJECT/ERROR_ID> <BODY_FILE>
@@ -51,7 +47,7 @@ AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || {
 
 usage() {
   cat >&2 <<'EOF'
-Usage: upsert-comment.sh <URL|ORG/PROJECT/ERROR_ID> <BODY_FILE|->
+Usage: upsert-comment.sh [--create | --review-report | --comment-id ID] <URL|ORG/PROJECT/ERROR_ID> <BODY_FILE|->
 
   URL|TRIPLE  app.bugsnag.com error URL, or <org-slug>/<project-slug>/<error-id>
   BODY_FILE   path to a file containing the comment body, or `-` for stdin
@@ -60,6 +56,15 @@ Auth: export BUGSNAG_TOKEN with a Data Access API token.
 EOF
 }
 
+REVIEW_REPORT=0
+COMMENT_ID=""
+case "${1:-}" in
+  --review-report) REVIEW_REPORT=1; shift ;;
+  --comment-id)
+    [[ $# -ge 2 && "$2" =~ ^[0-9a-fA-F]+$ ]] || { usage; exit 1; }
+    COMMENT_ID="$2"; REVIEW_REPORT=1; shift 2 ;;
+  --create) shift ;;
+esac
 if [[ $# -ne 2 || -z "${1:-}" || -z "${2:-}" ]]; then
   usage
   exit 1
@@ -94,25 +99,66 @@ fi
 ORG_ID="$(bsnag_resolve_org_id "$ORG_SLUG")"
 PROJ_ID="$(bsnag_resolve_project_json "$ORG_ID" "$PROJ_SLUG" | jq -r '.id')"
 
-# --- POST a fresh comment ---------------------------------------------------
-POST_RC=0
-RESPONSE="$(jq -n --arg message "$BODY" '{message:$message}' | curl -sS -w $'\n%{http_code}' \
-  -X POST \
-  -H "Authorization: token ${TOKEN}" -H "X-Version: 2" -H "Content-Type: application/json" \
-  --data @- \
-  "${API}/projects/${PROJ_ID}/errors/${ERROR_ID}/comments")" || POST_RC=$?
-if [[ "$POST_RC" -ne 0 ]]; then
-  bash "$AUDIT_TRAIL" record --target "bugsnag comment on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" --status "$POST_RC" || true
-  exit "$POST_RC"
+COMMENTS_URL="$API/projects/$PROJ_ID/errors/$ERROR_ID/comments"
+ERROR_TARGET="$ORG_SLUG/$PROJ_SLUG/$ERROR_ID"
+
+write_comment() {
+  local method="$1" endpoint="$2" message="$3" response http rc=0
+  response="$(jq -n --arg message "$message" '{message:$message}' | curl -sS -w $'\n%{http_code}' \
+    -X "$method" \
+    -H "Authorization: token $TOKEN" -H "X-Version: 2" -H "Content-Type: application/json" \
+    --data @- "$endpoint")" || rc=$?
+  http="${response##*$'\n'}"
+  if [[ "$rc" -ne 0 || ! "$http" =~ ^2[0-9][0-9]$ ]]; then
+    bash "$AUDIT_TRAIL" record --target "bugsnag comment on $ERROR_TARGET" --status 3 --detail "$method write unconfirmed" || true
+    return 3
+  fi
+  printf '%s' "${response%$'\n'*}"
+}
+
+bound_comment() {
+  local id="$1" comments
+  comments="$(bsnag_get_all_pages "$COMMENTS_URL" 'reading the bound comment')" || return 3
+  jq -ec --arg id "$id" '[.[] | select(.id==$id)] | select(length==1) | .[0]' <<<"$comments"
+}
+
+comment_actor() {
+  jq -er '.collaborator.id | select(type=="string" and test("^[0-9a-fA-F]+$"))'
+}
+
+ACTION=created
+if [[ -n "$COMMENT_ID" ]]; then
+  stored="$(bound_comment "$COMMENT_ID")" || exit 3
+  ACTOR="$(comment_actor <<<"$stored")" || exit 3
+  MARKER="cr-comment:actor=$ACTOR"
+  # This is the exact marked report on the error. BugSnag authenticates the
+  # author of every PATCH, never an organization API token or another user.
+  jq -e --arg marker "$MARKER" '(.message|split("\n")|last)==$marker' <<<"$stored" >/dev/null || exit 3
+  NEW_ID="$COMMENT_ID"
+  ACTION=updated
+else
+  RESPONSE="$(write_comment POST "$COMMENTS_URL" "$BODY")" || exit 3
+  NEW_ID="$(jq -er '.id | select(type=="string" and test("^[0-9a-fA-F]+$"))' <<<"$RESPONSE")" || exit 3
+  bash "$AUDIT_TRAIL" record --target "bugsnag comment $NEW_ID on $ERROR_TARGET" --status 0 --detail created || true
+  if [[ "$REVIEW_REPORT" == 1 ]]; then
+    # The documented create response supplies the authenticated collaborator.
+    # Confirm that creator and the unchanged draft before stamping its marker.
+    ACTOR="$(comment_actor <<<"$RESPONSE")" || { echo "action=unmarked id=$NEW_ID" >&2; exit 3; }
+    stored="$(bound_comment "$NEW_ID")" || { echo "action=unmarked id=$NEW_ID" >&2; exit 3; }
+    jq -e --arg actor "$ACTOR" --arg body "$BODY" '.collaborator.id==$actor and .message==$body' <<<"$stored" >/dev/null \
+      || { echo "action=unmarked id=$NEW_ID" >&2; exit 3; }
+    MARKER="cr-comment:actor=$ACTOR"
+  fi
 fi
-HTTP="${RESPONSE##*$'\n'}"
-BODY_OUT="${RESPONSE%$'\n'*}"
-if [[ "$HTTP" -lt 200 || "$HTTP" -ge 300 ]]; then
-  bash "$AUDIT_TRAIL" record --target "bugsnag comment on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" --status 3 --detail "HTTP $HTTP" || true
-  echo "${PROG}: comment POST failed (HTTP $HTTP) on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" >&2
-  exit 3
+
+if [[ "$REVIEW_REPORT" == 1 ]]; then
+  BODY="$(printf '%s\n\n%s' "$BODY" "$MARKER")"
+  RESPONSE="$(write_comment PATCH "$API/comments/$NEW_ID" "$BODY")" || {
+    echo "action=unconfirmed id=$NEW_ID" >&2; exit 3;
+  }
+  confirmed="$(bound_comment "$NEW_ID")" || exit 3
+  jq -e --arg actor "$ACTOR" --arg body "$BODY" '.collaborator.id==$actor and .message==$body' <<<"$confirmed" >/dev/null || exit 3
+  bash "$AUDIT_TRAIL" record --target "bugsnag comment $NEW_ID on $ERROR_TARGET" --status 0 --detail "$ACTION report verified" || true
 fi
-NEW_ID="$(printf '%s' "$BODY_OUT" | jq -r '.id // empty')"
-bash "$AUDIT_TRAIL" record --target "bugsnag comment ${NEW_ID} on ${ORG_SLUG}/${PROJ_SLUG}/${ERROR_ID}" --status 0 --detail created || true
 printf '%s\n' "$NEW_ID"
-echo "action=created id=${NEW_ID}" >&2
+echo "action=$ACTION id=$NEW_ID" >&2

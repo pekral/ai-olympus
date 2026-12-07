@@ -32,6 +32,8 @@
 <!-- ─────────────────────────────────────────────────────────────────────────────
      TEMPLATE GUIDANCE — never part of the published comment.
 
+     For a repeated review, use the same report. Preserve the original answered questions and apply the answer, verified status and separate questions rules in commands/_shared/orchestration/review-only-mode.inc. The separate comment uses templates/review-questions-comment.md.
+
      Everything above this marker is the comment body. Everything below it is an
      HTML comment: GitHub renders nothing for it, so it cannot reach a reader even
      if the whole file is copied into a comment by mistake. Keep it that way — a

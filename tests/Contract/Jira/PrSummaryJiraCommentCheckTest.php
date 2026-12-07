@@ -363,6 +363,65 @@ test('an attributed thread answer closes the question and links the original res
         ->and($unattributed->getOutput())->toContain('warning title for an open finding');
 });
 
+test('a follow-up keeps closed questions recognizable without keeping their sections open', function (): void {
+    $reply = 'https://example.atlassian.net/browse/ACME-6720?focusedCommentId=123';
+    $question = jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky? Blokuje sloučení.', jiraSummaryProductOwner());
+    $answer = '  ✅ *Odpověď* (Anna Nová, 30. 11.): zrušené objednávky se přeskočí. '
+        . 'Kód to splňuje. Sloučení to neblokuje. [Odpověď ve vlákně|' . $reply . ']';
+    $source = jiraSummaryWithoutCriteria([
+        jiraSummaryVerdict() => 'V druhém kole jsem ověřil opravenou synchronizaci. Nic není sloučené ani nasazené.',
+        jiraSummaryFirstItem() => $question . "\n" . $answer,
+    ]);
+    $source = (string) preg_replace('/\nZ minulé kontroly pořád platí tenhle bod:.*?(?=\n\{expand\})/su', '', $source);
+    $source = str_replace('{expand:⚠️ Nálezy', '{expand:✅ Nálezy', $source);
+    $source = str_replace(
+        'Zadání nemá výslovná kritéria, tak jsem změnu zkontroloval podle jeho popisu.',
+        "Prošel jsem dohodnuté chování.\n* Má synchronizace přeskočit zrušené objednávky?\n" . $answer,
+        $source,
+    );
+
+    $accepted = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--repeat-review',
+        '--criteria',
+        'present',
+        '--product-owner',
+        jiraSummaryProductOwner(),
+        ...jiraSummaryTaskArguments(),
+    );
+    $stillBlocking = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        str_replace('Sloučení to neblokuje.', 'Sloučení to blokuje.', $source),
+        '--repeat-review',
+        '--criteria',
+        'present',
+        '--product-owner',
+        jiraSummaryProductOwner(),
+        ...jiraSummaryTaskArguments(),
+    );
+
+    expect($accepted->getExitCode())->toBe(0, $accepted->getOutput())
+        ->and($stillBlocking->getExitCode())->toBe(2)
+        ->and($stillBlocking->getOutput())->toContain('warning title for an open finding', 'criteria title must show a warning');
+});
+
+test('the questions-only Jira check accepts just the addressed questions and the merge verdict', function (string $addition, int $exit): void {
+    $owner = jiraSummaryProductOwner();
+    $source = '[~accountid:' . $owner . '] údaje se obnovují v poledne. Navrhuju polední obnovu zachovat. Souhlasíš?'
+        . "\n\nFree účty mají jiný termín. Navrhuju ho nechat nastavit zvlášť. Souhlasíš?"
+        . $addition . "\n\nAni jedno sloučení neblokuje.\n";
+    $process = ReportCheckRun::over('skills/pr-summary/scripts/check-jira-comment.php', $source, '--questions-only', '--product-owner', $owner);
+
+    expect($process->getExitCode())->toBe($exit, $process->getOutput());
+})->with([
+    'a bullet' => ["\n\n* Další krok. Navrhuju pokračovat. Souhlasíš?", 2],
+    'a footer or link' => ["\n\n[Odkaz|https://example.com]", 2],
+    'a heading' => ["\n\nh2. Závěr", 2],
+    'a summary paragraph' => ["\n\nReport jsem aktualizoval.", 2],
+    'one comment with two questions' => ['', 0],
+]);
+
 test('the full visible group heading allows 255 Unicode characters in plain text', function (string $suffix, int $expected): void {
     $prefix = 'PR #11 — ';
     $heading = $prefix . str_repeat('ř', 255 - mb_strlen($prefix)) . $suffix;

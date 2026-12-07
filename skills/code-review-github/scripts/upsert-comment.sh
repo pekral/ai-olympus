@@ -106,6 +106,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: upsert-comment.sh [--create | --comment-id <ID>] <NUMBER|URL> <BODY_FILE|-> [<MARKER_KEY>]
 
+  --questions-only  with --create, post the approved question paragraphs without an actor marker
   --create    always POST a new comment; never look up or PATCH an existing one
   --comment-id <ID>
               PATCH exactly this comment of this actor and namespace; never POST
@@ -119,9 +120,14 @@ EOF
 }
 
 CREATE_ONLY=0
+QUESTIONS_ONLY=0
 TARGET_COMMENT_ID=""
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
+    --questions-only)
+      QUESTIONS_ONLY=1
+      shift
+      ;;
     --create)
       CREATE_ONLY=1
       shift
@@ -140,6 +146,10 @@ while [[ "${1:-}" == --* ]]; do
       ;;
   esac
 done
+if [[ "$QUESTIONS_ONLY" == 1 && ( "$CREATE_ONLY" != 1 || $# != 2 ) ]]; then
+  usage
+  exit 1
+fi
 if [[ "$CREATE_ONLY" -eq 1 && -n "$TARGET_COMMENT_ID" ]]; then
   usage
   exit 1
@@ -257,7 +267,7 @@ if [[ "$MARKER_KEY" != "agent-note" && "$CREATE_ONLY" -eq 0 ]]; then
   fi
 fi
 
-if [[ "$MARKER_KEY" != "agent-note" ]]; then
+if [[ "$QUESTIONS_ONLY" == 0 && "$MARKER_KEY" != "agent-note" ]]; then
   CARRY_ARGS=(markdown "$MARKER_KEY" "$NEW_BODY_FILE")
   if [[ "$EXISTING_ID" =~ ^[0-9]+$ ]]; then
     printf '%s' "$ALL_COMMENTS" \
@@ -272,7 +282,7 @@ if [[ "$MARKER_KEY" != "agent-note" ]]; then
   fi
 fi
 
-if ! grep -Fq "$MARKER" <<<"$BODY"; then
+if [[ "$QUESTIONS_ONLY" == 0 ]] && ! grep -Fq "$MARKER" <<<"$BODY"; then
   BODY="${BODY}
 
 ${MARKER}"
