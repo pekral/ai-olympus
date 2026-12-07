@@ -139,7 +139,8 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
         ...jiraSummaryAccountRestrictedScenarioViolations($introduction, $items),
         ...array_map(
             static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon '
-                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, followed by a complete local testability marker in the same colour, then the paragraphs Prerequisite, Steps, Expected result and '
+                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, followed by a complete local testability marker in the same colour, '
+                . 'then the paragraphs Prerequisite, Steps, Expected result and '
                 . 'Test result: ' . $item[0],
             array_values($malformed),
         ),
@@ -155,54 +156,67 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
 function jiraSummaryAccountRestrictedScenarioViolations(array $introduction, array $items): array
 {
     $opening = implode(' ', $introduction);
-    $czechLocality = 'lokálně: ne, protože změna platí jen pro vybrané testovací účty';
-    $englishLocality = 'locally: no, because the change applies only to selected test accounts';
-    $localities = array_map(
-        static function (array $item): string {
-            $title = [];
-            preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title);
+    $restriction = jiraSummaryScenarioAccountRestriction($opening, array_column($items, 0));
 
-            return $title['locality'] ?? '';
-        },
-        $items,
-    );
-    $czech = preg_match('/vybrané testovací účty/iu', $opening) === 1 || in_array($czechLocality, $localities, true);
-    $english = preg_match('/selected test accounts/iu', $opening) === 1 || in_array($englishLocality, $localities, true);
-
-    if (!$czech && !$english) {
+    if ($restriction === null) {
         return [];
     }
 
-    $accounts = $czech
-        ? '/vybrané testovací účty\s*\((?=[^)]*[\p{L}\p{N}])[^)]+\)/iu'
-        : '/selected test accounts\s*\((?=[^)]*[\p{L}\p{N}])[^)]+\)/iu';
-    $locality = $czech
-        ? $czechLocality
-        : $englishLocality;
-    $violations = [];
-
-    if (preg_match($accounts, $opening) !== 1) {
-        $violations[] = 'sections: list the selected test accounts in the scenarios introduction';
-    }
+    [$accounts, $locality] = $restriction;
+    $pattern = '/' . preg_quote($accounts, '/') . '\s*\((?=[^)]*[\p{L}\p{N}])[^)]+\)/iu';
+    $violations = preg_match($pattern, $opening) === 1
+        ? []
+        : ['sections: list the selected test accounts in the scenarios introduction'];
 
     foreach ($items as $item) {
-        $title = [];
+        $violations = [...$violations, ...jiraSummaryRestrictedScenarioItemViolations($item, $accounts, $locality)];
+    }
 
-        if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1 || ($title['icon'] ?? '') !== '⚠️') {
-            $violations[] = 'sections: a selected-test-account scenario is locally unavailable and pending: ' . $item[0];
+    return $violations;
+}
 
-            continue;
+/**
+ * @param list<string> $titles
+ * @return array{string, string}|null
+ */
+function jiraSummaryScenarioAccountRestriction(string $opening, array $titles): ?array
+{
+    $titlesText = implode("\n", $titles);
+    $localities = [
+        'selected test accounts' => 'locally: no, because the change applies only to selected test accounts',
+        'vybrané testovací účty' => 'lokálně: ne, protože změna platí jen pro vybrané testovací účty',
+    ];
+
+    foreach ($localities as $accounts => $locality) {
+        if (preg_match('/' . preg_quote($accounts, '/') . '/iu', $opening) === 1 || str_contains($titlesText, '(' . $locality . '){color}')) {
+            return [$accounts, $locality];
         }
+    }
 
-        if (($title['locality'] ?? '') !== $locality) {
-            $violations[] = 'sections: every selected-test-account scenario is locally unavailable because the change applies only to those accounts: '
-                . $item[0];
-        }
+    return null;
+}
 
-        if (!str_contains($item[4] ?? '', $czech ? 'vybrané testovací účty' : 'selected test accounts')) {
-            $violations[] = 'sections: the test result of a selected-test-account scenario names why the interactive test did not run: '
-                . $item[0];
-        }
+/**
+ * @param non-empty-list<string> $item
+ * @return list<string>
+ */
+function jiraSummaryRestrictedScenarioItemViolations(array $item, string $accounts, string $locality): array
+{
+    $title = [];
+
+    if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1 || $title['icon'] !== '⚠️') {
+        return ['sections: a selected-test-account scenario is locally unavailable and pending: ' . $item[0]];
+    }
+
+    $violations = [];
+
+    if ($title['locality'] !== $locality) {
+        $violations[] = 'sections: every selected-test-account scenario is locally unavailable because the change applies only to those accounts: '
+            . $item[0];
+    }
+
+    if (!str_contains($item[4] ?? '', $accounts)) {
+        $violations[] = 'sections: the test result of a selected-test-account scenario names why the interactive test did not run: ' . $item[0];
     }
 
     return $violations;
