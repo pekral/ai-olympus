@@ -457,7 +457,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     return 0
                 if not previous_path:
                     stage = "previous-comment media must be preserved"
-                    require(run_bytes("jq", 'any(.. | objects; .type == "media")',
+                    require(run_bytes("jq", 'any(.. | objects; .type | IN("media", "mediaInline", "mediaSingle", "mediaGroup"))',
                                       data=json.dumps(previous).encode()).strip() == b"false",
                             "the stored report has media that must be preserved")
                 evidence += " prior " + plan[previous_field]

@@ -376,7 +376,7 @@ esac
         editing = mode in ("edit", "legacy-byline", "edit-lost", "mismatched-readback", "target", "actor", "issue",
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
                            "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
-                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media")
+                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
                     pull_requests=["7"], wiki_sha256=digest(source.read_bytes()))
@@ -404,7 +404,7 @@ esac
                            b"  *No action:* the change already keeps the form open.\n{expand}\n")
                 source.write_bytes(source.read_bytes().replace(b"{expand:What changed", answers + b"{expand:What changed", 1))
                 plan["wiki_sha256"] = digest(source.read_bytes())
-            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media"):
+            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media"):
                 plan.pop("previous_sha256")
                 plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
                 old["updated"] = "2026-11-20T10:02:00.000+0000" if mode == "rest-edit-stale" else plan["previous_updated"]
@@ -416,6 +416,9 @@ esac
                 if mode == "rest-edit-with-media":
                     media = {"type": "media", "attrs": {"id": media_id("1")}}
                     old["body"]["content"].insert(-1, {"type": "mediaSingle", "content": [media]})
+                if mode == "rest-edit-with-inline-media":
+                    media = {"type": "mediaInline", "attrs": {"id": media_id("1")}}
+                    old["body"]["content"][0]["content"].append(media)
                 save(root / "comments", [old])
                 arguments = ["--operator-edit", "--comment-id", "17"]
         else:
@@ -455,7 +458,7 @@ esac
         if mode == "rest-edit-unchanged":
             assert result.returncode == 0 and "action=unchanged id=17" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode == "rest-edit-with-media":
+        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
         elif mode in ("edit", "edit-lost", "rest-edit", "edit-answers", "media", "legacy-review", "text", "concurrent",
