@@ -171,8 +171,8 @@ SH);
             ->and($questions->getExitCode())->toBe(0, $questions->getErrorOutput())
             ->and(substr_count($calls, 'PATCH https://api.bugsnag.com/comments/33'))->toBe(1)
             ->and(substr_count($calls, 'POST https://api.bugsnag.com/projects/22/errors/aa/comments'))->toBe(1)
-            ->and($stored['message'])->toBe("Updated report\n\ncr-comment:actor=44")
-            ->and($new['message'])->toBe($questionBody);
+            ->and($stored)->toBe(['id' => '33', 'collaborator' => ['id' => '44'], 'message' => "Updated report\n\ncr-comment:actor=44"])
+            ->and($new)->toBe(['id' => '55', 'collaborator' => ['id' => '44'], 'message' => $questionBody]);
     } finally {
         (new Process(['rm', '-rf', $directory]))->mustRun();
     }
