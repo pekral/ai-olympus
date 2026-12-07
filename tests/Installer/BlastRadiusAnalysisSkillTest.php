@@ -13,7 +13,9 @@ test('blast-radius-analysis is read-only and reuses the existing walks instead o
     expect($skill)->toContain("name: blast-radius-analysis\n");
     expect($skill)->toContain('**Read-only.** Never edit source, tests, or configuration.');
     expect($skill)->toContain('**The procedure is not restated here; it is reused.**');
-    expect($skill)->toContain('*Behaviour changed outside the diff* — walk upstream to callers and consumers and downstream to definitions and destinations;');
+    expect($skill)->toContain(
+        '*Behaviour changed outside the diff* — walk upstream to callers and consumers and downstream to definitions and destinations;',
+    );
     expect($skill)->toContain('*Input consistency*');
     expect($skill)->toContain('*A caller or consumer outside the repository is a verification gap, never proof of absence*');
     expect($skill)->toContain('Never compute a second risk score.');
