@@ -4,8 +4,12 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-07
+
 - Code review applies verified tracker decisions before asking the owner or proposing a fix. It records which comment settled the criterion and names any existing test whose behavior would change.
 - Interactive testing builds the frontend from the exact UI or frontend diff before opening the browser and records the build outcome with the tested revision.
+- Jira review discovers pull requests through GitHub search and links in ticket comments.
+- Jira review can publish for a pull request directly linked in the ticket when its title omits the ticket key.
 
 ## [0.6.2] - 2026-12-07
 

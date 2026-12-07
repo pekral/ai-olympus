@@ -25,7 +25,7 @@ CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5,
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.2 --dev
+composer require pekral/ai-olympus:0.6.3 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -34,7 +34,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.2`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.3`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -166,7 +166,7 @@ Three rules shape the Laravel work, all in `rules/laravel/laravel.md` *Carbon an
 
 ### Agents
 
-The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.2](https://github.com/pekral/ai-olympus/blob/0.6.2/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
+The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.3](https://github.com/pekral/ai-olympus/blob/0.6.3/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
 
 | | Agent | Role | Claude Code | Codex |
 |---|---|---|---|---|
@@ -240,14 +240,11 @@ Review the [changelog](CHANGELOG.md) before changing the version constraint, sav
 
 ## Changelog
 
-[AI Olympus 0.6.2](https://github.com/pekral/ai-olympus/releases/tag/0.6.2) updates the implementation, review and merge workflows.
+[AI Olympus 0.6.3](https://github.com/pekral/ai-olympus/releases/tag/0.6.3) was released on 7 December 2026.
 
-- Krang validates Donatello’s handoff against the active run and PR revision. It reconciles interrupted PR creation before continuing.
-- Leonardo and Raphael work in parallel on the same revision. April drafts the Jira report and publishes after Krang verifies both results. Raphael can prepare test data with scoped SQL before walking the scenario in the browser.
-- Reviews publish verified findings and place approved annotated screenshots beneath the findings they prove. A security finding needs evidence of a crossed trust or permission boundary, including paths to data exposure or damage.
-- Review-only reports use the verified Jira or GitHub timeline to select a new report or an in-place update. Verified answers stay below their original questions. April publishes any new questions separately.
-- Review follows changed calls and values to their destinations and records the routes that support its conclusions.
-- Merge preparation uses a full verified local build when required CI jobs cannot start because of billing. Markdown-only changes can use narrower local checks when CI runs normally.
+- Reviews use verified tracker decisions to settle acceptance criteria and record the evidence.
+- Jira reviews find pull requests linked in ticket comments and can report on a directly linked PR whose title omits the ticket key.
+- Interactive testing builds the frontend from the exact diff before exercising UI or frontend changes.
 
 See the [full changelog](CHANGELOG.md).
 
