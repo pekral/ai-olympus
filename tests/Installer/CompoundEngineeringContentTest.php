@@ -1400,17 +1400,18 @@ test('no agent writes a tracker status once the code review has started, on JIRA
     $jira = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     expect($rule)->toContain('**No status write once the code review has started.** The last status an agent writes is phase 2.');
+    expect($rule)->toContain('before a requested new round, even after an older round');
     expect($rule)->toContain('no agent changes the status of the tracker item, on JIRA least of all');
     expect($rule)->toContain('The pull request itself still leaves Draft and gains the `ready to merge` label on convergence');
     expect($rule)->not->toContain('**Resumed work may write phase 1 again.**');
     expect($rule)->not->toContain('**A reopened review reverts phase 3.**');
 
     expect($orchestration)->toContain('| `leonardo` | Add the `ready to merge` label to the pull request when the review converges');
-    expect($orchestration)->toContain('every JIRA status transition outside the three sanctioned helper-driven ones');
-    expect($orchestration)->toContain('the two sanctioned helper scripts, `@rules/jira/general.md`');
+    expect($orchestration)->toContain('every JIRA status transition outside the sanctioned helper-driven ones');
+    expect($orchestration)->toContain('the sanctioned helper scripts, `@rules/jira/general.md`');
 
-    expect($jira)->toContain('- Never change JIRA issue status, with three exceptions:');
-    expect($jira)->toContain('The one exception is the third transition above, on the operator\'s own word.');
+    expect($jira)->toContain('- Never change JIRA issue status, with four exceptions:');
+    expect($jira)->toContain('The exceptions are the third transition above on the operator\'s own word and the fourth before a review starts');
     expect($jira)->toContain('**No status change once the code review has started.**');
     expect($jira)->not->toContain('transition-to-ready-to-merge.sh');
     expect($jira)->toContain('acli jira workitem assign --key <KEY> --assignee "@me" --yes');

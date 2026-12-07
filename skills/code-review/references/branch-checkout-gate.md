@@ -2,9 +2,13 @@
 
 Every code review runs this gate before any analysis step. It is the one owner of the steps. `@skills/code-review/SKILL.md`, `@skills/code-review-github/references/cr-wrapper-contract.md`, `@skills/interactive-testing/SKILL.md`, and `the command workflow` reference it and never restate the commands.
 
+`pre-review-branch-currentness.md` decides whether a pull request is current enough to enter a review route. This gate opens only the exact head that route admitted; it never rebases or returns work to an author.
+
 `<branch>` is the branch that holds the changes. A wrapper passes the PR's `headRefName`. `DEFAULT_BRANCH` is resolved per `@rules/git/general.md` *Pull Policy*.
 
 **The main working tree is never checked out on a branch under review.** The main tree holds the configuration that a later session loads, and a checkout of the branch would write the branch's files over it. A review and a walkthrough read the branch in a detached worktree below `.claude/worktrees/` instead, and the main tree stays on its own branch.
+
+With a shared review and interactive-test checkout, the owner named by `@rules/compound-engineering/concurrency.md` *Shared checkout for review and interactive testing* performs the checkout operations below. Other participants verify the supplied checkout path and revision without opening or moving it.
 
 ## Steps
 

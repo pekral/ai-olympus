@@ -14,6 +14,7 @@ Referenced from `@skills/code-review-github/SKILL.md`, `@skills/code-review-jira
 - Apply `@rules/reports/general.md`. The **technical CR comment on the GitHub PR** (Status / Counts / Findings / Database Analysis / Coverage / Summary) stays in canonical English per the rule's *Exception — technical CR findings on the GitHub PR*. Every **non-technical comment** delegated to `@skills/pr-summary/SKILL.md` — the JIRA ticket, the Bugsnag error, and every linked GitHub issue — follows the language of the source assignment.
   When the manifest sets `language.github`, the technical PR comment and every linked-GitHub-issue mirror use that language instead; the JIRA and Bugsnag comments keep the assignment language (the rule's *Project override — `language.github` in the manifest*). Never mix languages inside the same comment; never use bilingual *Kritické (Critical)* style parentheses.
 - **Read-only skill** — never modify code, never stage / commit / push changes, and never run any git write operation (`git add`, `git commit`, `git push`, `git reset`, `git checkout -- …`, etc.). Read the branch only in the detached worktree that `@skills/code-review/references/branch-checkout-gate.md` opens; never switch or pull the main tree. The gate is mandatory (*Branch checkout gate* below). Mutating a working tree or pushing to the remote is not allowed. Publishing is limited to the comment channels the wrapper's own *Constraints* block names.
+- **Pre-review branch currentness** — a wrapper entered through a user-facing command receives that command's fresh currentness proof from `@skills/code-review/references/pre-review-branch-currentness.md`. A direct wrapper is read-only and blocks without it; it never tries to rebase or return ownership itself. This applies to the GitHub, JIRA, and Bugsnag tracker wrappers that use this contract.
 - The non-technical tracker comment must be understandable for non-developers.
 - Output findings only (no praise).
 
@@ -40,7 +41,7 @@ The wrapper verifies once the PR URL is known, before loading or checking out th
 
 #### Branch checkout gate (mandatory, always)
 
-Before running any review step, run `@skills/code-review/references/branch-checkout-gate.md` with the PR's `headRefName` from the loaded PR JSON as the branch under review. Confirm that `HEAD` of the review worktree equals the PR head SHA from the loaded context. When a step fails, **stop and report it** instead of reviewing from the diff. Every sub-review then reads the files of that worktree.
+Before running any review step, run `@skills/code-review/references/branch-checkout-gate.md` with the PR's `headRefName` from the loaded PR JSON as the branch under review. Confirm that `HEAD` of the review worktree equals the PR head SHA from the loaded context. When a step fails, **stop and report it** instead of reviewing from the diff. Every sub-review then reads the files of that worktree. On a shared checkout, the lock owner opens it and each participant verifies it as `@rules/compound-engineering/concurrency.md` *Shared checkout for review and interactive testing* directs. The shared checkout's frontend build evidence governs local coverage.
 
 #### Incremental review scope (mandatory, after the checkout)
 
@@ -54,8 +55,6 @@ Rounds after the first review the **delta since the revision the previous round 
 6. **Label each finding's `Provenance`** — `regression — introduced in this revision` or `pre-existing — …` — and render the `Reviewed revision:`, `Reviewed diff fingerprint:`, and `Review scope:` header lines (see *Output Rules* below).
 
 #### Issue Context Analysis
-
-During a routed review-only `review phase: collect` with a selected walkthrough, the branch checkout gate is replaced for the static phase by reading the exact verified refs with `git show` and `git diff`. The reviewer defers changed-line coverage until the walkthrough handoff and checkout evidence are verified. Preserve the normal checkout and coverage rules on other paths.
 
 Before reviewing code, load and analyze the full assignment. The wrapper names **what the assignment is** for its tracker; the four steps below are the same everywhere.
 

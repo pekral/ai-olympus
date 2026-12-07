@@ -3,7 +3,7 @@
 # user and move it to the project's In Progress status before work starts.
 #
 # Status transitions are otherwise human-only (rules/jira/general.md). This
-# script is one of three sanctioned exceptions: it can ONLY land an issue in an
+# script is one of four sanctioned exceptions: it can ONLY land an issue in an
 # In Progress (start-of-work) status. It structurally refuses any other target
 # (Done, Closed, Review, …) so an AI agent cannot use it to push work through
 # the board in unintended directions. An issue already in a review status is
