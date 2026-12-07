@@ -40,6 +40,8 @@ def fetch(site, path, header, *, limit=131072):
 def comment_mismatch(comment, number, actor, document, *, service_desk):
     if str(comment["id"]) != number or comment["author"]["accountId"] != actor:
         return "readback-identity"
+    if comment.get("parentId") is not None:
+        return "readback-parent"
     if comment.get("jsdPublic", not service_desk) is not True or comment.get("visibility") is not None:
         return "readback-visibility"
     return None if document is None or same_stored_body(comment["body"], document) else "readback-body"
@@ -155,23 +157,31 @@ def snapshot_edit(issue_url, issue_id, actor, comment_id):
                       "previous_updated": updated}, separators=(",", ":")))
 
 
-MEDIA_BINDING = {"review_pr", "review_home", "review_id", "review_body_sha256", "qa_sha256"}
+REVIEW_BINDING = {"review_pr", "review_home", "review_id", "review_body_sha256"}
+MEDIA_BINDING = REVIEW_BINDING | {"qa_sha256"}
 
 
-def prepare_edit(snapshot_path, wiki_path, review_path):
+def prepare_report(snapshot_path, wiki_path, review_path, *, edit):
     snapshot = publication_context(Path(snapshot_path).absolute())
     review = publication_context(Path(review_path).absolute())
-    require(set(snapshot) == {"issue", "issue_id", "actor", "comment_id", "previous_updated"}, "invalid edit snapshot")
+    expected_snapshot = {"issue", "issue_id", "actor"} | ({"comment_id", "previous_updated"} if edit else set())
+    require(set(snapshot) == expected_snapshot, "invalid report snapshot")
     required = {"repository", "pull_requests", "revision", "criteria", "review_author"}
-    binding = set(review) - {"documentation_links", "product_owner", "questions_sha256"}
-    require(binding in (required, required | MEDIA_BINDING), "invalid edit review binding")
+    binding = set(review) - {"documentation_links", "product_owner", "questions_sha256", "report_mode"}
+    if edit:
+        expected = required | REVIEW_BINDING if "report_mode" in review else required
+        require(binding in (expected, required | MEDIA_BINDING) and review.get("report_mode", "update") == "update",
+                "invalid edit review binding")
+    else:
+        require(binding in (required | REVIEW_BINDING, required | MEDIA_BINDING) and review.get("report_mode") == "new",
+                "invalid create review binding")
     if "questions_sha256" in review:
         require(isinstance(review["questions_sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", review["questions_sha256"]),
                 "invalid approved questions digest")
     destination = re.fullmatch(ISSUE, snapshot["issue"])
-    require(destination and re.fullmatch(UPDATED, snapshot["previous_updated"]), "invalid edit snapshot")
+    require(destination and (not edit or re.fullmatch(UPDATED, snapshot["previous_updated"])), "invalid report snapshot")
     wiki = private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
-    plan = {"mode": "operator-edit", **snapshot, **review, "wiki_sha256": hashlib.sha256(wiki).hexdigest()}
+    plan = {"mode": "operator-edit" if edit else "create", **snapshot, **review, "wiki_sha256": hashlib.sha256(wiki).hexdigest()}
     site, key = destination.groups()
     slug = Path(os.environ["AUDIT_TRAIL_FILE"]).stem
     with locked_ledger(slug, writable=True) as (file, ledger):
@@ -236,7 +246,7 @@ def check_wiki(wiki, plan, work):
             "--author", plan["review_author"], "--repository", plan["repository"],
             "--jira-issue", plan["issue"], "--revision", plan["revision"],
             "--product-owner", plan.get("product_owner", "none")]
-    if "previous_updated" in plan:
+    if "previous_updated" in plan or "report_mode" in plan:
         args.insert(2, "--repeat-review")
     for number in plan["pull_requests"]:
         args.extend(("--pull-request", number))
@@ -260,7 +270,7 @@ def stored_marker(previous, digest):
         text = previous["content"][-1]["content"][0]["content"][0]["text"]
     except (KeyError, IndexError, TypeError):
         text = ""
-    require(re.fullmatch("cr-comment:actor=" + digest + r"( lines=[0-9a-f]{8}(,[0-9a-f]{8})*)?", text),
+    require(re.fullmatch("cr-comment:actor=" + digest + r"( lines=[0-9a-f]{8}(,[0-9a-f]{8})*)?( head=(?:[0-9a-f]{40}|[0-9a-f]{64}))?", text),
             "the stored summary carries no marker of this account")
     return text
 
@@ -439,10 +449,17 @@ def publish_questions(input_target, wiki_path, report_updated):
         with locked_ledger(slug, writable=True) as (file, ledger), tempfile.TemporaryDirectory() as temporary:
             plan = publication_context(context_file(file))
             destination = re.fullmatch(ISSUE, plan["issue"])
-            require(plan["mode"] == "operator-edit" and destination and re.fullmatch(UPDATED, report_updated),
-                    "questions require a bound repeat review")
+            require(destination and re.fullmatch(UPDATED, report_updated), "questions require a bound review report")
             site, key = destination.groups()
-            actor, issue_id, report_id, owner = (plan[field] for field in ("actor", "issue_id", "comment_id", "product_owner"))
+            actor, issue_id = (plan[field] for field in ("actor", "issue_id"))
+            if plan["mode"] == "operator-edit":
+                report_id = plan["comment_id"]
+            else:
+                require(plan["mode"] == "create" and plan["report_mode"] == "new", "questions require a bound review report")
+                receipt = publication_context(file.with_suffix(".jira-report.json"))
+                require(receipt["wiki_sha256"] == plan["wiki_sha256"] and receipt["issue"] == plan["issue"]
+                        and receipt["actor"] == actor and receipt["revision"] == plan["revision"], "report receipt does not match the dispatch")
+                report_id = receipt["comment_id"]
             require(input_target in (key, plan["issue"]) and re.fullmatch(ID, issue_id) and re.fullmatch(ID, report_id)
                     and re.fullmatch(r"[A-Za-z0-9:_-]+", actor) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", plan["revision"]),
                     "questions differ from the bound report")
@@ -452,7 +469,8 @@ def publish_questions(input_target, wiki_path, report_updated):
             draft = Path(temporary) / "questions.wiki"
             draft.write_bytes(wiki)
             checker = HERE.parent.parent / "pr-summary" / "scripts" / "check-jira-comment.php"
-            run_bytes("php", str(checker), "--questions-only", "--product-owner", owner, str(draft))
+            run_bytes("php", str(checker), "--questions-only", "--product-owner", plan.get("product_owner", "none"),
+                      "--author", plan["review_author"], str(draft))
             document = wiki_document(wiki)
             _, _, header = authenticated_identity(site, actor)
             path, service_desk = issue_comment_path(site, key, issue_id, header)
@@ -460,6 +478,11 @@ def publish_questions(input_target, wiki_path, report_updated):
             check_comment(report, report_id, actor, None, service_desk=service_desk, updated=report_updated)
             require(expected_summary(report["body"]), "questions require the verified main report")
             stored_marker(report["body"], actor_digest())
+            if "report_mode" in plan:
+                opening = report["body"]["content"][0]
+                mentions = lambda adf: set(json.loads(run_bytes("jq", '[.. | objects | select(.type == "mention") | .attrs.id]',
+                                                                 data=json.dumps(adf).encode())))
+                require(mentions(document) <= mentions(opening), "the report must name the same question recipients")
             publication = {"issue": plan["issue"], "actor": actor, "report": report_id, "revision": plan["revision"],
                            "report_updated": report_updated}
             fingerprint = hashlib.sha256(json.dumps(publication, sort_keys=True).encode()).hexdigest()
@@ -519,10 +542,15 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             edit = {"comment_id", previous_field}
             with_media = bool(manifest)
             require(not (with_media and previous_path), "a legacy edit cannot add media")
-            expected = common | (edit if comment_id else set()) | (MEDIA_BINDING if with_media or not comment_id else set())
-            require(set(plan) - {"documentation_links", "product_owner", "questions_sha256"} == expected, "unexpected publication context fields")
+            mode = plan.get("report_mode")
+            require(mode in (None, "update" if comment_id else "new"), "report decision does not match the operation")
+            review_fields = MEDIA_BINDING if with_media or (not comment_id and mode is None) else REVIEW_BINDING
+            review_bound = with_media or not comment_id or mode == "update"
+            expected = common | (edit if comment_id else set()) | (review_fields if review_bound else set())
+            optional = {"documentation_links", "product_owner", "questions_sha256", "report_mode"}
+            require(set(plan) - optional == expected, "unexpected publication context fields")
             if "questions_sha256" in plan:
-                require(comment_id and re.fullmatch(r"[0-9a-f]{64}", plan["questions_sha256"]), "invalid approved questions digest")
+                require((comment_id or mode == "new") and re.fullmatch(DIGEST, plan["questions_sha256"]), "invalid approved questions digest")
             documentation = plan.get("documentation_links", [])
             require(isinstance(documentation, list) and all(isinstance(url, str) for url in documentation), "invalid documentation links")
             require(isinstance(plan.get("product_owner", "none"), str), "invalid product owner")
@@ -537,9 +565,10 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 operation = f'edit/{comment_id}/{plan[previous_field]}'
             else:
                 operation = f'create/{plan["review_home"]}/{plan["review_id"]}'
-            if with_media or not comment_id:
+            if review_bound:
                 require(plan["review_home"] in ("review", "comment") and re.fullmatch(ID, plan["review_id"])
-                        and re.fullmatch(DIGEST, plan["qa_sha256"]) and re.fullmatch(DIGEST, plan["review_body_sha256"]),
+                        and ("qa_sha256" not in expected or re.fullmatch(DIGEST, plan["qa_sha256"]))
+                        and re.fullmatch(DIGEST, plan["review_body_sha256"]),
                         "invalid media review binding")
             site, key = destination.groups()
             stage = "destination"
@@ -584,7 +613,18 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 previous = json.loads(read_pinned(Path(previous_path).absolute(), plan["previous_sha256"], True)) if previous_path else None
                 check_comment(stored, comment_id, actor, previous, service_desk=service_desk, updated=updated)
                 previous = stored["body"]
-                document = wiki_document(marked_wiki(wiki, stored_marker(previous, digest)))
+                marker = stored_marker(previous, digest)
+                if mode == "update":
+                    stage = "stored report revision"
+                    matching_head = f' head={plan["revision"]}'
+                    if " head=" in marker:
+                        require(marker.endswith(matching_head), "the bound report revision changed")
+                    else:
+                        header = run_bytes("jq", '-r', '.content[] | select(.type == "paragraph") | [.content[].text // ""] | join("")',
+                                           data=json.dumps(previous).encode()).decode().splitlines()
+                        require(f'Reviewed revision: {plan["revision"]}' in header, "the bound report revision is unavailable")
+                        marker += matching_head
+                document = wiki_document(marked_wiki(wiki, marker))
                 require(expected_summary(previous), "prior body is not a review summary")
                 if updated is not None:
                     stage = "prior questions must keep their exact text"
@@ -600,12 +640,16 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                             "the stored report has media that must be preserved")
                 evidence += " prior " + plan[previous_field]
             else:
-                document = wiki_document(marked_wiki(wiki, "cr-comment:actor=" + digest))
+                marker = "cr-comment:actor=" + digest
+                if mode == "new":
+                    marker += f' head={plan["revision"]}'
+                document = wiki_document(marked_wiki(wiki, marker))
                 stage = "comment-snapshot"
                 comments, _ = comment_snapshot(site, path, header)
-                reject_duplicate(comments, document)
+                if mode is None:
+                    reject_duplicate(comments, document)
 
-            if with_media or not comment_id:
+            if review_bound:
                 stage = "review"
                 source = bound_review(plan, key, work)
                 pr, head, repo, number, original = source
@@ -618,12 +662,14 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                         check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk, updated=updated)
                     reserve()
 
-                prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document, work,
-                              source, session, issue_id, locked, before_upload)
+                if with_media:
+                    prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document, work,
+                                  source, session, issue_id, locked, before_upload)
                 if not comment_id:
                     stage = "comment-snapshot"
                     comments, before = comment_snapshot(site, path, header)
-                    reject_duplicate(comments, document)
+                    if mode is None:
+                        reject_duplicate(comments, document)
                 stage = "review"
                 revalidate(pr, key, head, repo, number, original, work)
                 if comment_id and not reserved and same_stored_body(previous, document):
@@ -664,6 +710,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             link = plan["issue"] + "?focusedCommentId=" + known
             durable_record(file, ledger, link, 0, action + ", exact ADF verified")
             durable_record(file, ledger, target, 0, "publication verified")
+            if mode == "new" and "questions_sha256" in plan:
+                write_questions_state(file.with_suffix(".jira-report.json"),
+                                      {"comment_id": known, **{key: plan[key] for key in ("wiki_sha256", "issue", "actor", "revision")}})
             print(link)
             print("action=" + action + " id=" + known, file=sys.stderr)
             return 0
@@ -681,9 +730,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "--questions-only":
         sys.exit(publish_questions(*sys.argv[2:]))
-    elif len(sys.argv) == 5 and sys.argv[1] == "--prepare-edit":
+    elif len(sys.argv) == 5 and sys.argv[1] in ("--prepare-edit", "--prepare-create"):
         try:
-            prepare_edit(*sys.argv[2:])
+            prepare_report(*sys.argv[2:], edit=sys.argv[1] == "--prepare-edit")
         except FAILED_READ:
             print("jira-summary: edit publication context unavailable", file=sys.stderr)
             sys.exit(3)

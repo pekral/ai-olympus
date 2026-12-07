@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types = 1);
+
+use Symfony\Component\Process\Process;
+
+/**
+ * @return array{commentsComplete: bool, commentParentsComplete: bool, comments: list<array<string, mixed>>}
+ */
+function trackerReportTimeline(string $tracker, string $head): array
+{
+    $actor = 'reviewer';
+    $body = $tracker === 'jira'
+        ? "Earlier report\ncr-comment:actor=abcdef0123456789 head={$head}"
+        : "Earlier report\n<!-- cr-comment:actor={$actor} -->\n<!-- cr-report-head:{$head} -->";
+    $item = [
+        'author' => $actor,
+        'authorAccountId' => $actor,
+        'authorAssociation' => 'MEMBER',
+        'authorKind' => 'human',
+        'body' => $body,
+        'createdAt' => '2026-11-26T14:23:00+01:00',
+        'id' => '17',
+        'parentId' => null,
+        'updatedAt' => '2026-12-05T12:00:00Z',
+    ];
+
+    return [
+        'commentParentsComplete' => true,
+        'comments' => [$item, [...$item,
+            'body' => 'I agree.',
+            'createdAt' => '2026-11-27T15:06:00+01:00',
+            'id' => '18',
+            'parentId' => '17',
+        ],
+        ],
+        'commentsComplete' => true,
+    ];
+}
+
+test('review-only publication selects the write from the authenticated report timeline', function (
+    string $scenario,
+    string $mode,
+    string $reason,
+    string $tracker = 'jira',
+): void {
+    $head = str_repeat('a', 40);
+    $source = trackerReportTimeline($tracker, $head);
+    $pr = ['headRefOid' => $head, 'commitsComplete' => true,
+        'commits' => [['oid' => $head, 'committedDate' => '2026-11-26T12:00:00Z']],
+    ];
+    $extra = [...$source['comments'][1], 'id' => '19', 'parentId' => null, 'body' => 'Please check the revised criteria.',
+        'createdAt' => '2026-12-03T12:08:00+01:00',
+    ];
+    $options = [];
+    $threadPages = null;
+
+    switch ($scenario) {
+        case 'case-regression':
+            $pr['headRefOid'] = str_repeat('b', 40);
+            $pr['commits'][] = ['oid' => $pr['headRefOid'], 'committedDate' => '2026-12-04T10:00:00Z'];
+            $source['comments'][] = $extra;
+
+            break;
+
+        case 'top-level':
+            $source['comments'][] = $extra;
+
+            break;
+
+        case 'commit':
+            $pr['commits'][0]['committedDate'] = '2026-11-27T10:00:00Z';
+
+            break;
+
+        case 'new-head':
+            $pr['headRefOid'] = str_repeat('b', 40);
+
+            break;
+
+        case 'missing-parent':
+            unset($source['comments'][1]['parentId']);
+
+            break;
+
+        case 'unverified-parents':
+            $source['commentParentsComplete'] = false;
+
+            break;
+
+        case 'incomplete-comments':
+            $source['commentsComplete'] = false;
+
+            break;
+
+        case 'incomplete-commits':
+            $pr['commitsComplete'] = false;
+
+            break;
+
+        case 'other-thread':
+            $source['comments'][1]['parentId'] = '12';
+
+            break;
+
+        case 'no-replies':
+            array_pop($source['comments']);
+
+            break;
+
+        case 'incomplete-time':
+            $source['comments'][1]['createdAt'] = '2026-11-27T15:06:00';
+
+            break;
+
+        case 'missing-head-marker':
+            $source['comments'][0]['body'] = 'Earlier report' . "\ncr-comment:actor=abcdef0123456789";
+
+            break;
+
+        case 'foreign-author':
+            $source['comments'][0]['authorAccountId'] = 'other';
+
+            break;
+
+        case 'github-foreign-association':
+            $source['comments'][0]['authorAssociation'] = 'NONE';
+
+            break;
+
+        case 'known-questions':
+            $source['comments'][] = $extra;
+            $options = ['--questions-id', '19'];
+
+            break;
+
+        case 'connector':
+        case 'partial-connector':
+            $source['commentParentsComplete'] = false;
+            $source['comments'][1]['parentId'] = null;
+            $threadPages = [
+                ['data' => ['startAt' => 0, 'isLast' => false, 'total' => 2, 'comments' => [['id' => '17']]]],
+                ['data' => ['startAt' => 1, 'isLast' => true, 'total' => 2, 'comments' => [['id' => '18', 'parentId' => 17]]]],
+            ];
+
+            if ($scenario === 'partial-connector') {
+                array_pop($threadPages);
+            }
+
+            break;
+
+        case 'header':
+            $source['comments'][0]['body'] = "Earlier report\n**Reviewed revision:** {$head}\n<!-- cr-comment:actor=reviewer -->";
+
+            break;
+    }
+
+    $sourcePath = tempnam(sys_get_temp_dir(), 'report-source-');
+    $prPath = tempnam(sys_get_temp_dir(), 'report-pr-');
+    $threadsPath = tempnam(sys_get_temp_dir(), 'report-thread-');
+    assert($sourcePath !== false && $prPath !== false && $threadsPath !== false);
+
+    try {
+        file_put_contents($sourcePath, json_encode($source, JSON_THROW_ON_ERROR));
+        file_put_contents($prPath, json_encode($pr, JSON_THROW_ON_ERROR));
+
+        if ($threadPages !== null) {
+            file_put_contents($threadsPath, json_encode($threadPages, JSON_THROW_ON_ERROR));
+            $options = ['--jira-thread-json', $threadsPath];
+        }
+
+        $script = dirname(__DIR__, 2) . '/commands/_shared/review-carry-forward.sh';
+        $process = new Process(['bash', $script, 'report-mode', '--tracker', $tracker, '--source-json', $sourcePath,
+            '--pr-json', $prPath, '--actor', 'reviewer', '--marker-actor', 'abcdef0123456789', ...$options,
+        ]);
+        $process->mustRun();
+        $decision = (array) json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
+        expect($decision['report'])->toBe($mode)
+            ->and($decision['reason'])->toBe($reason)
+            ->and($decision['replyIds'])->toBe($mode === 'update' ? ['18'] : []);
+    } finally {
+        unlink($sourcePath);
+        unlink($prPath);
+        unlink($threadsPath);
+    }
+})->with([
+    'a commit newer than the report' => ['commit', 'new', 'newer-commit'],
+    'a different head with no newer timestamp' => ['new-head', 'new', 'head-changed'],
+    'a flat GitHub comment is top-level' => ['top-level', 'new', 'new-top-level-comment', 'github'],
+    'a human top-level comment after creation' => ['top-level', 'new', 'new-top-level-comment'],
+    'complete Jira connector pages recover native thread topology' => ['connector', 'update', 'only-report-thread-replies'],
+    'legacy report without a revision' => ['missing-head-marker', 'new', 'timeline-unverified'],
+    'missing comment pages' => ['incomplete-comments', 'new', 'timeline-unverified'],
+    'missing commits' => ['incomplete-commits', 'new', 'timeline-unverified'],
+    'missing parent metadata on a comment' => ['missing-parent', 'new', 'timeline-unverified'],
+    'no new reply' => ['no-replies', 'new', 'no-thread-replies'],
+    'partial connector pages cannot establish the timeline' => ['partial-connector', 'new', 'timeline-unverified'],
+    'reply to a different root' => ['other-thread', 'new', 'activity-outside-report-thread'],
+    'same Jira head and only replies with the exact parent' => ['only-replies', 'update', 'only-report-thread-replies'],
+    'someone else copies the Jira marker' => ['foreign-author', 'new', 'no-trusted-report'],
+    'the canonical header can bind the GitHub head' => ['header', 'update', 'only-report-thread-replies', 'github'],
+    'the GitHub tracker uses the same decision' => ['only-replies', 'update', 'only-report-thread-replies', 'github'],
+    'the loader cannot prove parent metadata' => ['unverified-parents', 'new', 'timeline-unverified'],
+    'the recorded standalone machine question does not break the thread' => ['known-questions', 'update', 'only-report-thread-replies'],
+    'the regression timeline opens a fresh report' => ['case-regression', 'new', 'head-changed'],
+    'timestamp without a timezone' => ['incomplete-time', 'new', 'timeline-unverified'],
+    'untrusted GitHub actor association' => ['github-foreign-association', 'new', 'no-trusted-report', 'github'],
+]);

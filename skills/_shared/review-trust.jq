@@ -55,3 +55,9 @@ def trusted_jira_comment($actor; $assignee):
   (.body | type) == "string" and (.body | jira_machine_output | not)
   and ((($actor | type) == "string" and $actor != "" and .authorAccountId == $actor)
     or (($assignee | type) == "string" and $assignee != "" and .author == $assignee));
+
+# Jira review summaries authenticate by account ID and the publisher's collapsed actor marker.
+def trusted_jira_report($actor; $marker):
+  ($actor != "" and ($marker | test("^[a-f0-9]{16}$")))
+  and .authorAccountId == $actor and (.body | type) == "string"
+  and (.body | split("\n") | any(test("^\\s*_?cr-comment:actor=" + $marker + "(?: lines=[a-f0-9,]+)?(?: head=[a-f0-9]+)?_?\\s*$")));

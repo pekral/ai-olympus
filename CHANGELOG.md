@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Review-only tracker reports use the verified Jira or GitHub timeline to select a new report or an exact in-place update. A new head, a newer commit, a top-level human comment or incomplete evidence starts a new report. Same-head replies confined to the original report can update it. Verified answers keep their original questions, and new questions go in a separate comment addressed to the PR author or product owner.
+
 - GitHub Actions jobs that could not start because of billing use the verified full local gate automatically during merge preparation and merge (#839).
 - A diff made only of regular Markdown text files uses a narrower exact-head check at landing. The billing fallback still requires the full local build (#773).
 - Code review traces changed values and calls downstream to their destinations as well as upstream to callers. It records only routes that support a review conclusion.

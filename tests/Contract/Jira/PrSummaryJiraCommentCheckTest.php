@@ -406,18 +406,27 @@ test('a follow-up keeps closed questions recognizable without keeping their sect
         ->and($stillBlocking->getOutput())->toContain('warning title for an open finding', 'criteria title must show a warning');
 });
 
-test('the questions-only Jira check accepts just the addressed questions and the merge verdict', function (string $addition, int $exit): void {
+test('the questions-only Jira check requires each question to address its owner or PR author', function (string $addition, int $exit): void {
     $owner = jiraSummaryProductOwner();
     $source = '[~accountid:' . $owner . '] údaje se obnovují v poledne. Navrhuju polední obnovu zachovat. Souhlasíš?'
-        . "\n\nFree účty mají jiný termín. Navrhuju ho nechat nastavit zvlášť. Souhlasíš?"
-        . $addition . "\n\nAni jedno sloučení neblokuje.\n";
-    $process = ReportCheckRun::over('skills/pr-summary/scripts/check-jira-comment.php', $source, '--questions-only', '--product-owner', $owner);
+        . "\n\n[~accountid:example-author] Jak ověříme jiný termín u Free účtů?" . $addition . "\n";
+    $process = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--questions-only',
+        '--product-owner',
+        $owner,
+        '--author',
+        'example-author',
+    );
 
     expect($process->getExitCode())->toBe($exit, $process->getOutput());
 })->with([
     'a bullet' => ["\n\n* Další krok. Navrhuju pokračovat. Souhlasíš?", 2],
     'a footer or link' => ["\n\n[Odkaz|https://example.com]", 2],
     'a heading' => ["\n\nh2. Závěr", 2],
+    'a merge verdict' => ["\n\nAni jedno sloučení neblokuje.", 2],
+    'an unconfirmed recipient' => ["\n\n[~accountid:other] Jak ověříme mezní datum?", 2],
     'a summary paragraph' => ["\n\nReport jsem aktualizoval.", 2],
     'one comment with two questions' => ['', 0],
 ]);

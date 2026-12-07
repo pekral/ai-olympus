@@ -30,6 +30,10 @@ if [[ "$1" == "pr" && "$2" == "view" ]]; then
 fi
 
 if [[ "$1" == "api" && "$2" == "graphql" ]]; then
+  if [[ "$*" == *'headRefOid commits{totalCount}'* ]]; then
+    printf '%s\n' '{"headRefOid":"d4e5f6","count":1}'
+    exit 0
+  fi
   if [[ "${FAKE_GH_SUBISSUES_OK:-1}" != "1" && "$*" == *"subIssues(first"* ]]; then
     echo 'gh: GraphQL error' >&2
     exit 1
@@ -51,6 +55,11 @@ if [[ "$1" == "repo" && "$2" == "view" ]]; then
 fi
 
 if [[ "$1" == "api" && "$2" == "--method" && "$4" == "--paginate" ]]; then
+  if [[ "$5" == */issues/*/comments ]]; then
+    [[ "${FAKE_GH_REPORT_COMMENTS_OK:-1}" == 1 ]] || exit 1
+    printf '%s\n' '{"id":"17","author":"maintainer","authorAssociation":"MEMBER","authorKind":"human","body":"Can you check this?","parentId":null}'
+    exit 0
+  fi
   [[ "${FAKE_GH_REVIEW_COMMENTS_OK:-1}" == "1" ]] || exit 1
   printf '%s' '{"author":"maintainer","authorAssociation":"MEMBER","body":"Rename it.","createdAt":"2026-01-02T00:00:00Z",'
   printf '%s\n' '"url":"https://github.com/acme/widgets/pull/123#discussion_r1"}'
@@ -103,6 +112,7 @@ function githubLoaderPullRequestJson(): string
         'closingIssuesReferences' => [
             ['number' => 445, 'title' => 'Upload validation rejects valid PDFs', 'url' => 'https://github.com/acme/widgets/issues/445', 'state' => 'OPEN'],
         ],
+        'commits' => [['oid' => 'd4e5f6', 'committedDate' => '2026-01-06T08:00:00Z']],
         'files' => [['path' => 'src/Upload.php', 'additions' => 10, 'deletions' => 2]],
         'headRefName' => 'fix/upload',
         'headRefOid' => 'd4e5f6',
@@ -207,11 +217,12 @@ function removeGitHubLoaderFixture(array $fixture): void
  * @param array{bin: string, calls: string, directory: string} $fixture
  * @param array<string, string> $environment
  */
-function runGitHubLoader(array $fixture, string $url, array $environment = []): Process
+function runGitHubLoader(array $fixture, string $url, array $environment = [], bool $reportTimeline = false): Process
 {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
         $packageDir . '/skills/code-review-github/scripts/load-issue.sh',
+        ...($reportTimeline ? ['--report-timeline'] : []),
         $url,
     ], $packageDir, array_merge([
         'FAKE_GH_GRAPHQL_JSON' => githubLoaderSubIssuesJson(),
@@ -639,3 +650,32 @@ test('the association of the pull request author is read by its own GraphQL call
         ->and($failed->getExitCode())->toBe(0)
         ->and(decodedJsonField($failed->getOutput(), 'authorAssociation'))->toBeNull();
 });
+
+test('GitHub report timeline reads flat comments separately from inline review replies and verifies the commit count', function (bool $available): void {
+    $fixture = createGitHubLoaderFixture();
+
+    try {
+        $process = runGitHubLoader(
+            $fixture,
+            'https://github.com/acme/widgets/pull/123',
+            ['FAKE_GH_REPORT_COMMENTS_OK' => $available ? '1' : '0'],
+            reportTimeline: true,
+        );
+        expect($process->getExitCode())->toBe(0)
+            ->and(decodedJsonField($process->getOutput(), 'commentsComplete'))->toBe($available)
+            ->and(decodedJsonField($process->getOutput(), 'commentParentsComplete'))->toBe($available)
+            ->and(decodedJsonField($process->getOutput(), 'commitsComplete'))->toBeTrue()
+            ->and(decodedJsonField($process->getOutput(), 'comments'))->toBe($available ? [
+                [
+                    'author' => 'maintainer',
+                    'authorAssociation' => 'MEMBER',
+                    'authorKind' => 'human',
+                    'body' => 'Can you check this?',
+                    'id' => '17',
+                    'parentId' => null,
+                ],
+            ] : []);
+    } finally {
+        removeGitHubLoaderFixture($fixture);
+    }
+})->with([true, false]);

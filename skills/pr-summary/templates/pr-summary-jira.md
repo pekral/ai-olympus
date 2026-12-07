@@ -59,13 +59,13 @@ Test scenarios open with one paragraph for the tester and for the interactive te
 
 A scenario is ✅ only when it passed with evidence. A scenario that did not run or failed is ⚠️, and its test result says why. A model scenario must be labelled and never claims a live test. Keep technical instructions below the template boundary. The development panel shows associated pull requests when GitHub for Jira is configured and the real issue key is included in the pull request title.
 
-A JIRA comment has no Clarifying questions section. Put each question with its criterion or finding.
+A JIRA comment has no Clarifying questions section. Follow *Tracker report publication* in `commands/_shared/orchestration/review-only-mode.inc` for review-only questions. In other modes, put each question with its criterion or finding.
 
-Updating a repeat review
+Reporting another review round
 
-Open with two to five short first-person sentences. Name the round and fixes, whether the code follows the decisions, how you verified it, and what remains unverified. If there are new questions, say they are in a separate comment. End with “Nic není sloučené ani nasazené.” (English “Nothing is merged or deployed.”) when that state is verified. Place no new question in this report.
+Open with two to five short first-person sentences. Name the round and fixes, whether the code follows the decisions, how you verified it, and what remains unverified. If there are new questions, mention their addressees when pointing to the separate comment. End with “Nic není sloučené ani nasazené.” (English “Nothing is merged or deployed.”) when that state is verified. Place no new question in this report.
 
-Copy each original answered question without changing its text, mention, blocking wording or code link. Directly below it, add an answer paragraph in the same list item. Attribute the verified reply by name and date, state the answer in one sentence, then state the current code and merge verdict. Apply this in both Acceptance criteria and Review findings. In Czech the line is:
+Follow *Tracker report publication* for the original questions to retain or carry forward. Directly below it, add an answer paragraph in the same list item. Attribute the verified reply by name and date, state the answer in one sentence, then state the current code and merge verdict. Apply this in both Acceptance criteria and Review findings. In Czech the line is:
 
   ✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje. [Odpověď ve vlákně|JIRA_REPLY_URL]
 
