@@ -62,7 +62,7 @@ test('the skills reference the rule and no longer demand a GitHub approval on it
 
     expect($skill)->toContain('- **The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR')
         ->and($skill)->toContain('`@rules/git/pull-requests.md` *Merging* owns the rule.')
-        ->and($skill)->toContain('or an unmet approval check still blocks')
+        ->and($skill)->toContain('Keep the review, security, approval, branch freshness, draft and conflict checks.')
         ->and($skill)->not->toContain('Required approvals are present')
         ->and($skill)->not->toContain('`reviewDecision != "APPROVED"`')
         ->and($skill)->toContain('List merged PRs, each with the source that met the approval check')

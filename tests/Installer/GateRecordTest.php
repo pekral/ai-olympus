@@ -309,6 +309,8 @@ test('the merge and the readiness check keep CI and never merge on a non-zero ve
     expect($readiness)->toContain('`donatello` to run `<commands>/_shared/run-gate.sh --tier full`, or stops; the PR is never reported');
     expect($readiness)->toContain('Exit `3` stops with the reason, and any other non-zero exit is handled like `3`.');
     expect($readiness)->toContain('Required CI stays a separate condition below.');
+    expect($readiness)->toContain('only after confirming every blocking annotation and the verified full local gate.');
+    expect($readiness)->toContain('required CI checks are green, explicitly absent, or satisfied by the verified billing substitution above');
 });
 
 test('every agent and skill in the issue table uses the gate scripts', function (): void {

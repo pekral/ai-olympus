@@ -188,7 +188,10 @@ The machine gate record decides first, exactly as in `@skills/merge-github-pr/SK
 `donatello` to run `<commands>/_shared/run-gate.sh --tier full`, or stops; the PR is never reported
 ready on it. Exit `3` stops with the reason, and any other non-zero exit is handled like `3`.
 Exit `5` keeps the textual-record path above. Record the tree and the record path with the gate
-result. Required CI stays a separate condition below. In a batch, every call of this step that reads a
+result. Required CI stays a separate condition below. Apply the *GitHub Actions billing exception*
+from `@skills/merge-github-pr/SKILL.md` to the required checks of this head. Accept the substitution
+only after confirming every blocking annotation and the verified full local gate. Record the
+substituted checks and the gate result and continue without an extra confirmation. In a batch, every call of this step that reads a
 tree runs as `( cd <the unit worktree> && … )`, because the unit worktree is the checked-out head and
 holds the gate record (`commands/_shared/orchestration/batch-preparation.inc` *The merge step*).
 
@@ -197,7 +200,7 @@ The PR is merge-ready only when all of these hold at the same head:
 - every acceptance criterion is met;
 - the newest applicable review is converged and matches the effective diff fingerprint;
 - the exact-head project quality gate is green;
-- required CI checks are green or explicitly absent;
+- required CI checks are green, explicitly absent, or satisfied by the verified billing substitution above;
 - the PR is non-Draft, mergeable, and neither `BEHIND` nor `DIRTY`;
 - `reviewDecision` is not `CHANGES_REQUESTED`. A GitHub approval is not required on a same-repository PR (`isCrossRepository == false`): the converged review meets the approval check only when the helper-agents check of `skills/merge-github-pr/references/trusted-record-parser.md` keeps Source 2: the trusted report carries no `Review independence:` line, and the resolver answers `helper-agents=allowed` with `source=manifest` or `source=default`. Otherwise report the unmet check as "approval needs a GitHub approval or the operator's instruction (the review was not independent)". A fork PR needs a GitHub approval (`@rules/git/pull-requests.md` *Merging*).
 
