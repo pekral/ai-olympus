@@ -112,7 +112,7 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-Usage: load-issue.sh [--branch-update-evidence] <URL>
+Usage: load-issue.sh [--branch-update-evidence | --report-timeline] <URL>
 
   URL  any github.com URL containing /issues/<N> or /pull/<N>
        (bare issue/PR numbers are rejected — always pass the full GitHub URL,
@@ -121,6 +121,11 @@ EOF
 }
 
 BRANCH_UPDATE_EVIDENCE=false
+REPORT_TIMELINE=false
+if [[ "${1:-}" == --report-timeline ]]; then
+  REPORT_TIMELINE=true
+  shift
+fi
 if [[ "${1:-}" == --branch-update-evidence ]]; then
   BRANCH_UPDATE_EVIDENCE=true
   shift
@@ -426,10 +431,27 @@ REVIEW_COMMENTS_JSON='[]'
 REVIEW_COMMENTS_COMPLETE=false
 if [[ "$KIND" == "pr" ]] \
   && RAW_REVIEW_COMMENTS="$(gh api --method GET --paginate "repos/$NWO/pulls/$NUMBER/comments" \
-    --jq '.[] | {author: (.user.login // null), authorAssociation: (.author_association // null), body: (.body // ""), createdAt: (.created_at // null), url: (.html_url // null)}' 2>/dev/null)" \
+    --jq '.[] | {author: (.user.login // null), authorAssociation: (.author_association // null), body: (.body // ""), createdAt: (.created_at // null), url: (.html_url // null), id: (.id // null), parentId: (.in_reply_to_id // null)}' 2>/dev/null)" \
   && PARSED_REVIEW_COMMENTS="$(printf '%s' "$RAW_REVIEW_COMMENTS" | jq -s -c '.' 2>/dev/null)" && [[ -n "$PARSED_REVIEW_COMMENTS" ]]; then
   REVIEW_COMMENTS_JSON="$PARSED_REVIEW_COMMENTS"
   REVIEW_COMMENTS_COMPLETE=true
+fi
+# Issue comments use a flat timeline. Inline review replies have their own identities and never reply to a tracker report.
+REPORT_COMMENTS='null'
+REPORT_COMMITS='null'
+if [[ "$REPORT_TIMELINE" == true ]]; then
+  if RAW_REPORT_COMMENTS="$(gh api --method GET --paginate "repos/$NWO/issues/$NUMBER/comments" \
+    --jq '.[] | {id: (.id | tostring), author: .user.login, authorAssociation: .author_association,
+      authorKind: (if .user.type == "User" then "human" elif .user.type == "Bot" then "bot" else null end),
+      body, createdAt: .created_at, updatedAt: .updated_at, url: .html_url, parentId: null}' 2>/dev/null)"; then
+    REPORT_COMMENTS="$(printf '%s' "$RAW_REPORT_COMMENTS" | jq -s -c '.')"
+  fi
+  if [[ "$KIND" == pr ]]; then
+    # shellcheck disable=SC2016
+    REPORT_COMMIT_QUERY='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){headRefOid commits{totalCount}}}}'
+    REPORT_COMMITS="$(gh api graphql -f query="$REPORT_COMMIT_QUERY" -f owner="$OWNER" -f repo="$REPO" -F n="$NUMBER" \
+      --jq '.data.repository.pullRequest | {headRefOid, count: .commits.totalCount}' 2>/dev/null)" || REPORT_COMMITS='null'
+  fi
 fi
 if ! printf '%s' "$AUTHOR_ASSOCIATION" | jq -e 'type == "string" or . == null' >/dev/null 2>&1; then
   AUTHOR_ASSOCIATION='null'
@@ -449,6 +471,9 @@ jq -n \
   --argjson association "$AUTHOR_ASSOCIATION" \
   --argjson repoPrivate "$REPO_PRIVATE" \
   --argjson branchUpdateEvidence "$BRANCH_UPDATE_EVIDENCE_JSON" \
+  --argjson reportTimeline "$REPORT_TIMELINE" \
+  --argjson reportComments "$REPORT_COMMENTS" \
+  --argjson reportCommits "$REPORT_COMMITS" \
   --argjson proof "$PROOF" '
 def total_reactions:
   ([ (.reactionGroups // [])[] | (.users.totalCount // .reactors.totalCount // 0) ] | add) // 0;
@@ -472,6 +497,7 @@ def map_commits:
       messageHeadline: (.messageHeadline // null),
       messageBody: (.messageBody // null),
       authoredDate: (.authoredDate // null),
+      committedDate: (.committedDate // null),
       authors: [ (.authors // [])[] | (.login // .name // null) ]
   } ];
 def map_reviews:
@@ -555,6 +581,10 @@ $payload as $p
     statusCheckRollup: (if $kind == "pr" then ($p.statusCheckRollup | map_status_checks) else [] end),
     closingIssues:   (if $kind == "pr" then ($p.closingIssuesReferences | map_refs) else [] end)
   }
+| if $reportTimeline then . + {
+    comments: ($reportComments // []), commentsComplete: ($reportComments != null), commentParentsComplete: ($reportComments != null),
+    commitsComplete: ($reportCommits != null and $reportCommits.headRefOid == .headRefOid and $reportCommits.count == (.commits | length))
+  } else . end
 | if $branchUpdateEvidence == null then .
   else . + {branchUpdateEvidence: $branchUpdateEvidence}
   end

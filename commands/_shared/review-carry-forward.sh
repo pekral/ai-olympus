@@ -15,6 +15,7 @@
 #   review-carry-forward.sh comments --pr-url <URL> [--source <ref>]
 #   review-carry-forward.sh answer --pr-url <URL> --comment <GitHub comment URL | JIRA comment id>
 #                          --after <ISO-8601 UTC> [--source <ref>]
+#   review-carry-forward.sh report-mode --tracker <jira|github> --source-json <file> --pr-json <file> --actor <id>
 #   review-carry-forward.sh --self-test
 #
 #   --pr-url   the GitHub pull request under review.
@@ -1693,6 +1694,7 @@ EOF
 
 main() {
   case "${1:-}" in
+    report-mode) shift; exec python3 -B "$HERE/review-report-mode.py" "$SKILL_ROOT/_shared" "$@" ;;
   --self-test) require_tools; self_test; return $? ;;
   decide) shift; require_tools; cmd_decide "$@" ;;
   assignment-fingerprint) shift; require_tools; cmd_assignment_fingerprint "$@" ;;

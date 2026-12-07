@@ -1081,3 +1081,36 @@ test('an internal Atlassian attachment URL stays as returned when the configured
     'port' => ['acme.atlassian.net:8443'],
     'userinfo' => ['acme.atlassian.net@evil.example'],
 ]);
+
+test('the Jira issue loader keeps native parent IDs and accounts separate from display names', function (): void {
+    $fixture = createJiraLoaderFixture();
+
+    try {
+        $view = (array) json_decode(jiraLoaderViewJson(), associative: true, flags: JSON_THROW_ON_ERROR);
+        $fields = (array) $view['fields'];
+        $view['fields'] = [...$fields, 'comment' => ['total' => 2, 'comments' => []]];
+        $comment = ['author' => ['accountId' => 'author-1', 'displayName' => 'Author', 'accountType' => 'atlassian'],
+            'body' => 'Ready for review.',
+            'created' => '2026-01-06T08:00:00.000+0100',
+
+        ];
+        $comments = ['comments' => [
+            [...$comment, 'id' => '10'],
+            [...$comment, 'id' => '11', 'parentId' => 10],
+        ],
+        ];
+        $process = runJiraLoader($fixture, 'ACME-1234', [
+            'FAKE_ACLI_COMMENTS_JSON' => json_encode($comments, JSON_THROW_ON_ERROR),
+            'FAKE_ACLI_VIEW_JSON' => json_encode($view, JSON_THROW_ON_ERROR),
+        ]);
+        $output = $process->getOutput();
+        $loaded = (array) decodedJsonField($output, 'comments');
+        expect($process->getExitCode())->toBe(0)
+            ->and(decodedJsonField($output, 'reportTimelineComplete'))->toBeTrue()
+            ->and(decodedJsonField($output, 'commentParentsComplete'))->toBeTrue()
+            ->and(array_column($loaded, 'parentId'))->toBe([null, '10'])
+            ->and(array_column($loaded, 'authorKind'))->toBe(['human', 'human']);
+    } finally {
+        removeJiraLoaderFixture($fixture);
+    }
+});

@@ -61,7 +61,7 @@ extend those steps in the dispatch prompt');
     $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)
         ->toContain('### Review-only run — `Review findings` in place of `How to test`')
-        ->toContain('**A new comment on every run.** A review-only run publishes through the GitHub and JIRA helpers like any other run, with `--create`');
+        ->toContain('**Tracker publication follows the bound review-only decision.**');
     expect($prSummary)->not->toContain('**One comment, updated in place.**');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('**A review-only run posts a new review too.**')
@@ -132,8 +132,8 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
         ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
         ->toContain('an `Assignment Compliance` block')
-        ->toContain('If there is no owned report, publish the initial report through the ordinary create path.')
-        ->toContain('April uses `upsert-comment.sh --summary --operator-edit --comment-id <id>`')
+        ->toContain('Use *Tracker report publication* to select the write for each target separately.')
+        ->toContain('April uses `upsert-comment.sh --summary --operator-edit --comment-id <id> <issue> <wiki-file>`')
         ->toContain('When a tracker publication is required, the run finishes after `april` returns one of those two states.')
         ->toContain('A verified carry or a report kept intact under the rule above completes without a publication dispatch.')
         ->toContain('ends `Blocked`')
@@ -155,17 +155,15 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
             'Never take a finding from the `leonardo` handoff, from its *Security findings outside the assignment* field, '
             . 'or from any finding marked `do not file publicly`',
         )
-        ->toContain('a comment counts as coverage only when it was posted after the review at the review URL')
+        ->toContain('Apply the bound timeline decision in *Tracker report publication* when a write is required.')
         ->toContain('**A Bugsnag target.**')
         ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh --review-report <URL|TRIPLE> -`')
         ->toContain(
             'which a *Review-only reporting* dispatch is for its tracker report '
             . '(L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
         )
-        ->toContain('For an existing report use the exact-ID edit')
-        ->toContain('A text-only Jira comment can receive approved screenshot previews through that edit.')
-        ->toContain('Confirm the main edit before publishing a separate top-level comment for new questions')
-        ->toContain('Without an owned report, use `--create`')
+        ->toContain('Follow the bound `report` decision')
+        ->toContain('*Tracker report publication*')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
 
     expect((string) file_get_contents($packageDir . '/skills/code-review-bugsnag/SKILL.md'))
@@ -176,19 +174,19 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('report once, after the review, when the source names a tracker.');
 });
 
-test('review-only Jira threads update the same report and publish only new questions separately', function (): void {
+test('review-only tracker reports use the timeline decision and publish new questions separately', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
     $reply = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/review-questions-comment.md');
 
-    expect($mode)->toContain('whose parent chain reaches that exact root')
+    expect($mode)->toContain('The helper owns `new` versus `update`.')
         ->toContain('Keep ambiguous or incomplete answers open.')
-        ->toContain('Keep the original question verbatim')
-        ->toContain('An owned report always takes the edit path.')
-        ->toContain('Do not reply in the original thread.')
-        ->toContain('the questions comment ID with the verified head')
+        ->toContain('Preserve each carried question verbatim')
+        ->toContain('On `report=update`, update exactly `previousReportId`.')
+        ->toContain('Never reply inside the report thread.')
+        ->toContain('questions comment ID with the verified head')
         ->and($template)->toContain('✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje.')
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
-        ->and($reply)->toContain('Do you agree?', 'the final one-sentence merge verdict');
+        ->and($reply)->toContain('Confirmed product owner mention', 'Confirmed pull request author mention');
 });

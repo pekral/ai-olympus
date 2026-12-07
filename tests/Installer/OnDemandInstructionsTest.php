@@ -141,6 +141,8 @@ test('Claude Code and Codex install every moved part (issue #607)', function ():
         chdir($root);
         ob_start();
         $exitCode = Installer::run(['ai-olympus', 'install', '--force']);
+        expect(is_file($root . '/.claude/command-support/_shared/review-report-mode.py'))->toBeTrue()
+            ->and(is_file($root . '/.codex/commands/_shared/review-report-mode.py'))->toBeTrue();
         ob_end_clean();
 
         expect($exitCode)->toBe(0);

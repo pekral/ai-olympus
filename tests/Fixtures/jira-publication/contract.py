@@ -88,7 +88,7 @@ class Connection:
         if path.startswith(ISSUE_PATH + "/comment?"):
             comments = read(self.root / "comments")
             return Response(200, {"startAt": 0, "total": len(comments) + (self.mode == "partial"), "comments": comments})
-        if path in (ISSUE_PATH + "/comment/17", ISSUE_PATH + "/comment/18"):
+        if path in (ISSUE_PATH + "/comment/16", ISSUE_PATH + "/comment/17", ISSUE_PATH + "/comment/18"):
             comments = read(self.root / "comments")
             stored = next((comment for comment in comments if comment["id"] == path.rsplit("/", 1)[-1]), None)
             return Response(200, stored) if stored else Response(404, {})
@@ -108,7 +108,7 @@ class Connection:
     def mutate(self, method, path, body):
         # The response deliberately drops or withholds the ID in uncertainty scenarios.
         ledger = (self.root / ".codex/run/fixture.audit").read_text()
-        if self.mode.startswith("questions-"):
+        if self.mode.startswith("questions-") or (self.mode == "report-new" and "top-level question comment intent" in ledger):
             assert method == "POST" and path == ISSUE_PATH + "/comment"
             assert "top-level question comment intent; no automatic retry" in ledger
             document = json.loads(body)
@@ -143,7 +143,11 @@ class Connection:
             del saved["jsdPublic"]
         if self.mode == "mismatched-readback":
             saved["body"]["content"][0]["content"][0]["text"] = "Edited between write and confirmation."
-        save(self.root / "comments", [saved])
+        if self.mode == "report-new":
+            saved["updated"] = "2026-11-20T10:02:00.000+0000"
+            save(self.root / "comments", [*read(self.root / "comments"), saved])
+        else:
+            save(self.root / "comments", [saved])
         if self.mode == "create-lost":
             raise TimeoutError
         if self.mode == "edit-lost":
@@ -387,6 +391,36 @@ esac
         source.write_bytes(wiki("Store", "Release", {"no-area": None, "wrong-area": "Send form · HEAD"}.get(mode, "Send form · BASE → HEAD")))
         manifest = run / "fixture.screenshots.json"
         context = run / "fixture.jira-publication.json"
+        if mode == "report-new":
+            old_wiki = wiki().replace(b"{agent-marker}", ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode())
+            old_adf = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=old_wiki,
+                                     capture_output=True, check=True).stdout
+            old = {**stored_comment(json.loads(old_adf)), "id": "16"}
+            save(root / "comments", [old])
+            source.write_bytes(wiki().replace(b"The change cannot be deployed yet.",
+                b"The change cannot be deployed yet. [~accountid:owner] I added the product question in a separate comment."))
+            questions = root / "questions.wiki"
+            questions.write_text("[~accountid:owner] Should we keep the current approval rule?\n")
+            snapshot = root / "new-report.json"
+            approved = root / "approved-review.json"
+            save(snapshot, dict(actor=ACTOR, issue=URL, issue_id=ISSUE))
+            save(approved, dict(report_mode="new", repository="example/project", pull_requests=["7"], revision=HEAD,
+                                criteria="present", review_author="none", product_owner="owner", review_pr=PULL,
+                                review_home="review", review_id="9", review_body_sha256=build_review(root, captured=False, legacy=False),
+                                questions_sha256=digest(questions.read_bytes())))
+            prepared = launch(root, mode, ["--prepare-create", str(snapshot), str(source), str(approved)], "jira_comment_api.py")
+            assert prepared.returncode == 0, prepared.stderr
+            result = launch(root, mode, ["--summary", "--create", "--operator-create", KEY, str(source)])
+            assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=17", result.stderr
+            results = read(root / "comments")
+            assert results[0] == old and " head=" + HEAD in json.dumps(results[1]["body"])
+            result = launch(root, mode, ["--create", "--questions-only", results[1]["updated"], KEY, str(questions)])
+            assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=18", result.stderr
+            calls = (root / "calls").read_text().splitlines()
+            assert calls.count("POST " + ISSUE_PATH + "/comment") == 2
+            assert not any(call.startswith("PUT ") for call in calls)
+            assert read(root / "comments")[0] == old
+            return
         if mode.startswith("questions-"):
             updated = "2026-11-20T10:02:00.000+0000"
             marker = ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode()
@@ -396,8 +430,7 @@ esac
             old = {**stored_comment(json.loads(converted)), "updated": updated}
             save(root / "comments", [old])
             questions = root / "questions.wiki"
-            questions.write_text("[~accountid:owner] Only staff can submit the form. I suggest keeping that rule. Do you agree?"
-                                 "\n\nThis question does not block the merge.\n")
+            questions.write_text("[~accountid:owner] Only staff can submit the form. I suggest keeping that rule. Do you agree?\n")
             if mode == "questions-invalid":
                 questions.write_text(questions.read_text() + "\nSee the pull request.\n")
             snapshot = root / "review-snapshot.json"

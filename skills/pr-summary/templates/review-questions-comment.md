@@ -1,13 +1,9 @@
-[Confirmed addressee mention] [Verified fact]. I suggest [one proposed answer]. Do you agree?
+[Confirmed product owner mention] [Verified product question]?
 
-[Another verified fact]. I suggest [one proposed answer]. Do you agree?
-
-[These questions do not block the merge.]
+[Confirmed pull request author mention] [Verified technical question]?
 
 === END OF COMMENT BODY — NOTHING BELOW THIS LINE IS EVER PUBLISHED ===
 
 TEMPLATE GUIDANCE
 
-Use a normal top-level comment. Include only one short first-person paragraph per new question and the final one-sentence merge verdict. Use only one mention, at the beginning of the first paragraph. Omit the second paragraph when there is one question. Include no heading, bullets, opening, closing greeting, PR link or technical marker. Keep it in the assignment language.
-
-In Czech write “Navrhuju [odpověď]. Souhlasíš?” after the verified fact. End with “Ani jedno sloučení neblokuje.”, “Tyto otázky sloučení blokují.”, “Tato otázka sloučení neblokuje.” or “Tato otázka sloučení blokuje.” In English use the equivalent in the example, “These questions block the merge.”, “This question does not block the merge.” or “This question blocks the merge.” Use the verified current blocking state.
+Use the separate top-level comment in `commands/_shared/orchestration/review-only-mode.inc` *Tracker report publication*. Write one short plain paragraph per question in the assignment language. Start each paragraph with the native mention of the confirmed addressee. Include a relevant verified fact or a proposal when needed to answer the question. Use no headings, lists, opening, closing, links or technical marker.

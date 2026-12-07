@@ -172,6 +172,7 @@ Usage: upsert-comment.sh [--create | --comment-id <ID>] <KEY|URL> <BODY_FILE|-> 
 
   --questions-only <report-updated>  use with --create to post validated top-level questions without a marker
   --summary   require the CR-summary path: the source ends with the technical marker block that holds the slot
+  --operator-create  with --summary and --create: requires the bound review-only publication context
   --operator-edit
               with --summary and --comment-id: reads the previous ADF through Jira REST using the run publication context
   --create    always create a new comment; never update an existing one
@@ -195,6 +196,7 @@ TARGET_COMMENT_ID=""
 PREVIOUS_ADF=""
 SUMMARY_REQUIRED=0
 OPERATOR_EDIT=0
+OPERATOR_CREATE=0
 SHOTS_MANIFEST=""
 SHOTS_SLUG=""
 QUESTIONS_UPDATED=""
@@ -221,6 +223,7 @@ while [[ "${1:-}" == --* ]]; do
       QUESTIONS_UPDATED="$2"; shift 2 ;;
     --summary) SUMMARY_REQUIRED=1; shift ;;
     --operator-edit) OPERATOR_EDIT=1; shift ;;
+    --operator-create) OPERATOR_CREATE=1; shift ;;
     --previous-adf)
       [[ $# -ge 2 && -z "$PREVIOUS_ADF" && -f "$2" && -r "$2" ]] || { usage; exit 1; }
       PREVIOUS_ADF="$2"
@@ -245,6 +248,10 @@ while [[ "${1:-}" == --* ]]; do
   esac
 done
 if [[ "$OPERATOR_EDIT" == 1 && ( "$SUMMARY_REQUIRED" != 1 || "$CREATE_ONLY" == 1 || -z "$TARGET_COMMENT_ID" ) ]]; then
+  usage
+  exit 1
+fi
+if [[ "$OPERATOR_CREATE" == 1 && ( "$SUMMARY_REQUIRED" != 1 || "$CREATE_ONLY" != 1 || "$OPERATOR_EDIT" == 1 || -n "$PREVIOUS_ADF" ) ]]; then
   usage
   exit 1
 fi
@@ -285,7 +292,7 @@ if [[ -n "$QUESTIONS_UPDATED" ]]; then
   [[ "$CREATE_ONLY" == 1 && "$SUMMARY_REQUIRED" == 0 && -z "$SHOTS_MANIFEST" && -z "$SHOTS_SLUG" && -z "$PREVIOUS_ADF" && $# == 2 ]] || { usage; exit 1; }
   exec python3 -B "$SCRIPT_DIR/jira_comment_api.py" --questions-only "$INPUT" "$BODY_SRC" "$QUESTIONS_UPDATED"
 fi
-if [[ "$OPERATOR_EDIT" == 1 || -n "$SHOTS_MANIFEST" ]]; then
+if [[ "$OPERATOR_EDIT" == 1 || "$OPERATOR_CREATE" == 1 || -n "$SHOTS_MANIFEST" ]]; then
   [[ "$SUMMARY_REQUIRED" == 1 && "$MODE" == cr-comment ]] || { usage; exit 1; }
   for bin in acli jq php python3; do
     command -v "$bin" >/dev/null 2>&1 || { echo "upsert-comment.sh: required tool not found: $bin" >&2; exit 2; }

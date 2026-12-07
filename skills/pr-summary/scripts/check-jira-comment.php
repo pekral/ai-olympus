@@ -249,7 +249,7 @@ function jiraSummaryMentionedIds(string $line): array
  * @param list<string> $priorQuestions
  * @return list<string>
  */
-function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, array $priorQuestions): array
+function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, array $priorQuestions, bool $reviewOnly): array
 {
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
@@ -264,12 +264,13 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         $fixes !== [] ? $author : 'none',
         $questions !== [] ? $productOwner : 'none',
     ], static fn (string $id): bool => $id !== 'none'));
+    $openingRecipients = $reviewOnly ? array_diff([$author, $productOwner], ['none']) : $expected;
     $violations = [];
 
     foreach ($lines as $index => $line) {
         $ids = jiraSummaryMentionedIds($line);
         $permitted = match (true) {
-            $index === 0 => array_diff($ids, $expected) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
+            $index === 0 => array_diff($ids, $openingRecipients) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
             in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
             in_array($line, $priorQuestions, true) => true,
             in_array($line, $allQuestions, true) => $ids === [] || $endsWith($line, $productOwner),
@@ -860,52 +861,49 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryTrackedFixViolations($findings, $lines, $task->trackedFixes),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
-        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions),
+        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview),
     ];
 }
 
 /**
+ * @param list<string> $recipients
  * @return list<string>
  */
-function jiraQuestionsOnlyViolations(string $source, string $owner): array
+function jiraQuestionsOnlyViolations(string $source, array $recipients): array
 {
     $source = str_replace("\r\n", "\n", trim($source));
     $paragraphs = explode("\n\n", $source);
-    $verdict = array_pop($paragraphs);
-    $czech = '/^(?:Ani jedno sloučení neblokuje|Tyto otázky sloučení blokují|Tato otázka sloučení blokuje|Tato otázka sloučení neblokuje)\.$/uD';
-    $english = '/^(?:These questions block the merge|These questions do not block the merge|This question blocks the merge|This question does not block the merge)\.$/D';
-    $language = preg_match($czech, $verdict ?? '') === 1 ? 'cs' : (preg_match($english, $verdict ?? '') === 1 ? 'en' : '');
-    $mention = JIRA_SUMMARY_MENTION . $owner . '] ';
-    $first = $paragraphs[0] ?? '';
-
-    if ($language === '' || !str_starts_with($first, $mention)) {
-        return ['questions: begin with the confirmed addressee and end with the merge verdict'];
-    }
-
-    $paragraphs[0] = substr($first, strlen($mention));
-    $ask = $language === 'cs' ? 'Navrhuju|Navrhuji' : 'I suggest|I propose';
-    $agree = $language === 'cs' ? 'Souhlasíš\?' : 'Do you agree\?';
-    $text = '[^\n\[\]{}<>*#_!?]+';
-    $body = '/^(?![-+]\s|h[1-6]\.\s|(?:Ahoj|Hello|Hi)[!, .])' . $text . '\. (?:' . $ask . ') ' . $text . '\. ' . $agree . '$/uD';
+    $text = [];
+    $shape = '/^\[~accountid:([A-Za-z0-9:_-]+)\] (?![-+] |h[1-6]\. |(?:Ahoj|Hello|Hi)[!, .])([^\n\[\]{}<>*#_!?]+\?)$/uD';
 
     foreach ($paragraphs as $paragraph) {
-        if (preg_match($body, $paragraph) !== 1 || preg_match('/(?:https?:\/\/|www\.|TL;DR)/iu', $paragraph) === 1) {
-            return ['questions: use only plain fact and proposal paragraphs with a question'];
+        if (preg_match($shape, $paragraph, $match) !== 1 || !in_array($match[1], $recipients, true)
+            || preg_match('/(?:https?:\/\/|www\.|TL;DR)/iu', $paragraph) === 1) {
+            return ['questions: each paragraph must start with a confirmed addressee and contain only its question'];
         }
+        $text[] = $match[2];
     }
 
-    return reportCheckLengthViolations(str_replace($mention, '', $source), 3000);
+    return reportCheckLengthViolations(implode("\n\n", $text), 3000);
 }
 
 $arguments = array_slice($argv ?? [], 1);
 if (($arguments[0] ?? '') === '--questions-only') {
-    if (count($arguments) !== 4 || $arguments[1] !== '--product-owner'
-        || $arguments[2] === 'none' || preg_match('/^[A-Za-z0-9:_-]+$/D', $arguments[2]) !== 1) {
-        fwrite(STDERR, "Usage: check-jira-comment.php --questions-only --product-owner <id> <source-file>\n");
+    $recipients = match (true) {
+        count($arguments) === 6 && $arguments[1] === '--product-owner' && $arguments[3] === '--author' => [$arguments[2], $arguments[4]],
+        count($arguments) === 4 && $arguments[1] === '--product-owner' => [$arguments[2]],
+        default => [],
+    };
+    $recipients = array_values(array_filter($recipients, static fn (string $id): bool => $id !== 'none'
+        && preg_match('/^[A-Za-z0-9:_-]+$/D', $id) === 1));
+
+    if ($recipients === []) {
+        fwrite(STDERR, "Usage: check-jira-comment.php --questions-only --product-owner <id|none> [--author <id|none>] <source-file>\n");
         exit(1);
     }
-    reportCheckFinish(jiraQuestionsOnlyViolations(reportCheckReadSource('check-jira-comment.php', $arguments[3]), $arguments[2]));
+    $source = reportCheckReadSource('check-jira-comment.php', $arguments[count($arguments) - 1]);
+    reportCheckFinish(jiraQuestionsOnlyViolations($source, $recipients));
 }
 
 $repeatReview = ($arguments[0] ?? '') === '--repeat-review';

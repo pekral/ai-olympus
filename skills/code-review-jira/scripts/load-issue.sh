@@ -729,6 +729,10 @@ def commentOut($viewIdx; $atts):
       id: (if $id == "" then null else $id end),
       author: (if ($c.author | type) == "object" then ($c.author.displayName // null) else $c.author end),
       authorAccountId: ($c.author.accountId? // $v.author.accountId? // null),
+      authorKind: (if (($c.author.accountType? // $v.author.accountType?) == "atlassian") then "human"
+                   elif (($c.author.accountType? // $v.author.accountType?) == "app") then "bot"
+                   else null end),
+      parentId: (($c.parentId // $v.parentId // null) | if . == null then null else tostring end),
       body: (if ($v.body | type) == "object" then ($v.body | adfPlain)
              elif ($c.body | type) == "object" then ($c.body | adfPlain)
              else $c.body end),
@@ -744,7 +748,7 @@ def commentsComplete($fetched; $list; $fields):
   $fetched == true and (($list | length) >= ((($fields.comment.total // 0) | tonumber? // 0)));
 
 def viewCommentIdx:
-  ((.comment.comments // []) | map({ key: ((.id // "") | tostring), value: { body: .body, created: .created, visibility: (.visibility.value // null), author: .author } }) | from_entries);
+  ((.comment.comments // []) | map({ key: ((.id // "") | tostring), value: { body: .body, created: .created, visibility: (.visibility.value // null), author: .author, parentId: .parentId, parentField: has("parentId") } }) | from_entries);
 
 def description($attachments):
   . as $doc
@@ -849,6 +853,10 @@ input as $view | input as $commentsResp | input as $subtaskDetails | input as $p
         } + ($sdesc | description($sf.attachment // [])))),
     comments: ($commentsResp.comments // [] | map(commentOut($viewCommentIdx; $att))),
     commentsComplete: commentsComplete($commentsFetched; $commentsResp.comments // []; $f),
+    reportTimelineComplete: ($commentsFetched == true and ($f.comment.total | type) == "number"
+      and ($commentsResp.comments | length) == $f.comment.total),
+    commentParentsComplete: (any($commentsResp.comments[]?; has("parentId"))
+      or any($viewCommentIdx[]; .parentField)),
     attachments: ($att | map({
       id: attachmentId,
       name: (.filename // null),
