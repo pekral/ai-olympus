@@ -77,7 +77,12 @@ function jiraSummarySectionViolations(string $section, ?array $block, bool $shar
  */
 function jiraSummaryFindingsStatus(array $body, string $icon, bool $sharedBlocker): array
 {
-    $actionable = array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line) === 1);
+    $actionable = array_filter(
+        $body,
+        static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
+            && (($match['question'] ?? '') === '' || !jiraSummaryQuestionHasAnswer($body, $index)),
+        ARRAY_FILTER_USE_BOTH,
+    );
 
     if (($actionable !== [] || $sharedBlocker) && $icon !== '⚠️') {
         return ['findings: show a warning title for an open finding or shared blocker'];

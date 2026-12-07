@@ -39,6 +39,9 @@ const JIRA_SUMMARY_STATUS = '(?:✅|⚠️)';
 const JIRA_SUMMARY_FINDING_TYPE = '/^\* (?:(?<icon>🔴|🟡|🟢) \{color:(?<colour>#[0-9a-f]{6})\}\*\((?<type>security|bug|tests|refactor|performance|documentation)\):\*\{color\}'
     . '|(?<question>ℹ️) \*\(question\):\*) \S/u';
 
+const JIRA_SUMMARY_THREAD_ANSWER = '#^  ✅ \*(?:Answer|Odpověď)\* \([^()\[\],]+, [^()\[\]]+\): \S.* '
+    . '\[(?:Source reply|Odpověď ve vlákně)\|https://[a-z0-9.-]+/browse/[A-Z][A-Z0-9_]+-[1-9][0-9]*\?focusedCommentId=[1-9][0-9]*\]$#uD';
+
 const JIRA_SUMMARY_SEVERITY_COLOURS = ['🔴' => '#ae2e24', '🟡' => '#946f00', '🟢' => '#216e4e'];
 
 const JIRA_SUMMARY_SEVERITY_ORDER = ['🔴', '🟡', '🟢', 'ℹ️'];
@@ -198,8 +201,18 @@ function jiraSummaryQuestionLines(array $body): array
 {
     return array_values(array_filter(
         $body,
-        static fn (string $line): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1 && ($match['question'] ?? '') !== '',
+        static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
+            && ($match['question'] ?? '') !== '' && !jiraSummaryQuestionHasAnswer($body, $index),
+        ARRAY_FILTER_USE_BOTH,
     ));
+}
+
+/**
+ * @param list<string> $body
+ */
+function jiraSummaryQuestionHasAnswer(array $body, int $index): bool
+{
+    return preg_match(JIRA_SUMMARY_THREAD_ANSWER, $body[$index + 1] ?? '') === 1 && !str_starts_with($body[$index + 2] ?? '', '  ');
 }
 
 /**
@@ -518,7 +531,7 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
     // A defect that already exists on the default branch is only mentioned: its one paragraph proposes the follow-up task.
     $preExisting = count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_FOLLOW_UP, $paragraphs[0]) === 1;
     $shaped = $question
-        ? $paragraphs === []
+        ? $paragraphs === [] || count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_THREAD_ANSWER, $paragraphs[0]) === 1
         : $preExisting || count($paragraphs) === 2 && preg_match(JIRA_SUMMARY_HOW_TO_FIX, $paragraphs[0]) === 1
             && (preg_match(JIRA_SUMMARY_FIX_HERE, $decision) === 1 || preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1);
 
@@ -531,7 +544,7 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
         ...$violations,
         'findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task", '
             . 'which ends with the sentence that the task is not created yet; a defect already on the default branch has only "Follow-up task"; '
-            . 'a question has no further paragraph: ' . $line,
+            . 'an open question has no further paragraph and an answered question has one attributed thread answer: ' . $line,
     ];
 }
 

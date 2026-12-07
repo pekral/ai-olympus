@@ -1,5 +1,6 @@
 {
     "agents/april.md": [
+        "skills/pr-summary/templates/jira-review-thread-reply.md",
         "skills/pr-summary/templates/pr-summary-github.md",
         "skills/pr-summary/templates/pr-summary-jira.md",
         "skills/test-assignment/templates/test-report-pr.md",

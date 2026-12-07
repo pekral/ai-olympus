@@ -218,6 +218,10 @@ final readonly class JiraSummaryTask
             return false;
         }
 
+        if (str_starts_with($href, $this->jiraIssue . '?focusedCommentId=')) {
+            return preg_match('/^\?focusedCommentId=[1-9][0-9]*$/D', substr($href, strlen($this->jiraIssue))) === 1;
+        }
+
         if (in_array($href, $this->documentationLinks, strict: true)) {
             return true;
         }

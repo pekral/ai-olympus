@@ -179,7 +179,8 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
 test('review-only Jira threads update the same report and visibly settle answered questions before replying', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
-    $shape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
+    $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
+    $reply = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/jira-review-thread-reply.md');
 
     expect($mode)->toContain('whose parent chain reaches that exact root')
         ->toContain('Keep ambiguous or incomplete answers open.')
@@ -187,5 +188,7 @@ test('review-only Jira threads update the same report and visibly settle answere
         ->toContain('A root that already exists never takes the create path.')
         ->toContain('Once Jira readback verifies the edited main comment')
         ->toContain('same source reply, reviewed revision and report change')
-        ->and($shape)->toContain('`Answered` (`Zodpovězeno`), and remove it from the open-question count.');
+        ->and($template)->toContain('✅ *Odpověď* ([jméno], [datum]): [ověřená odpověď]. [Odpověď ve vlákně|JIRA_REPLY_URL]')
+        ->and($template)->toContain('Remove the resolved question from the count of open questions')
+        ->and($reply)->toContain('[Verified pull request review|PR_REVIEW_URL]');
 });
