@@ -463,10 +463,11 @@ test('GitHub stamps the verified head on a new review-only report', function ():
             'FAKE_GH_RESPONSE' => '{"id":960,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-960"}',
         ], 'I verified the scenario.', options: ['--create', '--report-head', $head]);
         $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
-        expect($result->getExitCode())->toBe(0)
-            ->and($payload)->toBe(
-                ['body' => "I verified the scenario.\n\n<!-- cr-comment:lines=92f42212 -->\n\n<!-- cr-report-head:{$head} -->\n\n<!-- cr-comment:actor=bot -->"],
-            );
+        $expected = implode("\n\n", [
+            'I verified the scenario.', '<!-- cr-comment:lines=92f42212 -->',
+            "<!-- cr-report-head:{$head} -->", '<!-- cr-comment:actor=bot -->',
+        ]);
+        expect($result->getExitCode())->toBe(0)->and($payload)->toBe(['body' => $expected]);
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }

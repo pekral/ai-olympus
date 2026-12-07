@@ -620,9 +620,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     if " head=" in marker:
                         require(marker.endswith(matching_head), "the bound report revision changed")
                     else:
-                        header = run_bytes("jq", '-r', '.content[] | select(.type == "paragraph") | [.content[].text // ""] | join("")',
-                                           data=json.dumps(previous).encode()).decode().splitlines()
-                        require(f'Reviewed revision: {plan["revision"]}' in header, "the bound report revision is unavailable")
+                        report_headers = run_bytes("jq", "-r", '.content[] | select(.type == "paragraph") | [.content[].text // ""] | join("")',
+                                                   data=json.dumps(previous).encode()).decode().splitlines()
+                        require(f'Reviewed revision: {plan["revision"]}' in report_headers, "the bound report revision is unavailable")
                         marker += matching_head
                 document = wiki_document(marked_wiki(wiki, marker))
                 require(expected_summary(previous), "prior body is not a review summary")
