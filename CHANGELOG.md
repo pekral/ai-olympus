@@ -7,6 +7,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 - Code review lists a verified fix tracked in another task as a merge dependency. It keeps the dependency out of the fix count and checks that the fix reached the target branch before merging.
 - 🔧 **Changed**: CR tracker test scenarios now state whether each scenario is locally testable, including the exact local prerequisite or blocker. Interactive testing detects named test-account restrictions from the diff, does not bypass them with a temporary allow-listed account, and passes the verified account list and pending result to `pr-summary`. JIRA validation requires the marker and requires restricted-account reports to list the selected accounts.
 - 🐛 **Fixed**: Agent audit entries use the structured helper, which records the acting role before the timestamp.
+- Review-only carry-forward now accepts only the newest report authored by the authenticated GitHub account. A report authored by the pull-request author, or one whose marker names that author, starts a new round without falling back to an older report.
 
 ## [0.6.3] - 2026-12-07
 

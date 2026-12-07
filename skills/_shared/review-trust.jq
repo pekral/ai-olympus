@@ -38,6 +38,24 @@ def review_reports:
 def newest_trusted_report:
   [review_reports[] | select(trusted_review)] | sort_by(.createdAt // "") | last // empty;
 
+# carry_forward_pr_author — the input is a trusted review candidate. True when the PR author is also its author,
+# or when its marker names the PR author. `review-carry-forward.sh decide` uses this only after selecting the newest
+# trusted report: excluding it before selection would incorrectly reuse an older report. Other consumers deliberately
+# keep `newest_trusted_report`, because this rule is specific to reuse rather than to merge evidence or finding history.
+def canonical_github_author: type == "string" and length > 0;
+def same_github_login($left; $right):
+  ($left | canonical_github_author) and ($right | canonical_github_author)
+  and (($left | ascii_downcase) == ($right | ascii_downcase));
+def carry_forward_pr_author($pr_author):
+  same_github_login(.author; $pr_author)
+  or (($pr_author | canonical_github_author) and (.body | type) == "string"
+      and ((.body | ascii_downcase) | contains("<!-- cr-comment:actor=\($pr_author | ascii_downcase) -->")));
+
+# trusted_review($pr_author) — the carry-forward overload of trusted_review. It keeps the generic zero-argument
+# predicate intact for merge evidence and finding history, while decide rejects a selected PR-author report in place.
+def trusted_review($pr_author):
+  ($pr_author | canonical_github_author) and trusted_review and (carry_forward_pr_author($pr_author) | not);
+
 # trusted_github_comment — the input is one GitHub loader comment, review submission, or line-anchored review
 # comment. True when a write-access account wrote it and it carries no agent marker.
 def trusted_github_comment:

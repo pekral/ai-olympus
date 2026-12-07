@@ -37,9 +37,10 @@
 #   1. The pull request, through skills/code-review-github/scripts/load-issue.sh only.
 #   2. The newest trusted review: `newest_trusted_report` in review-trust.jq, the newest pull-request review or
 #      legacy `cr-comment` comment that passes `trusted_review` (write-access association and a `cr-comment` marker
-#      that names its own author). A review is read through `cr_review_meta_unwrap` (cr-header.sh), and a review
-#      body without exactly one hidden record is `newest review unusable: report unreadable`. Only the newest is
-#      read. When it fails a check below, the round runs; the script never falls back to an older one.
+#      that names its own author). `gh api user --jq .login` must name the candidate author, and neither its author
+#      nor its marker may name the pull-request author. A review is read through `cr_review_meta_unwrap`
+#      (cr-header.sh), and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
+#      Only the newest is read. When it fails a check below, the round runs; the script never falls back to an older one.
 #   3. Its header, in the strict view of `cr_header_canonical` (cr-header.sh, the one header parser), then
 #      check-cr-header.sh, then `extract-findings.sh --header` (the body must still parse as a review report).
 #      A review is carried forward only when its header block holds nothing but canonical lines, every label is
@@ -147,6 +148,10 @@
 #
 # Fail-closed table — every row starts the round. The reason printed:
 #   no trusted review                                  no comment or review passes `trusted_review`
+#   authenticated GitHub account unreadable            `gh api user --jq .login` failed or returned an invalid login
+#   newest review is authored by pull-request author   the newest candidate author or marker names the PR author
+#   newest review is not authored by authenticated GitHub account
+#                                                      the newest candidate author differs from `gh api user --jq .login`
 #   context unreadable                                 a loader failed, a payload has the wrong shape, or the
 #                                                      line-anchored review comments were not read in full
 #   source not supported                               the source is Bugsnag or not a recognised reference
@@ -220,6 +225,7 @@ SKILL_ROOT="$(command_skill_root)" || exit 3
 GITHUB_LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 JIRA_LOADER="$SKILL_ROOT/code-review-jira/scripts/load-issue.sh"
 EXTRACT="$SKILL_ROOT/_shared/extract-findings.sh"
+GITHUB=(gh)
 # The one header parser; cr_header_canonical gives the strict view the decision relies on.
 # shellcheck source=../../skills/_shared/cr-header.sh
 source "$SKILL_ROOT/_shared/cr-header.sh"
@@ -242,6 +248,7 @@ JIRA_KEY_SHAPE='^[A-Z][A-Z0-9_]+-[0-9]+$'
 JIRA_URL_SHAPE='^https://[A-Za-z0-9.-]+\.atlassian\.net/(browse/[A-Z][A-Z0-9_]+-[0-9]+|.*[?&]selectedIssue=[A-Z][A-Z0-9_]+-[0-9]+)'
 SHA_SHAPE='^([0-9a-f]{40}|[0-9a-f]{64})$'
 SHA256_SHAPE='^[0-9a-f]{64}$'
+GITHUB_LOGIN_SHAPE='^[A-Za-z0-9-]{1,39}$'
 BRANCH_SHAPE='^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$'
 COUNTS_SHAPE=$'^Critical (0|[1-9][0-9]*) \xc2\xb7 Moderate (0|[1-9][0-9]*)$'
 VERDICT_SHAPE=$'^(yes|no) \xe2\x80\x94 assignment met: (yes|no|no linked issue) \xc2\xb7 open Critical: (0|[1-9][0-9]*)( \xc2\xb7 .+)?$'
@@ -362,6 +369,14 @@ load_pr() {
   load_github "$1" "$TMP/pr.json" || return 1
   jq -e --argjson n "$number" '.kind == "pr" and .number == $n and (.repo.nameWithOwner | type) == "string"
     and ((.comments // []) | type) == "array"' "$TMP/pr.json" >/dev/null 2>&1
+}
+
+# authenticated_github_actor — the actual GitHub account that may carry a report forward, or exit 1.
+authenticated_github_actor() {
+  local actor
+  actor="$("${GITHUB[@]}" api user --jq .login 2>/dev/null)" || return 1
+  [[ "$actor" =~ $GITHUB_LOGIN_SHAPE ]] || return 1
+  printf '%s' "$actor"
 }
 
 # issue_url_key <GitHub issue URL> — one spelling per issue: no `www.`, no trailing slash. The shape check already ran.
@@ -519,9 +534,11 @@ cmd_decide() {
   new_tmp
   REASONS=()
   READS=()
-  local review_url='' revision='' recorded_fp='' current_fp='' recorded_afp='' current_afp='' review_time=''
+  local review_url='' revision='' recorded_fp='' current_fp='' recorded_afp='' current_afp='' review_time='' actor='' trust='' operator_candidate=0
 
   if ! load_pr "$PR_URL"; then
+    reason 'context unreadable'
+  elif ! jq -e '.author | type == "string" and length > 0' "$TMP/pr.json" >/dev/null 2>&1; then
     reason 'context unreadable'
   else
     jq -c -L "$SKILL_ROOT/_shared" 'include "review-trust"; newest_trusted_report' "$TMP/pr.json" >"$TMP/review.json"
@@ -530,14 +547,33 @@ cmd_decide() {
     else
       review_url="$(jq -r '.url // ""' "$TMP/review.json")"
       review_time="$(jq -r '.createdAt // ""' "$TMP/review.json")"
-      if jq -j '.body' "$TMP/review.json" | cr_review_meta_unwrap "$(jq -r '.home' "$TMP/review.json")" >"$TMP/review.md"; then
-        read_review_header
+      read_done 'github api user'
+      if ! actor="$(authenticated_github_actor)"; then
+        reason 'authenticated GitHub account unreadable'
       else
-        reason 'newest review unusable: report unreadable'
+        trust="$(jq -r -L "$SKILL_ROOT/_shared" --arg pr_author "$(jq -r '.author' "$TMP/pr.json")" --arg actor "$actor" '
+          include "review-trust";
+          if (trusted_review($pr_author) | not) then "pull-request-author"
+          elif same_github_login(.author; $actor) then "authenticated-actor"
+          else "other-account" end' "$TMP/review.json")"
+        case "$trust" in
+        pull-request-author) reason 'newest review is authored by pull-request author' ;;
+        authenticated-actor)
+          operator_candidate=1
+          if jq -j '.body' "$TMP/review.json" | cr_review_meta_unwrap "$(jq -r '.home' "$TMP/review.json")" >"$TMP/review.md"; then
+            read_review_header
+          else
+            reason 'newest review unusable: report unreadable'
+          fi
+          ;;
+        *) reason 'newest review is not authored by authenticated GitHub account' ;;
+        esac
       fi
-      check_head
-      check_assignment
-      check_feedback "$review_time"
+      if [[ "$operator_candidate" -eq 1 ]]; then
+        check_head
+        check_assignment
+        check_feedback "$review_time"
+      fi
     fi
   fi
 
@@ -1020,6 +1056,7 @@ self_test() {
   local pr_url='https://github.com/acme/shop/pull/7' issue_url='https://github.com/acme/shop/issues/3'
   GITHUB_LOADER="$tmp/github-loader.sh"
   JIRA_LOADER="$tmp/jira-loader.sh"
+  GITHUB=("$tmp/github.sh")
   cat >"$GITHUB_LOADER" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
@@ -1034,7 +1071,12 @@ EOF
 #!/usr/bin/env bash
 cat "$fx/jira.json"
 EOF
-  chmod +x "$GITHUB_LOADER" "$JIRA_LOADER"
+  cat >"${GITHUB[0]}" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'api user --jq .login' ]] || exit 3
+printf '%s\n' leonardo-bot
+EOF
+  chmod +x "$GITHUB_LOADER" "$JIRA_LOADER" "${GITHUB[0]}"
   jira_actor_account_id() { printf 'acc-operator'; }
   jira_current_actor_digest() { printf '0123456789abcdef'; }
 
@@ -1046,9 +1088,9 @@ EOF
   }
   # pr_fixture <head> <comments-file> [extra-jq] — the pull request payload.
   pr_fixture() {
-    jq -n -c --arg head "$1" --slurpfile c "$2" --arg issue "$issue_url" --arg base "$base_oid" \
+    jq -n -c --arg head "$1" --slurpfile c "$2" --arg issue "$issue_url" --arg base "$base_oid" --arg author "${PR_AUTHOR:-author}" \
       '{kind: "pr", number: 7, url: "https://github.com/acme/shop/pull/7", repo: {nameWithOwner: "acme/shop", isPrivate: false},
-        title: "Add the export", body: "Closes #3", headRefOid: $head, baseRefName: "main", baseRefOid: $base, comments: $c,
+        author: $author, title: "Add the export", body: "Closes #3", headRefOid: $head, baseRefName: "main", baseRefOid: $base, comments: $c,
         reviews: [], reviewComments: [], reviewCommentsComplete: true, closingIssues: [{url: $issue}]}' \
       | jq -c "${3:-.}" >"$fx/pr.json"
   }
@@ -1117,21 +1159,50 @@ EOF
 
   # Everything matches.
   pr_fixture "$head" "$fx/c-good.jsonl"
-  decide_case 'an unchanged head and assignment carry the review forward' "$CF and .review_url == \"$pr_url#issuecomment-1\"
+  decide_case 'an authenticated operator report carries the review forward' "$CF and .review_url == \"$pr_url#issuecomment-1\"
     and .current_fingerprint == .recorded_fingerprint and .current_assignment == .recorded_assignment" -- --pr-url "$pr_url"
   expect 'every outbound read is named once for the audit ledger' "$(jq -e --arg pr "$pr_url" --arg issue "$issue_url" '
-      .reads == ["github loader: \($pr)", "git ls-remote origin refs/pull/7/head refs/heads/main",
+      .reads == ["github loader: \($pr)", "github api user", "git ls-remote origin refs/pull/7/head refs/heads/main",
         "git fetch origin refs/pull/7/head refs/heads/main", "github loader: \($issue)"]' <<<"$out" >/dev/null 2>&1 && echo 0 || echo 1)"
   out="$(ls -A "$work/.claude/run/review-carry-forward"; "${g[@]}" -C "$work" for-each-ref --format='%(refname)' | grep -v -e '^refs/heads/' -e '^refs/remotes/origin/' || true)"
   expect 'the fetch leaves no run directory, no extra ref, and no FETCH_HEAD' \
     "$([[ -z "$out" && ! -e "$work/.git/FETCH_HEAD" ]] && echo 0 || echo 1)"
   decide_case 'the closed issue passed as --source carries the review forward too' "$CF" -- --pr-url "$pr_url" --source "$issue_url"
 
+  # A PR author cannot self-approve a report for reuse. The newest candidate is rejected in either report home.
+  review "$head" "$fp" "$afp" >"$fx/pr-author.md"
+  marked "$fx/pr-author.md" author
+  comment author OWNER 2026-10-02T11:00:00Z "$fx/pr-author.md" 2 >"$fx/c-author.jsonl"
+  pr_fixture "$head" "$fx/c-author.jsonl"
+  decide_case 'a legacy comment by the pull-request author never carries the review forward' \
+    "$(round_for 'newest review is authored by pull-request author')" -- --pr-url "$pr_url"
+  PR_AUTHOR='Author'
+  pr_fixture "$head" "$fx/c-author.jsonl"
+  decide_case 'GitHub login comparison is case insensitive for the pull-request author' \
+    "$(round_for 'newest review is authored by pull-request author')" -- --pr-url "$pr_url"
+  PR_AUTHOR='dependabot[bot]'
+  pr_fixture "$head" "$fx/c-good.jsonl"
+  decide_case 'a bot-authored pull request may carry an authenticated operator report forward' "$CF" -- --pr-url "$pr_url"
+  unset PR_AUTHOR
+
+  cp "$fx/good.md" "$fx/c-author-marker.md"
+  marked "$fx/c-author-marker.md" author
+  comment leonardo-bot OWNER 2026-10-02T11:00:00Z "$fx/c-author-marker.md" 2 >"$fx/c-author-marker.jsonl"
+  pr_fixture "$head" "$fx/c-author-marker.jsonl"
+  decide_case 'a pull-request author marker rules out an otherwise valid operator report' \
+    "$(round_for 'newest review is authored by pull-request author')" -- --pr-url "$pr_url"
+  local fixture_github="${GITHUB[0]}"
+  GITHUB=(false)
+  pr_fixture "$head" "$fx/c-good.jsonl"
+  decide_case 'an unavailable authenticated account never carries a report forward' \
+    "$(round_for 'authenticated GitHub account unreadable')" -- --pr-url "$pr_url"
+  GITHUB=("$fixture_github")
+
   # The hidden record of a pull-request review is a report too, and the newest trusted report wins across both homes.
-  # with_review <body-file> <submittedAt> [state] — add one review of leonardo-bot to the pull request payload.
+  # with_review <body-file> <submittedAt> [state] [author] — add one review to the pull request payload.
   with_review() {
-    jq -c --rawfile b "$1" --arg t "$2" --arg s "${3:-COMMENTED}" \
-      '.reviews += [{author: "leonardo-bot", authorAssociation: "OWNER", state: $s, body: $b, submittedAt: $t, url: null}]' \
+    jq -c --rawfile b "$1" --arg t "$2" --arg s "${3:-COMMENTED}" --arg a "${4:-leonardo-bot}" \
+      '.reviews += [{author: $a, authorAssociation: "OWNER", state: $s, body: $b, submittedAt: $t, url: null}]' \
       "$fx/pr.json" >"$fx/pr.next" && mv "$fx/pr.next" "$fx/pr.json"
   }
   { review "$head" "$fp" "$afp" | cr_review_meta_wrap; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-good.md"
@@ -1140,6 +1211,21 @@ EOF
   pr_fixture "$head" /dev/null
   with_review "$fx/review-good.md" 2026-10-02T11:00:00Z
   decide_case 'the hidden record of a pull-request review carries the review forward' "$CF and (.review_url // \"\") == \"\"" -- --pr-url "$pr_url"
+  { review "$head" "$fp" "$afp" | cr_review_meta_wrap; printf '\n<!-- cr-comment:actor=author -->\n'; } >"$fx/review-author.md"
+  pr_fixture "$head" /dev/null
+  with_review "$fx/review-author.md" 2026-10-02T11:00:00Z COMMENTED author
+  decide_case 'a pull-request review by the pull-request author never carries the review forward' \
+    "$(round_for 'newest review is authored by pull-request author')" -- --pr-url "$pr_url"
+  { cat "$fx/c-good.jsonl"; cat "$fx/c-author.jsonl"; } >"$fx/c-newest-author.jsonl"
+  pr_fixture "$head" "$fx/c-newest-author.jsonl"
+  decide_case 'a newer pull-request author report never falls back to an older operator report' \
+    "$(round_for 'newest review is authored by pull-request author')" -- --pr-url "$pr_url"
+  review "$head" "$fp" "$afp" >"$fx/other.md"
+  marked "$fx/other.md" other
+  { cat "$fx/c-good.jsonl"; comment other COLLABORATOR 2026-10-02T12:00:00Z "$fx/other.md" 3; } >"$fx/c-other.jsonl"
+  pr_fixture "$head" "$fx/c-other.jsonl"
+  decide_case 'a newer report by another account never falls back to an older operator report' \
+    "$(round_for 'newest review is not authored by authenticated GitHub account')" -- --pr-url "$pr_url"
   pr_fixture "$head" "$fx/c-good.jsonl"
   with_review "$fx/review-old.md" 2026-10-02T11:00:00Z
   decide_case 'a newer review record wins over an older legacy cr-comment' "$(round_for 'diff changed')" -- --pr-url "$pr_url"
@@ -1224,6 +1310,9 @@ EOF
   comment eve COLLABORATOR 2026-10-02T11:00:00Z "$fx/good.md" 2 >"$fx/c.jsonl"
   pr_fixture "$head" "$fx/c.jsonl"
   decide_case 'a marker that names another actor is not a review' "$(round_for 'no trusted review')" -- --pr-url "$pr_url"
+  comment leonardo-bot OWNER 2026-10-02T11:00:00Z "$fx/pr-author.md" 2 >"$fx/c.jsonl"
+  pr_fixture "$head" "$fx/c.jsonl"
+  decide_case 'a marker matching the pull-request author on another account is not a review' "$(round_for 'no trusted review')" -- --pr-url "$pr_url"
 
   # The newest trusted review fails a check: the round runs, and an older valid review is never used instead.
   printf '# Some notes\n\nNot a review.\n' >"$fx/notes.md"
