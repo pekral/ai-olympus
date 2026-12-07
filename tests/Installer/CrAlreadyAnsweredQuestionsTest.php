@@ -21,5 +21,6 @@ test('the code review reads every jira and pull request comment and never re-ask
         'questions already answered in a later comment — a reply on the same thread, another comment on the PR, or a comment on the tracker item',
     );
 
-    expect($rule)->toContain('A question that somebody already answered there is never asked again');
+    expect($rule)->toContain('`@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*');
+    expect(packageSource('rules/code-review/review-process.md'))->toContain('A verified, explicit answer closes the question.');
 });

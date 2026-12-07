@@ -248,7 +248,8 @@ test('process-code-review drives its loop through the review state and keeps com
             'the `maxIterations` cap (the default-branch manifest key `review.max-iterations`), a finding\'s status, or what this skill may publish',
         )
         ->toContain('`<commands>/_shared/review-state.sh init`')
-        ->toContain('Record the round with `review-state.sh record` (from round 2 on, with the delta\'s changed files).')
+        ->toContain('Before `review-state.sh record`, apply *Re-check assignment decisions before convergence*')
+        ->toContain('From round 2 on, record the delta\'s changed files.')
         ->toContain('run `review-state.sh scope` on the next delta with `--numstat` (a `full` scope reviews the whole PR diff again')
         ->toContain('Record each decision with `review-state.sh defer … --reason <why>`')
         ->toContain('then run `review-state.sh evaluate --final`.')
