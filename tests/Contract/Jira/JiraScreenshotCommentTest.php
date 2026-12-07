@@ -286,6 +286,7 @@ test('the public Jira publisher requires a bound dispatch and confirms its sole 
     'rest-edit-add-media', 'rest-edit-protect-media', 'edit-dropped-question',
     'questions-one', 'questions-lost', 'questions-invalid', 'questions-stale', 'report-new', 'report-update',
     'report-link-comment', 'report-link-description', 'report-link-other', 'report-link-label', 'report-link-removed',
+    'report-link-path', 'report-link-text-path',
 ]);
 
 test('the Jira media probe binds the public attachment bytes and accepts only the exact media redirect', function (): void {
