@@ -244,7 +244,7 @@ if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" ]]; then
     .fields.description = $d
     | if ($mode | startswith("pr-")) then
         .fields.comment.comments[0].body.content[0].content += [
-          {type: "text", text: " "},
+          {type: "text", text: " PR:"},
           {type: "inlineCard", attrs: {url: "https://github.com/fixture/shop/pull/8#issuecomment-99"}},
           {type: "text", text: " https://github.com/FIXTURE/SHOP/pull/9 https://github.com/fixture/shop/pull/9/files"}
         ]
@@ -920,7 +920,7 @@ if command -v gh >/dev/null 2>&1; then
     | [
         ($search[].url, $issue.comments[].body)
         | strings
-        | scan("(?<![A-Za-z0-9./:@%-])https://github\\.com/([a-z0-9-]+/(?!\\.{1,2}/)[a-z0-9_.-]+/pull/[1-9][0-9]*)(?![a-z0-9_%-])"; "i")
+        | scan("(?<![/@%])https://github\\.com/([a-z0-9-]+/(?!\\.{1,2}/)[a-z0-9_.-]+/pull/[1-9][0-9]*)(?![a-z0-9_%-])"; "i")
         | "https://github.com/" + (.[0] | ascii_downcase)
       ]
     | unique[]
