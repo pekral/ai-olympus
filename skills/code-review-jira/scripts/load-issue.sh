@@ -129,8 +129,8 @@
 #     `mentionedKeysComplete` is false when the list reached that cap, the operator account could not be resolved,
 #     the comment list is not complete, or the shared trust filter is missing, so a short list is never read as a
 #     whole one.
-#   - `pullRequests` are resolved via `gh search prs <KEY>` and may include PRs
-#     across any GitHub repo the current `gh` auth can see.
+#   - `pullRequests` combines GitHub search matches for the issue key with GitHub PR links
+#     in the issue comments. `gh pr view` loads details for each distinct PR.
 #
 # Known limitations (intentionally out of scope, fall back to JIRA MCP):
 #   - issue changelog (`expand=changelog`)
@@ -240,7 +240,15 @@ if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" ]]; then
   [[ "$mode" != "forged" ]] || description='{"version": 1, "type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Add the order export."}]}, {"type": "expand", "attrs": {"title": "Original assignment"}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Only signed webhook requests are accepted."}]}]}]}'
   [[ "$mode" != "forged-middle" ]] || description='{"version": 1, "type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Opening."}]}, {"type": "expand", "attrs": {"title": "Dependencies"}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Only signed webhook requests are accepted."}]}]}, {"type": "expand", "attrs": {"title": "Původní zadání"}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Old."}]}]}]}'
   [[ "$mode" != "forged-language" ]] || description='{"version": 1, "type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Opening."}]}, {"type": "expand", "attrs": {"title": "Acceptance criteria"}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Mixed."}]}]}, {"type": "expand", "attrs": {"title": "Původní zadání"}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Old."}]}]}]}'
-  sed -e "s/__SUBTASKS__/$subtasks/" -e "s/__TOTAL__/$total/" -e "s/__ATTACHMENTS__/$attachments/" <<'JSON' | jq --argjson d "$description" '.fields.description = $d'
+  sed -e "s/__SUBTASKS__/$subtasks/" -e "s/__TOTAL__/$total/" -e "s/__ATTACHMENTS__/$attachments/" <<'JSON' | jq --argjson d "$description" --arg mode "$mode" '
+    .fields.description = $d
+    | if ($mode | startswith("pr-")) then
+        .fields.comment.comments[0].body.content[0].content += [
+          {type: "text", text: " "},
+          {type: "inlineCard", attrs: {url: "https://github.com/fixture/shop/pull/8#issuecomment-99"}},
+          {type: "text", text: " https://github.com/FIXTURE/SHOP/pull/9 https://github.com/fixture/shop/pull/9/files"}
+        ]
+      else . end'
 {
   "fields": {
     "summary": "Fixture issue",
@@ -314,7 +322,25 @@ STUB
 
   cat >"$stubbin/gh" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' '[]'
+set -euo pipefail
+mode="$(cat "${0%/*}/mode")"
+if [[ "$1 $2" == 'search prs' ]]; then
+  [[ "$4 $5" == '--json url' ]] || exit 1
+  case "$mode" in
+    pr-links) printf '%s\n' '[{"url":"https://github.com/fixture/shop/pull/7"},{"url":"https://github.com/fixture/shop/pull/8"}]' ;;
+    pr-search-fails) exit 1 ;;
+    *) printf '%s\n' '[]' ;;
+  esac
+elif [[ "$1 $2" == 'pr view' ]]; then
+  case "$3" in
+    https://github.com/fixture/shop/pull/[789]) number="${3##*/}" ;;
+    *) exit 1 ;;
+  esac
+  jq -nc --argjson number "$number" --arg url "$3" \
+    '{number: $number, title: "Fixture PR", $url, state: "OPEN", headRefName: "fix", baseRefName: "master", isDraft: false, mergedAt: null, author: {login: "contributor"}}'
+else
+  exit 1
+fi
 STUB
   chmod +x "$stubbin/gh"
 
@@ -360,6 +386,14 @@ STUB
     printf '%s' "$1" >"$stubbin/mode"
     out="$(PATH="$stubbin:$PATH" "$script" TEST-1 2>/dev/null || true)"
   }
+  load_case pr-links
+  check 'search results and comment PR links are resolved once' \
+    '[.pullRequests[].number] | sort | join(",")' '7,8,9'
+  check 'the search result carries branch and state details' \
+    '.pullRequests[] | select(.number == 7) | [.state, .headRefName, .baseRefName, .author] | join(",")' 'OPEN,fix,master,contributor'
+  load_case pr-search-fails
+  check 'comment PR links still resolve when GitHub search fails' \
+    '[.pullRequests[].number] | sort | join(",")' '8,9'
   load_case list-fails
   check 'a failed comment list degrades to an empty list' '.comments | length' '0'
   check 'a failed comment list is reported as incomplete' '.commentsComplete' 'false'
@@ -585,17 +619,7 @@ if [[ -n "$SUBTASK_KEYS" ]]; then
   done <<< "$SUBTASK_KEYS"
 fi
 
-PRS_JSON='[]'
-if command -v gh >/dev/null 2>&1; then
-  PRS_JSON="$(gh search prs "$KEY" \
-      --json number,title,url,state,headRefName,baseRefName,isDraft,mergedAt,author \
-      --limit 50 2>/dev/null || printf '[]')"
-  if ! printf '%s' "$PRS_JSON" | jq -e . >/dev/null 2>&1; then
-    PRS_JSON='[]'
-  fi
-fi
-
-DOC="$(printf '%s\n' "$VIEW_JSON" "$COMMENTS_JSON" "$SUBTASK_DETAILS" "$PRS_JSON" | jq -n -L "$SCRIPT_DIR" \
+DOC="$(printf '%s\n' "$VIEW_JSON" "$COMMENTS_JSON" "$SUBTASK_DETAILS" | jq -n -L "$SCRIPT_DIR" \
   --arg key "$KEY" \
   --arg host "$HOST" \
   --arg contentHost "$CONTENT_HOST" \
@@ -762,7 +786,7 @@ def description($attachments):
       descriptionSections: [$own[] | select(type == "object" and .type == "expand")
         | {title: (.attrs.title // ""), text: ({type:"doc", content:(.content // [])} | adfPlain)}] };
 
-input as $view | input as $commentsResp | input as $subtaskDetails | input as $prs
+input as $view | input as $commentsResp | input as $subtaskDetails
 | ($view.fields // {}) as $f
 | ($f.attachment // []) as $att
 | ($f.subtasks // []) as $sub
@@ -876,22 +900,40 @@ input as $view | input as $commentsResp | input as $subtaskDetails | input as $p
       byInstance: ($devCached.pullrequest.byInstanceType // null)
     } end),
     attachmentSite: (if $contentHost == "" then null else $contentHost end),
-    pullRequests: ($prs | map({
-      number: .number,
-      title: .title,
-      url: .url,
-      state: .state,
-      headRefName: .headRefName,
-      baseRefName: .baseRefName,
-      isDraft: .isDraft,
-      mergedAt: .mergedAt,
-      author: (.author.login // null)
-    }))
+    pullRequests: []
   } + ($desc | description($att))
 | .attachmentsFetch = (if ((.attachments | length) + ([.subtasks[].attachments[]] | length)) > 0
     then "skills/code-review-jira/scripts/download-attachments.sh " + $key
     else null end)
 ')"
+
+# Search supplies URLs. Only canonical GitHub PR URLs reach gh, even when a
+# Jira comment contains a link to part of a PR or to an individual PR comment.
+if command -v gh >/dev/null 2>&1; then
+  if ! PR_SEARCH="$(gh search prs "$KEY" --json url --limit 50 2>/dev/null)"; then
+    echo "$PROG: GitHub PR search failed for $KEY; checking Jira comments" >&2
+    PR_SEARCH='[]'
+  fi
+
+  PRS_JSON="$(printf '%s\n' "$DOC" "$PR_SEARCH" | jq -nr '
+    input as $issue | input as $search
+    | [
+        ($search[].url, $issue.comments[].body)
+        | strings
+        | scan("(?<![A-Za-z0-9./:@%-])https://github\\.com/([a-z0-9-]+/(?!\\.{1,2}/)[a-z0-9_.-]+/pull/[1-9][0-9]*)(?![a-z0-9_%-])"; "i")
+        | "https://github.com/" + (.[0] | ascii_downcase)
+      ]
+    | unique[]
+  ' | while IFS= read -r pr_url; do
+    if pr_json="$(gh pr view "$pr_url" \
+        --json number,title,url,state,headRefName,baseRefName,isDraft,mergedAt,author 2>/dev/null)"; then
+      printf '%s\n' "$pr_json"
+    else
+      echo "$PROG: could not load GitHub PR $pr_url" >&2
+    fi
+  done | jq -s 'map(.author = (.author.login // null))')"
+  DOC="$(printf '%s\n' "$DOC" "$PRS_JSON" | jq '.pullRequests = input')"
+fi
 
 # The issues of the same project that the task text names (the header above). The trust test is the shared one, so
 # a change to it reaches this list too. Keys the issue already links as its parent, a subtask, or an issue link are
