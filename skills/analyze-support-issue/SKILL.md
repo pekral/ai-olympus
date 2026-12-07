@@ -106,7 +106,7 @@ Fill in `templates/support-comment-jira.md` in the language from step 3. It owns
    A failed check sends you back to step 6. After the third failed check, end the run with a non-zero exit and the last violations, and publish nothing.
 2. Publish with `skills/code-review-jira/scripts/upsert-comment.sh <KEY> <source-file> support-analysis`. The helper updates this account's earlier analysis in place and never touches a comment of another namespace, such as a code-review comment.
 3. When the helper exits 2 or 3, use the fallback `@rules/jira/general.md` sanctions, with the `support-analysis` marker. When the session has no JIRA MCP tool, end the run with a non-zero exit and the helper's stderr, and publish nothing else.
-4. Read the comment back with `acli jira workitem view <KEY> --fields comment --json`. Its first top-level node must be the `heading` `TL;DR`, and the nodes must include a `bulletList` and a `blockquote`. A single `paragraph` node, or a text node carrying `h2.`, `{quote}`, or a leading `* `, means the conversion failed: end the run with a non-zero exit and the helper's error, and publish nothing else.
+4. Read the comment back with `acli jira workitem view <KEY> --fields comment --json`. Its first top-level node must be a `paragraph` starting with the strong verdict, and the nodes must include a `bulletList` and a `blockquote`. A single `paragraph` node, or a text node carrying `h2.`, `{quote}`, or a leading `* `, means the conversion failed: end the run with a non-zero exit and the helper's error, and publish nothing else.
 
 ---
 
@@ -118,5 +118,5 @@ One TL;DR JIRA comment on the issue, in the shape of `templates/support-comment-
 ## Done when
 - The comment carries a verdict for every problem the issue reports, and every statement in it has evidence from this run.
 - Every gap names the check that closes it and the role that runs it.
-- `check-comment.php` exited 0, the rest of step 7 passed, and the read-back shows the rendered `TL;DR` heading, list, and quote.
+- `check-comment.php` exited 0, the rest of step 7 passed, and the read-back shows the verdict paragraph, list, and quote.
 - Or step 2 found the earlier analysis still current, and the run published nothing.

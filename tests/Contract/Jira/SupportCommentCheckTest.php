@@ -13,7 +13,6 @@ function runSupportCommentCheck(string $source): Process
 function validSupportTldr(): string
 {
     return implode("\n", [
-        'h2. TL;DR',
         '*Aplikace funguje správně — postup v nápovědě chybí.* Nastavení je snadný krok a jiná cesta je nemožná.',
         '* *Co se děje:* Klient volal z čísla 777123456789 kvůli faktuře 2026100700.',
         '* *Co udělat teď:* Support — pošle klientovi odpověď níže.',
@@ -34,7 +33,7 @@ test('a support TL;DR with lookalike words, plain numbers, and links passes the 
         ->and($process->getOutput())->toBe('');
 });
 
-test('a support TL;DR that passes the check converts to a heading, a bullet list, and a quote', function (): void {
+test('a support TL;DR that passes the check converts to a verdict paragraph, a bullet list, and a quote', function (): void {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
     $process->setInput(validSupportTldr());
@@ -44,9 +43,9 @@ test('a support TL;DR that passes the check converts to a heading, a bullet list
     $adf = json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
 
     expect(array_column($adf['content'], 'type'))
-        ->toBe(['heading', 'paragraph', 'bulletList', 'paragraph', 'blockquote', 'rule', 'paragraph'])
+        ->toBe(['paragraph', 'bulletList', 'paragraph', 'blockquote', 'rule', 'paragraph'])
         ->and(str_contains($process->getOutput(), '{quote}'))->toBeFalse()
-        ->and(str_contains($process->getOutput(), 'h2.'))->toBeFalse();
+        ->and(str_contains($process->getOutput(), 'TL;DR'))->toBeFalse();
 });
 
 test('a source that is not a TL;DR the converter renders intact fails the check', function (string $source, string $violation): void {
@@ -55,17 +54,19 @@ test('a source that is not a TL;DR the converter renders intact fails the check'
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: format: ' . $violation);
 })->with([
-    'dash bullet' => ["h2. TL;DR\n- Co se děje", 'Markdown: - Co se děje'],
-    'Markdown bold' => ["h2. TL;DR\n**Chyba v aplikaci.**", 'Markdown: **Chyba v aplikaci.**'],
-    'Markdown heading' => ["h2. TL;DR\n## Co se děje", 'Markdown: ## Co se děje'],
-    'Markdown link' => ["h2. TL;DR\nČlánek [Nápověda](https://support.example.com).", 'Markdown: Článek [Nápověda](https://support.example.com).'],
-    'missing TL;DR heading' => ["h2. Co se děje\nText.", 'the first line must be h2. TL;DR'],
-    'multi-line quote' => ["h2. TL;DR\n{quote}Dobrý den,\nděkujeme.{quote}", 'a quote must open and close on one line: {quote}Dobrý den,'],
-    'second heading' => ["h2. TL;DR\nText.\nh2. Co se děje", 'a second heading: h2. Co se děje'],
+    'dash bullet' => ["*Verdikt.*\n- Co se děje", 'Markdown: - Co se děje'],
+    'Markdown bold' => ["*Verdikt.*\n**Chyba v aplikaci.**", 'Markdown: **Chyba v aplikaci.**'],
+    'Markdown heading' => ["*Verdikt.*\n## Co se děje", 'Markdown: ## Co se děje'],
+    'Markdown link' => ["*Verdikt.*\nČlánek [Nápověda](https://support.example.com).", 'Markdown: Článek [Nápověda](https://support.example.com).'],
+    'legacy summary heading' => ["h2. TL;DR\n*Verdikt.*", 'a heading: h2. TL;DR'],
+    'missing verdict' => ['Text.', 'the first line must start with a bold verdict'],
+    'summary label' => ['*TL;DR:* Popis.', 'a summary label: *TL;DR:* Popis.'],
+    'multi-line quote' => ["*Verdikt.*\n{quote}Dobrý den,\nděkujeme.{quote}", 'a quote must open and close on one line: {quote}Dobrý den,'],
+    'second heading' => ["*Verdikt.*\nText.\nh2. Co se děje", 'a heading: h2. Co se děje'],
 ]);
 
 test('an estimating word fails the check, matched as a whole word in Czech and in English', function (string $sentence, string $word): void {
-    $process = runSupportCommentCheck("h2. TL;DR\n" . $sentence);
+    $process = runSupportCommentCheck("*Verdikt.*\n" . $sentence);
 
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: estimate: ' . $word);
@@ -78,7 +79,7 @@ test('an estimating word fails the check, matched as a whole word in Czech and i
 ]);
 
 test('a developer token fails the check', function (string $sentence, string $token): void {
-    $process = runSupportCommentCheck("h2. TL;DR\n" . $sentence);
+    $process = runSupportCommentCheck("*Verdikt.*\n" . $sentence);
 
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toContain('violation: developer token: ' . $token);
@@ -90,7 +91,7 @@ test('a developer token fails the check', function (string $sentence, string $to
 ]);
 
 test('a source over 1 500 characters fails the check', function (): void {
-    $process = runSupportCommentCheck("h2. TL;DR\n" . str_repeat('ž', 1_491));
+    $process = runSupportCommentCheck("*Verdikt.*\n" . str_repeat('ž', 1_490));
 
     expect($process->getExitCode())->toBe(2)
         ->and($process->getOutput())->toBe("violation: length: 1501 characters, the limit is 1500\n");

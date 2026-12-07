@@ -13,8 +13,8 @@ declare(strict_types = 1);
  * - it carries no developer token: a file extension, `::`, `->`, inline code, a code
  *   block, or a hexadecimal hash (10 to 40 hex characters with at least one letter, so a
  *   phone or an invoice number is not a hash);
- * - it is a TL;DR the ADF converter renders intact: `h2. TL;DR` is the first line and the
- *   only heading, every `{quote}` opens and closes on one line, and no Markdown leaks.
+ * - the first line starts with a bold verdict, every `{quote}` opens and closes on one line,
+ *   and no heading, summary label, or Markdown leaks.
  *
  * Usage: check-comment.php <source-file>
  *
@@ -24,8 +24,6 @@ declare(strict_types = 1);
 require __DIR__ . '/../../_shared/report-check-common.php';
 
 const SUPPORT_COMMENT_MAX_CHARACTERS = 1500;
-
-const SUPPORT_COMMENT_HEADING = 'h2. TL;DR';
 
 const SUPPORT_COMMENT_ESTIMATE_PATTERN = '/(?<![\p{L}\p{N}])('
     . 'pravděpodob\p{L}*|nejspíš|nejspíše|asi|zřejmě|možná|snad|odhadem|domnív\p{L}*|hypotéz\p{L}*'
@@ -65,13 +63,17 @@ function supportCommentFormatViolations(string $source): array
     $lines = reportCheckLines($source);
     $violations = [];
 
-    if (($lines[0] ?? '') !== SUPPORT_COMMENT_HEADING) {
-        $violations[] = 'format: the first line must be ' . SUPPORT_COMMENT_HEADING;
+    if (preg_match('/^\*[^*\s][^*]*\*(?:\s|$)/u', $lines[0] ?? '') !== 1) {
+        $violations[] = 'format: the first line must start with a bold verdict';
     }
 
-    foreach ($lines as $number => $line) {
-        if ($number > 0 && preg_match('/^h[1-6]\./u', $line) === 1) {
-            $violations[] = 'format: a second heading: ' . $line;
+    foreach ($lines as $line) {
+        if (preg_match('/^h[1-6]\./u', $line) === 1) {
+            $violations[] = 'format: a heading: ' . $line;
+        }
+
+        if (preg_match('/^\s*[*_]*\s*TL;DR(?=[*_]*\s*(?::|$)|\s*:)/iu', $line) === 1) {
+            $violations[] = 'format: a summary label: ' . $line;
         }
 
         if (str_contains($line, '{quote}') && preg_match('/^\{quote\}(?:(?!\{quote\}).)+\{quote\}$/u', $line) !== 1) {

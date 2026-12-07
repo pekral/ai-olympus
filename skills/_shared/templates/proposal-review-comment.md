@@ -1,4 +1,3 @@
-## TL;DR
 <the number of Critical findings, and what the implementation changes because of them, in one or two sentences>
 
 ### Critical findings
