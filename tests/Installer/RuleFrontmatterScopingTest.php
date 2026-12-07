@@ -522,7 +522,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the GitHub review opens with a summary paragraph, lists no covered finding, and mentions the author on each finding to fix (#823).
         // #794 replaces only the published-code rule with the executed proof and assignment-deferral contract.
         // The functional review names the source and evidence for effective requirements from comments.
-        'rules/code-review/general.md' => '50639d7dfd55b97fb46b2a90199f9867d0804e25da5c1ba1b192e05bf68778b7',
+        // The review delegates assignment decisions, including relayed Jira notes, to their owning rules.
+        'rules/code-review/general.md' => 'cefbf670de32bae1ec6a8856e3fd3809dea6043dd2754726d8a26acfb9b0d109',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

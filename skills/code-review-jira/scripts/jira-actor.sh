@@ -33,6 +33,12 @@ jira_actor_digest() {
   printf '%s' "$1" | php -r 'echo substr(hash("sha256", (string) stream_get_contents(STDIN)), 0, 16);' 2>/dev/null || true
 }
 
+jira_current_actor_digest() {
+  local status
+  status="$(acli jira auth status 2>/dev/null)" || return 0
+  jira_actor_digest "$(jira_auth_status_field "$status" email)"
+}
+
 jira_actor_account_id() {
   local field account_id
   for field in assignee reporter; do

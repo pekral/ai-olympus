@@ -368,17 +368,29 @@ test('clarifying questions are gated by severity and never re-ask what the track
     // The severity is a routing decision, never output — JIRA carries no severity vocabulary.
     expect($reference)->toContain('it is never rendered');
 
-    // Already-answered walk: the reason it exists, the sources, and the two-part drop condition.
+    // The JIRA adapter loads the context and points to the shared decision gate.
     expect($reference)->toContain('Already-answered walk — never re-ask a question the tracker already answered (issue #208)');
     expect($reference)->toContain('walk **every comment already loaded by step 1**');
     expect($reference)->toContain('it never issues a second fetch');
-    expect($reference)->toContain('**Drop only on both halves.**');
-    // (b) is verified against the code, never against a comment claiming the work was done.
-    expect($reference)->toContain('Verify (b) against the code, never against the comment\'s own claim that it was done');
-    // Answered-but-diverging is a finding, not a repeated question.
-    expect($reference)->toContain('Answered but not implemented → not a question any more');
-    // An unclear reply keeps the question — the asymmetry of the two mistakes is stated.
-    expect($reference)->toContain('Ambiguous answers stay questions');
+    expect($reference)->toContain('*Resolve tracker decisions before evaluating the assignment*')
+        ->and($reference)->not->toContain('**Drop only on both halves.**');
+});
+
+test('review applies settled criteria before it asks an owner or suggests a fix', function (): void {
+    $tracker = crContractText('rules/compound-engineering/tracker.md');
+    $review = crContractText('rules/code-review/review-process.md');
+    $loop = crContractText('commands/_shared/orchestration/process-code-review.inc');
+    $scope = crContractText('commands/_shared/orchestration/review-review-loop-scope.inc');
+
+    expect($tracker)->toContain('Read the assignment literally.')
+        ->and($tracker)->toContain('the specific criterion wins for its stated case');
+    expect($review)->toContain('## Resolve tracker decisions before evaluating the assignment')
+        ->and($review)->toContain('before asking the owner or raising a finding whose expected behavior or fix depends on the answer')
+        ->and($review)->toContain('the comment ID, its date, and how the review classified its authorship')
+        ->and($review)->toContain('name the test and the criterion it proves, and state the conflict');
+    expect($loop)->toContain('Before `review-state.sh record`, apply *Re-check assignment decisions before convergence*')
+        ->and($scope)->toContain('Record the comment ID and date as the reason')
+        ->and($scope)->toContain('If the current change still violates the settled criterion, keep the finding');
 });
 
 test('pr-summary output style is terse — caveman-style prose compression (issue #51)', function (): void {
@@ -4490,21 +4502,13 @@ test('a standalone leonardo review on a JIRA source publishes its findings to th
     expect($leonardo)->toContain('composed by `@skills/pr-summary/SKILL.md`');
 });
 
-test('issue context analysis gates a comment-borne acceptance criterion on author trust', function (): void {
-    // Anyone can comment on a public tracker item, and the Acceptance-Criteria Gate turns an
-    // unsatisfied criterion into a Critical that blocks the merge. Without the trust test, a
-    // stranger's comment writes a merge gate — or cancels one. The rule that owns the test named
-    // this exact path as an open gap for as long as the skill applied no gate; the rule's own half
-    // is pinned by CompoundEngineeringContentTest, this one holds the skill's.
+test('issue context analysis uses the canonical tracker decision rule in both assignment gates', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
 
-    expect($skill)->toContain('Only a trusted author\'s comment may add, change, or cancel a criterion');
-    expect($skill)->toContain('Analyze every comment before you act on a tracker assignment');
-    // The reason the gate matters, kept in the skill so a later edit cannot quietly drop it.
-    expect($skill)->toContain('lets a stranger write a merge gate');
-    // An untrusted comment is still read — the gate filters authority, never input.
-    expect($skill)->toContain('Read every comment either way');
+    expect($skill)
+        ->toContain('2a. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*')
+        ->toContain('Use the resulting criteria and decision evidence in the Acceptance-Criteria Gate, Assignment Conformance Gate, and review report.');
 });
 
 test('a question raised during a review gets a verified, architecture-fitting, readable answer', function (): void {

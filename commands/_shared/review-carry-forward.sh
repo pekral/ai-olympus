@@ -372,7 +372,7 @@ issue_url_key() {
 
 # assignment_items <source> — write the assignment items to $TMP/items.json; exit 1 after recording a reason.
 assignment_items() {
-  local source="$1" kind url i=0 actor assignee
+  local source="$1" kind url i=0 actor actor_digest
   kind="$(source_kind "$source")"
   case "$kind" in
   bugsnag | unknown) reason 'source not supported'; return 1 ;;
@@ -409,12 +409,19 @@ assignment_items() {
       || { reason 'comments unverified'; return 1; }
     read_done 'acli: the account of the operator (jira-actor.sh)'
     actor="$(jira_actor_account_id 2>/dev/null || true)"
-    assignee="$(jq -r '.assignee // ""' "$TMP/jira.json")"
-    jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg assignee "$assignee" 'include "review-trust";
+    read_done 'acli: the marker of the operator (jira-actor.sh)'
+    actor_digest="$(jira_current_actor_digest)"
+    jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" 'include "review-trust";
+      def assignment_comments:
+        (.assignee // "") as $assignee
+        | [(.comments // [])[]
+           | select(trusted_jira_comment($actor; $assignee) or jira_relayed_operator_note($actor; $digest))
+           | {id: ((.id // "") | tostring), body}] | sort_by(.id);
       {kind: "jira-issue", id: .key, title: (.summary // ""), body: (.descriptionText // ""),
-       sub: ([(.subtasks // [])[] | {id: (.key // ""), title: (.summary // ""), body: (.descriptionText // "")}] | sort_by(.id)),
-       comments: ([(.comments // [])[] | select(trusted_jira_comment($actor; $assignee)) | {id: ((.id // "") | tostring), body}]
-         | sort_by(.id))}' "$TMP/jira.json" >>"$TMP/items.jsonl"
+       sub: ([(.subtasks // [])[] | assignment_comments as $comments
+              | {id: (.key // ""), title: (.summary // ""), body: (.descriptionText // "")}
+              + (if $comments == [] then {} else {comments: $comments} end)] | sort_by(.id)),
+       comments: assignment_comments}' "$TMP/jira.json" >>"$TMP/items.jsonl"
   fi
 
   if [[ ! -s "$TMP/items.jsonl" ]]; then
@@ -819,7 +826,7 @@ cmd_comments() {
   new_tmp
   REASONS=()
   READS=()
-  local complete=true actor='' file
+  local complete=true actor='' actor_digest='' file
   load_pr "$PR_URL" || blocked_comments 'pull request unreadable'
   if ! assignment_items "$SOURCE" || ! jq -e '.reviewCommentsComplete == true' "$TMP/pr.json" >/dev/null; then
     complete=false
@@ -831,10 +838,12 @@ cmd_comments() {
   if [[ -f "$TMP/jira.json" ]]; then
     read_done 'acli: the account of the operator (jira-actor.sh)'
     actor="$(jira_actor_account_id 2>/dev/null || true)"
+    read_done 'acli: the marker of the operator (jira-actor.sh)'
+    actor_digest="$(jira_current_actor_digest)"
   fi
   local reads
   reads="$(printf '%s\n' "${READS[@]}" | jq -Rsc 'split("\n")[:-1]')"
-  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --argjson complete "$complete" --argjson reads "$reads" 'include "review-trust";
+  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --argjson complete "$complete" --argjson reads "$reads" 'include "review-trust";
     def timestamp:
       if type != "string" then null
       elif test("Z$") then (try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
@@ -852,9 +861,11 @@ cmd_comments() {
         | . + {epoch: (.created | timestamp)} | select(.epoch != null)] | max_by(.epoch) // null) as $jiraReview
     | [.[] | . as $item
       | if .key != null then
-          .comments[]? | { source: $item.url, channel: "jira", author, account_id: .authorAccountId, created,
+          .comments[]? | { source: $item.url, channel: "jira", id, author, account_id: .authorAccountId, created,
                             url: (if $item.url and .id then "\($item.url)?focusedCommentId=\(.id)" else null end),
-                            trusted: trusted_jira_comment($actor; ($item.assignee // "")), restricted: (.visibility != null), body }
+                            trusted: trusted_jira_comment($actor; ($item.assignee // "")),
+                            relayed_operator_candidate: jira_relayed_operator_note($actor; $digest),
+                            restricted: (.visibility != null), body }
           | select(later($jiraReview.created // $review.createdAt))
         else
           ((.comments[]? | . + {channel: (if $item.kind == "pr" then "pr-comment" else "issue-comment" end)}),
@@ -1019,6 +1030,7 @@ cat "$fx/jira.json"
 EOF
   chmod +x "$GITHUB_LOADER" "$JIRA_LOADER"
   jira_actor_account_id() { printf 'acc-operator'; }
+  jira_current_actor_digest() { printf '0123456789abcdef'; }
 
   # comment <author> <association> <createdAt> <body-file> <id> — one loader comment.
   comment() {
@@ -1617,6 +1629,16 @@ EOF
     '.comments += [{id: "102", author: "Reporter", authorAccountId: "acc-reporter", body: "Add totals.", created: "x", visibility: null}]'
   jira_case 'a JIRA comment with an agent marker changes nothing' "$CF" \
     '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator", body: "Report\n_cr-comment:actor=abc_", created: "x", visibility: null}]'
+  jira_case 'a relayed JIRA decision by the authenticated operator runs the round' "$(round_for 'assignment changed')" \
+    '.comments += [{id:"102", authorAccountId:"acc-operator", body:"Keep the header row.\n_agent-note:actor=0123456789abcdef_", created:"2026-10-02T09:00:00Z"}]'
+  jira_case 'a relayed decision in a JIRA subtask runs the round' "$(round_for 'assignment changed')" \
+    '.subtasks[0].comments = [{id:"103", authorAccountId:"acc-operator", body:"Keep the header row.\n_agent-note:actor=0123456789abcdef_", created:"2026-10-02T09:00:00Z"}]'
+  jira_case 'another Jira account cannot relay a decision by copying the marker' "$CF" \
+    '.comments += [{id:"102", authorAccountId:"acc-reporter", body:"Keep the header row.\n_agent-note:actor=0123456789abcdef_", created:"2026-10-02T09:00:00Z"}]'
+  jira_case 'an unrelated digest on the operator account still changes nothing' "$CF" \
+    '.comments += [{id:"102", authorAccountId:"acc-operator", body:"Keep the header row.\n_agent-note:actor=fedcba9876543210_", created:"2026-10-02T09:00:00Z"}]'
+  jira_case 'a review report cannot gain decision authority by adding a note marker' "$CF" \
+    '.comments += [{id:"102", authorAccountId:"acc-operator", body:"Keep the header row.\n_cr-comment:actor=0123456789abcdef_\n_agent-note:actor=0123456789abcdef_", created:"2026-10-02T09:00:00Z"}]'
   jira_case 'an edited JIRA description runs the round' "$(round_for 'assignment changed')" '.descriptionText = "Export all orders"'
 
   jira_fixture '.comments += [{id: "102", author: "Op", authorAccountId: "acc-operator",
@@ -1628,6 +1650,11 @@ EOF
     .complete and .previous_jira_review_id == "102" and (.comments | length) == 2
     and any(.comments[]; .channel == "jira" and .trusted and .restricted)
     and any(.comments[]; .channel == "pr-thread" and (.trusted | not))' <<<"$out" >/dev/null 2>&1 && echo 0 || echo 1)"
+  jira_fixture '.comments += [{id:"103", authorAccountId:"acc-operator", body:"Preserve the header.\n_agent-note:actor=0123456789abcdef_", created:"2026-10-03T09:00:00Z"}]'
+  out="$(cd "$work" && cmd_comments --pr-url "$pr_url" --source ACME-1)"
+  expect 'comment inventory exposes a note as assignment evidence only' "$(jq -e '
+    any(.comments[]; .id == "103" and .created == "2026-10-03T09:00:00Z" and .relayed_operator_candidate and (.trusted | not))'
+    <<<"$out" >/dev/null 2>&1 && echo 0 || echo 1)"
   jira_fixture
 
   # answer: the recorded answer to a finding, tested deterministically.

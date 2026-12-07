@@ -29,6 +29,12 @@ The quiet instruction is a request, and the reviewer's own handoff is not proof 
 4. **On exit `0` or `3`, mark every header line of the report that claims a publish.** The marks of steps 3 and 4 belong to the report that the loop record and the handoff carry. A comment body that a later step publishes is stored without them: keep the verify result in its own field beside the body, never inside it (`agents/leonardo.md` *Parallel CR round*). A line such as `Issue tracker summary: posted summary to issue #N` or `Linked-tracker mirror: posted JIRA summary on <KEY>` keeps its wording and gets ` [not published — quiet run]` appended. The wording is never rewritten, so a reader sees both what the template rendered and that nothing was published.
 5. **Every `not-verified:` line goes under *Not verified* of the report**, with its own `settled by:` step. A tracker the script cannot count (Bugsnag, or any tracker that is neither GitHub nor JIRA) and a JIRA item with an empty comment list land there. They never change the exit code: the quiet verdict covers what the script counted.
 
+#### Re-check assignment decisions before convergence
+
+Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment* before building a fix checklist. If an assignment decision could settle a carried finding, the reviewer re-reads that finding on the current revision. Use a full round if the delta would leave it open as carry-over.
+
+When the re-read refutes the finding, omit it from the blocking input to `review-state.sh record`. Record the comment ID and date as the reason in the round disposition and the final report. If the current change still violates the settled criterion, keep the finding against that criterion. A refuted Critical does not count toward convergence or trigger another question. Security findings and merge gates keep their original checks.
+
 #### Incremental review scope (iterations after the first)
 
 The loop runs its iterations quiet, so nothing is published and the wrapper has no CR comment to resolve a baseline from. The caller is therefore the only source, and it must supply one:

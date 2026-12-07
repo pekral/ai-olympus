@@ -111,7 +111,7 @@ test('the cap round decides without the operator and keeps every hard blocker (i
         ->toContain('- **The operator is asked only when no path meets the task.**');
 
     expect(fewerRoundsFile('commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('   - **Critical outside security → fixed in this pull request**, in as many rounds as that takes.')
+        ->toContain('   - **Confirmed Critical outside security → fixed in this pull request**, in as many rounds as that takes.')
         ->toContain('   - **Security finding (the S1–S3 carve-out, at any severity) → up to two more rounds, fixing only the security findings.**')
         ->toContain('   - **Every other Moderate → fixed, filed as a follow-up, or judged outside the assignment.**');
 
