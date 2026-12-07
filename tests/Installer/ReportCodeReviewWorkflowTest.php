@@ -164,7 +164,8 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         )
         ->toContain('For Jira with an owned comment, use the snapshot-bound edit above.')
         ->toContain('A text-only comment can receive approved screenshot previews through that edit.')
-        ->toContain('Otherwise publish with `--create` and confirm it by its identity')
+        ->toContain('Confirm the main edit before acknowledging the processed discussion inside the same thread.')
+        ->toContain('For a Jira issue without an owned report or for the other trackers, use `--create`')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
 
     expect((string) file_get_contents($packageDir . '/skills/code-review-bugsnag/SKILL.md'))
@@ -173,4 +174,19 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
     expect($command)
         ->toContain('`leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker')
         ->toContain('report once, after the review, when the source names a tracker.');
+});
+
+
+test('review-only Jira threads update the same report and visibly settle answered questions before replying', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
+    $shape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
+
+    expect($mode)->toContain('whose parent chain reaches that exact root')
+        ->toContain('Keep ambiguous or incomplete answers open.')
+        ->toContain('Count only unanswered questions as open.')
+        ->toContain('A root that already exists never takes the create path.')
+        ->toContain('Once Jira readback verifies the edited main comment')
+        ->toContain('same source reply, reviewed revision and report change')
+        ->and($shape)->toContain('`Answered` (`Zodpovězeno`), and remove it from the open-question count.');
 });
