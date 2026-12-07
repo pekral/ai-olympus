@@ -61,17 +61,21 @@ A scenario is ✅ only when it passed with evidence. A scenario that did not run
 
 A JIRA comment has no Clarifying questions section. Put each question with its criterion or finding.
 
-Updating an answered question
+Updating a repeat review
 
-In the opening verdict, say which questions received an answer and whether the reviewed change already follows those decisions. Under each original question add one paragraph in the same list item. Attribute the verified reply by name and date, state the answer in one short sentence, and link the original reply. In Czech the line is:
+Open with two to five short first-person sentences. Name the round and fixes, whether the code follows the decisions, how you verified it, and what remains unverified. If there are new questions, say they are in a separate comment. End with “Nic není sloučené ani nasazené.” (English “Nothing is merged or deployed.”) when that state is verified. Place no new question in this report.
 
-  ✅ *Odpověď* ([jméno], [datum]): [ověřená odpověď]. [Odpověď ve vlákně|JIRA_REPLY_URL]
+Copy each original answered question without changing its text, mention, blocking wording or code link. Directly below it, add an answer paragraph in the same list item. Attribute the verified reply by name and date, state the answer in one sentence, then state the current code and merge verdict. Apply this in both Acceptance criteria and Review findings. In Czech the line is:
+
+  ✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje. [Odpověď ve vlákně|JIRA_REPLY_URL]
 
 In English use:
 
-  ✅ *Answer* ([name], [date]): [verified answer]. [Source reply|JIRA_REPLY_URL]
+  ✅ *Answer* ([name], [date]): [verified answer]. The code matches. This does not block the merge. [Source reply|JIRA_REPLY_URL]
 
-Replace the placeholders before publishing. Use the focused-comment URL of the verified reply on this issue. Remove the resolved question from the count of open questions and clear its stale blocking wording. Keep the product owner's existing mention in the question. Use their plain name in the answer and count only people who still need to act in the opening mentions. A remaining mismatch with the decision is its own finding and can still block the merge. If the criterion now passes, keep the answered question and its answer as prose with the other verified criteria. If the original question is already absent, use the issue-level Answers since the last review block (references/jira-shape.md).
+Replace the placeholders before publishing. Use the focused-comment URL of the verified reply on this issue. If the code differs or could not be verified, use “Kód to zatím nesplňuje.” or “Kód jsem v tomhle bodě neověřil.” (English “The code still differs.” or “I could not verify the code.”). State “Sloučení to blokuje.” (English “This blocks the merge.”) when a blocker remains. The current blocking verdict controls the section icon. Remove the resolved question from the count of open questions. Report a fixed finding in one sentence naming the previous behavior, the fix and its passing test. Put these sentences before any active findings.
+
+Add a test scenario for each newly verified fix. For a calendar or clock boundary that cannot be replayed on the running instance, apply *Calendar or fixed-time scenario* in the review-only workflow, record the fixed inputs and passing CI evidence, and use ✅ only when the exact case is covered.
 
 Give the finding type, then one point that must be resolved before the merge, per bullet, as a TL;DR of its solution: what is wrong, what the fix is, and what the fix changes for the user or the business. Name the evidence in plain words, for example "an order created without a customer fails". Report a defect or open question, never an assumption, a hypothesis, or a point that needs no action. Every such point of the technical review belongs here. A security point that still needs verification and blocks the merge is the first bullet, named as a blocker without disclosing the technical suspicion.
 

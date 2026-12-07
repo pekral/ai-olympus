@@ -77,6 +77,9 @@ Length
   section, severity counts, file paths, line numbers, or code snippets — none of
   those belongs on any target this skill publishes to.
 
+Repeated review
+  For a repeated review, use the same report. Preserve the original answered questions and apply the answer, verified status and separate questions rules in commands/_shared/orchestration/review-only-mode.inc. The separate comment uses templates/review-questions-comment.md.
+
 Review findings (review-only run, in place of the test steps)
   The findings new in this review come first. The line "Already reported in an
   earlier review" renders only when that group has a finding. The groups, the

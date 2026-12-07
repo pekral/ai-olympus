@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 from jira_attachment_media import (DestinationChanged, Unconfirmed, actor_digest, attachment_inventory, authenticated_identity,
@@ -232,6 +233,8 @@ def check_wiki(wiki, plan, work):
             "--author", plan["review_author"], "--repository", plan["repository"],
             "--jira-issue", plan["issue"], "--revision", plan["revision"],
             "--product-owner", plan.get("product_owner", "none")]
+    if "previous_updated" in plan:
+        args.insert(2, "--repeat-review")
     for number in plan["pull_requests"]:
         args.extend(("--pull-request", number))
     for url in plan.get("documentation_links", []):
@@ -389,6 +392,114 @@ def bound_review(plan, key, work):
     return source
 
 
+def review_questions(document):
+    normalized = json.loads(run_bytes("jq", "-L", str(HERE), 'include "summary-content"; bare_mentions',
+                                      data=json.dumps(document).encode()))
+    questions = Counter()
+    for block in normalized["content"]:
+        title = block.get("attrs", {}).get("title", "").lstrip("✅⚠️ ")
+        if title not in ("Acceptance criteria", "Akceptační kritéria", "Findings from the code review", "Nálezy z kontroly kódu"):
+            continue
+        for items in block.get("content", []):
+            if items.get("type") != "bulletList":
+                continue
+            for item in items.get("content", []):
+                question = (item.get("content") or [{}])[0]
+                text = "".join(node.get("text", "") for node in question.get("content", []))
+                criteria = title in ("Acceptance criteria", "Akceptační kritéria")
+                if text.startswith("ℹ️ (question):") or (criteria and "?" in text):
+                    questions[(title, json.dumps(question, sort_keys=True))] += 1
+    return questions
+
+
+def write_questions_state(path, state):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        try:
+            output.write(json.dumps(state, separators=(",", ":")).encode())
+            output.flush()
+            os.fsync(output.fileno())
+            os.replace(output.name, path)
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            Path(output.name).unlink(missing_ok=True)
+
+
+def publish_questions(input_target, wiki_path, report_updated):
+    """Create one top-level ADF comment and retain its ID without publishing a marker."""
+    stage = "questions-context"
+    try:
+        slug = Path(os.environ["AUDIT_TRAIL_FILE"]).stem
+        with locked_ledger(slug, writable=True) as (file, ledger), tempfile.TemporaryDirectory() as temporary:
+            plan = publication_context(context_file(file))
+            destination = re.fullmatch(ISSUE, plan["issue"])
+            require(plan["mode"] == "operator-edit" and destination and re.fullmatch(UPDATED, report_updated),
+                    "questions require a bound repeat review")
+            site, key = destination.groups()
+            actor, issue_id, report_id, owner = (plan[field] for field in ("actor", "issue_id", "comment_id", "product_owner"))
+            require(input_target in (key, plan["issue"]) and re.fullmatch(ID, issue_id) and re.fullmatch(ID, report_id)
+                    and re.fullmatch(r"[A-Za-z0-9:_-]+", actor) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", plan["revision"]),
+                    "questions differ from the bound report")
+            wiki = sys.stdin.buffer.read(65537) if wiki_path == "-" else private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
+            wiki_digest = hashlib.sha256(wiki).hexdigest()
+            require(0 < len(wiki) <= 65536 and wiki_digest == plan["questions_sha256"], "questions differ from the approved draft")
+            draft = Path(temporary) / "questions.wiki"
+            draft.write_bytes(wiki)
+            checker = HERE.parent.parent / "pr-summary" / "scripts" / "check-jira-comment.php"
+            run_bytes("php", str(checker), "--questions-only", "--product-owner", owner, str(draft))
+            document = wiki_document(wiki)
+            _, _, header = authenticated_identity(site, actor)
+            path, service_desk = issue_comment_path(site, key, issue_id, header)
+            report = fetch(site, path + "/" + report_id, header)
+            check_comment(report, report_id, actor, None, service_desk=service_desk, updated=report_updated)
+            require(expected_summary(report["body"]), "questions require the verified main report")
+            stored_marker(report["body"], actor_digest())
+            publication = {"issue": plan["issue"], "actor": actor, "report": report_id, "revision": plan["revision"],
+                           "report_updated": report_updated}
+            fingerprint = hashlib.sha256(json.dumps(publication, sort_keys=True).encode()).hexdigest()
+            binding = {**publication, "questions": wiki_digest}
+            state_path = file.with_name(f"{slug}.questions-{fingerprint}.json")
+            require(not run_bytes("git", "ls-files", "--", str(state_path)).strip(), "questions state is tracked")
+            target = f"jira review questions {site}/{key}/{report_id}/{fingerprint}"
+            stage = "questions-snapshot"
+            comments, before = comment_snapshot(site, path, header)
+            if state_path.exists() or state_path.is_symlink():
+                state = publication_context(state_path)
+                require(state["binding"] == binding and isinstance(state["before"], list), "questions state does not match the review")
+                known = state.get("comment")
+                if known is None:
+                    matches = [str(comment["id"]) for comment in comments if str(comment["id"]) not in state["before"]
+                               and comment.get("parentId") is None
+                               and comment_mismatch(comment, str(comment["id"]), actor, document, service_desk=service_desk) is None]
+                    require(len(matches) == 1, "an earlier question publication is unresolved")
+                    known = matches[0]
+                action = "recovered"
+            else:
+                state = {"binding": binding, "before": sorted(before)}
+                write_questions_state(state_path, state)
+                durable_intent(file, ledger, target, "top-level question comment intent; no automatic retry")
+                stage = "questions-create"
+                reply = send_comment(site, path, header, document, "POST", 201)
+                known = str(reply["id"])
+                require(re.fullmatch(ID, known) and known not in before, "Jira returned no new comment identity")
+                action = "created"
+            require(re.fullmatch(ID, known) and known != report_id, "invalid questions comment identity")
+            stage = "questions-readback"
+            readback_comment(site, path + "/" + known, header, known, actor, document, service_desk=service_desk)
+            write_questions_state(state_path, {**state, "comment": known})
+            link = plan["issue"] + "?focusedCommentId=" + known
+            durable_record(file, ledger, link, 0, "top-level questions, exact ADF verified")
+            print(link)
+            print(f"action={action} id={known} state={state_path}", file=sys.stderr)
+            return 0
+    except FAILED_READ:
+        print(f"jira-summary: {stage}; reconcile the questions state before retrying", file=sys.stderr)
+        return 3
+
+
 def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
     stage = "publication-context"
     known = ""
@@ -406,7 +517,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             with_media = bool(manifest)
             require(not (with_media and previous_path), "a legacy edit cannot add media")
             expected = common | (edit if comment_id else set()) | (MEDIA_BINDING if with_media or not comment_id else set())
-            require(set(plan) - {"documentation_links", "product_owner"} == expected, "unexpected publication context fields")
+            require(set(plan) - {"documentation_links", "product_owner", "questions_sha256"} == expected, "unexpected publication context fields")
+            if "questions_sha256" in plan:
+                require(comment_id and re.fullmatch(r"[0-9a-f]{64}", plan["questions_sha256"]), "invalid approved questions digest")
             documentation = plan.get("documentation_links", [])
             require(isinstance(documentation, list) and all(isinstance(url, str) for url in documentation), "invalid documentation links")
             require(isinstance(plan.get("product_owner", "none"), str), "invalid product owner")
@@ -470,6 +583,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 previous = stored["body"]
                 document = wiki_document(marked_wiki(wiki, stored_marker(previous, digest)))
                 require(expected_summary(previous), "prior body is not a review summary")
+                if updated is not None:
+                    stage = "prior questions must keep their exact text"
+                    require(review_questions(document) == review_questions(previous), "repeat review changed the original questions")
                 if not with_media and same_stored_body(previous, document, include_media=bool(previous_path)):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
@@ -560,7 +676,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "--prepare-edit":
+    if len(sys.argv) == 5 and sys.argv[1] == "--questions-only":
+        sys.exit(publish_questions(*sys.argv[2:]))
+    elif len(sys.argv) == 5 and sys.argv[1] == "--prepare-edit":
         try:
             prepare_edit(*sys.argv[2:])
         except FAILED_READ:

@@ -97,12 +97,14 @@ function removeGitHubCommentPublisherFixture(array $fixture): void
 /**
  * @param array{bin: string, body: string, calls: string, directory: string} $fixture
  * @param array<string, string> $environment
+ * @param list<string> $options
  */
-function runGitHubCommentPublisher(array $fixture, array $environment, string $body, string $markerKey = ''): Process
+function runGitHubCommentPublisher(array $fixture, array $environment, string $body, string $markerKey = '', array $options = []): Process
 {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
         $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh',
+        ...$options,
         'https://github.com/acme/widgets/pull/42',
         '-',
         ...($markerKey === '' ? [] : [$markerKey]),
@@ -413,6 +415,25 @@ test('--create POSTs a new cr-comment beside this actor\'s marked comment and ca
             ->and($process->getErrorOutput())->not->toContain('carried:')
             ->and($payload)->toContain('<!-- cr-comment:actor=bot -->')
             ->and($payload)->not->toContain('Rozhodnuto');
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+});
+
+test('GitHub posts separate questions without a review marker', function (): void {
+    $fixture = createGitHubCommentPublisherFixture();
+    $body = "@owner The form now stays open. I suggest keeping that change. Do you agree?\n\nThis question does not block the merge.";
+
+    try {
+        $result = runGitHubCommentPublisher($fixture, [
+            'FAKE_GH_RESPONSE' => '{"id":960,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-960"}',
+        ], $body, options: ['--create', '--questions-only']);
+        $calls = (string) file_get_contents($fixture['calls']);
+        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+
+        expect($result->getExitCode())->toBe(0)
+            ->and($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST')
+            ->and($payload['body'])->toBe($body);
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }

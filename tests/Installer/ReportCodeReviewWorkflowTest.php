@@ -132,7 +132,7 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('dispatch `april` through the Task tool (ledger role `april:reporting`)')
         ->toContain('`review-only` and the findings of the published review, so the tracker report carries `Review findings` in place of `How to test`')
         ->toContain('an `Assignment Compliance` block')
-        ->toContain('For GitHub and Bugsnag use `--create` and read the write back.')
+        ->toContain('If there is no owned report, publish the initial report through the ordinary create path.')
         ->toContain('April uses `upsert-comment.sh --summary --operator-edit --comment-id <id>`')
         ->toContain('When a tracker publication is required, the run finishes after `april` returns one of those two states.')
         ->toContain('A verified carry or a report kept intact under the rule above completes without a publication dispatch.')
@@ -157,15 +157,15 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         )
         ->toContain('a comment counts as coverage only when it was posted after the review at the review URL')
         ->toContain('**A Bugsnag target.**')
-        ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -`')
+        ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh --review-report <URL|TRIPLE> -`')
         ->toContain(
             'which a *Review-only reporting* dispatch is for its tracker report '
             . '(L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
         )
-        ->toContain('For Jira with an owned comment, use the snapshot-bound edit above.')
-        ->toContain('A text-only comment can receive approved screenshot previews through that edit.')
-        ->toContain('Confirm the main edit before acknowledging the processed discussion inside the same thread.')
-        ->toContain('For a Jira issue without an owned report or for the other trackers, use `--create`')
+        ->toContain('For an existing report use the exact-ID edit')
+        ->toContain('A text-only Jira comment can receive approved screenshot previews through that edit.')
+        ->toContain('Confirm the main edit before publishing a separate top-level comment for new questions')
+        ->toContain('Without an owned report, use `--create`')
         ->toContain('The handoff statuses are those of *Post-convergence reporting mode*, with the same meaning each');
 
     expect((string) file_get_contents($packageDir . '/skills/code-review-bugsnag/SKILL.md'))
@@ -176,19 +176,19 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('report once, after the review, when the source names a tracker.');
 });
 
-test('review-only Jira threads update the same report and visibly settle answered questions before replying', function (): void {
+test('review-only Jira threads update the same report and publish only new questions separately', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
-    $reply = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/jira-review-thread-reply.md');
+    $reply = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/review-questions-comment.md');
 
     expect($mode)->toContain('whose parent chain reaches that exact root')
         ->toContain('Keep ambiguous or incomplete answers open.')
-        ->toContain('Count only unanswered questions as open.')
-        ->toContain('A root that already exists never takes the create path.')
-        ->toContain('Once Jira readback verifies the edited main comment')
-        ->toContain('same source reply, reviewed revision and report change')
-        ->and($template)->toContain('✅ *Odpověď* ([jméno], [datum]): [ověřená odpověď]. [Odpověď ve vlákně|JIRA_REPLY_URL]')
+        ->toContain('Keep the original question verbatim')
+        ->toContain('An owned report always takes the edit path.')
+        ->toContain('Do not reply in the original thread.')
+        ->toContain('the questions comment ID with the verified head')
+        ->and($template)->toContain('✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje.')
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
-        ->and($reply)->toContain('[Verified pull request review|PR_REVIEW_URL]');
+        ->and($reply)->toContain('Do you agree?', 'the final one-sentence merge verdict');
 });

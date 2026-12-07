@@ -240,7 +240,7 @@ The `## Decisions before merge` section is written for a human who reads it once
 it in the assignment language, and translate its heading. Render it from
 `skills/verify-merge-readiness/templates/decisions-before-merge.md` (in the tracker's own markup on
 JIRA): one numbered block for every open decision of the brief, the reply line, and the
-`### Already decided` lines from the brief's `## Decided before merge`.
+`### Already decided` lines from the brief's `## Decided before merge`. On the pull request, put questions answered in the review-report discussion under `### Already decided` with the answerer and the exact reply URL. Put outstanding new questions in `## Decisions before merge`. Record passing pinned-head calendar or fixed-time tests and their concrete inputs under Evidence.
 Never omit the section, because the merge gate reads it.
 
 **On a JIRA ticket the TL;DR takes the JIRA shape, and the decisions move to the pull request.**

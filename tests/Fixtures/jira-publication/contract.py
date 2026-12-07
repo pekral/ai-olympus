@@ -88,9 +88,10 @@ class Connection:
         if path.startswith(ISSUE_PATH + "/comment?"):
             comments = read(self.root / "comments")
             return Response(200, {"startAt": 0, "total": len(comments) + (self.mode == "partial"), "comments": comments})
-        if path == ISSUE_PATH + "/comment/17":
+        if path in (ISSUE_PATH + "/comment/17", ISSUE_PATH + "/comment/18"):
             comments = read(self.root / "comments")
-            return Response(200, comments[0]) if comments else Response(404, {})
+            stored = next((comment for comment in comments if comment["id"] == path.rsplit("/", 1)[-1]), None)
+            return Response(200, stored) if stored else Response(404, {})
         content = re.fullmatch(r"/rest/api/3/attachment/content/([1-9][0-9]*)\?redirect=(false|true)", path)
         assert content, path
         number, redirect = content.groups()
@@ -107,6 +108,18 @@ class Connection:
     def mutate(self, method, path, body):
         # The response deliberately drops or withholds the ID in uncertainty scenarios.
         ledger = (self.root / ".codex/run/fixture.audit").read_text()
+        if self.mode.startswith("questions-"):
+            assert method == "POST" and path == ISSUE_PATH + "/comment"
+            assert "top-level question comment intent; no automatic retry" in ledger
+            document = json.loads(body)
+            assert set(document) == {"body"}
+            assert all(node["type"] == "paragraph" for node in document["body"]["content"])
+            assert "cr-comment:actor=" not in json.dumps(document)
+            saved = {**stored_comment(document["body"]), "id": "18"}
+            save(self.root / "comments", [*read(self.root / "comments"), saved])
+            if self.mode == "questions-lost":
+                raise TimeoutError
+            return Response(201, saved, URL + "?focusedCommentId=18")
         assert "publication reserved;" in ledger
         if path == ISSUE_PATH + "/attachments":
             assert method == "POST" and "upload intent; no automatic retry" in ledger
@@ -373,10 +386,47 @@ esac
         source.write_bytes(wiki("Store", "Release", {"no-area": None, "wrong-area": "Send form · HEAD"}.get(mode, "Send form · BASE → HEAD")))
         manifest = run / "fixture.screenshots.json"
         context = run / "fixture.jira-publication.json"
+        if mode.startswith("questions-"):
+            updated = "2026-11-20T10:02:00.000+0000"
+            marker = ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode()
+            report_wiki = wiki().replace(b"{agent-marker}", marker)
+            converted = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=report_wiki,
+                                       capture_output=True, check=True).stdout
+            old = {**stored_comment(json.loads(converted)), "updated": updated}
+            save(root / "comments", [old])
+            questions = root / "questions.wiki"
+            questions.write_text("[~accountid:owner] Only staff can submit the form. I suggest keeping that rule. Do you agree?"
+                                 "\n\nThis question does not block the merge.\n")
+            if mode == "questions-invalid":
+                questions.write_text(questions.read_text() + "\nSee the pull request.\n")
+            plan = dict(mode="operator-edit", actor=ACTOR, issue=URL, issue_id=ISSUE, comment_id="17",
+                        previous_updated="2026-11-20T10:01:00.000+0000", revision=HEAD, product_owner="owner",
+                        questions_sha256=digest(questions.read_bytes()))
+            save(context, plan)
+            command = ["--create", "--questions-only",
+                       updated if mode != "questions-stale" else "2026-11-20T10:03:00.000+0000", URL, str(questions)]
+            first = launch(root, mode, command)
+            if mode in ("questions-stale", "questions-invalid"):
+                assert first.returncode == 3 and read(root / "comments") == [old]
+                assert "POST " not in (root / "calls").read_text()
+                return
+            assert first.returncode == (3 if mode == "questions-lost" else 0), first.stderr
+            second = launch(root, mode, command)
+            assert second.returncode == 0 and second.stdout.strip() == URL + "?focusedCommentId=18", second.stderr
+            assert "action=recovered id=18" in second.stderr
+            questions.write_text(questions.read_text().replace("staff", "admins"))
+            save(context, {**plan, "questions_sha256": digest(questions.read_bytes())})
+            changed_draft = launch(root, mode, command)
+            assert changed_draft.returncode == 3 and "questions-snapshot" in changed_draft.stderr, changed_draft.stderr
+            assert (root / "calls").read_text().splitlines().count("POST " + ISSUE_PATH + "/comment") == 1
+            states = list(run.glob("fixture.questions-*.json"))
+            assert len(states) == 1 and read(states[0])["comment"] == "18"
+            assert read(root / "comments")[0] == old
+            return
         editing = mode in ("edit", "legacy-byline", "edit-lost", "mismatched-readback", "target", "actor", "issue",
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
                            "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
-                           "edit-answers", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media",
+                           "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media",
                            "rest-edit-add-media", "rest-edit-protect-media")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
@@ -384,6 +434,10 @@ esac
         if editing:
             marker = "_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_"
             old_wiki = b"Manual note from the operator." if mode == "manual" else wiki().replace(b"{agent-marker}", marker.encode())
+            question = b"* [~accountid:owner] Should staff retain access? Blocks the merge.\n"
+            if mode in ("edit-answers", "edit-dropped-question"):
+                opening = b"* Staff can save and send a delivery. Both steps failed.\n"
+                old_wiki = old_wiki.replace(opening, opening + question, 1)
             if mode == "legacy-byline":
                 old_wiki = b"AI Olympus \xc2\xb7 " + wiki().split(b"{expand:Technical marker", 1)[0]
             previous = root / "prior.json"
@@ -400,12 +454,10 @@ esac
             save(root / "comments", [old])
             arguments = ["--operator-edit", "--comment-id", "17", "--previous-adf", str(previous)]
             if mode == "edit-answers":
-                answers = (b"{expand:Answers since the last review}\n"
-                           b"* The owner confirmed that staff can keep the form open.\n"
-                           b"  *No action:* the change already keeps the form open.\n{expand}\n")
-                source.write_bytes(source.read_bytes().replace(b"{expand:What changed", answers + b"{expand:What changed", 1))
+                answer = "  ✅ *Answer* (Owner, 21 Nov): Staff retain access. The code matches. This does not block the merge.\n".encode()
+                source.write_bytes(source.read_bytes().replace(opening, opening + question + answer, 1))
                 plan["wiki_sha256"] = digest(source.read_bytes())
-            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "rest-edit-unchanged", "rest-edit-with-media",
+            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media",
                         "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media"):
                 plan.pop("previous_sha256")
                 plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
@@ -465,6 +517,9 @@ esac
         if mode == "rest-edit-unchanged":
             assert result.returncode == 0 and "action=unchanged id=17" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
+        elif mode == "edit-dropped-question":
+            assert result.returncode == 3 and "prior questions must keep their exact text" in result.stderr, result.stderr
+            assert mutations == [] and read(root / "comments")[0] == old
         elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-protect-media"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
@@ -479,8 +534,8 @@ esac
                 assert "Store a complete delivery" in json.dumps(body) and "Store and Release are available" in json.dumps(body)
                 assert sum(call == "GET " + ISSUE_PATH + "/comment/17" for call in calls) == 3
                 if mode == "edit-answers":
-                    answers = [node for node in body["content"] if node.get("attrs", {}).get("title") == "Answers since the last review"]
-                    assert len(answers) == 1 and "No action:" in json.dumps(answers)
+                    answer_adf = json.dumps(body)
+                    assert "Should staff retain access? Blocks the merge." in answer_adf and "The code matches." in answer_adf
             elif mode in ("media", "legacy-review", "platform", "rest-edit-add-media"):
                 publish_call = "PUT " + ISSUE_PATH + "/comment/17" if editing else "POST " + ISSUE_PATH + "/comment"
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + [publish_call]

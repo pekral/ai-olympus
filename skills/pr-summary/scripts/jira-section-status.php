@@ -80,7 +80,7 @@ function jiraSummaryFindingsStatus(array $body, string $icon, bool $sharedBlocke
     $actionable = array_filter(
         $body,
         static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
-            && (($match['question'] ?? '') === '' || !jiraSummaryQuestionHasAnswer($body, $index)),
+            && (($match['question'] ?? '') === '' || !jiraSummaryQuestionIsClosed($body, $index)),
         ARRAY_FILTER_USE_BOTH,
     );
 
@@ -99,7 +99,12 @@ function jiraSummaryFindingsStatus(array $body, string $icon, bool $sharedBlocke
  */
 function jiraSummaryCriteriaStatus(array $body, string $icon): array
 {
-    $open = array_filter($body, static fn (string $line): bool => preg_match('/^\* \S/u', $line) === 1);
+    $open = array_filter(
+        $body,
+        static fn (string $line, int $index): bool => preg_match('/^\* \S/u', $line) === 1
+            && (!jiraSummaryQuestionIsClosed($body, $index) || preg_match(JIRA_SUMMARY_CODE_UNCONFIRMED, $body[$index + 1]) === 1),
+        ARRAY_FILTER_USE_BOTH,
+    );
     $expected = $open === [] ? '✅' : '⚠️';
 
     return $icon === $expected ? [] : ['sections: the criteria title must show a warning for an open criterion and a check mark otherwise'];
