@@ -3,7 +3,7 @@
 # status, and nothing else.
 #
 # Status transitions are otherwise human-only (rules/jira/general.md). This
-# script is one of three sanctioned exceptions: it can ONLY land an issue in a
+# script is one of four sanctioned exceptions: it can ONLY land an issue in a
 # review status. It structurally refuses any other target (Done, In Progress,
 # Closed, …) so an AI agent cannot use it to push work through the board.
 #

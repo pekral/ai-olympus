@@ -10,7 +10,6 @@ The root session holds the review state and schedules the independent views thro
 - Apply @rules/reports/general.md. **CR reply comments and resolved-items updates posted on the GitHub PR** stay in canonical English per the rule's *Exception — technical CR findings on the GitHub PR*. The **mirrored non-technical summary** delegated to `@skills/pr-summary/SKILL.md` follows the assignment language. A manifest `language.github` overrides both on GitHub. Never mix languages inside the same comment; never use bilingual *Kritické (Critical)* style parentheses.
 - If the current project uses Laravel, also apply `@rules/laravel/laravel.md`, `@rules/laravel/architecture.md`, `@rules/laravel/filament.md`, and `@rules/laravel/livewire.md`
 - Never push direct changes to the main branch
-- If the pull request has merge conflicts with the base branch, stop and report it
 - Do not introduce new logic unrelated to review feedback
 
 ---
@@ -22,6 +21,7 @@ The root session holds the review state and schedules the independent views thro
 Only a zero exit permits the flow to continue — every non-zero exit is a hard stop, and the deterministic loader's "exit 2/3 → fall back to the MCP server" convention never applies to this guard: there is no fallback for an ownership verdict.
 - Find all open pull requests for the task
   - If multiple PRs exist, process each independently
+- **Pre-review branch currentness.** Before every round, apply `@skills/code-review/references/pre-review-branch-currentness.md` to the fresh PR.
 - When the caller names a worktree, run the whole sequence of the next item inside it with `git -C <path>`, never in the shared tree, and skip only the branch switch: the worktree already holds the PR branch, git refuses to check out a branch that another worktree holds, and every later command of the run (fixes, commits, pushes, *Finalization*) runs in that worktree.
   - The fetch, the `git pull --rebase` of the branch's own remote, the rebase onto `origin/$DEFAULT_BRANCH`, the fingerprint comparison, the conflict handling, the `composer install` after a rebase that changed `composer.lock`, and the `git push --force-with-lease` all stay.
   - Run that `composer install` from inside the worktree through `<commands>/_shared/run-gate.sh --exclusive --command "composer install"` with `--resource checkout`, so it never overlaps a gate or an install of another worktree.

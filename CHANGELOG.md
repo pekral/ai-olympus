@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Review checks and interactive testing share one verified checkout and run concurrently when their test services are isolated. The checkout's lock owner handles branch changes, and coverage waits for the frontend build when the diff changes frontend code.
+- 🔧 **Changed**: every code-review route now checks that the pull request contains the current default branch before a review starts. The authenticated author can rebase and resolve conflicts through the existing implementation route; a foreign stale PR is handed back without mutation, while a conflicting foreign PR returns to its verified author with an audited, read-back tracker handoff only when its identity and waiting state are confirmed.
 - Code review lists a verified fix tracked in another task as a merge dependency. It keeps the dependency out of the fix count and checks that the fix reached the target branch before merging.
 - 🔧 **Changed**: CR tracker test scenarios now state whether each scenario is locally testable, including the exact local prerequisite or blocker. Interactive testing detects named test-account restrictions from the diff, does not bypass them with a temporary allow-listed account, and passes the verified account list and pending result to `pr-summary`. JIRA validation requires the marker and requires restricted-account reports to list the selected accounts.
 - 🐛 **Fixed**: Agent audit entries use the structured helper, which records the acting role before the timestamp.

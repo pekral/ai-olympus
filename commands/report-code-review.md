@@ -1,5 +1,5 @@
 ---
-description: Review one task's pull request and report the result to its tracker and GitHub; changes nothing in the pull request
+description: Review one task's pull request and report the result to its tracker and GitHub; only the pre-review currentness gate may return a conflicting foreign pull request to its author
 argument-hint: [GitHub issue or pull request URL, JIRA issue key or URL, or Bugsnag error URL] [fresh]
 ---
 
@@ -25,6 +25,8 @@ else. Do not restate, shorten, or
 extend those steps in the dispatch prompt: a step that this command and the agent definition state
 differently makes the run follow the wrong one. When the workflow is missing from the resolved command-support directory, stop and
 report it. Never perform a specialist's step in this session.
+
+Before handing a PR to the read-only review-only mode, apply `@skills/code-review/references/pre-review-branch-currentness.md` *User-facing command routes*. This is the only scoped exception to the command's no-change character: it can route an own PR through the implementation rebase path or return a verified conflicting foreign PR through the audited comment, confirmed assignment, and verified waiting-state transition. The read-only review primitive itself remains without writes.
 
 The one exception is a project that forbids helper agents: then this session starts no agent and performs every step itself, or stops and names a step it cannot perform, as `commands/_shared/orchestration/helper-agents.inc` states.
 

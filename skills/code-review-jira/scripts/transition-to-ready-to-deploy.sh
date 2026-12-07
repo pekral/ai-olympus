@@ -3,7 +3,7 @@
 # and nothing else.
 #
 # Status transitions are otherwise human-only (rules/jira/general.md). This script is one of
-# three sanctioned exceptions, and it runs only on the operator's own word in the chat of the
+# four sanctioned exceptions, and it runs only on the operator's own word in the chat of the
 # session (rules/compound-engineering/tracker.md *Ready to deploy on the operator's word*). It
 # can ONLY land an issue in a ready-to-deploy status. It never sets a resolution and never lands
 # a finished status, so a task marked ready to deploy is never reported done or deployed.

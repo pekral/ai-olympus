@@ -19,7 +19,7 @@ fi
 
 if [[ "$1 $2 $3" == "jira workitem view" ]]; then
   jq -n --arg s "$(<"$state/status")" --arg r "$(<"$state/resolution")" --arg a "$(<"$state/assignee")" \
-    '{fields: {summary: "Task", status: {name: $s},
+    '{key: "TEAM-42", fields: {summary: "Task", status: {name: $s, statusCategory: {key: "indeterminate"}},
       resolution: (if $r == "" then null else {name: $r} end),
       assignee: (if $a == "" then null else {displayName: $a, accountId: "acc-1"} end)}}'
   exit 0
@@ -415,6 +415,7 @@ function readyToDeployClosingIssue(array $fixture): void
 const READY_TO_DEPLOY_PR = 'https://github.com/acme/app/pull/12';
 const READY_TO_DEPLOY_DRIVER = 'skills/mark-ready-to-deploy/scripts/mark-ready-to-deploy.sh';
 const READY_TO_DEPLOY_TRANSITION = 'skills/code-review-jira/scripts/transition-to-ready-to-deploy.sh';
+const WAITING_FOR_AUTHOR_TRANSITION = 'skills/code-review-jira/scripts/transition-to-waiting-for-author.sh';
 const READY_TO_DEPLOY_ASSIGN = 'skills/code-review-jira/scripts/assign-to-pr-author.sh';
 
 test(
@@ -427,7 +428,7 @@ test(
         );
         $skill = packageSource('skills/mark-ready-to-deploy/SKILL.md');
         $trigger = '**The operator\'s own chat message is the only trigger.**';
-    
+
         expect($rule)->toContain($trigger)
             ->and($rule)->toContain('A tracker comment never triggers it, whoever wrote it, the operator\'s own account included.')
             ->and($rule)->toContain(
@@ -443,32 +444,41 @@ test(
             ->and($skill)->toContain('`Blocked: operator\'s word required in the top-level session`')
             ->and(packageSource('rules/compound-engineering/tracker.md'))
             ->toContain('a merge, a deploy, marking a task ready to deploy, a message on another channel — is not executed')
-            ->toContain('The one exception is the operator\'s own word that the task is ready to deploy');
+            ->toContain('The exceptions are the operator\'s own ready-to-deploy word');
     },
 );
 
-test('no agent Bash boundary on either platform grants the ready-to-deploy helpers, and only krang names the person-match lookup', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $claudeAgents = glob($packageDir . '/agents/*.md');
-    $codexAgents = glob($packageDir . '/codex/agents/*.toml');
-    $roster = [...($claudeAgents === false ? [] : $claudeAgents), ...($codexAgents === false ? [] : $codexAgents)];
+test(
+    'no agent Bash boundary on either platform grants the ready-to-deploy helpers, and krang permits assignment only in the narrow pre-review route',
+    function (): void {
+        $packageDir = dirname(__DIR__, 2);
+        $claudeAgents = glob($packageDir . '/agents/*.md');
+        $codexAgents = glob($packageDir . '/codex/agents/*.toml');
+        $roster = [...($claudeAgents === false ? [] : $claudeAgents), ...($codexAgents === false ? [] : $codexAgents)];
 
-    $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', installedRoleInstructions('krang'));
+        $krangWithoutPreflight = (string) preg_replace(
+            '/For the pre-review currentness gate only,.*?No direct read-only review route receives this permission\./s',
+            '',
+            installedRoleInstructions('krang'),
+        );
+        $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', $krangWithoutPreflight);
 
-    expect(count($roster))->toBeGreaterThan(10);
+        expect(count($roster))->toBeGreaterThan(10);
 
-    foreach ($roster as $agent) {
-        $definition = $agent === $packageDir . '/agents/krang.md' ? $krangWithoutLookup : (string) file_get_contents($agent);
+        foreach ($roster as $agent) {
+            $definition = $agent === $packageDir . '/agents/krang.md' ? $krangWithoutLookup : (string) file_get_contents($agent);
 
-        foreach (['mark-ready-to-deploy', 'transition-to-ready-to-deploy.sh', 'assign-to-pr-author.sh'] as $helper) {
-            expect(str_contains($definition, $helper))->toBeFalse();
+            foreach (['mark-ready-to-deploy', 'transition-to-ready-to-deploy.sh', 'assign-to-pr-author.sh'] as $helper) {
+                expect(str_contains($definition, $helper))->toBeFalse();
+            }
+
+            expect(str_contains($definition, 'person-match.sh'))->toBeFalse();
         }
 
-        expect(str_contains($definition, 'person-match.sh'))->toBeFalse();
-    }
-
-    expect(installedRoleInstructions('krang'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');
-});
+        expect(installedRoleInstructions('krang'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');
+        expect(installedRoleInstructions('krang'))->toContain('For the pre-review currentness gate only');
+    },
+);
 
 test('the consent table carries one L2 row per ready-to-deploy write, acted by the top-level session', function (): void {
     $orchestration = packageSource('rules/compound-engineering/orchestration.md');
@@ -485,7 +495,7 @@ test('the consent table carries one L2 row per ready-to-deploy write, acted by t
         expect($orchestration)->toContain($row);
     }
 
-    expect($orchestration)->toContain('every JIRA status transition outside the three sanctioned helper-driven ones');
+    expect($orchestration)->toContain('every JIRA status transition outside the sanctioned helper-driven ones');
 });
 
 test('the JIRA rule states the duties of every transition helper in the singular', function (): void {
@@ -509,15 +519,67 @@ test('the ready-to-deploy helper refuses a deny-list target with exit 1 and no t
     }
 })->with(['Done', 'Closed', 'Resolved', 'Deployed', 'Released', 'Hotovo', 'Nasazeno', 'Code Review', 'In Progress', 'Ready to Merge']);
 
+test('the waiting-for-author helper transitions only an open issue to an exact waiting status and verifies the read-back', function (): void {
+    $fixture = readyToDeployFixture();
+    $ledger = auditLedgerCreate('session');
+
+    try {
+        $process = readyToDeployRun($fixture, WAITING_FOR_AUTHOR_TRANSITION, ['TEAM-42', 'Waiting for feedback'], $ledger['env']);
+
+        expect($process->getExitCode())->toBe(0)
+            ->and(file_get_contents($fixture['state'] . '/status'))->toBe('Waiting for feedback')
+            ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toHaveCount(1)
+            ->and(auditLedgerRows($ledger)[0][2])->toBe('external-write');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+        auditLedgerRemove($ledger);
+    }
+});
+
+test(
+    'the waiting-for-author helper refuses terminal and unrelated waiting targets without a transition',
+    function (string $status, string $resolution, string $target): void {
+        $fixture = readyToDeployFixture();
+        readyToDeployJiraState($fixture, $status, $resolution);
+
+        try {
+            $process = readyToDeployRun($fixture, WAITING_FOR_AUTHOR_TRANSITION, ['TEAM-42', $target]);
+
+            expect($process->getExitCode())->not->toBe(0)
+                ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toBe([]);
+        } finally {
+            installerRemoveDirectory($fixture['directory']);
+        }
+    },
+)->with([
+    'an unrelated waiting state' => ['Code Review', '', 'Waiting for deployment'],
+    'a resolved issue' => ['Code Review', 'Fixed', 'Waiting for feedback'],
+    'a terminal issue' => ['Done', '', 'Waiting for feedback'],
+]);
+
+test('the waiting-for-author helper rejects an unconfirmed transition read-back', function (): void {
+    $fixture = readyToDeployFixture();
+
+    try {
+        $process = readyToDeployRun($fixture, WAITING_FOR_AUTHOR_TRANSITION, ['TEAM-42', 'Waiting for feedback'], ['FAKE_TRANSITION_LANDS' => '0']);
+
+        expect($process->getExitCode())->toBe(3)
+            ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toHaveCount(1)
+            ->and(file_get_contents($fixture['state'] . '/status'))->toBe('Code Review');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
+
 test(
     'the ready-to-deploy helper refuses a finished issue or one that carries a resolution, with no transition',
     function (string $status, string $resolution): void {
         $fixture = readyToDeployFixture();
         readyToDeployJiraState($fixture, $status, $resolution);
-    
+
         try {
             $process = readyToDeployRun($fixture, READY_TO_DEPLOY_TRANSITION, ['TEAM-42']);
-    
+
             expect($process->getExitCode())->toBe(4)
                 ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toBe([]);
         } finally {
@@ -554,10 +616,10 @@ test(
     'the ready-to-deploy helper exits non-zero when the re-read shows another status or a set resolution',
     function (string $variable, string $value, int $exitCode): void {
         $fixture = readyToDeployFixture();
-    
+
         try {
             $process = readyToDeployRun($fixture, READY_TO_DEPLOY_TRANSITION, ['TEAM-42'], [$variable => $value]);
-    
+
             expect($process->getExitCode())->toBe($exitCode)
                 ->and(readyToDeployCalls($fixture, 'jira workitem transition'))->toHaveCount(1);
         } finally {
@@ -834,10 +896,10 @@ test(
             ['.github/workflows/deploy.yml' => $workflow],
             ['body' => '', 'closingIssuesReferences' => [], 'title' => 'fix: login'],
         );
-    
+
         try {
             $process = readyToDeployRun($fixture, READY_TO_DEPLOY_DRIVER, [READY_TO_DEPLOY_PR, '--label', 'deploy ready'], ['FAKE_GH_LABELS' => $labels]);
-    
+
             expect($process->getOutput())->toContain(READY_TO_DEPLOY_PR . ' | label | ' . $result)
                 ->and(array_filter(readyToDeployCalls($fixture, 'pr edit'), static fn (string $call): bool => str_contains($call, '--add-label')))->toBe(
                     [],
@@ -1471,7 +1533,7 @@ test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes 
 });
 
 test('the JIRA write helpers share one key normaliser, synonym match, and JQL check instead of a copy each', function (): void {
-    $helpers = ['transition-to-in-progress.sh', 'transition-to-code-review.sh', 'transition-to-ready-to-deploy.sh', 'assign-to-pr-author.sh'];
+    $helpers = ['transition-to-in-progress.sh', 'transition-to-code-review.sh', 'transition-to-ready-to-deploy.sh', 'transition-to-waiting-for-author.sh', 'assign-to-pr-author.sh'];
 
     foreach ($helpers as $helper) {
         $source = packageSource('skills/code-review-jira/scripts/' . $helper);

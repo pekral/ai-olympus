@@ -66,3 +66,19 @@ test('direct review carries the inline security origin and reuses the validated 
         'same repository, PR, base, head and diff fingerprint',
     );
 });
+
+test('review checks share the verified checkout with the walkthrough and wait for its frontend build', function (): void {
+    $concurrency = packageSource('rules/compound-engineering/concurrency.md');
+    $round = packageSection(packageSource('commands/_shared/krang-workflow.inc'), '## Code review round', '## Review-only mode');
+    $reviewOnly = packageSource('commands/_shared/orchestration/review-only-mode.inc');
+
+    expect($concurrency)
+        ->toContain('Only the write-lock owner opens, switches, restores or removes the shared checkout.')
+        ->toContain('Verify the checkout path and its exact head before dispatch and again before accepting either result.')
+        ->toContain('Start coverage only after a successful frontend build')
+        ->toContain('run the compatible checks and the interactive walkthrough concurrently')
+        ->toContain('Keep checks that share mutable test services serial.');
+    expect(packageSource('rules/code-review/review-process.md'))->toContain('Build before local coverage on a frontend change.');
+    expect($round)->toContain('Shared checkout for review and interactive testing');
+    expect($reviewOnly)->not->toContain('Only after the join may Leonardo run the changed-line coverage check');
+});

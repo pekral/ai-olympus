@@ -600,6 +600,7 @@ test('new JIRA agent scripts are shipped, executable, and documented', function 
         'transition-to-code-review.sh' => 'Usage: transition-to-code-review.sh <KEY|URL> [<STATUS>]',
         'transition-to-in-progress.sh' => 'Usage: transition-to-in-progress.sh <KEY|URL> [<STATUS>]',
         'transition-to-ready-to-deploy.sh' => 'Usage: transition-to-ready-to-deploy.sh <KEY|URL> [<STATUS>]',
+        'transition-to-waiting-for-author.sh' => 'Usage: transition-to-waiting-for-author.sh <KEY|URL> <STATUS>',
         'assign-to-pr-author.sh' => 'Usage: assign-to-pr-author.sh <KEY> --pr-author <login> [--email <address>]',
     ];
 
@@ -756,17 +757,18 @@ test('JIRA context-consuming skills offer gather-issue-context.sh', function ():
     }
 });
 
-test('jira rule permits three sanctioned transitions and names every helper', function (): void {
+test('jira rule permits four sanctioned transitions and names every helper', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $content = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     expect($content)->toContain('transition-to-in-progress.sh');
     expect($content)->toContain('transition-to-code-review.sh');
     expect($content)->toContain('transition-to-ready-to-deploy.sh');
+    expect($content)->toContain('transition-to-waiting-for-author.sh');
     expect($content)->not->toContain('transition-to-ready-to-merge.sh');
     expect($content)->toContain('Never change JIRA issue status');
     expect($content)->toContain('human-only');
-    expect($content)->toContain('three exceptions');
+    expect($content)->toContain('four exceptions');
 });
 
 test('resolve-issue moves the issue to code review via the transition helper after the PR is open', function (): void {
