@@ -142,11 +142,11 @@ the container lens `docker-patterns` with `MODE=cr`, the asset-build lens `vite-
 
 ### Real-Code Grounding for Every Finding (issue #97)
 
-Run this step **first** — before **Critical Findings Verification (issue #537)** and before the **Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)** below, over and above both — as the lightest, cheapest gate over every finding every preceding analysis step has produced. Apply the contract in `@rules/code-review/general.md` *Real-Code Grounding for Every Finding (issue #97)* to every finding at **Critical and Moderate alike**. This is additive to, and distinct from, **Critical Findings Verification (issue #537)** below — that gate verifies a Critical through `analyze-problem` and a Moderate through a real check; this grounding step runs before both and covers every severity.
+Run this step before **Critical Findings Verification (issue #537)** and the **Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)**. Apply the contract in `@rules/code-review/general.md` *Real-Code Grounding for Every Finding (issue #97)* to every candidate before verification.
 
 ### Critical Findings Verification (issue #537)
 
-Run this step **after every preceding analysis step has produced its findings** and **before** the Output assembly. Walk every **Critical** finding through `@skills/analyze-problem/SKILL.md` to confirm it reflects a real problem before it blocks the PR; the binary keep / drop procedure (Confirmed → keep verbatim, Refuted → drop entirely, never silently downgrade) and the real check that verifies every Moderate is defined in `@rules/code-review/review-process.md` *Critical Findings Verification (issue #537) — procedure*.
+Run this step **after every preceding analysis step has produced its findings** and **before** the Output assembly. Check every Critical and Moderate inline using `@skills/analyze-problem/SKILL.md` and the real evidence check of `@rules/code-review/review-process.md` *Critical Findings Verification (issue #537) — procedure*. Record publication-safe reasons for refuted Moderate candidates separately from actual findings. Keep unverified security candidates private and blocking pending proof.
 
 ### Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)
 

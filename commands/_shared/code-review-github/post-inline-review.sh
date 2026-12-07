@@ -320,6 +320,12 @@ IFS= read -r -d '' JQ_NORMALIZE <<'JQ' || true
 def optstr: . == null or (type == "string" and length >= 1 and length <= 4000);
 def marker_free: . == null or ((type == "string") and ((test("<!--\\s*[a-z][a-z0-9-]*:(actor|finding|lines)=")) | not));
 def codespan: gsub("`"; "");
+def security_signal: .type == "security"
+  or (.security_assessment | IN("met", "unknown"))
+  or ([.s1,.s2,.s3] | any(.result | IN("met", "unknown")))
+  or ((.rule // "") | contains("rules/security/"))
+  or ((.raised_by // "") | test("splinter|leonardo-security|both"))
+  or (.splinter_provenance | IN("splinter", "leonardo-security"));
 req(type == "array"; "the findings document must be a JSON array")
 | req(length <= 100; "at most 100 findings per review")
 | map(
@@ -373,6 +379,8 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.splinter_provenance == null or (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter")); "splinter_provenance must be splinter, leonardo-security or not-splinter")
     | req(.security_assessment == null or .security_assessment == "met" or .security_assessment == "unknown" or .security_assessment == "not-met"; "security_assessment is invalid")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
+    | req((security_signal | not) or .reproducer != null or (.evidence | type == "string" and test("\\S"));
+        "a security finding requires evidence of the affected control or an executed defensive check")
     | {
         finding_id,
         reproducer,
@@ -390,7 +398,7 @@ req(type == "array"; "the findings document must be a JSON array")
         suggestion: (.suggestion | if . == null then null else printable | split("\n") | map(sub("[ \t]+$"; "")) | join("\n") | sub("^\n+"; "") | sub("\\s+$"; "") end),
         lang: (.path | if . == null then "" else split("/") | last
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
-        withhold: (.do_not_file_publicly == true or (.reproducer != null and (.type == "security" or .security_assessment == "met" or .security_assessment == "unknown" or ([.s1,.s2,.s3] | any(.result == "met" or .result == "unknown")) or ((.rule // "") | contains("rules/security/")) or ((.raised_by // "") | test("splinter|leonardo-security|both")) or (.splinter_provenance | IN("splinter", "leonardo-security"))))),
+        withhold: (.do_not_file_publicly == true or (.reproducer != null and security_signal)),
         type,
         label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment != null then "security" else "bug" end)),
         low: (.level == "Low"),
@@ -459,7 +467,10 @@ def level_name: ["Trivial", "Simple", "Moderate", "Complex", "Critical"][. - 1];
 def testfile: ascii_downcase | test($test_re);
 ($files[0] | map(.filename, (.previous_filename // empty)) | map({key: ., value: true}) | from_entries) as $changed
 | req(type == "object"; "the walkthrough must be a JSON object")
-| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "assignment_deferred", "since", "tested"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "assignment_deferred", "since", "tested", "refuted_moderates"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(.refuted_moderates == null or (.refuted_moderates | type == "array" and length <= 100
+    and all(.[]; isstr(250) and (printable | nocode and (test("@[A-Za-z0-9]") | not))));
+    "refuted_moderates holds at most 100 plain reasons without mentions")
 | req(.tested == null or (.tested | isstr(400) and (test("@[A-Za-z0-9]") | not)); "walkthrough tested must be 1 to 400 characters and mention nobody when set")
 | req(.since == null or (.since | type == "string" and test("^[0-9a-f]{40}$")); "walkthrough since must be a full 40-character commit SHA when set")
 | req(.tldr | isstr(1000); "walkthrough tldr must be 1 to 500 characters")
@@ -512,6 +523,7 @@ def testfile: ascii_downcase | test($test_re);
     routes: [(.test_routes // [])[] | "| \("`\(.method) \(.path | gsub("`"; ""))`" | inert) | \(.try | cell) |"],
     tracked: [(.tracked_security_gaps // [])[]
       | "- **\(.severity)** — Already on the default branch. [Fix tracked here](\(.fix))."],
+    refuted: [(.refuted_moderates // [])[] | "- \(. | cell)"],
     known: [(.known_points // [])[] | (.issue | capture("(?:/issues/(?<n>[0-9]+)|/browse/(?<k>[A-Z][A-Z0-9_]*-[0-9]+))$")) as $ref
         | "[\(if $ref.n != null then "#" + $ref.n else $ref.k end)](\(.issue))" as $link
         | if .security == true
@@ -607,14 +619,16 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
    else collapsed("<strong>Actionable comments (\($entries | length))</strong>"; $entries | join("\n\n")) end) as $actionable_block
 | (if ($walk.tracked | length) == 0 then null
    else collapsed("<strong>Tracked security gaps (\($walk.tracked | length))</strong>"; $walk.tracked | join("\n")) end) as $tracked_block
+| (if ($walk.refuted | length) == 0 then null
+   else collapsed("<strong>Refuted Moderate candidates (\($walk.refuted | length))</strong>"; $walk.refuted | join("\n")) end) as $refuted_block
 | {
     listed: ($entries | length),
     code_used: $coded.used,
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
     blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block] + [$listed[] | select(.reproducer != null) | proof_block]),
-    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $tracked_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
-    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked | map(select(. != null)) | join("\n\n"))
+    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
+    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
   }
 JQ
 
@@ -1511,7 +1525,7 @@ MD
     typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
     printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
     f_typed="$(jq -cn --arg origin "$origin" --arg id "$typed_id" --arg e "$evidence_text" --argjson filed "$typed_disposition" '
-      {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",
+      {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",evidence:"logic-trace — the step is copied.",
        raised_by:$origin,splinter_provenance:$origin,security_assessment:"not-met",s1:{result:"not-met",evidence:$e},
        s2:{result:"not-met",evidence:"No protected resource is read."},s3:{result:"not-met",evidence:"No external input reaches the lookup."},disposition:$filed}')"
     local typed_repo="$tmp/typed-repo-$origin" typed_state='.claude/run/typed.json' typed_helper="$HERE/../review-state.sh"
@@ -1706,6 +1720,13 @@ Outside the diff.
   check 'a round with no finding posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && yes_if review_has '(has("comments") | not) and (.body | contains("\n\n<!-- cr-review-meta\n"))' || echo no)"
   check 'a round with no finding shows the summary, Merge Risk, and Walkthrough, and no Actionable comments block' \
     "$(yes_if review_has '.body | startswith("Nothing is left to fix before the merge. 👍\n\nWorkspace owners") and contains("<summary><strong>Merge Risk:</strong>") and contains("<strong>Walkthrough</strong>") and (contains("Actionable comments") | not)')"
+  jq '.refuted_moderates = ["The query already scopes results to the account.", "The success path closes the pending request."]' "$tmp/walk.json" >"$tmp/walk-refuted.json"
+  WALK_FILE="$tmp/walk-refuted.json" run_post '[]'
+  check 'refuted Moderate candidates show their count and reasons outside the findings' \
+    "$([[ $rc -eq 0 ]] && review_has '.body | contains("Refuted Moderate candidates (2)") and contains("The query already scopes results to the account.") and contains("The success path closes the pending request.") and (contains("Actionable comments") | not)' && echo yes || echo no)"
+  run_post "[$(jq -c 'del(.evidence)' <<<"$f_in")]"
+  check 'security without evidence is refused before a review is posted' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'a security finding requires evidence' "$tmp/stderr" && echo yes || echo no)"
   run_post "[$f_out]"
   check 'a finding outside the diff posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && review_has 'has("comments") | not' && yes_if out_has '.review_url != null and (.listed | length) == 1' || echo no)"
   check 'an outside-diff finding is a line of the Actionable comments block' "$(yes_if review_has '.body | contains("🟡 **(bug):** Duplicate query · <code>src/A.php&#58;100</code>\nOutside the diff.\n**How to fix:** Reuse the existing query.\n**Fix in this PR:** The fix is quick and no follow-up task is proposed.")')"
@@ -2449,7 +2470,7 @@ REPORT
   shot_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_record" | jq -er '.finding_id')"
   f_shot_a="$(jq -c --arg id "$shot_id" '. + {finding_id:$id, type: "bug", title:"Cannot save form", problem:"(Order form · HEAD) Saving the form fails.", impact:"The customer cannot save an order.", fix:"Save the entered value."} | del(.rule,.raised_by)' <<<"$f_in")"
   f_shot_a="$(jq -c --arg head "$sha" '. + {reproducer:{head:$head,language:"php",code:"expect($saved)->toBeTrue();",command:"pest SaveFormTest.php",assertion:"Expected true, got false",outcome:"assertion-failed"}}' <<<"$f_shot_a")"
-  f_shot_sec="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "security"}')"
+  f_shot_sec="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "security", evidence: "logic-trace — src/A.php:11 stores the fixture token as a literal."}')"
   f_shot_priv="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "bug", do_not_file_publicly: true}')"
   shot_entry() {
     jq -n -c --arg id "$1" --arg type "$2" --arg state "$3" --arg file "$shotrepo/.claude/run/demo.artifacts/step-$3.png" \
