@@ -18,7 +18,7 @@ test('the code review reports every untouched part of the application whose beha
         ->and($walk)->toContain('Record a route only when it supports a finding, a Not verified entry, or a header line')
         ->and($walk)->toContain('Raise at most one finding on a changed line.')
         ->and($walk)->toContain(
-            'An affected part the assignment asks for is an entry, not a finding. An affected part the assignment does not ask for is a finding.',
+            'Report requested impacts as entries and unrequested impacts as findings.',
         );
 
     expect($agent)->toContain('**Impact agenda:** report every untouched part of the application whose behaviour the current diff changes.');
