@@ -487,10 +487,13 @@ def testfile: ascii_downcase | test($test_re);
     and (.known_points | all(type == "object"
       and (.issue | isstr(300) and test("^https://(github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]{0,8}|[A-Za-z0-9.-]+/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$"))
       and (if has("security")
-           then (keys == ["issue", "security"]) and .security == true
+           then .security == true and (keys == ["issue", "security"]
+             or (keys == ["fix", "issue", "merge_pending", "missing_native_link", "security"]
+               and (.fix | isstr(300) and test("^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}$"))
+               and (.merge_pending | type) == "boolean" and (.missing_native_link | type) == "boolean"))
            else ((keys - ["title", "place", "issue", "covers"]) | length) == 0
              and (.title | isstr(200)) and (.place == null or (.place | isstr(200) and test("^[^\\s`<>|]+$")))
-             and (.covers | isstr(400)) end)))); "known_points must hold 1 to 30 rows of a title, an optional place, the https URL of a GitHub issue or a JIRA issue, and one sentence on what the issue covers; a security row holds only the issue URL and security true")
+             and (.covers | isstr(400)) end)))); "known_points must hold 1 to 30 rows of a title, an optional place, the https URL of a GitHub issue or a JIRA issue, and one sentence on what the issue covers; a security row holds the issue URL and security true, plus verified external-fix metadata when available")
 | req(.assignment_deferred == null or (.assignment_deferred | type == "object" and keys == ["source","tasks"]
     and (.source | isstr(300)) and (.tasks | type == "array" and length > 0 and length <= 30)
     and ([.source,.tasks[]] | all(type == "string" and test("^(https://github\\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/issues/[1-9][0-9]{0,8}|[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$"))));
@@ -527,7 +530,14 @@ def testfile: ascii_downcase | test($test_re);
     tracked: [(.tracked_security_gaps // [])[]
       | "- **\(.severity)** — Already on the default branch. [Fix tracked here](\(.fix))."],
     refuted: [(.refuted_moderates // [])[] | "- \(. | cell)"],
-    known: [(.known_points // [])[] | (.issue | capture("(?:/issues/(?<n>[0-9]+)|/browse/(?<k>[A-Z][A-Z0-9_]*-[0-9]+))$")) as $ref
+    pending_fix: any((.known_points // [])[]; .merge_pending == true),
+    external_fixes: [(.known_points // [])[] | select(.fix != null)
+      | (.issue | split("/") | if .[-2] == "issues" then "#" + last else last end) as $issue
+      | (.fix | split("/") | last) as $pr
+      | "- Tracked in another task. [\($issue)](\(.issue)) [PR #\($pr)](\(.fix))"
+        + (if .merge_pending then " This PR can merge once the fix has merged." else "" end)
+        + (if .missing_native_link then " The Jira issue link is missing. The task owner can add it under Linked work items." else "" end)],
+    known: [(.known_points // [])[] | select(.fix == null) | (.issue | capture("(?:/issues/(?<n>[0-9]+)|/browse/(?<k>[A-Z][A-Z0-9_]*-[0-9]+))$")) as $ref
         | "[\(if $ref.n != null then "#" + $ref.n else $ref.k end)](\(.issue))" as $link
         | if .security == true
           then "A security point is covered by the already created task \($link)."
@@ -578,16 +588,18 @@ def code_part: if .suggestion == null then "" else "\n**Suggested code**\(replac
 def entry: "\(icon) **(\(.label)):** \(.title | oneline)\(place)\n\(.problem | oneline)\(proof_part)\(fix_part)\(typed_security)\(if .show then code_part else "" end)\(decision_line)\(shot_lines)";
 # The opening paragraph: what is left before the merge, the already created tasks that cover a finding, who must act
 # (each mention starts its sentence), the proposed follow-up tasks, and the closing thumbs-up.
-def summary($entries; $known; $withheld; $tested):
+def summary($entries; $known; $withheld; $tested; $pending_fix):
   [$entries[] | select(.label != "question" and .decision == "fix")] as $fixes
   | ([$entries[] | select(.label == "question")] | length) as $questions
   | ([$entries[] | select(.label != "question" and .decision != "fix")] | length) as $follow
   | ([($fixes | length | select(. > 0) | count_of("point to fix"; "points to fix")), ($questions | select(. > 0) | count_of("question to confirm"; "questions to confirm"))]) as $left
   | ([$fixes[] | .author | select(. != null)] | unique) as $authors
   | [if $withheld > 0 and $left == [] then "The review lists no point to fix here."
+     elif $left == [] and $pending_fix then "The merge waits for the fix tracked in another task."
      elif $left == [] then "Nothing is left to fix before the merge."
      elif $withheld > 0 then "The review lists \($left | join(" and "))."
      else "Before the merge, \($left | join(" and ")) \(if ($fixes | length) + $questions == 1 then "remains" else "remain" end)." end]
+  + (if $left != [] and $pending_fix then ["The merge also waits for the fix tracked in another task."] else [] end)
   + $known
   + (if ($authors | length) == 1 then [$fixes | length | "\($authors[0]) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
      else [$authors[] as $a | [$fixes[] | select(.author == $a)] | length | "\($a) please fix \(if . == 1 then "the point" else "the " + words + " points" end) marked “Fix in this PR”."]
@@ -607,7 +619,7 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
        | if $c > 0 and (.full | not) and .used + $c <= $budget then .used += $c | .out += [$f + {show: true}]
          else (if $c > 0 then .full = true else . end) | .out += [$f + {show: false}] end)) as $coded
 | [$coded.out[] | entry] as $entries
-| summary($coded.out; $walk.known; $withheld_count; $walk.tested) as $summary
+| summary($coded.out; $walk.known; $withheld_count; $walk.tested; $walk.pending_fix) as $summary
 | $walk.tldr as $tldr_block
 | collapsed("<strong>Merge Risk:</strong> <strong>\($risk.icon) \($risk.grade | .[0:1] | ascii_upcase)\($risk.grade | .[1:])</strong> · up to <code>\($short)</code>"; $risk.sentence) as $risk_block
 | (([$walk.description]
@@ -620,6 +632,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
 | (if ($walk.routes | length) == 0 then null else collapsed("<strong>Where to test</strong>"; (["| Method and path | What to try |", "| :--- | :--- |"] + $walk.routes) | join("\n")) end) as $test_block
 | (if ($entries | length) == 0 then null
    else collapsed("<strong>Actionable comments (\($entries | length))</strong>"; $entries | join("\n\n")) end) as $actionable_block
+| (if ($walk.external_fixes | length) == 0 then null
+   else collapsed("<strong>Review findings</strong>"; $walk.external_fixes | join("\n")) end) as $external_fixes_block
 | (if ($walk.tracked | length) == 0 then null
    else collapsed("<strong>Tracked security gaps (\($walk.tracked | length))</strong>"; $walk.tracked | join("\n")) end) as $tracked_block
 | (if ($walk.refuted | length) == 0 then null
@@ -630,8 +644,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
     blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block] + [$listed[] | select(.reproducer != null) | proof_block]),
-    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
-    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
+    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $external_fixes_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
+    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.external_fixes + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
   }
 JQ
 
@@ -1135,11 +1149,11 @@ cmd_post() {
   fi
 
   # The decision rows in the hidden record must agree with what this publisher displays.
-  if [[ -n "$decision_state" ]] || jq -e '(.tracked_security_gaps // []) | length > 0' "$walk_file" >/dev/null; then
+  if [[ -n "$decision_state" ]] || jq -e '((.tracked_security_gaps // []) | length > 0) or any((.known_points // [])[]; .fix != null)' "$walk_file" >/dev/null; then
     # shellcheck source=../../../skills/_shared/known-record.sh
     . "$SKILL_ROOT/_shared/known-record.sh"
     local actual_decisions expected_decisions
-    [[ -n "$decision_state" ]] || die 1 'tracked security gaps require the private review state'
+    [[ -n "$decision_state" ]] || die 1 'verified external fixes and tracked security gaps require the private review state'
     actual_decisions="$(known_record_rows "$TMP_ROOT/meta.md" | LC_ALL=C sort)" || die 1 'invalid review decision rows'
     expected_decisions="$(jq -r '((.known_points // [])[] | [(if .security then "owned-security" else "linked" end), .issue] | @tsv),
       ((.tracked_security_gaps // [])[] | ["tracked-old:" + .severity, .fix] | @tsv)' "$walk_file" | LC_ALL=C sort)" \
@@ -1148,6 +1162,10 @@ cmd_post() {
     "$HERE/../review-state.sh" known --state "$decision_state" --verify \
       --pr "https://github.com/$NWO/pull/$NUMBER" --head "$commit" --record "$TMP_ROOT/meta.md" >"$TMP_ROOT/verified-decisions.json" \
       || die 1 'the review decisions could not be verified against the current pulled head'
+    jq -e --slurpfile verified "$TMP_ROOT/verified-decisions.json" '
+      ([ (.known_points // [])[] | select(.fix != null) ] | sort_by(.issue, .fix))
+      == (($verified[0].verified_known_fixes // []) | sort_by(.issue, .fix))
+    ' "$walk_file" >/dev/null || die 1 'the displayed external fix differs from the verified review decision'
     jq -ne --slurpfile packets "$TMP_ROOT/public-findings.json" --slurpfile classes "$TMP_ROOT/classified.json" --slurpfile verified "$TMP_ROOT/verified-decisions.json" '
       ([$classes[0][] | select(.class == "withheld") | .f.finding_id]) as $withheld
       | ([$packets[0][] | .disposition | select(. != null)] | unique | sort_by(.finding_id))
@@ -1766,6 +1784,22 @@ Outside the diff.
   check 'a round with known points and no finding names them in the opening paragraph and shows no Actionable comments block' \
     "$(yes_if review_has '.body | startswith("Nothing is left to fix before the merge. The already created task [#12]") and (contains("Actionable comments") | not)')"
   check 'a round with no known point shows no Known points block' "$(WALK_FILE="$tmp/walk.json" run_post '[]'; yes_if review_has '.body | contains("Known points") | not')"
+  jq -c '.known_points = [{issue: "https://github.com/o/r/issues/12", security: true,
+    fix: "https://github.com/o/r/pull/42", merge_pending: true, missing_native_link: false}]' "$tmp/walk-known.json" >"$tmp/walk-external-fix.json"
+  jq --arg test_re "$TEST_RE" --slurpfile files "$tmp/files.json" "$JQ_DEFS"$'\n'"$JQ_WALK" \
+    "$tmp/walk-external-fix.json" >"$tmp/external-walk.json"
+  jq -n --arg actor bot --arg meta '' --arg short "${sha:0:7}" --argjson budget 0 \
+    --argjson risk '{"icon":"🟡","grade":"medium","sentence":"Review requires the related fix."}' \
+    --argjson shots '[]' --slurpfile walk_doc "$tmp/external-walk.json" \
+    "$JQ_DEFS"$'\n''$walk_doc[0] as $walk | [] | '"$JQ_PAYLOAD" >"$tmp/external-render.json"
+  check 'a pending external fix is a neutral findings row outside the actionable count' \
+    "$(yes_if jq -e '(.listed == 0) and (.body | startswith("The merge waits for the fix tracked in another task.")
+      and contains("<strong>Review findings</strong>")
+      and contains("[#12](https://github.com/o/r/issues/12) [PR #42](https://github.com/o/r/pull/42) This PR can merge once the fix has merged.")
+      and (contains("Actionable comments") or contains("**(security):**") or contains("How to fix") | not))' "$tmp/external-render.json")"
+  WALK_FILE="$tmp/walk-external-fix.json" run_post '[]'
+  check 'the review refuses an external fix without the verified decision state' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'require the private review state' "$tmp/stderr" && echo yes || echo no)"
   jq -c '.known_points[0].covers = "Issue 12 covers <details open> | here"' "$tmp/walk-known.json" >"$tmp/walk-known-markup.json"
   WALK_FILE="$tmp/walk-known-markup.json" run_post '[]'
   check 'the sentence of a known point renders as text, never as markup' "$([[ $rc -eq 0 ]] && yes_if review_has '.body | split("\n\n<!-- cr-review-meta\n")[0] | contains("<details open>") | not' || echo no)"

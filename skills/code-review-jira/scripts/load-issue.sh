@@ -33,6 +33,7 @@
 #     "issueLinks":  [ { "id", "type", "direction", "verb", "linkedKey", "linkedSummary", "linkedStatus", "linkedType" } ],
 #     "mentionedKeys": [ "<KEY>" ],
 #     "mentionedKeysComplete": <bool>,
+#     "knownActor": "<JIRA account id>" | null,
 #     "descriptionTrusted": <bool>,
 #     "subtasks":    [ { "key", "summary", "status", "type",
 #                        "descriptionText", "descriptionAdf", "descriptionMediaRefs", "descriptionAssignmentText", "descriptionOriginalText", "descriptionSections",
@@ -761,6 +762,7 @@ def commentOut($viewIdx; $atts):
       body: (if ($v.body | type) == "object" then ($v.body | adfPlain)
              elif ($c.body | type) == "object" then ($c.body | adfPlain)
              else $c.body end),
+      updated: ($c.updated // $v.updated // null),
       mentionAccountIds: ([($v.body // $c.body) | .. | objects | select(.type == "mention") | .attrs.id? // empty] | unique),
       mediaRefs: (($v.body // $c.body) as $b | if ($b | type) == "object" then ($b | mediaRefs($atts)) else [] end),
       created: ($c.created // $v.created // null),
@@ -812,6 +814,7 @@ input as $view | input as $commentsResp | input as $subtaskDetails
     statusCategory: ($f.status.statusCategory.key // null),
     issueId: ($view.id // null),
     sessionSite: ($view.knownSite // null),
+    knownActor: ($view.knownActor // null),
     assigneeType: ($f.assignee.accountType // null),
     assigneeActive: $f.assignee.active,
     issueType: ($f.issuetype.name // null),
@@ -969,6 +972,7 @@ if [[ -f "$SHARED_DIR/review-trust.jq" ]] && OUT="$(printf '%s' "$DOC" | jq -L "
      | [ [ if $trusted then $o.descriptionText else empty end ]
          + [ $o.comments[]
              | select(if $mode == "--known-proof" then trusted_jira_comment($actor; null)
+                        or jira_assignment_comment(null; null; ($o.assigneeAccountId // ""); "")
                       else trusted_jira_comment($actor; $o.assignee)
                         or ((.body | type) == "string" and (.body | agent_marker | not)
                             and ($o.reporterAccountId | type) == "string" and $o.reporterAccountId != ""

@@ -648,6 +648,63 @@ test('a point an existing task already handles is one linked sentence of the ope
         ->and($process->getExitCode())->toBe(0);
 });
 
+test('a verified external fix is shown as a neutral dependency in the findings', function (): void {
+    $issue = 'https://example.atlassian.net/browse/ACME-77';
+    $fix = 'https://github.com/acme/app/pull/42';
+    $row = '* Řeší se v jiném úkolu. [ACME-77|' . $issue . '] [PR #42|' . $fix . ']'
+        . ' Tento PR lze sloučit až po sloučení opravy.'
+        . ' V JIRA chybí vazba. Správce úkolu ji doplní v části Propojené položky.';
+    $source = jiraSummaryWithoutCriteria([
+        jiraSummaryVerdict() => 'Sloučení čeká na opravu v jiném úkolu.',
+        jiraSummaryFirstItem() => $row,
+    ]);
+    $verified = ['--known-fix', 'pending:missing=' . $issue . '|' . $fix];
+
+    $accepted = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--criteria',
+        'none',
+        ...$verified,
+        ...jiraSummaryTaskArguments(),
+    );
+    $unverified = runJiraSummaryCheck($source, 'none');
+    $annotated = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        str_replace($row, $row . "\n" . jiraSummaryHowToFix(), $source),
+        '--criteria',
+        'none',
+        ...$verified,
+        ...jiraSummaryTaskArguments(),
+    );
+
+    $misleadingVerdict = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        str_replace('Sloučení čeká na opravu v jiném úkolu.', 'Před sloučením zbývá opravit jeden rychlý bod.', $source),
+        '--criteria',
+        'none',
+        ...$verified,
+        ...jiraSummaryTaskArguments(),
+    );
+
+    expect($accepted->getExitCode())->toBe(0)
+        ->and($unverified->getExitCode())->toBe(2)
+        ->and($annotated->getExitCode())->toBe(2)
+        ->and($misleadingVerdict->getExitCode())->toBe(2)
+        ->and($misleadingVerdict->getOutput())->toContain('an external fix does not count as a fix in this ticket');
+});
+
+test('a finding cannot assign its fix to a different task and tell the author to fix it here', function (): void {
+    $source = jiraSummaryWithoutCriteria([
+        jiraSummaryHowToFix() => '  *Jak opravit:* Opravu řeší [ACME-77|https://example.atlassian.net/browse/ACME-77].',
+    ]);
+
+    $process = runJiraSummaryCheck($source, 'none');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain('a fix in this ticket cannot point to another task');
+});
+
 test('a defect already on the default branch carries only the follow-up proposal', function (string $paragraphs, int $exit): void {
     $process = runJiraSummaryCheck(jiraSummaryWithoutCriteria([jiraSummaryFirstItem() => jiraSummaryFirstFinding() . $paragraphs]), 'none');
 

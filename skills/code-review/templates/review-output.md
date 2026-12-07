@@ -137,7 +137,7 @@ For a finding from an inline or independent security lens, include its separate 
 
 ## Known points
 
-> Render only when the orchestrator marked at least one finding of the round as a known point (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*), on a converged run too. Omit the heading entirely otherwise. An entry is information, not a finding: it has no severity, it is in no `Counts:` slot, and it blocks nothing. The entries come from the `known_points` of the loop state. A security known point is entry 2 below and nothing more: no title, no place, and no sentence on what the issue covers.
+> Render only when the orchestrator marked at least one finding of the round as a known point (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*), on a converged run too. Omit the heading entirely otherwise. An entry is information, not a finding: it has no severity, it is in no `Counts:` slot, and it carries no fix instruction. A verified external fix can keep `Merge verdict:` blocked until it reaches the base. The entries come from the `known_points` of the loop state. A security known point is entry 2 below and nothing more: no title, no place, and no sentence on what the issue covers.
 
 1. **Finding:** {the short title of the finding} — `path/to/file.php:42`
    **Linked issue:** {URL of the linked issue}
