@@ -90,6 +90,31 @@ test('one shared jq module defines the trust predicates, and the three scripts i
     }
 });
 
+test(
+    'carry-forward only reuses the newest report of the authenticated operator, never a pull-request author report',
+    function (): void {
+        $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
+        $trust = reviewCarryForwardSource('skills/_shared/review-trust.jq');
+        $mode = krangContractText();
+
+        expect($script)
+            ->toContain('github api user')
+            ->toContain('newest review is authored by pull-request author')
+            ->toContain('newest review is not authored by authenticated GitHub account')
+            ->toContain('a legacy comment by the pull-request author never carries the review forward')
+            ->toContain('a pull-request review by the pull-request author never carries the review forward')
+            ->toContain('a newer pull-request author report never falls back to an older operator report')
+            ->toContain('a newer report by another account never falls back to an older operator report')
+            ->toContain('an authenticated operator report carries the review forward');
+        expect($trust)->toContain('def carry_forward_pr_author($pr_author):')
+            ->and($trust)->toContain('def trusted_review($pr_author):');
+        $rule = 'The newest report must be authored by the authenticated GitHub account and never by the '
+            . 'pull-request author; decide never falls back to an older report.';
+
+        expect($mode)->toContain($rule);
+    },
+);
+
 test('the loaders flag incomplete comment, sub-issue, and review-comment reads, and quiet-run-check stops on an unread list', function (): void {
     $jira = reviewCarryForwardSource('skills/code-review-jira/scripts/load-issue.sh');
     $github = reviewCarryForwardSource('skills/code-review-github/scripts/load-issue.sh');
