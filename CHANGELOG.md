@@ -4,10 +4,19 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- Review-only tracker reports use the verified Jira or GitHub timeline to select a new report or an exact in-place update. A new head, a newer commit, a top-level human comment or incomplete evidence starts a new report. Same-head replies confined to the original report can update it. Verified answers keep their original questions, and new questions go in a separate comment addressed to the PR author or product owner.
+## [0.6.2] - 2026-12-07
 
+- Interactive testing prefers the fastest accurate fixture setup, including scoped SQL on a verified local test database. The actual UI scenario runs in the browser.
+- Krang validates a versioned initial implementation handoff against the active dispatch and current PR head. An interrupted PR creation reconciles the recorded PR before continuing.
+- Shredder takes over linked-assignment review from Bebop. Leonardo owns the quality review previously available as Rocksteady.
+- `/prepare-pr-for-merge` is an alias for the existing merge preparation command.
+- Leonardo and Raphael review the same PR revision in parallel. April can draft while they work and publishes after Krang verifies both required results.
+- Review-only runs preserve the technical findings when a rebase leaves the diff unchanged. They check new or edited comments against the current code. The verified tracker timeline selects a new report or an exact in-place update. An unchanged head with replies confined to the original report can update it. A top-level human comment, a newer commit, a changed head or incomplete chronology starts a new report. Verified answers keep their original questions and source attribution. New questions go in a separate comment addressed to the PR author or product owner. Passing tests with fixed calendar inputs can settle scenarios the running instance cannot reproduce.
+- Verified UI findings carry their approved annotated screenshots below the matching finding, with an arrow and a caption for each state. Raphael keeps the original evidence separate and both publishers verify the annotated image before attaching it.
 - GitHub Actions jobs that could not start because of billing use the verified full local gate automatically during merge preparation and merge (#839).
 - A diff made only of regular Markdown text files uses a narrower exact-head check at landing. The billing fallback still requires the full local build (#773).
+- Reviewers try to refute every Moderate candidate. Reviews list safe reasons for removed candidates and publish only verified findings, including security findings (#771). The security label requires evidence of a crossed authorization or trust boundary, including paths to protected data disclosure or damage.
+- Published tracker comments open directly with their summary.
 - Code review traces changed values and calls downstream to their destinations as well as upstream to callers. It records only routes that support a review conclusion.
 
 ## [0.6.1] - 2026-12-06
@@ -1263,7 +1272,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 - 📝 **Changed**: rules and CR skills now require 100% test coverage for every changed code path, mandate discovering the project's coverage command (Phing → Composer) before running it, and require a `## Coverage` section in every published CR comment — never push a CR report without the coverage result (#429)
 - 📝 **Changed**: Laravel queue rules require a `deduplicationId(): string` method directly on the job class when using SQS FIFO / an SQS deduplicator package — the job is the source of truth for its own deduplication identity (#428)
 
-## [0.6.2] - 2026-04-07
+## Historical changelog 0.6.2 (2026-04-07)
 
 - 📝 **Changed**: consolidate CHANGELOG (single [Unreleased] section, remove duplicate blocks)
 - 🔧 **Changed**: refresh readme and align Rules Overview with actual rule files

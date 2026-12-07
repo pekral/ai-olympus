@@ -25,7 +25,7 @@ CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5,
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.1 --dev
+composer require pekral/ai-olympus:0.6.2 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -34,7 +34,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.1`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.2`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -166,7 +166,7 @@ Three rules shape the Laravel work, all in `rules/laravel/laravel.md` *Carbon an
 
 ### Agents
 
-The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.1](https://github.com/pekral/ai-olympus/blob/0.6.1/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
+The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.2](https://github.com/pekral/ai-olympus/blob/0.6.2/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
 
 | | Agent | Role | Claude Code | Codex |
 |---|---|---|---|---|
@@ -189,9 +189,9 @@ Every `krang` run classifies the task with `commands/_shared/classify-risk.sh`, 
 
 ### What a code review checks
 
-A code review covers functionality against the assignment, security, database optimisation, and code rules. It checks requirements from trusted tracker comments against the current change. Architecture findings name the changed location, observed problem, impact, and smallest fix. See the [code review rules](rules/code-review/general.md).
+A code review covers functionality against the assignment, security, database optimisation, and code rules. It checks requirements from trusted tracker comments against the current change. The impact walk traces callers upstream and follows changed calls and values downstream to their destinations. Architecture findings name the changed location, observed problem, impact, and smallest fix. See the [code review rules](rules/code-review/general.md).
 
-In `/report-code-review`, a rebase that leaves the effective diff unchanged keeps the existing technical findings. Krang evaluates new comments against the current code. April can update the existing text-only Jira report on the same comment and attach verified previews. A report that would lose existing media stays intact. Each verified UI finding can show its approved screenshot directly below the finding, with an arrow pointing to the visible problem and a caption for each state. See the [review-only workflow](commands/_shared/orchestration/review-only-mode.inc) and [screenshot rules](skills/interactive-testing/references/defect-screenshots.md).
+In `/report-code-review`, a rebase that leaves the effective diff unchanged keeps the existing technical findings. Krang evaluates new comments against the current code. The tracker timeline selects an in-place update when the head is unchanged and the new activity consists of replies to the report. A new head, newer commit, top-level comment, or incomplete timeline selects a new report. Verified answers keep their original questions, author, date and source link. After verifying the report, April posts any new questions in one separate top-level comment addressed to the PR author or product owner. Approved annotated screenshots appear under the findings they prove. See the [review-only workflow](commands/_shared/orchestration/review-only-mode.inc) and [screenshot rules](skills/interactive-testing/references/defect-screenshots.md).
 
 Raphael uses the fastest accurate fixture setup for a verified local test database, including scoped SQL, and runs the actual UI scenario in the browser. Raphael can produce a private copy of a verified UI screenshot with an arrow pointing at the defect and an optional label of up to two short sentences. The original screenshot remains the evidence. When the bug cannot be shown in a browser, the existing report entry stays intact. See the [screenshot workflow](skills/interactive-testing/references/defect-screenshots.md#annotated-reader-copy).
 
@@ -240,11 +240,14 @@ Review the [changelog](CHANGELOG.md) before changing the version constraint, sav
 
 ## Changelog
 
-[AI Olympus 0.6.1](https://github.com/pekral/ai-olympus/releases/tag/0.6.1) was released on 6 December 2026.
+[AI Olympus 0.6.2](https://github.com/pekral/ai-olympus/releases/tag/0.6.2) updates the implementation, review and merge workflows.
 
-- Every heavy command, including a test run, a full gate, and a dependency install, takes a shared CPU slot.
-- `/merge-next-issue` considers only issues whose authors have write or admin access to the repository and reports the issues it skips.
-- GitHub and JIRA review summaries open with the remaining work and who needs to act. Public GitHub reviews withhold reproduction code from security review findings.
+- Krang validates Donatello’s handoff against the active run and PR revision. It reconciles interrupted PR creation before continuing.
+- Leonardo and Raphael work in parallel on the same revision. April drafts the Jira report and publishes after Krang verifies both results. Raphael can prepare test data with scoped SQL before walking the scenario in the browser.
+- Reviews publish verified findings and place approved annotated screenshots beneath the findings they prove. A security finding needs evidence of a crossed trust or permission boundary, including paths to data exposure or damage.
+- Review-only reports use the verified Jira or GitHub timeline to select a new report or an in-place update. Verified answers stay below their original questions. April publishes any new questions separately.
+- Review follows changed calls and values to their destinations and records the routes that support its conclusions.
+- Merge preparation uses a full verified local build when required CI jobs cannot start because of billing. Markdown-only changes can use narrower local checks when CI runs normally.
 
 See the [full changelog](CHANGELOG.md).
 
