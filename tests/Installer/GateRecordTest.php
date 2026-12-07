@@ -342,6 +342,8 @@ test('every agent and skill in the issue table uses the gate scripts', function 
         'plus the tree and the record path when `run-gate.sh` wrote a record',
     );
     expect(krangContractText())->toContain('**Verify before every gate step — never run a tree twice.**');
+    expect(krangContractText())->toContain('On the selected full path only, run `<commands>/_shared/verify-gate.sh --tier full <head SHA>`');
+    expect(krangContractText())->toContain('An eligible Markdown-only dispatch uses its narrower check without consulting the full-gate record.');
     expect(krangContractText())->toContain('`gate skipped — record <record path> valid for tree <tree>`');
     expect($read('commands/_shared/krang-workflow.inc'))->toContain(
         'Exit `3` is a blocker: stop and report the reason. Any other non-zero exit is handled like `3`.',
