@@ -113,3 +113,20 @@ test('the review report renders the Affected parts rows and treats a failed part
         ->toContain($pointer);
     expect($krang)->toContain('A `Failed` affected part is a finding only as ' . $pointer . ' states.');
 });
+
+test('a verified account restriction skips the whole interactive run before setup', function (): void {
+    $restriction = installerDocsSection(packageSource('skills/interactive-testing/SKILL.md'), '## Account-restricted changes');
+    $raphael = installerDocsSection(packageSource('agents/raphael.md'), '## How to run');
+    $decision = strpos($raphael, '3. **Decide account-restricted scenarios before any setup.**');
+    $setup = strpos($raphael, '4. **Bring the application up.**');
+
+    expect($restriction)
+        ->toContain('Skip the interactive run before starting the application, signing in, or preparing fixtures.')
+        ->toContain('Never create a temporary account with an allow-listed name or ID.')
+        ->toContain('Leave every scenario in the report pending')
+        ->toContain('the account names or IDs');
+
+    expect($decision)->toBeInt()
+        ->and($setup)->toBeInt()->toBeGreaterThan($decision)
+        ->and(substr($raphael, $decision, $setup - $decision))->toContain('Without starting the application, return');
+});

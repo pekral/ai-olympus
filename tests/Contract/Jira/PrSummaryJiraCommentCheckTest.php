@@ -244,7 +244,7 @@ function jiraSummaryScenarios(): array
     return [
         'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
         '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} '
-            . '{color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
+            . '{color:#946f00}(lokálně: ano){color}',
         '  *Předpoklad:* Účet s napojeným obchodem a jednou novou objednávkou.',
         '  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.',
         '  *Očekávaný výsledek:* Nová objednávka je v seznamu právě jednou.',
@@ -1406,27 +1406,27 @@ test('every scenario title carries a complete local-testability marker', functio
     }
 })->with([
     'conditional local yes' => [
-        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano)',
         '(lokálně: ano, když je účet napojený na lokální náhradu API obchodu)',
         0,
     ],
     'conditional local yes without condition' => [
-        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano)',
         '(lokálně: ano, když)',
         2,
     ],
+    'local no with a concrete requirement' => [
+        '(lokálně: ano)',
+        '(lokálně: ne, protože synchronizace potřebuje skutečné volání API obchodu)',
+        0,
+    ],
     'local no without reason' => [
-        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano)',
         '(lokálně: ne, protože)',
         2,
     ],
-    'local yes' => [
-        '(lokálně: ne, protože interaktivní test neproběhl)',
-        '(lokálně: ano)',
-        0,
-    ],
     'marker missing' => [
-        ' {color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
+        ' {color:#946f00}(lokálně: ano){color}',
         '',
         2,
     ],
@@ -1437,7 +1437,7 @@ function jiraSummaryForSelectedTestAccounts(): string
     return str_replace(
         [
             'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
-            '(lokálně: ne, protože interaktivní test neproběhl)',
+            '(lokálně: ano)',
             'interaktivní test neproběhl, scénář není ověřený.',
         ],
         [
@@ -1493,11 +1493,11 @@ test('the local-testability contract is decided by interactive testing and rende
     $contract = packageSource('commands/_shared/orchestration/review-view-contract.inc');
 
     expect($interactiveTesting)->toContain('account names or IDs')
-        ->and($interactiveTesting)->toContain('do not create a temporary account with an allow-listed name or ID')
+        ->and($interactiveTesting)->toContain('The marker states feasibility regardless of whether the test ran.')
         ->and($summary)->toContain('The interactive-testing result is the only source of local testability.')
         ->and($github)->toContain('local testability')
         ->and($shape)->toContain('local-testability marker')
-        ->and($raphael)->toContain('before bringing the application up, signing in, or preparing fixtures')
+        ->and($raphael)->toContain('Decide account-restricted scenarios before any setup')
         ->and($raphael)->toContain('QA done (account-restricted scenarios intentionally skipped)')
         ->and($contract)->toContain('it is neither a failing criterion nor a regression');
 });
