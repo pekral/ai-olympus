@@ -1,8 +1,7 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
-/** @return never */
 function fail(string $message, int $code = 3): never
 {
     fwrite(STDERR, "changed-line-coverage: {$message}\n");
@@ -14,10 +13,14 @@ function usage(): never
     fail('usage: changed-line-coverage.sh --base <commit-or-ref> --clover <report.xml> [--source <path>]...', 2);
 }
 
-/** @return array{0: int, 1: string, 2: string} */
+/**
+ * @param list<string> $arguments
+ * @return array{0: int, 1: string, 2: string}
+ */
 function command(array $arguments, string $workingDirectory): array
 {
     $process = proc_open($arguments, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $workingDirectory);
+
     if (!is_resource($process)) {
         fail('could not start git.');
     }
@@ -30,9 +33,11 @@ function command(array $arguments, string $workingDirectory): array
     return [proc_close($process), $stdout === false ? '' : $stdout, $stderr === false ? '' : $stderr];
 }
 
+/** @param list<string> $arguments */
 function git(array $arguments, string $workingDirectory): string
 {
     [$status, $stdout, $stderr] = command(['git', '-c', 'core.fsmonitor=false', ...$arguments], $workingDirectory);
+
     if ($status !== 0) {
         fail('git ' . implode(' ', $arguments) . ' failed: ' . trim($stderr));
     }
@@ -47,6 +52,7 @@ function cleanRelativePath(string $path): ?string
     }
 
     $parts = explode('/', $path);
+
     foreach ($parts as $part) {
         if ($part === '' || $part === '.' || $part === '..') {
             return null;
@@ -62,6 +68,7 @@ function reportPath(string $path, string $root): ?string
         $path = str_replace('\\', '/', $path);
         $root = str_replace('\\', '/', $root);
     }
+
     $prefix = rtrim($root, '/') . '/';
 
     if (str_starts_with($path, $prefix)) {
@@ -71,6 +78,7 @@ function reportPath(string $path, string $root): ?string
     return cleanRelativePath($path);
 }
 
+/** @param list<string> $scopes */
 function scoped(string $path, array $scopes): bool
 {
     foreach ($scopes as $scope) {
@@ -82,20 +90,29 @@ function scoped(string $path, array $scopes): bool
     return $scopes === [];
 }
 
-/** @return array<string, array<int, int>|null> */
-function cloverCoverage(string $report, string $root): array
+function cloverXml(string $report): string
 {
     if (!is_file($report) || !is_readable($report)) {
         fail('Clover report is missing or unreadable.');
     }
 
     $xml = file_get_contents($report);
+
     if ($xml === false || $xml === '') {
         fail('Clover report is empty or unreadable.');
     }
+
     if (preg_match('/<!DOCTYPE|<!ENTITY/i', $xml) === 1) {
         fail('Clover report must not contain a document type or entity.');
     }
+
+    return $xml;
+}
+
+function cloverDocument(string $report): DOMDocument
+{
+    $xml = cloverXml($report);
+
     if (!class_exists(DOMDocument::class)) {
         fail('PHP DOM support is required to read Clover XML.', 2);
     }
@@ -105,81 +122,159 @@ function cloverCoverage(string $report, string $root): array
     $loaded = $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_COMPACT);
     libxml_clear_errors();
     libxml_use_internal_errors($previous);
+
     if (!$loaded || $dom->documentElement?->nodeName !== 'coverage') {
         fail('Clover report is malformed.');
     }
+
     if ($dom->doctype !== null) {
         fail('Clover report must not contain a document type or entity.');
     }
 
-    $coverage = [];
-    $files = $dom->getElementsByTagName('file');
-    foreach ($files as $file) {
-        $name = reportPath($file->getAttribute('name'), $root);
-        if ($name === null || !str_ends_with(strtolower($name), '.php')) {
+    return $dom;
+}
+
+/** @return array{line: int, count: int} */
+function cloverStatement(DOMElement $line): array
+{
+    if (!$line->hasAttribute('num') || !$line->hasAttribute('count')) {
+        fail('Clover report has an incomplete statement record.');
+    }
+
+    $number = filter_var($line->getAttribute('num'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $count = $line->getAttribute('count');
+
+    if ($number === false || preg_match('/^-?[0-9]+$/', $count) !== 1) {
+        fail('Clover report has an invalid line record.');
+    }
+
+    return ['line' => $number, 'count' => (int) $count];
+}
+
+/** @param array<int, int> $statements
+ * @return array<int, int>|null
+ */
+function cloverMetricsCoverage(DOMElement $file, array $statements): ?array
+{
+    $metrics = $file->getElementsByTagName('metrics');
+
+    if ($metrics->length === 0) {
+        return $statements === [] ? null : $statements;
+    }
+
+    $metric = $metrics->length === 1 ? $metrics->item(0) : null;
+    $reported = $metric instanceof DOMElement ? $metric->getAttribute('statements') : null;
+
+    if ($reported === null || preg_match('/^[0-9]+$/', $reported) !== 1 || (int) $reported !== count($statements)) {
+        return null;
+    }
+
+    return $statements;
+}
+
+/** @return array<int, int>|null */
+function cloverFileCoverage(DOMElement $file): ?array
+{
+    $statements = [];
+
+    foreach ($file->getElementsByTagName('line') as $line) {
+        if ($line->getAttribute('type') !== 'stmt') {
             continue;
         }
 
-        $statements = [];
-        foreach ($file->getElementsByTagName('line') as $line) {
-            if ($line->getAttribute('type') !== 'stmt') {
-                continue;
-            }
-            if (!$line->hasAttribute('num') || !$line->hasAttribute('count')) {
-                fail('Clover report has an incomplete statement record.');
-            }
-            $number = filter_var($line->getAttribute('num'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($number === false || !preg_match('/^-?[0-9]+$/', $line->getAttribute('count'))) {
-                fail('Clover report has an invalid line record.');
-            }
-            $statements[(int) $number] = (int) $line->getAttribute('count');
-        }
+        $statement = cloverStatement($line);
+        $statements[$statement['line']] = $statement['count'];
+    }
 
-        $reportedStatements = [];
-        foreach ($file->childNodes as $child) {
-            if ($child instanceof DOMElement && $child->nodeName === 'metrics' && $child->hasAttribute('statements')) {
-                $reportedStatements[] = $child->getAttribute('statements');
-            }
-        }
+    return cloverMetricsCoverage($file, $statements);
+}
 
-        $expected = [(string) count($statements)];
-        $complete = $reportedStatements === $expected || ($reportedStatements === [] && $statements !== []);
-        $coverage[$name] = $complete ? $statements : null;
+/** @return array<string, array<int, int>|null> */
+function cloverCoverage(string $report, string $root): array
+{
+    $coverage = [];
+
+    foreach (cloverDocument($report)->getElementsByTagName('file') as $file) {
+        $name = reportPath($file->getAttribute('name'), $root);
+
+        if ($name !== null && str_ends_with(strtolower($name), '.php')) {
+            $coverage[$name] = cloverFileCoverage($file);
+        }
     }
 
     return $coverage;
 }
 
-/** @return array<string, string|null> */
+/** @param list<string> $items */
+function diffItem(array $items, int $index): string
+{
+    if (!array_key_exists($index, $items)) {
+        fail('git returned an incomplete changed-file record.');
+    }
+
+    return $items[$index];
+}
+
+/** @param list<string> $items
+ * @return array{record: array{path: string, previous: string|null}|null, next: int}
+ */
+function changedFileRecord(array $items, int $index): array
+{
+    $status = diffItem($items, $index);
+    $index++;
+
+    if ($status === '') {
+        return ['record' => null, 'next' => $index];
+    }
+
+    $renamed = str_starts_with($status, 'R');
+    $previous = $renamed ? cleanRelativePath(diffItem($items, $index)) : null;
+
+    if ($renamed) {
+        $index++;
+    }
+
+    $path = cleanRelativePath(diffItem($items, $index));
+    $index++;
+
+    if ($path === null || ($renamed && $previous === null)) {
+        fail('git returned an unsafe changed path.');
+    }
+
+    return ['record' => ['path' => $path, 'previous' => $previous], 'next' => $index];
+}
+
+/**
+ * @param list<string> $scopes
+ * @return array<string, string|null>
+ */
 function changedPhpFiles(string $mergeBase, string $head, string $workingDirectory, array $scopes): array
 {
-    $raw = git(['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--find-renames', '--diff-filter=AMR', $mergeBase, $head, '--'], $workingDirectory);
+    $raw = git(
+        ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--find-renames', '--diff-filter=AMR', $mergeBase, $head, '--'],
+        $workingDirectory,
+    );
     $items = explode("\0", rtrim($raw, "\0"));
     $files = [];
+    $index = 0;
+    $count = count($items);
 
-    for ($index = 0; $index < count($items);) {
-        $status = $items[$index++] ?? '';
-        if ($status === '') {
+    while ($index < $count) {
+        $parsed = changedFileRecord($items, $index);
+        $index = $parsed['next'];
+        $record = $parsed['record'];
+
+        if ($record === null || !str_ends_with(strtolower($record['path']), '.php')) {
             continue;
         }
-        $type = $status[0];
-        $previous = $type === 'R' ? cleanRelativePath($items[$index++] ?? '') : null;
-        if ($type === 'R' && $previous === null) {
-            fail('git returned an unsafe rename source.');
-        }
-        $path = $items[$index++] ?? '';
-        $path = cleanRelativePath($path);
-        if ($path === null) {
-            fail('git returned an unsafe changed path.');
-        }
-        if (!str_ends_with(strtolower($path), '.php')) {
+
+        if (!scoped($record['path'], $scopes)) {
+            fwrite(STDERR, "changed-line-coverage: excluded by source scope: {$record['path']}\n");
+
             continue;
         }
-        if (!scoped($path, $scopes)) {
-            fwrite(STDERR, "changed-line-coverage: excluded by source scope: {$path}\n");
-            continue;
-        }
-        $files[$path] = $previous;
+
+        $files[$record['path']] = $record['previous'];
     }
 
     return $files;
@@ -189,20 +284,28 @@ function changedPhpFiles(string $mergeBase, string $head, string $workingDirecto
 function addedLines(string $mergeBase, string $head, string $path, ?string $previous, string $workingDirectory): array
 {
     $paths = [':(literal)' . $path];
+
     if ($previous !== null) {
         $paths[] = ':(literal)' . $previous;
     }
 
-    $diff = git([
-        'diff', '--find-renames', '--text', '--no-ext-diff', '--no-textconv', '--no-color', '--unified=0', $mergeBase, $head, '--', ...$paths,
-    ], $workingDirectory);
+    $diff = git(
+        [
+            'diff', '--find-renames', '--text', '--no-ext-diff', '--no-textconv', '--no-color', '--unified=0', $mergeBase, $head,
+            '--', ...$paths,
+        ],
+        $workingDirectory,
+    );
     $lines = [];
+
     foreach (explode("\n", $diff) as $line) {
         if (preg_match('/^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@/', $line, $match) !== 1) {
             continue;
         }
+
         $first = (int) $match[1];
         $count = isset($match[2]) ? (int) $match[2] : 1;
+
         for ($offset = 0; $offset < $count; $offset++) {
             $lines[] = $first + $offset;
         }
@@ -211,53 +314,78 @@ function addedLines(string $mergeBase, string $head, string $path, ?string $prev
     return $lines;
 }
 
+if (!isset($argv)) {
+    usage();
+}
+
 $arguments = $argv;
+
 array_shift($arguments);
 $base = null;
 $report = null;
 $scopes = [];
+
 while ($arguments !== []) {
     $option = array_shift($arguments);
+
     if (($option !== '--base' && $option !== '--clover' && $option !== '--source') || $arguments === []) {
         usage();
     }
+
     $value = array_shift($arguments);
+
     if (!is_string($value) || $value === '') {
         usage();
     }
+
     if ($option === '--base') {
         if ($base !== null || preg_match('~^[A-Za-z0-9][A-Za-z0-9._/@^-]{0,255}$~', $value) !== 1 || str_contains($value, '..')) {
             usage();
         }
+
         $base = $value;
     } elseif ($option === '--clover') {
         if ($report !== null) {
             usage();
         }
+
         $report = $value;
     } else {
         $scope = cleanRelativePath($value);
+
         if ($scope === null) {
             usage();
         }
+
         $scopes[] = $scope;
     }
 }
+
 if ($base === null || $report === null) {
     usage();
 }
 
-$workingDirectory = trim(git(['rev-parse', '--show-toplevel'], getcwd() ?: '.'));
+$currentDirectory = getcwd();
+
+if ($currentDirectory === false) {
+    fail('the current working directory is unreadable.');
+}
+
+$workingDirectory = trim(git(['rev-parse', '--show-toplevel'], $currentDirectory));
 $root = realpath($workingDirectory);
+
 if ($root === false) {
     fail('the Git working root is unreadable.');
 }
+
 $head = trim(git(['rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}'], $root));
 $baseCommit = trim(git(['rev-parse', '--verify', '--end-of-options', $base . '^{commit}'], $root));
 $mergeBase = trim(git(['merge-base', $baseCommit, $head], $root));
+
 if ($head === '' || $baseCommit === '' || $mergeBase === '') {
     fail('could not resolve the exact base and HEAD commits.');
 }
+
 if (git(['status', '--porcelain=v1', '-z', '--untracked-files=no'], $root) !== '') {
     fail('the tracked working tree is dirty; coverage must match the checked-out HEAD.');
 }
@@ -265,17 +393,22 @@ if (git(['status', '--porcelain=v1', '-z', '--untracked-files=no'], $root) !== '
 $coverage = cloverCoverage($report, $root);
 $files = changedPhpFiles($mergeBase, $head, $root, array_values(array_unique($scopes)));
 $uncovered = [];
+
 foreach ($files as $path => $previous) {
     $changed = addedLines($mergeBase, $head, $path, $previous, $root);
+
     if ($changed === []) {
         continue;
     }
+
     if (!array_key_exists($path, $coverage)) {
         fail("Clover report is missing changed PHP source file: {$path}");
     }
+
     if ($coverage[$path] === null) {
         fail("Clover report has incomplete statement coverage for changed PHP source file: {$path}");
     }
+
     foreach ($changed as $line) {
         if (array_key_exists($line, $coverage[$path]) && $coverage[$path][$line] <= 0) {
             $uncovered[] = "{$path}:{$line}";
