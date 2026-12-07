@@ -39,15 +39,33 @@ final readonly class ExternalMethodContract
         return false;
     }
 
+    public function requires(ClassMethod $method, ClassReflection $class): bool
+    {
+        $name = $method->name->name;
+
+        if (in_array($class->getName() . '::' . $name, $this->frameworkEntryPoints, strict: true)) {
+            return true;
+        }
+
+        foreach ([...$class->getParents(), ...$class->getInterfaces()] as $parent) {
+            if ($parent->hasNativeMethod($name) && $this->hasCompatibleArity($parent->getNativeMethod($name), count($method->params))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function isExternalMethod(ExtendedMethodReflection $contract, int $arity): bool
     {
         $owner = $contract->getDeclaringClass();
         $vendor = str_starts_with($this->manifest->relativePath($owner->getFileName() ?? ''), 'vendor/');
 
-        if ($contract->isPrivate() || (!$owner->isBuiltin() && !$vendor)) {
-            return false;
-        }
+        return !$contract->isPrivate() && ($owner->isBuiltin() || $vendor) && $this->hasCompatibleArity($contract, $arity);
+    }
 
+    private function hasCompatibleArity(ExtendedMethodReflection $contract, int $arity): bool
+    {
         foreach ($contract->getVariants() as $variant) {
             if (count($variant->getParameters()) === $arity) {
                 return true;

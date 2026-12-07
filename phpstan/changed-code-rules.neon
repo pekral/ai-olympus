@@ -44,3 +44,19 @@ services:
         class: Pekral\AiOlympus\PHPStan\PrivateTestAccessRule
         tags:
             - phpstan.rules.rule
+    -
+        class: Pekral\AiOlympus\PHPStan\ForwardingMethodDeclarationCollector
+        tags:
+            - phpstan.collector
+    -
+        class: Pekral\AiOlympus\PHPStan\ForwardingMethodCallCollector
+        tags:
+            - phpstan.collector
+    -
+        class: Pekral\AiOlympus\PHPStan\ForwardingMethodCallbackCollector
+        tags:
+            - phpstan.collector
+    -
+        class: Pekral\AiOlympus\PHPStan\ForwardingMethodRule
+        tags:
+            - phpstan.rules.rule
