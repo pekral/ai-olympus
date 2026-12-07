@@ -155,5 +155,5 @@ test('review findings list only what must be resolved and every such point (issu
             'Such a point stays in the technical report, under `## Needs verification` and on the `Not verified:` line.',
         );
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/skills/pr-summary/references/jira-shape.md'))
-        ->toContain('3. **`Review findings` lists only the points that still need a change or an answer before the merge**');
+        ->toContain('3. **`Review findings` lists points that need a change or an answer and the verified external fixes of item 10**');
 });

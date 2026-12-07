@@ -523,7 +523,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // #794 replaces only the published-code rule with the executed proof and assignment-deferral contract.
         // The functional review names the source and evidence for effective requirements from comments.
         // The review delegates assignment decisions, including relayed Jira notes, to their owning rules.
-        'rules/code-review/general.md' => 'cefbf670de32bae1ec6a8856e3fd3809dea6043dd2754726d8a26acfb9b0d109',
+        // A verified external fix is reported separately from actionable findings and can block merge pending integration.
+        'rules/code-review/general.md' => '171ee7a90332f54d8d613e676d5ae796fbbfc7e4c4c44cf9307c94d436ef326a',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
