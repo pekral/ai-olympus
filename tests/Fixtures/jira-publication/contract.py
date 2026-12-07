@@ -241,7 +241,7 @@ def wiki(save_word="Save", send_word="Send", send_area="Send form · BASE → HE
              (("src/Save.php", 2), ("src/Send.php", 3))]
     rows = [("Save", save_word, "a complete delivery", "It should appear on the list."),
                 ("Send", send_word, "the delivery", "Its status should change.")]
-    steps = "\n".join(f"""# {{color:#946f00}}*⚠️ {word} {thing}.*{{color}}
+    steps = "\n".join(f"""# {{color:#946f00}}*⚠️ {word} {thing}.*{{color}} {{color:#946f00}}(locally: yes){{color}}
   *Prerequisite:* An account with one open delivery.
   *Steps:* {word} {thing} from the delivery screen.
   *Expected result:* {result}

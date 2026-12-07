@@ -155,19 +155,30 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
 function jiraSummaryAccountRestrictedScenarioViolations(array $introduction, array $items): array
 {
     $opening = implode(' ', $introduction);
-    $czech = preg_match('/vybrané testovací účty/iu', $opening) === 1;
-    $english = preg_match('/selected test accounts/iu', $opening) === 1;
+    $czechLocality = 'lokálně: ne, protože změna platí jen pro vybrané testovací účty';
+    $englishLocality = 'locally: no, because the change applies only to selected test accounts';
+    $localities = array_map(
+        static function (array $item): string {
+            $title = [];
+            preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title);
+
+            return $title['locality'] ?? '';
+        },
+        $items,
+    );
+    $czech = preg_match('/vybrané testovací účty/iu', $opening) === 1 || in_array($czechLocality, $localities, true);
+    $english = preg_match('/selected test accounts/iu', $opening) === 1 || in_array($englishLocality, $localities, true);
 
     if (!$czech && !$english) {
         return [];
     }
 
     $accounts = $czech
-        ? '/vybrané testovací účty\s*\((?=[^)]*\p{L})[^)]+\)/iu'
-        : '/selected test accounts\s*\((?=[^)]*\p{L})[^)]+\)/iu';
+        ? '/vybrané testovací účty\s*\((?=[^)]*[\p{L}\p{N}])[^)]+\)/iu'
+        : '/selected test accounts\s*\((?=[^)]*[\p{L}\p{N}])[^)]+\)/iu';
     $locality = $czech
-        ? 'lokálně: ne, protože změna platí jen pro vybrané testovací účty'
-        : 'locally: no, because the change applies only to selected test accounts';
+        ? $czechLocality
+        : $englishLocality;
     $violations = [];
 
     if (preg_match($accounts, $opening) !== 1) {

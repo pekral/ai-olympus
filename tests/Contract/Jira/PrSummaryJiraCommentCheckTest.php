@@ -243,7 +243,8 @@ function jiraSummaryScenarios(): array
 {
     return [
         'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
-        '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} {color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
+        '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} '
+            . '{color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
         '  *Předpoklad:* Účet s napojeným obchodem a jednou novou objednávkou.',
         '  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.',
         '  *Očekávaný výsledek:* Nová objednávka je v seznamu právě jednou.',
@@ -1440,7 +1441,8 @@ function jiraSummaryForSelectedTestAccounts(): string
             'interaktivní test neproběhl, scénář není ověřený.',
         ],
         [
-            'Změna zatím platí jen pro vybrané testovací účty (QA Alpha a QA Beta), u ostatních účtů se nic nemění. Proto jsem scénáře interaktivně na místní kopii neověřoval.',
+            'Změna zatím platí jen pro vybrané testovací účty (QA Alpha a QA Beta), u ostatních účtů se nic nemění. '
+                . 'Proto jsem scénáře interaktivně na místní kopii neověřoval.',
             '(lokálně: ne, protože změna platí jen pro vybrané testovací účty)',
             'interaktivní test neproběhl, protože změna platí jen pro vybrané testovací účty.',
         ],
@@ -1450,8 +1452,21 @@ function jiraSummaryForSelectedTestAccounts(): string
 
 test('selected test accounts are listed and keep every scenario locally unavailable', function (): void {
     $accepted = runJiraSummaryCheck(jiraSummaryForSelectedTestAccounts(), 'none');
+    $numericIds = runJiraSummaryCheck(
+        str_replace('QA Alpha a QA Beta', '101, 202', jiraSummaryForSelectedTestAccounts()),
+        'none',
+    );
     $missingAccounts = runJiraSummaryCheck(
         str_replace(' (QA Alpha a QA Beta)', '', jiraSummaryForSelectedTestAccounts()),
+        'none',
+    );
+    $missingIntroduction = runJiraSummaryCheck(
+        str_replace(
+            'Změna zatím platí jen pro vybrané testovací účty (QA Alpha a QA Beta), u ostatních účtů se nic nemění. '
+                . 'Proto jsem scénáře interaktivně na místní kopii neověřoval.',
+            'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
+            jiraSummaryForSelectedTestAccounts(),
+        ),
         'none',
     );
     $wrongMarker = runJiraSummaryCheck(
@@ -1460,8 +1475,11 @@ test('selected test accounts are listed and keep every scenario locally unavaila
     );
 
     expect($accepted->getExitCode())->toBe(0)
+        ->and($numericIds->getExitCode())->toBe(0)
         ->and($missingAccounts->getExitCode())->toBe(2)
         ->and($missingAccounts->getOutput())->toContain('list the selected test accounts')
+        ->and($missingIntroduction->getExitCode())->toBe(2)
+        ->and($missingIntroduction->getOutput())->toContain('list the selected test accounts')
         ->and($wrongMarker->getExitCode())->toBe(2)
         ->and($wrongMarker->getOutput())->toContain('locally unavailable');
 });

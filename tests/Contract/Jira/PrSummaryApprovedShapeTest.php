@@ -74,12 +74,12 @@ function approvedShapeScenarios(): array
         '{expand:⚠️ Testovací scénáře}',
         'Pro testera a pro agenta interaktivního testování. Potřeba je účet s několika objednávkami, z nichž jedna je smazaná. '
             . 'U každého scénáře je výsledek interaktivního testu.',
-        '# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color}',
+        '# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color} {color:#946f00}(lokálně: ano){color}',
         '  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.',
         '  *Kroky:* Otevřít seznam objednávek a spustit export.',
         '  *Očekávaný výsledek:* Soubor obsahuje jen aktivní objednávku.',
         '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
-        '# {color:#216e4e}*✅ Export aktivních objednávek se stáhne.*{color}',
+        '# {color:#216e4e}*✅ Export aktivních objednávek se stáhne.*{color} {color:#216e4e}(lokálně: ano){color}',
         '  *Předpoklad:* Účet s jednou aktivní objednávkou.',
         '  *Kroky:* Spustit export ze seznamu objednávek.',
         '  *Očekávaný výsledek:* Stáhne se soubor s jednou objednávkou.',
@@ -233,9 +233,14 @@ test('every scenario converts to a list item of five paragraphs with a bold titl
 
         $title = approvedShapeChildren($paragraphs[0]);
 
-        expect($title)->toHaveCount(1)
+        expect($title)->toHaveCount(3)
             ->and($title[0]['marks'] ?? null)->toBeIn(array_map(
                 static fn (string $colour): array => [$strong[0], ['type' => 'textColor', 'attrs' => ['color' => $colour]]],
+                ['#216e4e', '#946f00'],
+            ))
+            ->and($title[1])->toBe(['type' => 'text', 'text' => ' '])
+            ->and($title[2]['marks'] ?? null)->toBeIn(array_map(
+                static fn (string $colour): array => [['type' => 'textColor', 'attrs' => ['color' => $colour]]],
                 ['#216e4e', '#946f00'],
             ));
 
