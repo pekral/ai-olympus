@@ -670,7 +670,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
         // Re-baselined: the code-review summary on JIRA has a 4 500-character cap and shows severity only by icon and colour (#823).
         // Re-baselined: the GitHub review-only comment is technical English output as a whole (#823).
-        'rules/reports/general.md' => '7bdb38fdb2914dbfb9edfcdc7b9c33866b22311de5ccc3d6de1a40dc4309f530',
+        // Re-baselined: published comments open with the summary content and no summary label.
+        'rules/reports/general.md' => 'f3570a05ad4cd76b8fb5839d5ec22ffa5a0d0780e82e20513a331cb82f2ce11c',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
