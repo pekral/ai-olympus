@@ -433,7 +433,7 @@ test('GitHub posts separate questions without a review marker', function (): voi
 
         expect($result->getExitCode())->toBe(0)
             ->and($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST')
-            ->and($payload['body'])->toBe($body);
+            ->and($payload)->toBe(['body' => $body]);
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }
