@@ -400,7 +400,7 @@ test('no sentence of the skill or the rule still states that every merge needs t
     expect($skill)->toContain('and the opt-in low-risk path, which replaces it, qualified in step 2.')
         ->and($skill)->toContain('(a GitHub approval, the converged code review, or on the low-risk path its confirmed evidence)')
         ->and($skill)->toContain('and the low-risk path (*Merge path* above), this gate is **never** waived')
-        ->and($skill)->toContain('on the full path CI must still be green on the merged head (step 2)')
+        ->and($skill)->toContain('The CI conditions of step 2 and the clean-tree check still apply.')
         ->and($skill)->toContain('`GitHub approval`, `converged code review <URL of the comment>`, or `low-risk evidence`')
         ->and($pullRequests)->toContain('On the full path the other gates are unchanged')
         ->and($pullRequests)->toContain('The low-risk path replaces the review and the CI wait');
