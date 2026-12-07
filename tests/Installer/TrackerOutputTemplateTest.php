@@ -249,8 +249,8 @@ test('the templates that restate a disclosure guard point to its owner', functio
     expect($plan)->toContain('Security-risk analysis section and the Success criteria');
     expect($plan)->toContain('An unfixed Critical is never published by rewording alone');
     expect($plan)->not->toContain('phrase each item as the invariant');
-    expect($review)->toContain('Apply the Disclosure bullet of the command contract step 6')
-        ->not->toContain('## TL;DR');
+    expect($review)->toContain('Apply the Disclosure bullet of the command contract step 6');
+    expect($review)->not->toContain('## TL;DR');
     expect($read('commands/_shared/orchestration/proposal-review.inc'))->toContain(
         '   - **Disclosure.** A Critical finding about an unfixed vulnerability of the existing code is',
     );
