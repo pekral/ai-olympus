@@ -214,3 +214,26 @@ test('the changed-line coverage helper handles a renamed PHP source file with sp
         installerRemoveDirectory($fixture['directory']);
     }
 });
+
+test('the changed-line coverage helper requires proof when a changed PHP file has no statement rows', function (string $metrics, int $exit): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Contract.php' => "<?php\ninterface Contract {}\n"],
+        ['src/Contract.php' => "<?php\ninterface Contract { public function answer(): int; }\n"],
+    );
+    file_put_contents(
+        $fixture['report'],
+        '<coverage><project><file name="src/Contract.php">' . $metrics . '</file></project></coverage>',
+    );
+
+    try {
+        expect(changedLineCoverageRun($fixture)->getExitCode())->toBe($exit);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+})->with([
+    'explicitly non-executable file' => ['<metrics statements="0"/>', 0],
+    'invalid metrics' => ['<metrics statements="invalid"/>', 3],
+    'negative metrics' => ['<metrics statements="-1"/>', 3],
+    'no evidence' => ['', 3],
+    'omitted executable lines' => ['<metrics statements="2"/>', 3],
+]);

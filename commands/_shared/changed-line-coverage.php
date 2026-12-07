@@ -82,7 +82,7 @@ function scoped(string $path, array $scopes): bool
     return $scopes === [];
 }
 
-/** @return array<string, array<int, int>> */
+/** @return array<string, array<int, int>|null> */
 function cloverCoverage(string $report, string $root): array
 {
     if (!is_file($report) || !is_readable($report)) {
@@ -108,6 +108,9 @@ function cloverCoverage(string $report, string $root): array
     if (!$loaded || $dom->documentElement?->nodeName !== 'coverage') {
         fail('Clover report is malformed.');
     }
+    if ($dom->doctype !== null) {
+        fail('Clover report must not contain a document type or entity.');
+    }
 
     $coverage = [];
     $files = $dom->getElementsByTagName('file');
@@ -117,7 +120,7 @@ function cloverCoverage(string $report, string $root): array
             continue;
         }
 
-        $coverage[$name] ??= [];
+        $statements = [];
         foreach ($file->getElementsByTagName('line') as $line) {
             if ($line->getAttribute('type') !== 'stmt') {
                 continue;
@@ -129,8 +132,19 @@ function cloverCoverage(string $report, string $root): array
             if ($number === false || !preg_match('/^-?[0-9]+$/', $line->getAttribute('count'))) {
                 fail('Clover report has an invalid line record.');
             }
-            $coverage[$name][(int) $number] = (int) $line->getAttribute('count');
+            $statements[(int) $number] = (int) $line->getAttribute('count');
         }
+
+        $reportedStatements = [];
+        foreach ($file->childNodes as $child) {
+            if ($child instanceof DOMElement && $child->nodeName === 'metrics' && $child->hasAttribute('statements')) {
+                $reportedStatements[] = $child->getAttribute('statements');
+            }
+        }
+
+        $expected = [(string) count($statements)];
+        $complete = $reportedStatements === $expected || ($reportedStatements === [] && $statements !== []);
+        $coverage[$name] = $complete ? $statements : null;
     }
 
     return $coverage;
@@ -258,6 +272,9 @@ foreach ($files as $path => $previous) {
     }
     if (!array_key_exists($path, $coverage)) {
         fail("Clover report is missing changed PHP source file: {$path}");
+    }
+    if ($coverage[$path] === null) {
+        fail("Clover report has incomplete statement coverage for changed PHP source file: {$path}");
     }
     foreach ($changed as $line) {
         if (array_key_exists($line, $coverage[$path]) && $coverage[$path][$line] <= 0) {
