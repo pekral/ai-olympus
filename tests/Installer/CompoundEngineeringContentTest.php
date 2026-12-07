@@ -905,8 +905,8 @@ test('an audit trail obligation exists for memory reads, outbound requests, and 
     expect($rule)->toContain('Moderate');
 
     // A correction to an already-appended line is itself a new appended line, never an in-place
-    // edit — the grant every agent's Bash boundary carries against this file is `cat >>` only, so
-    // an edit-in-place is a write the boundary does not permit (issue #194 iteration-3 M8).
+    // edit — the structured helper only appends, so an edit-in-place is a write the boundary does
+    // not permit (issue #194 iteration-3 M8).
     expect($rule)->toContain('never an edit to the original line');
 
     // Declared incompleteness must be literal, not implied — self-reported, and the Bash-via-curl
@@ -970,19 +970,21 @@ test('an agent that carries the audit-trail append obligation also grants the ap
         $content = installedRoleInstructions($agent);
         $boundarySection = installerDocsSection($content, '## Bash boundary');
 
-        // Two legitimate spellings of the same grant: the literal path pattern every specialist
-        // (`donatello`/`april`/`leonardo`) uses, and `krang`'s own shell parameter
-        // expansion (`${BRIEF%.md}.audit`) — krang derives the path from `$BRIEF` rather than
-        // restating the literal, and already both grants and states the obligation (its "Audit
-        // trail ledger" section: "You append your own lines"), so it needs no exclusion, only
-        // the second spelling recognised.
+        // A specialist uses the literal path and its role; krang derives the path from `$BRIEF`.
+        // Both must author manual ledger lines through the helper, never raw redirection.
         $grantsLiteralPath = str_contains($boundarySection, '.claude/run/<source-slug>.audit');
         $grantsShellExpansionPath = str_contains($boundarySection, '${BRIEF%.md}.audit');
 
         expect($grantsLiteralPath || $grantsShellExpansionPath)->toBeTrue(
             "agents/{$agent}.md's Bash boundary does not grant the .audit append permission",
         );
+        expect($boundarySection)->toContain('audit-trail.sh')
+            ->and($boundarySection)->toContain('append')
+            ->and($boundarySection)->toContain('AUDIT_TRAIL_ROLE=' . $agent)
+            ->and($boundarySection)->not->toMatch('/`cat >>`[^`]*your own (?:memory-read|outbound-request|external-write|note)/');
     }
+
+    expect(installedRoleInstructions('krang'))->not->toMatch('/`cat >>`[^;\n]+\$\{BRIEF%\.md\}\.audit/');
 
     // Pin the agents this issue actually fixes, so a future roster change that drops the
     // obligation from one of them without noticing does not silently pass an empty loop.
@@ -1000,9 +1002,9 @@ test('the audit ledger states its own line shape inline, distinct from the dispa
     // Empirical defect: a real run's `.audit` carried `krang|-|gather|delivered|<ts>` — the shape
     // of the *dispatch* ledger, the nearest template visible in the adjacent subsection — and no
     // memory-read line for the gather-phase read the brief itself documents. The audit subsection
-    // must therefore show its own shape inline rather than only pointing at the rule.
-    expect($krang)->toContain('|memory-read|.claude/run/code-review-memory.sqlite');
-    expect($krang)->toContain('|outbound-request|<host>|<outcome>');
+    // gives structured examples for its action classes.
+    expect($krang)->toContain('--class memory-read --target ".claude/run/code-review-memory.sqlite');
+    expect($krang)->toContain('--class outbound-request --target "<host>" --result "<outcome>"');
     expect($krang)->toContain('Never write a dispatch-ledger transition line');
 
     // The rule names the consequence, so the wrong-shaped line is caught in review rather than

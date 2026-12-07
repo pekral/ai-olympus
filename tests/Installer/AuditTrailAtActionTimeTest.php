@@ -96,6 +96,16 @@ test('the rule makes the package write the line at the moment of the write and n
         ->toContain('check-handoff.sh --audit-file <.audit>');
 });
 
+test('manual audit entries use the structured helper, never a raw audit redirection', function (): void {
+    $rule = auditTrailSource('rules/compound-engineering/orchestration.md');
+    $section = installerDocsSection($rule, '## Audit trail for memory reads, outbound requests, and external writes');
+
+    expect($section)
+        ->toContain('audit-trail.sh append --class <class> --target <text> --result <text>')
+        ->toContain('raw redirection to an `.audit` file is unsupported')
+        ->not->toContain('or with the `cat >>`');
+});
+
 dataset('audit wrappers', [
     'bugsnag comment publisher' => ['upsert-comment.sh', 'skills/code-review-bugsnag/scripts/upsert-comment.sh'],
     'deferred moderate filing' => ['file-deferred-moderate.sh', 'skills/process-code-review/scripts/file-deferred-moderate.sh'],
@@ -193,7 +203,7 @@ test('leonardo runs gh pr ready and the label writes through the helper and appe
         ->toContain('each only as `<commands>/_shared/audit-trail.sh run -- <command>`');
     expect($step)
         ->toContain('Each external write leaves exactly one line, written at the moment of the write by the package and never by hand')
-        ->toContain('Append by hand');
+        ->toContain('Run `audit-trail.sh append` for the reads no wrapper covers');
     expect($step)->not->toContain('append one line per action you actually performed');
     expect($skill)->toContain(
         '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR-NUMBER|URL>`',
@@ -269,7 +279,11 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
     expect($caseyStep5)->toContain(
         'Put `AUDIT_TRAIL_FILE=<absolute path of .claude/run/<source-slug>.audit> AUDIT_TRAIL_ROLE=casey` in front of that call',
     );
-    expect($caseyBoundary)->toContain('`cat >>` your own memory-read and outbound-request lines');
+    expect($caseyBoundary)->toContain(
+        '`AUDIT_TRAIL_FILE=<absolute path of .claude/run/<source-slug>.audit> AUDIT_TRAIL_ROLE=casey '
+            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . 'for your own memory-read and outbound-request lines',
+    );
     expect($caseyBoundary)->toContain(
         '`upsert-comment.sh` writes the `external-write` line of the published `mysql-report` comment; append none for it',
     );
@@ -280,13 +294,21 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
     $aprilBoundary = substr($april, (int) strpos($april, 'Bash is granted for one purpose: loading the source read-only'));
     $aprilBoundary = substr($aprilBoundary, 0, (int) strpos($aprilBoundary, "\n", 1));
 
-    expect($aprilBoundary)->toContain('`cat >>` to append your own memory-read, outbound-request, and note lines');
+    expect($aprilBoundary)->toContain(
+        '`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=april '
+            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . 'for your own memory-read, outbound-request, and note lines',
+    );
     expect($aprilBoundary)->toContain('`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=april`');
     expect($aprilBoundary)->not->toContain('external-write, deletion, and note lines');
 
     $raphael = auditTrailSource('agents/raphael.md');
 
-    expect($raphael)->toContain('`cat >>` to append your own memory-read and outbound-request lines');
+    expect($raphael)->toContain(
+        '`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=raphael '
+            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . 'for your own memory-read and outbound-request lines',
+    );
     expect($raphael)->not->toContain('memory-read, outbound-request and external-write lines');
 
     $followUp = auditTrailSource('skills/merge-github-pr/references/interactive-testing-follow-up.md');
