@@ -1515,8 +1515,8 @@ test('the full gate starts at the landing, never at the first mention of the mer
     expect($gates)->not->toContain('that no gate record exists for the tree');
     expect($gates)->toContain('goes to the orchestrator for repair, as *A stuck lock — heartbeat and repair* states');
 
-    // It changes timing only: the merge boundary and the gate content stay as they were.
-    expect($gates)->toContain('It changes timing only: the gate still runs once on the exact head before the merge');
+    expect($gates)->toContain('Every change still needs a passing gate on the exact head before merge.');
+    expect($gates)->toContain('Confirmed GitHub Actions billing failure still requires the full local build.');
     expect($gates)->toContain('No agent skips a verification on its own judgment.');
 
     // The pre-push part 3 and the billing step of the CI section point to it in one line each.

@@ -175,13 +175,15 @@ leave the PR Draft and stop after publishing a truthful blocked TL;DR.
 ### 3. Prove merge readiness on the exact head
 
 Re-evaluate every acceptance criterion against the current effective diff and recorded test
-evidence. No criterion may be assumed met because an older comment says so. Dispatch
-`donatello` for the finalization gate when the current head does not already carry a green,
-trusted record for the project-wide command required by
-`@skills/resolve-issue/references/quality-gates.md`. Run that full gate once, after the last
-content-changing commit, and record the command, result, head SHA, and coverage verdict.
+evidence. No criterion may be assumed met because an older comment says so. Select the gate
+after the last content-changing commit and record its command, result, and head SHA.
 
-The machine gate record decides first, exactly as in `@skills/merge-github-pr/SKILL.md`
+When required CI is green or verified absent, apply the *Markdown-only landing gate* of
+`@skills/resolve-issue/references/quality-gates.md` with the verified base and head. A pass satisfies
+the quality-gate condition below. A failure blocks readiness. Exit `5` and the billing fallback
+keep the full path below.
+
+On the full path the machine gate record decides first, exactly as in `@skills/merge-github-pr/SKILL.md`
 *Pre-merge quality gate*: run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <head SHA>` first
 (`@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted gate-record check*). Exit
 `0` is the green, trusted record, and no gate runs. Exit `10`, `11`, or `12` dispatches

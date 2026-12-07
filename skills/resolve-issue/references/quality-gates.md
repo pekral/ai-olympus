@@ -66,13 +66,21 @@ A full build proves the same thing on every run over the same bytes, and on a la
 
 ### When the full gate starts — at the landing, never at the first mention
 
-This section owns *when* the full gate starts. It changes timing only: the gate still runs once on the exact head before the merge, and it runs what it ran before. A change of Markdown only takes the whole gate once, at the landing, until the owner decides otherwise. No agent skips a verification on its own judgment.
+This section owns when verification starts. Every change still needs a passing gate on the exact head before merge. A Markdown-only change uses the narrower landing gate below. No agent skips a verification on its own judgment.
 
 1. **A branch that changes Markdown only starts no checker and no test before a push, and no full gate on the agent's own initiative.** The test is mechanical: every path the branch changes ends in `.md`. A script, a `.toml` agent definition, or a PHP file is executable code, and the agent judges nothing. The `pr-gate` fixers still run before each push, and the `fast-checks` run once at convergence (part 2 above). The operator's own request for the gate is the one exception.
 2. **A mention of merging never starts the full gate.** The full gate of the merge boundary starts inside the landing step: the *Finalization* run after the review converged, or `@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*. The pre-push run of part 3 for a change of executable code keeps its own rule.
-3. **Say it first.** Before it starts or dispatches a step that holds a shared lock for minutes (the full gate, a full test suite, a dependency install), the session the operator talks to says in one line what it starts, why, and when. For a Markdown-only change it says at the first mention of the merge that the full gate runs once at the landing, and in which step.
+3. **Say it first.** Before it starts or dispatches a step that holds a shared lock for minutes (the full gate, a full test suite, a dependency install), the session the operator talks to says in one line what it starts, why, and when. For a Markdown-only change it names the narrower gate and the landing step where it runs.
 4. **The task the operator waits on goes first.** When one message names several tasks, the agent finishes that task before it starts a slower one, whatever order the message named them in.
 5. **A redirect stops the step and gives the lock back.** The agent stops the step with the harness tool that started it, never with `kill` or `pkill`. It then runs only the read-only `<commands>/_shared/gate-lock.sh status`. Its report says the step was stopped, that the stopped step wrote no gate record, and whether the locks are free or which one stays. A `dead` or `stuck` lock goes to the orchestrator for repair, as *A stuck lock — heartbeat and repair* states.
+
+#### Markdown-only landing gate
+
+Use the trusted `<commands>/_shared/check-markdown-merge.sh check <base SHA> <head SHA>` from the installed or default-branch copy. Pass the current base and head verified by the normal merge pre-checks. The helper requires a nonempty diff of regular text files ending in `.md`. It checks whitespace and conflict markers on those exact commits. A change touching executable files, binary data or unusual file modes keeps the full gate.
+
+- Exit `0` passes the narrower landing check. Keep the project's required CI and run its configured fast checks on changed paths at their existing point. Record the command, head, base and result. With verified absent CI, Finalization uses `scope` with the same base and head. Exit `0` defers the check to landing or merge readiness. Report `gate: deferred — Markdown-only landing gate` without claiming a passing gate.
+- Exit `4` blocks the merge. Fix the diff and verify the new head. Exit `5` selects the full gate.
+- Confirmed GitHub Actions billing failure still requires the full local build. The Markdown-only gate can never stand in for it. Required checks, review, branch freshness and approval rules continue to apply.
 
 ### Skip the pre-push gate when CI is green
 
@@ -97,7 +105,7 @@ On a repository without CI (*A repository with CI waits for CI instead of a loca
   - **Anything else** — a static-analysis error resolved by hand, a failing test, a coverage gap closed with new test code, or a `rector` rewrite that changed behaviour rather than formatting. Recompute the effective PR diff fingerprint. When it differs from `Reviewed diff fingerprint:`, this is a real change to reviewed content: the code-review gate is **stale** and the review must be re-run to convergence (`@skills/code-review-github/SKILL.md` + `@skills/process-code-review/SKILL.md`) before the merge proceeds. A new SHA with an identical fingerprint is a history-only rewrite and does not re-open CR.
   When it is unclear which of the two applies, treat the commit as behaviour-changing and re-review. The cheap outcome of a wrong guess here is one extra review; the expensive one is an unreviewed change merged under a stale approval.
 
-The rule is one full build at the merge boundary, and only the pre-push gate above during the branch's working life — not a full build per phase, and never a merge on no gate at all.
+The full path runs one full build at the merge boundary. The Markdown-only landing gate verifies its own scope. Both paths require a passing gate before merge.
 
 ### A repository with CI waits for CI instead of a local pre-push gate
 
