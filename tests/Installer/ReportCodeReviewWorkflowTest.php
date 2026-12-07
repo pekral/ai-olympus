@@ -176,7 +176,6 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('report once, after the review, when the source names a tracker.');
 });
 
-
 test('review-only Jira threads update the same report and visibly settle answered questions before replying', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
