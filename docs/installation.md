@@ -39,7 +39,7 @@ During the Ninja Turtles identity upgrade, the installer also removes verified, 
 
 GitHub distribution archives and `composer archive` include `assets/agents/` for avatar consumers and omit the social-preview/banner artwork, brand logos, and `docs/`. The installer reads `src/`, `rules/`, `skills/`, `agents/`, `commands/`, `codex/agents/`, `templates/CLAUDE.md`, and `AGENTS.md`; it does not require the artwork or this repository's documentation. A workflow's `docs/memory/PROJECT_MEMORY.md` refers to the consuming project's own memory, not the package's development history.
 
-Claude Code receives only the six public `commands/*.md` files in `.claude/commands`. The installer places `commands/_shared/` below `.claude/command-support/`, because Claude discovers Markdown recursively below `.claude/commands` as commands. Codex receives the complete command contract below `.codex/commands`; it is loaded by the root instructions and is not native slash-command support.
+Claude Code receives only the seven public `commands/*.md` files in `.claude/commands`. The installer places `commands/_shared/` below `.claude/command-support/`, because Claude discovers Markdown recursively below `.claude/commands` as commands. Codex receives the complete command contract below `.codex/commands`; it is loaded by the root instructions and is not native slash-command support.
 
 Composer uses distribution archives by default; `--prefer-dist` selects them explicitly. `--prefer-source` clones the Git repository and therefore includes its artwork and documentation. The originals and documentation remain available on [GitHub](https://github.com/pekral/ai-olympus). Existing locked revisions retain their original archive contents until the dependency is updated.
 
@@ -222,11 +222,11 @@ Claude Code reads `skills/` and `agents/` out of a plugin directory. It reads **
 |---|---|
 | 80 skills (`skills/*/SKILL.md`) | ✅ automatically |
 | 10 agents (`agents/*.md`) | ✅ automatically |
-| `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` (`commands/*.md`) | ✅ automatically |
+| `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/prepare-pr-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` (`commands/*.md`) | ✅ automatically |
 | Rules (`rules/**`) | ❌ Composer only |
 | `.claude/settings.local.json` switches (`--deny-network-bash`, …) | ❌ Composer only |
 
-The package used to ship a `/ai-olympus:install-rules` command that copied `rules/` out of the plugin directory. It no longer does: `commands/` now carries the six public command contracts listed above. On this channel the rules therefore do not arrive at all — install through Composer when you want them.
+The package used to ship a `/ai-olympus:install-rules` command that copied `rules/` out of the plugin directory. Current plugin installs load the seven public command contracts listed above. Install through Composer to load the rules.
 
 Skills, agents, and the command update on their own after `/plugin update`.
 
