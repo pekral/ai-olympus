@@ -344,8 +344,9 @@ def build_review(root, captured, legacy, *, include_baseline=True, tweak=None):
     return digest(body.encode())
 
 
-def launch(root, mode, command):
-    return subprocess.run([str(SCRIPTS / "upsert-comment.sh"), *command], cwd=root, capture_output=True, text=True,
+def launch(root, mode, command, entry="upsert-comment.sh"):
+    program = [sys.executable, "-B"] if entry.endswith(".py") else []
+    return subprocess.run([*program, str(SCRIPTS / entry), *command], cwd=root, capture_output=True, text=True,
                           timeout=75, env={**os.environ, "PATH": str(root / "bin") + os.pathsep + os.environ["PATH"],
                                            "JIRA_TEST_ROOT": str(root), "JIRA_TEST_MODE": mode, "TEST_PYTHON": sys.executable,
                                            "TEST_ENTRY": str(Path(__file__).resolve()), "ACLI_CONFIG_DIR": str(root / "profile"),
@@ -399,10 +400,15 @@ esac
                                  "\n\nThis question does not block the merge.\n")
             if mode == "questions-invalid":
                 questions.write_text(questions.read_text() + "\nSee the pull request.\n")
-            plan = dict(mode="operator-edit", actor=ACTOR, issue=URL, issue_id=ISSUE, comment_id="17",
-                        previous_updated="2026-11-20T10:01:00.000+0000", revision=HEAD, product_owner="owner",
-                        questions_sha256=digest(questions.read_bytes()))
-            save(context, plan)
+            snapshot = root / "review-snapshot.json"
+            approved = root / "approved-review.json"
+            save(snapshot, dict(actor=ACTOR, issue=URL, issue_id=ISSUE, comment_id="17",
+                                previous_updated="2026-11-20T10:01:00.000+0000"))
+            save(approved, dict(repository="example/project", pull_requests=["7"], revision=HEAD, criteria="present",
+                                review_author="none", product_owner="owner", questions_sha256=digest(questions.read_bytes())))
+            prepared = launch(root, mode, ["--prepare-edit", str(snapshot), str(source), str(approved)], "jira_comment_api.py")
+            assert prepared.returncode == 0 and prepared.stdout.strip() == str(context), prepared.stderr
+            plan = read(context)
             command = ["--create", "--questions-only",
                        updated if mode != "questions-stale" else "2026-11-20T10:03:00.000+0000", URL, str(questions)]
             first = launch(root, mode, command)
