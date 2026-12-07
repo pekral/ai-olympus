@@ -61,6 +61,18 @@ A scenario is ✅ only when it passed with evidence. A scenario that did not run
 
 A JIRA comment has no Clarifying questions section. Put each question with its criterion or finding.
 
+Updating an answered question
+
+In the opening verdict, say which questions received an answer and whether the reviewed change already follows those decisions. Under each original question add one paragraph in the same list item. Attribute the verified reply by name and date, state the answer in one short sentence, and link the original reply. In Czech the line is:
+
+  ✅ *Odpověď* ([jméno], [datum]): [ověřená odpověď]. [Odpověď ve vlákně|JIRA_REPLY_URL]
+
+In English use:
+
+  ✅ *Answer* ([name], [date]): [verified answer]. [Source reply|JIRA_REPLY_URL]
+
+Replace the placeholders before publishing. Use the focused-comment URL of the verified reply on this issue. Remove the resolved question from the count of open questions, clear its stale blocking wording, and leave the person's name as plain text in the answer. A remaining mismatch with the decision is its own finding and can still block the merge. If the criterion now passes, keep the answered question and its answer as prose with the other verified criteria. If the original question is already absent, use the issue-level Answers since the last review block (references/jira-shape.md).
+
 Give the finding type, then one point that must be resolved before the merge, per bullet, as a TL;DR of its solution: what is wrong, what the fix is, and what the fix changes for the user or the business. Name the evidence in plain words, for example "an order created without a customer fails". Report a defect or open question, never an assumption, a hypothesis, or a point that needs no action. Every such point of the technical review belongs here. A security point that still needs verification and blocks the merge is the first bullet, named as a blocker without disclosing the technical suspicion.
 
 Interactive testing that the project switched off is stated in one sentence (@skills/pr-summary/SKILL.md, What the comment carries). Interactive testing that did not run because no local or test environment was available is never mentioned as completed (@rules/code-review/general.md, What a code review checks, and nothing else). Describe the planned scenario and mark verification pending.

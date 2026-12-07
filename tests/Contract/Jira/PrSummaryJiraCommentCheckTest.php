@@ -338,6 +338,30 @@ test('a question for a human keeps the pending findings title', function (): voi
         ->and($green->getOutput())->toContain('warning title for an open finding');
 });
 
+test('an attributed thread answer closes the question and links the original response', function (): void {
+    $reply = 'https://example.atlassian.net/browse/ACME-6720?focusedCommentId=123';
+    $question = jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?');
+    $answer = '  ✅ *Odpověď* (Anna Nová, 30. 11.): zrušené objednávky se přeskočí. [Odpověď ve vlákně|' . $reply . ']';
+    $source = jiraSummaryWithoutCriteria([
+        jiraSummaryVerdict() => 'Otázka k synchronizaci je zodpovězená.',
+        jiraSummaryFirstItem() => $question . "\n" . $answer,
+    ]);
+    $source = (string) preg_replace('/\nZ minulé kontroly pořád platí tenhle bod:.*?(?=\n\{expand\})/su', '', $source);
+    $source = str_replace('{expand:⚠️ Nálezy', '{expand:✅ Nálezy', $source);
+    $accepted = runJiraSummaryCheck($source, 'none', productOwner: jiraSummaryProductOwner());
+
+    expect($accepted->getExitCode())->toBe(0, $accepted->getOutput())
+        ->and(jiraSummaryPublishedTargets(jiraSummaryPublishedAdf($source)))->toContain('link ' . $reply);
+
+    $otherIssue = runJiraSummaryCheck(str_replace('ACME-6720?focusedCommentId', 'ACME-6721?focusedCommentId', $source), 'none');
+    expect($otherIssue->getExitCode())->toBe(2)
+        ->and($otherIssue->getOutput())->toContain('links: a link points into a pull request');
+
+    $unattributed = runJiraSummaryCheck(str_replace(' (Anna Nová, 30. 11.)', '', $source), 'none');
+    expect($unattributed->getExitCode())->toBe(2)
+        ->and($unattributed->getOutput())->toContain('warning title for an open finding');
+});
+
 test('the full visible group heading allows 255 Unicode characters in plain text', function (string $suffix, int $expected): void {
     $prefix = 'PR #11 — ';
     $heading = $prefix . str_repeat('ř', 255 - mb_strlen($prefix)) . $suffix;
