@@ -381,6 +381,8 @@ req(type == "array"; "the findings document must be a JSON array")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
     | req((security_signal | not) or .reproducer != null or (.evidence | type == "string" and test("\\S"));
         "a security finding requires evidence of the affected control or an executed defensive check")
+    | req(.type != "security" or (.security_assessment | IN("not-met", "unknown") | not);
+        "the security label requires a confirmed authorization or trust boundary violation")
     | {
         finding_id,
         reproducer,
@@ -400,7 +402,7 @@ req(type == "array"; "the findings document must be a JSON array")
           | if test("\\.blade\\.php$"; "i") then "blade" else (capture("\\.(?<e>[A-Za-z0-9+_-]{1,15})$") | .e | ascii_downcase) // "" end | if . == "suggestion" then "" else . end end),
         withhold: (.do_not_file_publicly == true or (.reproducer != null and security_signal)),
         type,
-        label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment != null then "security" else "bug" end)),
+        label: (.type // (if .kind == "dry" then "refactor" elif .security_assessment == "met" then "security" else "bug" end)),
         low: (.level == "Low"),
         decision: (if .type == "question" then null else .decision // "fix" end),
         follow_up_reason: (.follow_up_reason | if . == null then null else inert | if test("[.!?]$") then . else . + "." end end),
@@ -1549,6 +1551,8 @@ MD
     [[ "$rc" == 0 ]]
     record_of >"$tmp/typed-captured.md"
     visible_of >"$tmp/typed-visible.md"
+    grep -Fq '**(bug):** Copied step' "$tmp/typed-visible.md"
+    if grep -Fq '**(security):** Copied step' "$tmp/typed-visible.md"; then return 1; fi
     if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
     bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
     bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$tmp/typed-records.jsonl" >/dev/null
@@ -1567,6 +1571,9 @@ MD
       jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-refused.json"
       if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
     done
+    POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.type = "security"' <<<"$f_typed")]"
+    [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
+    grep -q 'the security label requires a confirmed' "$tmp/stderr"
     POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.s1.evidence = "changed"' <<<"$f_typed")]"
     [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
     GH_PRIVATE_VALUE=false run_post "[$(jq '.do_not_file_publicly = true' <<<"$f_typed")]"

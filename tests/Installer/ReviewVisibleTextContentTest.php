@@ -60,7 +60,8 @@ test('the wrapper checks the visible text against the reviewed repository and ne
     expect($script)->toContain('CHECK_VISIBLE="$SKILL_ROOT/_shared/check-visible-review-text.php"')
         ->and($script)->toContain('gh api --hostname github.com "repos/${NWO}/git/trees/${commit}?recursive=1"')
         ->and($script)->toContain(
-            'visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.tracked + $walk.refuted'
+            'visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes'
+            . ' + $entries + $walk.tracked + $walk.refuted'
             . ' | map(select(. != null)) | join("\n\n"))',
         )
         ->and($script)->toContain('php "$CHECK_VISIBLE" --text "$TMP_ROOT/visible.md" --repo-paths "$TMP_ROOT/repo-paths.txt"');
