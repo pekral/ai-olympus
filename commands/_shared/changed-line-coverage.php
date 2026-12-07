@@ -151,19 +151,32 @@ function cloverStatement(DOMElement $line): array
     return ['line' => $number, 'count' => (int) $count];
 }
 
+/** @return list<string> */
+function cloverFileStatementTotals(DOMElement $file): array
+{
+    $totals = [];
+
+    foreach ($file->childNodes as $child) {
+        if ($child instanceof DOMElement && $child->tagName === 'metrics') {
+            $totals[] = $child->getAttribute('statements');
+        }
+    }
+
+    return $totals;
+}
+
 /** @param array<int, int> $statements
  * @return array<int, int>|null
  */
 function cloverMetricsCoverage(DOMElement $file, array $statements): ?array
 {
-    $metrics = $file->getElementsByTagName('metrics');
+    $totals = cloverFileStatementTotals($file);
 
-    if ($metrics->length === 0) {
+    if ($totals === []) {
         return $statements === [] ? null : $statements;
     }
 
-    $metric = $metrics->length === 1 ? $metrics->item(0) : null;
-    $reported = $metric instanceof DOMElement ? $metric->getAttribute('statements') : null;
+    $reported = count($totals) === 1 ? $totals[0] : null;
 
     if ($reported === null || preg_match('/^[0-9]+$/', $reported) !== 1 || (int) $reported !== count($statements)) {
         return null;
