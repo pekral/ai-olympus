@@ -56,6 +56,13 @@ def trusted_jira_comment($actor; $assignee):
   and ((($actor | type) == "string" and $actor != "" and .authorAccountId == $actor)
     or (($assignee | type) == "string" and $assignee != "" and .author == $assignee));
 
+# Assignment candidates include the named product role and prefer Jira's stable assignee ID.
+def jira_assignment_comment($actor; $product_owner; $assignee_id; $assignee):
+  trusted_jira_comment($actor; (if $assignee_id == "" then $assignee else "" end))
+  or ((.body | type) == "string" and (.body | jira_machine_output | not)
+      and .authorAccountId != null and .authorAccountId != ""
+      and (.authorAccountId == $product_owner or .authorAccountId == $assignee_id));
+
 # This identifies a candidate for assignment review. The reviewer determines
 # whether the text contains an explicit decision before applying it.
 def jira_relayed_operator_note($actor; $digest):

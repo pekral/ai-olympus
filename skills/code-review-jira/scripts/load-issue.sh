@@ -217,7 +217,7 @@ fi
 if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" && "$4" == "TEST-2" && "$mode" != "subtask-original" ]]; then
   attachments='[]'
   [[ "$mode" != "subtask-attachments" ]] || attachments='[{"id": "10600", "filename": "sub-notes.md"}]'
-  printf '%s\n' "{\"fields\": {\"summary\": \"Subtask two\", \"description\": null, \"attachment\": $attachments, \"comment\": {\"total\": 0, \"comments\": []}}}"
+  printf '%s\n' "{\"fields\": {\"summary\": \"Subtask two\", \"description\": null, \"assignee\": {\"displayName\": \"Dana Dev\", \"accountId\": \"acc-subtask\"}, \"attachment\": $attachments, \"comment\": {\"total\": 0, \"comments\": []}}}"
   exit 0
 fi
 if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" && "$4" == "TEST-3" ]]; then
@@ -401,6 +401,7 @@ STUB
   check 'fewer comments than the view total are reported as incomplete' '.commentsComplete' 'false'
   load_case subtasks
   check 'a subtask with a whole comment list is complete' '.subtasks[0].commentsComplete' 'true'
+  check 'a subtask exposes its own assignee identity' '.subtasks[0] | [.assignee, .assigneeAccountId] | join(",")' 'Dana Dev,acc-subtask'
   check 'a subtask whose own view failed is reported as incomplete' '.subtasks[1].commentsComplete' 'false'
   load_case subtask-list-fails
   check 'a subtask whose comment list failed is reported as incomplete' '.subtasks[0].commentsComplete' 'false'
@@ -863,6 +864,8 @@ input as $view | input as $commentsResp | input as $subtaskDetails
           summary: ($st.fields.summary // null),
           status: ($st.fields.status.name // null),
           type: ($st.fields.issuetype.name // null),
+          assignee: ($sf.assignee.displayName // null),
+          assigneeAccountId: ($sf.assignee.accountId // null),
           comments: (if $d == null then [] else (($sf | viewCommentIdx) as $subIdx | ($d.comments // []) | map(commentOut($subIdx; $sf.attachment // []))) end),
           commentsComplete: (if $d == null then false else commentsComplete($d.fetched; $d.comments // []; $sf) end),
           attachments: (if $sf == null then [] else (($sf.attachment // []) | map({
