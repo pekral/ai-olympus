@@ -163,8 +163,11 @@ def prepare_edit(snapshot_path, wiki_path, review_path):
     review = publication_context(Path(review_path).absolute())
     require(set(snapshot) == {"issue", "issue_id", "actor", "comment_id", "previous_updated"}, "invalid edit snapshot")
     required = {"repository", "pull_requests", "revision", "criteria", "review_author"}
-    binding = set(review) - {"documentation_links", "product_owner"}
+    binding = set(review) - {"documentation_links", "product_owner", "questions_sha256"}
     require(binding in (required, required | MEDIA_BINDING), "invalid edit review binding")
+    if "questions_sha256" in review:
+        require(isinstance(review["questions_sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", review["questions_sha256"]),
+                "invalid approved questions digest")
     destination = re.fullmatch(ISSUE, snapshot["issue"])
     require(destination and re.fullmatch(UPDATED, snapshot["previous_updated"]), "invalid edit snapshot")
     wiki = private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
