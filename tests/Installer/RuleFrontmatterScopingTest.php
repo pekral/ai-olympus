@@ -616,7 +616,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a CR summary is known by its shape and its final marker block, not by a byline (#712).
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
-        'rules/jira/general.md' => '1f0ba44f1fbbc1a7531afccdaff3db0f9c87bfe718e66afb03d0fbab68dcc4f9',
+        // The pre-review conflict handoff adds the guarded waiting-for-author transition.
+        'rules/jira/general.md' => 'c856065fa9df49af59208fc3bf9ad991a574f65b168d53da8db31b97fad5d1f0',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

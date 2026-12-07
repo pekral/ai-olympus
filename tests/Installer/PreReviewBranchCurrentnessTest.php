@@ -29,13 +29,12 @@ test('a foreign conflicting pull request returns ownership only with verified tr
     $helper = packageSource('skills/code-review-jira/scripts/transition-to-waiting-for-author.sh');
 
     expect($contract)
-        ->toContain('`@<verified-login> Your pull request conflicts with the current default branch `<default-branch>`.')
+        ->toContain('skills/code-review/templates/rebase-required.md')
         ->toContain('`upsert-comment.sh <PR-URL> <body-file> rebase-required`')
         ->toContain('`assign-to-pr-author.sh <KEY> --pr <PR-URL> --pr-author <author> --use-confirmed-match`')
         ->toContain('No confirmed match, no exact available status, or a failed read-back blocks the return route and performs no guessed tracker write.')
-        ->toContain(
-            'Assign that verified login and set an existing configured waiting-for-feedback label only when the repository exposes it; read both back through the canonical loader.',
-        )
+        ->toContain('Assign that verified login and set an existing configured waiting-for-feedback label')
+        ->toContain('read both back through the canonical loader.')
         ->toContain('The transition target comes only from the tracker’s current available transitions.');
     expect($jiraRule)
         ->toContain('transition-to-waiting-for-author.sh')

@@ -76,9 +76,15 @@ test('review checks share the verified checkout with the walkthrough and wait fo
         ->toContain('Only the write-lock owner opens, switches, restores or removes the shared checkout.')
         ->toContain('Verify the checkout path and its exact head before dispatch and again before accepting either result.')
         ->toContain('Start coverage only after a successful frontend build')
-        ->toContain('run the compatible checks and the interactive walkthrough concurrently')
+        ->toContain('Run the compatible checks and the interactive walkthrough concurrently')
         ->toContain('Keep checks that share mutable test services serial.');
-    expect(packageSource('rules/code-review/review-process.md'))->toContain('Build before local coverage on a frontend change.');
+    expect(packageSource('rules/code-review/review-process.md'))
+        ->toContain('Build before local coverage on a frontend change.')
+        ->toContain('On `ci`, record the check link and head and run no local coverage.')
+        ->toContain('If the GitHub Actions billing exception is confirmed, keep the existing local procedure and merge gate.');
+    expect($concurrency)
+        ->toContain('Start coverage verification and the applicable static public-files audit with the interactive walkthrough, before the join.')
+        ->toContain('run local coverage after the walkthrough join');
     expect($round)->toContain('Shared checkout for review and interactive testing');
     expect($reviewOnly)->not->toContain('Only after the join may Leonardo run the changed-line coverage check');
 });
