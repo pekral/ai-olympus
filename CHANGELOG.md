@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Code review lists a verified fix tracked in another task as a merge dependency. It keeps the dependency out of the fix count and checks that the fix reached the target branch before merging.
+
 ## [0.6.3] - 2026-12-07
 
 - Code review applies verified tracker decisions before asking the owner or proposing a fix. It records which comment settled the criterion and names any existing test whose behavior would change.

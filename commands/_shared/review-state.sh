@@ -24,7 +24,7 @@
 #   review-state.sh defer    --state <file> --finding <id> (--url <https-url> | --outside-assignment) --reason <text>
 #   review-state.sh owner-drop --state <file> --finding <id> --comment <trusted-owner-comment>
 #   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --covers <text> --snapshot <digest>
-#   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --inspect
+#   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --referenced-owner --owner-comment <id> --fix-pr <url> --fix-path <path> --base-entry <id> --head-entry <id> --base-impact <list> --head-impact <list> --inspect
 #   review-state.sh known    --state <file> --finding <id> --reopen
 #   review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>] [--require-converged]
 #   review-state.sh --self-test
@@ -383,7 +383,8 @@ def state_errors:
         (if ($s | has("known_points") | not) or (($s.known_points | type) == "array"
               and ($s.known_points | map(.finding_id?) | unique | length) == ($s.known_points | length)
               and all($s.known_points[];
-                . as $p | type == "object" and (keys == ["base", "category", "covers", "digest", "finding_id", "head", "iteration", "marked", "owner", "scan", "source", "url"])
+                . as $p | type == "object" and (keys == ["base", "category", "covers", "digest", "finding_id", "head", "iteration", "marked", "owner", "scan", "source", "url"]
+                  or keys == ["base", "category", "covers", "digest", "finding_id", "fix", "fix_path", "fix_pr", "head", "iteration", "marked", "missing_native_link", "owner", "owner_comment", "reach", "scan", "source", "url"])
                 and (.category | IN("linked", "owned-security", "tracked-old"))
                 and (.marked | marked_ok)
                 and (.digest | proof_digest) and (.head | oid) and (.base | oid)
@@ -395,6 +396,20 @@ def state_errors:
                      elif .category == "owned-security" then .marked.security and .marked.severity != "critical"
                       and .marked.provenance == "pre-existing"
                       and (.marked | whole_project | not) and isstr(.owner; "^[A-Za-z0-9:_-]{1,100}$") and .scan == null
+                      and (if has("fix_pr") then
+                        (.owner_comment | type) == "object" and (.owner_comment | keys) == ["author", "body", "id", "updated"]
+                        and isstr(.owner_comment.id; "^[1-9][0-9]{0,19}$") and isstr(.owner_comment.author; "^.+$")
+                        and (.owner_comment.updated == null or (.owner_comment.updated | type) == "string") and (.owner_comment.body | type) == "string"
+                        and isstr(.fix_pr; "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}$")
+                        and isstr(.fix_path; "^[A-Za-z0-9_.@/-]{1,500}$") and (.fix_path | contains("..") | not)
+                        and (.missing_native_link | type) == "boolean"
+                        and (.reach | type) == "object" and (.reach | keys) == ["base_entry", "base_impact", "head_entry", "head_impact"]
+                        and isstr(.reach.base_entry; "^[A-Za-z0-9_.:/-]{1,160}$") and .reach.head_entry == .reach.base_entry
+                        and isstr(.reach.base_impact; "^[A-Za-z0-9_.:/,-]{1,500}$") and isstr(.reach.head_impact; "^[A-Za-z0-9_.:/,-]{1,500}$")
+                        and (((.reach.head_impact | split(",")) - (.reach.base_impact | split(","))) | length == 0)
+                        and (.fix | type) == "object" and (.fix | keys) == ["base", "commit", "head", "state"]
+                        and (.fix.head | oid) and (.fix.commit | oid) and (.fix.base | oid) and (.fix.state | IN("OPEN", "MERGED"))
+                      else true end)
                      else (.marked.security | not) and .owner == null and .scan == null end)
                 and any($s.findings[]; .finding_id == $p.finding_id and .status == "known" and (marked_view == $p.marked))
                 and isstr(.url; "^https://\\S+$") and (.url | length) <= 500
@@ -1580,19 +1595,123 @@ known_sha256() {
   fi
 }
 
+# A referenced security owner is allowed only when the reviewer proved that the
+# same entry point keeps the same (or a smaller) set of effects on the reviewed
+# head.  Values are compact, repository-private identifiers rather than a
+# description of a security condition, so the state can be rechecked without
+# copying sensitive detail into a public report.
+known_reach_is_unchanged() {
+  local base_entry="$1" head_entry="$2" base_impact="$3" head_impact="$4" item
+  [[ "$base_entry" =~ ^[A-Za-z0-9_.:/-]{1,160}$ && "$head_entry" == "$base_entry" ]] || return 1
+  [[ "$base_impact" =~ ^[A-Za-z0-9_.:/,-]+$ && ${#base_impact} -le 500 && "$head_impact" =~ ^[A-Za-z0-9_.:/,-]+$ && ${#head_impact} -le 500 ]] || return 1
+  IFS=',' read -r -a observed <<<"$head_impact"
+  for item in "${observed[@]}"; do
+    [[ ",$base_impact," == *",$item,"* ]] || return 1
+  done
+}
+
+# The normal linked-issue path has a native tracker relation.  A trusted JIRA
+# comment can name the owner before that relation exists.  The loader derives
+# mentionedKeys only from trusted, complete source text, so this path never
+# treats an arbitrary comment as ownership evidence.
+referenced_owner_verdict() {
+  local repo="$1" pr="$2" source="$3" issue="$4" head="$5" owner_comment="$6" fix_pr="$7" fix_path="$8" base_entry="$9" head_entry="${10}" base_impact="${11}" head_impact="${12}" merge="${13}" host project key rc result snapshot
+  [[ "$source" =~ $JIRA_KEY_RE ]] || { echo 'refused:only a trusted JIRA source comment can name an unlinked security owner'; return 0; }
+  project="${BASH_REMATCH[1]}"
+  [[ "$issue" =~ $JIRA_URL_RE && "${BASH_REMATCH[3]}" == "$project" ]] || { echo 'refused:the referenced owner is not in the task project'; return 0; }
+  host="$(lower "${BASH_REMATCH[1]}")"
+  key="${BASH_REMATCH[2]}"
+  [[ "$fix_pr" =~ $GH_PR_RE && "$(lower "${BASH_REMATCH[1]}")" == "$(lower "$repo")" ]] || { echo 'refused:the fix pull request is not in the reviewed repository'; return 0; }
+  [[ "$fix_pr" != "https://github.com/$repo/pull/$pr" ]] || { echo 'refused:the fix pull request must be distinct from the reviewed pull request'; return 0; }
+  [[ "$fix_path" =~ ^[A-Za-z0-9_.@/-]+$ && ${#fix_path} -le 500 && "$fix_path" != *'..'* ]] || { echo 'refused:the verified fix path is invalid'; return 0; }
+  known_reach_is_unchanged "$base_entry" "$head_entry" "$base_impact" "$head_impact" || { echo 'refused:the reviewed change expands the tracked security reach'; return 0; }
+
+  set +e
+  "$JIRA_LOADER" "$source" --known-proof </dev/null >"$TMP/source.json" 2>/dev/null &&
+    "$JIRA_LOADER" "$key" --known-proof </dev/null >"$TMP/linked.json" 2>/dev/null &&
+    "$LOADER" "https://github.com/$repo/pull/$pr" --known-proof </dev/null >"$TMP/closing.json" 2>/dev/null &&
+    "$LOADER" "$fix_pr" --known-proof </dev/null >"$TMP/fix.json" 2>/dev/null
+  rc=$?
+  set -e
+  [[ "$rc" -eq 0 ]] || { echo 'refused:the source, owner, current pull request, or fix pull request cannot be loaded'; return 0; }
+  result="$(jq -nc -L "$SKILL_ROOT/_shared" --slurpfile src "$TMP/source.json" --slurpfile lnk "$TMP/linked.json" --slurpfile prq "$TMP/closing.json" --slurpfile fix_doc "$TMP/fix.json" \
+    --arg source "$source" --arg key "$key" --arg issue "$issue" --arg repo "$repo" --arg fix "$fix_pr" --arg path "$fix_path" --arg host "$host" --arg comment "$owner_comment" --argjson pr "$pr" --arg merge "$merge" '
+      include "known-tracker"; include "review-trust";
+      ($src[0] // null) as $t | ($lnk[0] // null) as $l | ($prq[0] // null) as $q | ($fix_doc[0] // null) as $f
+      | [($t.comments // [])[] | select((.id | tostring) == $comment
+          and jira_assignment_comment($t.knownActor; null; ($t.assigneeAccountId // ""); "")
+          and (.body | type == "string" and test("(?<![A-Za-z0-9_-])" + $key + "(?![A-Za-z0-9_-])")))] as $comments
+      | if ($t | type) != "object" or $t.key != $source or $t.sessionSite != $host then "refused:the loader returned another task"
+        elif $t.commentsComplete != true or $t.mentionedKeysComplete != true or (($t.mentionedKeys // []) | index([$key])) == null
+          then "refused:no complete trusted source comment names the referenced owner"
+        elif ($t.knownActor | type) != "string" or $t.knownActor == ""
+          then "refused:the source has no canonical trusted-comment actor"
+        elif ($comments | length) != 1
+          then "refused:the named source comment is not one trusted reference to the owner"
+        elif ($l | type) != "object" or $l.key != $key or $l.url != $issue or $l.sessionSite != $host
+          then "refused:the loader returned another referenced owner"
+        elif $l.descriptionTrusted != true
+          then "refused:the referenced owner is closed or untrusted"
+        elif $merge != "true" and ($l.resolution != null or ($l.statusCategory | IN("new", "indeterminate") | not))
+          then "refused:the referenced owner is closed"
+        elif (($l.pullRequests // []) | map(.url) | index([$fix])) == null
+          then "refused:the owner does not link the proposed fix pull request"
+        elif ($q | type) != "object" or $q.url != "https://github.com/\($repo)/pull/\($pr)" or $q.baseRefName == null
+          then "refused:the reviewed pull request is incomplete"
+        elif ($f | type) != "object" or $f.kind != "pr" or $f.url != $fix or (($f.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
+          then "refused:the loader returned another fix pull request"
+        elif ($f.files | type) != "array" or (($f.files | map(.path) | index([$path])) == null)
+          then "refused:the fix pull request does not change the verified remediation path"
+        elif $merge == "true" and ($f.state != "MERGED" or $f.mergedAt == null or $f.baseRefName != $q.baseRefName)
+          then "refused:the linked fix has not merged into the target base"
+        elif $merge != "true" and $f.state != "OPEN" then "refused:the linked fix is not open"
+        elif ($f.headRefOid | type) != "string" or (($f.mergeCommit // $f.headRefOid) | type) != "string"
+          then "refused:the linked fix has no verifiable revision"
+        else ([($t.parent.key // empty), ($t.subtasks // [])[].key, ($t.issueLinks // [])[].linkedKey] | index([$key])) as $native
+          | {ok: true, fix_head: $f.headRefOid, fix_commit: ($f.mergeCommit // $f.headRefOid), fix_base: $f.baseRefOid,
+              fix_state: $f.state, target_base: $q.baseRefOid, missing_native_link: ($native == null),
+              owner_comment: ($comments[0] | {id: (.id | tostring), author: .authorAccountId, updated: (.updated // .created), body})} end' 2>/dev/null)" || result=''
+  if ! jq -e '.ok == true' <<<"$result" >/dev/null 2>&1; then
+    printf '%s\n' "${result:-refused:referenced-owner evidence could not be read}"
+    return 0
+  fi
+  if [[ "$merge" == true ]] && ! whole_git merge-base --is-ancestor "$(jq -r .fix_commit <<<"$result")" "$(jq -r .target_base <<<"$result")" 2>/dev/null; then
+    echo 'refused:the merged fix revision is not reachable from the target base'
+    return 0
+  fi
+  snapshot="$(known_snapshot jira "$host/$project" owned-security "$head" "$issue")" || { echo 'refused:the referenced-owner snapshot could not be verified'; return 0; }
+  snapshot="$(jq -cS --arg fix_pr "$fix_pr" --arg fix_path "$fix_path" --arg base_entry "$base_entry" --arg head_entry "$head_entry" \
+    --arg base_impact "$base_impact" --arg head_impact "$head_impact" --argjson fix "$result" '
+      del(.digest) + {owner_comment: $fix.owner_comment, fix_pr: $fix_pr, fix_path: $fix_path, missing_native_link: $fix.missing_native_link,
+           reach: {base_entry: $base_entry, head_entry: $head_entry, base_impact: $base_impact, head_impact: $head_impact},
+           fix: {head: $fix.fix_head, commit: $fix.fix_commit, base: $fix.fix_base, state: $fix.fix_state}}' <<<"$snapshot")" || { echo 'refused:the referenced-owner snapshot could not be prepared'; return 0; }
+  local digest
+  digest="$(printf '%s' "$snapshot" | known_sha256)" || { echo 'refused:the referenced-owner snapshot could not be digested'; return 0; }
+  jq -c --arg digest "$digest" '. + {digest: $digest}' <<<"$snapshot"
+}
+
 # Verify the target and compare its live evidence with the evidence recorded at the round barrier.
 known_entry_verdict() {
-  local repo="$1" pr="$2" head="$3" entry="$4" result
+  local repo="$1" pr="$2" head="$3" entry="$4" merge="${5:-false}" result
   if [[ "$(jq -r .category <<<"$entry")" == tracked-old ]]; then
     result="$(tracked_fix_verdict "$repo" "$pr" "$(jq -r .url <<<"$entry")" "$head" \
       "$(jq -c .marked <<<"$entry")" "$(jq -c .scan <<<"$entry")")"
+  elif [[ "$(jq -r .category <<<"$entry")" == owned-security && "$(jq -r 'has("fix_pr")' <<<"$entry")" == true ]]; then
+    result="$(referenced_owner_verdict "$repo" "$pr" "$(jq -r .source <<<"$entry")" "$(jq -r .url <<<"$entry")" "$head" "$(jq -r .owner_comment.id <<<"$entry")" \
+      "$(jq -r .fix_pr <<<"$entry")" "$(jq -r .fix_path <<<"$entry")" "$(jq -r .reach.base_entry <<<"$entry")" \
+      "$(jq -r .reach.head_entry <<<"$entry")" "$(jq -r .reach.base_impact <<<"$entry")" "$(jq -r .reach.head_impact <<<"$entry")" "$merge")"
   else
     result="$(linked_issue_verdict "$repo" "$pr" "$(jq -r .source <<<"$entry")" "$(jq -r .url <<<"$entry")" \
       "$(jq -r .category <<<"$entry")" "$head")"
   fi
   if [[ "$result" == refused:* ]]; then
     printf '%s\n' "$result"
-  elif ! jq -e --argjson entry "$entry" '.digest == $entry.digest and .head == $entry.head and .base == $entry.base and .owner == $entry.owner' <<<"$result" >/dev/null; then
+  elif ! jq -e --argjson entry "$entry" --argjson merge "$( [[ "$merge" == true ]] && echo true || echo false )" 'if ($entry | has("fix_pr")) then
+      .head == $entry.head and .base == $entry.base and .owner == $entry.owner and .owner_comment == $entry.owner_comment
+        and .fix_pr == $entry.fix_pr and .fix_path == $entry.fix_path and .reach == $entry.reach and .fix.head == $entry.fix.head and .fix.base == $entry.fix.base
+        and (($entry.missing_native_link == .missing_native_link) or ($entry.missing_native_link == true and .missing_native_link == false))
+        and (if $merge then (.fix.state == "MERGED") else .fix.state == $entry.fix.state end)
+    else .digest == $entry.digest and .head == $entry.head and .base == $entry.base and .owner == $entry.owner end' <<<"$result" >/dev/null; then
     echo 'refused:the issue content, owner, head, or baseline changed'
   else
     echo ok
@@ -1672,7 +1791,7 @@ pr_diff_reach() {
 # invalid, a state path that `check_writable` refuses, and a state whose repository or pull request is not <pr-url> exit
 # 3, so a caller that cannot read the right state does not pass either.
 verify_known() {
-  local repo pr head id entry url verdict refused='[]' urls='[]' checked=0 drops_checked=0 want_repo want_pr digest='' published count drop_count proof
+  local repo pr head id entry url verdict refused='[]' urls='[]' checked=0 drops_checked=0 want_repo want_pr digest='' published count drop_count proof verified_known_fixes='[]' known_fix
   [[ "$2" =~ $GH_PR_RE ]] || die_usage '--verify needs --pr, the https URL of the pull request that the merge loaded'
   want_repo="${BASH_REMATCH[1]}"
   want_pr="${BASH_REMATCH[2]}"
@@ -1718,9 +1837,14 @@ verify_known() {
     url="$(jq -r '.url' <<<"$entry")"
     checked=$((checked + 1))
     urls="$(jq -c --arg url "$url" '. + [$url]' <<<"$urls")"
-    verdict="$(known_entry_verdict "$repo" "$pr" "$head" "$entry")"
+    verdict="$(known_entry_verdict "$repo" "$pr" "$head" "$entry" "$5")"
     [[ "$verdict" == ok ]] \
       || refused="$(jq -c --arg id "$id" --arg url "$url" --arg reason "${verdict#refused:}" '. + [{finding_id: $id, url: $url, reason: $reason}]' <<<"$refused")"
+    if [[ "$(jq -r 'has("fix_pr")' <<<"$entry")" == true && "$verdict" == ok ]]; then
+      known_fix="$(jq -c --argjson pending "$( [[ "$5" == true ]] && echo false || echo true )" \
+        '{issue: .url, security: true, fix: .fix_pr, merge_pending: $pending, missing_native_link: .missing_native_link}' <<<"$entry")"
+      verified_known_fixes="$(jq -c --argjson fix "$known_fix" '. + [$fix]' <<<"$verified_known_fixes")"
+    fi
   done < <(jq -c '(.known_points // [])[]' "$TMP/state.json")
   while IFS= read -r entry; do
     id="$(jq -r '.finding_id' <<<"$entry")"
@@ -1741,13 +1865,14 @@ verify_known() {
     verified_filings="$(jq -c --argjson filing "$filing" '. + [$filing]' <<<"$verified_filings")"
   done < <(jq -c '. as $s | .deferrals[] | . as $d | select(.decision == "follow-up" and .revision == $s.revision
     and any($s.findings[]; .finding_id == $d.finding_id and (.splinter_provenance | IN("splinter", "leonardo-security"))))' "$TMP/state.json")
-  jq -n -c --argjson checked "$checked" --argjson drops_checked "$drops_checked" --argjson urls "$urls" --argjson refused "$refused" --arg digest "$digest" --argjson filings "$verified_filings" \
-    '{checked: $checked, drops_checked: $drops_checked, urls: $urls, refused: $refused, digest: $digest, verified_dispositions: $filings}'
+  jq -n -c --argjson checked "$checked" --argjson drops_checked "$drops_checked" --argjson urls "$urls" --argjson refused "$refused" --arg digest "$digest" --argjson filings "$verified_filings" --argjson fixes "$verified_known_fixes" \
+    '{checked: $checked, drops_checked: $drops_checked, urls: $urls, refused: $refused, digest: $digest, verified_dispositions: $filings, verified_known_fixes: $fixes}'
   [[ "$refused" == '[]' ]] || fail 4 'a known point no longer holds; the merge is refused'
 }
 
 cmd_known() {
   local state='' id='' source='' issue='' covers='' pr_url='' match_head='' record='' snapshot='' inspect=0 reopen=0 verify=0
+  local referenced_owner=0 owner_comment='' fix_pr='' fix_path='' base_entry='' head_entry='' base_impact='' head_impact=''
   local tracked=0 base_tree='' head_tree='' scan=null require_converged=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1757,6 +1882,14 @@ cmd_known() {
     --issue) [[ $# -ge 2 ]] || die_usage '--issue needs a value'; issue="$2"; shift 2 ;;
     --covers) [[ $# -ge 2 ]] || die_usage '--covers needs a value'; covers="$2"; shift 2 ;;
     --snapshot) [[ $# -ge 2 ]] || die_usage '--snapshot needs a value'; snapshot="$2"; shift 2 ;;
+    --referenced-owner) referenced_owner=1; shift ;;
+    --owner-comment) [[ $# -ge 2 ]] || die_usage '--owner-comment needs a value'; owner_comment="$2"; shift 2 ;;
+    --fix-pr) [[ $# -ge 2 ]] || die_usage '--fix-pr needs a value'; fix_pr="$2"; shift 2 ;;
+    --fix-path) [[ $# -ge 2 ]] || die_usage '--fix-path needs a value'; fix_path="$2"; shift 2 ;;
+    --base-entry) [[ $# -ge 2 ]] || die_usage '--base-entry needs a value'; base_entry="$2"; shift 2 ;;
+    --head-entry) [[ $# -ge 2 ]] || die_usage '--head-entry needs a value'; head_entry="$2"; shift 2 ;;
+    --base-impact) [[ $# -ge 2 ]] || die_usage '--base-impact needs a value'; base_impact="$2"; shift 2 ;;
+    --head-impact) [[ $# -ge 2 ]] || die_usage '--head-impact needs a value'; head_impact="$2"; shift 2 ;;
     --inspect) inspect=1; shift ;;
     --tracked-old) tracked=1; shift ;;
     --base-tree) [[ $# -ge 2 ]] || die_usage '--base-tree needs a value'; base_tree="$2"; shift 2 ;;
@@ -1775,7 +1908,7 @@ cmd_known() {
   [[ "$verify" -eq 1 || -z "$pr_url$match_head$record" ]] || die_usage '--pr, --head, and --record belong to --verify'
   [[ "$require_converged" == false || "$verify" -eq 1 ]] || die_usage '--require-converged belongs to --verify'
   if [[ "$verify" -eq 1 ]]; then
-    [[ -z "$id$source$issue$covers$snapshot" && "$reopen" -eq 0 && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--verify takes --state, --pr, --head, and --record'
+    [[ -z "$id$source$issue$covers$snapshot$owner_comment$fix_pr$fix_path$base_entry$head_entry$base_impact$head_impact" && "$referenced_owner" -eq 0 && "$reopen" -eq 0 && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--verify takes --state, --pr, --head, and --record'
     [[ -z "$record" || -n "$match_head" ]] || die_usage '--record requires --head'
     [[ -z "$match_head" || "$match_head" =~ ^[0-9a-f]{40}$ ]] || die_usage '--head must be a full commit SHA'
     verify_known "$state" "$pr_url" "$match_head" "$record" "$require_converged"
@@ -1783,13 +1916,20 @@ cmd_known() {
   fi
   [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
   if [[ "$reopen" -eq 1 ]]; then
-    [[ -z "$source$issue$covers$snapshot" && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--reopen takes only --state and --finding'
+    [[ -z "$source$issue$covers$snapshot$owner_comment$fix_pr$fix_path$base_entry$head_entry$base_impact$head_impact" && "$referenced_owner" -eq 0 && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--reopen takes only --state and --finding'
   else
     if [[ "$tracked" -eq 1 ]]; then
       [[ -z "$source" ]] || die_usage '--tracked-old takes the independent fix, without a linked task'
       scan="$(jq -cn --arg base "$base_tree" --arg head "$head_tree" '{base_tree: $base, head_tree: $head}')"
     else
       [[ "$source" =~ $GH_ISSUE_RE || "$source" =~ $JIRA_KEY_RE ]] || die_usage '--source must be the task: a GitHub issue URL or a JIRA key'
+      if [[ "$referenced_owner" -eq 1 ]]; then
+        [[ -n "$owner_comment" && -n "$fix_pr" && -n "$fix_path" && -n "$base_entry" && -n "$head_entry" && -n "$base_impact" && -n "$head_impact" ]] || die_usage '--referenced-owner needs a trusted comment, fix, and reach evidence'
+        [[ "$owner_comment" =~ ^[1-9][0-9]{0,19}$ ]] || die_usage '--owner-comment must be the numeric JIRA comment id that names the owner'
+        [[ "$source" =~ $JIRA_KEY_RE ]] || die_usage '--referenced-owner needs a JIRA source task'
+      elif [[ -n "$owner_comment$fix_pr$fix_path$base_entry$head_entry$base_impact$head_impact" ]]; then
+        die_usage '--owner-comment, --fix-pr, --fix-path, and reach evidence belong to --referenced-owner'
+      fi
     fi
     [[ "$issue" =~ ^https://[^[:space:]]+$ && ${#issue} -le 500 ]] || die_usage '--issue must be the https URL of the linked issue'
     if [[ "$inspect" -eq 1 ]]; then
@@ -1844,11 +1984,17 @@ cmd_known() {
     if [[ "$tracked" -eq 1 ]]; then
       verdict="$(tracked_fix_verdict "$repo" "$pr" "$issue" "$head" "$finding" "$scan")"
     else
-      verdict="$(linked_issue_verdict "$repo" "$pr" "$source" "$issue" "$category" "$head")"
+      if [[ "$referenced_owner" -eq 1 ]]; then
+        jq -e '.security and .severity != "critical" and .provenance == "pre-existing"' <<<"$finding" >/dev/null \
+          || fail 4 'only a pre-existing non-Critical security finding can use a referenced owner'
+        verdict="$(referenced_owner_verdict "$repo" "$pr" "$source" "$issue" "$head" "$owner_comment" "$fix_pr" "$fix_path" "$base_entry" "$head_entry" "$base_impact" "$head_impact" false)"
+      else
+        verdict="$(linked_issue_verdict "$repo" "$pr" "$source" "$issue" "$category" "$head")"
+      fi
     fi
     [[ "$verdict" != refused:* ]] \
       || fail 4 "the link is not a trusted linked issue: $(state_path_display "${verdict#refused:}"); the state is unchanged"
-    if [[ "$category" == owned-security ]]; then
+    if [[ "$category" == owned-security && "$referenced_owner" -eq 0 ]]; then
       pr_diff_reach "$(jq -r '.base' <<<"$verdict")" "$head" "$(jq -r '.file' <<<"$finding")" "$(jq -r '.line // ""' <<<"$finding")" \
         || fail 4 'a security finding on a line that the pull request adds or changes, or whose reach the diff of the pull request cannot bound, always blocks'
     fi
@@ -1859,15 +2005,17 @@ cmd_known() {
     jq -e --arg snapshot "$snapshot" '.digest == $snapshot' <<<"$verdict" >/dev/null \
       || fail 4 'the tracker evidence changed since inspection; compare the current text again'
     jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg source "$source" --arg url "$issue" --arg covers "$covers" \
-      --arg category "$category" --argjson proof "$verdict" --argjson scan "$scan" \
+      --arg category "$category" --argjson proof "$verdict" --argjson scan "$scan" --argjson referenced "$referenced_owner" \
       --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
       (.findings[] | select(.finding_id == $id)) as $f
       | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "known", actor: "orchestrator"}]
       | .findings = (.findings | map(if .finding_id == $id then .status = "known" else . end))
       | .known_points = (((.known_points // []) | map(select(.finding_id != $id)))
-          + [{finding_id: $id, source: $source, url: $url, covers: $covers, marked: ($f | marked_view),
+          + [({finding_id: $id, source: $source, url: $url, covers: $covers, marked: ($f | marked_view),
                category: $category, iteration: .iteration, digest: $proof.digest, head: $proof.head, base: $proof.base,
-               owner: $proof.owner, scan: $scan}])
+               owner: $proof.owner, scan: $scan}
+             | if $referenced == 1 then . + {owner_comment: $proof.owner_comment, fix_pr: $proof.fix_pr, fix_path: $proof.fix_path,
+                 missing_native_link: $proof.missing_native_link, reach: $proof.reach, fix: $proof.fix} else . end)])
       | settle($cap; $threshold; false) | refresh_round($cap; $threshold)' "$TMP/state.json" >"$TMP/next.json"
   fi
   write_state "$TMP/next.json" "$state"
@@ -2741,6 +2889,37 @@ EOF
   run_case 'a removed human owner confirmation invalidates the security point at merge' 4 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
   write_owner_store "$GH_OWNER"
   rm -f "$repo/$SURF_REG"
+  # A trusted source comment can carry an owner before JIRA has a native relation. The checked reach labels are
+  # synthetic metadata only: the test proves the ordering contract without describing a production condition.
+  write_owner_store "$JIRA_OWNER"
+  jq -n -c '{key: "ACME-4", url: "https://acme.atlassian.net/browse/ACME-4", resolution: null, descriptionTrusted: true,
+    parent: null, subtasks: [], issueLinks: [], mentionedKeys: ["ACME-2"], mentionedKeysComplete: true, commentsComplete: true, sessionSite: "acme.atlassian.net",
+    knownActor: "operator-1", reporterAccountId: "operator-1", assigneeAccountId: "operator-1",
+    comments: [{id: "701", authorAccountId: "operator-1", created: "2026-10-01T10:00:00Z", updated: "2026-10-01T10:00:00Z", body: "ACME-2 owns the remediation."}]}' >"$tmp/jira-ACME-4.json"
+  jq -c --arg fix 'https://github.com/acme/shop/pull/8' '. + {pullRequests: [{url: $fix}]}' "$tmp/jira-ACME-2.json" >"$tmp/jira-owner.json"
+  mv "$tmp/jira-owner.json" "$tmp/jira-ACME-2.json"
+  jq -n -c --arg head "$FIXED_KNOWN_HEAD" --arg base "$PR_BASE" '{kind:"pr",number:8,url:"https://github.com/acme/shop/pull/8",state:"OPEN",headRefOid:$head,baseRefOid:$base,baseRefName:"master",mergeCommit:$head,files:[{path:"app/Http/Orders.php"}],repo:{nameWithOwner:"acme/shop"}}' >"$tmp/pr-8.json"
+  (cd "$repo" && "$script" init --state "$SURF_REG" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/referenced-owner.md" 1 "$(finding Moderate 'Synthetic old point' 'app/Http/Orders.php:10' "$SQL" 'synthetic evidence' '' 'pre-existing — untouched by this revision')"
+  (cd "$repo" && "$script" record --state "$SURF_REG" --input "$tmp/referenced-owner.md" >/dev/null)
+  reg_id="$(jq -r '.findings[0].finding_id' "$repo/$SURF_REG")"
+  run_case 'a pre-existing rewritten entry with an open verified owner fix is known elsewhere' 0 -- known --state "$SURF_REG" --finding "$reg_id" --source ACME-4 --issue https://acme.atlassian.net/browse/ACME-2 --referenced-owner --owner-comment 701 --fix-pr https://github.com/acme/shop/pull/8 --fix-path app/Http/Orders.php --base-entry entry-a --head-entry entry-a --base-impact delete --head-impact delete --covers 'Tracked by the owner.'
+  run_case 'publication verifies a pending owner fix and exposes its neutral metadata' 0 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD"
+  check 'the pending owner fix is reported without making it a finding' "$(q '.verified_known_fixes == [{issue:"https://acme.atlassian.net/browse/ACME-2",security:true,fix:"https://github.com/acme/shop/pull/8",merge_pending:true,missing_native_link:true}]')"
+  run_case 'an open owner fix blocks merge ordering' 4 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
+  run_case 'the known point is reopened before comparing a wider rewritten entry' 0 -- known --state "$SURF_REG" --finding "$reg_id" --reopen
+  run_case 'a reach expansion cannot be transferred to the owner fix' 4 -- known --state "$SURF_REG" --finding "$reg_id" --source ACME-4 --issue https://acme.atlassian.net/browse/ACME-2 --referenced-owner --owner-comment 701 --fix-pr https://github.com/acme/shop/pull/8 --fix-path app/Http/Orders.php --base-entry entry-a --head-entry entry-a --base-impact delete --head-impact delete,export --covers 'Tracked by the owner.'
+  run_case 'the unchanged reach can be marked again for independent fix-state checks' 0 -- known --state "$SURF_REG" --finding "$reg_id" --source ACME-4 --issue https://acme.atlassian.net/browse/ACME-2 --referenced-owner --owner-comment 701 --fix-pr https://github.com/acme/shop/pull/8 --fix-path app/Http/Orders.php --base-entry entry-a --head-entry entry-a --base-impact delete --head-impact delete --covers 'Tracked by the owner.'
+  jq -c '.state = "CLOSED"' "$tmp/pr-8.json" >"$tmp/closed-fix.json" && mv "$tmp/closed-fix.json" "$tmp/pr-8.json"
+  run_case 'a closed owner fix reopens the known point' 4 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD"
+  jq -c --arg head "$FIXED_KNOWN_HEAD" '.state = "MERGED" | .mergedAt = "2026-10-02T10:00:00Z" | .mergeCommit = $head' "$tmp/pr-8.json" >"$tmp/merged-fix.json" && mv "$tmp/merged-fix.json" "$tmp/pr-8.json"
+  jq -c '.issueLinks = [{linkedKey:"ACME-2"}]' "$tmp/jira-ACME-4.json" >"$tmp/linked-source.json" && mv "$tmp/linked-source.json" "$tmp/jira-ACME-4.json"
+  jq -c '.resolution = "Done" | .statusCategory = "done"' "$tmp/jira-ACME-2.json" >"$tmp/closed-owner.json" && mv "$tmp/closed-owner.json" "$tmp/jira-ACME-2.json"
+  run_case 'a merged but unreachable owner fix still blocks merge' 4 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
+  jq -c --arg base "$PR_BASE" '.mergeCommit = $base' "$tmp/pr-8.json" >"$tmp/reachable-fix.json" && mv "$tmp/reachable-fix.json" "$tmp/pr-8.json"
+  run_case 'a merged reachable owner fix permits merge after the owner closes' 0 -- known --state "$SURF_REG" --verify --pr https://github.com/acme/shop/pull/7 --head "$FIXED_KNOWN_HEAD" --require-converged
+  rm -f "$repo/$SURF_REG"
+  write_owner_store "$GH_OWNER"
   rm -f "$repo/$SURF"
   run_case 'the owner argument of the removed security exception is a usage error' 1 -- known --state "$S" --finding "$sql_id" --source "$task" --issue "$known_issue" --covers 'x' --owner maintainer
   run_case 'a finding the linked issue reports is marked known' 0 -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the copied step.'

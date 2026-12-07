@@ -88,3 +88,110 @@ function jiraSummaryTrackedFixViolations(array $findings, array $lines, array $e
 
     return [];
 }
+
+
+const JIRA_SUMMARY_KNOWN_FIX_PREFIX = ['* Tracked in another task.', '* Řeší se v jiném úkolu.'];
+
+function jiraSummaryIsKnownFixRow(string $line): bool
+{
+    return str_starts_with($line, JIRA_SUMMARY_KNOWN_FIX_PREFIX[0]) || str_starts_with($line, JIRA_SUMMARY_KNOWN_FIX_PREFIX[1]);
+}
+
+function jiraSummaryKnownFixUrl(string $fix): string
+{
+    return explode('|', $fix, 2)[1];
+}
+
+/**
+ * @param list<string> $pullRequests
+ */
+function jiraSummaryValidKnownFix(string $spec, string $jiraIssue, string $repository, array $pullRequests): bool
+{
+    if (preg_match('#^(?:pending|merged):(?:linked|missing)=(?<issue>[^|]+)\|(?<pr>https://github\.com/'
+        . '(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<number>[1-9][0-9]*))$#D', $spec, $match) !== 1) {
+        return false;
+    }
+
+    return preg_match(JIRA_SUMMARY_ISSUE_LINK, $match['issue'], $issue) === 1
+        && $issue['host'] === parse_url($jiraIssue, PHP_URL_HOST)
+        && $match['issue'] !== $jiraIssue
+        && strcasecmp($match['repository'], $repository) === 0
+        && !in_array($match['number'], $pullRequests, true);
+}
+
+function jiraSummaryKnownFixRow(string $spec, bool $czech): string
+{
+    [$status, $urls] = explode('=', $spec, 2);
+    [$issue, $fix] = explode('|', $urls, 2);
+    [$merge, $link] = explode(':', $status);
+    $links = ' [' . basename($issue) . '|' . $issue . '] [PR #' . basename($fix) . '|' . $fix . ']';
+    $pending = $czech ? ' Tento PR lze sloučit až po sloučení opravy.' : ' This PR can merge once the fix has merged.';
+    $missing = $czech ? ' V JIRA chybí vazba. Správce úkolu ji doplní v části Propojené položky.'
+        : ' The Jira issue link is missing. The task owner can add it under Linked work items.';
+
+    return JIRA_SUMMARY_KNOWN_FIX_PREFIX[(int) $czech] . $links
+        . ($merge === 'pending' ? $pending : '') . ($link === 'missing' ? $missing : '');
+}
+
+/**
+ * @param list<array{title: string, group: int, body: list<string>}> $findings
+ * @param list<string> $lines
+ * @param list<string> $expected
+ * @return list<string>
+ */
+function jiraSummaryKnownFixViolations(array $findings, array $lines, array $expected): array
+{
+    $body = jiraSummaryBodyLines($findings);
+    $observed = array_filter($body, jiraSummaryIsKnownFixRow(...));
+
+    if ($expected !== [] && preg_grep(JIRA_SUMMARY_FIX_HERE, $body) === []
+        && preg_match('/^(?:Before the merge,? .*\b(?:points? to fix|must be fixed)\b|Před sloučením zbývá opravit)/iu', $lines[0] ?? '') === 1) {
+        return ['findings: an external fix does not count as a fix in this ticket'];
+    }
+
+    foreach ($expected as $fix) {
+        $rows = [jiraSummaryKnownFixRow($fix, false), jiraSummaryKnownFixRow($fix, true)];
+        $matches = array_intersect($observed, $rows);
+
+        if (count($matches) !== 1) {
+            return ['findings: each verified external fix has one neutral row with its task, pull request and merge order'];
+        }
+
+        $observed = array_diff_key($observed, $matches);
+    }
+
+    if ($observed !== []) {
+        return ['findings: an external fix row must match the verified review'];
+    }
+
+    foreach (array_count_values(array_map(jiraSummaryKnownFixUrl(...), $expected)) as $url => $count) {
+        if (substr_count(implode("\n", $lines), '|' . $url . ']') !== $count) {
+            return ['findings: an external fix pull request link belongs only in its verified row'];
+        }
+    }
+
+    return [];
+}
+
+/**
+ * @param list<string> $body
+ * @return list<string>
+ */
+function jiraSummaryCrossTaskFixViolations(array $body, string $jiraIssue): array
+{
+    foreach ($body as $index => $line) {
+        if (preg_match(JIRA_SUMMARY_HOW_TO_FIX, $line) !== 1
+            || preg_match(JIRA_SUMMARY_FIX_HERE, $body[$index + 1] ?? '') !== 1) {
+            continue;
+        }
+
+        preg_match_all('~https://[a-z0-9.-]+/(?:browse/[A-Z][A-Z0-9_]+-[1-9][0-9]*|'
+            . '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]*)(?![A-Za-z0-9_/-])~', $line, $links);
+
+        if (array_diff($links[0], [$jiraIssue]) !== []) {
+            return ['findings: a fix in this ticket cannot point to another task'];
+        }
+    }
+
+    return [];
+}

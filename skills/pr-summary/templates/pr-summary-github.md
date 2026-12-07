@@ -96,7 +96,7 @@
        Never a section and never counted. One sentence names the already
        created task with its link: in the opening paragraph of a review-only
        run, otherwise as the first line of the comment, above `What changed`.
-       A security known point is only the link and one neutral sentence that a linked issue already reports it.
+       A security known point is only the link and one neutral sentence that a linked issue already reports it. When a distinct fix PR was verified, place `- Tracked in another task. [KEY-1](<issue URL>) [PR #42](<fix PR URL>)` in Review findings instead of the opening. Append the merge-order sentence for a pending fix and the task-owner linking instruction if the Jira link is missing. The row carries no severity, type prefix, code location, defect description or fix paragraphs. Omit the row from the fix count.
        The rule is owned by `@skills/pr-summary/SKILL.md` *Known points*.
 
      Closing links line
