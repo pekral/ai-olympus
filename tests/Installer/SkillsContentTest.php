@@ -2264,7 +2264,7 @@ test('the round-3 deferral boundary triages every remaining finding into exactly
 
     // Round 3 defers instead of failing, but only for a non-security Moderate.
     expect($skill)->toContain('6. **The cap round — the deferral boundary, decided by the orchestrator.**');
-    expect($skill)->toContain('**Critical outside security → fixed in this pull request**, in as many rounds as that takes.');
+    expect($skill)->toContain('**Confirmed Critical outside security → fixed in this pull request**, in as many rounds as that takes.');
     expect($skill)->toContain('**Security finding (the S1–S3 carve-out, at any severity) → up to two more rounds');
     expect($skill)->toContain('`commands/_shared/orchestration/review-round-three-deferral.inc`');
 

@@ -1260,6 +1260,11 @@ test('the local environment is prepared before the walkthrough inside fixed limi
     // One owner section states the readiness items and their limits.
     expect($skill)->toContain('## Local readiness');
     expect($skill)->toContain('**The revision under test runs, and the main tree is never switched to it.**');
+    expect($skill)->toContain(
+        'When the requested diff changes the UI or frontend, run the project’s documented frontend build before opening the browser',
+    );
+    expect($skill)->toContain('Rebuild if the revision or working-tree diff under test changes');
+    expect($skill)->toContain('If the build is unavailable or fails, mark the affected browser scenarios `Blocked`');
     expect($skill)->toContain('Never run `migrate:fresh`, a rollback, or a wipe.');
     expect($skill)->toContain('**Local target only.**');
     expect($skill)->toContain('**Tracked files stay untouched.**');

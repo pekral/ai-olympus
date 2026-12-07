@@ -56,6 +56,16 @@ def trusted_jira_comment($actor; $assignee):
   and ((($actor | type) == "string" and $actor != "" and .authorAccountId == $actor)
     or (($assignee | type) == "string" and $assignee != "" and .author == $assignee));
 
+# This identifies a candidate for assignment review. The reviewer determines
+# whether the text contains an explicit decision before applying it.
+def jira_relayed_operator_note($actor; $digest):
+  ($actor != "" and ($digest | test("^[a-f0-9]{16}$")))
+  and .authorAccountId == $actor and (.body | type) == "string"
+  and (.body | jira_summary | not)
+  and (.body | [scan("([a-z][a-z0-9-]*):actor=") | .[0]] == ["agent-note"])
+  and (.body | split("\n") | map(select(test("\\S"))) | last // ""
+       | test("^\\s*_?agent-note:actor=" + $digest + "_?\\s*$"));
+
 # Jira review summaries authenticate by account ID and the publisher's collapsed actor marker.
 def trusted_jira_report($actor; $marker):
   ($actor != "" and ($marker | test("^[a-f0-9]{16}$")))

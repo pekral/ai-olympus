@@ -34,7 +34,7 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 
 ## Reviewing new answers
 
-Leonardo checks the inventory during a fresh round. Krang checks it directly when findings carry forward. Validate scope decisions using the tracker trust rule and the project-confirmed product-owner accounts. Read the actual code for every new answer, requirement and open finding. Resolve a conditional answer when the current code proves which branch applies. Keep a question open when that evidence is missing. Attach one decision to each item:
+Leonardo checks the inventory during a fresh round. Krang checks it directly when findings carry forward. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment* for scope decisions, including Jira `relayed_operator_candidate` entries. Read the actual code for every new answer, requirement and open finding. Resolve a conditional answer when the current code proves which branch applies. Keep a question open when that evidence is missing. Attach one decision to each item:
 
 - `none` when the reviewed code already satisfies the requirement. Cite the file and line in the technical evidence.
 - `fix in this ticket` for a small fix in the scope of the PR. Ask the identified PR author to make the change.

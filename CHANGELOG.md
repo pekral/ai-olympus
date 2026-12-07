@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Code review applies verified tracker decisions before asking the owner or proposing a fix. It records which comment settled the criterion and names any existing test whose behavior would change.
+- Interactive testing builds the frontend from the exact UI or frontend diff before opening the browser and records the build outcome with the tested revision.
+
 ## [0.6.2] - 2026-12-07
 
 - Interactive testing prefers the fastest accurate fixture setup, including scoped SQL on a verified local test database. The actual UI scenario runs in the browser.

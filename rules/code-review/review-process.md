@@ -18,6 +18,13 @@ A code review does not run `@skills/class-refactoring/SKILL.md` or `@skills/refa
 - **The three frontend lenses run as usual.** `frontend-patterns`, `frontend-a11y`, and `design-system` own what is inside a component.
 - **An out-of-scope problem a reviewer notices is dropped.** The one exception is a security vulnerability, which the reviewer's handoff reports (`@rules/code-review/general.md` *What a code review checks, and nothing else*).
 
+## Resolve tracker decisions before evaluating the assignment
+
+1. Use `@rules/compound-engineering/tracker.md` *The body and a comment disagree* to establish the effective assignment. Review every comment on the linked tracker items and pull request before asking the owner or raising a finding whose expected behavior or fix depends on the answer. Apply *Truncated input is disclosed, never absorbed in silence* from the same tracker rule. If the unread comments could contain the answer, recover them or report the incomplete context before drawing a conclusion.
+2. A verified, explicit answer closes the question. Compare the reviewed revision with the settled criterion. Drop a candidate that contradicts the decision. If the code still violates what was decided, report the actual mismatch against the settled criterion. Keep a question only when the effective assignment and the available evidence leave the answer open.
+3. In the functional review cite the comment ID, its date, and how the review classified its authorship. For an `agent-note` candidate state whether it was a relayed operator decision or agent output and give the reason. Keep restricted evidence within the authorized audience.
+4. Before proposing a Suggested Fix, check existing tests, including unchanged tests, that assert the affected behavior. If the fix would change behavior a test protects, name the test and the criterion it proves, and state the conflict. Present the change as a consequence of the effective assignment when it resolves the conflict. Otherwise report the open decision and withhold the conflicting fix.
+
 ## Validation & Coverage Gate
 
 **Waived in full on a HOTFIX run.** Both halves of this section — the acceptance-criteria use-case-coverage finding and the changed-line coverage gate — do not run when the review is a declared HOTFIX (`@rules/compound-engineering/orchestration.md` *HOTFIX — the declared emergency path*, scoped for the review by `@rules/code-review/general.md` *HOTFIX runs*). The review omits the `## Coverage` section and states the waiver on its `Mode:` header line. This is the section's only waiver; on every other run it applies unchanged, and no caller instruction short of a declared HOTFIX reaches it.
