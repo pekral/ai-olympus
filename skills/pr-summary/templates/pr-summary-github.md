@@ -32,7 +32,7 @@
 <!-- ─────────────────────────────────────────────────────────────────────────────
      TEMPLATE GUIDANCE — never part of the published comment.
 
-     For a repeated review, apply *Tracker report publication* in `commands/_shared/orchestration/review-only-mode.inc`. Use `templates/review-questions-comment.md` for the separate questions comment.
+     For a repeated review, apply *Tracker report publication* from the caller. Use `templates/review-questions-comment.md` for the separate questions comment.
 
      Everything above this marker is the comment body. Everything below it is an
      HTML comment: GitHub renders nothing for it, so it cannot reach a reader even

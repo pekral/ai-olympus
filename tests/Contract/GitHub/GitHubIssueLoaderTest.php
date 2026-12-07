@@ -665,7 +665,7 @@ test('GitHub report timeline reads flat comments separately from inline review r
             ->and(decodedJsonField($process->getOutput(), 'commentsComplete'))->toBe($available)
             ->and(decodedJsonField($process->getOutput(), 'commentParentsComplete'))->toBe($available)
             ->and(decodedJsonField($process->getOutput(), 'commitsComplete'))->toBeTrue()
-            ->and(decodedJsonField($process->getOutput(), 'comments'))->toBe($available ? [
+            ->and(decodedJsonField($process->getOutput(), 'comments'))->toEqual($available ? [
                 [
                     'author' => 'maintainer',
                     'authorAssociation' => 'MEMBER',

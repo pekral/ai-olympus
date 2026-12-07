@@ -529,7 +529,7 @@ test('github load-issue script is shipped, executable, and documents the same sh
 
     $content = (string) file_get_contents($script);
     expect($content)->toStartWith('#!/usr/bin/env bash');
-    expect($content)->toContain('Usage: load-issue.sh [--branch-update-evidence] <URL>');
+    expect($content)->toContain('Usage: load-issue.sh [--branch-update-evidence | --report-timeline] <URL>');
     // Bare issue/PR numbers are rejected — the caller must always pass the
     // full GitHub URL so the load never depends on the caller's cwd / remote.
     expect($content)->toContain('always pass the full GitHub URL');

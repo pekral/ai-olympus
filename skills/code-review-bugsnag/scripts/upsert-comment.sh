@@ -110,7 +110,9 @@ write_comment() {
     --data @- "$endpoint")" || rc=$?
   http="${response##*$'\n'}"
   if [[ "$rc" -ne 0 || ! "$http" =~ ^2[0-9][0-9]$ ]]; then
-    bash "$AUDIT_TRAIL" record --target "bugsnag comment on $ERROR_TARGET" --status 3 --detail "$method write unconfirmed" || true
+    local detail="$method write unconfirmed"
+    if [[ "$rc" == 0 && "$http" =~ ^[0-9]{3}$ ]]; then detail="HTTP $http"; fi
+    bash "$AUDIT_TRAIL" record --target "bugsnag comment on $ERROR_TARGET" --status 3 --detail "$detail" || true
     return 3
   fi
   printf '%s' "${response%$'\n'*}"
@@ -137,7 +139,9 @@ if [[ -n "$COMMENT_ID" ]]; then
   NEW_ID="$COMMENT_ID"
   ACTION=updated
 else
-  RESPONSE="$(write_comment POST "$COMMENTS_URL" "$BODY")" || exit 3
+  POST_RC=0
+  RESPONSE="$(write_comment POST "$COMMENTS_URL" "$BODY")" || POST_RC=$?
+  [[ "$POST_RC" == 0 ]] || exit "$POST_RC"
   NEW_ID="$(jq -er '.id | select(type=="string" and test("^[0-9a-fA-F]+$"))' <<<"$RESPONSE")" || exit 3
   bash "$AUDIT_TRAIL" record --target "bugsnag comment $NEW_ID on $ERROR_TARGET" --status 0 --detail created || true
   if [[ "$REVIEW_REPORT" == 1 ]]; then
