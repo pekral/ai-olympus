@@ -55,14 +55,14 @@ test('a source that is not a TL;DR the converter renders intact fails the check'
         ->and($process->getOutput())->toContain('violation: format: ' . $violation);
 })->with([
     'dash bullet' => ["*Verdikt.*\n- Co se děje", 'Markdown: - Co se děje'],
+    'legacy summary heading' => ["h2. TL;DR\n*Verdikt.*", 'a heading: h2. TL;DR'],
     'Markdown bold' => ["*Verdikt.*\n**Chyba v aplikaci.**", 'Markdown: **Chyba v aplikaci.**'],
     'Markdown heading' => ["*Verdikt.*\n## Co se děje", 'Markdown: ## Co se děje'],
     'Markdown link' => ["*Verdikt.*\nČlánek [Nápověda](https://support.example.com).", 'Markdown: Článek [Nápověda](https://support.example.com).'],
-    'legacy summary heading' => ["h2. TL;DR\n*Verdikt.*", 'a heading: h2. TL;DR'],
     'missing verdict' => ['Text.', 'the first line must start with a bold verdict'],
-    'summary label' => ['*TL;DR:* Popis.', 'a summary label: *TL;DR:* Popis.'],
     'multi-line quote' => ["*Verdikt.*\n{quote}Dobrý den,\nděkujeme.{quote}", 'a quote must open and close on one line: {quote}Dobrý den,'],
     'second heading' => ["*Verdikt.*\nText.\nh2. Co se děje", 'a heading: h2. Co se děje'],
+    'summary label' => ['*TL;DR:* Popis.', 'a summary label: *TL;DR:* Popis.'],
 ]);
 
 test('an estimating word fails the check, matched as a whole word in Czech and in English', function (string $sentence, string $word): void {
