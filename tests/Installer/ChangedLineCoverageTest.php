@@ -237,3 +237,27 @@ test('the changed-line coverage helper requires proof when a changed PHP file ha
     'no evidence' => ['', 3],
     'omitted executable lines' => ['<metrics statements="2"/>', 3],
 ]);
+
+test('the changed-line coverage helper reads file totals separately from nested PHPUnit class metrics', function (): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Answer.php' => "<?php\nclass Answer\n{\n    public function value(): int\n    {\n        return 1;\n    }\n}\n"],
+        ['src/Answer.php' => "<?php\nclass Answer\n{\n    public function value(): int\n    {\n        return 2;\n    }\n}\n"],
+    );
+    file_put_contents($fixture['report'], <<<'XML'
+<coverage><project>
+  <file name="src/Answer.php">
+    <class name="Answer" namespace="global"><metrics statements="1" coveredstatements="1"/></class>
+    <line num="4" type="method" count="1" name="value"/>
+    <line num="6" type="stmt" count="1"/>
+    <metrics classes="1" statements="1" coveredstatements="1"/>
+  </file>
+  <metrics statements="1" coveredstatements="1"/>
+</project></coverage>
+XML);
+
+    try {
+        expect(changedLineCoverageRun($fixture)->getExitCode())->toBe(0);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+});
