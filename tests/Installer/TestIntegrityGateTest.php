@@ -71,7 +71,7 @@ test('the review raises a refuted or missing regression proof as Critical and a 
 
     expect($rule)->toContain('- **Test or CI check weakened by the diff, and the regression proof:**')
         ->and($rule)->toContain(
-            'a bug fix whose proof is refuted, incomplete, missing, stale, or malformed, or whose test failed '
+            'a bug fix whose required proof is refuted, incomplete, missing, stale, or malformed, or whose test failed '
             . 'on the base for the wrong reason, with no `unprovable` reason',
         )
         ->and($rule)->toContain('**Moderate:** an `unprovable` reason the review rejects.');
