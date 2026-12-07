@@ -29,7 +29,8 @@ test('the code review applies the contract instead of publishing assumptions or 
     );
     expect($rule)->toContain('it applies `@rules/general/general.md` *Verified statements only* to the review');
     expect($rule)->toContain('**An open point is reported as not verified, never as an assumption.**');
-    expect($rule)->toContain('Never publish it as a possible, likely, or confirmed defect.');
+    expect($rule)->toContain('A lack of evidence stays a private verification item.');
+    expect($rule)->toContain('It carries no unverified security claim or conjectured effect.');
     expect($rule)->toContain('never label a finding with a confidence or certainty level');
     expect($rule)->toContain('- **No estimating words.**');
     expect($rule)->not->toContain('*possible* observation');
