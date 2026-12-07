@@ -177,6 +177,14 @@ Creating, changing, or restoring test data is allowed only inside these limits:
 
 When no source can produce the data inside these limits, the scenario is `Blocked`. State the reason and the exact step that unblocks it. Continue the other scenarios.
 
+## Account-restricted changes
+
+Before local readiness and before creating a test account, inspect the requested diff for a new condition on account names or IDs: an allow-list, a feature flag for named accounts, or an equivalent named-account guard. Confirm the condition and each account name or ID from the code; never infer the restriction from the assignment text.
+
+When the diff has that restriction, do not run the interactive test for the guarded behaviour and do not create a temporary account with an allow-listed name or ID. The restriction describes the product state to verify, not a fixture target to bypass. Leave every affected scenario pending with the local-testability result `no, because the change applies only to selected test accounts` and name the same reason in its test result.
+
+Pass the following verified result to `pr-summary`: the account names or IDs, that other accounts stay unchanged, the fact that the interactive test did not run, and one local-testability result for every scenario. `pr-summary` only renders this result; it does not inspect the diff or invent a local condition. A scenario that is not restricted uses `yes` only when the prepared local environment actually exercises it, `yes, when <condition>` only when *Local readiness* or *Missing test data* can prepare that condition locally, and otherwise `no, because <reason>`.
+
 ## Browser tabs
 
 This section owns which browser tabs a testing agent opens and closes. Other skills and agents reference it and do not restate it.

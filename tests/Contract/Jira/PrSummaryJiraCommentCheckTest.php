@@ -243,7 +243,7 @@ function jiraSummaryScenarios(): array
 {
     return [
         'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
-        '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color}',
+        '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} {color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
         '  *Předpoklad:* Účet s napojeným obchodem a jednou novou objednávkou.',
         '  *Kroky:* Spusťte synchronizaci a otevřete seznam objednávek.',
         '  *Očekávaný výsledek:* Nová objednávka je v seznamu právě jednou.',
@@ -1395,9 +1395,98 @@ test('every scenario is a numbered item of five paragraphs with its labels in or
     'no scenario' => [implode("\n", array_slice(jiraSummaryScenarios(), 1)) . "\n", ''],
 ]);
 
+test('every scenario title carries a complete local-testability marker', function (string $search, string $replacement, int $exit): void {
+    $process = runJiraSummaryCheck(str_replace($search, $replacement, jiraSummaryWithoutCriteria()), 'none');
+
+    expect($process->getExitCode())->toBe($exit);
+
+    if ($exit !== 0) {
+        expect($process->getOutput())->toContain('local testability marker');
+    }
+})->with([
+    'conditional local yes' => [
+        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano, když je účet napojený na lokální náhradu API obchodu)',
+        0,
+    ],
+    'conditional local yes without condition' => [
+        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano, když)',
+        2,
+    ],
+    'local no without reason' => [
+        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ne, protože)',
+        2,
+    ],
+    'local yes' => [
+        '(lokálně: ne, protože interaktivní test neproběhl)',
+        '(lokálně: ano)',
+        0,
+    ],
+    'marker missing' => [
+        ' {color:#946f00}(lokálně: ne, protože interaktivní test neproběhl){color}',
+        '',
+        2,
+    ],
+]);
+
+function jiraSummaryForSelectedTestAccounts(): string
+{
+    return str_replace(
+        [
+            'Pro testera a pro agenta interaktivního testování. U každého scénáře je výsledek interaktivního testu.',
+            '(lokálně: ne, protože interaktivní test neproběhl)',
+            'interaktivní test neproběhl, scénář není ověřený.',
+        ],
+        [
+            'Změna zatím platí jen pro vybrané testovací účty (QA Alpha a QA Beta), u ostatních účtů se nic nemění. Proto jsem scénáře interaktivně na místní kopii neověřoval.',
+            '(lokálně: ne, protože změna platí jen pro vybrané testovací účty)',
+            'interaktivní test neproběhl, protože změna platí jen pro vybrané testovací účty.',
+        ],
+        jiraSummaryWithoutCriteria(),
+    );
+}
+
+test('selected test accounts are listed and keep every scenario locally unavailable', function (): void {
+    $accepted = runJiraSummaryCheck(jiraSummaryForSelectedTestAccounts(), 'none');
+    $missingAccounts = runJiraSummaryCheck(
+        str_replace(' (QA Alpha a QA Beta)', '', jiraSummaryForSelectedTestAccounts()),
+        'none',
+    );
+    $wrongMarker = runJiraSummaryCheck(
+        str_replace('(lokálně: ne, protože změna platí jen pro vybrané testovací účty)', '(lokálně: ano)', jiraSummaryForSelectedTestAccounts()),
+        'none',
+    );
+
+    expect($accepted->getExitCode())->toBe(0)
+        ->and($missingAccounts->getExitCode())->toBe(2)
+        ->and($missingAccounts->getOutput())->toContain('list the selected test accounts')
+        ->and($wrongMarker->getExitCode())->toBe(2)
+        ->and($wrongMarker->getOutput())->toContain('locally unavailable');
+});
+
+test('the local-testability contract is decided by interactive testing and rendered without guessing', function (): void {
+    $interactiveTesting = packageSource('skills/interactive-testing/SKILL.md');
+    $summary = packageSource('skills/pr-summary/SKILL.md');
+    $github = packageSource('skills/pr-summary/templates/pr-summary-github.md');
+    $shape = packageSource('skills/pr-summary/references/jira-shape.md');
+    $raphael = packageSource('agents/raphael.md');
+    $contract = packageSource('commands/_shared/orchestration/review-view-contract.inc');
+
+    expect($interactiveTesting)->toContain('account names or IDs')
+        ->and($interactiveTesting)->toContain('do not create a temporary account with an allow-listed name or ID')
+        ->and($summary)->toContain('The interactive-testing result is the only source of local testability.')
+        ->and($github)->toContain('local testability')
+        ->and($shape)->toContain('local-testability marker')
+        ->and($raphael)->toContain('before bringing the application up, signing in, or preparing fixtures')
+        ->and($raphael)->toContain('QA done (account-restricted scenarios intentionally skipped)')
+        ->and($contract)->toContain('it is neither a failing criterion nor a regression');
+});
+
 test('a passed scenario is green and the title keeps the most urgent status of the list', function (string $title, int $exit): void {
     $passed = implode("\n", [
-        '# {color:#216e4e}*✅ Export obsahuje jen aktivní objednávky.*{color}',
+        '# {color:#216e4e}*✅ Export obsahuje jen aktivní objednávky.*{color} {color:#216e4e}(lokálně: ano){color}',
         '  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.',
         '  *Kroky:* Spusťte export.',
         '  *Očekávaný výsledek:* Soubor obsahuje jednu objednávku.',

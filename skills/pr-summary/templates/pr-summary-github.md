@@ -17,9 +17,9 @@
 
 ## How to test
 
-1. [The scenario's starting point, with concrete inputs — account, URL, entity name, value typed in. When the change is reachable only behind a test parameter, this step enables it, naming the exact toggle and value. Then the must-hold outcome: what the tester must see for the step to pass.]
+1. **[Scenario title]** *(local testability: yes | yes, when … | no, because …)* — [The scenario's starting point, with concrete inputs — account, URL, entity name, value typed in. When the change is reachable only behind a test parameter, this step enables it, naming the exact toggle and value. Then the must-hold outcome: what the tester must see for the step to pass.]
 2. [Next scenario step — concrete input, then its must-hold outcome. Say so in the step when this is the important one.]
-3. [Regression: the neighbouring flows the tester exercises to confirm nothing else moved, and the outcome that must stay unchanged.]
+3. [Regression: the neighbouring flows the tester exercises to confirm nothing else moved, and the outcome that must stay unchanged. When the change applies only to named test accounts, the opening sentence lists them, says other accounts are unchanged, and every scenario says `local testability: no, because the change applies only to selected test accounts`.]
 
 ## Tracked security gaps
 

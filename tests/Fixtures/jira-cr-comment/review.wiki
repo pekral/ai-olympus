@@ -19,17 +19,17 @@ Celou změnu si můžeš projít tady: [kód změny na GitHubu|https://github.co
 {expand}
 {expand:⚠️ Testovací scénáře}
 Scénáře jsem proklikal lokálně na aktuální verzi.
-# {color:#216e4e}*✅ Smazání zamítnuté domény odblokuje účet.*{color}
+# {color:#216e4e}*✅ Smazání zamítnuté domény odblokuje účet.*{color} {color:#216e4e}(lokálně: ano){color}
   *Předpoklad:* účet zablokovaný po zamítnutí domény, s dalšími neověřenými doménami.
   *Kroky:* smazat zamítnutou doménu.
   *Očekávaný výsledek:* účet je odblokovaný a schválení se vrátí.
   *Výsledek testu:* splněno.
-# {color:#216e4e}*✅ Dvě zamítnuté domény.*{color}
+# {color:#216e4e}*✅ Dvě zamítnuté domény.*{color} {color:#216e4e}(lokálně: ano){color}
   *Předpoklad:* účet se dvěma zamítnutými doménami.
   *Kroky:* smazat jednu zamítnutou doménu, potom druhou.
   *Očekávaný výsledek:* po první zůstane blokace, po druhé se účet odblokuje.
   *Výsledek testu:* splněno.
-# {color:#946f00}*⚠️ Zamítnutí na účtu zablokovaném jiným důvodem.*{color}
+# {color:#946f00}*⚠️ Zamítnutí na účtu zablokovaném jiným důvodem.*{color} {color:#946f00}(lokálně: ne, protože scénář potřebuje skutečné volání třetí strany){color}
   *Předpoklad:* účet zablokovaný jiným důvodem, například nezaplacenou fakturou.
   *Kroky:* zamítnout doménu ve Slacku, potom ji smazat.
   *Očekávaný výsledek:* blokace jiného důvodu zůstane.

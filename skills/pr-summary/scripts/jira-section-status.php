@@ -136,14 +136,65 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
 
     return [
         ...jiraSummaryScenarioOpeningViolations($introduction, $items),
+        ...jiraSummaryAccountRestrictedScenarioViolations($introduction, $items),
         ...array_map(
             static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon '
-                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, then the paragraphs Prerequisite, Steps, Expected result and '
+                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, followed by a complete local testability marker in the same colour, then the paragraphs Prerequisite, Steps, Expected result and '
                 . 'Test result: ' . $item[0],
             array_values($malformed),
         ),
         ...jiraSummaryScenarioIconViolations($items, $icon),
     ];
+}
+
+/**
+ * @param list<string> $introduction
+ * @param list<non-empty-list<string>> $items
+ * @return list<string>
+ */
+function jiraSummaryAccountRestrictedScenarioViolations(array $introduction, array $items): array
+{
+    $opening = implode(' ', $introduction);
+    $czech = preg_match('/vybrané testovací účty/iu', $opening) === 1;
+    $english = preg_match('/selected test accounts/iu', $opening) === 1;
+
+    if (!$czech && !$english) {
+        return [];
+    }
+
+    $accounts = $czech
+        ? '/vybrané testovací účty\s*\((?=[^)]*\p{L})[^)]+\)/iu'
+        : '/selected test accounts\s*\((?=[^)]*\p{L})[^)]+\)/iu';
+    $locality = $czech
+        ? 'lokálně: ne, protože změna platí jen pro vybrané testovací účty'
+        : 'locally: no, because the change applies only to selected test accounts';
+    $violations = [];
+
+    if (preg_match($accounts, $opening) !== 1) {
+        $violations[] = 'sections: list the selected test accounts in the scenarios introduction';
+    }
+
+    foreach ($items as $item) {
+        $title = [];
+
+        if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1 || ($title['icon'] ?? '') !== '⚠️') {
+            $violations[] = 'sections: a selected-test-account scenario is locally unavailable and pending: ' . $item[0];
+
+            continue;
+        }
+
+        if (($title['locality'] ?? '') !== $locality) {
+            $violations[] = 'sections: every selected-test-account scenario is locally unavailable because the change applies only to those accounts: '
+                . $item[0];
+        }
+
+        if (!str_contains($item[4] ?? '', $czech ? 'vybrané testovací účty' : 'selected test accounts')) {
+            $violations[] = 'sections: the test result of a selected-test-account scenario names why the interactive test did not run: '
+                . $item[0];
+        }
+    }
+
+    return $violations;
 }
 
 /**
@@ -188,7 +239,8 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
 {
     $paragraphs = array_slice($item, 1);
     $coloured = preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1
-        && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['colour'];
+        && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['colour']
+        && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['localColour'];
 
     if (!$coloured || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
         return true;

@@ -17,7 +17,9 @@ const JIRA_SUMMARY_ANSWERS = ['Answers since the last review', 'Odpovědi od pos
 
 const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
 
-const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) [^*]+\*\{color\}$/u';
+const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) [^*]+\*\{color\} '
+    . '\{color:(?<localColour>#[0-9a-f]{6})\}(?<local>\((?<locality>lokálně: ano(?:, když \S(?:.*\S)?)?'
+    . '|lokálně: ne, protože \S(?:.*\S)?|locally: yes(?:, when \S(?:.*\S)?)?|locally: no, because \S(?:.*\S)?)\))\{color\}$/u';
 
 const JIRA_SUMMARY_SCENARIO_COLOURS = ['✅' => '#216e4e', '⚠️' => '#946f00'];
 
@@ -59,7 +61,7 @@ const JIRA_SUMMARY_FIX_HERE = '/^  \*(?:Fix in this ticket|Opravit v tomhle tick
 const JIRA_SUMMARY_FOLLOW_UP = '/^  \*(?:Follow-up task|Navazující úkol):\* \S.* '
     . '(?:I am not creating the task yet, I will create it when it is needed\.|Úkol zatím nezakládám, založím ho, až bude potřeba\.)$/u';
 
-const JIRA_SUMMARY_COLOURED = ['/^\* (?:🔴|🟡|🟢) \{color:#[0-9a-f]{6}\}\*\([a-z]+\):\*\{color\}/u', '/^# \{color:#[0-9a-f]{6}\}\*[^*]+\*\{color\}$/u'];
+const JIRA_SUMMARY_COLOURED = ['/^\* (?:🔴|🟡|🟢) \{color:#[0-9a-f]{6}\}\*\([a-z]+\):\*\{color\}/u', JIRA_SUMMARY_SCENARIO_TITLE];
 
 const JIRA_SUMMARY_JIRA_STATE = '/Nic není sloučené ani nasazené|Nothing is merged or deployed/iu';
 

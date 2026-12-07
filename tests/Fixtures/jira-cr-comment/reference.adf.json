@@ -467,6 +467,22 @@
                       ],
                       "text": "✅ Smazání zamítnuté domény odblokuje účet.",
                       "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "color": "#216e4e"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(lokálně: ano)",
+                      "type": "text"
                     }
                   ],
                   "type": "paragraph"
@@ -564,6 +580,22 @@
                       ],
                       "text": "✅ Dvě zamítnuté domény.",
                       "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "color": "#216e4e"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(lokálně: ano)",
+                      "type": "text"
                     }
                   ],
                   "type": "paragraph"
@@ -660,6 +692,22 @@
                         }
                       ],
                       "text": "⚠️ Zamítnutí na účtu zablokovaném jiným důvodem.",
+                      "type": "text"
+                    },
+                    {
+                      "text": " ",
+                      "type": "text"
+                    },
+                    {
+                      "marks": [
+                        {
+                          "attrs": {
+                            "color": "#946f00"
+                          },
+                          "type": "textColor"
+                        }
+                      ],
+                      "text": "(lokálně: ne, protože scénář potřebuje skutečné volání třetí strany)",
                       "type": "text"
                     }
                   ],
