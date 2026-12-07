@@ -6,6 +6,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 - GitHub Actions jobs that could not start because of billing use the verified full local gate automatically during merge preparation and merge (#839).
 - A diff made only of regular Markdown text files uses a narrower exact-head check at landing. The billing fallback still requires the full local build (#773).
+- Code review traces changed values and calls downstream to their destinations as well as upstream to callers. It records only routes that support a review conclusion.
 
 ## [0.6.1] - 2026-12-06
 
