@@ -24,28 +24,30 @@ final readonly class ForwardingMethodCallbackCollector implements Collector
 
     public function processNode(Node $node, Scope $scope): ?array
     {
-        if (!$node instanceof Expr\Array_ || $this->manifest->isTestFile($scope->getFile()) || count($node->items) !== 2) {
+        if (!$node instanceof Expr\Array_) {
+            return null;
+        }
+
+        if ($this->manifest->isTestFile($scope->getFile()) || count($node->items) !== 2) {
             return null;
         }
 
         [$receiver, $method] = $node->items;
 
-        if ($receiver === null || $method === null || !$method->value instanceof Node\Scalar\String_) {
+        if ($receiver === null || $method === null) {
             return null;
         }
 
-        $caller = $scope->isInClass() ? $scope->getClassReflection()?->getName() : null;
-        $calls = [];
-
-        foreach ($this->classes($receiver->value, $scope) as $class) {
-            $call = ForwardingCall::from($class, strtolower($method->value->value), $caller, $scope);
-
-            if ($call !== null) {
-                $calls[] = $call;
-            }
+        if (!$method->value instanceof Node\Scalar\String_) {
+            return null;
         }
 
-        return $calls === [] ? null : $calls;
+        return ForwardingCall::collect(
+            $this->classes($receiver->value, $scope),
+            strtolower($method->value->value),
+            $scope->isInClass() ? $scope->getClassReflection()?->getName() : null,
+            $scope,
+        );
     }
 
     /**

@@ -2,7 +2,10 @@
 
 declare(strict_types = 1);
 
+use Composer\Autoload\ClassLoader;
+use Composer\ClassMapGenerator\ClassMapGenerator;
 use Symfony\Component\Process\Process;
+use Tests\Support\ChangedCodeRuleAnalysis;
 
 it('reports a changed forwarding method with callers in one production class', function (): void {
     $project = installerCreateProjectRoot();
@@ -30,8 +33,13 @@ it('reports a changed forwarding method with callers in one production class', f
         installerWriteFile($project . '/app/Records.php', <<<'PHP'
             <?php
             class Records {
-                public function load(int $group, array $keys, array $columns): array { return [$group, $keys, $columns]; }
-                public function unchanged(int $group): array { return $this->load($group, [], []); }
+                public function load(int $group, array $keys, array $columns): array {
+                    return [$group, $keys, $columns];
+                }
+
+                public function unchanged(int $group): array {
+                    return $this->load($group, [], []);
+                }
             }
             PHP);
         manifestRepositoryGit($project, 'init', '-q');
@@ -42,22 +50,36 @@ it('reports a changed forwarding method with callers in one production class', f
         installerWriteFile($project . '/app/Records.php', <<<'PHP'
             <?php
             class Records {
-                public function load(int $group, array $keys, array $columns): array { return [$group, $keys, $columns]; }
-                public function byGroup(int $group, array $keys): array { return $this->load($group, $keys, ['id', 'key', 'title']); }
+                public function load(int $group, array $keys, array $columns): array {
+                    return [$group, $keys, $columns];
+                }
+
+                public function byGroup(int $group, array $keys): array {
+                    return $this->load($group, $keys, ['id', 'key', 'title']);
+                }
+
                 public function shared(int $group): array { return $this->load($group, [], []); }
                 public function transformed(int $group): array { return array_values($this->load($group, [], [])); }
                 public function selfCalled(): array { return $this->load(1, [], []); }
                 public function usesSelf(): array { return $this->selfCalled(); }
                 public function globalOnly(): array { return $this->load(1, [], []); }
-                public function unchanged(int $group): array { return $this->load($group, [], []); }
+
+                public function unchanged(int $group): array {
+                    return $this->load($group, [], []);
+                }
             }
             interface RequiredMethod { public function required(int $group): array; }
-            class ContractRecords extends Records implements RequiredMethod { public function required(int $group): array { return $this->load($group, [], []); } }
+            class ContractRecords extends Records implements RequiredMethod {
+                public function required(int $group): array { return $this->load($group, [], []); }
+            }
             class ParentRecords extends Records { public function inherited(int $group): array { return $this->load($group, [], []); } }
             class ChildRecords extends ParentRecords { public function inherited(int $group): array { return $this->load($group, [], []); } }
             class Listener extends Records { public function handle(int $group): array { return $this->load($group, [], []); } }
             class Action extends Records { public function __invoke(int $group): array { return $this->load($group, [], []); } }
-            class StaticRecords { public static function load(int $group): array { return [$group]; } public static function byGroup(int $group): array { return self::load($group); } }
+            class StaticRecords {
+                public static function load(int $group): array { return [$group]; }
+                public static function byGroup(int $group): array { return self::load($group); }
+            }
             PHP);
         installerWriteFile($project . '/app/GroupReport.php', <<<'PHP'
             <?php
@@ -93,6 +115,33 @@ it('reports a changed forwarding method with callers in one production class', f
             }
             PHP);
 
+        $original = getcwd();
+        $previousBase = getenv('AI_OLYMPUS_PHPSTAN_BASE');
+        $fixtureLoader = new ClassLoader();
+
+        foreach (['app', 'tests'] as $directory) {
+            $fixtureLoader->addClassMap(ClassMapGenerator::createMap($project . '/' . $directory));
+        }
+
+        $fixtureLoader->register();
+        chdir($project);
+        putenv('AI_OLYMPUS_PHPSTAN_BASE=' . $base);
+
+        try {
+            $paths = array_map(
+                static fn (string $file): string => getcwd() . '/' . $file,
+                ['app/Records.php', 'app/GroupReport.php', 'app/OtherReport.php', 'app/global.php', 'tests/GroupReportTest.php'],
+            );
+            $identifiers = array_column(ChangedCodeRuleAnalysis::diagnostics($paths), 2);
+
+            expect($identifiers)->toContain('aiOlympus.forwardingMethod')
+                ->and(array_count_values($identifiers)['aiOlympus.forwardingMethod'])->toBe(2);
+        } finally {
+            $fixtureLoader->unregister();
+            chdir((string) $original);
+            putenv($previousBase === false ? 'AI_OLYMPUS_PHPSTAN_BASE' : 'AI_OLYMPUS_PHPSTAN_BASE=' . $previousBase);
+        }
+
         $process = new Process(
             [PHP_BINARY, $project . '/phpstan.phar', 'analyse', '--no-progress', '--error-format=json', '--autoload-file=' . $project . '/autoload.php'],
             $project,
@@ -106,16 +155,18 @@ it('reports a changed forwarding method with callers in one production class', f
         $messages = $file === null ? [] : $files[$file]['messages'];
 
         $diagnostics = array_column($messages, 'message');
+        $recordsMessage = 'PHP standard: Records::byGroup only forwards one call and removes no repetition '
+            . 'because every production caller is in GroupReport. '
+            . 'Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.';
+        $staticMessage = 'PHP standard: StaticRecords::byGroup only forwards one call and removes no repetition '
+            . 'because every production caller is in GroupReport. '
+            . 'Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.';
 
         expect($process->getExitCode())->toBe(1)
             ->and($file)->toEndWith('/app/Records.php')
             ->and($messages)->toHaveCount(2)
-            ->and($diagnostics)->toContain(
-                'PHP standard: Records::byGroup only forwards one call and removes no repetition because every production caller is in GroupReport. Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.',
-            )
-            ->and($diagnostics)->toContain(
-                'PHP standard: StaticRecords::byGroup only forwards one call and removes no repetition because every production caller is in GroupReport. Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.',
-            )
+            ->and($diagnostics)->toContain($recordsMessage)
+            ->and($diagnostics)->toContain($staticMessage)
             ->and($messages[0]['identifier'])->toBe('aiOlympus.forwardingMethod')
             ->and($messages[0]['ignorable'])->toBeFalse();
     } finally {
