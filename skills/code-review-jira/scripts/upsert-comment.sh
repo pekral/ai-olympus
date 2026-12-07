@@ -177,7 +177,7 @@ Usage: upsert-comment.sh [--create | --comment-id <ID>] <KEY|URL> <BODY_FILE|-> 
   --comment-id <ID>
               update exactly this comment of this actor and namespace; never create
   --screenshots <MANIFEST> --slug <SLUG>
-              with --summary --create and the run publication context: attach verified images to their matching findings
+              with --summary, --create or a snapshot-bound --operator-edit, and the run publication context
   --previous-adf <file>
               previously verified stored ADF for an exact-ID migration of a marked summary
   KEY         JIRA issue key (e.g. ACME-1234)
@@ -248,8 +248,8 @@ if [[ "$CREATE_ONLY" -eq 1 && -n "$TARGET_COMMENT_ID" ]]; then
   exit 1
 fi
 if [[ -n "$SHOTS_MANIFEST" || -n "$SHOTS_SLUG" ]]; then
-  if [[ -z "$SHOTS_MANIFEST" || -z "$SHOTS_SLUG" || "$CREATE_ONLY" -ne 1 ]]; then
-    echo "upsert-comment.sh: --screenshots and --slug go together and need --create" >&2
+  if [[ -z "$SHOTS_MANIFEST" || -z "$SHOTS_SLUG" || ( "$CREATE_ONLY" -ne 1 && "$OPERATOR_EDIT" -ne 1 ) || -n "$PREVIOUS_ADF" ]]; then
+    echo "upsert-comment.sh: --screenshots and --slug need --create or a snapshot-bound --operator-edit" >&2
     exit 1
   fi
 fi
