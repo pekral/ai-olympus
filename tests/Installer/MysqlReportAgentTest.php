@@ -232,10 +232,12 @@ function explainReadingRowsOpeningWith(string $row, string $reading): int
     );
 }
 
-test('the report template pins the TL;DR heading before the first item heading (issue #334)', function (): void {
+test('the published advisory starts its proposals without a summary heading', function (): void {
     $template = crReportTemplateContents();
 
-    expect(strpos($template, '### TL;DR'))->toBeLessThan((int) strpos($template, '### 1. <one-sentence problem>'));
+    expect($template)->not->toContain('### TL;DR')
+        ->and(strpos($template, '- **1. <the proposal in one sentence>.**'))
+        ->toBeLessThan((int) strpos($template, '### 1. <one-sentence problem>'));
 });
 
 test('the report template pins the full text of the line', function (string $text): void {
@@ -287,9 +289,6 @@ test('the report template pins the full text of the line', function (string $tex
     ],
     'the TL;DR entry line' => [
         '- **1. <the proposal in one sentence>.**',
-    ],
-    'the TL;DR heading' => [
-        '### TL;DR',
     ],
 ]);
 
