@@ -445,6 +445,12 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as patching:
     *_, default, pairs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64)
     assert default == 'release' and [p[0] for p in pairs] == ['unique'] and asset.call_count == 1
     assert pairs[0][8] == 'HEAD – Uložení selhalo.'
+    captures[0]['preview'] = dict(arrows=[dict(tail=[10, 10], tip=[50, 50])], sha256='3' * 64)
+    render = mock('run_bytes', return_value=b'reviewed preview')
+    *_, pairs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64)
+    assert pairs[0][4:6] == (b'reviewed preview', '3' * 64)
+    assert render.call_args.kwargs['data'] == b'crop'
+    assert asset.call_args.args[-1] == b'reviewed preview'
     qa['captures'][0]['observed'] = 'Jiná věta.'
     qa['approved'] = captures[:1]
     try:

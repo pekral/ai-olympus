@@ -27,6 +27,17 @@ test('a display copy adds an arrow while the approved screenshot stays unchanged
     expect(imagecolorat($image, 220, 110))->toBe(0xffffff)
         ->and(imagecolorat($annotated, 220, 110))->not->toBe(0xffffff)
         ->and($process->getOutput())->not->toBe($original);
+
+    $preview = $process->getOutput();
+    $bound = new Process([PHP_BINARY, $script, hash('sha256', $original), $annotations, hash('sha256', $preview)]);
+    $bound->setInput($original)->mustRun();
+
+    $changed = new Process([PHP_BINARY, $script, hash('sha256', $original), $annotations, hash('sha256', $original)]);
+    $changed->setInput($original)->run();
+
+    expect($bound->getOutput())->toBe($preview)
+        ->and($changed->getExitCode())->toBe(3)
+        ->and($changed->getOutput())->toBe('');
 });
 
 test('the annotation renderer rejects an unverified screenshot and more than two caption sentences', function (): void {

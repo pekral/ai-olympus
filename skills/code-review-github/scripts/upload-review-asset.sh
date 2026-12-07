@@ -210,7 +210,16 @@ cmd_upload() {
   mkdir -p "$TMP_ROOT/safe"
   safe="$(bash "$GUARD" file --slug "$slug" --out "$TMP_ROOT/safe" "$file")" || exit 1
   [[ "$digest" =~ ^[0-9a-f]{64}$ && "$(shasum -a 256 <"$safe" | cut -d' ' -f1)" == "$digest" ]] || die 1 "the reviewed image digest does not match"
-  name="${head:0:12}-${finding}-${state}.png"
+  name="${head:0:12}-${finding}-${state}"
+  if jq -e 'has("preview")' <<<"$capture" >/dev/null; then
+    local preview_sha arrows
+    preview_sha="$(jq -er '.preview.sha256' <<<"$capture")"
+    arrows="$(jq -c '.preview.arrows' <<<"$capture")"
+    php "$HERE/../../_shared/annotate-screenshot.php" "$digest" "$arrows" "$preview_sha" <"$safe" >"$TMP_ROOT/preview.png"       || die 1 "the screenshot presentation does not match the reviewed preview"
+    safe="$TMP_ROOT/preview.png"
+    name+="-annotated-${preview_sha:0:12}"
+  fi
+  name+=".png"
   path="pr-${NUMBER}/${name}"
 
   gh_api "$TMP_ROOT/repo" "repos/${NWO}" || die 3 "reading ${NWO} failed: $(head -c 300 "$TMP_ROOT/repo.err")"
@@ -464,6 +473,32 @@ SHIM
   reset; touch "$stub/ref_race"
   out="$(upload)" && rc=0 || rc=$?
   check 'a branch that another run creates first is used when it carries the marker' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
+
+  # An annotated asset is derived from the exact approved crop, and a mismatched preview cannot reach GitHub.
+  local arrows preview_sha
+  reset
+  # shellcheck disable=SC2016
+  php -r 'imagepng(imagecreatetruecolor(160, 90), $argv[1]);' "$png"
+  rm -f "$canonical"
+  php "$HERE/../../_shared/sanitize-png.php" "$png" "$canonical"
+  test_digest="$(shasum -a 256 <"$canonical" | cut -d' ' -f1)"
+  arrows='[{"tail":[30,30],"tip":[100,60]}]'
+  php "$HERE/../../_shared/annotate-screenshot.php" "$test_digest" "$arrows" <"$canonical" >"$base/preview.png"
+  preview_sha="$(shasum -a 256 <"$base/preview.png" | cut -d' ' -f1)"
+  EXPECTED_TEST_BLOB="$(git hash-object "$base/preview.png")"
+  jq -c --arg digest "$test_digest" --arg sha "$preview_sha" --argjson arrows "$arrows" \
+    '.captures[0] |= (.sha256 = $digest | .preview = {sha256:$sha, arrows:$arrows})' "$evidence" >"$base/approved.json"
+  cp "$base/approved.json" "$evidence"
+  approval="$(shasum -a 256 <"$evidence" | cut -d' ' -f1)"
+  out="$(upload)" && rc=0 || rc=$?
+  check 'the verified preview bytes go to a distinct immutable asset path' \
+    "$([[ $rc -eq 0 && "$out" == *"-head-annotated-${preview_sha:0:12}.png?raw=true" ]] &&
+      jq -r '.content' "$stub/put.json" | base64 -d | cmp -s - "$base/preview.png" && echo yes || echo no)"
+  reset
+  jq -c --arg sha "$test_digest" '.captures[0].preview.sha256 = $sha' "$base/approved.json" >"$evidence"
+  approval="$(shasum -a 256 <"$evidence" | cut -d' ' -f1)"
+  out="$(upload)" && rc=0 || rc=$?
+  check 'a mismatched preview is refused before any GitHub call' "$([[ $rc -eq 1 && -z "$out" && ! -s "$stub/calls.log" ]] && echo yes || echo no)"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "$PROG self-test: $failures of $total checks failed" >&2

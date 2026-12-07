@@ -98,7 +98,8 @@ try {
     $png = stream_get_contents(STDIN, 2_097_153);
     $sha = $argv[1] ?? '';
     $spec = json_decode($argv[2] ?? '', true, 8, JSON_THROW_ON_ERROR);
-    if ($argc !== 3 || $png === false || strlen($png) > 2_097_152 || !preg_match('/^[0-9a-f]{64}$/D', $sha)
+    $previewSha = $argv[3] ?? null;
+    if (($argc !== 3 && $argc !== 4) || $png === false || strlen($png) > 2_097_152 || !preg_match('/^[0-9a-f]{64}$/D', $sha)
         || !hash_equals($sha, hash('sha256', $png)) || !is_array($spec) || !array_is_list($spec) || count($spec) < 1 || count($spec) > 6) {
         throw new RuntimeException('Expected an approved PNG and a short list of arrows.');
     }
@@ -128,7 +129,18 @@ try {
         annotationCaption($image, $tail, $label, $white, $ink);
     }
 
-    imagepng($image);
+    if ($previewSha === null) {
+        imagepng($image);
+    } else {
+        ob_start();
+        imagepng($image);
+        $preview = (string) ob_get_clean();
+        if (strlen($preview) > 2_097_152 || !hash_equals(hash('sha256', $preview), $previewSha)) {
+            throw new RuntimeException('The rendered preview differs from the approved copy.');
+        }
+
+        fwrite(STDOUT, $preview);
+    }
 } catch (Throwable) {
     fwrite(STDERR, "screenshot annotation refused\n");
     exit(3);
