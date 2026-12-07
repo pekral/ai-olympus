@@ -108,7 +108,7 @@ class Connection:
     def mutate(self, method, path, body):
         # The response deliberately drops or withholds the ID in uncertainty scenarios.
         ledger = (self.root / ".codex/run/fixture.audit").read_text()
-        if self.mode.startswith("questions-") or (self.mode == "report-new" and "top-level question comment intent" in ledger):
+        if self.mode.startswith("questions-") or (self.mode in ("report-new", "report-update") and "top-level question comment intent" in ledger):
             assert method == "POST" and path == ISSUE_PATH + "/comment"
             assert "top-level question comment intent; no automatic retry" in ledger
             document = json.loads(body)
@@ -143,11 +143,10 @@ class Connection:
             del saved["jsdPublic"]
         if self.mode == "mismatched-readback":
             saved["body"]["content"][0]["content"][0]["text"] = "Edited between write and confirmation."
-        if self.mode == "report-new":
+        if self.mode in ("report-new", "report-update"):
             saved["updated"] = "2026-11-20T10:02:00.000+0000"
-            save(self.root / "comments", [*read(self.root / "comments"), saved])
-        else:
-            save(self.root / "comments", [saved])
+        prior = read(self.root / "comments") if self.mode == "report-new" else []
+        save(self.root / "comments", [*prior, saved])
         if self.mode == "create-lost":
             raise TimeoutError
         if self.mode == "edit-lost":
@@ -391,11 +390,15 @@ esac
         source.write_bytes(wiki("Store", "Release", {"no-area": None, "wrong-area": "Send form · HEAD"}.get(mode, "Send form · BASE → HEAD")))
         manifest = run / "fixture.screenshots.json"
         context = run / "fixture.jira-publication.json"
-        if mode == "report-new":
+        if mode in ("report-new", "report-update"):
+            editing_report = mode == "report-update"
             old_wiki = wiki().replace(b"{agent-marker}", ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode())
+            if editing_report:
+                old_wiki = old_wiki.replace(b"\n\n{expand:", ("\n\nReviewed revision: " + HEAD + "\n\n{expand:").encode(), 1)
             old_adf = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=old_wiki,
                                      capture_output=True, check=True).stdout
-            old = {**stored_comment(json.loads(old_adf)), "id": "16"}
+            old = {**stored_comment(json.loads(old_adf)), "id": "17" if editing_report else "16",
+                   "updated": "2026-11-20T10:01:00.000+0000"}
             save(root / "comments", [old])
             source.write_bytes(wiki().replace(b"The change cannot be deployed yet.",
                 b"The change cannot be deployed yet. [~accountid:owner] I added the product question in a separate comment."))
@@ -403,23 +406,29 @@ esac
             questions.write_text("[~accountid:owner] Should we keep the current approval rule?\n")
             snapshot = root / "new-report.json"
             approved = root / "approved-review.json"
-            save(snapshot, dict(actor=ACTOR, issue=URL, issue_id=ISSUE))
-            save(approved, dict(report_mode="new", repository="example/project", pull_requests=["7"], revision=HEAD,
+            identity = {"actor": ACTOR, "issue": URL, "issue_id": ISSUE}
+            if editing_report:
+                identity.update(comment_id="17", previous_updated=old["updated"])
+            save(snapshot, identity)
+            save(approved, dict(report_mode="update" if editing_report else "new", repository="example/project", pull_requests=["7"], revision=HEAD,
                                 criteria="present", review_author="none", product_owner="owner", review_pr=PULL,
                                 review_home="review", review_id="9", review_body_sha256=build_review(root, captured=False, legacy=False),
                                 questions_sha256=digest(questions.read_bytes())))
-            prepared = launch(root, mode, ["--prepare-create", str(snapshot), str(source), str(approved)], "jira_comment_api.py")
+            prepare = "--prepare-edit" if editing_report else "--prepare-create"
+            prepared = launch(root, mode, [prepare, str(snapshot), str(source), str(approved)], "jira_comment_api.py")
             assert prepared.returncode == 0, prepared.stderr
-            result = launch(root, mode, ["--summary", "--create", "--operator-create", KEY, str(source)])
+            publish = ["--operator-edit", "--comment-id", "17"] if editing_report else ["--create", "--operator-create"]
+            result = launch(root, mode, ["--summary", *publish, KEY, str(source)])
             assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=17", result.stderr
             results = read(root / "comments")
-            assert results[0] == old and " head=" + HEAD in json.dumps(results[1]["body"])
-            result = launch(root, mode, ["--create", "--questions-only", results[1]["updated"], KEY, str(questions)])
+            main_report = results[-1]
+            assert (editing_report or results[0] == old) and " head=" + HEAD in json.dumps(main_report["body"])
+            result = launch(root, mode, ["--create", "--questions-only", main_report["updated"], KEY, str(questions)])
             assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=18", result.stderr
             calls = (root / "calls").read_text().splitlines()
-            assert calls.count("POST " + ISSUE_PATH + "/comment") == 2
-            assert not any(call.startswith("PUT ") for call in calls)
-            assert read(root / "comments")[0] == old
+            assert calls.count("POST " + ISSUE_PATH + "/comment") == (1 if editing_report else 2)
+            assert calls.count("PUT " + ISSUE_PATH + "/comment/17") == int(editing_report)
+            assert editing_report or read(root / "comments")[0] == old
             return
         if mode.startswith("questions-"):
             updated = "2026-11-20T10:02:00.000+0000"
