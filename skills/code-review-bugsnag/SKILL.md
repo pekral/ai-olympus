@@ -26,9 +26,11 @@ Perform code review for a fix linked to a Bugsnag error by analyzing the related
 
 ### 1. Load Context
 Reuse validated PR and assignment documents as prescribed in the shared wrapper contract, including at checkout and issue analysis. The loader steps below fetch only missing or stale documents.
-- Load Bugsnag context by running `skills/code-review-bugsnag/scripts/load-issue.sh <URL|TRIPLE>`. The script accepts an `app.bugsnag.com/<org>/<project>/errors/<id>` URL or an `<org>/<project>/<error-id>` triple, and requires `BUGSNAG_TOKEN` (a Data Access API token). Read the error class, `message`, `context`, `status`, `severity`, `latestEvent.stacktrace` (the in-project frames are the reproduction entry point), `comments[]`, and `linkedIssues[]` off the resulting JSON document.
-- The context-brief and comment-array helpers are `skills/code-review-bugsnag/scripts/gather-issue-context.sh <URL|TRIPLE>` and `skills/code-review-bugsnag/scripts/parse-comments.sh <URL|TRIPLE>`. The brief renders the error header, latest event (app version, failing request, in-project stacktrace frames), comments, linked issues, and an inventory of external URLs.
-- Fall back to a Bugsnag MCP server when the script is unavailable (missing tool or token, exit code 2/3).
+- Load Bugsnag context with `skills/code-review-bugsnag/scripts/load-issue.sh <URL|TRIPLE>`. It accepts a dashboard error URL or an `<org>/<project>/<error-id>` triple and requires `BUGSNAG_TOKEN`.
+- Read the error class, `message`, `context`, `status`, `severity`, `comments[]`, and `linkedIssues[]`. Read `latestEvent.metaData` and every `latestEvent.exceptions[]` entry. Use in-project frames to trace the failure and its chained causes.
+- Read `eventsSummary` to test whether metadata and conditions from the latest event recur. Inspect `eventReports[]` when you need the original values. If the summary is truncated and more evidence is needed, rerun the loader with `--events N` or `--all-events`.
+- The context-brief and comment-array helpers are `skills/code-review-bugsnag/scripts/gather-issue-context.sh <URL|TRIPLE>` and `skills/code-review-bugsnag/scripts/parse-comments.sh <URL|TRIPLE>`. The brief includes the latest event metadata, exception chain, event summary, comments, linked issues, and external URL inventory.
+- Use the bundled scripts for Bugsnag API requests. If they fail, report the blocker. Delete saved loader output and context briefs after analysis because they can contain personal data.
 - `linkedIssues[]` points at GitHub. Identify the linked PR to review there, and load its full context with `skills/code-review-github/scripts/gather-issue-context.sh <URL>` or `skills/code-review-github/scripts/load-issue.sh <URL>` to get the diff, `commits[]`, and `closingIssues[]`.
 - **Repository ownership** — follow the API access gate (`@skills/code-review-github/references/cr-wrapper-contract.md` *Repository ownership*) once the target PR is known, before loading or checking it out. Reuse an existing successful API result for that repository.
 
@@ -53,7 +55,7 @@ Run the always-run set, the conditional set, and the reuse-first gate exactly as
 
 #### Bugsnag (consolidated non-technical comment)
 - With `tracker-report: deferred`, skip this section (`@skills/code-review-github/references/cr-wrapper-contract.md` *Non-technical tracker summary*). The caller publishes the Bugsnag comment.
-- Invoke `@skills/pr-summary/SKILL.md` exactly once for the Bugsnag error, under the consolidation contract in `@skills/code-review-github/references/cr-wrapper-contract.md`. It renders `@skills/pr-summary/templates/pr-summary-bugsnag.md` in plain text and posts the comment via `skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -` (Bugsnag MCP server fallback on exit code 2/3).
+- Invoke `@skills/pr-summary/SKILL.md` exactly once for the Bugsnag error, under the consolidation contract in `@skills/code-review-github/references/cr-wrapper-contract.md`. It renders `@skills/pr-summary/templates/pr-summary-bugsnag.md` in plain text and posts the comment via `skills/code-review-bugsnag/scripts/upsert-comment.sh <URL|TRIPLE> -`. Require the bundled publisher for this invocation and report a publication failure.
 - Each CR run posts a fresh comment. Bugsnag renders plain text, so there is **no hidden per-actor marker** — the token identifies the author.
 
 #### Linked GitHub issues (consolidated mirror — one new comment per issue and CR run)

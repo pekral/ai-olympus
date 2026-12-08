@@ -7,6 +7,7 @@
 #     context, first/last seen, release stages
 #   - the latest event: app version / release stage, the failing request, and the
 #     in-project stacktrace frames (the TDD reproduction entry point)
+#   - the latest event metadata, the exception chain, and the event summary
 #   - the comments
 #   - the linked issues (the mirrored GitHub issue/PR) and an inventory of every
 #     external URL found in the message, comments, failing request, and links
@@ -17,7 +18,8 @@
 # follow with its own tools.
 #
 # The output is Markdown meant to be read by an AI agent as task context, not a
-# Bugsnag / PR comment.
+# Bugsnag / PR comment. It can contain personal data. Delete any saved output
+# after analysis.
 #
 # Usage:
 #   gather-issue-context.sh <URL|ORG/PROJECT/ERROR_ID>
@@ -110,6 +112,18 @@ printf '%s' "$ERROR_JSON" | jq -r '
         )
       end ),
   "",
+  "## Latest event metadata",
+  "",
+  ("    " + (.latestEvent.metaData | tojson)),
+  "",
+  "## Latest event exception chain",
+  "",
+  ("    " + (.latestEvent.exceptions // [] | tojson)),
+  "",
+  "## Event summary",
+  "",
+  ("    " + (.eventsSummary | tojson)),
+  "",
   ( (.comments // []) as $c
     | "## Comments (\($c | length))",
       "",
@@ -154,4 +168,5 @@ echo "---"
 echo "## Notes for the agent"
 echo "- **Linked GitHub issues/PRs** above are a different tracker — load them with \`skills/code-review-github/scripts/gather-issue-context.sh <URL>\` when you need their full context."
 echo "- **External links** above: follow them with your own web tools; continue recursively to a sensible depth when they lead to further relevant sources."
-echo "- The in-project stacktrace frames are the entry point for a TDD reproduction of the error."
+echo "- Read the latest event metadata and event summary to check which values the retained reports share. A truncated summary covers only the reports the loader fetched."
+echo "- The in-project stacktrace frames and exception chain are the entry point for a TDD reproduction of the error."

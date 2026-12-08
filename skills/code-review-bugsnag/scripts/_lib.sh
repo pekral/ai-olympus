@@ -58,22 +58,14 @@ bsnag_parse_ref() {
   printf '%s' "$parsed"
 }
 
-# bsnag_get <url> -> echoes the response body; aborts with exit 3 on any non-2xx.
-bsnag_get() {
-  local url="$1" body http
-  body="$(curl -sS -w $'\n%{http_code}' \
-    -H "Authorization: token ${TOKEN}" \
-    -H "X-Version: 2" \
-    -H "Content-Type: application/json" \
-    "$url")" || { echo "${PROG}: network error calling $url" >&2; exit 3; }
-  http="${body##*$'\n'}"
-  body="${body%$'\n'*}"
-  if [[ "$http" -lt 200 || "$http" -ge 300 ]]; then
-    echo "${PROG}: Bugsnag API returned HTTP $http for $url" >&2
-    exit 3
-  fi
-  printf '%s' "$body"
-}
+# bsnag_get <url> -> echoes the response body or returns 3.
+bsnag_get() (
+  local url="$1"
+  request_tmp="$(mktemp -d)" || return 3
+  trap 'rm -rf -- "$request_tmp"' EXIT
+  bsnag_get_page "$url" "$request_tmp/headers" "$request_tmp/body" 'loading Bugsnag data' || return 3
+  cat "$request_tmp/body"
+)
 
 # bsnag_resolve_org_id <org-slug> -> echoes the numeric org id; aborts on failure.
 bsnag_resolve_org_id() {
@@ -86,29 +78,37 @@ bsnag_resolve_org_id() {
   printf '%s' "$id"
 }
 
-# bsnag_get_page <url> <headers-file> <what> -> echoes the response body and
-# leaves the response headers in <headers-file> for bsnag_next_page_url; fails
-# with status 3 on a network error or any non-2xx, naming <what> so each caller's
-# message reads as its own. The failing paths remove <headers-file> themselves,
-# because they never return to the caller that would otherwise clean it up.
-#
-# Every caller tests the call rather than leaning on `set -e`: this helper runs
-# inside a command substitution that is itself inside one, and bash carries an
-# `exit` out of the inner substitution only as a status, so an unchecked call
-# leaves the caller running on an empty body.
+# bsnag_get_page <url> <headers-file> <body-file> <what> [allow-missing].
+# Curl writes the payload straight to disk and reads the authorization header
+# from stdin. Diagnostics never copy response bodies or headers.
 bsnag_get_page() {
-  local url="$1" headers="$2" what="$3" body http
-  body="$(curl -sS -w $'\n%{http_code}' -D "$headers" \
-    -H "Authorization: token ${TOKEN}" -H "X-Version: 2" "$url")" \
-    || { rm -f "$headers"; echo "${PROG}: network error $what" >&2; exit 3; }
-  http="${body##*$'\n'}"
-  body="${body%$'\n'*}"
-  if [[ "$http" -lt 200 || "$http" -ge 300 ]]; then
-    rm -f "$headers"
+  local url="$1" headers="$2" body="$3" what="$4" allow_missing="${5:-false}"
+  local http retry_after
+  local retries=0
+  while :; do
+    if ! http="$(curl -q -s --globoff -w '%{http_code}' -D "$headers" -o "$body" \
+      -H @- -H 'X-Version: 2' -H 'Content-Type: application/json' "$url" \
+      <<<"Authorization: token ${TOKEN}")"; then
+      echo "${PROG}: network error $what" >&2
+      return 3
+    fi
+    if [[ "$http" != 429 || "$retries" -ge 3 ]]; then
+      break
+    fi
+    # The Data Access API gives Retry-After in seconds.
+    retry_after="$(awk 'tolower($1) == "retry-after:" {gsub(/\r/, "", $2); print $2; exit}' "$headers")"
+    if [[ ! "$retry_after" =~ ^[0-9]+$ ]]; then
+      retry_after=1
+    fi
+    sleep "$retry_after" || return 3
+    retries=$((retries + 1))
+  done
+  if [[ "$http" == 404 && "$allow_missing" == true ]]; then
+    printf '%s\n' null >"$body"
+  elif [[ ! "$http" =~ ^2[0-9][0-9]$ ]]; then
     echo "${PROG}: Bugsnag API returned HTTP $http $what" >&2
-    exit 3
+    return 3
   fi
-  printf '%s' "$body"
 }
 
 # bsnag_next_page_url <headers-file> -> echoes the URL the response's
@@ -123,66 +123,89 @@ bsnag_next_page_url() {
   local next
   next="$(grep -i '^link:' "$1" | sed -nE 's/.*<([^>]+)>; *rel="next".*/\1/p' || true)"
   if [[ -n "$next" && "$next" != "${API}/"* ]]; then
-    echo "${PROG}: refused a pagination link outside ${API}, so the read stops here: $next" >&2
-    return 0
+    echo "${PROG}: refused a pagination link outside ${API}, so the read stops here" >&2
+    return 3
   fi
   printf '%s' "$next"
 }
 
-# bsnag_get_all_pages <url> <what> -> echoes one JSON array carrying the items of
-# every page, following `Link: rel="next"` from the first page onwards. A
-# collection that outgrows the page cap is named on stderr and the pages already
-# read are still returned: a short answer nobody was told about reads exactly like
-# a complete one, which is the failure this helper exists to prevent.
-bsnag_get_all_pages() {
-  local url="$1" what="$2"
-  local next="$url" pages=0 headers page items='[]'
-  while [[ -n "$next" && "$pages" -lt "$BSNAG_MAX_PAGES" ]]; do
-    pages=$((pages + 1))
-    headers="$(mktemp)"
-    if ! page="$(bsnag_get_page "$next" "$headers" "$what")"; then
-      rm -f "$headers"
-      exit 3
+# bsnag_get_all_pages <url> <what> [item-limit] [page-limit] [status-file].
+# Emits a JSON array, as required by the loader and the comment publisher.
+# Zero means unlimited. When supplied, the status file records truncation.
+bsnag_get_all_pages() (
+  local next="$1" what="$2" limit="${3:-0}" max_pages="${4:-$BSNAG_MAX_PAGES}" status_file="${5:-}"
+  local pages=0 count=0 page_count page index truncated=false
+  pages_tmp="$(mktemp -d)" || return 3
+  trap 'rm -rf -- "$pages_tmp"' EXIT
+  : >"$pages_tmp/visited" || return 3
+  while [[ -n "$next" ]]; do
+    if grep -Fxq -- "$next" "$pages_tmp/visited"; then
+      echo "${PROG}: repeated pagination link while ${what} — the result is truncated" >&2
+      truncated=true
+      break
     fi
-    items="$(jq -c -n --argjson acc "$items" --argjson page "$page" '$acc + $page')"
-    next="$(bsnag_next_page_url "$headers")"
-    rm -f "$headers"
+    printf '%s\n' "$next" >>"$pages_tmp/visited" || return 3
+    pages=$((pages + 1))
+    page="$pages_tmp/$pages.json"
+    bsnag_get_page "$next" "$pages_tmp/headers" "$page" "$what" || return 3
+    if ! page_count="$(jq -es 'select(length == 1 and (.[0] | type == "array")) | .[0] | length' "$page" 2>/dev/null)"; then
+      echo "${PROG}: expected a JSON array while ${what}" >&2
+      return 3
+    fi
+    count=$((count + page_count))
+    if ! next="$(bsnag_next_page_url "$pages_tmp/headers")"; then
+      truncated=true
+    fi
+
+    if [[ "$limit" -gt 0 ]] && { [[ "$count" -gt "$limit" ]] || [[ "$count" -eq "$limit" && -n "$next" ]]; }; then
+      echo "${PROG}: reached the event limit (${limit}) — the result is truncated" >&2
+      truncated=true
+      break
+    fi
+    if [[ "$max_pages" -gt 0 && "$pages" -eq "$max_pages" && -n "$next" ]]; then
+      echo "${PROG}: stopped after ${max_pages} pages ($((max_pages * BSNAG_PAGE_SIZE)) items) while ${what} — the result is truncated" >&2
+      truncated=true
+      break
+    fi
   done
-  if [[ -n "$next" ]]; then
-    echo "${PROG}: stopped after ${BSNAG_MAX_PAGES} pages ($((BSNAG_MAX_PAGES * BSNAG_PAGE_SIZE)) items) while ${what} — the result is truncated" >&2
+  {
+    for ((index = 1; index <= pages; index++)); do
+      cat "$pages_tmp/$index.json" || return 3
+      printf '\n'
+    done
+  } | jq -cs --argjson limit "$limit" '
+    (add // []) | if $limit > 0 then .[:$limit] else . end
+  ' || return 3
+  if [[ -n "$status_file" ]]; then
+    printf '%s\n' "$truncated" >"$status_file"
   fi
-  printf '%s' "$items"
-}
+)
 
 # bsnag_resolve_project_json <org-id> <project-slug> -> echoes the matching project
 # JSON object; aborts on failure. The walk stops at the first page carrying the
 # slug, so a large organization costs one request in the common case, and a hit on
 # the page cap is reported distinctly rather than silently collapsing into
 # "not found".
-bsnag_resolve_project_json() {
+bsnag_resolve_project_json() (
   local org_id="$1" proj_slug="$2"
   local next="${API}/organizations/${org_id}/projects?per_page=${BSNAG_PAGE_SIZE}&sort=created_at&direction=asc"
-  local pages=0 headers page match
+  local pages=0 match
+  project_tmp="$(mktemp -d)" || return 3
+  trap 'rm -rf -- "$project_tmp"' EXIT
   while [[ -n "$next" && "$pages" -lt "$BSNAG_MAX_PAGES" ]]; do
     pages=$((pages + 1))
-    headers="$(mktemp)"
-    if ! page="$(bsnag_get_page "$next" "$headers" 'listing projects')"; then
-      rm -f "$headers"
-      exit 3
-    fi
-    match="$(printf '%s' "$page" | jq -c --arg s "$proj_slug" 'map(select(.slug == $s)) | .[0] // empty' 2>/dev/null || true)"
+    bsnag_get_page "$next" "$project_tmp/headers" "$project_tmp/body" 'listing projects' || return 3
+    match="$(jq -c --arg s "$proj_slug" 'map(select(.slug == $s)) | .[0] // empty' "$project_tmp/body")" || return 3
     if [[ -n "$match" ]]; then
-      rm -f "$headers"
       printf '%s' "$match"
       return 0
     fi
-    next="$(bsnag_next_page_url "$headers")"
-    rm -f "$headers"
+    next="$(bsnag_next_page_url "$project_tmp/headers")" || return 3
   done
   if [[ "$pages" -ge "$BSNAG_MAX_PAGES" && -n "$next" ]]; then
     echo "${PROG}: stopped after ${BSNAG_MAX_PAGES} pages ($((BSNAG_MAX_PAGES * BSNAG_PAGE_SIZE)) projects) without finding slug: $proj_slug" >&2
   else
     echo "${PROG}: project slug not found in organization: $proj_slug" >&2
   fi
-  exit 3
-}
+  return 3
+)
