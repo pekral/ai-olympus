@@ -5,6 +5,7 @@ declare(strict_types = 1);
 test('every agent cleans up its temporary files, worktrees, and local branches when it finishes a task', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $git = (string) file_get_contents($packageDir . '/rules/git/general.md');
+    $startup = (string) file_get_contents($packageDir . '/rules/general/general.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
     expect($git)->toContain('- **Clean up after the task — on every terminating path.**')
@@ -22,7 +23,9 @@ test('every agent cleans up its temporary files, worktrees, and local branches w
         ->and($git)->toContain('- **The owner removes, the others hand back.**')
         ->and($git)->toContain('`krang` *Run cleanup* removes the review, parallel-unit, and gate worktrees of an orchestrated run')
         ->and($git)->toContain('is never removed with `--force` or `-D`')
-        ->and($git)->not->toContain("paths:\n")
+        ->and($startup)->toContain(
+            'Apply `@rules/git/general.md` *Worktrees / Workspaces* before ending a run that created temporary files, branches, or worktrees.',
+        )
         ->and($git)->toContain('after the confirmed-dead probe of `krang` *Run cleanup*, `@skills/merge-github-pr/SKILL.md` *Post-merge*, and');
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
     expect($merge)->toContain(
