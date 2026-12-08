@@ -132,6 +132,7 @@ source with a fresh review round, apply *JIRA after a fresh review round* before
    another tracker's helper, and never improvise a raw `acli` / `gh` write when the one you were
    given does not fit** — that is how a JIRA ticket ends up carrying an unformatted Wiki Markup
    comment instead of the ADF document JIRA Cloud stores (`@rules/jira/general.md` *Comments Format*).
+   For an English combined GitHub comment, pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL. Copy the options row from `skills/verify-merge-readiness/templates/decisions-before-merge.md` for every open merge decision. Keep product alternatives in the question text. If validation refuses the report, correct the draft and publish with the same flag.
    - **GitHub issue** → `skills/code-review-github/scripts/upsert-comment.sh <ISSUE_URL> - merge-readiness`
    - **JIRA ticket** → `skills/code-review-jira/scripts/upsert-comment.sh --create <KEY|URL> -`, which
      converts the Wiki Markup source to ADF and applies it through `--body-adf` to a new comment, so

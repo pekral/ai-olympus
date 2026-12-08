@@ -290,6 +290,59 @@ test('a failed GitHub comment lookup publishes nothing instead of risking a dupl
     }
 });
 
+test('a combined GitHub report publishes one comment with the template options for every merge decision', function (): void {
+    $fixture = createGitHubCommentPublisherFixture();
+    $body = <<<'MARKDOWN'
+    Ready after the open decisions have an answer.
+
+    ## Decisions before merge
+
+    ### 1. Link type
+    Options: **A** implement in this PR · **B** file as a follow-up issue · **C** drop
+    Recommendation: **B** — The example is outside the assignment.
+
+    ### 2. Usage note
+    Options: **A** implement in this PR · **B** file as a follow-up issue · **C** drop
+    Recommendation: **C** — The page already covers this.
+    MARKDOWN;
+
+    try {
+        $process = runGitHubCommentPublisher($fixture, [
+            'FAKE_GH_RESPONSE' => '{"id":950,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-950"}',
+        ], $body, 'merge-readiness', ['--merge-decision-count', '2']);
+
+        expect($process->getExitCode())->toBe(0);
+        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+        $calls = (string) file_get_contents($fixture['calls']);
+
+        expect($payload['body'])->toStartWith($body . "\n")
+            ->and($payload['body'])->toContain('<!-- merge-readiness:actor=bot -->')
+            ->and(substr_count($calls, '-X POST'))->toBe(1);
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+});
+
+test('a combined GitHub report refuses malformed merge decision options before publication', function (string $decisions): void {
+    $fixture = createGitHubCommentPublisherFixture();
+
+    try {
+        $body = "Ready after the open decision has an answer.\n\n## Decisions before merge\n\n" . $decisions;
+        $process = runGitHubCommentPublisher($fixture, [], $body, 'merge-readiness', ['--merge-decision-count', '1']);
+
+        expect($process->getExitCode())->toBe(3)
+            ->and($process->getErrorOutput())->toContain('each merge decision must use the template A/B/C options')
+            ->and((string) file_get_contents($fixture['calls']))->toBe('');
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+})->with([
+    'open decision omitted' => ['No decision required.'],
+    'options copied from the ticket' => ["### 1. Link type\nOptions: **A** GitHub issue link · **B** pull-request link"],
+    'options in a fenced quote' => ["### 1. Link type\n```text\nOptions: **A** implement in this PR · **B** file as a follow-up issue · **C** drop\n```"],
+    'three letters with the wrong meanings' => ["### 1. Link type\nOptions: **A** file as a follow-up issue · **B** implement in this PR · **C** drop"],
+]);
+
 test('a marker namespace other than cr-comment matches only its own comment', function (): void {
     $fixture = createGitHubCommentPublisherFixture();
     $listJson = json_encode([
