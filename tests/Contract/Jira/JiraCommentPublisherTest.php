@@ -600,6 +600,48 @@ test('agent-note mode never resolves the new comment ID to an older agent note w
     }
 });
 
+test(
+    'the JIRA publisher chooses the decision marker only in the explicit relay mode',
+    function (array $options, array $arguments, string $namespace): void {
+        $packageDir = dirname(__DIR__, 3);
+        $fixture = createJiraCommentPublisherFixture();
+        $process = new Process([
+            $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
+            ...$options,
+            'TEAM-42',
+            '-',
+            ...$arguments,
+        ], $packageDir, [
+            'FAKE_ACLI_ADF' => $fixture['adf'],
+            'FAKE_ACLI_CALLS' => $fixture['calls'],
+            'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
+            'FAKE_ACLI_CREATE_JSON' => '{}',
+            'FAKE_ACLI_EMAIL' => 'bot@example.com',
+            'FAKE_ACLI_LIST_AFTER_JSON' => '{"comments":[{"id":"10008","author":{"accountId":"acc-1"},"body":"@created"}]}',
+            'FAKE_ACLI_LIST_JSON' => '{"comments":[]}',
+            'FAKE_ACLI_SEARCH_JSON' => '{"issues":[{"fields":{"assignee":{"accountId":"acc-1"}}}]}',
+            'FAKE_ACLI_UPDATE_OK' => '1',
+            'PATH' => $fixture['bin'] . PATH_SEPARATOR . jiraCommentSystemPath(),
+        ], 'Keep the header row.');
+
+        try {
+            $process->run();
+            $body = (string) file_get_contents($fixture['created']);
+            $digest = substr(hash('sha256', 'bot@example.com'), 0, 16);
+
+            expect($process->getExitCode())->toBe(0)
+                ->and($body)->toContain('Keep the header row.')
+                ->and($body)->toContain($namespace . ':actor=' . $digest)
+                ->and(substr_count($body, ':actor='))->toBe(1);
+        } finally {
+            removeJiraCommentPublisherFixture($fixture);
+        }
+    },
+)->with([
+    'explicit relay' => [['--operator-decision'], [], 'operator-decision'],
+    'ordinary note' => [[], ['agent-note'], 'agent-note'],
+]);
+
 test('the JIRA publisher updates the comment already carrying this actor\'s marker', function (): void {
     $packageDir = dirname(__DIR__, 3);
     $fixture = createJiraCommentPublisherFixture();

@@ -1865,7 +1865,8 @@ test('the marker family is defined once by its own shape, with the namespaces pa
             . '`proposal-review` (the Critical findings of the proposal review, `commands/_shared/orchestration/proposal-review.inc` step 6), '
             . '`pr-body-overflow` (the durable copy of the verbatim pull-request body content, '
             . '`rules/git/pull-requests.md` *PR Content Requirements*; one comment per pull request, updated in place), '
-            . 'and `agent-note` (a separate, create-only agent comment the upsert helper never looks up or updates).',
+            . '`agent-note` (a separate, create-only agent comment the upsert helper never looks up or updates), '
+            . 'and `operator-decision` (a JIRA assignment decision relayed on the operator\'s explicit request).',
         )
         ->and($codeReview)->toContain('A new namespace joins this list in the same change that first writes it')
         ->and($codeReview)->toContain(

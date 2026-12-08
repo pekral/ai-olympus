@@ -252,16 +252,22 @@ JSON
   "context": "worker",
   "app": {"release_stage": "production"},
   "device": {"runtime_versions": {"php": "8.4"}},
-  "request": {"http_method": "PUT"},
+  "request": {
+    "http_method": "PUT",
+    "url": "https://example.invalid/lists?cursor=fixture-only",
+    "headers": {"X-Example": "fixture-only"},
+    "body": "fixture-only"
+  },
   "hostname": "worker-1",
   "feature_flags": [{"featureFlag": "new-menu"}],
   "correlation": {"traceId": "trace-1"},
-  "session": {"id": "session-1"},
+  "session": {"id": "fixture-only"},
   "metaData": {"unicorn orchard": {"nested.key": {"dial": "blue"}, "filtered": "[FILTERED]", "list": [null, false]}},
   "exceptions": [{
     "error_class": "RuntimeException",
     "message": "Undefined index",
-    "stacktrace": [{"file": "app/Foo.php", "line_number": 42, "method": "run", "in_project": true}]
+    "stacktrace": [{"file": "app/Foo.php", "line_number": 42, "method": "run", "in_project": true,
+      "locals": {"rows": [{"Refresh-Token": "fixture-only", "count": 2}]}}]
   }, {
     "error_class": "LogicException",
     "message": "Underlying cause",
@@ -285,7 +291,8 @@ JSON
   "device": {"runtimeVersions": {"node": "24"}},
   "request": {"httpMethod": "GET"},
   "exceptions": [{"errorClass": "RuntimeException", "message": "Failure", "stacktrace": [{"lineNumber": 7, "inProject": false}]}],
-  "metaData": {"violet engine": {"zero": 0}, "unicorn orchard": {"nested.key": {"dial": "blue"}}}
+  "metaData": {"violet engine": {"zero": 0}, "unicorn orchard": {"nested.key": {"dial": "blue"}},
+    "diagnostics": {"api_key": "fixture-only", "details": [{"Password": "fixture-only", "count": 2}]}}
 }
 JSON
   # The first page alone exceeds common per-argument size limits.
@@ -445,7 +452,7 @@ self_test() {
   base_routes
   run_load 'passes through arbitrary latest-event metadata and every exception' 0 \
     '[.latestEvent | .metaData, [.exceptions[] | [.errorClass, .message, .stacktrace[0].line]], .hostname, .featureFlags, .correlation, .session, .dashboardUrl]' \
-    '[{"unicorn orchard":{"nested.key":{"dial":"blue"},"filtered":"[FILTERED]","list":[null,false]}},[["RuntimeException","Undefined index",42],["LogicException","Underlying cause",14]],"worker-1",[{"featureFlag":"new-menu"}],{"traceId":"trace-1"},{"id":"session-1"},"'"$url"'?event_id=ev-1"]' ''
+    '[{"unicorn orchard":{"nested.key":{"dial":"blue"},"filtered":"[FILTERED]","list":[null,false]}},[["RuntimeException","Undefined index",42],["LogicException","Underlying cause",14]],"worker-1",[{"featureFlag":"new-menu"}],{"traceId":"trace-1"},"[REDACTED]","'"$url"'?event_id=ev-1"]' ''
 
   run_load 'normalizes known snake_case fields and retains false' 0 \
     '[.latestEvent | .app.releaseStage, .device.runtimeVersions, .request.httpMethod, .unhandled]' \
@@ -454,11 +461,15 @@ self_test() {
   route "$latest" 200 camel-event.json
   run_load 'normalizes camelCase fields without changing a different metadata tab' 0 \
     '[.latestEvent | .app.releaseStage, .device.runtimeVersions, .request.httpMethod, .metaData, .stacktrace[0].line]' \
-    '["production",{"node":"24"},"GET",{"violet engine":{"zero":0},"unicorn orchard":{"nested.key":{"dial":"blue"}}},7]' ''
+    '["production",{"node":"24"},"GET",{"violet engine":{"zero":0},"unicorn orchard":{"nested.key":{"dial":"blue"}},"diagnostics":{"api_key":"[REDACTED]","details":[{"Password":"[REDACTED]","count":2}]}},7]' ''
 
   base_routes
   route "$events_1" 200 events-page-1.json "$events_2"
   route "$events_2" 200 events-page-2.json
+  run_load 'redacts sensitive values before emitting reports or summaries' 0 \
+    '[(tostring | contains("fixture-only")), .latestEvent.request.url, .latestEvent.stacktrace[0].locals.rows[0],
+      (.eventsSummary.metaData[] | select(.path == ["diagnostics", "api_key"]) | .topValues[0].value)]' \
+    '[false,"https://example.invalid/lists",{"Refresh-Token":"[REDACTED]","count":2},"[REDACTED]"]' '' --all-events
   run_load 'follows full-report pagination and preserves a large report' 0 \
     '[.events, [.eventReports[].id], (.eventReports[0].metaData["unicorn orchard"].large | length),
       [.eventReports[1] | .app.releaseStage, .device.runtimeVersions, .request.httpMethod], .eventsSummary.truncated]' \
@@ -716,9 +727,27 @@ def map_frame:
 def map_exception:
   . + {errorClass: (.errorClass // .error_class), stacktrace: [(.stacktrace // [])[] | map_frame]};
 
+def redact_event:
+  walk(if type == "object" then
+    with_entries(
+      (.key | ascii_downcase | gsub("[^a-z0-9]"; "")) as $key
+      | if ($key | test("(token|password|passwd|secret|apikey|privatekey|signingkey|sessionid|authorization|cookie|credentials?)s?$"))
+        or ($key | test("^(auth|headers|session|env|environment|clientkey|accesskey|encryptionkey)$"))
+        then .value = "[REDACTED]"
+        elif $key == "request" and (.value | type) == "object" then
+          .value |= (
+            with_entries(select(.key | ascii_downcase | gsub("[^a-z0-9]"; "")
+              | test("^(body|rawbody|data|payload|postdata|query|querystring|params|parameters|form|formdata)$") | not))
+            | with_entries(if (.key | ascii_downcase | test("^(url|uri)$")) and (.value | type) == "string"
+                then .value |= (split("?")[0] | split("#")[0] | sub("^(?<scheme>[a-zA-Z][a-zA-Z0-9+.-]*:)?//[^/]*@"; (.scheme // "") + "//"))
+                else . end))
+        else . end)
+    else . end);
+
 def map_event:
   if . == null then null else
-    [(.exceptions // [])[] | map_exception] as $exceptions
+    redact_event
+    | [(.exceptions // [])[] | map_exception] as $exceptions
     | . + {
         receivedAt: (.receivedAt // .received_at),
         errorClass: (.errorClass // .error_class // $exceptions[0].errorClass),
