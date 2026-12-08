@@ -379,3 +379,19 @@ test('merge preparation publishes its tracker result through the final report co
         ->and($reviewOnly)->toContain('Reuse the verified prepared review for this report.')
         ->and($reviewOnly)->toContain('keep the merge-readiness decision record where the merge gate reads it.');
 });
+
+test('a joint review and preparation request publishes one source tracker comment in the review format', function (): void {
+    $report = normalizedPackageSource('commands/report-code-review.md');
+    $prepare = normalizedPackageSource('commands/prepare-issue-for-merge.md');
+    $workflow = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $reviewOnly = normalizedPackageSource('commands/_shared/orchestration/review-only-mode.inc');
+    $summary = normalizedPackageSource('skills/pr-summary/SKILL.md');
+
+    expect($report)->toContain('use *Combined review and preparation* before starting standalone review')
+        ->and($prepare)->toContain('*Combined review and preparation*')
+        ->and($workflow)->toContain('Run preparation once for that source and PR, regardless of command order.')
+        ->and($workflow)->toContain('Put the readiness verdict and all questions publishable on the source tracker inside that comment.')
+        ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
+        ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
+        ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');
+});

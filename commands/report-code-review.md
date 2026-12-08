@@ -20,6 +20,8 @@ issue key or URL, or one Bugsnag error URL, stop and ask for it. The one optiona
 reference is `fresh`: it is the user's own request for a fresh review. Any other word after the
 reference makes the request invalid: stop and ask for it.
 
+When the operator requests both review and merge preparation for the same task, use *Combined review and preparation* before starting standalone review. Load that section from `commands/_shared/orchestration/verify-merge-readiness.inc` and return its result.
+
 `commands/_shared/krang-workflow.inc` *Review-only mode — `/report-code-review`* is the one owner of this run. It
 defines which agents run, in which order, what each one publishes, and what the run never does. The split of
 publishing is: `leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker

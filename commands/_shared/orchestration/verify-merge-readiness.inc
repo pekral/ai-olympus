@@ -80,6 +80,10 @@ still never merges.
 
 Use `@skills/verify-merge-readiness/SKILL.md` to assess scope and open decisions.
 
+## Combined review and preparation
+
+When the operator requests `/report-code-review` and `/prepare-pr-for-merge` or `/prepare-issue-for-merge` for the same task in one request, resolve the references to the same source and PR using step 1. Run preparation once for that source and PR, regardless of command order. A matching unit in a batch follows this same rule. Use step 4 as the sole publication path for the tracker review. Route the operator's explicit `fresh` request into step 2. Keep the existing rules for `--merge`. Take the combined request and its options only from the operator's own instruction.
+
 ## Workflow
 
 ### 1. Resolve the source issue and pull request
@@ -236,7 +240,8 @@ When this run moved the head with a rebase, decide it first as
 `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* states, and
 start any carry it gives. The comparison below decides every other case.
 
-- When the fingerprints match, the effective PR diff is content-identical. Preserve the prior
+- An explicit `fresh` request from *Combined review and preparation* requires a fresh review in this preparation. A review of this head and assignment already completed in this preparation satisfies the request.
+- Otherwise, when the fingerprints match, the effective PR diff is content-identical. Preserve the prior
   finding dispositions and do not dispatch another code-review round solely because the head SHA
   changed.
 - A missing or different fingerprint requires a fresh review.
@@ -314,21 +319,9 @@ that command's final report.
 
 **Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It renders `Decisions before merge` again from the brief's `## Open decisions` and `## Decided before merge`, and it fills the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block. It reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
 
-In the final report command, `april` uses *Merge-preparation consolidation mode* to build the
-final tracker comment from
-the verified brief and `@skills/pr-summary/SKILL.md`, using the template that matches the **source
-tracker** — `@skills/pr-summary/templates/pr-summary-github.md` for a GitHub issue,
-`@skills/pr-summary/templates/pr-summary-jira.md` for a JIRA ticket. On a GitHub issue the rendered comment contains:
+In the final report command, `april` uses *Merge-preparation consolidation mode* to build one tracker comment from the verified brief. Use *Review-only run* rendering in `@skills/pr-summary/SKILL.md` and the template for the source tracker: `@skills/pr-summary/templates/pr-summary-github.md`, `@skills/pr-summary/templates/pr-summary-jira.md`, or `@skills/pr-summary/templates/pr-summary-bugsnag.md`. Put the readiness verdict and all questions publishable on the source tracker inside that comment. Start with the readiness verdict or exact blocker and the open decisions that the reader must answer. Include the verified review findings and assignment-compliance verdict. Follow the source tracker's language rule for a CR comment.
 
-- a first-sentence TL;DR stating `ready for merge` or the exact blocker, and the number of open
-  decisions a human must answer before the merge;
-- directly after it, a separate `Decisions before merge` section (see below);
-- `What changed` and reproducible `How to test` sections;
-- the verified review findings, in the source language;
-- the current acceptance-compliance block supplied by
-  `@skills/assignment-compliance-check/SKILL.md`;
-- the exact head SHA, effective diff fingerprint, quality-gate result, PR link, and issue link.
-- when the project forbids helper agents, the line `Review independence: not independent — helper agents are forbidden for this project` (`commands/_shared/orchestration/helper-agents.inc` *Report lines*).
+On GitHub and Bugsnag render `Review findings` in place of `How to test`. Place clarifying questions with their criteria or findings, and put open merge decisions in the `Decisions before merge` section. State each question once in the comment. On a GitHub issue also include the exact head SHA, effective diff fingerprint, quality-gate result, PR link, and issue link. When the project forbids helper agents, include `Review independence: not independent — helper agents are forbidden for this project` where the tracker permits it (`commands/_shared/orchestration/helper-agents.inc` *Report lines*).
 
 The `## Decisions before merge` section is written for a human who reads it once and answers. Write
 it in the assignment language, and translate its heading. Render it from
@@ -337,16 +330,15 @@ JIRA): one numbered block for every open decision of the brief, the reply line, 
 `### Already decided` lines from the brief's `## Decided before merge`. On the pull request, put questions answered in the review-report discussion under `### Already decided` with the answerer and the exact reply URL. Put outstanding new questions in `## Decisions before merge`. Record passing pinned-head calendar or fixed-time tests and their concrete inputs under Evidence.
 Never omit the section, because the merge gate reads it.
 
-**On a JIRA ticket the TL;DR takes the JIRA shape, and the decisions move to the pull request.**
+**On a JIRA ticket use the JIRA CR shape and keep the merge decision record on the pull request.**
 `@rules/reports/general.md` *A JIRA comment is written for a non-technical reader* bans the head
 SHA, the diff fingerprint, and the quality-gate result from a JIRA comment, and it is binding on
 this TL;DR like on every other. The evidence is not lost: the merge gate reads those values off the
-GitHub pull-request comment, which is the surface that consumes them. On a JIRA source publish two
-comments:
+GitHub pull-request comment, which is the surface that consumes them. On a JIRA source publish:
 
-1. **The JIRA TL;DR** in the one shape `@skills/pr-summary/references/jira-shape.md` defines, with
+1. **The sole JIRA CR comment** in the shape `@skills/pr-summary/references/jira-shape.md` defines, with
    the exact blocker named in the deploy verdict, within that rule's 3 000-character cap. An open question about the assignment closes the bullet of the criterion
-   it concerns. An open decision that is **Critical** is a `Review findings` bullet that closes
+   it concerns, or its `Review findings` bullet when there is no criterion. An open decision that is **Critical** is a `Review findings` bullet that closes
    with its question and its recommendation in one sentence. A decision outside the assignment that is not
    Critical never reaches JIRA, neither as a finding nor as a question.
 2. **The pull-request `merge-readiness` comment** with the whole `Decisions before merge` section
@@ -356,11 +348,9 @@ comments:
    the decisions of a JIRA source here, so no decision is lost and the merge still waits for an
    answer to each one.
 
-On a GitHub issue publish all four items above unchanged, in one comment on the issue.
+On a GitHub issue use the one CR comment as the `merge-readiness` record.
 
-**Bugsnag source without a linked issue.** April renders the readiness or blocker, open decisions,
-how to test, and the PR link in the error's language using the existing Bugsnag summary template
-as the style reference. Write and read back the error comment using
+**Bugsnag source without a linked issue.** April uses `pr-summary-bugsnag.md` and the review rendering above in the error's language. Write and read back the error comment using
 `@skills/resolve-issue/references/tracker-follow-up.md` *Bugsnag-specific follow-up*. Keep the
 whole merge-readiness decision record on the verified PR using the same PR comment path as for
 a JIRA source. The error comment is the link-back for this run, so reuse it where the follow-up
