@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Repository owners can generate a maintenance profile, agent guide, and reviewable Git patch from a project’s rules and checks. Applying the profile requires explicit approval and starts no maintenance run.
 - Bug preparation accepts Bugsnag references and classifies GitHub and JIRA issues by tracker fields. It requires a synthetic regression fixture and proof that the test fails without the fix, replays reachable scenarios before review, and prepares a plain-language draft pull request.
 - Merge preparation publishes its tracker results through the final `/report-code-review` run.
 
