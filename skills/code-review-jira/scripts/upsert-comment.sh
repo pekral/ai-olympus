@@ -178,6 +178,8 @@ Usage: upsert-comment.sh [--create | --comment-id <ID>] <KEY|URL> <BODY_FILE|-> 
   --create    always create a new comment; never update an existing one
   --comment-id <ID>
               update exactly this comment of this actor and namespace; never create
+  --operator-decision
+              append a decision the operator explicitly asked to relay in this session
   --screenshots <MANIFEST> --slug <SLUG>
               with --summary, --create or a snapshot-bound --operator-edit, and the run publication context
   --previous-adf <file>
@@ -197,6 +199,7 @@ PREVIOUS_ADF=""
 SUMMARY_REQUIRED=0
 OPERATOR_EDIT=0
 OPERATOR_CREATE=0
+OPERATOR_DECISION=0
 SHOTS_MANIFEST=""
 SHOTS_SLUG=""
 QUESTIONS_UPDATED=""
@@ -224,6 +227,7 @@ while [[ "${1:-}" == --* ]]; do
     --summary) SUMMARY_REQUIRED=1; shift ;;
     --operator-edit) OPERATOR_EDIT=1; shift ;;
     --operator-create) OPERATOR_CREATE=1; shift ;;
+    --operator-decision) OPERATOR_DECISION=1; shift ;;
     --previous-adf)
       [[ $# -ge 2 && -z "$PREVIOUS_ADF" && -f "$2" && -r "$2" ]] || { usage; exit 1; }
       PREVIOUS_ADF="$2"
@@ -276,6 +280,18 @@ BODY_SRC="$2"
 # $3 (MARKER_KEY): the marker namespace. "agent-note" is create-only (see
 # below); every other namespace is looked up and updated in place.
 MODE="${3:-cr-comment}"
+
+if [[ "$OPERATOR_DECISION" == 1 ]]; then
+  if [[ $# != 2 || -n "$TARGET_COMMENT_ID$SHOTS_MANIFEST$PREVIOUS_ADF$QUESTIONS_UPDATED" || "$SUMMARY_REQUIRED" == 1 ]]; then
+    usage
+    exit 1
+  fi
+  MODE=operator-decision
+  CREATE_ONLY=1
+elif [[ "$MODE" == operator-decision ]]; then
+  echo 'upsert-comment.sh: the decision marker requires --operator-decision' >&2
+  exit 1
+fi
 
 if [[ ! "$MODE" =~ ^[a-z][a-z0-9-]*$ ]]; then
   echo "upsert-comment.sh: MARKER_KEY must match [a-z][a-z0-9-]* — got: $MODE" >&2
@@ -333,6 +349,11 @@ fi
 
 if [[ -z "$BODY" ]]; then
   echo "upsert-comment.sh: refusing to publish an empty comment" >&2
+  exit 1
+fi
+
+if [[ "$BODY" == *'operator-decision:actor='* || ( "$OPERATOR_DECISION" == 1 && ( "$BODY" == *':actor='* || "$BODY" == *'{agent-marker}'* ) ) ]]; then
+  echo 'upsert-comment.sh: the decision marker is reserved for the publisher' >&2
   exit 1
 fi
 
@@ -491,6 +512,10 @@ read_comments() {
 # `author.emailAddress`, which it does whenever the account restricts its e-mail
 # visibility.
 ACCOUNT_ID="$(jira_actor_account_id)"
+if [[ "$OPERATOR_DECISION" == 1 && ( -z "$ACCOUNT_ID" || ( "$INPUT" != "$KEY" && "$INPUT" != "https://${SITE}/browse/${KEY}" ) ) ]]; then
+  echo 'upsert-comment.sh: a decision needs the authenticated account ID and a canonical Jira target' >&2
+  exit 3
+fi
 
 # `owned`: the author carries this account ID, or this e-mail when no account ID
 # was resolved, and no visible e-mail that differs. `decidable`: the response
@@ -573,7 +598,7 @@ if [[ "$MODE" != "agent-note" && "$CREATE_ONLY" -eq 0 ]]; then
   fi
 fi
 
-if [[ "$MODE" != "agent-note" ]]; then
+if [[ "$MODE" != "agent-note" && "$OPERATOR_DECISION" == 0 ]]; then
   CARRY_ARGS=(adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP")
   if [[ "$EXISTING_ID" =~ ^[0-9]+$ ]]; then
     printf '%s' "$COMMENTS_JSON" \
@@ -709,9 +734,12 @@ fi
 read_back_marker() {
   local state="missing"
   for attempt in 1 2 3; do
-    state="$(read_comments | jq -r --arg id "$TARGET_ID" --arg marker "$MARKER_TEXT" --arg email "$EMAIL" --arg account "$ACCOUNT_ID" "${AUTHOR_JQ}"'
+    state="$(read_comments | jq -r --arg id "$TARGET_ID" --arg marker "$MARKER_TEXT" --arg email "$EMAIL" --arg account "$ACCOUNT_ID" \
+      --arg decision "$OPERATOR_DECISION" "${AUTHOR_JQ}"'
         [.[] | select(((.id? // "") | tostring) == $id)] | last
-        | if . == null then "missing" elif (marked and owned) then "marked" else "unmarked" end' 2>/dev/null || true)"
+        | if . == null then "missing"
+          elif (marked and owned and ($decision == "0" or .author.accountId == $account)) then "marked"
+          else "unmarked" end' 2>/dev/null || true)"
     if [[ "$state" == "marked" || "$state" == "unmarked" ]]; then
       break
     fi
