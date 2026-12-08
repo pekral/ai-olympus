@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 📋 **Added**: The API rules require backend-only changes to preserve the deployed frontend contract, expose new data compatibly, and document the follow-up for a separate frontend repository. Per operator request.
+
 ## [0.6.5] - 2026-12-08
 
 - `analyze-problem` uses the shared tracker assignment templates for GitHub and Jira and keeps technical evidence in the analysis handoff.

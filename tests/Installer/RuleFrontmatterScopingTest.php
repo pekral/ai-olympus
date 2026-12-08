@@ -210,8 +210,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
     $packageDir = dirname(__DIR__, 2);
     $expectedBodyHashes = [
         // Re-baselined: the Minor tier is gone, so the CR Severity Rules drop their Minor-only list.
-        // Nothing else in the file moved.
-        'rules/api/general.md' => 'eca37e85cde510cb99b0c02f569293022770bd75ccd712fe57be468e6d5a4ca0',
+        // Re-baselined: the API rule defines compatibility for backend-only changes and the frontend handoff.
+        'rules/api/general.md' => 'fbbbe696d17c6adead016197cc37505a33e728e162d40780d579d25e8d0a3bdf',
         // Re-baselined: the file gained a `## Collections` section — a sequence of collection
         // transformations is chained into one fluent pipeline instead of being reassigned
         // through a single variable. Nothing else in the file moved.
