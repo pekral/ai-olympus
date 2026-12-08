@@ -268,7 +268,8 @@ JSON
     "message": "Undefined index",
     "stacktrace": [{"file": "app/Foo.php", "line_number": 42, "method": "run", "in_project": true,
       "locals": {"rows": [{"Refresh-Token": "fixture-only", "APP_KEY": "fixture-only",
-        "AWS_ACCESS_KEY_ID": "fixture-only", "count": 2}]}}]
+        "AWS_ACCESS_KEY_ID": "fixture-only", "passwordHash": "fixture-only",
+        "apiKeyValue": "fixture-only", "httpHeaders": {"X-Example": "fixture-only"}, "count": 2}]}}]
   }, {
     "error_class": "LogicException",
     "message": "Underlying cause",
@@ -470,7 +471,7 @@ self_test() {
   run_load 'redacts sensitive values before emitting reports or summaries' 0 \
     '[(tostring | contains("fixture-only")), .latestEvent.request.url, .latestEvent.stacktrace[0].locals.rows[0],
       (.eventsSummary.metaData[] | select(.path == ["diagnostics", "api_key"]) | .topValues[0].value)]' \
-    '[false,"https://example.invalid/lists",{"Refresh-Token":"[REDACTED]","APP_KEY":"[REDACTED]","AWS_ACCESS_KEY_ID":"[REDACTED]","count":2},"[REDACTED]"]' '' --all-events
+    '[false,"https://example.invalid/lists",{"Refresh-Token":"[REDACTED]","APP_KEY":"[REDACTED]","AWS_ACCESS_KEY_ID":"[REDACTED]","passwordHash":"[REDACTED]","apiKeyValue":"[REDACTED]","httpHeaders":"[REDACTED]","count":2},"[REDACTED]"]' '' --all-events
   run_load 'follows full-report pagination and preserves a large report' 0 \
     '[.events, [.eventReports[].id], (.eventReports[0].metaData["unicorn orchard"].large | length),
       [.eventReports[1] | .app.releaseStage, .device.runtimeVersions, .request.httpMethod], .eventsSummary.truncated]' \
@@ -732,8 +733,8 @@ def normalized_event_key: ascii_downcase | gsub("[^a-z0-9]"; "");
 
 def sensitive_event_key:
   normalized_event_key
-  | test("(token|password|passwd|secret|apikey|privatekey|signingkey|sessionid|authorization|cookie|credentials?|accesskey(id)?|accountkey|appkey|clientkey|masterkey|encryptionkey|databaseurl)s?$")
-    or test("^(auth|headers|session|env|environment|environmentvariables|dsn)$");
+  | test("token|pass(word|wd|phrase)|secret|credential|authorization|cookie|session(id|key)|apikey|privatekey|signingkey|accesskey|accountkey|appkey|clientkey|masterkey|encryptionkey|databaseurl")
+    or test("headers?$|^(auth|session|env|environment|environmentvariables|dsn)$");
 
 def redact_event:
   walk(if type == "object" then
