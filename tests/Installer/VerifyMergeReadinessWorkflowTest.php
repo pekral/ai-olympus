@@ -390,7 +390,9 @@ test('a joint review and preparation request publishes one source tracker commen
     expect($report)->toContain('use *Combined review and preparation* before starting standalone review')
         ->and($prepare)->toContain('*Combined review and preparation*')
         ->and($workflow)->toContain('Run preparation once for that source and PR, regardless of command order.')
+        ->and($workflow)->toContain('A direct PR URL and an explicit tracker reference match when the tracker resolves uniquely to that PR.')
         ->and($workflow)->toContain('Put the readiness verdict and all questions publishable on the source tracker inside that comment.')
+        ->and($workflow)->toContain('A preparation request on its own keeps `What changed` and `How to test`')
         ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
         ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
         ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');

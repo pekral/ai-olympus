@@ -44,7 +44,7 @@ workflow for re-verification before it publishes. On a blocked run, use only ver
 and state the actual blocker. If no PR or verified report can be bound, return the blocker to the
 operator without writing an issue comment.
 
-Run April once for the verified report under the rendering, tracker, read-back and cleanup
+Pass the root-owned `report format: code review` field to April only when the bound preparation brief carries it. Run April once for the verified report under the rendering, tracker, read-back and cleanup
 contract in that workflow's step 4. Include the verified review findings and assignment verdict,
 and keep the merge-readiness decision record where the merge gate reads it. Do not publish standalone questions or a separate readiness summary. A comment-driven link-back, when needed, is carried by this report.
 Apply the standalone mode above only to direct review requests.
