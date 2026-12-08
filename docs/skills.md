@@ -1,6 +1,6 @@
 # Skill Catalog
 
-All 81 skills this package ships, grouped by what you reach for them for. Each description is the
+All 82 skills this package ships, grouped by what you reach for them for. Each description is the
 skill's own `description:` front-matter, trimmed to one line — nothing here claims a capability the
 skill does not declare.
 
@@ -9,7 +9,7 @@ link to read the skill itself.
 
 | Group | Skills |
 |---|---|
-| [Issue → PR workflow](#issue--pr-workflow) | 16 |
+| [Issue → PR workflow](#issue--pr-workflow) | 17 |
 | [Code review](#code-review) | 8 |
 | [Security](#security) | 8 |
 | [Testing](#testing) | 10 |
@@ -25,6 +25,7 @@ link to read the skill itself.
 
 | Skill | What it is for |
 |-------|----------------|
+| [`build-prototype`](../skills/build-prototype/) | Building a runnable prototype, exercising its criteria interactively, and repairing observed defects |
 | [`resolve-issue`](../skills/resolve-issue/) | Resolving an issue from any supported tracker (GitHub, JIRA, Bugsnag) |
 | [`prepare-issue-context`](../skills/prepare-issue-context/) | Preparing data and context before /resolve-issue, TDD, or CR runs |
 | [`verify-merge-readiness`](../skills/verify-merge-readiness/) | A GitHub issue, a GitHub pull request, or a JIRA issue must have its pull request brought to a merge-ready state without merging, then summarized in one source-issue TL;DR while superseded preparation comments are removed safely |

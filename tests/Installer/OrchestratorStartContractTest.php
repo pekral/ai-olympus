@@ -107,6 +107,7 @@ test('every command that names krang holds the krang role instead of starting kr
     sort($commands);
 
     expect($commands)->toBe([
+        'commands/build-prototype.md',
         'commands/do-it.md',
         'commands/merge-next-issue.md',
         'commands/prepare-issue-for-merge.md',

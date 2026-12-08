@@ -6,6 +6,7 @@ For a matching top-level invocation, hold the `krang` role, bind the original ar
 
 | User invocation | Command contract |
 | --- | --- |
+| `$build-prototype` | `commands/build-prototype.md` |
 | `$do-it` | `commands/do-it.md` |
 | `$deliver-page-redesign` | `commands/redesign-page.md` |
 | `$test-assignment` | `commands/test-assignment.md` |

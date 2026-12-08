@@ -4,7 +4,7 @@ Commands are the only entrypoints that select people or coordinate their work. E
 new command starts with the root session holding the `krang` role and follows
 `commands/_shared/krang-workflow.inc`.
 
-Claude Code receives only the seven top-level Markdown files in `.claude/commands`.
+Claude Code receives only the eight top-level Markdown files in `.claude/commands`.
 Its shared command support is installed below `.claude/command-support/`, outside
 recursive command discovery. Codex receives the complete command tree below
 `.codex/commands` as data for its root instructions, not as native slash commands.
@@ -24,11 +24,11 @@ shape of an existing command. Put any new shared routing instruction below
 
 | Concern | Before | Now | Preserved contract |
 | --- | --- | --- | --- |
-| Public entry | Six `commands/*.md` prompts delegated into skills | Seven prompts start the command-owned root workflow, including the `/prepare-pr-for-merge` alias | Arguments, command names, templates, and explicit merge opt-in stay unchanged. |
+| Public entry | Six `commands/*.md` prompts delegated into skills | Eight prompts start the command-owned root workflow, including the `/prepare-pr-for-merge` alias | Arguments, command names, templates, and explicit merge opt-in stay unchanged. |
 | Role selection and dispatch | Mixed between role-aware skills and shared skill orchestration | `commands/_shared/krang-workflow.inc` and `commands/_shared/orchestration/*.inc` | Routing modes, independent review/security views, convergence caps, and blocked stops stay command-owned. |
 | Bounded work | Skills also named the people who ran them | `skills/**` defines inputs, constraints, deterministic steps, outputs, and done conditions only | Direct primitive-skill use remains available without starting another root workflow. |
 | Deterministic coordination | Role-aware helpers lived below `skills/_shared/` | Command helpers live below `commands/_shared/`; neutral validation helpers remain below `skills/_shared/` | Script inputs, JSON/text output, gate locks, audit records, and trusted-copy checks are unchanged. |
-| Claude installation | A recursive commands tree could expose support Markdown as slash commands | Seven Markdown prompts go to `.claude/commands` and `.inc` support goes to `.claude/command-support` | Exactly seven public commands are visible. |
+| Claude installation | A recursive commands tree could expose support Markdown as slash commands | Eight Markdown prompts go to `.claude/commands` and `.inc` support goes to `.claude/command-support` | Exactly eight public commands are visible. |
 | Codex installation | Commands had no installed command-contract tree | The full tree goes to `.codex/commands` and is loaded by root instructions | Codex continues to use the matching workflow before a user-facing skill. |
 | Gate and merge semantics | Skills and roles jointly described the lifecycle | Commands coordinate the unchanged gate, CI, review, reporting, and explicit-merge contracts | No full gate moves earlier; a merge still requires its exact-head evidence. |
 
@@ -36,6 +36,7 @@ shape of an existing command. Put any new shared routing instruction below
 
 | Existing operation | Command protocol in `commands/_shared/` | Input and result at the skill boundary |
 | --- | --- | --- |
+| Build and verify a local prototype | `orchestration/build-prototype.inc` | `build-prototype` returns the runnable candidate, interactive acceptance results, and repaired or blocked scenarios. |
 | Queue a set of changes, run dependency batches and report the result | `orchestration/do-it.inc`, `orchestration/batch-preparation.inc` | `do-it` returns trusted issue matches, ordering evidence and blocked items. |
 | Test a task in report or fix mode | `orchestration/test-assignment.inc` | `test-assignment` returns the input map, test matrix, observed results and decisions. |
 | Approve a design, implement it and walk through the resulting page | `orchestration/deliver-page-redesign.inc` | `deliver-page-redesign` records the route, local captures and design criteria. Delivery requires the explicit approval record. |

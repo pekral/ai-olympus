@@ -72,6 +72,7 @@ Criterion: the skill authors or edits files — code, tests, documents, or any o
 - `laravel-architecture-guard` — writes architecture tests into the project's suite. It also matches group 3's shape, because a layer rule is not a finding on a changed line. Question 2 is asked before question 4, so it lands here.
 - `composer-update-pr` — runs `composer update` and `composer bump`, which rewrite `composer.json` and `composer.lock`, and commits the result. It also matches group 4's shape, because it opens a pull request, but that pull request is not the artifact of the run under review. Question 2 is asked before question 4, so it lands here.
 - `repository-maintenance` — generates a maintenance configuration and can write it to the target checkout when the owner approves the patch.
+- `build-prototype` — its command writes the runnable prototype and repairs defects found during the walkthrough.
 - `git-workflow` — resolves conflicts and undoes commits, so it rewrites the working tree itself. `cleanup-local-branches` stays in group 3 because it deletes local refs and edits no file: acting on git metadata is not a write to the tree, and the two bullets read together are what draws that line.
 
 ### Group 2 — needs a running application, so it belongs to `raphael`

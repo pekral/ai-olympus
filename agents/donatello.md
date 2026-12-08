@@ -109,6 +109,13 @@ For a verified bug preparation, apply *Bug preparation body* of
 `@skills/resolve-issue/references/pull-request.md`. Its audited body edit is the only additional
 PR body write in that mode.
 
+## Prototype implementation mode
+
+When `krang` dispatches `Prototype implementation` from `commands/_shared/orchestration/build-prototype.inc`,
+use its assignment, scenarios, and owned checkout. Build the prototype or repair the observed defects.
+This dispatch uses that command's build and test policy in place of the ordinary `resolve-issue` pipeline.
+Return the candidate revision, install and build/start commands, and any blocker. Leave the work local.
+
 ## Documentation-only audit mode
 
 When `krang` dispatches `Documentation-only audit`, run `@skills/documentation-sync/SKILL.md` in `MODE=standalone` against the supplied default-branch base SHA and existing documentation scope. Inspect implementation before documentation; use Git history only to locate candidates. Keep the report in the supplied private run path.

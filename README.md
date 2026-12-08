@@ -10,7 +10,7 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 81 reusable skills, and ten specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 82 reusable skills, and ten specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
 - `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the ten agents and their Codex adapters
-- `.claude/commands` — the seven Claude Code slash commands; their shared support is in `.claude/command-support`
+- `.claude/commands` — the eight Claude Code slash commands; their shared support is in `.claude/command-support`
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
 - `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
 - `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
@@ -58,7 +58,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 /plugin install ai-olympus@ai-olympus
 ```
 
-This loads all 81 skills, the ten agents, and the seven commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+This loads all 82 skills, the ten agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Configuration
 
@@ -110,7 +110,7 @@ Cursor has no documented native project command menu for these workflows, so use
 
 In Google Antigravity, restart after installation and invoke the matching shared skill from `.agents/skills`. Generated `.agents/rules`, including the always-on `.agents/rules/ai-olympus-compatibility.md`, and `.agents/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`. Antigravity has no installed native workflow menu, so `.agents/workflows` is not installed. The compatibility rule maps a canonical `krang` `Task` availability check and dispatch to documented `invoke_subagent`, then waits for Antigravity's documented completion notification and completed handoff before the next pipeline step; it passes no Claude-only task flags, model names, tool lists, or invented wait API. The wrappers use `model: inherit`; they do not declare native commands, tools, or a `readonly` capability. Each native rule, including metadata, is at most 24,000 bytes; the installer writes an ordered index and same-trigger parts for a longer canonical rule, and the manifest names every nested index and part. The compatibility rule uses the same `.codex/run` private runtime and pure whole-root and concrete-target preflight. The installer and CI verify generated files, not interactive Antigravity discovery, permissions, or GUI behavior.
 
-The installer puts the same 81 skills, including their scripts and references, in `.claude/skills` and `.agents/skills`. Select the installed name offered by Codex if it includes a namespace. If newly installed skills do not appear, restart Codex.
+The installer puts the same 82 skills, including their scripts and references, in `.claude/skills` and `.agents/skills`. Select the installed name offered by Codex if it includes a namespace. If newly installed skills do not appear, restart Codex.
 
 To resolve an issue through the full pipeline, ask the root session to take the `krang` role and spawn the specialists itself:
 
@@ -162,9 +162,13 @@ A batch unit first tries `gh pr update-branch --rebase` to reach the latest defa
 | Rules | Project standards for PHP, Laravel, security, SQL, APIs, tests, git, and code review | `.claude/rules`, `.codex/rules`, `.cursor/rules` |
 | Skills | Reusable workflows, from `resolve-issue` to `security-review` | `.claude/skills`, `.agents/skills` (also read by Cursor) |
 | Agents | Shared role definitions with Codex and Cursor adapters | `.claude/agents`, `.codex/agents`, `.codex/agent-instructions`, `.cursor/agents` |
-| Commands | `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` | `.claude/commands` (support: `.claude/command-support`); `.codex/commands`; Cursor uses the matching shared skill |
+| Commands | `/build-prototype`, `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/prepare-pr-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` | `.claude/commands` (support: `.claude/command-support`); `.codex/commands`; Cursor uses the matching shared skill |
 
-The Markdown files in `.codex/rules` are an instruction library, **not native Codex command-approval rules**: the root `AGENTS.md` tells Codex which of them to read. The seven slash commands are installed for Claude Code only. Codex loads the matching command contracts before it invokes the corresponding skill.
+The Markdown files in `.codex/rules` are an instruction library, **not native Codex command-approval rules**: the root `AGENTS.md` tells Codex which of them to read. The eight slash commands are installed for Claude Code only. Codex loads the matching command contracts before it invokes the corresponding skill.
+
+Use `/build-prototype <assignment>` in Claude Code or `$build-prototype <assignment>` in Codex for a
+runnable local prototype. The workflow exercises the assignment interactively and rechecks defects
+after repair. It skips code review for the prototype run. A later merge uses the normal gates.
 
 The workflows require tests for the changed behaviour and zero Critical and no undeferred Moderate review findings before merge. On a pull request from a branch of the same repository, a converged code review with no blocking finding counts as the approval, because GitHub does not let the author approve their own pull request. A pull request from a fork still needs a GitHub approval. One opt-in path replaces the review and the CI wait. A project sets `merge.low-risk-path: true` and `risk.critical-paths` in its manifest; then, when the default-branch copy of `commands/_shared/classify-risk.sh --merge-risk` answers `low-risk-merge=yes` for the exact head (a `FAST` diff of regular application source and test files inside the allow-list in that script header, none of them critical for the project), `merge-github-pr` reads the diff in one security-only check, then merges on a green full quality gate of that head. Without the opt-in every merge keeps the review and green CI.
 
@@ -223,7 +227,7 @@ vendor/bin/ai-olympus memory migrate
 - [`docs/installation.md`](docs/installation.md) — installer flow, every CLI switch, auto-install, the project manifest, and where skills are installed
 - [`docs/agents.md`](docs/agents.md) — the agent roster, capability model, handoff contract, and troubleshooting
 - [`docs/workflows.md`](docs/workflows.md) — command workflows, adaptive routing, metrics, the repository graph, and the code-review memory
-- [`docs/skills.md`](docs/skills.md) — the catalog of all 81 skills
+- [`docs/skills.md`](docs/skills.md) — the catalog of all 82 skills
 - [`phpstan/README.md`](phpstan/README.md) — register the PHPStan rules for changed PHP code and tests
 - [`docs/rules.md`](docs/rules.md) — the 40 rule files, grouped by scope
 
