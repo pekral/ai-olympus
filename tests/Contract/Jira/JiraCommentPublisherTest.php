@@ -46,8 +46,9 @@ if [[ "$1" == "jira" && "$2" == "workitem" && "$3" == "view" ]]; then
         ;;
       *) body="$(cat "$FAKE_ACLI_ADF")" ;;
     esac
-    jq -n --arg id "$(cat "$FAKE_ACLI_CALLS.updated")" --arg email "${FAKE_ACLI_EMAIL:-}" --argjson body "$body" \
-      '{comments: [{id: $id, author: {emailAddress: $email}, body: $body}]}'
+    jq -n --arg id "$(cat "$FAKE_ACLI_CALLS.updated")" --arg email "${FAKE_ACLI_EMAIL:-}" \
+      --arg account "${FAKE_ACLI_ACCOUNT_ID:-}" --argjson body "$body" \
+      '{comments: [{id: $id, author: {emailAddress: $email, accountId: $account}, body: $body}]}'
     exit 0
   fi
 
@@ -616,6 +617,7 @@ test(
             'FAKE_ACLI_CALLS' => $fixture['calls'],
             'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
             'FAKE_ACLI_CREATE_JSON' => '{}',
+            'FAKE_ACLI_ACCOUNT_ID' => 'acc-1',
             'FAKE_ACLI_EMAIL' => 'bot@example.com',
             'FAKE_ACLI_LIST_AFTER_JSON' => '{"comments":[{"id":"10008","author":{"accountId":"acc-1"},"body":"@created"}]}',
             'FAKE_ACLI_LIST_JSON' => '{"comments":[]}',
