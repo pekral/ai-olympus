@@ -313,10 +313,12 @@ test('a combined GitHub report publishes one comment with the template options f
 
         expect($process->getExitCode())->toBe(0);
         $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+        $publishedBody = is_array($payload) ? ($payload['body'] ?? null) : null;
         $calls = (string) file_get_contents($fixture['calls']);
 
-        expect($payload['body'])->toStartWith($body . "\n")
-            ->and($payload['body'])->toContain('<!-- merge-readiness:actor=bot -->')
+        expect($publishedBody)->toBeString()
+            ->toStartWith($body . "\n")
+            ->toContain('<!-- merge-readiness:actor=bot -->')
             ->and(substr_count($calls, '-X POST'))->toBe(1);
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
