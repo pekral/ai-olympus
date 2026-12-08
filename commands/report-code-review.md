@@ -11,6 +11,10 @@ This session holds the `krang` role in review-only mode and never starts `krang`
 
 $ARGUMENTS
 
+**Preparation completion.** When this command is invoked by the root session of merge
+preparation, use `commands/_shared/orchestration/review-only-mode.inc` *Preparation completion*.
+This handoff is private run state and is never a user argument.
+
 If the reference is missing, or is not exactly one full GitHub issue or pull-request URL, one JIRA
 issue key or URL, or one Bugsnag error URL, stop and ask for it. The one optional word after the
 reference is `fresh`: it is the user's own request for a fresh review. Any other word after the

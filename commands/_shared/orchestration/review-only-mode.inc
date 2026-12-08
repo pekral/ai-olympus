@@ -33,6 +33,23 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 
 **Helper agents forbidden.** When the project forbids helper agents, no step of this file starts an agent: the session performs each dispatch named here itself, in the role of that agent, or stops on a step it cannot perform, as `commands/_shared/orchestration/helper-agents.inc` states.
 
+## Preparation completion
+
+Apply this entry only when the same root session reaches the final report step of
+`commands/_shared/orchestration/verify-merge-readiness.inc`. Use the bound source, current PR and
+head, convergence review, findings, decisions, replay evidence and readiness result from the
+shared brief. Verify the review evidence against the live head and source before publication.
+Reuse the verified prepared review for this report. A stale binding returns to the preparation
+workflow for re-verification before it publishes. On a blocked run, use only verified evidence
+and state the actual blocker. If no PR or verified report can be bound, return the blocker to the
+operator without writing an issue comment.
+
+Run April once for the verified report under the rendering, tracker, read-back and cleanup
+contract in that workflow's step 4. Include the verified review findings and assignment verdict,
+and keep the merge-readiness decision record where the merge gate reads it. Never publish a
+second readiness summary. A comment-driven link-back, when needed, is carried by this report.
+Apply the standalone mode above only to direct review requests.
+
 ## Reviewing new answers
 
 Leonardo checks the inventory during a fresh round. Krang checks it directly when findings carry forward. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*, including its full read for carried items, even when the new-comment inventory is empty. Treat Jira `relayed_operator_candidate` entries as inputs to that rule. Read the actual code for every new answer, requirement and open finding. Resolve a conditional answer when the current code proves which branch applies. Keep a question open when that evidence is missing. Attach one decision to each item:

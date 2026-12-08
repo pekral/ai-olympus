@@ -22,7 +22,7 @@ Once the Pre-PR self-check is clean and the user has **not** opted out:
   3. Put that text and the policy source in the report to the user. Keep audit lines private.
 
   The pull request stays a Draft, and the *Verify the link registered* step below still runs.
-- Render the pull request body from `skills/resolve-issue/templates/pull-request-body.md`, the one owner of its sections, their order, and which of them are present. The bullets below say only how to fill them. Before `gh pr create`, and before every `gh pr edit` that rewrites the body, run `<skills>/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs; never publish a body that fails it. Create the pull request with:
+- For a verified bug preparation use *Bug preparation body*. Otherwise render the pull request body from `skills/resolve-issue/templates/pull-request-body.md`, the one owner of its sections, their order, and which of them are present. The bullets below say only how to fill them. Before `gh pr create`, and before every `gh pr edit` that rewrites the body, run `<skills>/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs; never publish a body that fails it. Create the pull request with:
   - **reference to the source tracker item** — the pull request itself carries it, never only a commit message, per `@rules/compound-engineering/tracker.md` *Every pull request links back to its tracker issue*:
     - **GitHub-sourced task:** the literal English `Closes #<N>` in the body, per `@rules/git/pull-requests.md` *Issue Linking*. A translated keyword is not parsed and leaves the pull request unlinked
     - **JIRA-sourced task:** the issue key in the pull request **title**, so Atlassian's Development panel has a key to match, plus the issue URL in the body
@@ -67,3 +67,21 @@ Once the Pre-PR self-check is clean and the user has **not** opted out:
 **Private evidence.** The run still records and verifies its audit ledger. Keep that evidence in the private handoff and run files; never render it, an `Audit` summary, or a placeholder in a pull request or tracker payload.
 
 - **Verify the link registered — the PR is not done until it did.** `gh pr create` exiting zero is not evidence; an external write can be silently blocked in auto-mode. Re-read the pull request through `skills/code-review-github/scripts/load-issue.sh <PR-URL>` and confirm `closingIssues[]` names the source issue on a GitHub-sourced task. On a JIRA- or Bugsnag-sourced task, confirm the key or the error URL is present in the created pull request; the tracker-side half of the link is written and verified by *Per-tracker follow-up* (`references/tracker-follow-up.md`). When the reference did not land, edit the pull request body to add it, re-read once more, and — if it still did not land — report the failed link write in the handoff. The pull request stays open either way.
+
+## Bug preparation body
+
+For the preparation workflow's verified bug path, render
+`skills/verify-merge-readiness/templates/bug-pull-request-body.md`. This is the agent-written
+bug variant of *PR Content Requirements*. Apply the existing tracker closing/link lines,
+contribution-policy handling and destination language, keeping the required summary labels in
+the template's form. The body describes the behavior in plain language. Keep class names, file
+paths, stack traces, gates, coverage results and raw tracker data in the technical evidence
+where applicable, outside the body. The merge-risk grading and readiness gates still run.
+
+At Draft creation, state any replay still pending. Before review, `donatello` updates the body
+on the verified PR and head with Raphael's actual outcome or the verified skip reason.
+Use the normal audit wrapper with `gh pr edit <PR> --body-file <file>` only for this bug-body
+update. Check the rendered form with `<skills>/_shared/check-pr-body.sh --file <file> --template bug-preparation`
+before creation or edit, and read it back through the GitHub loader. Recheck the closing or
+tracker link after the write. Keep any host-required contribution-policy outline and link or
+overflow evidence under the existing rules. The review finalization still owns Draft promotion.

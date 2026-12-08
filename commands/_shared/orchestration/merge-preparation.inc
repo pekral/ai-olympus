@@ -22,6 +22,9 @@ not a second implementation of it.
   not filed. The agent records it under `## Open decisions` in the brief, and `april` publishes it
   as a question for a human — on a JIRA source in the pull-request `merge-readiness` comment, and on
   the JIRA ticket only when it is Critical (`@skills/verify-merge-readiness/SKILL.md` step 4).
+- Classify each source and apply the bug path (including when there is already a pull request) as
+  `commands/_shared/orchestration/verify-merge-readiness.inc` *Resolve the source issue and pull request*
+  directs. Keep the existing delivery and review rules below for standard references.
 - **When the source issue resolves to no pull request, deliver it first.** The issue is not
   implemented yet, so run steps 4 to 6 of *The end-to-end run* on it — the proposal
   review of `commands/_shared/orchestration/proposal-review.inc` on every such run, `donatello` for the implementation, then the `donatello` ↔ `leonardo` review-and-fix
@@ -41,9 +44,8 @@ not a second implementation of it.
 - When a fresh review is required, run the shared *Code review round*. It starts April's private
   *Merge-preparation draft mode* alongside Leonardo and the selected Raphael walkthrough as
   `commands/_shared/orchestration/verify-merge-readiness.inc` directs.
-- Dispatch `april` in *Merge-preparation consolidation mode* only after the readiness state is
-  known. April owns both the final TL;DR publication and the skill-bounded cleanup; you perform
-  neither write yourself.
+- Run `/report-code-review` on exit through the shared workflow's final report step. Its April
+  dispatch owns the final tracker publication and cleanup.
 - Return `Preparation report done` with the PR, verified TL;DR URL, review decision, gate evidence,
   deleted IDs, and protected IDs. Return `Blocked` when any readiness or cleanup check fails.
 - Stop before merge in every case, unless the batch path runs its merge step for the `--merge`

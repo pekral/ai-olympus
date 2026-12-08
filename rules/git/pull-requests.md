@@ -21,8 +21,12 @@ This section is the GitHub mechanic for `@rules/compound-engineering/tracker.md`
 - Format PR messages as Markdown.
 
 ### PR Content Requirements
+
+The bug preparation body variant of `@skills/resolve-issue/references/pull-request.md` owns its
+section form. Keep the validation, linking and length rules below, with the technical risk
+evidence in the review record for that variant.
 - **State the merge risk.** The body of an agent-opened pull request opens with a `## Merge risk` section whose heading carries a traffic-light icon and the grade `low`, `medium`, or `high`, followed by the door (`one-way` or `two-way`) and the blast radius. `@skills/resolve-issue/references/pull-request.md` owns the section and renders it from `<commands>/_shared/classify-risk.sh --merge-risk`.
-- **Check the body against its template before you publish it.** Run `<skills>/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update]` before each `gh pr create` and each `gh pr edit` that writes the body. The check reads the rendered text and reports an always-present section that is missing, a section the template does not define, a section out of the template's order, a `## Merge risk` block in another shape, a section that breaks the folding rule below, and a body over the length limit. Publish only after exit `0`; any other exit code is a refusal, so correct the body and check it again.
+- **Check the body against its template before you publish it.** Run `<skills>/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update|bug-preparation]` before each `gh pr create` and each `gh pr edit` that writes the body. The check reads the rendered text and reports an always-present section that is missing, a section the template does not define, a section out of the template's order, a `## Merge risk` block in another shape, a section that breaks the folding rule below, and a body over the length limit. Publish only after exit `0`; any other exit code is a refusal, so correct the body and check it again.
   This is what keeps a free-form body out of the tracker. A body that carries headings of its own — `## Problem`, `## Change`, `## Gate` — drops the merge risk, the walkthrough, and the testing evidence that the person who merges reads.
   The contribution-policy outline below is exempt from the section check, because its marker replaces the body template. The length limit still applies to it.
 - **Fold the long sections, and only those.** A long section folds away, so the reader sees the merge risk and the section headings first. This bullet is the one owner of the rule. The templates, their fill instructions, and every other rule point here and state no second copy of it.

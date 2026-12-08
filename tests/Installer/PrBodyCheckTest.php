@@ -121,7 +121,9 @@ test('every step that writes a pull-request body runs the check first', function
     $update = prBodyCheckSource('skills/composer-update-pr/SKILL.md');
     $leonardo = prBodyCheckSource('agents/leonardo.md');
 
-    expect(substr_count($rule, '`<skills>/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update]`'))->toBe(1)
+    expect(substr_count($rule, '`<skills>/_shared/check-pr-body.sh --file <body-file> [--template resolve-issue|composer-update|bug-preparation]`'))->toBe(
+        1,
+    )
         ->and(str_contains($rule, 'Publish only after exit `0`'))->toBeTrue()
         ->and(substr_count($reference, '<skills>/_shared/check-pr-body.sh --file <body-file>'))->toBe(1)
         ->and(substr_count($reference, '<skills>/_shared/check-pr-body.sh --file "$file" --template "$template"'))->toBe(1)

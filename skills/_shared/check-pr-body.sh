@@ -19,8 +19,8 @@
 #   grade and its two lines.
 #
 # Usage
-#   check-pr-body.sh --file <body-file|-> [--template resolve-issue|composer-update]
-#   check-pr-body.sh --refold <body-file> [--template resolve-issue|composer-update]
+#   check-pr-body.sh --file <body-file|-> [--template resolve-issue|composer-update|bug-preparation]
+#   check-pr-body.sh --refold <body-file> [--template resolve-issue|composer-update|bug-preparation]
 #   check-pr-body.sh --self-test
 #
 #   --refold    print the body with each section in the form the fold rule asks: an open section over the
@@ -133,8 +133,8 @@ source "$HERE/cr-header.sh"
 
 usage() {
   cat >&2 <<'EOF'
-Usage: check-pr-body.sh --file <body-file|-> [--template resolve-issue|composer-update]
-       check-pr-body.sh --refold <body-file> [--template resolve-issue|composer-update]
+Usage: check-pr-body.sh --file <body-file|-> [--template resolve-issue|composer-update|bug-preparation]
+       check-pr-body.sh --refold <body-file> [--template resolve-issue|composer-update|bug-preparation]
        check-pr-body.sh --self-test
 
 --refold prints the body with every section in the form the fold rule asks, and exits 3 with nothing
@@ -215,6 +215,10 @@ always|Manifest changes
 optional|Other changed files
 always|✅ Testing
 EOF
+    ;;
+  bug-preparation)
+    sed -n 's|^<summary><strong>\([^<]*\)</strong></summary>$|always\|\1|p' \
+      "$(dirname "${BASH_SOURCE[0]}")/../verify-merge-readiness/templates/bug-pull-request-body.md"
     ;;
   *)
     return 1
@@ -1086,7 +1090,15 @@ check_folding() {
       done
     fi
 
-    if [[ "$form" == heading && "$len" -gt "$FOLD_LIMIT" ]]; then
+    if [[ "$template" == bug-preparation ]]; then
+      if [[ "$form" != details || "$closer" -ne 1 || "$want" -ne 1 || "$start" -lt 2 ]] \
+        || [[ $((end - start)) -lt 8 || "${text[$((start - 1))]}" != '<details>' \
+          || "${text[$((start + 1))]}" != '<dl>' || "${text[$((start + 2))]}" != '<dd>' \
+          || "${text[$((start + 3))]}" != '<br>' || "${text[$((end - 2))]}" != '</dd>' \
+          || "${text[$((end - 1))]}" != '</dl>' || "${text[$end]}" != '</details>' ]]; then
+        printf 'Sections: "%s" must use the bug template details markup\n' "$name"
+      fi
+    elif [[ "$form" == heading && "$len" -gt "$FOLD_LIMIT" ]]; then
       printf 'Folding: the open section "%s" has %s characters, over the limit of %s; fold it in a <details> block\n' "$name" "$len" "$FOLD_LIMIT"
       plan_record "fold|$start|$last|$name"
     elif [[ "$form" == details && "$len" -le "$FOLD_LIMIT" ]]; then

@@ -201,7 +201,10 @@ Post the technical report as a comment on the GitHub PR, rendered from `skills/r
 
 ### Non-technical report → original task tracker
 
-Post the non-technical report, in the voice of `@skills/agent-voice/SKILL.md`, on the issue tracker where the assignment was created (the original tracker, regardless of where the PR lives):
+In merge preparation defer the source report through
+`commands/_shared/orchestration/verify-merge-readiness.inc` step 4 and continue to *Per-tracker
+follow-up*. On other runs post the non-technical report, in the voice of
+`@skills/agent-voice/SKILL.md`, on the tracker where the assignment was created:
 
 - **GitHub** (task filed as a GitHub issue): post as a comment on the original issue
 - **JIRA** (task filed in JIRA): publish through the canonical JIRA helper with `--create`, which converts the template source to ADF and applies it through `--body-adf` per `@rules/jira/general.md`; use the JIRA shape per `references/tracker-follow-up.md`

@@ -130,7 +130,7 @@ function githubLoaderPullRequestJson(): string
 function githubLoaderSubIssuesJson(): string
 {
     return (string) json_encode([
-        'data' => ['repository' => ['issue' => ['authorAssociation' => 'OWNER', 'subIssues' => ['nodes' => [
+        'data' => ['repository' => ['issue' => ['authorAssociation' => 'OWNER', 'issueType' => ['name' => 'Bug'], 'subIssues' => ['nodes' => [
             [
                 'author' => ['login' => 'maintainer'],
                 'body' => 'Cover the 2 MB boundary.',
@@ -554,7 +554,7 @@ test('a failed issue fetch exits with the fetch-failure code and emits no partia
     expect($process->getOutput())->toBe('');
 });
 
-test('sub-issues are returned when the GraphQL call succeeds', function (): void {
+test('sub-issues and the native issue type are returned when the GraphQL call succeeds', function (): void {
     $fixture = createGitHubLoaderFixture();
 
     $process = runGitHubLoader($fixture, 'https://github.com/acme/widgets/issues/445');
@@ -562,6 +562,7 @@ test('sub-issues are returned when the GraphQL call succeeds', function (): void
     $output = $process->getOutput();
     removeGitHubLoaderFixture($fixture);
 
+    expect(decodedJsonField($output, 'issueType'))->toBe('Bug');
     expect(decodedJsonField($output, 'subIssues'))->toHaveCount(1);
     expect(decodedJsonField($output, 'subIssues.0.number'))->toBe(446);
     expect(decodedJsonField($output, 'subIssues.0.labels'))->toBe(['test']);

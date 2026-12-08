@@ -1,6 +1,6 @@
 ---
-description: Prepare one or more GitHub or JIRA issues' pull requests for merge, merging only on request, then consolidate the preparation comments
-argument-hint: [GitHub issue or pull request URL, or JIRA issue key or URL] [more references] [--merge]
+description: Prepare one or more tracker references for merge, merging only on request, then consolidate the preparation comments
+argument-hint: [GitHub issue or pull request URL, JIRA issue key or URL, or Bugsnag reference] [more references] [--merge]
 ---
 
 Use the shared directory supplied by direct skill entry when present. Otherwise bind `commands/_shared/` to `${CLAUDE_PLUGIN_ROOT}/commands/_shared/` for the native plugin, `.claude/command-support/_shared/` for Composer Claude, or `.codex/commands/_shared/` for project Codex. Retain that directory for every included protocol and helper.
@@ -13,8 +13,7 @@ Run `commands/_shared/orchestration/verify-merge-readiness.inc` with these argum
 
 $ARGUMENTS
 
-If the reference is missing, or is not a full GitHub issue or pull-request URL or a JIRA issue key or
-URL, stop and ask for it. With one reference and no flag, follow the skill in full. Bring the linked
+Validate and route references as the shared workflow directs, including its bug path. With one reference and no flag, follow the skill in full. Bring the linked
 pull request to a verified merge-ready state, publish and verify its single source-issue TL;DR, remove only the
 superseded actor-owned preparation comments the skill permits, and stop before merge.
 
