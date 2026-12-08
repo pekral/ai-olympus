@@ -35,7 +35,7 @@ metadata:
    python3 <skill>/scripts/package.py apply <target-root> --approved-sha256 <hash> < <scratch-plan.json>
    ```
 
-   The helper regenerates the same bytes from the current revision, checks approval and the affected working files, and runs plain `git apply`. If the digest differs, generate and show the new proposal before requesting approval again. Apply ends with the changed paths in the working tree. Keep the index, commits, remote refs, and maintenance execution untouched.
+   The helper regenerates the same patch from the current revision and checks its digest and the affected working files. It writes the approved file bytes directly, bypassing project Git filters. If the digest differs, generate and show the new proposal before requesting approval again. Apply ends with the changed paths in the working tree. Keep the index, commits, remote refs, and maintenance execution untouched.
 
 ## Output
 

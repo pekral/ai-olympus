@@ -25,6 +25,7 @@ test('the installed maintenance skill generates and applies only a reviewed patc
     $root = installerCreateProjectRoot();
     $rules = "# Local rules\r\n\r\nKeep this rule exactly as written.";
     installerWriteFile($root . '/AGENTS.md', $rules);
+    installerWriteFile($root . '/.gitattributes', ".ai-olympus/** text eol=crlf\n");
     installerWriteFile($root . '/check.sh', "touch project-command-ran\n");
 
     try {
