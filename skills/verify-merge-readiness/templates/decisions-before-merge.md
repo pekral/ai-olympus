@@ -12,6 +12,7 @@ Reply on this issue with the number and the letter of each answer, for example `
 - <title> — <answer letter> — <author> — <comment URL>
 
 <!-- Render one numbered block for each open decision of the brief, in the order of the brief. -->
+<!-- The Options row is fixed. Keep all three letters in order and preserve what each letter does. For English, copy the row verbatim. In other languages, translate only its wording. Put product alternatives from the assignment in the question text. The recommendation selects the disposition of the point using one of these three letters. -->
 <!-- When no decision is open, replace the numbered blocks and the reply line with one line stating that no decision is required. -->
 <!-- The Already decided lines are never numbered. Omit the sub-heading when the brief decided nothing. -->
 <!-- Never omit the section: the merge gate reads it. -->

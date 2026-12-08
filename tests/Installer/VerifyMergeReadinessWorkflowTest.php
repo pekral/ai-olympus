@@ -386,6 +386,7 @@ test('a joint review and preparation request publishes one source tracker commen
     $workflow = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $reviewOnly = normalizedPackageSource('commands/_shared/orchestration/review-only-mode.inc');
     $summary = normalizedPackageSource('skills/pr-summary/SKILL.md');
+    $publisher = normalizedPackageSource('agents/april.md');
 
     expect($report)->toContain('use *Combined review and preparation* before starting standalone review')
         ->and($prepare)->toContain('*Combined review and preparation*')
@@ -393,6 +394,8 @@ test('a joint review and preparation request publishes one source tracker commen
         ->and($workflow)->toContain('A direct PR URL and an explicit tracker reference match when the tracker resolves uniquely to that PR.')
         ->and($workflow)->toContain('Put the readiness verdict and all questions publishable on the source tracker inside that comment.')
         ->and($workflow)->toContain('A preparation request on its own keeps `What changed` and `How to test`')
+        ->and($workflow)->toContain('pass `--merge-decision-count <count>` to the `merge-readiness` publisher')
+        ->and($publisher)->toContain('pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL')
         ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
         ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
         ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');
