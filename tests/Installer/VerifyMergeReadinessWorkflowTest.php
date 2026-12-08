@@ -22,7 +22,7 @@ test('verify-merge-readiness is one shared workflow for Claude Code and Codex', 
     expect($protocol)->toContain('@skills/pr-summary/SKILL.md');
     expect($protocol)->toContain('templates/pr-summary-github.md');
 
-    expect($command)->toContain('argument-hint: [GitHub issue or pull request URL, or JIRA issue key or URL]');
+    expect($command)->toContain('argument-hint: [GitHub issue or pull request URL, JIRA issue key or URL, or Bugsnag reference]');
     expect($command)->toContain('commands/_shared/orchestration/verify-merge-readiness.inc');
     expect($command)->toContain('$ARGUMENTS');
 
@@ -338,4 +338,45 @@ answer is already written down is never asked again.');
     expect((string) file_get_contents($packageDir . '/skills/merge-github-pr/references/open-merge-decisions.md'))
         ->toContain('A citation that fails the check is an unanswered question.');
     expect($testAssignment)->toContain('*Look for the answer before you ask*');
+});
+
+test('bug preparation proves the regression and runs the local replay before shared review', function (): void {
+    $workflow = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $testView = normalizedPackageSource('commands/_shared/orchestration/review-lenses-tests.inc');
+
+    expect($workflow)->toMatch(
+        '/Select the path before branching on PR count.*Load tracker evidence.*Find the root cause.*Build the fixture.*'
+            . 'Prove red, then fix.*Interactive replay before review.*Prove merge readiness/s',
+    )
+        ->and($workflow)->toContain('after binding the head and before selecting or dispatching reviewers')
+        ->and($testView)->toContain('A missing or ineffective reproducing test is a **Critical** finding')
+        ->and($workflow)->toContain('A required replay that is blocked or lacks verified cleanup blocks preparation.');
+});
+
+test('the bug pull request body check requires the four collapsed blocks in order', function (): void {
+    $template = packageSource('skills/verify-merge-readiness/templates/bug-pull-request-body.md');
+    $body = preg_replace('/\{[^}]+\}/', 'We checked the reported behavior.', $template);
+    expect($body)->toBeString();
+    $checker = dirname(__DIR__, 2) . '/skills/_shared/check-pr-body.sh';
+    $valid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: $body);
+    $invalid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: str_replace('<dd>', '', $body));
+
+    $valid->run();
+    $invalid->run();
+
+    expect($valid->getExitCode())->toBe(0)
+        ->and($invalid->getExitCode())->toBe(3)
+        ->and($invalid->getOutput())->toContain('must use the bug template details markup');
+});
+
+test('merge preparation publishes its tracker result through the final report code review entry', function (): void {
+    $preparation = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $reviewOnly = normalizedPackageSource('commands/_shared/orchestration/review-only-mode.inc');
+    $entry = packageSource('commands/report-code-review.md');
+
+    expect($preparation)->toContain('On every exit, after recording readiness or the blocker, run `/report-code-review`')
+        ->and($preparation)->toContain('Defer tracker summaries, proposal comments and comment-based link-backs during earlier steps.')
+        ->and($entry)->toContain('`commands/_shared/orchestration/review-only-mode.inc` *Preparation completion*')
+        ->and($reviewOnly)->toContain('Reuse the verified prepared review for this report.')
+        ->and($reviewOnly)->toContain('keep the merge-readiness decision record where the merge gate reads it.');
 });

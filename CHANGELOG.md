@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Bug preparation accepts Bugsnag references and classifies GitHub and JIRA issues by tracker fields. It requires a synthetic regression fixture and proof that the test fails without the fix, replays reachable scenarios before review, and prepares a plain-language draft pull request.
+- Merge preparation publishes its tracker results through the final `/report-code-review` run.
+
 ## [0.6.4] - 2026-12-07
 
 - Projects can name a CI check that enforces changed-line coverage. Review reuses its exact-head result and keeps local measurement when that result is missing. A reusable CI helper reports uncovered changed lines, and the static public-files audit starts with interactive testing.

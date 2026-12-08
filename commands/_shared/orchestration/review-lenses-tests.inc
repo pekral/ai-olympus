@@ -14,4 +14,12 @@ That pattern list is the whole gate: **a diff matching none of those patterns ru
 
 ## Test integrity
 
+**Bug preparation:** when the root session's classification selects the bug path, verify the
+reproducing test exists in the bound pull request and use the regression proof below to check that
+it fails without the fix with the reported exception and matching application frames. A missing or
+ineffective reproducing test is a **Critical** finding even when no test file changes and coverage
+is already green. Keep the root-cause frame and the sanitized red output in the private review
+record. If a tracker supplies no stack or exception, use the observable failure established during
+diagnosis as the reproduction contract.
+
 **Test-integrity agenda:** on every review, a diff that changes no test included, run `scan` of the trusted copy of `<skills>/_shared/test-integrity.sh` and judge each candidate against its `Test change:` reason. When the regression proof is required under `@skills/test-audit/references/test-integrity.md` *When the proof is required*, also verify the proof that `donatello` hands over. Run `verify` of the trusted copy of `<skills>/_shared/test-integrity.sh` on the record that its `Regression proof:` field in the shared brief names, and judge whether each test failed on the base for the right reason. `@skills/test-audit/references/test-integrity.md` owns the procedure and the trusted copy, and `@rules/code-review/core-analysis.md` *Test or CI check weakened by the diff, and the regression proof* owns the severity. A check that did not run makes the test view `Blocked: test-integrity check incomplete: <reason>`, and `leonardo` returns `not converged — test-integrity check incomplete: <reason>`, never a clean review.

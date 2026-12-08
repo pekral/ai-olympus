@@ -8,7 +8,7 @@
 # comments (via the deterministic load-issue.sh) and downloads each one.
 #
 # Usage:
-#   download-attachments.sh <URL> [--dest DIR]
+#   download-attachments.sh <URL> [--dest DIR] [--tracker-uploads-only]
 #
 # Auth: a Bearer token from `gh auth token`, written only into a 0600 curl --config
 # file (never in argv / logs). The token is sent to github.com only — curl follows the
@@ -27,9 +27,10 @@ SHARED_DIR="${SCRIPT_DIR}/../../_shared"
 
 usage() {
   cat >&2 <<'EOF'
-Usage: download-attachments.sh <URL> [--dest DIR]
+Usage: download-attachments.sh <URL> [--dest DIR] [--tracker-uploads-only]
 
   URL     full GitHub issue / PR URL (bare issue/PR numbers are rejected)
+  --tracker-uploads-only  follow only GitHub issue upload URLs from a complete comment inventory
   --dest  quarantine root (default: a new private folder under $CLAUDE_SCRATCHPAD_DIR)
 
 Auth: uses `gh auth token` (run `gh auth login` first).
@@ -38,8 +39,10 @@ EOF
 
 REF=""
 DEST=""
+TRACKER_UPLOADS_ONLY=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --tracker-uploads-only) TRACKER_UPLOADS_ONLY=true; shift;;
     --dest) DEST="${2:-}"; shift 2;;
     -h|--help) usage; exit 1;;
     -*) echo "${PROG}: unknown option: $1" >&2; usage; exit 1;;
@@ -66,7 +69,11 @@ fi
 
 # --- load body + comments via the deterministic loader and extract attachment URLs ---
 # stderr suppressed: the loader's own diagnostics are noise; its result is validated on the next line.
-ISSUE_JSON="$("${SCRIPT_DIR}/load-issue.sh" "$REF" 2>/dev/null || true)"
+LOAD_ARGS=()
+if [[ "$TRACKER_UPLOADS_ONLY" == true ]]; then
+  LOAD_ARGS+=(--report-timeline)
+fi
+ISSUE_JSON="$("${SCRIPT_DIR}/load-issue.sh" ${LOAD_ARGS[@]+"${LOAD_ARGS[@]}"} "$REF" 2>/dev/null || true)"
 if [[ -z "$ISSUE_JSON" ]] || ! printf '%s' "$ISSUE_JSON" | jq -e . >/dev/null 2>&1; then
   echo "${PROG}: failed to load GitHub issue inventory for: $REF" >&2
   exit 3
@@ -75,17 +82,26 @@ fi
 # Collect every Markdown text surface (body + comments + sub-issue bodies/comments),
 # then pull GitHub-hosted upload URLs out of them. Only github.com / githubusercontent
 # hosts are followed, per the outbound-allowlist rule in rules/security/backend.md.
-ALL_TEXT="$(printf '%s' "$ISSUE_JSON" | jq -r '
+if [[ "$TRACKER_UPLOADS_ONLY" == true ]] && ! jq -e '.commentsComplete == true' <<<"$ISSUE_JSON" >/dev/null; then
+  echo "${PROG}: the tracker comment inventory is incomplete" >&2
+  exit 3
+fi
+
+ALL_TEXT="$(jq -r '
   ( [ .body ]
     + [ (.comments // [])[].body ]
     + [ (.subIssues // [])[].body ]
     + [ (.subIssues // [])[] | (.comments // [])[].body ]
   ) | map(select(. != null)) | join("\n")
-')"
+' <<<"$ISSUE_JSON")"
 
-URLS="$(printf '%s' "$ALL_TEXT" \
-  | grep -oE 'https://(github\.com/user-attachments/(assets|files)/[^][:space:]")<>]+|github\.com/[^/]+/[^/]+/(assets|files)/[^][:space:]")<>]+|[a-z-]*\.?githubusercontent\.com/[^][:space:]")<>]+)' \
-  | sort -u || true)"
+UPLOAD_HOSTS='github\.com/user-attachments/(assets|files)/[^][:space:]")<>]+|github\.com/[^/]+/[^/]+/(assets|files)/[^][:space:]")<>]+'
+if [[ "$TRACKER_UPLOADS_ONLY" == true ]]; then
+  UPLOAD_HOSTS+='|user-images\.githubusercontent\.com/[^][:space:]")<>]+'
+else
+  UPLOAD_HOSTS+='|[a-z-]*\.?githubusercontent\.com/[^][:space:]")<>]+'
+fi
+URLS="$(printf '%s' "$ALL_TEXT" | grep -oE "https://($UPLOAD_HOSTS)" | sort -u || true)"
 
 INVENTORY="$(printf '%s\n' "$URLS" | jq -R -s '
   split("\n") | map(select(length > 0))

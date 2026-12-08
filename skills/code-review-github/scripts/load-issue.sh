@@ -24,7 +24,7 @@
 #     "url": <string>,
 #     "repo": { "owner", "name", "nameWithOwner", "isPrivate" },
 #     "title", "body", "state", "stateReason",
-#     "author", "assignees", "labels", "milestone",
+#     "author", "assignees", "labels", "issueType", "milestone",
 #     "createdAt", "updatedAt", "closedAt",
 #     "comments":     [ { "author", "authorAssociation", "body", "createdAt", "updatedAt", "url" } ],
 #     "reactionsCount": <int>,
@@ -84,6 +84,7 @@
 #     `linkedIssuesComplete` is false when the relation read or the sub-issue read failed (`subIssuesComplete` false),
 #     or any list reached its cap (50 for a relation, 20 for the named issues), so an empty list reads as unverified
 #     unless the flag is true.
+#   - `issueType` is the native issue type name from the sub-issues query, or null.
 #   - `subIssues` (for issues) is sourced from the GraphQL `subIssues` connection
 #     (the `gh` CLI `--json` projection does not expose it). Each entry carries
 #     the sub-issue's full body and comments so the assignment context is
@@ -307,12 +308,13 @@ fi
 # PRs and on any GraphQL failure we fall back to an empty array so the script
 # never breaks on a repo without the feature enabled.
 SUBISSUES_JSON='[]'
+ISSUE_TYPE='null'
 AUTHOR_ASSOCIATION='null'
 if [[ "$KIND" == "issue" ]]; then
   # `$owner` / `$repo` / `$n` are GraphQL variables bound by the `-F` flags below, not shell ones.
   # The single quotes are what keeps the shell out of them, so expanding here would break the query.
   # shellcheck disable=SC2016
-  SUBISSUES_QUERY='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){authorAssociation subIssues(first:50){nodes{number title url state body createdAt updatedAt closedAt author{login} labels(first:50){nodes{name}} comments(first:100){nodes{author{login} body createdAt updatedAt url}}}}}}}'
+  SUBISSUES_QUERY='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){authorAssociation issueType{name} subIssues(first:50){nodes{number title url state body createdAt updatedAt closedAt author{login} labels(first:50){nodes{name}} comments(first:100){nodes{author{login} body createdAt updatedAt url}}}}}}}'
   if RAW_SUBISSUES="$(gh api graphql -f query="$SUBISSUES_QUERY" -F owner="$OWNER" -F repo="$REPO" -F n="$NUMBER" 2>/dev/null)" && [[ -n "$RAW_SUBISSUES" ]]; then
     SUBISSUES_JSON="$(printf '%s' "$RAW_SUBISSUES" | jq -c '
       [ (.data.repository.issue.subIssues.nodes // [])[] | {
@@ -334,6 +336,7 @@ if [[ "$KIND" == "issue" ]]; then
             url: (.url // null)
           } ]
         } ]' 2>/dev/null || printf '[]')"
+    ISSUE_TYPE="$(printf '%s' "$RAW_SUBISSUES" | jq -c '.data.repository.issue.issueType.name | strings // null' 2>/dev/null || printf 'null')"
     AUTHOR_ASSOCIATION="$(printf '%s' "$RAW_SUBISSUES" | jq -c '.data.repository.issue.authorAssociation | if type == "string" then . else null end' 2>/dev/null || printf 'null')"
   fi
 fi
@@ -469,6 +472,7 @@ jq -n \
   --argjson reviewComments "$REVIEW_COMMENTS_JSON" \
   --argjson reviewCommentsComplete "$REVIEW_COMMENTS_COMPLETE" \
   --argjson association "$AUTHOR_ASSOCIATION" \
+  --argjson issueType "$ISSUE_TYPE" \
   --argjson repoPrivate "$REPO_PRIVATE" \
   --argjson branchUpdateEvidence "$BRANCH_UPDATE_EVIDENCE_JSON" \
   --argjson reportTimeline "$REPORT_TIMELINE" \
@@ -537,6 +541,7 @@ $payload as $p
     author: ($p.author.login // null),
     assignees: ($p.assignees | map_assignees),
     labels: ($p.labels | map_labels),
+    issueType: $issueType,
     milestone: ($p.milestone.title // null),
     createdAt: ($p.createdAt // null),
     updatedAt: ($p.updatedAt // null),

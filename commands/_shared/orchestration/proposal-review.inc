@@ -75,9 +75,12 @@ The roster has no agent dedicated to the analysis of an issue, so two agents sha
 5. **Correct the proposal.** For each Critical finding of either agent, change the proposal in
    `## Proposed solution`, and record the finding there with its reason and its correction. The
    implementation starts from the corrected proposal.
-6. **Publish the Critical findings of both agents as one new comment.** When no Critical finding
+6. **Publish the Critical findings of both agents as one new comment.** In merge preparation,
+   record the publishable findings privately for the final report as
+   `commands/_shared/orchestration/verify-merge-readiness.inc` step 4 directs. The proposal
+   review and its stop conditions still apply. On other runs, when no Critical finding
    exists, publish nothing and record `proposal review: no Critical finding` in the brief.
-   Otherwise `krang` publishes one new comment on the source issue and never updates an earlier
+   For those other runs with findings, `krang` publishes one new comment on the source issue and never updates an earlier
    one. `leonardo` publishes no comment of its own in this step.
    - **Content.** Render the comment from `skills/_shared/templates/proposal-review-comment.md` and publish only the part above its `=== END OF COMMENT BODY` line.
      Open with a `TL;DR`. List each Critical finding with the agent that found it,

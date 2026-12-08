@@ -98,6 +98,12 @@ In Codex, invoke the matching skill with `$`:
 $verify-merge-readiness https://github.com/owner/repo/issues/123
 ```
 
+Both entry points accept GitHub, JIRA and Bugsnag references. Bug preparation uses tracker fields
+and the default branch's [`bug.labels` setting](rules/general/general.md#project-manifest). It verifies
+a regression test and replays the reported scenario locally before review when the change has a UI
+or HTTP API path and interactive testing is enabled. Preparation ends with `/report-code-review`,
+which publishes the final report to the source tracker.
+
 In Cursor, restart after installation and invoke the matching workflow from the shared `.agents/skills` directory. Generated `.cursor/rules`, including the always-apply `.cursor/rules/ai-olympus-compatibility.mdc`, and `.cursor/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`.
 
 Cursor has no documented native project command menu for these workflows, so use the matching skill. The compatibility rule uses the existing `.codex/run` private runtime; immediately before every private write it requires a pure gate-record preflight for the whole run root and concrete target. The preflight refuses a non-ignored, tracked, or symlinked path without reading private data or writing files. No native read-only field is declared because it does not prove that private run, audit, and trusted-copy writes remain available. The installer and CI verify generated files, not interactive Cursor loading.

@@ -8,8 +8,7 @@ Delegate the orchestration to `krang`. The invoking session holds the `krang` ro
 Bring one linked pull request to a verified merge-ready state, but stop before merge. When the
 issue carries no pull request yet, `krang` resolves the task first, and this workflow prepares the pull request that delivery opens. Reuse a trusted
 converged review when the effective PR diff is content-identical; review again only when content or
-actionable feedback changed. Then dispatch `april` to publish one current TL;DR on the source
-issue — a GitHub issue or a JIRA ticket — and remove only superseded, actor-owned preparation
+actionable feedback changed. Then dispatch `april` to publish one current TL;DR on the source tracker and remove only superseded, actor-owned preparation
 comments. When the project forbids helper agents, the session performs every step itself and starts no agent (`commands/_shared/orchestration/helper-agents.inc`).
 comments.
 
@@ -20,7 +19,7 @@ assignment only* below).
 
 This skill is the shared workflow for both clients:
 
-- Claude Code: `/prepare-issue-for-merge <GitHub issue or PR URL, or JIRA key or URL> [more references] [--merge]`.
+- Claude Code: `/prepare-issue-for-merge <GitHub issue or PR URL, JIRA key or URL, or Bugsnag reference> [more references] [--merge]`.
 - Codex: `$verify-merge-readiness <references> [--merge]`. The root session holds the `krang`
   role under the same section, for one reference or for every unit of a batch, and spawns the
   registered specialists when the client supports project agents.
@@ -59,14 +58,15 @@ still never merges.
   - a full `https://github.com/<owner>/<repository>/issues/<number>` or
     `https://github.com/<owner>/<repository>/pull/<number>` URL,
   - a JIRA issue key (`PROJ-123`) or a JIRA URL that names one issue key (`/browse/<KEY>` or
-    `?selectedIssue=<KEY>`).
+    `?selectedIssue=<KEY>`),
+  - a Bugsnag error URL or triple accepted by `@skills/resolve-issue/references/source-detection.md`.
 
   A missing or malformed reference is a hard stop, and so is a list of references that reached a
   unit without the batch path splitting it. Run the API access check of
   `@skills/merge-github-pr/references/trusted-record-parser.md` *The trusted ownership check*
   (with GitHub API access and write permission only)
   on the GitHub issue or pull-request URL before any write. On a JIRA source, run it on the resolved pull-request
-  URL.
+  URL. For a Bugsnag source, check the resolved PR or the target repository before its first write.
 - Apply @rules/jira/general.md on a JIRA source.
 - An invocation explicitly authorizes the final TL;DR publish and deletion of qualifying
   superseded comments (L2). When the source issue carries no pull request, it also authorizes the
@@ -100,10 +100,28 @@ does.
   fetch lists (`@rules/jira/general.md` *Attachments*). A ticket whose resolution is set, or whose
   status is in the Done category, is closed.
 
+- **Bugsnag** — load the error through `skills/code-review-bugsnag/scripts/load-issue.sh --all-events <URL|TRIPLE>`.
+  Resolve candidates from the error's linked issues using their native tracker loaders and from
+  verified PR links on the error. Keep one open PR of the target repository. Use a uniquely linked
+  source issue for the existing GitHub or JIRA read-back and cleanup path when it identifies the
+  same assignment. Keep the error as the classification source and use the Bugsnag publication
+  below when there is no linked source issue. Preserve the originally supplied event identity
+  for diagnosis when the reference includes one.
+
+**Select the path before branching on PR count.** Run the installed read-only
+`<commands>/_shared/classify-preparation-source.sh <github|jira|bugsnag> <loader-json|->` in the
+target repository, on the validated tracker loader document. For a GitHub PR URL, use the resolved
+closing issue's document, or the PR document when there is no source issue. Use the error document
+for a Bugsnag reference even when it has a mirrored issue. Record the result in the private brief
+header as `Bug path: <reason>` or `Standard path: <reason>`; tracker wording never selects a path.
+Only the root session may supply this classification to later dispatches. A failed classification
+is a blocker.
+
 Page every issue comment, PR comment, submitted review, and line thread needed by the preparation
 and consolidation decisions.
 
-Then branch on how many pull requests the issue resolves to:
+For a bug path, follow *Bug preparation* before continuing. For a standard path, branch on how many
+pull requests the issue resolves to:
 
 - **Exactly one** — continue at step 2.
 - **Several** — stop. Never guess which pull request the issue means.
@@ -134,6 +152,65 @@ Record in the shared brief:
   from the document of the GitHub load above,
   effective diff fingerprint, finding counts, unresolved findings, and the `Quality gate:` exact-head
   evidence it carries.
+
+#### Bug preparation
+
+Record each step below and its result in the shared brief. Several candidate PRs or a closed
+source issue without a PR follow the existing hard stops. Use the same write lock or batch
+ownership, repository access checks, claim rules, helper-agent setting and proposal review as
+standard delivery.
+
+1. **Load tracker evidence.** Use `@skills/prepare-issue-context/SKILL.md` *Load the assignment*,
+   with the read-only bug load it defines. Finish pagination before diagnosis and report any
+   unavailable evidence, with the reason. Keep raw reports and attachments in private, per-run
+   scratch storage and pass paths to the specialists. Never paste production values into the brief,
+   handoffs, or tracker writes.
+2. **Find the root cause.** Have `donatello` diagnose on code that still exhibits the failure
+   using `@skills/resolve-issue/references/bug-diagnosis.md`. Record the exact failing frame and
+   the triggering condition in the private review evidence. Search git history for earlier
+   handling of the same case and record the commit and change when found. When an issue reports a
+   symptom without an exception or stack trace, establish the failing behavior and frame locally
+   before continuing. Use the existing proposal review on the diagnosis and proposed change.
+   For a new PR this is the proposal review in end-to-end step 4. For an existing PR run the
+   same proposal review before changing the branch.
+3. **Build the fixture.** Invoke `prepare-issue-context` in TDD mode for the reported scenario,
+   using its synthetic fixture contract. Use the shape of the reported attachment, payload,
+   uploaded file, request parameters or event metadata. Keep the same structure, mode and size
+   class, with placeholder identities such as `example.com` and `example.test`.
+4. **Prove red, then fix.** Have `donatello` run `@skills/test-driven-development/SKILL.md` and
+   produce the bound regression proof of `@skills/test-audit/references/test-integrity.md`.
+   Confirm red fails with the reported exception and matching application frames. Use the
+   locally established failure when a tracker supplies only a symptom. Keep sanitized red output
+   in the review record. On an existing PR, verify any existing test on the pre-fix revision with
+   the test and fixture overlaid. If proof is missing, add the test on that PR's branch and
+   demonstrate red with the fix absent. Preserve the branch's existing fix if it passes the test;
+   make only the smallest corrective change where it fails. Commit the new test, fixture and fix
+   together for a new implementation, and keep every failing state uncommitted. Record unrelated
+   points under `Decisions before merge` as *Scope* directs.
+   For a new PR use the end-to-end proposal and implementation handoff (steps 4–5); open it as a Draft
+   with the bug body defined in `@skills/resolve-issue/references/pull-request.md`. For an existing
+   PR use the normal review-remediation path on that PR, including verified authority for writes,
+   and apply the existing Draft withdrawal path before changing a ready PR that needs further
+   work. Re-resolve the PR from the implementation result and continue at step 2.
+
+**On every exit, including Blocked**, delete raw downloads and other scratch files that hold
+personal data, verify absence, and record each cleanup result without identifying values.
+Before a commit or publication, verify the staged fixture, diff, and evidence are synthetic or
+sanitized as appropriate.
+
+#### Interactive replay before review
+
+In each shared *Code review round*, apply this step after binding the head and before selecting
+or dispatching reviewers. When a UI or HTTP API path reaches the changed behavior and
+`interactive-testing` is on, have `raphael` run `@skills/interactive-testing/SKILL.md`
+*Bug preparation replay* against a local instance before reviewers start. Record the tested head,
+scenario outcome, and verified cleanup. When no such path reaches the change, record the reason.
+When the default-branch setting is off, record the project's explicit opt-out. A required replay
+that is blocked or lacks verified cleanup blocks preparation. Repair a failed replay through the
+existing fix dispatch and repeat the replay on the new head within the review-loop limits.
+Use a successful replay again only on the same head. Update and verify the bug PR body with the
+observed result using the publication procedure in `@skills/resolve-issue/references/pull-request.md`
+before the review. The round still runs its usual checks.
 
 ### 2. Rebase and decide whether review work exists
 
@@ -168,12 +245,15 @@ start any carry it gives. The comparison below decides every other case.
 - A stale comment, a Draft flag, or a history-only rebase is not by itself a reason to spend a CR
   round. Record `CR skipped — content-identical diff` with both fingerprints in the brief.
 
+For a bug path, run a fresh review in this preparation so the test view checks the bug regression
+proof before any ready verdict. Carry forward no earlier review in place of that check. The shared
+round applies *Interactive replay before review* before starting its review dispatches.
+
 When a fresh review is required, Krang drives the shared *Code review round* in
 `commands/_shared/krang-workflow.inc`, including the selected Raphael walkthrough and April's
 merge-preparation draft. Leonardo owns the review. The loop converges only on the gate in
 `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4. If it does not converge, leave the
-PR Draft and report the blocker. Publish a blocked TL;DR to JIRA only when the shared round's
-JIRA check verifies the results. Before a fresh round, finish any preparation or rebase that can
+PR Draft and record the blocker for the final report. Before a fresh round, finish any preparation or rebase that can
 change the bound head.
 
 ### 3. Prove merge readiness on the exact head
@@ -214,7 +294,16 @@ Promote the PR out of Draft and label it `ready to merge` only through
 `@skills/process-code-review/SKILL.md`. Never change the status of the source tracker item. Stop here with `Blocked` when any item fails. Never weaken a
 gate to manufacture a ready verdict.
 
-### 4. Publish one TL;DR, then remove superseded comments
+### 4. Run the final review report, then remove superseded comments
+
+On every exit, after recording readiness or the blocker, run `/report-code-review` through
+`commands/report-code-review.md` *Preparation completion*. Do this before optional merge and
+before releasing the brief to cleanup. The report is the only result published to issue trackers
+by this preparation. Defer tracker summaries, proposal comments and comment-based link-backs
+during earlier steps. Native linking, the technical PR review and the existing gates still run.
+
+The rest of this step is the preparation-specific rendering, read-back and cleanup contract for
+that command's final report.
 
 **Prepare the draft while the review round runs.** Step 2 starts `april` in *Merge-preparation draft mode* alongside Leonardo and the selected Raphael walkthrough, through the shared *Code review round*. The draft publishes nothing and deletes nothing. It returns to the brief with the PR identity and head SHA it was prepared on.
 
@@ -222,7 +311,8 @@ gate to manufacture a ready verdict.
 
 **Fill the draft after the barrier.** After the review converged and the exact-head gate is green, dispatch `april` in *Merge-preparation consolidation mode* with the draft. It renders `Decisions before merge` again from the brief's `## Open decisions` and `## Decided before merge`, and it fills the verdict, the head SHA, the effective diff fingerprint, the gate result, and the acceptance-compliance block. It reads the head SHA of the pull request again before it publishes. A head that moved after the draft was prepared discards the draft, and the mode then builds the whole comment, as below. It then publishes, reads back, and deletes as below.
 
-Dispatch `april` in *Merge-preparation consolidation mode*. It must build the final comment from
+In the final report command, `april` uses *Merge-preparation consolidation mode* to build the
+final tracker comment from
 the verified brief and `@skills/pr-summary/SKILL.md`, using the template that matches the **source
 tracker** — `@skills/pr-summary/templates/pr-summary-github.md` for a GitHub issue,
 `@skills/pr-summary/templates/pr-summary-jira.md` for a JIRA ticket. On a GitHub issue the rendered comment contains:
@@ -231,6 +321,7 @@ tracker** — `@skills/pr-summary/templates/pr-summary-github.md` for a GitHub i
   decisions a human must answer before the merge;
 - directly after it, a separate `Decisions before merge` section (see below);
 - `What changed` and reproducible `How to test` sections;
+- the verified review findings, in the source language;
 - the current acceptance-compliance block supplied by
   `@skills/assignment-compliance-check/SKILL.md`;
 - the exact head SHA, effective diff fingerprint, quality-gate result, PR link, and issue link.
@@ -263,6 +354,18 @@ comments:
    answer to each one.
 
 On a GitHub issue publish all four items above unchanged, in one comment on the issue.
+
+**Bugsnag source without a linked issue.** April renders the readiness or blocker, open decisions,
+how to test, and the PR link in the error's language using the existing Bugsnag summary template
+as the style reference. Write and read back the error comment using
+`@skills/resolve-issue/references/tracker-follow-up.md` *Bugsnag-specific follow-up*. Keep the
+whole merge-readiness decision record on the verified PR using the same PR comment path as for
+a JIRA source. The error comment is the link-back for this run, so reuse it where the follow-up
+would otherwise post a separate link. Leave all older Bugsnag comments intact because the
+GitHub and JIRA deletion helpers cannot prove ownership there. When Bugsnag has a linked issue,
+use its existing publication and cleanup path and verify the error or linked-issue PR link.
+For an unlinked error, verify both the error comment and the PR decision record and finish
+publication there. Apply the read-back and deletion procedure below to GitHub and JIRA targets.
 
 Publish through the helper that matches the source tracker — never through another tracker's helper,
 and never through an improvised raw `acli` / `gh` write, which is how a JIRA ticket ends up carrying
@@ -344,6 +447,13 @@ remaining IDs; it never reports success optimistically.
 
 ## Output
 
+For a bug, start with plain sentences on the cause and the fix. Then state the behavior before
+and after and the affected parts of the application. For every path report the classification and
+its source field. For a bug report tracker load, diagnosis, fixture, red and green test, interactive
+replay or its reason for skipping, verified cleanup, review convergence, readiness and merge
+outcome in order. Cite the private review evidence without copying raw source data. On a
+`Blocked` exit distinguish completed, blocked and unreached steps.
+
 Return:
 
 - **Status:** `Preparation report done` or `Blocked`.
@@ -363,8 +473,7 @@ Return:
 - The current effective diff has a trusted converged review, reused only when content-identical.
 - Every acceptance criterion and the exact-head quality gate are green.
 - The PR is non-Draft and GitHub reports it mergeable and current with its base.
-- One final TL;DR exists on the source issue — the GitHub issue or the JIRA ticket — and was read
-  back.
+- The final TL;DR on the applicable source tracker was read back.
 - Only superseded actor-owned preparation comments were deleted; current merge evidence remains.
 - Every change on the PR traces to an acceptance criterion or to a merge gate. Every other point
   is an open decision in the published `Decisions before merge` section.

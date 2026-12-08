@@ -1,6 +1,6 @@
 ---
 name: verify-merge-readiness
-description: "Use when a GitHub issue, a GitHub pull request, or a JIRA issue must have its pull request brought to a merge-ready state without merging, then summarized in one source-issue TL;DR while superseded preparation comments are removed safely."
+description: "Use when a GitHub issue or pull request, a JIRA issue, or a Bugsnag error must have its pull request brought to a merge-ready state without merging, then summarized in one source-issue TL;DR while superseded preparation comments are removed safely."
 license: MIT
 metadata:
   author: "Petr Král (pekral.cz)"
@@ -10,6 +10,7 @@ Entry contract: from this skill directory, read the file printed by `bash ../_sh
 
 ## TL;DR
 
+Use the command workflow for source classification, the bug path and tracker publication.
 Assess one pull request against its assignment. Return the revision, acceptance evidence, open decisions and blockers.
 
 ## Constraints
