@@ -335,7 +335,7 @@ JIRA): one numbered block for every open decision of the brief, the reply line, 
 `### Already decided` lines from the brief's `## Decided before merge`. On the pull request, put questions answered in the review-report discussion under `### Already decided` with the answerer and the exact reply URL. Put outstanding new questions in `## Decisions before merge`. Record passing pinned-head calendar or fixed-time tests and their concrete inputs under Evidence.
 Never omit the section, because the merge gate reads it.
 
-Keep the template's fixed A/B/C dispositions in every merge decision. For an English combined GitHub report, pass `--merge-decision-count <count>` to the `merge-readiness` publisher. Take the count from the bound brief's open decisions, including zero. If the check refuses the body, correct it and run the same guarded publication again.
+Keep the template's fixed A/B/C dispositions in every merge decision. For an English combined GitHub report, pass `--merge-decision-count <count>` to the `merge-readiness` publisher. Take the count from the bound brief's open decisions, including zero. The helper validates the body after carrying operator lines. If the draft fails the check, correct it and retry with the same flag. If a carried operator line conflicts with the template, report the blocker and preserve the existing comment.
 
 **On a JIRA ticket the TL;DR takes the JIRA shape, and the decisions move to the pull request.**
 `@rules/reports/general.md` *A JIRA comment is written for a non-technical reader* bans the head

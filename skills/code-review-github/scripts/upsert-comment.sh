@@ -233,46 +233,6 @@ if [[ -z "$BODY" ]]; then
   exit 1
 fi
 
-if [[ -n "$MERGE_DECISION_COUNT" ]]; then
-  # shellcheck source=../../_shared/cr-header.sh
-  source "$SCRIPT_DIR/../../_shared/cr-header.sh"
-  template="$SCRIPT_DIR/../../verify-merge-readiness/templates/decisions-before-merge.md"
-  options="$(awk '/^Options: / { print }' "$template")" || exit 3
-  cr_header_fence_reset
-  if ! while IFS= read -r line; do
-    if ! cr_header_fence_step "$line"; then printf '%s\n' "$line"; fi
-  done <<<"$BODY" | awk -v options="$options" -v expected="$MERGE_DECISION_COUNT" '
-    function finish_decision() {
-      if (in_decision && option_rows != 1) invalid = 1
-      in_decision = option_rows = 0
-    }
-    /^## / {
-      finish_decision()
-      in_section = ($0 == "## Decisions before merge")
-      sections += in_section
-      next
-    }
-    in_section && /^### / {
-      finish_decision()
-      in_decision = ($0 ~ /^### [1-9][0-9]*[.] /)
-      decisions += in_decision
-      if (in_decision && $2 != (decisions ".")) invalid = 1
-      next
-    }
-    in_section && /^[[:space:]]*(\*\*)?Options(\*\*)?:/ {
-      if (!in_decision || $0 != options) invalid = 1
-      option_rows++
-    }
-    END {
-      finish_decision()
-      exit (invalid || options == "" || sections != 1 || decisions != expected)
-    }
-  '; then
-    echo 'upsert-comment.sh: each merge decision must use the template A/B/C options and the decision count must match' >&2
-    exit 3
-  fi
-fi
-
 if [[ "$QUESTIONS_ONLY" == 1 ]] && ! awk '
   BEGIN { RS="" }
   $0 !~ /^@[A-Za-z0-9][A-Za-z0-9-]* [^<>#*?!]+[?]$/ || $0 ~ /[\n\[\]]|https?:\/\/|www[.]|TL;DR/ { exit 1 }
@@ -395,6 +355,46 @@ if [[ "$QUESTIONS_ONLY" == 0 ]] && ! grep -Fq "$MARKER" <<<"$BODY"; then
   BODY="${BODY}
 
 ${MARKER}"
+fi
+
+if [[ -n "$MERGE_DECISION_COUNT" ]]; then
+  # shellcheck source=../../_shared/cr-header.sh
+  source "$SCRIPT_DIR/../../_shared/cr-header.sh"
+  template="$SCRIPT_DIR/../../verify-merge-readiness/templates/decisions-before-merge.md"
+  options="$(awk '/^Options: / { print }' "$template")" || exit 3
+  cr_header_fence_reset
+  if ! while IFS= read -r line; do
+    if ! cr_header_fence_step "$line"; then printf '%s\n' "$line"; fi
+  done <<<"$BODY" | awk -v options="$options" -v expected="$MERGE_DECISION_COUNT" '
+    function finish_decision() {
+      if (in_decision && option_rows != 1) invalid = 1
+      in_decision = option_rows = 0
+    }
+    /^## / {
+      finish_decision()
+      in_section = ($0 == "## Decisions before merge")
+      sections += in_section
+      next
+    }
+    in_section && /^### / {
+      finish_decision()
+      in_decision = ($0 ~ /^### [1-9][0-9]*[.] /)
+      decisions += in_decision
+      if (in_decision && $2 != (decisions ".")) invalid = 1
+      next
+    }
+    /^[[:space:]]*(\*\*)?Options(\*\*)?:/ {
+      if (!in_decision || $0 != options) invalid = 1
+      option_rows++
+    }
+    END {
+      finish_decision()
+      exit (invalid || options == "" || sections != 1 || decisions != expected)
+    }
+  '; then
+    echo 'upsert-comment.sh: each merge decision must use the template A/B/C options and the decision count must match' >&2
+    exit 3
+  fi
 fi
 
 # `gh api` body payloads are built via jq and fed through `--input -` so the
