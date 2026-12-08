@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-08
+
 - Jira assignment decisions relayed at the operator’s request carry a dedicated marker. Ordinary agent notes do not change the assignment (#870).
 - Bugsnag event reports redact sensitive fields before agents receive the reports or their summaries. Repository code and prompts refer to credentials by environment-variable name.
 - Bugsnag comment publishing keeps runtime credentials out of process arguments (#871).
