@@ -7,6 +7,7 @@ import difflib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
@@ -28,6 +29,12 @@ def git(root, *arguments):
     return subprocess.run(
         ["git", "--no-optional-locks", "-C", root, *arguments],
         stdin=subprocess.DEVNULL, capture_output=True, check=True,
+        env={
+            **os.environ,
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+        },
     ).stdout
 
 
