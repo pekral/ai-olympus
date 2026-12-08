@@ -201,9 +201,8 @@ Post the technical report as a comment on the GitHub PR, rendered from `skills/r
 
 ### Non-technical report → original task tracker
 
-In merge preparation defer the source report through
-`commands/_shared/orchestration/verify-merge-readiness.inc` step 4 and continue to *Per-tracker
-follow-up*. On other runs post the non-technical report, in the voice of
+In merge preparation defer the source report to the caller's final `/report-code-review` and
+continue to *Per-tracker follow-up*. On other runs post the non-technical report, in the voice of
 `@skills/agent-voice/SKILL.md`, on the tracker where the assignment was created:
 
 - **GitHub** (task filed as a GitHub issue): post as a comment on the original issue

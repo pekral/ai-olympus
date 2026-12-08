@@ -11,7 +11,8 @@
         "skills/mysql-problem-solver/templates/cr-report.md"
     ],
     "agents/donatello.md": [
-        "skills/resolve-issue/templates/pull-request-body.md"
+        "skills/resolve-issue/templates/pull-request-body.md",
+        "skills/verify-merge-readiness/templates/bug-pull-request-body.md"
     ],
     "commands/_shared/krang-workflow.inc": [
         "skills/_shared/templates/superseded-pr-pointer.md",
@@ -120,6 +121,7 @@
     ],
     "skills/resolve-issue/references/pull-request.md": [
         "skills/resolve-issue/templates/pull-request-body.md",
+        "skills/verify-merge-readiness/templates/bug-pull-request-body.md",
         "skills/resolve-issue/templates/pull-request-outline.md"
     ],
     "skills/resolve-issue/references/tracker-follow-up.md": [

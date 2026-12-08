@@ -4,7 +4,7 @@ Loaded by `@skills/merge-github-pr/SKILL.md` step 2 (*Open merge decisions*). Th
 
 `@skills/verify-merge-readiness/SKILL.md` does not implement points outside the assignment. It publishes them as questions in the `Decisions before merge` section of the `merge-readiness` comment — on the source GitHub issue, or on the pull request itself for a JIRA source or a Bugsnag error without a linked issue. A human decides each one before the merge.
 
-1. Load the newest `merge-readiness` comment by the agent actor: on the source GitHub issue, or on the pull request when step 4 of `commands/_shared/orchestration/verify-merge-readiness.inc` puts it there. When none exists, or its section states that no decision is required, the gate passes.
+1. Load the newest `merge-readiness` comment by the agent actor: on the source GitHub issue, or on the pull request for a JIRA source or an unlinked Bugsnag error. When none exists, or its section states that no decision is required, the gate passes.
 2. Take an answer to each question from one of two sources only:
    - the user's own instruction in this session;
    - a comment on the source issue or on the PR, posted after that `merge-readiness` comment by a trusted human: no agent marker, and on GitHub an `authorAssociation` of `OWNER`, `MEMBER`, or `COLLABORATOR` (`@rules/compound-engineering/tracker.md` *Resolving trust per tracker*).

@@ -14,11 +14,9 @@ test('an agent-opened pull-request body is capped at 6,500 characters before eve
         ->and($rule)->toContain('A body over the limit is never published.')
         ->and($rule)->toContain('keep every section of its template, their order, and every required value')
         ->and($rule)->toContain('no truncation in the middle of a sentence');
-    expect($reference)->toContain(
-        'Before `gh pr create`, and before every `gh pr edit` that rewrites the body, run '
-        . '`<skills>/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs',
-    )
-        ->and($reference)->toContain('never publish a body that fails it');
+    expect($reference)->toContain('Before `gh pr create` or any body edit, run')
+        ->and($reference)->toContain('`<skills>/_shared/check-pr-body.sh --file <body-file> --template <chosen-template>`')
+        ->and($reference)->toContain('Publish only after it passes.');
     expect($template)->toContain('The whole body is at most 6,500 characters');
     expect($composer)->toContain('checks the body against this template before `gh pr create`');
 });
