@@ -144,6 +144,10 @@ A review-only run (`/report-code-review`) passes `review-only` together with the
 - **Tracker publication follows the bound review-only decision.** Use the caller’s *Tracker report publication* contract for the write, historical answers and separate questions. The publisher does not infer a mode from the prose.
 - **Length on JIRA.** When the comment overflows the 4 500-character cap, shorten the wording of `What changed and what it affects` first, keeping each of its facts, then shorten the findings per item 8 above. Never drop a `Review findings` bullet. Keep the author's answer TL;DR when shortening a finding.
 
+#### Preparation completion
+
+The combined preparation report uses the review format and includes its questions in the same comment. Use the readiness verdict as the opening of the existing review template. Follow `commands/_shared/orchestration/verify-merge-readiness.inc` step 4 for inline question placement, merge decisions, and publication. The standalone review timeline and separate question write apply only to direct review requests.
+
 ### The GitHub shape of `Review findings`
 
 A review-only run on GitHub follows the same design as the JIRA shape (`references/jira-shape.md` items 1, 3, 10 to 12) and the visible GitHub pull-request review (`@skills/code-review-github/templates/review-body.md`), in the form a programmer reads (owner decision of 2026-12-04).

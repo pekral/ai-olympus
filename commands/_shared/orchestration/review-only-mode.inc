@@ -46,8 +46,7 @@ operator without writing an issue comment.
 
 Run April once for the verified report under the rendering, tracker, read-back and cleanup
 contract in that workflow's step 4. Include the verified review findings and assignment verdict,
-and keep the merge-readiness decision record where the merge gate reads it. Never publish a
-second readiness summary. A comment-driven link-back, when needed, is carried by this report.
+and keep the merge-readiness decision record where the merge gate reads it. Do not publish standalone questions or a separate readiness summary. A comment-driven link-back, when needed, is carried by this report.
 Apply the standalone mode above only to direct review requests.
 
 ## Reviewing new answers

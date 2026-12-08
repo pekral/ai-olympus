@@ -13,7 +13,7 @@ Run `commands/_shared/orchestration/verify-merge-readiness.inc` with these argum
 
 $ARGUMENTS
 
-Validate and route references as the shared workflow directs, including its bug path. With one reference and no flag, follow the skill in full. Bring the linked
+Validate and route references as the shared workflow directs, including its bug path and *Combined review and preparation*. With one reference and no flag, follow the skill in full. Bring the linked
 pull request to a verified merge-ready state, publish and verify its single source-issue TL;DR, remove only the
 superseded actor-owned preparation comments the skill permits, and stop before merge.
 
