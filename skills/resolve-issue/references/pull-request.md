@@ -22,7 +22,15 @@ Once the Pre-PR self-check is clean and the user has **not** opted out:
   3. Put that text and the policy source in the report to the user. Keep audit lines private.
 
   The pull request stays a Draft, and the *Verify the link registered* step below still runs.
-- For a verified bug preparation use *Bug preparation body*. Otherwise render the pull request body from `skills/resolve-issue/templates/pull-request-body.md`, the one owner of its sections, their order, and which of them are present. The bullets below say only how to fill them. Before `gh pr create`, and before every `gh pr edit` that rewrites the body, run `<skills>/_shared/check-pr-body.sh --file <body-file>` as `@rules/git/pull-requests.md` *PR Content Requirements* directs; never publish a body that fails it. Create the pull request with:
+- Select the body template. For a verified bug preparation use *Bug preparation body* and set the
+  checker template to `bug-preparation`. For ordinary delivery use
+  `skills/resolve-issue/templates/pull-request-body.md` and set it to `resolve-issue`. The chosen
+  template owns the sections and their order. Before `gh pr create` or any body edit, run
+  `<skills>/_shared/check-pr-body.sh --file <body-file> --template <chosen-template>` as
+  `@rules/git/pull-requests.md` *PR Content Requirements* directs. Publish only after it passes.
+  For both templates use the tracker reference below. The remaining fill bullets and length-based
+  folding apply only to the ordinary body. For bug preparation keep the technical risk and test
+  evidence in the review record.
   - **reference to the source tracker item** — the pull request itself carries it, never only a commit message, per `@rules/compound-engineering/tracker.md` *Every pull request links back to its tracker issue*:
     - **GitHub-sourced task:** the literal English `Closes #<N>` in the body, per `@rules/git/pull-requests.md` *Issue Linking*. A translated keyword is not parsed and leaves the pull request unlinked
     - **JIRA-sourced task:** the issue key in the pull request **title**, so Atlassian's Development panel has a key to match, plus the issue URL in the body
@@ -81,7 +89,6 @@ where applicable, outside the body. The merge-risk grading and readiness gates s
 At Draft creation, state any replay still pending. Before review, `donatello` updates the body
 on the verified PR and head with Raphael's actual outcome or the verified skip reason.
 Use the normal audit wrapper with `gh pr edit <PR> --body-file <file>` only for this bug-body
-update. Check the rendered form with `<skills>/_shared/check-pr-body.sh --file <file> --template bug-preparation`
-before creation or edit, and read it back through the GitHub loader. Recheck the closing or
+update. Apply the body check above and read the updated body back through the GitHub loader. Recheck the closing or
 tracker link after the write. Keep any host-required contribution-policy outline and link or
 overflow evidence under the existing rules. The review finalization still owns Draft promotion.

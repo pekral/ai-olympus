@@ -35,6 +35,9 @@ A regression test that passes on the code before the fix proves nothing (`@skill
    - Run it directly, never inside `<commands>/_shared/run-gate.sh`. It takes the machine lock itself and holds it for the swap and both runs.
    - It waits for the lock like every other heavy command. Run it in the background or with the maximum tool timeout, as `@skills/resolve-issue/references/quality-gates.md` *Waiting for the gate lock — the harness call timeout* bounds the wait.
 3. Read the `regression-proof=` line:
+   In bug preparation, put the `Evidence:` and `Test change:` lines in the private review record
+   bound to the current PR head. Reviewers read them there under the same trust model.
+
    - `proven`: name the `record=` path in the handoff as `Regression proof: <path> — proven`, and fill the `Evidence:` line of the pull request from the output.
    - `refuted`: the test passes before the fix. Rewrite the test until it fails there, and prove again. When no rewrite fails there, report it as unprovable with the reason.
    - `incomplete` or `unprovable`: report `Regression proof: unprovable — <reason>` in the handoff and on the `Evidence:` line. The script names the reason: a dependency change, an unsupported runner, a branch that changes test-side paths only, or a test with no result on the base (for example, the base code cannot load the test).

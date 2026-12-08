@@ -85,6 +85,7 @@
 #     or any list reached its cap (50 for a relation, 20 for the named issues), so an empty list reads as unverified
 #     unless the flag is true.
 #   - `issueType` is the native issue type name from the sub-issues query, or null.
+#     `issueTypeComplete` distinguishes a verified null from an unavailable type.
 #   - `subIssues` (for issues) is sourced from the GraphQL `subIssues` connection
 #     (the `gh` CLI `--json` projection does not expose it). Each entry carries
 #     the sub-issue's full body and comments so the assignment context is
@@ -308,7 +309,7 @@ fi
 # PRs and on any GraphQL failure we fall back to an empty array so the script
 # never breaks on a repo without the feature enabled.
 SUBISSUES_JSON='[]'
-ISSUE_TYPE='null'
+ISSUE_TYPE='{"name":null,"complete":false}'
 AUTHOR_ASSOCIATION='null'
 if [[ "$KIND" == "issue" ]]; then
   # `$owner` / `$repo` / `$n` are GraphQL variables bound by the `-F` flags below, not shell ones.
@@ -336,7 +337,12 @@ if [[ "$KIND" == "issue" ]]; then
             url: (.url // null)
           } ]
         } ]' 2>/dev/null || printf '[]')"
-    ISSUE_TYPE="$(printf '%s' "$RAW_SUBISSUES" | jq -c '.data.repository.issue.issueType.name | strings // null' 2>/dev/null || printf 'null')"
+    ISSUE_TYPE="$(jq -c '
+      (if (.errors // []) == [] then .data.repository.issue else null end)
+      | if type == "object" and has("issueType") and (.issueType == null or (.issueType.name | type) == "string")
+        then {name: .issueType.name, complete: true}
+        else {name: null, complete: false} end
+    ' <<<"$RAW_SUBISSUES" 2>/dev/null || printf '{"name":null,"complete":false}')"
     AUTHOR_ASSOCIATION="$(printf '%s' "$RAW_SUBISSUES" | jq -c '.data.repository.issue.authorAssociation | if type == "string" then . else null end' 2>/dev/null || printf 'null')"
   fi
 fi
@@ -541,7 +547,8 @@ $payload as $p
     author: ($p.author.login // null),
     assignees: ($p.assignees | map_assignees),
     labels: ($p.labels | map_labels),
-    issueType: $issueType,
+    issueType: $issueType.name,
+    issueTypeComplete: $issueType.complete,
     milestone: ($p.milestone.title // null),
     createdAt: ($p.createdAt // null),
     updatedAt: ($p.updatedAt // null),
