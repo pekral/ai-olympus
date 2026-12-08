@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-08
+
 - `analyze-problem` uses the shared tracker assignment templates for GitHub and Jira and keeps technical evidence in the analysis handoff.
 - AI Olympus loads Git and compound-engineering rules when the workflow needs them, leaving room at startup for larger project instruction files.
 - Jira assignment decisions relayed at the operator’s request carry a dedicated marker. Ordinary agent notes do not change the assignment (#870).
