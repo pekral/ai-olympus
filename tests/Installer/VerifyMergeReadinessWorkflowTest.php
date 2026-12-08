@@ -395,7 +395,9 @@ test('a joint review and preparation request publishes one source tracker commen
         ->and($workflow)->toContain('Put the readiness verdict and all questions publishable on the source tracker inside that comment.')
         ->and($workflow)->toContain('A preparation request on its own keeps `What changed` and `How to test`')
         ->and($workflow)->toContain('pass `--merge-decision-count <count>` to the `merge-readiness` publisher')
+        ->and($workflow)->toContain('`--merge-decision-language cs` for the published report language')
         ->and($publisher)->toContain('pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL')
+        ->and($publisher)->toContain('--merge-decision-count <count> --merge-decision-language cs <ISSUE_URL> - merge-readiness')
         ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
         ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
         ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');

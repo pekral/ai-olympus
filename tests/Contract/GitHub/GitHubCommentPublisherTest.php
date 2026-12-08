@@ -345,6 +345,60 @@ test('a combined GitHub report refuses malformed merge decision options before p
     'three letters with the wrong meanings' => ["### 1. Link type\nOptions: **A** file as a follow-up issue · **B** implement in this PR · **C** drop"],
 ]);
 
+test('a Czech combined GitHub report publishes Czech choices in the first write', function (): void {
+    $fixture = createGitHubCommentPublisherFixture();
+    $body = <<<'MARKDOWN'
+    Připraveno ke sloučení po zodpovězení otázky.
+
+    ## Rozhodnutí před sloučením
+
+    ### 1. Druh odkazu
+    Má druhý příklad odkazovat na úkol, nebo na pull request?
+    Možnosti: **A** zapracovat v tomto PR · **B** založit navazující úkol · **C** bod vypustit
+    Doporučení: **B** — Druhý příklad je mimo zadání.
+    MARKDOWN;
+
+    try {
+        $process = runGitHubCommentPublisher($fixture, [
+            'FAKE_GH_RESPONSE' => '{"id":950,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-950"}',
+        ], $body, 'merge-readiness', ['--merge-decision-count', '1', '--merge-decision-language', 'cs']);
+
+        expect($process->getExitCode())->toBe(0);
+        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+        $publishedBody = is_array($payload) ? ($payload['body'] ?? null) : null;
+        $calls = (string) file_get_contents($fixture['calls']);
+
+        expect($publishedBody)->toBeString()
+            ->toStartWith($body . "\n")
+            ->and(substr_count($calls, '-X POST'))->toBe(1)
+            ->and($calls)->not->toContain('-X PATCH');
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+});
+
+test('a Czech combined GitHub report refuses English choices before any write', function (string $options): void {
+    $fixture = createGitHubCommentPublisherFixture();
+    $body = "## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n" . $options;
+
+    try {
+        $process = runGitHubCommentPublisher($fixture, [], $body, 'merge-readiness', ['--merge-decision-count', '1', '--merge-decision-language', 'cs']);
+        $calls = (string) file_get_contents($fixture['calls']);
+
+        expect($process->getExitCode())->toBe(3)
+            ->and($process->getErrorOutput())->toContain('each merge decision must use the template A/B/C options')
+            ->and($calls)->not->toContain('-X POST', '-X PATCH');
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+})->with([
+    'English row' => ['Options: **A** implement in this PR · **B** file as a follow-up issue · **C** drop'],
+    'two rows in different languages' => [
+        "Možnosti: **A** zapracovat v tomto PR · **B** založit navazující úkol · **C** bod vypustit\n"
+        . 'Options: **A** implement in this PR · **B** file as a follow-up issue · **C** drop',
+    ],
+]);
+
 test('a combined GitHub report refuses an invalid options row carried from the previous comment', function (): void {
     $fixture = createGitHubCommentPublisherFixture();
     $previous = "Old report\nOptions: **A** GitHub issue link · **B** pull-request link\n\n"
