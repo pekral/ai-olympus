@@ -603,16 +603,13 @@ test('agent-note mode never resolves the new comment ID to an older agent note w
 
 test(
     'the JIRA publisher chooses the decision marker only in the explicit relay mode',
-    function (array $options, array $arguments, string $namespace): void {
+    function (bool $relay): void {
         $packageDir = dirname(__DIR__, 3);
         $fixture = createJiraCommentPublisherFixture();
-        $process = new Process([
-            $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
-            ...$options,
-            'TEAM-42',
-            '-',
-            ...$arguments,
-        ], $packageDir, [
+        $publisher = $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh';
+        $command = $relay ? [$publisher, '--operator-decision', 'TEAM-42', '-'] : [$publisher, 'TEAM-42', '-', 'agent-note'];
+        $namespace = $relay ? 'operator-decision' : 'agent-note';
+        $process = new Process($command, $packageDir, [
             'FAKE_ACLI_ADF' => $fixture['adf'],
             'FAKE_ACLI_CALLS' => $fixture['calls'],
             'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
@@ -640,8 +637,8 @@ test(
         }
     },
 )->with([
-    'explicit relay' => [['--operator-decision'], [], 'operator-decision'],
-    'ordinary note' => [[], ['agent-note'], 'agent-note'],
+    'explicit relay' => [true],
+    'ordinary note' => [false],
 ]);
 
 test('the JIRA publisher updates the comment already carrying this actor\'s marker', function (): void {
