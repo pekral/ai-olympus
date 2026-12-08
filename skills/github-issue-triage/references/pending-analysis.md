@@ -16,10 +16,10 @@ skills/github-issue-triage/scripts/derive-effort.sh --assignment <assignment-fil
 
 Add an **Effort:** field after the **Priority:** field of section 11 of the report. The field names the `label=` line, the count with its method (`files-and-criteria`: the `files` and `criteria` values), the `tier` and its source, and, for `effort: large`, that the issue is a candidate for splitting. It states no hours or days. When the helper exits non-zero, publish the report without the field, name the reason in the report to the user, and leave the effort labels of the issue unchanged.
 
-The report is the one `skills/analyze-problem/templates/analysis-report.md` renders. The prose of the report follows `@skills/agent-voice/SKILL.md`. Every marker, heading, field, identifier, and link stays as this skill defines it.
+Keep the report from `skills/analyze-problem/templates/analysis-report.md` in the conversation. Render the tracker comment from the GitHub assignment template that `@skills/analyze-problem/SKILL.md` selects. Publish only that assignment body, with the same disclosure limits as the analysis skill. Follow `@skills/agent-voice/SKILL.md` for the published prose.
 
 ```bash
-skills/code-review-github/scripts/upsert-comment.sh <URL> <report-file> agent-note
+skills/code-review-github/scripts/upsert-comment.sh <URL> <assignment-file> agent-note
 ```
 
 `agent-note` is create-only: the analysis always lands as a new comment, and no earlier comment is overwritten. Never paste the analysis into the issue body.

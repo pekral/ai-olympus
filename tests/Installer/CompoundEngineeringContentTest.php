@@ -12,10 +12,7 @@ test('compound-engineering rule codifies easier-future-work and per-project comp
 
     $content = (string) file_get_contents($rulePath);
 
-    // Frontmatter: always-applied cross-cutting rule. Claude Code expresses that as the
-    // absence of a `paths` key, never as the Cursor-only `alwaysApply` this used to pin
-    // (issue #187).
-    expect($content)->not->toContain('paths:');
+    expect($content)->toContain('  - ".claude/rules/compound-engineering/general.md"');
     $content = compoundEngineeringRuleContents();
 
     // Pillar 1 — every change must make future work easier, and lessons are recorded.
@@ -52,13 +49,13 @@ test('analyze-problem skill requires pre-implementation research and a plan arti
     expect($content)->toContain('not only the files the problem description names');
     expect($content)->toContain('The sweep establishes the true scope of the work');
 
-    // The plan artifact lives on the tracker item, never in the repository.
-    expect($content)->toContain('**written plan on the tracker item**');
+    // The tracker receives the assignment. The next agent receives the technical plan in the handoff.
+    expect($content)->toContain('Publish the business assignment when the run has consent');
+    expect($content)->toContain('Keep the technical plan in the current conversation or the caller\'s handoff, outside the tracker body.');
     expect($content)->toContain('**Never write the plan into the repository:**');
     expect($content)->not->toContain('docs/plans/');
     expect($content)->toContain('upsert-comment.sh <ISSUE-URL> <body-file> analysis-plan');
     expect($content)->toContain('**A security task on a public repository is never published.**');
-    expect($content)->toContain('so the plan never goes there');
     expect($content)->toContain('Fetch within the limits');
 
     // The five mandatory parts of the plan.

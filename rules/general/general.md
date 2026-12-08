@@ -22,6 +22,11 @@ description: Project context, the project manifest, the precedence of project in
 - Never gate on user approval for work the assignment already authorizes (creating commits, opening PRs, applying review fixes mandated by the calling skill).
 - When user input is genuinely required, batch all questions into a single round; do not serialize one question at a time.
 
+## Load the rules for the activity
+
+- Read and apply `@rules/compound-engineering/general.md` before implementing or reviewing an assignment, delegating work, or working with project memory. Stay within the assignment and preserve the operator's work.
+- Read and apply `@rules/git/general.md` before applying branch policy or changing Git state, including worktrees, pulls, commits, pushes, and history rewrites. Read and apply `@rules/git/pull-requests.md` before operating on a pull request. Never push directly to the default branch.
+
 ## Verified statements only
 
 Every output an agent produces states verified facts only. This covers a reply to the user, a handoff, a pull-request description, a commit body, a code-review report, a tracker comment, and every report a skill renders. The reader acts on the output, so an estimate that reads as a fact authorizes work that the evidence does not support.

@@ -1,3 +1,10 @@
+## Tracker assignment
+
+<!-- In a standalone analysis, place the completed tracker body here. Use the existing GitHub
+issue-structure.md or JIRA issue-structure-jira.md template in create-issues-from-text, as
+the skill's Output Structure directs. Keep this enclosing heading and the companion report
+out of the tracker body. Omit this section in an inline code-review analysis. -->
+
 # Problem Analysis
 
 ## 1. Summary

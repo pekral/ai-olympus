@@ -144,7 +144,7 @@ link to read the skill itself.
 
 | Skill | What it is for |
 |-------|----------------|
-| [`analyze-problem`](../skills/analyze-problem/) | Structured problem analysis for debugging, root cause identification, and breaking down complex issues before proposing solutions |
+| [`analyze-problem`](../skills/analyze-problem/) | Verify the cause of a problem and turn the findings into a tracker assignment using the shared GitHub or Jira template. |
 | [`blast-radius-analysis`](../skills/blast-radius-analysis/) | A planned code change must be mapped to everything that depends on it before implementation starts |
 | [`analyze-support-issue`](../skills/analyze-support-issue/) | A JIRA issue from a support team needs an analysis a non-technical colleague can act on |
 | [`product-capability`](../skills/product-capability/) | A PRD or product intent is clear but the implementation constraints are not |

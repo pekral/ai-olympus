@@ -41,16 +41,14 @@ test('the always-on rules stay inside the total instruction budget', function ()
     // bytes on their own — every consumer was over before a single line
     // of its own instructions was counted.
     //
-    // The budget is half the limit. The other half belongs to the consuming project: its own
-    // `CLAUDE.md` (the one that reported the warning carries 54.5k on its own), the user's memory,
-    // and whatever rules it adds. A package that took most of the limit would leave a real project
-    // unable to stay under it, which is the failure this test exists to prevent.
+    // The current budget leaves room for a 95 000-character project AGENTS.md and
+    // 6 000 characters of other project or user instructions, as seen in a 174.9k warning.
     //
     // Always-on is read from the frontmatter, not from `ruleExtensionAlwaysOnFiles()`: a new rule
     // added without a `paths:` key costs budget whether or not anyone registered it. Bytes, not
     // characters, for the reason the per-file test above states.
     $packageDir = dirname(__DIR__, 2);
-    $budget = 75_000;
+    $budget = 47_500;
     $sizes = [];
 
     foreach (ruleTreeFiles() as $relativePath) {

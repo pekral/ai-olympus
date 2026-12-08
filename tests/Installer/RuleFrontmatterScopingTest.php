@@ -128,8 +128,10 @@ test('every rule scoped in issue #274, #275 or #277 declares exactly the `paths:
         'rules/code-review/core-analysis.md',
         'rules/code-review/general.md',
         'rules/code-review/review-process.md',
+        'rules/compound-engineering/general.md',
         'rules/compound-engineering/memory.md',
         'rules/compound-engineering/tracker.md',
+        'rules/git/general.md',
         'rules/git/pull-requests.md',
         'rules/jira/general.md',
         'rules/refactoring/general.md',
@@ -725,7 +727,7 @@ test('every rule declares exactly one of the two scopes the loader has (issue #4
     }
 
     expect($violations)->toBe([]);
-    expect($alwaysOn)->toHaveCount(5);
+    expect($alwaysOn)->toHaveCount(3);
     expect(array_intersect($alwaysOn, array_keys(ruleScopingExpectedGlobs())))->toBe([]);
 });
 
@@ -770,9 +772,7 @@ test('a rule scoped in issue #274, #275 or #277 is no longer claimed as always-o
     $alwaysOn = ruleExtensionAlwaysOnFiles();
 
     expect($alwaysOn)->toBe([
-        'rules/compound-engineering/general.md',
         'rules/general/general.md',
-        'rules/git/general.md',
         'rules/writing/general.md',
         'rules/security/general.md',
     ]);
@@ -808,7 +808,17 @@ test('every rule the instruction-budget fix scoped to its own path is named by a
     expect($unreferenced)->toBe([]);
 });
 
-test('the always-on compound-engineering rule points every tracker run at its on-demand sibling', function (): void {
+test('the startup rule directs active workflows to the scoped rules', function (): void {
+    $startup = packageSource('rules/general/general.md');
+
+    expect($startup)->toContain('Read and apply `@rules/compound-engineering/general.md` before implementing or reviewing an assignment')
+        ->toContain('delegating work, or working with project memory')
+        ->toContain('Read and apply `@rules/git/general.md` before applying branch policy or changing Git state')
+        ->toContain('Read and apply `@rules/git/pull-requests.md` before operating on a pull request')
+        ->toContain('Never push directly to the default branch.');
+});
+
+test('the compound-engineering rule points every tracker run at its on-demand sibling', function (): void {
     // The tracker workflow moved out of the always-on file to keep the total budget; the pointer is
     // what still tells a run that never touches `.claude/run/` that the file exists and applies.
     $packageDir = dirname(__DIR__, 2);

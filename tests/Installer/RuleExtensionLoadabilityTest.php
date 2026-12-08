@@ -125,6 +125,7 @@ test('the retired path of every rule scoping took off the always-on list is stil
     }
 
     // The second instruction-budget pass scoped `reports/general.md`, renamed from `.mdc` in #277.
-    expect($scopedRules)->toHaveCount(15);
+    // The startup budget for larger AGENTS.md files also scopes the Git and compound-engineering rules.
+    expect($scopedRules)->toHaveCount(17);
     expect(ruleExtensionStaleMdcReferences($corpus))->toBe($expected);
 });
