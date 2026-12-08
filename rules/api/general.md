@@ -19,6 +19,14 @@ An API is a contract with its consumers, not a thin wrapper over the database sc
 
 Do not leak internal database structure across the contract: column names, surrogate keys, join tables, enum integers, and storage-only fields stay behind a DTO / API Resource. The response exposes what the consumer needs, named for the consumer.
 
+### Backend-only changes for an independently deployed frontend
+
+When a backend-only task prepares data for a later frontend change, the deployed frontend must keep working after the backend deploys.
+
+- **Preserve the deployed API contract.** Keep the endpoint path and HTTP method, accepted requests, and response status codes. Keep the existing response fields with the same names, types, nullability, and meaning. Requests from the deployed frontend must still work without any new input.
+- **Expose the new data through a compatible extension.** Add response fields when the deployed frontend accepts unknown fields. If the deployed frontend rejects them, expose the new data through an opt-in or versioned API contract and keep the existing response compatible.
+- **Verify both contracts and describe the handoff.** Test an existing frontend request against the changed backend. Assert the existing status and field behavior and verify that the new API data is available. If the frontend lives in a separate repository, describe its follow-up in the backend PR and link the frontend task if it exists. Include the endpoint, new fields, their types and nullability, and an example response. The backend PR can ship independently. The frontend update starts using the new data after the backend is deployed.
+
 ## Resource-Oriented REST
 Endpoints represent **resources** (nouns), not actions (verbs). The HTTP method carries the action.
 
@@ -81,6 +89,7 @@ A poor API is not just a technical smell: it creates technical debt, forces expe
 
 ## CR Severity Rules
 - Mark as **Critical**:
+  - a backend-only change that breaks the API contract used by the deployed frontend or requires a coordinated frontend release
   - action/verb in the endpoint path (`/getUser`, `/createUser`, `/users/{id}/delete`, `/doPayment`) instead of a resource noun + HTTP method
   - HTTP method whose side effects violate its contract — `GET` that mutates state, or `PUT`/`DELETE` that is not idempotent on repetition
   - critical, retry-prone, state-changing operation (payment, transfer, order placement) with no `Idempotency-Key` handling, so a client retry can double-execute
