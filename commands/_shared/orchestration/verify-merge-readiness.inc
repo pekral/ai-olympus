@@ -247,7 +247,10 @@ start any carry it gives. The comparison below decides every other case.
 
 For a bug path, run a fresh review in this preparation so the test view checks the bug regression
 proof before any ready verdict. Carry forward no earlier review in place of that check. The shared
-round applies *Interactive replay before review* before starting its review dispatches.
+round applies *Interactive replay before review* before starting its review dispatches. For a newly
+delivered bug PR, also run the end-to-end step 6 review-and-fix and scoped validation checks in
+`commands/_shared/krang-workflow.inc`, using these same rounds for convergence. A bug requires
+review even when the ordinary routing would take the FAST path.
 
 When a fresh review is required, Krang drives the shared *Code review round* in
 `commands/_shared/krang-workflow.inc`, including the selected Raphael walkthrough and April's

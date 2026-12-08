@@ -562,7 +562,8 @@ test('sub-issues and the native issue type are returned when the GraphQL call su
     $output = $process->getOutput();
     removeGitHubLoaderFixture($fixture);
 
-    expect(decodedJsonField($output, 'issueType'))->toBe('Bug');
+    expect(decodedJsonField($output, 'issueType'))->toBe('Bug')
+        ->and(decodedJsonField($output, 'issueTypeComplete'))->toBeTrue();
     expect(decodedJsonField($output, 'subIssues'))->toHaveCount(1);
     expect(decodedJsonField($output, 'subIssues.0.number'))->toBe(446);
     expect(decodedJsonField($output, 'subIssues.0.labels'))->toBe(['test']);
@@ -607,6 +608,7 @@ test('a failed sub-issue GraphQL call degrades to an empty list marked incomplet
     expect($process->getExitCode())->toBe(0);
     expect(decodedJsonField($output, 'subIssues'))->toBe([]);
     expect(decodedJsonField($output, 'subIssuesComplete'))->toBeFalse();
+    expect(decodedJsonField($output, 'issueTypeComplete'))->toBeFalse();
     expect(decodedJsonField($output, 'number'))->toBe(445);
 });
 

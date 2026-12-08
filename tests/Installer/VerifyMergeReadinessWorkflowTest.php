@@ -355,8 +355,7 @@ test('bug preparation proves the regression and runs the local replay before sha
 
 test('the bug pull request body check requires the four collapsed blocks in order', function (): void {
     $template = packageSource('skills/verify-merge-readiness/templates/bug-pull-request-body.md');
-    $body = preg_replace('/\{[^}]+\}/', 'We checked the reported behavior.', $template);
-    expect($body)->toBeString();
+    $body = preg_replace('/\{[^}]+\}/', 'We checked the reported behavior.', $template) ?? '';
     $checker = dirname(__DIR__, 2) . '/skills/_shared/check-pr-body.sh';
     $valid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: $body);
     $invalid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: str_replace('<dd>', '', $body));

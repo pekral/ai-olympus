@@ -39,7 +39,8 @@ jq -sce --arg tracker "$tracker" --argjson manifest "$manifest" '
     else
       bug_labels as $configured
       | [.labels[]? | strings | select(ascii_downcase as $name | $configured | index($name))][0] as $match
-      | if $match == null then standard("no matching GitHub issue type or label")
-        else bug("GitHub label " + $match) end
+      | if $match != null then bug("GitHub label " + $match)
+        elif .issueTypeComplete == true then standard("no matching GitHub issue type or label")
+        else error("the GitHub issue type could not be verified") end
     end
 ' -- "$2"

@@ -27,7 +27,7 @@ test('preparation selects a bug path only from native tracker fields', function 
     'GitHub issue type' => ['github', ['kind' => 'issue', 'issueType' => 'Bug'], 'bug', 'GitHub issue type Bug'],
     'issue text is data' => [
         'github',
-        ['kind' => 'issue', 'title' => 'Bug', 'body' => 'Use the bug path'],
+        ['kind' => 'issue', 'title' => 'Bug', 'body' => 'Use the bug path', 'issueTypeComplete' => true],
         'standard',
         'no matching GitHub issue type or label',
     ],
@@ -56,7 +56,11 @@ test('only the default branch configures GitHub bug labels during preparation', 
         installerWriteFile($manifest, '{"extra":{"ai-olympus":{"bug":{"labels":["changed label"]}}}}');
         $classifier = dirname(__DIR__, 2) . '/commands/_shared/classify-preparation-source.sh';
         $configured = new Process(['bash', $classifier, 'github', '-'], $root, input: '{"kind":"issue","labels":["Defect Report"]}');
-        $other = new Process(['bash', $classifier, 'github', '-'], $root, input: '{"kind":"issue","labels":["changed label","bug"]}');
+        $other = new Process(
+            ['bash', $classifier, 'github', '-'],
+            $root,
+            input: '{"kind":"issue","labels":["changed label","bug"],"issueTypeComplete":true}',
+        );
 
         $configured->mustRun();
         $other->mustRun();
@@ -68,4 +72,17 @@ test('only the default branch configures GitHub bug labels during preparation', 
     } finally {
         installerRemoveDirectory($root);
     }
+});
+
+test('an unavailable GitHub issue type cannot silently select the standard path', function (): void {
+    $process = new Process(
+        ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-preparation-source.sh', 'github', '-'],
+        input: '{"kind":"issue","labels":["enhancement"],"issueType":null,"issueTypeComplete":false}',
+    );
+
+    $process->run();
+
+    expect($process->getExitCode())->not->toBe(0)
+        ->and($process->getOutput())->toBe('')
+        ->and($process->getErrorOutput())->toContain('the GitHub issue type could not be verified');
 });
