@@ -146,7 +146,7 @@ A review-only run (`/report-code-review`) passes `review-only` together with the
 
 #### Preparation completion
 
-The combined preparation report uses the review format and includes its questions in the same comment. Use the readiness verdict as the opening of the existing review template. Follow `commands/_shared/orchestration/verify-merge-readiness.inc` step 4 for inline question placement, merge decisions, and publication. The standalone review timeline and separate question write apply only to direct review requests.
+The combined preparation report uses the review format and includes its questions in the same comment. Use the readiness verdict as the opening of the existing review template. Follow the preparation caller's contract for inline question placement, merge decisions, and publication. The standalone review timeline and separate question write apply only to direct review requests.
 
 ### The GitHub shape of `Review findings`
 

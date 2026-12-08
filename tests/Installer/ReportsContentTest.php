@@ -173,7 +173,7 @@ test('the merge-readiness TL;DR obeys the JIRA banned list on a JIRA source (iss
     // tracker the source was — the one route that would have bypassed the new rule.
     expect($skill)->toContain('**On a JIRA ticket the TL;DR takes the JIRA shape, and the decisions move to the pull request.**');
     expect($skill)->toContain('A JIRA comment is written for a non-technical reader');
-    expect($skill)->toContain('On a GitHub issue publish all four items above unchanged, in one comment on the issue.');
+    expect($skill)->toContain('On a GitHub issue use the one CR comment as the `merge-readiness` record.');
 
     // Only a Critical decision reaches the ticket; the merge gate reads every decision off the PR.
     expect($skill)->toContain('A decision outside the assignment that is not
