@@ -132,8 +132,10 @@ source with a fresh review round, apply *JIRA after a fresh review round* before
    another tracker's helper, and never improvise a raw `acli` / `gh` write when the one you were
    given does not fit** — that is how a JIRA ticket ends up carrying an unformatted Wiki Markup
    comment instead of the ADF document JIRA Cloud stores (`@rules/jira/general.md` *Comments Format*).
-   For an English combined GitHub comment, pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL. Copy the options row from `skills/verify-merge-readiness/templates/decisions-before-merge.md` for every open merge decision. Keep product alternatives in the question text. If validation refuses the report, correct the draft and publish with the same flag.
-   - **GitHub issue** → `skills/code-review-github/scripts/upsert-comment.sh <ISSUE_URL> - merge-readiness`
+   For an English or Czech combined GitHub comment, pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL. Select the language of the source-issue report under `@rules/reports/general.md`. Copy the options row verbatim for each open decision from `skills/verify-merge-readiness/templates/decisions-before-merge.cs.md` for Czech or `skills/verify-merge-readiness/templates/decisions-before-merge.md` for English. Keep product alternatives in the question text. If validation refuses the report, correct the draft and publish with the same arguments.
+   - **Combined GitHub issue report in Czech** → `skills/code-review-github/scripts/upsert-comment.sh --merge-decision-count <count> --merge-decision-language cs <ISSUE_URL> - merge-readiness`
+   - **Combined GitHub issue report in English** → `skills/code-review-github/scripts/upsert-comment.sh --merge-decision-count <count> --merge-decision-language en <ISSUE_URL> - merge-readiness`
+   - **Other GitHub issue report** → `skills/code-review-github/scripts/upsert-comment.sh <ISSUE_URL> - merge-readiness`
    - **JIRA ticket** → `skills/code-review-jira/scripts/upsert-comment.sh --create <KEY|URL> -`, which
      converts the Wiki Markup source to ADF and applies it through `--body-adf` to a new comment, so
      the code-review report of the last CR run stays unchanged. On exit code 2/3 follow

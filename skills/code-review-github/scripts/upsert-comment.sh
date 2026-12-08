@@ -107,7 +107,8 @@ usage() {
 Usage: upsert-comment.sh [--create | --comment-id <ID>] <NUMBER|URL> <BODY_FILE|-> [<MARKER_KEY>]
 
   --questions-only  with --create, post the approved question paragraphs without an actor marker
-  --merge-decision-count N  validate N open decisions in an English merge-readiness comment
+  --merge-decision-count N  validate N open decisions in a merge-readiness comment
+  --merge-decision-language en|cs  select the decision template (default: en, requires --merge-decision-count)
   --report-head SHA  stamp the verified revision on a review-only tracker report
   --question-report ID  bind the separate questions to this verified main report
   --create    always POST a new comment; never look up or PATCH an existing one
@@ -128,11 +129,15 @@ REPORT_HEAD=""
 QUESTION_REPORT=""
 TARGET_COMMENT_ID=""
 MERGE_DECISION_COUNT=""
+MERGE_DECISION_LANGUAGE=""
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --merge-decision-count)
       [[ $# -ge 2 && -z "$MERGE_DECISION_COUNT" && "$2" =~ ^(0|[1-9][0-9]{0,8})$ ]] || { usage; exit 1; }
       MERGE_DECISION_COUNT="$2"; shift 2 ;;
+    --merge-decision-language)
+      [[ $# -ge 2 && -z "$MERGE_DECISION_LANGUAGE" && "$2" =~ ^(en|cs)$ ]] || { usage; exit 1; }
+      MERGE_DECISION_LANGUAGE="$2"; shift 2 ;;
     --report-head)
       [[ $# -ge 2 && -z "$REPORT_HEAD" && "$2" =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ ]] || { usage; exit 1; }
       REPORT_HEAD="$2"; shift 2 ;;
@@ -182,6 +187,9 @@ INPUT="$1"
 BODY_SRC="$2"
 MARKER_KEY="${3:-cr-comment}"
 if [[ -n "$MERGE_DECISION_COUNT" && "$MARKER_KEY" != merge-readiness ]]; then
+  usage; exit 1
+fi
+if [[ -n "$MERGE_DECISION_LANGUAGE" && -z "$MERGE_DECISION_COUNT" ]]; then
   usage; exit 1
 fi
 if [[ -n "$REPORT_HEAD" && ( "$MARKER_KEY" != cr-comment || ( "$CREATE_ONLY" == 0 && -z "$TARGET_COMMENT_ID" ) ) ]]; then
@@ -360,19 +368,23 @@ fi
 if [[ -n "$MERGE_DECISION_COUNT" ]]; then
   # shellcheck source=../../_shared/cr-header.sh
   source "$SCRIPT_DIR/../../_shared/cr-header.sh"
-  template="$SCRIPT_DIR/../../verify-merge-readiness/templates/decisions-before-merge.md"
-  options="$(awk '/^Options: / { print }' "$template")" || exit 3
+  template="$SCRIPT_DIR/../../verify-merge-readiness/templates/decisions-before-merge"
+  if [[ "$MERGE_DECISION_LANGUAGE" == cs ]]; then
+    template="${template}.cs"
+  fi
+  section="$(sed -n '1p' "${template}.md")" || exit 3
+  options="$(awk '/^(Options|Možnosti): / { print }' "${template}.md")" || exit 3
   cr_header_fence_reset
   if ! while IFS= read -r line; do
     if ! cr_header_fence_step "$line"; then printf '%s\n' "$line"; fi
-  done <<<"$BODY" | awk -v options="$options" -v expected="$MERGE_DECISION_COUNT" '
+  done <<<"$BODY" | awk -v section="$section" -v options="$options" -v expected="$MERGE_DECISION_COUNT" '
     function finish_decision() {
       if (in_decision && option_rows != 1) invalid = 1
       in_decision = option_rows = 0
     }
     /^## / {
       finish_decision()
-      in_section = ($0 == "## Decisions before merge")
+      in_section = ($0 == section)
       sections += in_section
       next
     }
@@ -383,7 +395,7 @@ if [[ -n "$MERGE_DECISION_COUNT" ]]; then
       if (in_decision && $2 != (decisions ".")) invalid = 1
       next
     }
-    /^[[:space:]]*(\*\*)?Options(\*\*)?:/ {
+    /^[[:space:]]*(\*\*)?(Options|Možnosti)(\*\*)?:/ {
       if (!in_decision || $0 != options) invalid = 1
       option_rows++
     }
