@@ -206,6 +206,7 @@ test('direct workflows continue from the host-discovered project and global skil
         ];
 
         foreach ($layouts as [$skills, $commands]) {
+            checkDiscoveredWorkflow($skills, $commands, 'build-prototype', 'build-prototype', 'build-prototype');
             checkDiscoveredWorkflow($skills, $commands, 'do-it', 'do-it', 'do-it');
             checkDiscoveredWorkflow($skills, $commands, 'verify-merge-readiness', 'prepare-issue-for-merge', 'verify-merge-readiness');
         }

@@ -106,6 +106,7 @@ test('the surviving slash command installs into the Claude Code project director
         // Before this payload existed, `commands/` reached a project through the plugin marketplace
         // only, so a Composer install left `/prepare-issue-for-merge` unavailable while every skill
         // and agent it delegates to was already installed.
+        expect(is_file($root . '/.claude/commands/build-prototype.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/do-it.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/prepare-issue-for-merge.md'))->toBeTrue();
         expect(is_file($root . '/.claude/commands/prepare-pr-for-merge.md'))->toBeTrue();
@@ -117,7 +118,7 @@ test('the surviving slash command installs into the Claude Code project director
         expect(is_file($root . '/.claude/command-support/_shared/krang-workflow.inc'))->toBeTrue();
 
         $claudeCommandFiles = glob($root . '/.claude/commands/*.md');
-        expect(is_array($claudeCommandFiles) ? count($claudeCommandFiles) : 0)->toBe(7);
+        expect(is_array($claudeCommandFiles) ? count($claudeCommandFiles) : 0)->toBe(8);
 
         // Codex has no native user-defined slash commands. Its root instructions load these
         // contracts before a user-facing skill, so both platforms use the same routing rules.
@@ -147,6 +148,7 @@ test('commands ships exactly the commands the package exposes', function (): voi
     sort($names);
 
     expect($names)->toBe([
+        'build-prototype.md',
         'do-it.md',
         'merge-next-issue.md',
         'prepare-issue-for-merge.md',
@@ -167,7 +169,7 @@ test('commands ships exactly the commands the package exposes', function (): voi
 
     // Claude discovers plugin commands recursively. Support contracts are `.inc` files, so this
     // repository exposes no nested internal command through the marketplace channel.
-    expect($markdown)->toHaveCount(7);
+    expect($markdown)->toHaveCount(8);
 });
 
 test('both installation paths are documented with the difference between them', function (): void {
