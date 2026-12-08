@@ -2,14 +2,17 @@
 """Render or apply a reviewed repository-maintenance package. See the skill for usage."""
 
 import argparse
+from contextlib import ExitStack
 import difflib
 import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 
 
 DIRECTORY = ".ai-olympus"
@@ -21,10 +24,10 @@ POINTER = b"For repository maintenance, read [.ai-olympus/maintenance.json](.ai-
 PHASES = ("install", "update", "verify")
 
 
-def git(root, *arguments, data=None):
+def git(root, *arguments):
     return subprocess.run(
         ["git", "--no-optional-locks", "-C", root, *arguments],
-        input=data, capture_output=True, check=True,
+        stdin=subprocess.DEVNULL, capture_output=True, check=True,
     ).stdout
 
 
@@ -125,18 +128,44 @@ def render(root, revision, plan):
     return before, after, patch
 
 
-def apply(root, before, after, patch):
-    if not patch:
-        return
-    for name in after:
+def apply(root, before, after):
+    pending = {}
+    for name, contents in after.items():
+        if contents == before[name]:
+            continue
         path = root / name
         if path.is_symlink() or path.parent.is_symlink():
             raise ValueError(f"Unexpected symlink at {name}.")
+        if path.exists() and not path.is_file():
+            raise ValueError(f"Expected a regular working file at {name}.")
         current = path.read_bytes() if path.exists() else None
+        if current == contents:
+            continue
         if current != before[name]:
             raise ValueError(f"Working file differs from the committed patch base: {name}")
-    git(root, "apply", "--check", "--whitespace=nowarn", "-", data=patch)
-    git(root, "apply", "--whitespace=nowarn", "-", data=patch)
+        pending[name] = contents
+
+    written = []
+    with ExitStack() as scratch:
+        replacements = {}
+        for name, contents in pending.items():
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+            staging_dir = scratch.enter_context(tempfile.TemporaryDirectory(dir=path.parent))
+            staged = Path(staging_dir) / path.name
+            staged.write_bytes(contents)
+            staged.chmod(mode)
+            replacements[name] = staged
+        try:
+            for name, staged in replacements.items():
+                staged.replace(root / name)
+                written.append(name)
+        except OSError as error:
+            if written:
+                raise OSError(f"{error}. Applied before the error: {', '.join(written)}. Retry the same approved patch.") from error
+            raise
+    return written
 
 
 def main():
@@ -153,8 +182,7 @@ def main():
         if args.mode == "apply":
             if args.approved_sha256 != digest:
                 raise ValueError("The regenerated patch does not match the approved SHA-256.")
-            apply(root, before, after, patch)
-            result = {"written": [path for path in after if before[path] != after[path]]}
+            result = {"written": apply(root, before, after)}
         else:
             prompt = f"Read {GUIDE} and run one repository maintenance pass."
             result = {
