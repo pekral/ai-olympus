@@ -267,7 +267,8 @@ JSON
     "error_class": "RuntimeException",
     "message": "Undefined index",
     "stacktrace": [{"file": "app/Foo.php", "line_number": 42, "method": "run", "in_project": true,
-      "locals": {"rows": [{"Refresh-Token": "fixture-only", "count": 2}]}}]
+      "locals": {"rows": [{"Refresh-Token": "fixture-only", "APP_KEY": "fixture-only",
+        "AWS_ACCESS_KEY_ID": "fixture-only", "count": 2}]}}]
   }, {
     "error_class": "LogicException",
     "message": "Underlying cause",
@@ -469,7 +470,7 @@ self_test() {
   run_load 'redacts sensitive values before emitting reports or summaries' 0 \
     '[(tostring | contains("fixture-only")), .latestEvent.request.url, .latestEvent.stacktrace[0].locals.rows[0],
       (.eventsSummary.metaData[] | select(.path == ["diagnostics", "api_key"]) | .topValues[0].value)]' \
-    '[false,"https://example.invalid/lists",{"Refresh-Token":"[REDACTED]","count":2},"[REDACTED]"]' '' --all-events
+    '[false,"https://example.invalid/lists",{"Refresh-Token":"[REDACTED]","APP_KEY":"[REDACTED]","AWS_ACCESS_KEY_ID":"[REDACTED]","count":2},"[REDACTED]"]' '' --all-events
   run_load 'follows full-report pagination and preserves a large report' 0 \
     '[.events, [.eventReports[].id], (.eventReports[0].metaData["unicorn orchard"].large | length),
       [.eventReports[1] | .app.releaseStage, .device.runtimeVersions, .request.httpMethod], .eventsSummary.truncated]' \
@@ -727,16 +728,21 @@ def map_frame:
 def map_exception:
   . + {errorClass: (.errorClass // .error_class), stacktrace: [(.stacktrace // [])[] | map_frame]};
 
+def normalized_event_key: ascii_downcase | gsub("[^a-z0-9]"; "");
+
+def sensitive_event_key:
+  normalized_event_key
+  | test("(token|password|passwd|secret|apikey|privatekey|signingkey|sessionid|authorization|cookie|credentials?|accesskey(id)?|accountkey|appkey|clientkey|masterkey|encryptionkey|databaseurl)s?$")
+    or test("^(auth|headers|session|env|environment|environmentvariables|dsn)$");
+
 def redact_event:
   walk(if type == "object" then
     with_entries(
-      (.key | ascii_downcase | gsub("[^a-z0-9]"; "")) as $key
-      | if ($key | test("(token|password|passwd|secret|apikey|privatekey|signingkey|sessionid|authorization|cookie|credentials?)s?$"))
-        or ($key | test("^(auth|headers|session|env|environment|clientkey|accesskey|encryptionkey)$"))
+      if (.key | sensitive_event_key)
         then .value = "[REDACTED]"
-        elif $key == "request" and (.value | type) == "object" then
+        elif (.key | normalized_event_key) == "request" and (.value | type) == "object" then
           .value |= (
-            with_entries(select(.key | ascii_downcase | gsub("[^a-z0-9]"; "")
+            with_entries(select(.key | normalized_event_key
               | test("^(body|rawbody|data|payload|postdata|query|querystring|params|parameters|form|formdata)$") | not))
             | with_entries(if (.key | ascii_downcase | test("^(url|uri)$")) and (.value | type) == "string"
                 then .value |= (split("?")[0] | split("#")[0] | sub("^(?<scheme>[a-zA-Z][a-zA-Z0-9+.-]*:)?//[^/]*@"; (.scheme // "") + "//"))
