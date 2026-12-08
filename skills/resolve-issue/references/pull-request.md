@@ -86,8 +86,8 @@ the template's form. The body describes the behavior in plain language. Keep cla
 paths, stack traces, gates, coverage results and raw tracker data in the technical evidence
 where applicable, outside the body. The merge-risk grading and readiness gates still run.
 
-At Draft creation, state any replay still pending. Before review, `donatello` updates the body
-on the verified PR and head with Raphael's actual outcome or the verified skip reason.
+At Draft creation, state any replay still pending. Before review, the implementer updates the
+body on the verified PR and head with the observed replay outcome or verified skip reason.
 Use the normal audit wrapper with `gh pr edit <PR> --body-file <file>` only for this bug-body
 update. Apply the body check above and read the updated body back through the GitHub loader. Recheck the closing or
 tracker link after the write. Keep any host-required contribution-policy outline and link or
