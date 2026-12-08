@@ -56,10 +56,11 @@ test('the installed maintenance skill generates and applies only a reviewed patc
 
         $blockers = [];
         $checks = [];
+        $missingCheckReason = 'No verification command in project rules, package scripts, or CI.';
 
         if ($stack === 'no-check') {
             installerWriteFile($root . '/package.json', '{}' . "\n");
-            $blockers[] = 'No verification command in project rules, package scripts, or CI.';
+            $blockers[] = $missingCheckReason;
         } else {
             installerWriteFile($root . '/.github/workflows/check.yml', "jobs:\n  check:\n    steps:\n      - run: $verify\n");
             $checks[] = [
@@ -108,7 +109,7 @@ test('the installed maintenance skill generates and applies only a reviewed patc
         $profile = $package['files']['.ai-olympus/maintenance.json'];
 
         if ($stack === 'no-check') {
-            expect($profile)->toContain($blockers[0])->toContain('"verify": []');
+            expect($profile)->toContain($missingCheckReason)->toContain('"verify": []');
         } else {
             expect($profile)->toContain($verify, $script, '".github/workflows/check.yml"')->toContain('"blockers": []');
         }
