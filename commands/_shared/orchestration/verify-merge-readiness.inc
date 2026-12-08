@@ -241,7 +241,7 @@ When this run moved the head with a rebase, decide it first as
 start any carry it gives. The comparison below decides every other case.
 
 - An explicit `fresh` request from *Combined review and preparation* requires a fresh review in this preparation. A review of this head and assignment already completed in this preparation satisfies the request.
-- Otherwise, when the fingerprints match, the effective PR diff is content-identical. Preserve the prior
+- When the fingerprints match, the effective PR diff is content-identical. Unless this preparation requires a fresh review, preserve the prior
   finding dispositions and do not dispatch another code-review round solely because the head SHA
   changed.
 - A missing or different fingerprint requires a fresh review.
@@ -323,7 +323,10 @@ In the final report command, `april` uses *Merge-preparation consolidation mode*
 
 For `report format: code review`, use `@skills/pr-summary/SKILL.md` *Preparation completion*. On GitHub and Bugsnag render `Review findings` in place of `How to test`. Place clarifying questions with their criteria or findings, and put open merge decisions in `Decisions before merge`. State each question once in the comment. Follow the source tracker's language rule for a CR comment. A preparation request on its own keeps `What changed` and `How to test` on GitHub and Bugsnag, and the standard JIRA shape on JIRA.
 
-On a GitHub issue also include the exact head SHA, effective diff fingerprint, quality-gate result, PR link, and issue link. When the project forbids helper agents, include `Review independence: not independent — helper agents are forbidden for this project` where the tracker permits it (`commands/_shared/orchestration/helper-agents.inc` *Report lines*).
+On a GitHub issue also include these fields:
+
+- the exact head SHA, effective diff fingerprint, quality-gate result, PR link, and issue link;
+- when the project forbids helper agents, the line `Review independence: not independent — helper agents are forbidden for this project` (`commands/_shared/orchestration/helper-agents.inc` *Report lines*).
 
 The `## Decisions before merge` section is written for a human who reads it once and answers. Write
 it in the assignment language, and translate its heading. Render it from
@@ -332,7 +335,7 @@ JIRA): one numbered block for every open decision of the brief, the reply line, 
 `### Already decided` lines from the brief's `## Decided before merge`. On the pull request, put questions answered in the review-report discussion under `### Already decided` with the answerer and the exact reply URL. Put outstanding new questions in `## Decisions before merge`. Record passing pinned-head calendar or fixed-time tests and their concrete inputs under Evidence.
 Never omit the section, because the merge gate reads it.
 
-**On a JIRA ticket use the JIRA CR shape and keep the merge decision record on the pull request.**
+**On a JIRA ticket the TL;DR takes the JIRA shape, and the decisions move to the pull request.**
 `@rules/reports/general.md` *A JIRA comment is written for a non-technical reader* bans the head
 SHA, the diff fingerprint, and the quality-gate result from a JIRA comment, and it is binding on
 this TL;DR like on every other. The evidence is not lost: the merge gate reads those values off the
