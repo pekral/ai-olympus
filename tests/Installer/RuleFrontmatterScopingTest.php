@@ -815,7 +815,10 @@ test('the startup rule directs active workflows to the scoped rules', function (
         ->toContain('delegating work, or working with project memory')
         ->toContain('Read and apply `@rules/git/general.md` before applying branch policy or changing Git state')
         ->toContain('Read and apply `@rules/git/pull-requests.md` before operating on a pull request')
-        ->toContain('Never push directly to the default branch.');
+        ->toContain('Never push directly to the default branch.')
+        ->toContain(
+            'Before running builds, tests, dependency installs, or other heavy project commands, apply the gate placement and shared resource locks in `@rules/git/general.md`.',
+        );
 });
 
 test('the compound-engineering rule points every tracker run at its on-demand sibling', function (): void {
