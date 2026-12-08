@@ -26,6 +26,7 @@ description: Project context, the project manifest, the precedence of project in
 
 - Read and apply `@rules/compound-engineering/general.md` before implementing or reviewing an assignment, delegating work, or working with project memory. Stay within the assignment and preserve the operator's work.
 - Read and apply `@rules/git/general.md` before applying branch policy or changing Git state, including worktrees, pulls, commits, pushes, and history rewrites. Read and apply `@rules/git/pull-requests.md` before operating on a pull request. Never push directly to the default branch.
+- Apply `@rules/git/general.md` *Worktrees / Workspaces* before ending a run that created temporary files, branches, or worktrees.
 
 ## Verified statements only
 
