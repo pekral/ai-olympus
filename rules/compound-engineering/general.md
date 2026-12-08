@@ -1,5 +1,7 @@
 ---
 description: Compound engineering — every change must make future work easier; the code-review memory is read only when a Critical finding is open.
+paths:
+  - ".claude/rules/compound-engineering/general.md"
 ---
 
 ## Compound Engineering
@@ -12,13 +14,13 @@ Compound engineering is **not** "let the AI write the code". It is a system wher
 
 ## Compound Memory — the companion file
 
-Durable solutions of resolved Critical code-review findings live in a per-user, git-ignored SQLite database, `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex). The sections that govern it live in `@rules/compound-engineering/memory.md`, not in this file: *Compound Memory (per project)*, with *Where to store it*, *Entry fields*, *Read protocol* (with *Per-dispatch memory slice*), *Write protocol*, and the one-time migration of the legacy `docs/memory/PROJECT_MEMORY.md`. That file loads on demand, so this file stays inside the total instruction budget Claude Code enforces across every always-on file.
+Durable solutions of resolved Critical code-review findings live in a per-user, git-ignored SQLite database, `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex). The sections that govern it live in `@rules/compound-engineering/memory.md`, not in this file: *Compound Memory (per project)*, with *Where to store it*, *Entry fields*, *Read protocol* (with *Per-dispatch memory slice*), *Write protocol*, and the one-time migration of the legacy `docs/memory/PROJECT_MEMORY.md`.
 
 - **A run that reads, slices, or writes the code-review memory reads and applies `@rules/compound-engineering/memory.md` first.** Reading the memory file itself attaches the rule. Every skill and agent that reads or writes the memory names the file.
 
 ## Tracker workflow — the companion file
 
-The sections that govern a run taking its assignment from a tracker item live in `@rules/compound-engineering/tracker.md`, not in this file: *Analyze every comment before you act on a tracker assignment*, *Fix the cause first, then repair the data it already wrote*, *Claim a tracker issue before working on it*, *Tracker status tracks the phase of work*, *Ready to deploy on the operator's word*, *Every pull request links back to its tracker issue*, *File deferred points as follow-up tracker issues*, *Label tracker issues, and keep the labels true*, and *Triage every GitHub issue an agent creates, right after it is created*. That file loads on demand, so this file stays inside the total instruction budget Claude Code enforces across every always-on file.
+The sections that govern a run taking its assignment from a tracker item live in `@rules/compound-engineering/tracker.md`, not in this file: *Analyze every comment before you act on a tracker assignment*, *Fix the cause first, then repair the data it already wrote*, *Claim a tracker issue before working on it*, *Tracker status tracks the phase of work*, *Ready to deploy on the operator's word*, *Every pull request links back to its tracker issue*, *File deferred points as follow-up tracker issues*, *Label tracker issues, and keep the labels true*, and *Triage every GitHub issue an agent creates, right after it is created*.
 
 - **A run that reads, claims, updates, links, labels, or files a tracker item reads and applies `@rules/compound-engineering/tracker.md` first.** Every skill and agent that performs one of those steps names the file.
 

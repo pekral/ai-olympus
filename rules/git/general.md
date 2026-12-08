@@ -1,5 +1,7 @@
 ---
 description: Unified Git workflow, commits and pull request rules
+paths:
+  - ".claude/rules/git/general.md"
 ---
 
 ## Branch Context
@@ -79,7 +81,7 @@ description: Unified Git workflow, commits and pull request rules
 
 ## Pull requests and merging — the companion file
 
-The sections that govern a pull request live in `@rules/git/pull-requests.md`, not in this file: *Issue Linking*, *Pull Requests* (with *Draft pull requests*), *PR Lifecycle*, and *Merging* (with the *HOTFIX*, *`FAST`-tier*, and *Dependency-only* pull-request cases). That file loads on demand, so this file stays inside the total instruction budget Claude Code enforces across every always-on file.
+The sections that govern a pull request live in `@rules/git/pull-requests.md`, not in this file: *Issue Linking*, *Pull Requests* (with *Draft pull requests*), *PR Lifecycle*, and *Merging* (with the *HOTFIX*, *`FAST`-tier*, and *Dependency-only* pull-request cases).
 
 - **A run that opens, describes, links, reviews, promotes, or merges a pull request reads and applies `@rules/git/pull-requests.md` first.** Every skill and agent that performs one of those steps names the file.
 

@@ -1139,6 +1139,23 @@ test('analyze-problem report template carries the mandatory Sources section (iss
     expect($template)->toContain('### External References');
 });
 
+test('analyze-problem renders the same tracker assignments as the issue writer', function (): void {
+    $skill = packageSource('skills/analyze-problem/SKILL.md');
+    $report = packageSource('skills/analyze-problem/templates/analysis-report.md');
+
+    expect($skill)
+        ->toContain('`@rules/compound-engineering/assignment.md` *A business-only assignment*')
+        ->toContain('`@skills/create-issues-from-text/templates/issue-structure.md`')
+        ->toContain('`@skills/create-issues-from-text/templates/issue-structure-jira.md`')
+        ->toContain('Publish only the rendered assignment body.')
+        ->toContain('Keep code locations, implementation choices, test commands, and source evidence in the technical handoff.')
+        ->toContain('In an inline code-review lens, return the technical analysis to the caller without drafting or publishing a tracker assignment.');
+
+    expect($report)->toStartWith("## Tracker assignment\n")
+        ->toContain('Keep this enclosing heading and the companion report')
+        ->toContain('out of the tracker body.');
+});
+
 test('analyze-problem classifies and surfaces the task type up front (issue #42)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $skill = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');

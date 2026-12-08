@@ -510,16 +510,9 @@ function ruleExtensionStaleMdcReferences(array $textFiles): array
  * test agree with whatever the file happens to say.
  *
  * Issue #274 took four rules off this list by scoping them (see `ruleScopingExpectedGlobs()`).
- * The first four entries below are always-on because they govern something every run produces
- * rather than a file type a run may or may not touch: `compound-engineering` (principles only,
- * since issue #275 split its dispatch-time orchestration mechanics into a scoped
- * `orchestration.md` sibling, and since the instruction-budget fix its tracker workflow into a
- * scoped `tracker.md` sibling — see `ruleScopingExpectedGlobs()`) governs the memory contract every
- * run follows, `general` governs the project-context and default-AI-behavior
- * baseline every run follows regardless of which file type it touches (split out of
- * `php/core-standards.md` in issue #281, because scoping that file to `**\/*.php` in issue #274
- * stopped those two sections reaching a run that touches no PHP file), `git` governs every commit
- * and pull request, and `writing` governs every sentence an agent writes.
+ * The always-on general rule governs project context and agent behavior. It points to the
+ * compound-engineering and Git rules when their workflows start. The writing rule applies to
+ * every output.
  *
  * Issue #45 added seven more, on the reasoning that each governs an *activity* — reviewing a
  * diff, talking to JIRA, refactoring, publishing a report, reading external content — no path glob
@@ -529,20 +522,16 @@ function ruleExtensionStaleMdcReferences(array $textFiles): array
  * 344 317 bytes, so every consuming project exceeded it before its own `CLAUDE.md` was counted.
  * The three code-review files, `jira/general.md` and `refactoring/general.md` are now scoped to
  * their own installed path (see `ruleScopingGlobsAddedByTotalBudget()`), and the tracker-workflow
- * sections of `compound-engineering/general.md` moved into the scoped `tracker.md` sibling. Two of
- * the seven stay here: `reports/general.md` governs every report an agent publishes, and
- * `security/general.md` is the Untrusted Content Boundary, which must be present on exactly the
- * runs where external content arrives unannounced — the variant `CHANGELOG.md` records as rejected
- * under issue #12 still holds for it. `InstructionFileSizeTest.php` measures what this list costs.
+ * sections of `compound-engineering/general.md` moved into the scoped `tracker.md` sibling.
+ * `security/general.md` stays always-on because external content can arrive unannounced.
+ * `InstructionFileSizeTest.php` measures what the baseline costs.
  *
  * @return array<int, string>
  */
 function ruleExtensionAlwaysOnFiles(): array
 {
     return [
-        'rules/compound-engineering/general.md',
         'rules/general/general.md',
-        'rules/git/general.md',
         'rules/writing/general.md',
         'rules/security/general.md',
     ];
@@ -684,6 +673,7 @@ function ruleScopingGlobsAddedByTotalBudget(): array
         'rules/code-review/core-analysis.md' => ['.claude/rules/code-review/**'],
         'rules/code-review/general.md' => ['.claude/rules/code-review/**'],
         'rules/code-review/review-process.md' => ['.claude/rules/code-review/**'],
+        'rules/compound-engineering/general.md' => ['.claude/rules/compound-engineering/general.md'],
         'rules/compound-engineering/memory.md' => [
             '.claude/run/**',
             'docs/memory/**',
@@ -693,6 +683,7 @@ function ruleScopingGlobsAddedByTotalBudget(): array
             '.claude/run/**',
             '.claude/rules/compound-engineering/tracker.md',
         ],
+        'rules/git/general.md' => ['.claude/rules/git/general.md'],
         'rules/git/pull-requests.md' => ['.claude/run/**', '.claude/rules/git/pull-requests.md'],
         'rules/jira/general.md' => ['.claude/rules/jira/**'],
         'rules/refactoring/general.md' => ['.claude/rules/refactoring/**'],
@@ -720,7 +711,7 @@ function codeReviewOnDemandCompanionGlobs(): array
 }
 
 /**
- * The git rule set as one string: the always-on `general.md` plus the on-demand
+ * The git rule set as one string: the Git workflow in `general.md` plus the
  * `pull-requests.md` its pull-request and merge sections moved into to keep the always-on total
  * inside the instruction budget. A test asking whether the git rules state something asks it of
  * both, so the split cannot make an assertion pass or fail by which file a sentence landed in.
@@ -932,9 +923,11 @@ function ruleScopingConsumerPathsOutsideAppTree(): array
         '.claude/rules/code-review/publishing-cases.md',
         '.claude/rules/code-review/review-rounds.md',
         '.claude/rules/code-review/several-pull-requests.md',
+        '.claude/rules/compound-engineering/general.md',
         '.claude/rules/compound-engineering/tracker.md',
         '.claude/rules/jira/general.md',
         '.claude/rules/refactoring/general.md',
+        '.claude/rules/git/general.md',
         '.claude/rules/git/pull-requests.md',
         '.claude/rules/compound-engineering/memory.md',
         '.claude/rules/reports/general.md',

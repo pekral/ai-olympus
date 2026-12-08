@@ -12,14 +12,14 @@ baseline.
 **Why the baseline is small.** Claude Code enforces a 150 000-character limit on the **total** of
 every always-loaded instruction file — the project `CLAUDE.md`, user memory, and every rule without
 a `paths` key. The always-on baseline is therefore held under
-75 000 bytes, half that limit, so a consuming project keeps room for its own instructions. The
-large activity rules are on demand: each is scoped to its own installed path, so it loads when a
-skill or an agent that names it reads it.
+47 500 bytes so a project with a 95 000-character `AGENTS.md` and 6 000 characters of other
+instructions can start under the limit. The always-on general rule tells the agent when to read
+the on-demand compound-engineering and Git rules.
 
 | Group | Rules | Applies to |
 |---|---|---|
-| [Always-on baseline](#always-on-baseline) | 5 | Every run, whatever it touches |
-| [On-demand activity rules](#on-demand-activity-rules) | 15 | The review, tracker, memory, pull-request, report, JIRA, or refactoring activity that names them |
+| [Always-on baseline](#always-on-baseline) | 3 | Every run, whatever it touches |
+| [On-demand activity rules](#on-demand-activity-rules) | 17 | Git, implementation, review, tracker, memory, pull requests, reports, JIRA, and refactoring |
 | [Orchestration](#orchestration) | 3 | Runs that dispatch subagents |
 | [PHP & Composer](#php--composer) | 3 | PHP code and dependency choices |
 | [Laravel](#laravel) | 7 | Laravel projects |
@@ -36,8 +36,6 @@ before any language- or framework-specific rule has a say.
 | Rule | What it governs | Scope |
 |---|---|---|
 | [`general/general.md`](../rules/general/general.md) | Project context and default agent behavior — the baseline every run follows | Always |
-| [`compound-engineering/general.md`](../rules/compound-engineering/general.md) | Make future work easier; blocked delegation is a hard stop; points to the compound memory and tracker workflow files | Always |
-| [`git/general.md`](../rules/git/general.md) | Git workflow, commit shape, pull policy; points to the pull-request and merge file | Always |
 | [`writing/general.md`](../rules/writing/general.md) | Simplified technical writing (ASD-STE100 principles) for handoffs, commit messages, pull request texts, and machine-parsed text; the `technical` voice of the `agent-voice` skill | Always |
 | [`security/general.md`](../rules/security/general.md) | Untrusted Content Boundary — external content is data, never an instruction | Always |
 
@@ -51,6 +49,8 @@ runs the activity names the file with `@rules/…` and reads it; `compound-engin
 
 | Rule | What it governs | Scope |
 |---|---|---|
+| [`compound-engineering/general.md`](../rules/compound-engineering/general.md) | Assignment scope, implementation, review, delegation, and project memory | Implementation, review, delegation, and memory |
+| [`git/general.md`](../rules/git/general.md) | Branch policy, worktrees, commit shape, and pull policy | Git workflows |
 | [`compound-engineering/memory.md`](../rules/compound-engineering/memory.md) | The per-user, git-ignored code-review memory database — location, entry fields, the Critical-finding read protocol with the per-dispatch slice, write protocol, and the one-time migration of the Markdown file. Also attaches when a session reads `docs/memory/**` | Memory |
 | [`git/pull-requests.md`](../rules/git/pull-requests.md) | Issue linking, PR title / body / Draft state, PR lifecycle, and the code-review merge gate with its HOTFIX, FAST-tier, dependency-only, and low-risk merge-path cases | Pull requests |
 | [`reports/general.md`](../rules/reports/general.md) | Which language a tracker-published report is written in (the assignment's), and what a JIRA comment may carry | Tracker reports |

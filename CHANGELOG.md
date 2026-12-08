@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- `analyze-problem` uses the shared tracker assignment templates for GitHub and Jira and keeps technical evidence in the analysis handoff.
+- AI Olympus loads Git and compound-engineering rules when the workflow needs them, leaving room at startup for larger project instruction files.
 - Jira assignment decisions relayed at the operator’s request carry a dedicated marker. Ordinary agent notes do not change the assignment (#870).
 - Bugsnag event reports redact sensitive fields before agents receive the reports or their summaries. Repository code and prompts refer to credentials by environment-variable name.
 - Bugsnag comment publishing keeps runtime credentials out of process arguments (#871).
