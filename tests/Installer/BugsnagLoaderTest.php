@@ -127,28 +127,39 @@ test('Bugsnag updates the bound marked report and posts only the separate questi
 #!/usr/bin/env bash
 set -euo pipefail
 method=GET
+output=''
 url="${!#}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -X) method="$2"; shift ;;
+    -o) output="$2"; shift ;;
   esac
   shift
 done
 printf '%s %s\n' "$method" "$url" >> "$FIXTURE/calls"
-case "$method $url" in
-  'GET https://api.bugsnag.com/user/organizations') echo '[{"id":"11","slug":"acme"}]' ;;
-  'GET https://api.bugsnag.com/organizations/11/projects?'*) echo '[{"id":"22","slug":"app"}]' ;;
-  'GET https://api.bugsnag.com/projects/22/errors/aa/comments')
-    jq -s '.' "$FIXTURE/stored" ;;
-  'PATCH https://api.bugsnag.com/comments/33')
-    jq -c '{id:"33",collaborator:{id:"44"},message}' > "$FIXTURE/stored"
-    cat "$FIXTURE/stored" ;;
-  'POST https://api.bugsnag.com/projects/22/errors/aa/comments')
-    jq -c '{id:"55",collaborator:{id:"44"},message}' > "$FIXTURE/questions"
-    cat "$FIXTURE/questions" ;;
-  *) exit 99 ;;
-esac
-printf '\n200'
+response_body() {
+  case "$method $url" in
+    'GET https://api.bugsnag.com/user/organizations') echo '[{"id":"11","slug":"acme"}]' ;;
+    'GET https://api.bugsnag.com/organizations/11/projects?'*) echo '[{"id":"22","slug":"app"}]' ;;
+    'GET https://api.bugsnag.com/projects/22/errors/aa/comments')
+      jq -s '.' "$FIXTURE/stored" ;;
+    'PATCH https://api.bugsnag.com/comments/33')
+      jq -c '{id:"33",collaborator:{id:"44"},message}' > "$FIXTURE/stored"
+      cat "$FIXTURE/stored" ;;
+    'POST https://api.bugsnag.com/projects/22/errors/aa/comments')
+      jq -c '{id:"55",collaborator:{id:"44"},message}' > "$FIXTURE/questions"
+      cat "$FIXTURE/questions" ;;
+    *) exit 99 ;;
+  esac
+}
+
+body="$(response_body)"
+if [[ -n "$output" ]]; then
+  printf '%s\n' "$body" > "$output"
+  printf '%s' 200
+else
+  printf '%s\n%s' "$body" 200
+fi
 SH);
     chmod($script, 0700);
     file_put_contents($directory . '/stored', json_encode([

@@ -12,12 +12,30 @@ use Symfony\Component\Process\Process;
 const AUDIT_WRAPPER_FAKE_CURL = <<<'BASH'
 #!/usr/bin/env bash
 url="${*: -1}"
+output=''
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) output="$2"; shift ;;
+  esac
+  shift
+done
+
+respond() {
+  local body="$1" status="$2"
+  if [[ -n "$output" ]]; then
+    printf '%s\n' "$body" > "$output"
+    printf '%s' "$status"
+  else
+    printf '%s\n%s' "$body" "$status"
+  fi
+}
+
 case "$url" in
-*/user/organizations*) printf '%s\n%s' '[{"slug":"o","id":"1"}]' 200 ;;
-*/organizations/1/projects*) printf '%s\n%s' '[{"slug":"p","id":"2"}]' 200 ;;
+*/user/organizations*) respond '[{"slug":"o","id":"1"}]' 200 ;;
+*/organizations/1/projects*) respond '[{"slug":"p","id":"2"}]' 200 ;;
 */comments)
   cat >/dev/null
-  printf '%s\n%s' '{"id":"c9"}' "${FAKE_HTTP:-201}"
+  respond '{"id":"c9"}' "${FAKE_HTTP:-201}"
   ;;
 *) exit 7 ;;
 esac
