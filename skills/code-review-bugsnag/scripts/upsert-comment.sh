@@ -103,11 +103,10 @@ COMMENTS_URL="$API/projects/$PROJ_ID/errors/$ERROR_ID/comments"
 ERROR_TARGET="$ORG_SLUG/$PROJ_SLUG/$ERROR_ID"
 
 write_comment() {
-  local method="$1" endpoint="$2" message="$3" response http rc=0
-  response="$(jq -n --arg message "$message" '{message:$message}' | curl -sS -w $'\n%{http_code}' \
-    -X "$method" \
-    -H "Authorization: token $TOKEN" -H "X-Version: 2" -H "Content-Type: application/json" \
-    --data @- "$endpoint")" || rc=$?
+  local method="$1" endpoint="$2" message="$3" payload response http rc=0
+  payload="$(printf '%s' "$message" | jq -Rs '{message:.}')" || return 3
+  # stdin carries the authorization header. Curl reads the JSON body from fd 3.
+  response="$(bsnag_curl -w $'\n%{http_code}' -X "$method" --data-binary @/dev/fd/3 "$endpoint" 3<<<"$payload")" || rc=$?
   http="${response##*$'\n'}"
   if [[ "$rc" -ne 0 || ! "$http" =~ ^2[0-9][0-9]$ ]]; then
     local detail="$method write unconfirmed"

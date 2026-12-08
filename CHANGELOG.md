@@ -6,6 +6,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 - Jira assignment decisions relayed at the operator’s request carry a dedicated marker. Ordinary agent notes do not change the assignment (#870).
 - Bugsnag event reports redact sensitive fields before agents receive the reports or their summaries. Repository code and prompts refer to credentials by environment-variable name.
+- Bugsnag comment publishing keeps runtime credentials out of process arguments (#871).
 - `/build-prototype` builds a runnable prototype, exercises the assignment interactively, and fixes the defects found in the walkthrough. The prototype stays local for handoff.
 - Repository owners can generate a maintenance profile, agent guide, and reviewable Git patch from a project’s rules and checks. Applying the profile requires explicit approval and starts no maintenance run.
 - Bug preparation accepts Bugsnag references and classifies GitHub and JIRA issues by tracker fields. It requires a synthetic regression fixture and proof that the test fails without the fix, replays reachable scenarios before review, and prepares a plain-language draft pull request.

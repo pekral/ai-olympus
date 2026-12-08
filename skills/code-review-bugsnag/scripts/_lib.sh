@@ -78,17 +78,20 @@ bsnag_resolve_org_id() {
   printf '%s' "$id"
 }
 
+# The authorization header stays on stdin for both reads and writes.
+bsnag_curl() {
+  curl -q -s --globoff -H @- -H 'X-Version: 2' -H 'Content-Type: application/json' "$@" \
+    <<<"Authorization: token ${TOKEN}"
+}
+
 # bsnag_get_page <url> <headers-file> <body-file> <what> [allow-missing].
-# Curl writes the payload straight to disk and reads the authorization header
-# from stdin. Diagnostics never copy response bodies or headers.
+# Curl writes the payload straight to disk. Diagnostics never copy it.
 bsnag_get_page() {
   local url="$1" headers="$2" body="$3" what="$4" allow_missing="${5:-false}"
   local http retry_after
   local retries=0
   while :; do
-    if ! http="$(curl -q -s --globoff -w '%{http_code}' -D "$headers" -o "$body" \
-      -H @- -H 'X-Version: 2' -H 'Content-Type: application/json' "$url" \
-      <<<"Authorization: token ${TOKEN}")"; then
+    if ! http="$(bsnag_curl -w '%{http_code}' -D "$headers" -o "$body" "$url")"; then
       echo "${PROG}: network error $what" >&2
       return 3
     fi
