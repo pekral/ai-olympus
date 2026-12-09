@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: The combined Czech GitHub review requires a visible cause and omits the overview and unanswered-decision placeholder before publication. Per operator request.
 - 🐛 **Fixed**: The combined Czech GitHub review validates the Czech A/B/C choices before the first publish. Per operator request.
 - 📋 **Added**: The API rules require backend-only changes to preserve the deployed frontend contract, expose new data compatibly, and document the follow-up for a separate frontend repository. Per operator request.
 

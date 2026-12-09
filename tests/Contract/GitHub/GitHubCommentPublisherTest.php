@@ -345,10 +345,18 @@ test('a combined GitHub report refuses malformed merge decision options before p
     'three letters with the wrong meanings' => ["### 1. Link type\nOptions: **A** file as a follow-up issue · **B** implement in this PR · **C** drop"],
 ]);
 
-test('a Czech combined GitHub report publishes Czech choices in the first write', function (): void {
+test('a Czech combined GitHub report publishes the template and Czech choices in the first write', function (string $answered): void {
     $fixture = createGitHubCommentPublisherFixture();
     $body = <<<'MARKDOWN'
     Připraveno ke sloučení po zodpovězení otázky.
+
+    ## Co se změnilo
+
+    **Problém:** Chyběl příklad použití.
+
+    **Příčina:** Dokumentace popisovala jen jednotlivé příkazy.
+
+    **Výsledek:** Dokumentace teď ukazuje společný běh.
 
     ## Rozhodnutí před sloučením
 
@@ -357,6 +365,7 @@ test('a Czech combined GitHub report publishes Czech choices in the first write'
     Možnosti: **A** zapracovat v tomto PR · **B** založit navazující úkol · **C** bod vypustit
     Doporučení: **B** — Druhý příklad je mimo zadání.
     MARKDOWN;
+    $body .= $answered;
 
     try {
         $process = runGitHubCommentPublisher($fixture, [
@@ -375,11 +384,41 @@ test('a Czech combined GitHub report publishes Czech choices in the first write'
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }
-});
+})->with([
+    'no answered decision' => [''],
+    'an answered decision with its source' => ["\n\n### Už rozhodnuto\n- Ukázková věta — C — maintainer — [odpověď](https://github.com/acme/widgets/issues/42#issuecomment-286)"],
+]);
+
+test('a Czech combined GitHub report refuses a draft that violates the template before writing', function (string $beforeDecisions, string $afterDecisions): void {
+    $fixture = createGitHubCommentPublisherFixture();
+    $body = $beforeDecisions . "\n\n## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n"
+        . 'Možnosti: **A** zapracovat v tomto PR · **B** založit navazující úkol · **C** bod vypustit'
+        . $afterDecisions;
+
+    try {
+        $process = runGitHubCommentPublisher($fixture, [
+            'FAKE_GH_RESPONSE' => '{"id":950,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-950"}',
+        ], $body, 'merge-readiness', ['--merge-decision-count', '1', '--merge-decision-language', 'cs']);
+        $calls = (string) file_get_contents($fixture['calls']);
+
+        expect($process->getExitCode())->toBe(3)
+            ->and($process->getErrorOutput())->toContain('Czech report needs one visible Příčina')
+            ->and($calls)->not->toContain('-X POST', '-X PATCH');
+    } finally {
+        removeGitHubCommentPublisherFixture($fixture);
+    }
+})->with([
+    'missing cause' => ["## Co se změnilo\n\n**Výsledek:** Dokumentace má příklad.", ''],
+    'blank cause' => ["## Co se změnilo\n\n**Příčina:**", ''],
+    'cause shown only in a code block' => ["## Co se změnilo\n\n```text\n**Příčina:** Chyběl popis společného běhu.\n```", ''],
+    'extra overview' => ["## Přehled\n\nKontroly prošly.\n\n## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", ''],
+    'empty answered subsection' => ["## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", "\n\n### Už rozhodnuto"],
+    'answered subsection with a placeholder' => ["## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", "\n\n### Už rozhodnuto\n- nic"],
+]);
 
 test('a Czech combined GitHub report refuses English choices before any write', function (string $options): void {
     $fixture = createGitHubCommentPublisherFixture();
-    $body = "## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n" . $options;
+    $body = "## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.\n\n## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n" . $options;
 
     try {
         $process = runGitHubCommentPublisher($fixture, [], $body, 'merge-readiness', ['--merge-decision-count', '1', '--merge-decision-language', 'cs']);

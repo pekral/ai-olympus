@@ -47,6 +47,15 @@
        `**Vedlejší přínos:**`, `**Na jiný ticket:**`, `## Jak otestovat`. Never mix
        an English heading with assignment-language prose.
 
+     Czech combined review and merge preparation
+       Start with the readiness verdict and follow it with `## Co se změnilo`.
+       Keep `**Příčina:**` as a separate field with one evidenced cause. When the
+       cause could not be verified, state that in the field. Omit `## Přehled`.
+       Put the technical evidence the caller requires under `## Důkazy ke sloučení`
+       before the closing links. Use the Czech merge-decision template for the
+       questions and include `### Už rozhodnuto` only when the brief has an answered
+       decision with its author and link.
+
      Length
        There is no word budget. The report is as long as the facts it carries and
        no longer — see `@skills/pr-summary/SKILL.md` *Length follows the facts*.
