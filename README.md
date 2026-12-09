@@ -5,7 +5,7 @@
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/pekral/ai-olympus.svg?style=flat-square)](https://packagist.org/packages/pekral/ai-olympus)
 [![MIT Licensed](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE)
-![Pull Request Quality Checks](https://github.com/pekral/ai-olympus/workflows/Pull%20Request%20Quality%20Checks/badge.svg)
+[![Pull Request Quality Checks](https://github.com/pekral/ai-olympus/actions/workflows/pr.yml/badge.svg?branch=master)](https://github.com/pekral/ai-olympus/actions/workflows/pr.yml)
 [![Total Downloads](https://img.shields.io/packagist/dt/pekral/ai-olympus.svg?style=flat-square)](https://packagist.org/packages/pekral/ai-olympus)
 
 </div>
@@ -18,14 +18,14 @@ AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-s
 - Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
 - Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
 
-CI installs the package into a clean Composer project on PHP 8.2, 8.3, 8.4, 8.5, and 8.6 and checks that the Claude Code, Codex, Cursor, and Antigravity files are written. The full quality checks run on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4; on PHP 8.2 and 8.3 CI lints every tracked PHP file, including the scripts under `skills/`, and `bin/ai-olympus`. It does not run the agents inside any host, so availability and permissions still depend on your agent host. The Claude Code plugin channel needs no PHP; CI checks its manifests but does not install it into Claude Code.
+CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks on PHP 8.4 through 8.6. Agent availability and permissions depend on your host.
 
 ## Installation
 
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.5 --dev
+composer require pekral/ai-olympus:0.6.6 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -34,7 +34,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.5`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.6`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -104,11 +104,7 @@ a regression test and replays the reported scenario locally before review when t
 or HTTP API path and interactive testing is enabled. Preparation ends with `/report-code-review`,
 which publishes the final report to the source tracker.
 
-In Cursor, restart after installation and invoke the matching workflow from the shared `.agents/skills` directory. Generated `.cursor/rules`, including the always-apply `.cursor/rules/ai-olympus-compatibility.mdc`, and `.cursor/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`.
-
-Cursor has no documented native project command menu for these workflows, so use the matching skill. The compatibility rule uses the existing `.codex/run` private runtime; immediately before every private write it requires a pure gate-record preflight for the whole run root and concrete target. The preflight refuses a non-ignored, tracked, or symlinked path without reading private data or writing files. No native read-only field is declared because it does not prove that private run, audit, and trusted-copy writes remain available. The installer and CI verify generated files, not interactive Cursor loading.
-
-In Google Antigravity, restart after installation and invoke the matching shared skill from `.agents/skills`. Generated `.agents/rules`, including the always-on `.agents/rules/ai-olympus-compatibility.md`, and `.agents/agents` wrappers carry the compatibility aliases for imported rules, skills, roles, and command contracts; shared command support stays in `.codex/commands`. Antigravity has no installed native workflow menu, so `.agents/workflows` is not installed. The compatibility rule maps a canonical `krang` `Task` availability check and dispatch to documented `invoke_subagent`, then waits for Antigravity's documented completion notification and completed handoff before the next pipeline step; it passes no Claude-only task flags, model names, tool lists, or invented wait API. The wrappers use `model: inherit`; they do not declare native commands, tools, or a `readonly` capability. Each native rule, including metadata, is at most 24,000 bytes; the installer writes an ordered index and same-trigger parts for a longer canonical rule, and the manifest names every nested index and part. The compatibility rule uses the same `.codex/run` private runtime and pure whole-root and concrete-target preflight. The installer and CI verify generated files, not interactive Antigravity discovery, permissions, or GUI behavior.
+In Cursor and Google Antigravity, restart after installation and invoke the matching workflow from `.agents/skills`. See [where skills are installed](docs/installation.md#where-skills-are-installed) for generated rules and agent wrappers for each host.
 
 The installer puts the same 82 skills, including their scripts and references, in `.claude/skills` and `.agents/skills`. Select the installed name offered by Codex if it includes a namespace. If newly installed skills do not appear, restart Codex.
 
@@ -153,7 +149,7 @@ When interactive testing is selected, `raphael` runs the walkthrough while `leon
 
 `krang` routes page redesign to `michelangelo`, context retrieval to `shredder` when needed, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
-A batch unit first tries `gh pr update-branch --rebase` to reach the latest default branch. When that stops on a conflict, `donatello` resolves it locally. On a repository with CI it force-pushes the rebased branch back into the same pull request with `--force-with-lease` and waits for CI. Without CI it opens a new pull request on a new `<branch>-vN` branch, and nothing is force-pushed: `krang` alone closes the pull request that the new one supersedes, after a pointer comment, and every helper agent only reports the replaced number.
+Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
 
 ## What it does
 
@@ -176,7 +172,7 @@ Three rules shape the Laravel work, all in `rules/laravel/laravel.md` *Carbon an
 
 ### Agents
 
-The table lists the agents in this checkout. For a pinned installation, use the [roster shipped with 0.6.5](https://github.com/pekral/ai-olympus/blob/0.6.5/README.md#agents). Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
+The table lists the agents in this checkout. Each agent's default model tier comes from `agents/*.md` and `codex/agents/*.toml`.
 
 | | Agent | Role | Claude Code | Codex |
 |---|---|---|---|---|
@@ -250,9 +246,7 @@ Review the [changelog](CHANGELOG.md) before changing the version constraint, sav
 
 ## Changelog
 
-[AI Olympus 0.6.5](https://github.com/pekral/ai-olympus/releases/tag/0.6.5) was released on 8 December 2026.
-
-Use `/build-prototype` to build and verify a local prototype, or generate a repository maintenance profile and a patch for approval. Bug preparation accepts Bugsnag, and merge preparation publishes its tracker report through the final review. Jira keeps a dedicated marker for a relayed operator decision. Bugsnag redacts sensitive reports and protects credentials during comment publishing. Git and compound-engineering rules load on demand, and `analyze-problem` uses the shared tracker assignment templates.
+[AI Olympus 0.6.6](https://github.com/pekral/ai-olympus/releases/tag/0.6.6) adds CI-gated rebases before review, validates the combined Czech GitHub report, and improves the layout of Jira merge-preparation summaries. The API rules also spell out how backend-only changes preserve compatibility with the deployed frontend.
 
 See the [full changelog](CHANGELOG.md).
 
