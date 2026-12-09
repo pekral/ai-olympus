@@ -261,7 +261,7 @@ test('the run reads the shared memory only through the existing protocols', func
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
     expect($skill)->toContain('Run `<commands>/_shared/gate-context.sh` on the instructions.')
-        ->and($skill)->toContain('request one Context Package from `shredder`')
+        ->and($skill)->toContain('build one Context Package as Krang')
         ->and($skill)->toContain('Read the code-review memory only when a review round opens a Critical finding')
         ->and($skill)->toContain('The queue run reads no memory at its start.')
         ->and($skill)->toContain('the startup sweep of `commands/_shared/orchestration/stale-run-recovery.inc`');

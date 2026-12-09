@@ -25,8 +25,11 @@ final class InstallerGeneratedFiles
             $copied += self::writeFile($root, $destination, $content, $options->force) ? 1 : 0;
         }
 
+        $pruned = isset($files['agents/krang.md'])
+            ? InstallerAgentMigration::removeKnownGeneratedShredder($target, $files['agents/krang.md'])
+            : 0;
         $orphans = self::orphans($root, $target, $options->ownedDirectories, array_keys($files));
-        $pruned = $options->prune ? self::prune($target, $orphans) : 0;
+        $pruned += $options->prune ? self::prune($target, $orphans) : 0;
 
         return new SyncCounts(
             copied: $copied,

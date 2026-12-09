@@ -51,7 +51,7 @@ Apply the standalone mode above only to direct review requests.
 
 ## Reviewing new answers
 
-Leonardo checks the inventory during a fresh round. Krang checks it directly when findings carry forward. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*, including its full read for carried items, even when the new-comment inventory is empty. Treat Jira `relayed_operator_candidate` entries as inputs to that rule. Read the actual code for every new answer, requirement and open finding. Resolve a conditional answer when the current code proves which branch applies. Keep a question open when that evidence is missing. Attach one decision to each item:
+Krang checks the inventory during a fresh round and when findings carry forward. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*, including its full read for carried items, even when the new-comment inventory is empty. Treat Jira `relayed_operator_candidate` entries as inputs to that rule. Read the actual code for every new answer, requirement and open finding. Resolve a conditional answer when the current code proves which branch applies. Keep a question open when that evidence is missing. Attach one decision to each item:
 
 - `none` when the reviewed code already satisfies the requirement. Cite the file and line in the technical evidence.
 - `fix in this ticket` for a small fix in the scope of the PR. Ask the identified PR author to make the change.

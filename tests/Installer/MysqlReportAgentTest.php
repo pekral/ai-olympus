@@ -80,7 +80,7 @@ test('the casey report shape has one owner and the roster surfaces name casey (i
         ->and((string) file_get_contents($packageDir . '/agents/casey.md'))
         ->toContain('The report follows `skills/mysql-problem-solver/templates/cr-report.md`')
         ->and((string) file_get_contents($packageDir . '/codex/agents/krang.toml'))
-        ->toContain('`michelangelo`, `april`, `casey`, or `shredder`')
+        ->toContain('`michelangelo`, `april` or `casey`')
         ->and((string) file_get_contents($packageDir . '/.github/workflows/pr.yml'))
         ->toContain('for agent in krang donatello leonardo splinter bebop rocksteady baxter raphael michelangelo april casey shredder; do');
 });

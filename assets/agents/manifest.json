@@ -16,7 +16,7 @@
       "role": "Orchestration",
       "previousId": "splinter",
       "accent": "#be8d69",
-      "summary": "Coordinates the team and guides work from request to reviewed result.",
+      "summary": "Gathers context, owns the assignment verdict and coordinates delivery.",
       "portrait": "krang.png",
       "thumbnail": "thumbnails/krang.png"
     },
@@ -96,16 +96,6 @@
       "summary": "Reads the database access of a reviewed change (MySQL, PostgreSQL query plans, NoSQL) and proposes optimizations for its critical problems.",
       "portrait": "casey.png",
       "thumbnail": "thumbnails/casey.png"
-    },
-    {
-      "id": "shredder",
-      "displayName": "Shredder",
-      "role": "Context retrieval",
-      "previousId": "metalhead",
-      "accent": "#88c0d0",
-      "summary": "Gathers the project context a task needs and returns it as one compact package.",
-      "portrait": "shredder.png",
-      "thumbnail": "thumbnails/shredder.png"
     }
   ]
 }

@@ -78,6 +78,8 @@ Fall back to a Bugsnag MCP server only when the script is unavailable.
 
 ### Acceptance-Criteria Gate (mandatory, runs first)
 
+When the caller supplies a bound assignment assessment, reuse its findings and verdict rather than rerunning the assignment gates. In a technical-only pass contribute code and test evidence to the caller without issuing an assignment verdict or publishing. A direct full review runs the gates below in the root session.
+
 Reuse complete assignment outputs verified by the trusted caller for the current PR, diff and assignment revision. When the caller supplies no delegated result, run the assignment gates inline.
 
 **This gate runs before every other analysis step, and its result is the review's primary pass/fail signal.** A review exists to answer one question first — does the change do what the assignment asked for — and every other lens answers a second-order question about how it does it. Run this gate immediately after **Issue Context Analysis** has extracted the criteria, before the Assignment Conformance Gate, before Core Analysis, and before every Specialized Review.

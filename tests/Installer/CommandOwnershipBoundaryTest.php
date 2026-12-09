@@ -23,7 +23,7 @@ test('skills contain no team-role names', function (): void {
 test('commands own the roster mapping and the moved orchestration protocols', function (): void {
     $contract = packageSource('commands/_shared/krang-workflow.inc');
 
-    expect($contract)->toContain('You are a **true orchestrator**')
+    expect($contract)->toContain('Dispatch specialist stages through the Task tool')
         ->and($contract)->toContain('dispatch `donatello`')
         ->and($contract)->toContain('`leonardo`')
         ->and(is_dir(dirname(__DIR__, 2) . '/commands/_shared/orchestration'))->toBeTrue()

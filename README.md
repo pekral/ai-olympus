@@ -40,7 +40,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
 - `.claude/rules` and `.codex/rules` — the rule library
 - `.claude/skills` and `.agents/skills` — the skills, in the project only
-- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the ten agents and their Codex adapters
+- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the nine agents and their Codex adapters
 - `.claude/commands` — the eight Claude Code slash commands; their shared support is in `.claude/command-support`
 - `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
 - `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
@@ -58,7 +58,7 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 /plugin install ai-olympus@ai-olympus
 ```
 
-This loads all 82 skills, the ten agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+This loads all 82 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Configuration
 
@@ -145,9 +145,9 @@ To publish a release, explicitly invoke `/publish-github-release <version>` in C
 
 `krang` routes implementation to `donatello`. It checks the versioned handoff against the active dispatch and current PR head. If PR creation is interrupted, the run looks up the recorded PR before creating one. See the [implementation handoff contract](commands/_shared/orchestration/implementation-handoff.inc).
 
-When interactive testing is selected, `raphael` runs the walkthrough while `leonardo` reviews the same PR revision. `shredder` checks the change against the linked assignment. `leonardo` consolidates quality, test, security, and applicable database findings. `april` can prepare the tracker draft during the round. Publication follows verification of the required review and walkthrough results. See the [review workflow contract](commands/_shared/krang-workflow.inc).
+When interactive testing is selected, `raphael` runs the walkthrough while `leonardo` reviews the same PR revision. `krang` gathers context, establishes the effective assignment, and decides whether the change meets it. `leonardo` consolidates quality, test, security, and applicable database findings. `april` can prepare the tracker draft during the round. Publication follows verification of the required review and walkthrough results. See the [review workflow contract](commands/_shared/krang-workflow.inc).
 
-`krang` routes page redesign to `michelangelo`, context retrieval to `shredder` when needed, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
+`krang` routes page redesign to `michelangelo`, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
 Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
 
@@ -176,15 +176,14 @@ The table lists the agents in this checkout. Each agent's default model tier com
 
 | | Agent | Role | Claude Code | Codex |
 |---|---|---|---|---|
-| <img src="assets/agents/thumbnails/krang.png" alt="Krang avatar" width="40"> | `krang` | orchestrator, the front door | `opus` · high | `gpt-6.1-sol` · high |
+| <img src="assets/agents/thumbnails/krang.png" alt="Krang avatar" width="40"> | `krang` | orchestrates delivery, gathers context, and owns the assignment verdict | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/donatello.png" alt="Donatello avatar" width="40"> | `donatello` | implementer, opens a draft PR | `sonnet` · high | `gpt-5.6-terra` · high |
-| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | runs and publishes the consolidated review, read-only on project code | `opus` · high | `gpt-6.1-sol` · high |
+| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | reviews code and publishes the consolidated findings | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/splinter.png" alt="Splinter avatar" width="40"> | `splinter` | independent security reviewer, read-only | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/baxter.png" alt="Baxter Stockman avatar" width="40"> | `baxter` | test view of a review, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/raphael.png" alt="Raphael avatar" width="40"> | `raphael` | acceptance tester on a local instance, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/michelangelo.png" alt="Michelangelo avatar" width="40"> | `michelangelo` | page redesign proposal | `opus` · high | `gpt-6-astra` · high |
 | <img src="assets/agents/thumbnails/casey.png" alt="Casey Jones avatar" width="40"> | `casey` | advisory database report, read-only | `sonnet` · high | `gpt-6-luna` · high |
-| <img src="assets/agents/thumbnails/shredder.png" alt="Shredder avatar" width="40"> | `shredder` | assignment review and context retrieval, read-only | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/april.png" alt="April O’Neil avatar" width="40"> | `april` | final tracker report and announcements | `sonnet` · medium | `gpt-6-luna` · medium |
 
 Role boundaries, the handoff contract, and the avatar assets are in [`docs/agents.md`](docs/agents.md). Running a single specialist, the six command workflows, and how agents hand work over are in [`docs/workflows.md`](docs/workflows.md).

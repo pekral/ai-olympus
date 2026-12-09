@@ -66,8 +66,8 @@ Before reviewing code, load and analyze the full assignment. The wrapper names *
    - **Expected behavior** — how the feature or fix should work
    - **Edge cases and constraints** — mentioned by the reporter or in comments
    - **Test data** — any sample inputs, payloads, or scenarios provided
-3. Use this context to evaluate whether the implementation fully satisfies the assignment — not just whether the code is technically correct.
-   Record each effective requirement, its source, its verdict and the supporting evidence as *Determine the effective requirements* directs. The report includes decisions from new comments even when the code diff did not change. Use the same comparison for `## Functional Review` and its summarized tracker verdict.
+3. The assignment assessment uses this context to evaluate whether the implementation fully satisfies the assignment — not just whether the code is technically correct.
+   Reuse a caller-supplied assessment only for the bound PR revision and assignment. A technical-only pass hands code evidence back to the caller and does not issue the assignment verdict or publish. Record each effective requirement, its source, its verdict and the supporting evidence as *Determine the effective requirements* directs. The report includes decisions from new comments even when the code diff did not change. Use the same comparison for `## Functional Review` and its summarized tracker verdict.
 4. Hand the extracted criteria, scenarios, and test data to the **Validation & Coverage Gate** (`@rules/code-review/review-process.md`). Its *Acceptance-criteria use-case coverage* bullet owns the whole contract — that a criterion is covered only when a test targets the scenario **and** uses the data the assignment states, what counts as data, when the data condition does not apply, what is and is not a deviation, the severity, and the gating against the Coverage gate and Test organization. Do not restate a weaker version of it here.
 
 #### Reviewer Comment Fulfillment Gate (mandatory)

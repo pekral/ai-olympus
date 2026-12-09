@@ -4,7 +4,7 @@ Referenced from `@skills/code-review/SKILL.md` *Specialized Reviews*. The sets b
 
 ## Specialized Reviews
 
-Leonardo reads each applicable lens file once. Reuse the verified assignment outputs under *Delegated assignment review*. Use each result in both the base review and tracker wrapper.
+Leonardo reads each applicable lens file once. Reuse the verified assignment outputs under *Krang's assignment review*. Use each result in both the base review and tracker wrapper.
 
 | Scope | Lens file |
 |---|---|
