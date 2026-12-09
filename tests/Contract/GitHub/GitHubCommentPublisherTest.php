@@ -385,15 +385,15 @@ test('a Czech combined GitHub report publishes the template and Czech choices in
         removeGitHubCommentPublisherFixture($fixture);
     }
 })->with([
-    'no answered decision' => [''],
     'an answered decision with its source' => ["\n\n### Už rozhodnuto\n- Ukázková věta — C — maintainer — [odpověď](https://github.com/acme/widgets/issues/42#issuecomment-286)"],
+    'no answered decision' => [''],
 ]);
 
-test('a Czech combined GitHub report refuses a draft that violates the template before writing', function (string $beforeDecisions, string $afterDecisions): void {
+test('Czech draft validation blocks an invalid first write', function (string $summary, string $answered): void {
     $fixture = createGitHubCommentPublisherFixture();
-    $body = $beforeDecisions . "\n\n## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n"
+    $body = $summary . "\n\n## Rozhodnutí před sloučením\n\n### 1. Druh odkazu\n"
         . 'Možnosti: **A** zapracovat v tomto PR · **B** založit navazující úkol · **C** bod vypustit'
-        . $afterDecisions;
+        . $answered;
 
     try {
         $process = runGitHubCommentPublisher($fixture, [
@@ -408,12 +408,12 @@ test('a Czech combined GitHub report refuses a draft that violates the template 
         removeGitHubCommentPublisherFixture($fixture);
     }
 })->with([
-    'missing cause' => ["## Co se změnilo\n\n**Výsledek:** Dokumentace má příklad.", ''],
+    'answered subsection with a placeholder' => ["## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", "\n\n### Už rozhodnuto\n- nic"],
     'blank cause' => ["## Co se změnilo\n\n**Příčina:**", ''],
     'cause shown only in a code block' => ["## Co se změnilo\n\n```text\n**Příčina:** Chyběl popis společného běhu.\n```", ''],
-    'extra overview' => ["## Přehled\n\nKontroly prošly.\n\n## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", ''],
     'empty answered subsection' => ["## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", "\n\n### Už rozhodnuto"],
-    'answered subsection with a placeholder' => ["## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", "\n\n### Už rozhodnuto\n- nic"],
+    'extra overview' => ["## Přehled\n\nKontroly prošly.\n\n## Co se změnilo\n\n**Příčina:** Chyběl popis společného běhu.", ''],
+    'missing cause' => ["## Co se změnilo\n\n**Výsledek:** Dokumentace má příklad.", ''],
 ]);
 
 test('a Czech combined GitHub report refuses English choices before any write', function (string $options): void {
