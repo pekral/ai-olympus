@@ -62,7 +62,7 @@ test('the discovery script reads git, never the working tree, and builds command
 test('the pre-push gate runs the pr-gate fixers on every repository and the checks only where ci cannot check', function (): void {
     $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
 
-    expect($gates)->toContain('- **The one exception is the pre-push gate.** Before each push of a commit to a pull request')
+    expect($gates)->toContain('- **The pre-push gate applies to every other push of a commit to a pull request.**')
         ->and($gates)->toContain('1. **The `pr-gate` fixers, on every repository.** `pr-gate` lists fixers only: checkers and tests never belong in it.')
         ->and($gates)->toContain('run its commands in the listed order in one `<commands>/_shared/run-gate.sh --exclusive` call')
         ->and($gates)->toContain('Commit every file they change, then push.')
