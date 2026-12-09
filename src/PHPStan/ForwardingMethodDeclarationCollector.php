@@ -32,7 +32,10 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
         }
 
         $class = $scope->getClassReflection();
-        assert($class instanceof ClassReflection);
+
+        if (!$class instanceof ClassReflection) {
+            return null;
+        }
 
         return [
             'class' => $class->getName(),
@@ -48,7 +51,10 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     {
         $call = $this->call($method);
 
-        return ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall || $call instanceof Expr\StaticCall || $call instanceof Expr\FuncCall)
+        return ($call instanceof Expr\MethodCall
+            || $call instanceof Expr\NullsafeMethodCall
+            || $call instanceof Expr\StaticCall
+            || $call instanceof Expr\FuncCall)
             && !$call->isFirstClassCallable()
             && !$this->hasNestedReceiverCall($call)
             && $this->argumentsAreForwarded($call, $method);

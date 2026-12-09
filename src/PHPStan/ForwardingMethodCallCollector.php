@@ -30,7 +30,9 @@ final readonly class ForwardingMethodCallCollector implements Collector
 
         $method = $this->method($node);
 
-        if ($method === null) {
+        if ($method === null
+            || (!$node instanceof Expr\MethodCall && !$node instanceof Expr\NullsafeMethodCall && !$node instanceof Expr\StaticCall)
+        ) {
             return null;
         }
 
@@ -58,31 +60,27 @@ final readonly class ForwardingMethodCallCollector implements Collector
     /**
      * @return list<\PHPStan\Reflection\ClassReflection>
      */
-    private function classes(Node $node, Scope $scope): array
+    private function classes(Expr\MethodCall|Expr\NullsafeMethodCall|Expr\StaticCall $node, Scope $scope): array
     {
         if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
             return $scope->getType($node->var)->getObjectClassReflections();
         }
 
-        if ($node instanceof Expr\StaticCall) {
-            if ($node->class instanceof Node\Name) {
-                return $scope->resolveTypeByName($node->class)->getObjectClassReflections();
-            }
-
-            $type = $scope->getType($node->class);
-            $classes = [
-                ...$type->getObjectClassReflections(),
-                ...$type->getClassStringObjectType()->getObjectClassReflections(),
-            ];
-
-            foreach ($type->getConstantStrings() as $class) {
-                $classes = [...$classes, ...$scope->resolveTypeByName(new Node\Name\FullyQualified($class->getValue()))->getObjectClassReflections()];
-            }
-
-            return $classes;
+        if ($node->class instanceof Node\Name) {
+            return $scope->resolveTypeByName($node->class)->getObjectClassReflections();
         }
 
-        return [];
+        $type = $scope->getType($node->class);
+        $classes = [
+            ...$type->getObjectClassReflections(),
+            ...$type->getClassStringObjectType()->getObjectClassReflections(),
+        ];
+
+        foreach ($type->getConstantStrings() as $class) {
+            $classes = [...$classes, ...$scope->resolveTypeByName(new Node\Name\FullyQualified($class->getValue()))->getObjectClassReflections()];
+        }
+
+        return $classes;
     }
 
 }
