@@ -385,7 +385,10 @@ test('a Czech combined GitHub report publishes the template and Czech choices in
         removeGitHubCommentPublisherFixture($fixture);
     }
 })->with([
-    'an answered decision with its source' => ["\n\n### Už rozhodnuto\n- Ukázková věta — C — maintainer — [odpověď](https://github.com/acme/widgets/issues/42#issuecomment-286)"],
+    'an answered decision with its source' => [
+        "\n\n### Už rozhodnuto\n- Ukázková věta — C — maintainer — "
+        . '[odpověď](https://github.com/acme/widgets/issues/42#issuecomment-286)',
+    ],
     'no answered decision' => [''],
 ]);
 
