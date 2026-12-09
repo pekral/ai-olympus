@@ -133,11 +133,11 @@ test('leonardo states the basis and never runs the gate in a review-only run (is
 
 test('the review-only mode runs no gate and the code-review rules name the basis (issue #759)', function (): void {
     expect(packageSource('commands/_shared/orchestration/review-only-mode.inc'))
-        ->toContain('**The review-only run never runs the project\'s quality gate.**')
+        ->toContain('**The review-only run never runs the project\'s quality gate in the review round.**')
         ->toContain(greenCiTitle())
         ->toContain('in the `Gate basis:` header line')
         ->toContain('with no `Quality gate:` line')
-        ->toContain('In every other CI state, a billing failure included, the run renders neither line and still runs no gate.');
+        ->toContain('In every other CI state, a billing failure included, the review renders neither line and runs no gate.');
 
     expect(packageSource('rules/code-review/review-process.md'))
         ->toContain('- **Quality gate — green CI on the exact reviewed head carries it.**')

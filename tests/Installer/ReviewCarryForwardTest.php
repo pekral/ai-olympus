@@ -155,7 +155,7 @@ test('review-only mode decides the carry-forward with the script before it dispa
             . 'or the pull-request URL when the carried report is the hidden record of a pull-request review (`review_url` is `null` there).')
         ->toContain('one `outbound-request` audit line for each entry of its `reads` list.')
         ->toContain('`<commands>/_shared/review-carry-forward.sh decide` (*Review-only mode* step 2;')
-        ->toContain('`Review carried forward` when review-only mode found every linked pull request unchanged and dispatched nobody');
+        ->toContain('`Review carried forward` when review-only mode carried every linked review without a reviewer dispatch');
     expect(codexPackageHelper(reviewCarryForwardSource('codex/agents/krang.toml'), 'commands/_shared/record-metrics.sh'))->toBe(
         '.codex/commands/_shared/record-metrics.sh',
     );

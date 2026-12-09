@@ -19,10 +19,8 @@ extend those steps in the dispatch prompt');
     expect($command)->not->toContain('Missing-tests mode');
     expect($command)->not->toContain('SECURITY_OWNER');
 
-    expect($krang)->toContain(
-        'This section is the one owner of its steps: `commands/report-code-review.md` only validates the reference and hands it here',
-    );
-    expect($krang)->toContain('It changes nothing in the pull request: no fix and no test.');
+    expect($krang)->toContain('This section owns its steps. The preflight uses the scoped exception in `commands/report-code-review.md`.');
+    expect($krang)->toContain('The subsequent review is read-only and uses the admitted head.');
     expect($leonardo)->toContain('which the branch checkout gate opens (`@skills/code-review/references/branch-checkout-gate.md` step 4)');
     expect($leonardo)->toContain(
         'Tell the wrapper to publish every comment as a new one, with `--create`, and to leave the comments of an earlier run unchanged.',
@@ -44,7 +42,7 @@ extend those steps in the dispatch prompt');
 
     expect($krang)->toContain('## Review-only mode — `/report-code-review`');
     expect($krang)->toContain('`Review report done`');
-    expect($krang)->toContain('A missing test is a finding for the author of the changes, never a commit of this run');
+    expect($krang)->toContain('A missing test remains a finding for the author of the changes.');
     expect($krang)->toContain('Dispatch no implementer.');
     expect($krang)->not->toContain('Dispatch no `donatello`, no other `raphael`, and no `april`');
     expect($krang)->not->toContain('*Missing-tests mode*');
