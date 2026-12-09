@@ -1943,6 +1943,88 @@ test('the JIRA publisher touches no comment when two new comments match the sent
     'neither carries the marker' => ['@created-unmarked'],
 ]);
 
+test('the Jira merge-readiness publisher validates the sparse shape and fingerprints expand children', function (bool $valid): void {
+    $packageDir = dirname(__DIR__, 3);
+    $fixture = createJiraCommentPublisherFixture();
+    $opening = 'Ready to merge. I updated the retry limit. Nothing is merged or deployed.';
+    $body = $opening . "\n\n{expand:✅ Acceptance criteria}\n"
+        . "The retry limit matches the requirement.\n\nThe regression test passed.\n{expand}\n\n";
+    $body .= $valid ? '' : "{expand:What changed and what it affects}\n{expand}\n\n";
+    $body .= "{expand:Technical marker for AI agents}\n{agent-marker}\n{expand}\n";
+    $process = new Process([
+        $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
+        '--create',
+        '--merge-readiness',
+        '--criteria',
+        'present',
+        '--repository',
+        'acme/app',
+        '--pull-request',
+        '42',
+        '--',
+        'TEAM-42',
+        '-',
+        'merge-readiness',
+    ], $packageDir, [
+        'FAKE_ACLI_ADF' => $fixture['adf'],
+        'FAKE_ACLI_CALLS' => $fixture['calls'],
+        'FAKE_ACLI_CREATE_BODY' => $fixture['created'],
+        'FAKE_ACLI_CREATE_JSON' => '{"id":"10123"}',
+        'FAKE_ACLI_EMAIL' => 'bot@example.com',
+        'FAKE_ACLI_LIST_AFTER_JSON' => '{"fields":{"comment":{"comments":[{"id":"10123","author":{"accountId":"acc-1",'
+            . '"emailAddress":"bot@example.com"},"body":"@created"}],"total":1,"startAt":0}}}',
+        'FAKE_ACLI_LIST_JSON' => '{"fields":{"comment":{"comments":[],"total":0,"startAt":0}}}',
+        'FAKE_ACLI_SEARCH_JSON' => '{"issues":[{"fields":{"assignee":{"accountId":"acc-1"}}}]}',
+        'PATH' => $fixture['bin'] . PATH_SEPARATOR . jiraCommentSystemPath(),
+    ], $body);
+
+    try {
+        $process->run();
+        $calls = (string) file_get_contents($fixture['calls']);
+
+        if (!$valid) {
+            expect($process->getExitCode())->toBe(3)
+                ->and($calls)->not->toContain('comment create', 'comment update')
+                ->and($process->getErrorOutput())->toContain('expected a populated section');
+
+            return;
+        }
+
+        expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+            ->and(substr_count($calls, 'comment create'))->toBe(1)
+            ->and($calls)->not->toContain('comment update');
+
+        /** @var array{content: list<array<string, mixed>>} $stored */
+        $stored = json_decode((string) file_get_contents($fixture['created']), associative: true, flags: JSON_THROW_ON_ERROR);
+        expect(array_column($stored['content'], 'type'))->toBe(['paragraph', 'expand', 'expand']);
+        expect($stored['content'][2])->toEqual([
+            'attrs' => ['title' => 'Technical marker for AI agents'],
+            'content' => [
+                [
+                    'content' => [
+                        [
+                            'marks' => [['type' => 'em']],
+                            'text' => 'merge-readiness:actor=' . substr(hash('sha256', 'bot@example.com'), 0, 16)
+                        . ' lines=' . implode(',', array_map(
+                            static fn (string $unit): string => substr(hash('sha256', $unit), 0, 8),
+                            [$opening, 'The retry limit matches the requirement.', 'The regression test passed.'],
+                        )),
+                            'type' => 'text',
+                        ],
+                    ],
+                    'type' => 'paragraph',
+                ],
+            ],
+            'type' => 'expand',
+        ]);
+    } finally {
+        removeJiraCommentPublisherFixture($fixture);
+    }
+})->with([
+    'empty section' => [false],
+    'only populated sections' => [true],
+]);
+
 test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a question and finds it stored with enriched mentions', function (): void {
     $packageDir = dirname(__DIR__, 3);
     $fixture = createJiraCommentPublisherFixture();

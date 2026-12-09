@@ -61,7 +61,7 @@ function jiraSummaryDocumentationLinkViolations(array $adf, array $links): array
  * @param list<string> $lines
  * @return array{visible: list<string>, violations: list<string>}
  */
-function jiraSummaryMarkerSplit(array $lines): array
+function jiraSummaryMarkerSplit(array $lines, bool $mergeReadiness): array
 {
     $opens = array_keys(array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_MARKER_OPEN, $line) === 1));
     $start = $opens === [] ? null : $opens[count($opens) - 1];
@@ -76,7 +76,14 @@ function jiraSummaryMarkerSplit(array $lines): array
         $violations[] = 'marker: the comment carries one technical marker block';
     }
 
-    if (array_slice($lines, $start) !== [$lines[$start], JIRA_SUMMARY_MARKER_SLOT, JIRA_SUMMARY_BLOCK_CLOSE]) {
+    if ($mergeReadiness) {
+        $tail = array_slice($lines, $start);
+
+        if (count($tail) !== 3 || $tail[2] !== JIRA_SUMMARY_BLOCK_CLOSE
+            || preg_match('/^_merge-readiness:actor=[0-9a-f]{16}(?: lines=[0-9a-f]{8}(?:,[0-9a-f]{8})*)?_$/D', $tail[1]) !== 1) {
+            $violations[] = 'marker: end the comment with a technical block containing only the merge-readiness actor marker';
+        }
+    } elseif (array_slice($lines, $start) !== [$lines[$start], JIRA_SUMMARY_MARKER_SLOT, JIRA_SUMMARY_BLOCK_CLOSE]) {
         $violations[] = 'marker: the last block holds only the slot ' . JIRA_SUMMARY_MARKER_SLOT . ' and ends the comment';
     }
 

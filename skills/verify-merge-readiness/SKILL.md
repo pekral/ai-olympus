@@ -69,6 +69,8 @@ Return:
 - **Readiness:** acceptance criteria, review fingerprint decision, exact-head gate, CI, Draft, and
   mergeability.
 - **TL;DR:** the read-back URL of the one source-issue `merge-readiness` comment.
+  On JIRA, use *Merge-preparation summary renders only populated sections* in
+  `@skills/pr-summary/references/jira-shape.md`. Publish the English decision record on the PR.
 - **Cleanup:** deleted comment IDs and protected comment IDs.
 - **Decisions before merge:** every open decision as a numbered question with its options and its
   recommendation, in a separate section, or the statement that no decision is required.

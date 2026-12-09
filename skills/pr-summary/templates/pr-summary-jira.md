@@ -84,3 +84,11 @@ Interactive testing that the project switched off is stated in one sentence (@sk
 @skills/pr-summary/SKILL.md *Length follows the facts* names JIRA as the target with a 4 500-character visible-text limit for this comment. A link counts its label. Shorten the impact wording first, then write each Review findings bullet in two sentences. Retain every finding and every open criterion.
 
 Before publishing, run php skills/pr-summary/scripts/check-jira-comment.php --criteria <present|none> --author <account-id|none> --product-owner <account-id|none> --repository <owner/name> --pull-request <number> --jira-issue <issue-url> --revision <commit> <source-file> on the rendered source, with the Reviewed revision from the technical report. Pass each verified external fix with `--known-fix <pending|merged>:<linked|missing>=<issue-url>|<fix-pr-url>` as one argument. Publish only an accepted source.
+
+Merge-preparation summary
+
+Apply *Merge-preparation summary renders only populated sections* in references/jira-shape.md item 15. Use the same expand slots in the order shown above. Render the deploy verdict without a heading, stating the readiness verdict or exact blocker, the work done, and that nothing is merged or deployed. Keep the criteria slot, with one sentence if no criteria were given.
+
+Render the findings slot only for an actionable finding, open question, or verified external fix that requires action. Render the scenarios slot only for recorded interactive-test results. Render the impact slot only for verified changes or review evidence. Omit an unused slot with both expand delimiters and all of its content. Keep the marker slot last.
+
+Use the checker arguments above with `upsert-comment.sh --create --merge-readiness <check arguments> -- <KEY|URL> - merge-readiness`. The publisher binds the issue URL, validates the merge-readiness shape, and fills the marker and fingerprints before it creates the comment.

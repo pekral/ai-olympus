@@ -270,3 +270,19 @@ test('the JIRA comment delete helper leaves a note line with the exit status of 
         auditLedgerRemove($ledger);
     }
 });
+
+test('the Jira merge-readiness cleanup deletes only a superseded summary in its own namespace', function (bool $preparation): void {
+    $actor = substr(hash('sha256', JIRA_DELETE_EMAIL), 0, 16);
+    $readinessMarker = 'merge-readiness:actor=' . $actor . ' lines=12345678';
+    $review = jiraDeleteComment('456', 'acc-agent', jiraDeleteMarker());
+    $final = jiraDeleteComment('900', 'acc-agent', $readinessMarker);
+    $target = $preparation ? jiraDeleteComment('123', 'acc-agent', $readinessMarker) : $review;
+    $before = $preparation ? [$target, $review, $final] : [$review, $final];
+    $result = runJiraDeleteHelper(['--merge-readiness', 'ACME-1234', $target['id'], '900', '900'], $before, [$review, $final]);
+
+    expect($result['process']->getExitCode())->toBe($preparation ? 0 : 4)
+        ->and($result['deleted'])->toBe($preparation);
+})->with([
+    'code-review marker' => [false],
+    'same marker namespace' => [true],
+]);

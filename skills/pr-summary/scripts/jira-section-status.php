@@ -55,9 +55,8 @@ function jiraSummarySectionTitles(int $group, int $groups, int $count): array
 function jiraSummarySectionViolations(string $section, ?array $block, bool $sharedBlocker): array
 {
     $changes = str_starts_with($section, 'What changed');
-    $prefix = $changes ? '' : JIRA_SUMMARY_STATUS . ' ';
 
-    if ($block === null || preg_match("/^{$prefix}(?:{$section})$/uD", $block['title']) !== 1 || $block['body'] === []) {
+    if ($block === null || !jiraSummarySectionMatches($section, $block['title']) || $block['body'] === []) {
         return ['sections: expected a populated section with the prescribed title: ' . $section];
     }
 
@@ -71,20 +70,34 @@ function jiraSummarySectionViolations(string $section, ?array $block, bool $shar
     };
 }
 
+function jiraSummarySectionMatches(string $section, string $title): bool
+{
+    $prefix = str_starts_with($section, 'What changed') ? '' : JIRA_SUMMARY_STATUS . ' ';
+
+    return preg_match("/^{$prefix}(?:{$section})$/uD", $title) === 1;
+}
+
+/**
+ * @param list<string> $body
+ * @return array<int, string>
+ */
+function jiraSummaryActionableFindings(array $body): array
+{
+    return array_filter(
+        $body,
+        static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
+            && (($match['question'] ?? '') === '' || !jiraSummaryQuestionIsClosed($body, $index)),
+        ARRAY_FILTER_USE_BOTH,
+    );
+}
+
 /**
  * @param list<string> $body
  * @return list<string>
  */
 function jiraSummaryFindingsStatus(array $body, string $icon, bool $sharedBlocker): array
 {
-    $actionable = array_filter(
-        $body,
-        static fn (string $line, int $index): bool => preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1
-            && (($match['question'] ?? '') === '' || !jiraSummaryQuestionIsClosed($body, $index)),
-        ARRAY_FILTER_USE_BOTH,
-    );
-
-    if (($actionable !== [] || $sharedBlocker) && $icon !== '⚠️') {
+    if ((jiraSummaryActionableFindings($body) !== [] || $sharedBlocker) && $icon !== '⚠️') {
         return ['findings: show a warning title for an open finding or shared blocker'];
     }
 

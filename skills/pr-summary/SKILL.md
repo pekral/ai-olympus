@@ -12,7 +12,7 @@ Read the branch's commits and its linked tracker. Write one non-technical commen
 
 - **GitHub and Bugsnag render the same two sections** → `What changed`, then `How to test`.
 - **`What changed`** → `Problem`, `Cause`, `Result`, `What I fixed`, plus two conditional fields.
-- **JIRA renders one shape on every run.** Follow the deploy verdict, the four sections and the technical marker block of `references/jira-shape.md`. The comment has no byline.
+- **JIRA follows the code-review layout.** Follow the deploy verdict, the four sections and the technical marker block of `references/jira-shape.md`. A merge-preparation summary uses item 15 to omit unpopulated sections. The comment has no byline.
 - **`How to test`** (GitHub and Bugsnag) → a scenario a human follows: every step names a concrete input and a must-hold outcome.
 - On GitHub and Bugsnag a closing line links the PR and source issue.
 - Only the delivery format differs per target: GitHub Markdown, JIRA ADF, Bugsnag plain text.
