@@ -6,6 +6,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [0.6.6] - 2026-12-09
 
+- Krang gathers relevant project context and owns the verdict on whether a pull request fulfills its assignment. Leonardo reviews code and publishes the consolidated findings. Shredder retires from both Claude Code and Codex.
 - Code-review commands, including `/report-code-review`, rebase stale pull requests before review when the default tip passes required CI and the rebase is clean. The same rule applies to every PR author, and the report records both revisions and the default-tip CI result.
 - The pre-review rebase checks the live default-branch tip even when GitHub's recorded pull-request base still points to an earlier commit.
 - The pre-review gate verifies the candidate tree before running local tools.

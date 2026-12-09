@@ -13,15 +13,19 @@ test('delivery and review-only use the same single-reviewer round and bound late
         ->and($round)->not->toContain('Task call to `bebop`', 'round views:', 'splinter-not-run.inc', '.view-');
 });
 
-test('Shredder checks a linked assignment before Leonardo owns the quality review and publication', function (): void {
+test('Krang settles assignment compliance for the same head after technical and walkthrough evidence', function (): void {
     $round = packageSection(packageSource('commands/_shared/krang-workflow.inc'), '## Code review round', '## Review-only mode');
     $assignment = packageSource('commands/_shared/orchestration/review-lenses-assignment.inc');
-    $shredderAssignment = packageSection(packageSource('agents/shredder.md'), '## Assignment review mode', '## Context retrieval mode');
+    $reviewer = packageSource('agents/leonardo.md');
 
-    expect($round)->toMatch('/dispatch `shredder` in assignment-review mode.*Start `leonardo` with `review phase: collect`/s')
-        ->and($assignment)->toContain('same base, head, diff fingerprint, and assignment revision', 'incomplete required check')
-        ->and($shredderAssignment)->toContain('review-lenses-assignment.inc', 'Stop after that handoff.')
-        ->and(packageSource('agents/leonardo.md'))->toContain('review-lenses-quality.inc');
+    expect($round)->toMatch('/Apply .*Krang.*assignment review.*before technical collection.*Start `leonardo` with `review phase: collect`/s')
+        ->and($round)->toMatch(
+            '/Before accepting the results, recheck the captured assignment fingerprint.*Settle the assignment verdict.*`review phase: consolidate`, the bound assignment result/s',
+        )
+        ->and($round)->not->toContain('`shredder`')
+        ->and($assignment)->toContain('base, head, diff fingerprint, round, and assignment revision and fingerprint')
+        ->and($assignment)->toContain('A failed, missing, stale or incomplete required result prevents a clean verdict')
+        ->and($reviewer)->toContain('review-lenses-quality.inc', 'without running the assignment gates, recording convergence or publishing');
 });
 
 test('JIRA reporting for a fresh round waits for verified review and QA from the same head', function (): void {

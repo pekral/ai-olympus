@@ -7,47 +7,36 @@ declare(strict_types = 1);
 // `pack-context.sh --self-test`, which `composer build` runs; the tests below pin the scenarios
 // that self-test must cover and the wiring that makes krang use the retriever.
 
-test('shredder ships on both platforms as a read-only agent with its own Codex tier (issue #133)', function (): void {
+test('Krang owns bounded retrieval without a separate role on either platform', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $claude = (string) file_get_contents($packageDir . '/agents/shredder.md');
-    $codex = (string) file_get_contents($packageDir . '/codex/agents/shredder.toml');
+    $context = packageSource('commands/_shared/orchestration/context-retrieval.inc');
 
-    expect($claude)->toMatch('/^name: shredder$/m')
-        ->and($claude)->toMatch('/^tools: Read, Glob, Grep, Bash$/m')
-        ->and($claude)->toMatch('/^disallowedTools: Write, Edit, WebSearch, WebFetch$/m')
-        ->and($codex)->toContain('name = "shredder"')
-        ->and($codex)->toContain('model = "gpt-6.1-sol"')
-        ->and($codex)->toContain('model_reasoning_effort = "high"')
-        ->and($codex)->toContain('First read `.codex/agent-instructions/shredder.md` in full');
+    expect(is_file($packageDir . '/agents/shredder.md'))->toBeFalse()
+        ->and(is_file($packageDir . '/codex/agents/shredder.toml'))->toBeFalse()
+        ->and($context)->toContain('Krang owns context retrieval inline', 'Use the same procedure with helper agents forbidden.')
+        ->and($context)->toContain('Only proceed when `gate.context_required` is `true`.')
+        ->and($context)->toContain('A source the gate disabled is not queried at all')
+        ->and($context)->toContain('give them the same `key`, so the script returns the fact once with every reference')
+        ->and($context)->toContain('Do not rank, merge, or cut by hand.');
 });
 
-test('Shredder context mode only reads sources enabled by the relevance gate', function (): void {
-    $shredder = (string) file_get_contents(dirname(__DIR__, 2) . '/agents/shredder.md');
-
-    expect($shredder)->toContain('Every other dispatch is context retrieval and starts only on a relevance verdict that requires context')
-        ->and($shredder)->toContain('When `gate.context_required` is not `true`, stop with `Blocked: the gate did not require context`')
-        ->and($shredder)->toContain('A source the gate disabled is not queried at all')
-        ->and($shredder)->toContain('give them the same `key`, so the script returns the fact once with every reference')
-        ->and($shredder)->toContain('Do not rank, merge, or cut by hand.');
-});
-
-test('krang requests context through the structured interface instead of reading the sources (issue #133)', function (): void {
+test('Krang retrieves context through the structured interface (issue #133)', function (): void {
     $krang = krangContractText();
 
-    expect($krang)->toContain('### Context retrieval — request a package, never read the sources')
+    expect($krang)->toContain('### Context retrieval — build a bounded package')
         ->and($krang)->toContain(
-            'Never read that knowledge yourself. When the gate returns `context_required: true`, request it through the structured interface',
+            'When the gate returns `context_required: true`, build the Context Package through the structured interface',
         )
-        ->and($krang)->toContain('Never dispatch it when the effective verdict is `context_required: false`.')
+        ->and($krang)->toContain('skip optional retrieval when relevance is not established.')
         ->and($krang)->toContain('## Retrieved context  <path to the Context Package')
-        ->and($krang)->toContain('so `donatello`, `leonardo`, `raphael`, and `april` read the same package')
+        ->and($krang)->toContain('name the path in each later dispatch')
         ->and($krang)->toContain('Run `date +%s` first and keep the value.')
         ->and($krang)->toContain(
             '--output ${BRIEF%.md}.context.json --started-at <the value>`, so a cache hit carries the measured retrieval duration.',
         )
         ->and($krang)->toContain('Exit `3` is a miss: continue. Any other exit is also a miss: continue without a package.')
         ->and($krang)->toContain('omit `--retrieval-seconds` alone when `metadata.retrieval_seconds` is `null`')
-        ->and($krang)->toContain('**No package is not a blocker.**')
+        ->and($krang)->toContain('continue without that field.')
         ->and($krang)->toMatch('/^Bash is granted for one purpose:.*`<commands>\/_shared\/pack-context\.sh lookup`/m');
 });
 
@@ -123,62 +112,58 @@ test('retrieval telemetry is recorded as counts (issue #133)', function (): void
 
 test('the retriever asks the graph before any other read and searches only for what the graph cannot answer (issue #136)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $shredder = (string) file_get_contents($packageDir . '/agents/shredder.md');
-    $codex = (string) file_get_contents($packageDir . '/codex/agents/shredder.toml');
+    $context = packageSource('commands/_shared/orchestration/context-retrieval.inc');
+    $codex = (string) file_get_contents($packageDir . '/codex/agents/krang.toml');
 
-    expect($shredder)->toContain('2. **Ask the graph first, before any other read.**')
-        ->and($shredder)->toContain(
+    expect($context)->toContain('1. **Ask the graph first, before any other read.**')
+        ->and($context)->toContain(
             'Use `vendor/bin/ai-olympus` as `<binary>` when that file exists, otherwise `bin/ai-olympus`, the binary of the ai-olympus repository itself.',
         )
-        ->and($shredder)->toContain('`<binary> graph query \'<symbol or path>\' --limit <gate.budget.max_items> --run-dir .claude/run')
-        ->and(strpos($shredder, 'Ask the graph first, before any other read.'))->toBeLessThan(
-            (int) strpos($shredder, 'Query only the sources the gate enabled, smallest read first.'),
+        ->and($context)->toContain('`<binary> graph query \'<symbol or path>\' --limit <gate.budget.max_items> --run-dir .claude/run')
+        ->and(strpos($context, 'Ask the graph first, before any other read.'))->toBeLessThan(
+            (int) strpos($context, 'Query only the sources the gate enabled, smallest read first.'),
         )
-        ->and($shredder)->toContain(
+        ->and($context)->toContain(
             'Pass a symbol or a path to the command only when the whole value matches `^[A-Za-z0-9_\\\\:./{}-]+$`, '
             . 'because the value is tracker-derived and sits inside single quotes in a shell command. '
-            . 'Any other value is never passed: treat it like a symbol with no graph node, which step 3 searches for.',
+            . 'Any other value is never passed: treat it like a symbol with no graph node, which step 2 searches for.',
         )
-        ->and(substr_count($shredder, 'graph query \'<symbol or path>\''))->toBe(1)
-        ->and(substr_count($shredder, '^[A-Za-z0-9_\\\\:./{}-]+$'))->toBe(1)
-        ->and($shredder)->toContain(
-            '`git log --oneline -- \'<path>\'` for each task path that fully matches the allow-list of step 2 '
+        ->and(substr_count($context, 'graph query \'<symbol or path>\''))->toBe(1)
+        ->and(substr_count($context, '^[A-Za-z0-9_\\\\:./{}-]+$'))->toBe(1)
+        ->and($context)->toContain(
+            '`git log --oneline -- \'<path>\'` for each task path that fully matches the allow-list of step 1 '
             . '(any other path is skipped for this step, because it is tracker-derived and sits inside single quotes in a shell command)',
         )
-        ->and(substr_count($shredder, 'git log --oneline -- \'<path>\''))->toBe(1)
-        ->and(substr_count($shredder, 'git log --oneline -- <path>'))->toBe(0)
-        ->and(substr_count($shredder, 'the allow-list of step 2'))->toBe(1)
-        ->and($shredder)->toContain('so a stale graph never returns a stale path')
-        ->and($shredder)->toContain('A missing graph exits non-zero and leaves an empty file. That is a fallback, not a failure')
-        ->and($shredder)->toContain('Never write a graph item into the candidates file, because `pack-context.sh` builds those items from the slices.')
-        ->and($shredder)->toContain('Never search for a file a slice already names.')
-        ->and($shredder)->toContain('Use `Grep` and `Glob` only for what the graph cannot answer')
-        ->and($shredder)->toContain('--graph-slice <slice> --run-dir .claude/run --output <package>')
-        ->and($shredder)->toContain('When neither `vendor/bin/ai-olympus` nor `bin/ai-olympus` exists, skip this step and pass no `--graph-slice`')
-        ->and($shredder)->toContain(
-            'run `vendor/bin/ai-olympus graph query`, or `bin/ai-olympus graph query` when only that binary exists '
-            . '(it prints one slice to stdout and writes nothing else)',
-        )
+        ->and(substr_count($context, 'git log --oneline -- \'<path>\''))->toBe(1)
+        ->and(substr_count($context, 'git log --oneline -- <path>'))->toBe(0)
+        ->and(substr_count($context, 'the allow-list of step 1'))->toBe(1)
+        ->and($context)->toContain('so a stale graph never returns a stale path')
+        ->and($context)->toContain('A missing graph exits non-zero and leaves an empty file. That is a fallback, not a failure')
+        ->and($context)->toContain('Never write a graph item into the candidates file, because `pack-context.sh` builds those items from the slices.')
+        ->and($context)->toContain('Never search for a file a slice already names.')
+        ->and($context)->toContain('Use `Grep` and `Glob` only for what the graph cannot answer')
+        ->and($context)->toContain('--graph-slice <slice> --run-dir .claude/run --output <package>')
+        ->and($context)->toContain('When neither `vendor/bin/ai-olympus` nor `bin/ai-olympus` exists, skip this step and pass no `--graph-slice`')
+        ->and($context)->toContain('The graph query prints one slice to stdout and writes nothing else.')
         ->and($codex)->not->toContain('graph query')
-        ->and($codex)->toContain('First read `.codex/agent-instructions/shredder.md` in full');
+        ->and($codex)->toContain('First read `.codex/agent-instructions/krang.md` in full');
 });
 
 test('the retriever builds or refreshes the graph once before its first query so the graph can answer (issue #221)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $shredder = (string) file_get_contents($packageDir . '/agents/shredder.md');
+    $context = packageSource('commands/_shared/orchestration/context-retrieval.inc');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    expect($shredder)->toContain('Before the first query, build or refresh the graph once: run `<binary> graph build --run-dir .claude/run > /dev/null`.')
-        ->and($shredder)->toContain(
+    expect($context)->toContain('Before the first query, build or refresh the graph once: run `<binary> graph build --run-dir .claude/run > /dev/null`.')
+        ->and($context)->toContain(
             'A non-zero exit, for example when `.claude/run/` is not git-ignored, is a fallback, not a failure: run the queries anyway.',
         )
-        ->and(substr_count($shredder, '<binary> graph build'))->toBe(1)
-        ->and(strpos($shredder, '<binary> graph build'))->toBeLessThan((int) strpos($shredder, '<binary> graph query'))
-        ->and($shredder)->toContain(
-            'run `vendor/bin/ai-olympus graph build`, or `bin/ai-olympus graph build` when only that binary exists, '
-            . 'with `--run-dir .claude/run` and its stdout redirected to `/dev/null` (it writes only the git-ignored `graph.json` in that run directory',
+        ->and(substr_count($context, '<binary> graph build'))->toBe(1)
+        ->and(strpos($context, '<binary> graph build'))->toBeLessThan((int) strpos($context, '<binary> graph query'))
+        ->and($context)->toContain(
+            'writes only the git-ignored `graph.json` in that directory',
         )
-        ->and($shredder)->toContain('under Codex the value reads `.codex/run`')
+        ->and($context)->toContain('under Codex the value reads `.codex/run`')
         ->and($orchestration)->toContain('the package cache, and the knowledge graph (`graph build`) under the git-ignored `.claude/run/*`');
 });
 

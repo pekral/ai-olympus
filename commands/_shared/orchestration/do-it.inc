@@ -41,7 +41,7 @@ The brief of the run is `.claude/run/queue-<UTC timestamp>.md` (`.codex/run/` on
 2. When `.claude/run/` holds anything, or a worktree exists under `.claude/worktrees/`, run the startup sweep of `commands/_shared/orchestration/stale-run-recovery.inc`.
 3. Read the manifest once with `<commands>/_shared/read-manifest.sh`. Record `parallel.max-units` under `## Concurrency` when it is set. `<commands>/_shared/plan-parallel.sh` reads the key itself (`@rules/general/general.md` *Project manifest*).
 4. Read the shared memory of the project, and only through its protocols:
-   - Run `<commands>/_shared/gate-context.sh` on the instructions. When the verdict is `context_required: true`, request one Context Package from `shredder` (`commands/_shared/krang-workflow.inc` *Context retrieval*) and record its path under `## Retrieved context`.
+   - Run `<commands>/_shared/gate-context.sh` on the instructions. When the verdict is `context_required: true`, build one Context Package as Krang (`commands/_shared/krang-workflow.inc` *Context retrieval*) and record its path under `## Retrieved context`.
    - Read the code-review memory only when a review round opens a Critical finding, inside the pipeline of the item that owns the round (`@rules/compound-engineering/memory.md` *Read protocol*). The queue run reads no memory at its start.
 
 Done when the brief exists with the source, the language, and the context path or the recorded `context_required: false` verdict.

@@ -18,13 +18,14 @@ final class InstallerAgentMigration
         'daedalus' => 'krang',
         'hephaestus' => 'donatello',
         'hermes' => 'april',
-        'metalhead' => 'shredder',
+        'metalhead' => 'krang',
         'splinter' => 'krang',
     ];
 
     private const RETIRED_AGENTS = [
-        'bebop' => 'shredder',
+        'bebop' => 'krang',
         'rocksteady' => 'leonardo',
+        'shredder' => 'krang',
     ];
 
     /**
@@ -72,8 +73,35 @@ final class InstallerAgentMigration
             'f02de8cc683fa7f57f7e1070b7aad73f9fd03b5b6e91291a79390d26abdce1ff',
         ],
         'rocksteady.toml' => '1005a9fdcbaa78f32f76aee004573fd31743c7956cfd00832ffb21116fef78e3',
+        'shredder.md' => [
+            '06bea5e3749809d242daca4321256ad8b0b21e47af8e0c40c896c56449298555',
+            '620cadb5eb65bf9e845a632248fcddf70869fdc25b4cb57a7e49691d9f94fc55',
+            '7541818c740784f63d576f947840b9dec21037145d7dc82e2ce76510a1ee97e0',
+            '78e3e0d54e2fefa7b36aafdffb0038da1ba5c937e55e2afcc7fa59c0a203abde',
+            '94954001bfd257d39256ffa5e48c9d393c7cdbf15201cc77b63f7ee180edc2ea',
+            'ecb811cdde62f9997487b922cad14cd669dffc1be2ea05e68411109dffe1faef',
+            'f2ded16b7cba7682b4c237cbd18c18b0eb90ee6f933d658caa5a1d3796f11979',
+        ],
+        'shredder.toml' => [
+            '22f4ba1ad837fae254a07f65c990b41812c499165cbe269e76de4e461e17e49a',
+            '2aa5e241d440f782b56902a14424f2d2e93de8e1f916640f0b1f25cc8e35f809',
+            '2c931097f2ad54eb993816a02f2e62711e868edd035af70b003fe51ea0436252',
+            '3a8b8e8d6eb0669be2c5c85fb49409034b83c4c448a656c6924944b8b71ae5d7',
+            '5a730dddc7f5efe951499589d4c7c0d0aa7d8aa62b6613c3edfc83f846499f03',
+        ],
         'splinter.md' => 'fa629261c902dee2f652baf90ee516eb82e3c086d1bf0f4115bca958e306dde0',
         'splinter.toml' => '4c20df3a50d6f0091ba90338dce299d6c9cd19db41445b602da6a179841c4cdf',
+    ];
+
+    private const GENERATED_SHREDDER_DIGESTS = [
+        '456c4d3c8112a71ec874823c39c02f744fa1ba257128fdcdf51996c7cb14a67a',
+        '5486af423f9a946f1a572f69e9418d8990c317907e08813ffcb8a6703ec0adda',
+        '98a64cae292994e9e26999ae3ffd62fd0bf4d7919f4cbdd9bde492674208e507',
+        'b7b9489a2b011b3e5b9d12ced109c5e76deda9991a2342f24a398d75293fea3e',
+        'b7e57b3e3268736bd309e4af7ff29fa8bd73dc4a45fc5dea1a484f66d28e37dd',
+        'c0caf341525d2699cbe634d2ddf1eab565dece8aef33fe1998837a5c85c3167c',
+        'c577437cd8e6aca29263a6a259f5e65a2ffc6564423e22cc041e38dad664473e',
+        'e1e067fd7c68eecaf78d988fbda0da204b43ebb1e960e34c63052b279998c2fd',
     ];
 
     public static function removeKnownCopies(string $source, string $target): int
@@ -101,6 +129,26 @@ final class InstallerAgentMigration
         }
 
         return $removed;
+    }
+
+    public static function removeKnownGeneratedShredder(string $target, string $replacement): int
+    {
+        $retired = $target . '/agents/shredder.md';
+        $installed = $target . '/agents/krang.md';
+
+        if (is_link($retired) || !is_file($retired) || is_link($installed) || !is_file($installed)) {
+            return 0;
+        }
+
+        if (file_get_contents($installed) !== $replacement) {
+            return 0;
+        }
+
+        if (!in_array(self::digest($retired), self::GENERATED_SHREDDER_DIGESTS, strict: true)) {
+            return 0;
+        }
+
+        return (int) unlink($retired);
     }
 
     /**

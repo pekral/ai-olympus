@@ -32,6 +32,11 @@ test('a stale clean pull request can enter review only after an admitted default
 
     expect($contract)
         ->toContain('`git merge-tree --write-tree <default tip> <head>`')
+        ->toContain(
+            'Disable hooks, filters, external diff and merge drivers, filesystem monitoring and submodule updates '
+            . 'before any Git operation can use PR contents.',
+        )
+        ->toContain('Stop when those controls cannot be verified.')
         ->toContain('**Stale and clean, regardless of author:**')
         ->toContain('Wait for pending required checks on that SHA.')
         ->toContain('A red required check blocks the rebase and the review.')

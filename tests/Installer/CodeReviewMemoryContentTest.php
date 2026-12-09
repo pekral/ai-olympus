@@ -58,11 +58,11 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($procedure)->toContain('Known pitfalls to check:')
         ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error)')
         ->and($procedure)->toContain(
-            'Do not run this procedure for the `shredder` assignment review, a skipped role, scoped validation, reporting, or a later review round.',
+            'Do not run this procedure for Krang’s assignment review, a skipped role, scoped validation, reporting, or a later review round.',
         )
         ->and($procedure)->not->toContain('memory add');
 
-    foreach (['donatello', 'leonardo', 'shredder', 'baxter', 'splinter', 'casey', 'raphael'] as $agent) {
+    foreach (['donatello', 'leonardo', 'baxter', 'splinter', 'casey', 'raphael'] as $agent) {
         expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->toContain('authorised prevention or Critical-remediation phase');
     }
 });
@@ -123,12 +123,12 @@ test('the memory commands krang runs sit inside its Bash boundary and its run cl
         );
 });
 
-test('a Critical risk tier alone starts no memory read, and shredder returns no learnings (issue #343)', function (): void {
+test('a Critical risk tier alone starts no memory read, and context retrieval returns no learnings (issue #343)', function (): void {
     expect(codeReviewMemoryFile('rules/compound-engineering/memory.md'))->toContain('does not trigger a read on its own');
-    $shredder = codeReviewMemoryFile('agents/shredder.md');
+    $context = codeReviewMemoryFile('commands/_shared/orchestration/context-retrieval.inc');
 
-    expect($shredder)->toContain('`learnings` — no file is read for this source.');
-    expect($shredder)->not->toContain('the entries of `docs/memory/PROJECT_MEMORY.md` whose `Trigger:` matches the task');
+    expect($context)->toContain('`learnings` — no file is read for this source.');
+    expect($context)->not->toContain('the entries of `docs/memory/PROJECT_MEMORY.md` whose `Trigger:` matches the task');
 });
 
 test('the package documents the memory database as a file it never installs (issue #343)', function (): void {
@@ -153,7 +153,7 @@ test('the SQLite extension is suggested, not required (issue #343)', function ()
 });
 
 test('no specialist agent tells the agent to read the Markdown memory file (issue #343)', function (): void {
-    foreach (['april', 'casey', 'donatello', 'leonardo', 'michelangelo', 'raphael', 'shredder'] as $agent) {
+    foreach (['april', 'casey', 'donatello', 'leonardo', 'michelangelo', 'raphael'] as $agent) {
         $content = codeReviewMemoryFile('agents/' . $agent . '.md');
 
         expect(substr_count($content, 'PROJECT_MEMORY.md'))->toBe(1);
@@ -202,7 +202,7 @@ test(
             ->and($promotion)->toContain('A finding of a proposal review, a standalone security audit, or an acceptance test is never a record.')
             ->and(codeReviewMemoryFile('README.md'))->toContain('`krang` is the only writer: it adds one short TL;DR entry');
 
-        $agents = ['leonardo', 'donatello', 'raphael', 'casey', 'michelangelo', 'shredder', 'april'];
+        $agents = ['leonardo', 'donatello', 'raphael', 'casey', 'michelangelo', 'april'];
 
         foreach ($agents as $agent) {
             expect(codeReviewMemoryFile('agents/' . $agent . '.md'))->not->toContain('memory add');

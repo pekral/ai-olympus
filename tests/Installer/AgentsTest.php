@@ -75,12 +75,9 @@ test('leonardo owns every code-review wrapper and the no-source fallback (issue 
     expect($content)->toContain('fall back to the default `@skills/code-review/SKILL.md`');
     // The wrapper drives the full CR skill set; leonardo defers to it instead of re-listing the pipeline.
     expect($content)->toContain('The wrapper drives the whole CR skill set');
-    // It owns the convergence loop that argos used to drive.
+    // Krang drives convergence after Leonardo’s technical collection.
     expect($content)->toContain('@skills/process-code-review/SKILL.md');
-    expect($content)->toContain(
-        'the default-branch manifest key `review.max-iterations`, default 2 (3 when no CI runs on the pull request), '
-        . 'which `<commands>/_shared/review-state.sh` reads and enforces',
-    );
+    expect($content)->toContain('Krang runs the fix loop.');
     expect($content)->not->toContain('never raise the cap');
     // The inline security pass is leonardo's own, so the delegation flag must never be set.
     expect($content)->toContain('Never set `SECURITY_OWNER=leonardo`');
@@ -218,10 +215,10 @@ test('leonardo grants the round-3 sub-issue write its step-10 obligation assigns
     $leonardo = packageSource('agents/leonardo.md');
     $boundary = installerDocsSection($leonardo, '## Bash boundary');
 
-    // Step 10 assigns leonardo the round-3 deferral outcome, whose write is a `gh issue create`, an
+    // Krang directs cap-round deferral, whose write is a `gh issue create`, an
     // `addSubIssue` mutation, and an `acli jira workitem create` — none of them a wrapper the
     // boundary named. Obligation and permission must always agree.
-    expect($leonardo)->toContain('a non-security Moderate that clears the filing bar may become a sub-issue of the source tracker item');
+    expect($leonardo)->toContain('runs in every round whose verdict is `deferral-required`');
     expect($boundary)->toContain('skills/process-code-review/scripts/file-deferred-moderate.sh');
     // The grant is the script, never a hand-typed equivalent of what it runs.
     expect($boundary)->toContain('never a hand-typed `gh issue create` / `addSubIssue` / `acli jira workitem create`');
@@ -534,8 +531,8 @@ test('leonardo never runs the CR wrapper standalone before the fix loop gates it
     expect($leonardo)->toContain('A lens checked only once, outside the loop, cannot gate convergence');
     expect($leonardo)->toContain('This derivation happens inside the step-10 loop\'s final, published iteration');
 
-    // Step 10 is named as the single execution point of the wrapper.
-    expect($leonardo)->toContain('**Drive the fix loop to convergence. This is the only point at which the wrapper actually executes.**');
+    // The quiet collection hands the technical result to Krang.
+    expect($leonardo)->toContain('**Hand the technical result to Krang.**');
 
     // Every later step reads publication as step 10's, so none of them points back at step 8.
     // A step-11 audit read ordered "before publishing" would in fact run after it, and a finding
@@ -596,7 +593,6 @@ test('every agent definition declares the model its role calls for', function ()
         'michelangelo' => 'opus',
         'raphael' => 'sonnet',
 
-        'shredder' => 'opus',
         'splinter' => 'opus',
     ];
     $actual = [];
@@ -659,7 +655,7 @@ test(
         // Effort is set per agent by what the role actually decides. `leonardo` is the roster's
         // single reviewer, so a shallow pass there costs a round for everybody downstream — it
         // stays at `high`. `donatello` also runs at `high`: the implementer produces the evidence
-        // every later stage relies on. `krang`, `michelangelo`, and `shredder` run at `high` and
+        // every later stage relies on. `krang` and `michelangelo` run at `high` and
         // `raphael` and `april` at `medium`, by explicit decision of the repository owner. `max`
         // was dropped from the whole roster in issue #179 and never came back.
         $expected = [
@@ -673,7 +669,6 @@ test(
             'michelangelo' => 'high',
             'raphael' => 'medium',
 
-            'shredder' => 'high',
             'splinter' => 'high',
         ];
 
@@ -701,7 +696,7 @@ test(
         // The anatomy doc must document the same levels the roster ships.
         $docs = (string) file_get_contents($packageDir . '/docs/agents.md');
         expect($docs)->toContain(
-            '`krang`, `michelangelo`, and `shredder` run at `high` by an explicit decision of the repository owner. `raphael` runs at `medium`',
+            '`krang` and `michelangelo` run at `high` by an explicit decision of the repository owner. `raphael` runs at `medium`',
         );
         expect($docs)->not->toContain('set to `max` on every agent');
         expect($docs)->not->toContain('set to `high` on every agent');
@@ -1082,7 +1077,7 @@ test('the zeus backlog subagent is retired and krang carries its tier inline (is
     // The architectural consequence the merge turns on: krang's "never work in your own
     // context" rule gains a SECOND named exception beside step 1, because the successor is the
     // orchestrator itself and has no peer left to dispatch this to.
-    expect($krang)->toContain('**Four named exceptions to that rule, and no others.**');
+    expect($krang)->toContain('**Inline work and helper-agent handling**');
     expect($krang)->toContain('which you run **inline, in your own context**');
 
     // A backlog run ends at the backlog: no dispatch, no PR, no write-lock.
@@ -2505,7 +2500,7 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
     expect($rule)->toContain('Bash is granted for a named, closed purpose per agent');
     expect($rule)->toContain('No outbound network request of any kind');
     expect($rule)->toContain(
-        'Read-only agents (`leonardo`, `splinter`, `baxter`, `april`, `krang`, `casey`, `shredder`) '
+        'Read-only agents (`leonardo`, `splinter`, `baxter`, `april`, `krang`, `casey`) '
         . 'never create, modify, or delete a tracked file through Bash',
     );
     expect($rule)->toContain('**Residual risk — stated plainly, never assumed away.**');
@@ -2543,7 +2538,6 @@ test('every agent declares a per-agent Bash boundary and the harness-enforced di
         'april' => 'Write, Edit, WebSearch, WebFetch',
         'krang' => 'Write, Edit, WebSearch, WebFetch',
         'casey' => 'Write, Edit, WebSearch, WebFetch',
-        'shredder' => 'Write, Edit, WebSearch, WebFetch',
         'raphael' => 'Write, Edit, WebSearch, WebFetch',
         'splinter' => 'Write, Edit',
 

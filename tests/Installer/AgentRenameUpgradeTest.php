@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
 use Pekral\AiOlympus\InstallerAgentMigration;
+use Pekral\AiOlympus\InstallerAntigravity;
+use Pekral\AiOlympus\InstallerCursor;
 
 /**
  * The renamed identifiers whose old definition the installer removes. `splinter` is absent on purpose: the
@@ -20,7 +22,7 @@ function renamedAgentIdentifiers(): array
         'daedalus' => 'krang',
         'hephaestus' => 'donatello',
         'hermes' => 'april',
-        'metalhead' => 'shredder',
+        'metalhead' => 'krang',
     ];
 }
 
@@ -110,6 +112,7 @@ test('an upgrade removes retired agent symlinks and preserves customized definit
         foreach (renamedAgentTargets() as $directory => $extension) {
             $source = $extension === 'md' ? 'agents' : 'codex/agents';
             installerWriteFile($root . '/' . $directory . '/local.' . $extension, 'custom agent');
+            installerWriteFile($root . '/' . $directory . '/krang.' . $extension, 'older Krang');
             symlink($package . '/' . $source . '/bebop.' . $extension, $root . '/' . $directory . '/bebop.' . $extension);
             installerWriteFile($root . '/' . $directory . '/rocksteady.' . $extension, 'custom Rocksteady');
             installerWriteFile($root . '/' . $directory . '/shredder.' . $extension, 'context-only Shredder');
@@ -127,13 +130,70 @@ test('an upgrade removes retired agent symlinks and preserves customized definit
         foreach (renamedAgentTargets() as $directory => $extension) {
             expect(is_link($root . '/' . $directory . '/bebop.' . $extension))->toBeFalse()
                 ->and(file_get_contents($root . '/' . $directory . '/rocksteady.' . $extension))->toBe('custom Rocksteady')
-                ->and(is_file($root . '/' . $directory . '/shredder.' . $extension))->toBeTrue();
+                ->and(file_get_contents($root . '/' . $directory . '/shredder.' . $extension))->toBe('context-only Shredder');
         }
     } finally {
         chdir($originalCwd);
         installerRemoveDirectory($root);
     }
 });
+
+test('an upgrade removes released Shredder copies after installing the current Krang', function (): void {
+    $root = installerCreateProjectRoot();
+    $originalCwd = (string) getcwd();
+
+    try {
+        foreach (renamedAgentTargets() as $directory => $extension) {
+            installerWriteFile(
+                $root . '/' . $directory . '/shredder.' . $extension,
+                (string) file_get_contents(__DIR__ . '/../Fixtures/legacy-agents/shredder.' . $extension),
+            );
+        }
+
+        chdir($root);
+        expect(Installer::run(['ai-olympus', 'install']))->toBe(0);
+
+        foreach (renamedAgentTargets() as $directory => $extension) {
+            expect(is_file($root . '/' . $directory . '/krang.' . $extension))->toBeTrue()
+                ->and(file_exists($root . '/' . $directory . '/shredder.' . $extension))->toBeFalse();
+        }
+    } finally {
+        chdir($originalCwd);
+        installerRemoveDirectory($root);
+    }
+});
+
+test('a generated agent upgrade removes Shredder only when its copy and replacement are verified', function (
+    string $adapter,
+    string $directory,
+): void {
+    $root = installerCreateProjectRoot();
+    $legacy = (string) file_get_contents(__DIR__ . '/../Fixtures/legacy-agents/shredder-' . $adapter . '.md');
+    $retired = $root . '/' . $directory . '/agents/shredder.md';
+    $replacement = $root . '/' . $directory . '/agents/krang.md';
+    $installer = $adapter === 'Cursor' ? InstallerCursor::class : InstallerAntigravity::class;
+
+    try {
+        installerWriteFile($retired, $legacy);
+        installerWriteFile($replacement, 'older Krang');
+
+        $installer::install($root, false, false);
+        expect(file_get_contents($retired))->toBe($legacy);
+
+        $installer::install($root, true, false);
+        expect(is_file($retired))->toBeFalse()
+            ->and(file_get_contents($replacement))->toContain('owns the effective assignment');
+
+        installerWriteFile($retired, $legacy . "\nLocal instructions.\n");
+        $installer::install($root, true, false);
+        expect(file_get_contents($retired))->toBe($legacy . "\nLocal instructions.\n");
+    } finally {
+        installerRemoveDirectory($root);
+    }
+})->with([
+    ['Cursor', '.cursor'],
+    ['Antigravity', '.agents'],
+]);
 
 test('installing the security agent over an unmodified 0.3.1 splinter keeps the new definition', function (): void {
     $root = installerCreateProjectRoot();
