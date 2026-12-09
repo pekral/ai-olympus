@@ -276,9 +276,9 @@ test('the Jira merge-readiness cleanup deletes only a superseded summary in its 
     $readinessMarker = 'merge-readiness:actor=' . $actor . ' lines=12345678';
     $review = jiraDeleteComment('456', 'acc-agent', jiraDeleteMarker());
     $final = jiraDeleteComment('900', 'acc-agent', $readinessMarker);
-    $target = $preparation ? jiraDeleteComment('123', 'acc-agent', $readinessMarker) : $review;
-    $before = $preparation ? [$target, $review, $final] : [$review, $final];
-    $result = runJiraDeleteHelper(['--merge-readiness', 'ACME-1234', $target['id'], '900', '900'], $before, [$review, $final]);
+    $targetId = $preparation ? '123' : '456';
+    $before = $preparation ? [jiraDeleteComment($targetId, 'acc-agent', $readinessMarker), $review, $final] : [$review, $final];
+    $result = runJiraDeleteHelper(['--merge-readiness', 'ACME-1234', $targetId, '900', '900'], $before, [$review, $final]);
 
     expect($result['process']->getExitCode())->toBe($preparation ? 0 : 4)
         ->and($result['deleted'])->toBe($preparation);
