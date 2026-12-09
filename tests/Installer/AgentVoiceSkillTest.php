@@ -109,8 +109,8 @@ test('every Claude agent and every Codex agent points to the skill and none rest
     $claude = agentVoiceGlob('agents/*.md');
     $codex = agentVoiceGlob('codex/agents/*.toml');
 
-    expect($claude)->toHaveCount(10)
-        ->and($codex)->toHaveCount(10);
+    expect($claude)->toHaveCount(9)
+        ->and($codex)->toHaveCount(9);
 
     foreach ($claude as $path) {
         $content = installedRoleInstructions(basename($path, '.md'));

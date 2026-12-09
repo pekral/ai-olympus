@@ -547,10 +547,10 @@ test('a stage the session cannot perform stops with its name and the remediation
         ->toContain('It never skips the stage and never reports it as done.');
 });
 
-test('krang names the forbidden switch as its fourth exception and resolves the value once', function (): void {
+test('krang names the forbidden switch as an inline exception and resolves the value once', function (): void {
     $krang = (string) preg_replace('/\s+/', ' ', krangContractText());
 
-    expect($krang)->toContain('**Four named exceptions to that rule, and no others.**')
+    expect($krang)->toContain('**Inline work and helper-agent handling**')
         ->and($krang)->toContain('4. **Helper agents forbidden by the project** — only when the brief\'s `## Helper agents` is `forbidden`')
         ->and($krang)->toContain('This resolves the conflict with *you never implement or review yourself* for that one case')
         ->and($krang)->toContain('## Helper agents <allowed/forbidden, with its source')

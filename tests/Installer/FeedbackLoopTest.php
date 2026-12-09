@@ -201,7 +201,7 @@ test('leonardo records each round on instruction, writes the analysis file in a 
         )
         ->toContain('3. File no issue, publish no comment, and edit and commit nothing.')
         ->toContain('`Feedback analysis done` (feedback analysis mode)')
-        ->toContain('Instruct it also to record each round and the published report for the feedback loop')
+        ->toContain('Record each bound round and the published report for the feedback loop')
         ->toContain('The recording is best effort and gates nothing.')
         ->toContain('run `<commands>/_shared/feedback-loop.sh` (`record` and `collect`) only as')
         ->toContain('write the one analysis file the dispatch names under that directory with `cat >`')
