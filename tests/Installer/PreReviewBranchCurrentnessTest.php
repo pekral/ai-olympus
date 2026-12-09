@@ -38,7 +38,9 @@ test('a stale clean pull request can enter review only after an admitted default
         ->toContain('Report `push denied` when the harness denies it.')
         ->toContain('`HEAD` equals the live `headRefOid`')
         ->toContain('the old head, the new head, the default-branch tip and its CI result');
-    expect($gate)->toContain('A clean pre-review rebase with green CI on the old head skips the entire pre-push gate');
+    expect($gate)
+        ->toContain('A clean pre-review rebase with green CI on the old head skips the entire pre-push gate')
+        ->toContain('Verify this exception before selecting a pre-push path, including when required checks come from external CI.');
 });
 
 test('a foreign conflicting pull request returns ownership only with verified tracker identities and status', function (): void {
