@@ -20,6 +20,78 @@ function runJiraSummaryCheck(string $source, string $criteria, string $author = 
     );
 }
 
+function runJiraMergeReadinessCheck(string $source, string $criteria = 'present'): Process
+{
+    return ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--shape',
+        'merge-readiness',
+        '--criteria',
+        $criteria,
+        ...jiraSummaryTaskArguments(),
+    );
+}
+
+function jiraMergeReadinessSource(string $sections, string $marker = '_merge-readiness:actor=0123456789abcdef_'): string
+{
+    return "Ready to merge. I updated the retry limit. Nothing is merged or deployed.\n\n"
+        . $sections . "\n\n{expand:Technical marker for AI agents}\n" . $marker . "\n{expand}\n";
+}
+
+function jiraMergeReadinessCriteria(): string
+{
+    return "{expand:✅ Acceptance criteria}\nThe retry limit matches the requirement.\n{expand}";
+}
+
+test('the Jira merge-readiness shape accepts a summary with just criteria and the marker', function (): void {
+    $source = jiraMergeReadinessSource(jiraMergeReadinessCriteria());
+
+    expect(runJiraMergeReadinessCheck($source)->getExitCode())->toBe(0);
+});
+
+test('the Jira merge-readiness shape accepts a single sentence when no criteria exist', function (): void {
+    $source = jiraMergeReadinessSource("{expand:✅ Acceptance criteria}\nThe assignment states no acceptance criteria.\n{expand}");
+
+    expect(runJiraMergeReadinessCheck($source, 'none')->getExitCode())->toBe(0);
+});
+
+test('the default Jira review still requires its full set of sections', function (): void {
+    $source = jiraMergeReadinessSource(jiraMergeReadinessCriteria(), '{agent-marker}');
+    $source = str_replace(' Nothing is merged or deployed.', '', $source);
+    $process = runJiraSummaryCheck($source, 'present');
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain('expected 4 with a criteria section');
+});
+
+test('the Jira merge-readiness shape rejects invalid sections and markers', function (string $case, string $problem): void {
+    $criteria = jiraMergeReadinessCriteria();
+    $change = "{expand:What changed and what it affects}\n* Users can retry a request later.\n{expand}";
+    $source = match ($case) {
+        'empty' => jiraMergeReadinessSource($criteria . "\n\n{expand:What changed and what it affects}\n{expand}"),
+        'marker' => jiraMergeReadinessSource($criteria, '{agent-marker}'),
+        'order' => jiraMergeReadinessSource($change . "\n\n" . $criteria),
+        'unknown' => jiraMergeReadinessSource($criteria . "\n\n{expand:Overview}\nOne fact.\n{expand}"),
+        'criteria' => jiraMergeReadinessSource($change),
+        'quality gate' => jiraMergeReadinessSource($criteria . "\n\n{expand:What changed and what it affects}\n* Quality gate passed.\n{expand}"),
+        'placeholder' => jiraMergeReadinessSource($criteria . "\n\n{expand:✅ Findings from the code review}\nNo finding needs action.\n{expand}"),
+        default => throw new InvalidArgumentException($case),
+    };
+    $process = runJiraMergeReadinessCheck($source);
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput())->toContain($problem);
+})->with([
+    ['empty', 'expected a populated section'],
+    ['marker', 'merge-readiness actor marker'],
+    ['order', 'sections must follow the template order'],
+    ['unknown', 'unexpected merge-readiness section'],
+    ['criteria', 'requires an acceptance criteria section'],
+    ['quality gate', 'merge-readiness summary omits technical merge evidence'],
+    ['placeholder', 'merge-readiness findings require an actionable point'],
+]);
+
 const JIRA_SUMMARY_TEST_COLOURS = ['🔴' => '#ae2e24', '🟡' => '#946f00', '🟢' => '#216e4e'];
 
 /**

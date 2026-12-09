@@ -343,8 +343,11 @@ SHA, the diff fingerprint, and the quality-gate result from a JIRA comment, and 
 this TL;DR like on every other. The evidence is not lost: the merge gate reads those values off the
 GitHub pull-request comment, which is the surface that consumes them. On a JIRA source publish:
 
-1. **The sole JIRA CR comment** in the shape `@skills/pr-summary/references/jira-shape.md` defines, with
-   the exact blocker named in the deploy verdict, within that rule's 3 000-character cap. An open question about the assignment closes the bullet of the criterion
+1. **The JIRA merge-preparation summary** uses `@skills/pr-summary/references/jira-shape.md`
+   *Merge-preparation summary renders only populated sections*. Keep the template order and render
+   only the sections the verified run populates, plus the required criteria and final marker.
+   Put the readiness verdict or the exact blocker in the deploy verdict, then state what was done
+   and that nothing is merged or deployed. An open question about the assignment closes the bullet of the criterion
    it concerns, or its `Review findings` bullet when there is no criterion. An open decision that is **Critical** is a `Review findings` bullet that closes
    with its question and its recommendation in one sentence. A decision outside the assignment that is not
    Critical never reaches JIRA, neither as a finding nor as a question.
@@ -373,12 +376,13 @@ unformatted Wiki Markup instead of the ADF document JIRA Cloud stores (`@rules/j
 *Comments Format*):
 
 - **GitHub issue** → `skills/code-review-github/scripts/upsert-comment.sh <ISSUE_URL> - merge-readiness`
-- **JIRA ticket** → `skills/code-review-jira/scripts/upsert-comment.sh --create <KEY|URL> -`, which
-  converts the Wiki Markup source to ADF and applies it through `--body-adf` to a new comment, so the
-  code-review report of the last CR run stays unchanged; on exit code 2/3 follow
-  `@rules/code-review/general.md` *A retry identifies the comment of this run*, and
-  the only sanctioned fallback is the JIRA MCP server with an **ADF** payload. The decisions comment goes to the pull
-  request through `skills/code-review-github/scripts/upsert-comment.sh <PR_URL> - merge-readiness`.
+- **JIRA ticket** → `skills/code-review-jira/scripts/upsert-comment.sh --create --merge-readiness <check arguments> -- <KEY|URL> - merge-readiness`.
+  Use the checker inputs in `@skills/pr-summary/templates/pr-summary-jira.md` and let the helper bind the issue URL.
+  It creates and reads back the validated ADF, including the final marker and fingerprints. On exit code 2/3 follow
+  `@rules/code-review/general.md` *A retry identifies the comment of this run*. The only sanctioned
+  fallback is the JIRA MCP server with the same validated and fingerprinted **ADF** payload.
+  Publish the English decisions comment through
+  `skills/code-review-github/scripts/upsert-comment.sh <PR_URL> - merge-readiness`.
 
 Publish and read back the final TL;DR before deleting anything. Protect its returned comment ID for
 every later delete call. The deletion pass below uses the helper that matches the source tracker. On
@@ -389,7 +393,7 @@ Build an explicit deletion manifest from the complete issue and PR comment sets.
 the manifest only when all conditions hold:
 
 1. its author login exactly equals the authenticated actor — on a JIRA source, it carries this
-   actor's `_cr-comment:actor=<actor-digest>_` marker, which the JIRA helper proves together with
+   actor's `merge-readiness:actor=<actor-digest>` marker, which the JIRA helper proves together with
    the author account ID. A JIRA comment with no marker, such as an empty duplicate a failed
    publish left behind, cannot be proven and is reported for a human instead;
 2. it concerns this PR's preparation, code review, acceptance verification, or testing, and it is
@@ -420,16 +424,16 @@ Delete each manifested top-level issue/PR comment only through:
 Delete each manifested JIRA comment only through:
 
 ```bash
-skills/code-review-jira/scripts/delete-owned-comment.sh <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
+skills/code-review-jira/scripts/delete-owned-comment.sh --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
 ```
 
 The JIRA TL;DR is a new comment, so `FINAL_TLDR_ID` is that new comment and `CURRENT_CR_ID` is the
 newest code-review report on the issue. Only when the issue carries no code-review report, pass the
 final TL;DR ID for both protected slots. `skills/code-review-jira/scripts/parse-comments.sh` returns each
 comment `id`. This also removes the duplicates a failed `upsert-comment.sh` run (exit 2/3) can leave
-behind, once the replacement TL;DR is published and read back. A protected comment needs no marker,
-so a TL;DR published through the sanctioned JIRA MCP fallback still anchors that cleanup: the helper
-takes the actor's account ID from it and requires the marker only on the comment it deletes.
+behind, once the replacement TL;DR is published and read back. The helper requires the
+`merge-readiness` marker on both the replacement and the target. It anchors the actor's account ID
+to the newly published summary, including one published through the sanctioned JIRA MCP fallback.
 
 The helper re-checks repository or issue ownership, comment ownership, target membership, and every
 protected ID before deletion. A failed check stops the cleanup; never replace it with a raw

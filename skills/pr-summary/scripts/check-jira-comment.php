@@ -80,6 +80,7 @@ const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]\n"
     . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
     . "  Checks the Wiki source. --known-fix <pending|merged>:<linked|missing>=<issue>|<pr>\n"
+    . "  --shape merge-readiness  use before --criteria to check a merge-preparation summary\n"
     . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
     . "  --criteria none    the issue states no requirements; the criteria block is one sentence that says so\n"
     . "  --author <id>      the JIRA account ID of the author of the changes; the opening paragraph and every line\n"
@@ -707,12 +708,78 @@ function jiraSummaryGroupedShapeViolations(array $layout, string $criteria, arra
 function jiraSummaryShapeViolations(array $layout, string $criteria, array $priorQuestions): array
 {
     return [
-        ...$layout['violations'],
-        ...array_map(static fn (string $line): string => 'sections: text outside a collapsed block: ' . $line, $layout['stray']),
+        ...jiraSummaryLayoutViolations($layout),
         ...($layout['groups'] === 0
             ? jiraSummarySingleShapeViolations(jiraSummaryGroupBlocks($layout['blocks'], 0), $criteria, $priorQuestions)
             : jiraSummaryGroupedShapeViolations($layout, $criteria, $priorQuestions)),
     ];
+}
+
+/**
+ * @param array{stray: list<string>, violations: list<string>} $layout
+ * @return list<string>
+ */
+function jiraSummaryLayoutViolations(array $layout): array
+{
+    return [
+        ...$layout['violations'],
+        ...array_map(static fn (string $line): string => 'sections: text outside a collapsed block: ' . $line, $layout['stray']),
+    ];
+}
+
+/**
+ * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
+ * @param list<string> $knownFixes
+ * @return array{criteria: array{title: string, group: int, body: list<string>}|null, findings: list<array{title: string, group: int, body: list<string>}>, violations: list<string>}
+ */
+function jiraMergeReadinessSections(array $layout, string $criteria, array $knownFixes): array
+{
+    $violations = jiraSummaryLayoutViolations($layout);
+    $titles = jiraSummarySectionTitles(0, 0, 0);
+    $sections = [];
+    $previous = -1;
+
+    if ($layout['groups'] !== 0) {
+        $violations[] = 'sections: a merge-readiness summary uses issue-level sections';
+    }
+
+    foreach ($layout['blocks'] as $block) {
+        $position = array_key_first(array_filter($titles, static fn (string $title): bool => jiraSummarySectionMatches($title, $block['title'])));
+
+        if ($position === null) {
+            $violations[] = 'sections: unexpected merge-readiness section: ' . $block['title'];
+
+            continue;
+        }
+
+        if ($position <= $previous) {
+            $violations[] = 'sections: merge-readiness sections must follow the template order without duplicates';
+        }
+
+        $violations = [...$violations, ...jiraSummarySectionViolations($titles[$position], $block, false)];
+        $sections[$position] = $block;
+        $previous = $position;
+    }
+
+    $criteriaBlock = $sections[0] ?? null;
+    $findings = isset($sections[1]) ? [$sections[1]] : [];
+
+    if ($criteriaBlock === null && $criteria === 'present') {
+        $violations[] = 'sections: merge-readiness requires an acceptance criteria section';
+    } elseif ($criteriaBlock !== null) {
+        $violations = [...$violations, ...jiraSummaryCriteriaViolations($criteriaBlock, $criteria, [])];
+    }
+
+    $pendingFix = array_filter($knownFixes, static fn (string $fix): bool => !str_starts_with($fix, 'merged:linked='));
+    if ($findings !== [] && jiraSummaryActionableFindings($findings[0]['body']) === [] && $pendingFix === []) {
+        $violations[] = 'findings: merge-readiness findings require an actionable point';
+    }
+
+    if (isset($sections[3])) {
+        $violations = [...$violations, ...jiraSummaryChangesViolations([$sections[3]])];
+    }
+
+    return ['criteria' => $criteriaBlock, 'findings' => $findings, 'violations' => $violations];
 }
 
 /**
@@ -757,7 +824,7 @@ function jiraSummarySharedPartReason(string $line, array $shared, JiraSummaryTas
  * @param list<string> $lines
  * @return list<string>
  */
-function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task, bool $repeatReview): array
+function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task, bool $repeatReview, bool $mergeReadiness): array
 {
     $violations = [];
 
@@ -775,7 +842,7 @@ function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task, bool $re
 
         $repeatVerdict = $repeatReview && $index === 0
             && preg_match('/ (?:Nic není sloučené ani nasazené|Nothing is merged or deployed)\.$/uD', $line) === 1;
-        if (!$repeatVerdict && preg_match(JIRA_SUMMARY_JIRA_STATE, $line) === 1) {
+        if (!$repeatVerdict && !($mergeReadiness && $index === 0) && preg_match(JIRA_SUMMARY_JIRA_STATE, $line) === 1) {
             $violations[] = 'content: the comment never states what the JIRA state already shows: ' . $line;
         }
 
@@ -795,6 +862,14 @@ function jiraSummaryTextViolations(array $lines, JiraSummaryTask $task, bool $re
 
         $withoutLinks = (string) preg_replace('/\[~accountid:[^\]]+\]|\[[^|\]]+\|[^\]]+\]/u', '', $line);
         $violations = [...$violations, ...reportCheckDeveloperTokenViolations($withoutLinks, JIRA_SUMMARY_DEVELOPER_TOKEN)];
+
+        if ($mergeReadiness && preg_match('/\b(?:quality gate|brána kvality|diff fingerprint|otisk diffu|[0-9a-f]{40}|[0-9a-f]{64})\b/iu', $withoutLinks) === 1) {
+            $violations[] = 'content: the merge-readiness summary omits technical merge evidence';
+        }
+
+        if ($mergeReadiness && preg_match('/\bTL\W?DR\b/iu', $withoutLinks) === 1) {
+            $violations[] = 'content: the merge-readiness summary carries no TL;DR label';
+        }
     }
 
     return $violations;
@@ -825,17 +900,24 @@ function jiraSummaryVerdictViolations(array $lines): array
 /**
  * @return list<string>
  */
-function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview): array
+function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview, bool $mergeReadiness): array
 {
-    $marker = jiraSummaryMarkerSplit(reportCheckLines($source));
+    $sourceLines = reportCheckLines($source);
+    $marker = jiraSummaryMarkerSplit($sourceLines, $mergeReadiness);
     $lines = $marker['visible'];
     $visible = implode("\n", $lines) . "\n";
     $layout = jiraSummaryLayout($lines);
     $isAnswers = static fn (array $block): bool => in_array($block['title'], JIRA_SUMMARY_ANSWERS, true);
-    $answers = array_values(array_filter($layout['blocks'], $isAnswers));
-    $layout['blocks'] = array_values(array_filter($layout['blocks'], static fn (array $block): bool => !$isAnswers($block)));
-    $findings = jiraSummaryFindingsBlocks($layout);
-    $criteriaBlock = jiraSummaryGroupBlocks($layout['blocks'], 0)[0] ?? null;
+    $answers = [];
+
+    if (!$mergeReadiness) {
+        $answers = array_values(array_filter($layout['blocks'], $isAnswers));
+        $layout['blocks'] = array_values(array_filter($layout['blocks'], static fn (array $block): bool => !$isAnswers($block)));
+    }
+
+    $sections = $mergeReadiness ? jiraMergeReadinessSections($layout, $criteria, $task->knownFixes) : null;
+    $findings = $sections === null ? jiraSummaryFindingsBlocks($layout) : $sections['findings'];
+    $criteriaBlock = $sections === null ? jiraSummaryGroupBlocks($layout['blocks'], 0)[0] ?? null : $sections['criteria'];
     $criteriaQuestions = $repeatReview ? array_values(array_filter($criteriaBlock['body'] ?? [],
         static fn (string $line): bool => str_starts_with($line, '* ') && str_contains($line, '?'))) : [];
     // The operator-edit API compares these historical lines against the stored report before it writes.
@@ -851,20 +933,22 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...$marker['violations'],
         ...(preg_match('/🤖|❌/u', $source) === 1 ? ['content: use the current summary icons'] : []),
         ...jiraSummaryPublishedViolations($visible, $task, array_merge([], ...array_map(jiraSummaryMentionedIds(...), $priorQuestions))),
-        ...jiraSummaryVerdictViolations($lines),
-        ...jiraSummaryTitleViolations($layout, $lines),
+        ...jiraSummaryVerdictViolations($mergeReadiness ? $sourceLines : $lines),
+        ...($mergeReadiness && preg_match(JIRA_SUMMARY_JIRA_STATE, $lines[0] ?? '') !== 1
+            ? ['verdict: the merge-readiness opening states that nothing is merged or deployed'] : []),
+        ...($mergeReadiness ? [] : jiraSummaryTitleViolations($layout, $lines)),
         ...array_values(array_map(static fn (string $line): string => 'groups: a heading names an unrelated pull request: ' . $line,
             array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line, $match) === 1
                 && !in_array($match['number'], $task->pullRequests, true)))),
 
-        ...jiraSummaryShapeViolations($layout, $criteria, $priorQuestions),
+        ...($sections['violations'] ?? jiraSummaryShapeViolations($layout, $criteria, $priorQuestions)),
         ...jiraSummaryAnswerViolations($answers),
         ...jiraSummaryFindingsViolations($findings),
         ...jiraSummaryExternalFixViolations($findings, $lines, $task->trackedFixes, $task->knownFixes, $task->jiraIssue),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $numbers, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
         ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
-        ...jiraSummaryTextViolations($lines, $task, $repeatReview),
+        ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
     ];
 }
 
@@ -909,11 +993,18 @@ if (($arguments[0] ?? '') === '--questions-only') {
 }
 
 $repeatReview = ($arguments[0] ?? '') === '--repeat-review';
-$call = jiraSummaryCall($repeatReview ? array_slice($arguments, 1) : $arguments);
+$mergeReadiness = array_slice($arguments, 0, 2) === ['--shape', 'merge-readiness'];
+$call = jiraSummaryCall(array_slice($arguments, $mergeReadiness ? 2 : (int) $repeatReview));
 
 if ($call === null) {
     fwrite(STDERR, JIRA_SUMMARY_USAGE);
     exit(1);
 }
 
-reportCheckFinish(jiraSummaryViolations(reportCheckReadSource('check-jira-comment.php', $call['source']), $call['task'], $call['criteria'], $repeatReview));
+reportCheckFinish(jiraSummaryViolations(
+    reportCheckReadSource('check-jira-comment.php', $call['source']),
+    $call['task'],
+    $call['criteria'],
+    $repeatReview,
+    $mergeReadiness,
+));

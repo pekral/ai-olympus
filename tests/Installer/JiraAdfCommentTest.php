@@ -171,15 +171,19 @@ test('the merge-readiness TL;DR is published through the helper that matches the
     $rule = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     foreach ([$april, $skill] as $document) {
-        expect($document)->toContain('skills/code-review-jira/scripts/upsert-comment.sh --create <KEY|URL> -');
+        expect($document)->toContain(
+            'skills/code-review-jira/scripts/upsert-comment.sh --create --merge-readiness <check arguments> -- <KEY|URL> - merge-readiness',
+        );
         expect($document)->not->toContain('skills/code-review-jira/scripts/upsert-comment.sh <KEY|URL> -');
         expect($document)->toContain('pr-summary-jira.md');
-        expect($document)->toContain('the only sanctioned');
+        expect($document)->toContain('The only sanctioned');
     }
 
     // A JIRA source cleans its superseded duplicates through the JIRA helper, never a raw acli delete.
     foreach ([$april, $skill] as $document) {
-        expect($document)->toContain('skills/code-review-jira/scripts/delete-owned-comment.sh <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>');
+        expect($document)->toContain(
+            'skills/code-review-jira/scripts/delete-owned-comment.sh --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>',
+        );
         expect($document)->toContain('`acli jira workitem comment delete`');
         // The JIRA final check accepts every marked comment the manifest kept on purpose, so a
         // resolve-issue report, a tester report, or a link-back never turns the cleanup into Blocked.
@@ -281,11 +285,11 @@ test('the merge-preparation consolidation opens a JIRA comment with the deploy v
 
     expect($april)->toContain('On a GitHub issue its first sentence is a TL;DR with the verified merge-readiness verdict.')
         ->and($april)->toContain(
-            'On a JIRA ticket the comment opens with the deploy verdict paragraph, which names the exact blocker, '
-                . 'and the `Review findings` follow the type order of the JIRA shape.',
+            'On a JIRA ticket the comment opens with the deploy verdict paragraph, which names the exact blocker if present, '
+                . 'states what was done, and confirms that nothing is merged or deployed.',
         )
         ->and($april)->not->toContain('Its first sentence is a TL;DR with the verified merge-readiness verdict.')
-        ->and($skill)->toContain('the exact blocker named in the deploy verdict');
+        ->and($skill)->toContain('the exact blocker in the deploy verdict');
 });
 
 test('the JIRA MCP fallback reads the stored comment back for the agent marker (#709)', function (): void {

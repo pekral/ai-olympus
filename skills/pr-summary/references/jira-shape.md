@@ -73,6 +73,15 @@ The comment is the deploy verdict, four sections and the technical marker block,
    - **The reviewer names the area and the versions.** The parenthesis follows the change type: `*(bug):* (Odeslání zásilky · BASE → HEAD) …` for a regression, `*(bug):* (Dodací list · HEAD) …` for a defect of the change alone. The publisher places the images after the first paragraph of the item, before *Jak opravit:*. The area is 1 to 60 characters without `·`, `(` and `)`.
    - **Without the matching parenthesis the finding stays text.** The publisher attaches an image only when the parenthesis names the versions of the approved captures, and it prints the reason when it leaves the finding as text.
 
+15. **Merge-preparation summary renders only populated sections.** Use this variant for the JIRA source of `/prepare-issue-for-merge`. Keep the section titles, status icons, formatting and order from the template. The no-action findings sentence in item 3 and the mandatory section count in item 8 apply only to the code-review shape.
+    - Open with one unheaded deploy verdict paragraph. Say whether the change is ready to merge or name the exact blocker, summarize what was done, and state that nothing has been merged or deployed.
+    - **Acceptance criteria** uses prose for the checks and overall verdict, with a bullet only for a criterion that is unmet, partly met, or awaiting an answer. Include the block when the assignment has criteria. With no criteria, keep the single sentence required by `--criteria none`.
+    - **Findings from the code review** appears only for an actionable finding, open question, or verified external fix that still requires action. Follow the links, mentions, and ordering of the code-review shape.
+    - **Test scenarios** appears only when the run has scenarios with recorded interactive-test results. Use the actual result, including a failure or a recorded reason a scenario could not run.
+    - **What changed and what it affects** appears only for verified content from the change or the review.
+    - **Technical marker for AI agents** always comes last. Its only content is the `{agent-marker}` slot. The publisher writes the `merge-readiness:actor=<digest>` marker and the `lines=` fingerprints from `carry-operator-lines.php`. Each child of an ADF expand block is its own fingerprinting unit.
+    - Omit the entire expand for any unpopulated optional section. Publish only verified facts from the run. Keep the SHA, diff fingerprint, and quality gate result on the GitHub pull request. The JIRA comment has no TL;DR label, signature or footer.
+
 ## Publication context for screenshots and explicit edits
 
 The controller records the authorized operation in the existing run directory. With `AUDIT_TRAIL_FILE=/…/<slug>.audit`, write `<slug>.jira-publication.json` beside that audit with mode `0600`. The record carries only these fields.

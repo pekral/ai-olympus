@@ -7,12 +7,15 @@
 #
 # Usage:
 #   delete-owned-comment.sh <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
+#   delete-owned-comment.sh --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
 #   delete-owned-comment.sh --review-merge <KEY|URL> <COMMENT_ID> <MERGED_REVIEW_ID>
+#
+# The `--merge-readiness` form requires this actor's merge-readiness marker on the target and final comment.
 #
 # The `--review-merge` form is the one delete of `skills/merge-review-comments`. The merged review comment is
 # both protected ID. The owner is the account ID of the authenticated user (jira_actor_account_id); a user it
 # cannot resolve refuses the delete. The merged review comment and the target must both be that account's and
-# carry this actor's cr-comment marker, and the target only that agent marker. The target is refused when a
+# carry this actor's $MARKER_NAMESPACE marker, and the target only that agent marker. The target is refused when a
 # later comment points at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a node
 # the operator added that the merged comment does not carry verbatim (skills/_shared/operator-lines.sh). A
 # view that embeds fewer comments than the issue carries refuses the delete, as an unreadable list does.
@@ -80,6 +83,7 @@ PROG="${0##*/}"
 usage() {
   cat >&2 <<'EOF'
 Usage: delete-owned-comment.sh <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
+       delete-owned-comment.sh --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>
        delete-owned-comment.sh --review-merge <KEY|URL> <COMMENT_ID> <MERGED_REVIEW_ID>
 
 Deletes only an actor-owned comment on the exact JIRA issue. The final TL;DR
@@ -90,6 +94,15 @@ EOF
 }
 
 REVIEW_MERGE=0
+MARKER_NAMESPACE=cr-comment
+if [[ "${1:-}" == "--merge-readiness" ]]; then
+  MARKER_NAMESPACE=merge-readiness
+  shift
+  if [[ "$#" -ne 4 ]]; then
+    usage
+    exit 1
+  fi
+fi
 if [[ "${1:-}" == "--review-merge" ]]; then
   REVIEW_MERGE=1
   shift
@@ -147,13 +160,21 @@ AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
 # shellcheck source=jira-actor.sh
 source "$SCRIPT_DIR/jira-actor.sh"
 
-EMAIL="$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" email)"
+AUTH_STATUS="$(acli jira auth status 2>/dev/null || true)"
+EMAIL="$(jira_auth_status_field "$AUTH_STATUS" email)"
+if [[ "$MARKER_NAMESPACE" == merge-readiness && "$INPUT" != "$KEY" ]]; then
+  SITE="$(jira_auth_status_field "$AUTH_STATUS" site)"
+  if [[ -z "$SITE" || "$INPUT" != "https://${SITE}/browse/${KEY}" ]]; then
+    printf '%s\n' "$PROG: merge-readiness target must be a key or its canonical URL on the authenticated site" >&2
+    exit 4
+  fi
+fi
 DIGEST="$(jira_actor_digest "$EMAIL")"
 if [[ -z "$DIGEST" ]]; then
   printf '%s\n' "$PROG: could not resolve the acli account identity; ownership cannot be proven" >&2
   exit 3
 fi
-MARKER="cr-comment:actor=${DIGEST}"
+MARKER="${MARKER_NAMESPACE}:actor=${DIGEST}"
 
 read_comments() {
   local raw=""
@@ -195,7 +216,7 @@ require_owned() {
 
   if [[ -z "$identity" || -z "$account" ]]; then
     if [[ -n "$marker" ]]; then
-      printf '%s\n' "$PROG: $what $id is not on $KEY or does not carry this actor's cr-comment marker" >&2
+      printf '%s\n' "$PROG: $what $id is not on $KEY or does not carry this actor's $MARKER_NAMESPACE marker" >&2
     else
       printf '%s\n' "$PROG: $what $id is not on $KEY or has no resolvable author account" >&2
     fi
@@ -230,7 +251,11 @@ if [[ "$REVIEW_MERGE" -eq 1 ]]; then
   fi
   require_owned "$FINAL_TLDR_ID" "merged review comment" "$MARKER"
 else
-  require_owned "$FINAL_TLDR_ID" "protected comment" ""
+  FINAL_MARKER=""
+  if [[ "$MARKER_NAMESPACE" == merge-readiness ]]; then
+    FINAL_MARKER="$MARKER"
+  fi
+  require_owned "$FINAL_TLDR_ID" "protected comment" "$FINAL_MARKER"
   require_owned "$CURRENT_CR_ID" "protected comment" ""
 fi
 require_owned "$COMMENT_ID" "comment" "$MARKER"

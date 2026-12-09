@@ -171,6 +171,8 @@ Usage: upsert-comment.sh [--create | --comment-id <ID>] <KEY|URL> <BODY_FILE|-> 
        upsert-comment.sh --create --screenshots <MANIFEST> --slug <SLUG> <KEY|URL> <BODY_FILE|-> [<MARKER_KEY>]
 
   --questions-only <report-updated>  use with --create to post validated top-level questions without a marker
+  --merge-readiness <check arguments> --
+              use with --create and the merge-readiness namespace; pass the task's Jira summary check arguments
   --summary   require the CR-summary path: the source ends with the technical marker block that holds the slot
   --operator-create  with --summary and --create: requires the bound review-only publication context
   --operator-edit
@@ -197,6 +199,8 @@ CREATE_ONLY=0
 TARGET_COMMENT_ID=""
 PREVIOUS_ADF=""
 SUMMARY_REQUIRED=0
+MERGE_READINESS=0
+MERGE_READINESS_ARGS=()
 OPERATOR_EDIT=0
 OPERATOR_CREATE=0
 OPERATOR_DECISION=0
@@ -224,6 +228,17 @@ while [[ "${1:-}" == --* ]]; do
     --questions-only)
       [[ $# -ge 2 && -n "$2" && -z "$QUESTIONS_UPDATED" ]] || { usage; exit 1; }
       QUESTIONS_UPDATED="$2"; shift 2 ;;
+    --merge-readiness)
+      [[ "$MERGE_READINESS" == 0 ]] || { usage; exit 1; }
+      MERGE_READINESS=1
+      shift
+      while [[ $# -gt 0 && "$1" != -- ]]; do
+        MERGE_READINESS_ARGS+=("$1")
+        shift
+      done
+      [[ $# -gt 0 && "${#MERGE_READINESS_ARGS[@]}" -gt 0 ]] || { usage; exit 1; }
+      shift
+      ;;
     --summary) SUMMARY_REQUIRED=1; shift ;;
     --operator-edit) OPERATOR_EDIT=1; shift ;;
     --operator-create) OPERATOR_CREATE=1; shift ;;
@@ -280,6 +295,11 @@ BODY_SRC="$2"
 # $3 (MARKER_KEY): the marker namespace. "agent-note" is create-only (see
 # below); every other namespace is looked up and updated in place.
 MODE="${3:-cr-comment}"
+
+if [[ "$MODE" == merge-readiness || "$MERGE_READINESS" == 1 ]]; then
+  [[ "$MODE" == merge-readiness && "$MERGE_READINESS" == 1 && "$CREATE_ONLY" == 1 && "$OPERATOR_DECISION" == 0 \
+    && "$OPERATOR_CREATE" == 0 && "$SUMMARY_REQUIRED" == 0 && -z "$PREVIOUS_ADF$SHOTS_MANIFEST$QUESTIONS_UPDATED" ]] || { usage; exit 1; }
+fi
 
 if [[ "$OPERATOR_DECISION" == 1 ]]; then
   if [[ $# != 2 || -n "$TARGET_COMMENT_ID$SHOTS_MANIFEST$PREVIOUS_ADF$QUESTIONS_UPDATED" || "$SUMMARY_REQUIRED" == 1 ]]; then
@@ -403,13 +423,14 @@ MARKER_SLOT='{agent-marker}'
 SUMMARY=0
 # The PHP interpreter reads $argv, not the shell.
 # shellcheck disable=SC2016
-if printf '%s' "$BODY" | php -r 'require $argv[1]; exit(jiraReviewSummaryShape((string) stream_get_contents(STDIN)) ? 0 : 1);' "$SCRIPT_DIR/../../_shared/report-check-common.php"; then
+if [[ "$MERGE_READINESS" == 1 ]] || printf '%s' "$BODY" \
+  | php -r 'require $argv[1]; exit(jiraReviewSummaryShape((string) stream_get_contents(STDIN)) ? 0 : 1);' "$SCRIPT_DIR/../../_shared/report-check-common.php"; then
   SUMMARY=1
   if [[ "$INPUT" != "$KEY" && "$INPUT" != "https://${SITE}/browse/${KEY}" ]]; then
     echo "upsert-comment.sh: summary target must be a key or its canonical URL on the authenticated site" >&2
     exit 1
   fi
-  if [[ "$MODE" != cr-comment || ( "$CREATE_ONLY" != 1 && ( -z "$TARGET_COMMENT_ID" || -z "$PREVIOUS_ADF" ) ) ]]; then
+  if [[ "$MERGE_READINESS" == 0 && ( "$MODE" != cr-comment || ( "$CREATE_ONLY" != 1 && ( -z "$TARGET_COMMENT_ID" || -z "$PREVIOUS_ADF" ) ) ) ]]; then
     echo "upsert-comment.sh: summaries require --create or an exact legacy comment ID with --previous-adf" >&2
     exit 1
   fi
@@ -474,6 +495,15 @@ CARRIED_ADF_TMP="$(mktemp)"
 PREVIOUS_BODY_TMP="$(mktemp)"
 SENT_TEXT_TMP="$(mktemp)"
 trap 'rm -rf "$ADF_FILE_TMP" "$CREATE_STDERR" "$LIST_STDERR" "$UPDATE_STDERR" "$CARRIED_ADF_TMP" "$PREVIOUS_BODY_TMP" "$SENT_TEXT_TMP"' EXIT
+
+if [[ "$MERGE_READINESS" == 1 ]]; then
+  printf '%s' "$BODY" > "$SENT_TEXT_TMP"
+  if ! php "$SCRIPT_DIR/../../pr-summary/scripts/check-jira-comment.php" --shape merge-readiness \
+    "${MERGE_READINESS_ARGS[@]}" --jira-issue "https://${SITE}/browse/${KEY}" "$SENT_TEXT_TMP" >&2; then
+    echo "upsert-comment.sh: Jira merge-readiness validation failed on $KEY, nothing was published" >&2
+    exit 3
+  fi
+fi
 
 if ! printf '%s' "$BODY" | php "$SCRIPT_DIR/wiki-markup-to-adf.php" > "$ADF_FILE_TMP"; then
   echo "upsert-comment.sh: failed to convert the JIRA comment to ADF" >&2
@@ -556,6 +586,13 @@ if ! COMMENTS_JSON="$(read_comments)" || [[ -z "$COMMENTS_JSON" ]]; then
 fi
 
 if [[ "$SUMMARY" == 1 ]]; then
+  if [[ "$MERGE_READINESS" == 1 ]]; then
+    if ! php "$SCRIPT_DIR/../../_shared/carry-operator-lines.php" adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
+      echo "upsert-comment.sh: fingerprinting the Jira merge-readiness summary failed on $KEY, nothing was published" >&2
+      exit 3
+    fi
+    cp "$CARRIED_ADF_TMP" "$ADF_FILE_TMP"
+  fi
   publish_summary
   exit $?
 fi
