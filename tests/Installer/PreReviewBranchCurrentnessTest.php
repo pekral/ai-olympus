@@ -13,14 +13,32 @@ test('every review checks the pull request against the current default branch be
         ->toContain('The authenticated operator comes only from `gh api user --jq .login`.')
         ->toContain('`git merge-base --is-ancestor <baseRefOid> <headRefOid>`')
         ->toContain('A review never starts on a stale or conflicting pull request.')
-        ->toContain('A direct read-only route never rebases, pushes, comments, assigns, or changes a tracker status.');
+        ->toContain('The reviewer consumes the admitted revision and never performs the preflight writes.');
     expect($reviewOnly)
         ->toContain('Pre-review branch currentness')
+        ->toContain('before any carry decision or review dispatch')
         ->toContain('preflight proof is missing, stale, or reports a non-current branch');
     expect($reviewLoop)
         ->toContain('Pre-review branch currentness')
         ->toContain('apply `@skills/code-review/references/pre-review-branch-currentness.md` to the fresh PR');
     expect($contract)->toContain('A resolved conflict always starts a fresh code-review round.');
+});
+
+test('a stale clean pull request can enter review only after an admitted default tip and a leased push', function (): void {
+    $contract = packageSource('skills/code-review/references/pre-review-branch-currentness.md');
+    $gate = packageSource('skills/resolve-issue/references/quality-gates.md');
+
+    expect($contract)
+        ->toContain('`git merge-tree --write-tree <default tip> <head>`')
+        ->toContain('**Stale and clean, regardless of author:**')
+        ->toContain('Wait for pending required checks on that SHA.')
+        ->toContain('A red required check blocks the rebase and the review.')
+        ->toContain('`git fetch origin <branch>` immediately before rebasing')
+        ->toContain('--force-with-lease="refs/heads/<branch>:<old head SHA>"')
+        ->toContain('Report `push denied` when the harness denies it.')
+        ->toContain('`HEAD` equals the live `headRefOid`')
+        ->toContain('the old head, the new head, the default-branch tip and its CI result');
+    expect($gate)->toContain('A clean pre-review rebase with green CI on the old head skips the entire pre-push gate');
 });
 
 test('a foreign conflicting pull request returns ownership only with verified tracker identities and status', function (): void {

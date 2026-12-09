@@ -29,6 +29,7 @@ paths:
   - **While the branch is yours, rewriting it is fine.** `git commit --amend` for the tip and `git commit --fixup=<sha>` + `git rebase --autosquash <base>` for an earlier commit are available whenever the branch is unpushed, or pushed but not yet under review.
   - **Once it is pushed and under review, add a commit instead.** A force-push moves every later SHA, which detaches review-thread anchors, invalidates any SHA already cited in a posted report or PR description, and can silently drop a reviewer's in-flight comment. When a rewrite is genuinely needed there, it is a deliberate, stated decision — never an incidental side effect of tidying — and it publishes with `git push --force-with-lease` (never plain `--force`), after which every SHA you have already cited is re-derived.
   - **A rebase onto the default branch on a repository with CI is such a stated decision.** The rebased branch goes back into its own pull request with `git push --force-with-lease`, and the run waits for CI instead of a local gate, with or without a resolved conflict. Without CI, a conflict opens `<branch>-vN` instead. `@skills/resolve-issue/references/quality-gates.md` *A repository with CI waits for CI instead of a local pre-push gate* step 6 owns both paths.
+  - **A clean rebase before review is a scoped decision for any PR author.** `@skills/code-review/references/pre-review-branch-currentness.md` binds the default tip's CI and assigns the explicitly leased push to the implementation agent.
 - Use meaningful branch names, always written in English regardless of the assignment language, and regardless of the manifest `language.github`.
 
 ## Worktrees / Workspaces
@@ -58,6 +59,7 @@ paths:
 - Do **not** run `git pull` again after step 3 — pulling after the rebase replays your commits back onto the branch's old remote tip and discards the sync. The branch's own remote was already taken in step 2; the only remaining publish step is the force-push below.
 - If the rebase changed `composer.lock` (the default branch updated dependencies), run `<commands>/_shared/run-gate.sh --exclusive --command "composer install"` with `--resource checkout` immediately afterwards so the installed packages match the new lockfile. Resolve a `composer.lock` conflict before installing.
 - Publishing the rebased branch to its remote uses `git push --force-with-lease` (never plain `--force`, and only when you are the sole contributor — see `@skills/git-workflow/SKILL.md`).
+- The pre-review clean rebase above uses the currentness contract's lease and author-independent scope in place of the ordinary sole-contributor rule.
 - **Read-only review skills are exempt.** Use the detached checkout gate and `@skills/code-review/references/pre-review-branch-currentness.md`. Never rebase, install dependencies, or rewrite the tree.
 
 ## Commit Messages
