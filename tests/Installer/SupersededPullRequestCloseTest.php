@@ -69,7 +69,7 @@ test('the -vN path has one owner, and the other files point to it', function ():
         ->and($batch)->toContain('that `isCrossRepository` is `false`')
         ->and($batch)->toContain('that its `headRefOid` equals the head recorded in the brief')
         ->and($batch)->not->toContain('This file grants no `gh pr close`')
-        ->and($orchestration)->toContain('and the next row closes the replaced one')
+        ->and($orchestration)->toContain('Close a pull request that a `<branch>-vN` pull request supersedes')
         ->and($krang)->toContain('the one `gh pr close <N>` of a pull request that a `<branch>-vN` pull request supersedes')
         ->and($krang)->toContain('the one `proposal-review` comment, and the superseded-PR close with its pointer comment are the **only** writes')
         ->and($krang)->toContain('the one `proposal-review` comment, and the superseded-PR close with its pointer comment. The residual risk')
@@ -95,15 +95,13 @@ test('no agent definition other than krang and donatello mentions closing a pull
 test('the -vN path applies only on a repository without ci, and with ci donatello force-pushes into the same pull request', function (): void {
     $closeRow = supersededPrConsentRow('| `krang` (or the top-level session in the `krang` role) | Close a pull request that a `<branch>-vN`');
     $pushRow = supersededPrConsentRow('| `donatello` | Force-push a rebased branch back into its own pull request');
-    $updateRow = supersededPrConsentRow('| top-level session (holds the `krang` role for a batch) | Bring the pull request of a batch unit');
 
     expect($closeRow)->toContain('the one owner of the `-vN` path, used only without CI');
     expect($pushRow)->not->toBe('')
         ->and($pushRow)->toContain('with `git push --force-with-lease`, on a repository with CI | L1 |')
         ->and($pushRow)->toContain('never the default branch and never plain `--force`')
         ->and($pushRow)->toContain('without CI the `<branch>-vN` path applies instead');
-    expect($updateRow)->toContain('On a conflict, `donatello` force-pushes the branch with CI, or pushes `<branch>-vN` without CI')
-        ->and($updateRow)->not->toContain('A conflict is never forced');
+    expect($pushRow)->toContain('The batch conflict path is in `commands/_shared/orchestration/batch-preparation.inc`');
     expect(packageSource('commands/_shared/krang-workflow.inc'))
         ->toContain('(a repository without CI only; with CI the rebased branch stays in its own pull request)');
     expect(packageSource('agents/donatello.md'))
