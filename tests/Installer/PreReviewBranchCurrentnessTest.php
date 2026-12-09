@@ -9,7 +9,9 @@ test('every review checks the pull request against the current default branch be
 
     expect($contract)
         ->toContain('The canonical GitHub loader supplies the PR author, head and base.')
-        ->toContain('require both `baseRefName` and `baseRefOid` to equal that branch and its fetched tip')
+        ->toContain('Require a verified open PR and `baseRefName` equal to the repository\'s default branch.')
+        ->toContain('The PR\'s recorded `baseRefOid` can lag behind the live ref and does not decide currentness.')
+        ->toContain('Confirm that the fetched default tip matches the live GitHub tip')
         ->toContain('The authenticated operator comes only from `gh api user --jq .login`.')
         ->toContain('`git merge-base --is-ancestor <baseRefOid> <headRefOid>`')
         ->toContain('A review never starts on a stale or conflicting pull request.')
