@@ -37,7 +37,7 @@ final readonly class ForwardingMethodCallCollector implements Collector
         return ForwardingCall::collect(
             $this->classes($node, $scope),
             $method,
-            $scope->isInClass() ? $scope->getClassReflection()?->getName() : null,
+            $scope->isInClass() ? $scope->getClassReflection()->getName() : null,
             $scope,
         );
     }
@@ -64,8 +64,22 @@ final readonly class ForwardingMethodCallCollector implements Collector
             return $scope->getType($node->var)->getObjectClassReflections();
         }
 
-        if ($node instanceof Expr\StaticCall && $node->class instanceof Node\Name) {
-            return $scope->resolveTypeByName($node->class)->getObjectClassReflections();
+        if ($node instanceof Expr\StaticCall) {
+            if ($node->class instanceof Node\Name) {
+                return $scope->resolveTypeByName($node->class)->getObjectClassReflections();
+            }
+
+            $type = $scope->getType($node->class);
+            $classes = [
+                ...$type->getObjectClassReflections(),
+                ...$type->getClassStringObjectType()->getObjectClassReflections(),
+            ];
+
+            foreach ($type->getConstantStrings() as $class) {
+                $classes = [...$classes, ...$scope->resolveTypeByName(new Node\Name\FullyQualified($class->getValue()))->getObjectClassReflections()];
+            }
+
+            return $classes;
         }
 
         return [];
