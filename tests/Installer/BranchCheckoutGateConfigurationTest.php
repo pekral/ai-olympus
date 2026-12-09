@@ -90,6 +90,7 @@ test('no agent reads its review or test worktree with a plain git status', funct
 test('the checkout gate reads the branch in a detached worktree and leaves the main tree on its branch', function (string $text): void {
     expect(normalizedPackageSource('skills/code-review/references/branch-checkout-gate.md'))->toContain($text);
 })->with([
+    'the fork ref' => ['Require `git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head"` to return `HEAD_SHA` for that exact ref.'],
     'the head commit' => ['`HEAD_SHA` is the head commit the gate opens: the PR head SHA from the loaded context (`headRefOid`)'],
     'the later reads' => [
         'such as `git status`, `git diff`, `git show`, or `git log`, as `<skills>/_shared/branch-worktree.sh git --path <worktree> -- <command>`.',
