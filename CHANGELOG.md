@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-09
+
 - Code-review commands, including `/report-code-review`, rebase stale pull requests before review when the default tip passes required CI and the rebase is clean. The same rule applies to every PR author, and the report records both revisions and the default-tip CI result.
 - 🐛 **Fixed**: The combined Czech GitHub review requires a visible cause and omits the overview and unanswered-decision placeholder before publication. Per operator request.
 - 🐛 **Fixed**: JIRA merge-preparation summaries use the code-review layout and omit optional sections without verified content. Per operator request.
