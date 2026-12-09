@@ -24,6 +24,7 @@ Only a zero exit permits the flow to continue — every non-zero exit is a hard 
 - **Pre-review branch currentness.** Before intake or any carry decision and again before every round, apply `@skills/code-review/references/pre-review-branch-currentness.md` to the fresh PR. Use its already admitted head when the live binding still matches. Record its per-PR evidence in the report. The currentness gate owns the rebase and blocking outcomes.
 - When the caller names a worktree, run each write step with `git -C <path>`, never in the shared tree. The implementation agent opens the admitted revision in its assigned clean checkout for fixes and finalization. Preserve every local commit and verify the checkout matches the live head before editing.
 - When the preflight moved the head, compare the effective PR diff fingerprints using `@rules/code-review/general.md` *Incremental Review Scope — Diff Since the Last Reviewed Revision*. Apply `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* for the existing carry decision. For an own conflicting PR, the implementation agent runs the existing recovery and the locked `composer install` if the resolution changed `composer.lock`.
+- The resulting head is still gated at the merge boundary under `@rules/git/general.md` *The merged head is green; intermediate commits are not gated*, so no range replay is required here.
 
 ### For each PR:
 
