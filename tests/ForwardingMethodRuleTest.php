@@ -99,6 +99,7 @@ it('reports a changed forwarding method with callers in one production class', f
                 public function usesDynamicMethod(DynamicRecords $records): array { return $records->missing(); }
                 public function usesUnchanged(Records $records): array { return $records->unchanged(10); }
                 public function usesGlobalOnly(Records $records): array { return $records->globalOnly(); }
+                public function usesNullsafe(?Records $records): ?array { return $records?->byGroup(11, []); }
             }
             PHP);
         installerWriteFile($project . '/app/global.php', <<<'PHP'
@@ -110,6 +111,8 @@ it('reports a changed forwarding method with callers in one production class', f
             class OtherReport {
                 public function callback(Records $records): array { return [$records, 'shared']; }
                 public function staticCallback(): array { return [StaticRecords::class, 'load']; }
+                public function literalCallback(): string { return 'StaticRecords::byGroup'; }
+                public function invalidLiteralCallback(): string { return 'not a callback'; }
                 public function incompleteCallback(): array { return [null, 'missing']; }
                 public function invalidCallback(Records $records): array { return [$records, 1]; }
             }
@@ -141,7 +144,7 @@ it('reports a changed forwarding method with callers in one production class', f
             $identifiers = array_column(ChangedCodeRuleAnalysis::diagnostics($paths), 2);
 
             expect($identifiers)->toContain('aiOlympus.forwardingMethod')
-                ->and(array_count_values($identifiers)['aiOlympus.forwardingMethod'])->toBe(2);
+                ->and(array_count_values($identifiers)['aiOlympus.forwardingMethod'])->toBe(1);
         } finally {
             $fixtureLoader->unregister();
             chdir((string) $original);
@@ -155,6 +158,7 @@ it('reports a changed forwarding method with callers in one production class', f
         );
         $process->run();
         expect($process->getOutput())->toBeJson($process->getErrorOutput());
+        /** @var array{files: array<string, array{messages: list<array{message: string, identifier: string, ignorable: bool}>}>} $result */
         $result = json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
         $files = $result['files'];
         $file = array_key_first($files);
@@ -164,15 +168,10 @@ it('reports a changed forwarding method with callers in one production class', f
         $recordsMessage = 'PHP standard: Records::byGroup only forwards one call and removes no repetition '
             . 'because every production caller is in GroupReport. '
             . 'Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.';
-        $staticMessage = 'PHP standard: StaticRecords::byGroup only forwards one call and removes no repetition '
-            . 'because every production caller is in GroupReport. '
-            . 'Call the forwarded method directly, or make this a private method of GroupReport when it repeats there.';
-
         expect($process->getExitCode())->toBe(1)
             ->and($file)->toEndWith('/app/Records.php')
-            ->and($messages)->toHaveCount(2)
+            ->and($messages)->toHaveCount(1)
             ->and($diagnostics)->toContain($recordsMessage)
-            ->and($diagnostics)->toContain($staticMessage)
             ->and($messages[0]['identifier'])->toBe('aiOlympus.forwardingMethod')
             ->and($messages[0]['ignorable'])->toBeFalse();
     } finally {

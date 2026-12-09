@@ -44,7 +44,7 @@ final readonly class ForwardingMethodCallCollector implements Collector
 
     private function method(Node $node): ?string
     {
-        if ((!$node instanceof Expr\MethodCall && !$node instanceof Expr\StaticCall) || !$node->name instanceof Node\Identifier) {
+        if ((!$node instanceof Expr\MethodCall && !$node instanceof Expr\NullsafeMethodCall && !$node instanceof Expr\StaticCall) || !$node->name instanceof Node\Identifier) {
             return null;
         }
 
@@ -56,7 +56,7 @@ final readonly class ForwardingMethodCallCollector implements Collector
      */
     private function classes(Node $node, Scope $scope): array
     {
-        if ($node instanceof Expr\MethodCall) {
+        if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
             return $scope->getType($node->var)->getObjectClassReflections();
         }
 

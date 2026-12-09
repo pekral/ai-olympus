@@ -74,10 +74,6 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     {
         $parameters = $this->parameters($method);
 
-        if ($parameters === null) {
-            return false;
-        }
-
         foreach ($call->getArgs() as $argument) {
             if ($argument->unpack || !$this->isForwardedArgument($argument->value, $parameters)) {
                 return false;
@@ -88,18 +84,16 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     }
 
     /**
-     * @return array<string, true>|null
+     * @return array<string, true>
      */
-    private function parameters(ClassMethod $method): ?array
+    private function parameters(ClassMethod $method): array
     {
         $parameters = [];
 
         foreach ($method->params as $parameter) {
-            if (!$parameter->var instanceof Expr\Variable || !is_string($parameter->var->name)) {
-                return null;
-            }
-
-            $parameters[$parameter->var->name] = true;
+            /** @var string $name */
+            $name = $parameter->var->name;
+            $parameters[$name] = true;
         }
 
         return $parameters;
@@ -117,7 +111,7 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
         return $this->isFixedValue($argument);
     }
 
-    private function isFixedArrayItem(Expr\ArrayItem $item): bool
+    private function isFixedArrayItem(Node\ArrayItem $item): bool
     {
         if ($item->key instanceof Expr && !$this->isFixedValue($item->key)) {
             return false;
