@@ -90,37 +90,34 @@ final readonly class ForwardingMethodRule implements Rule
         $callers = [];
 
         foreach ($node->get(ForwardingMethodCallCollector::class) as $fileCalls) {
-            $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
+            $this->addCalls($callers, $fileCalls);
         }
 
         foreach ($node->get(ForwardingMethodCallbackCollector::class) as $fileCalls) {
-            $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
+            $this->addCalls($callers, $fileCalls);
         }
 
         foreach ($node->get(ForwardingStaticCallbackCollector::class) as $fileCalls) {
-            $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
+            $this->addCalls($callers, $fileCalls);
         }
 
         return $callers;
     }
 
     /**
+     * @param array<string, array<string, string>> $callers
      * @param list<list<array{class: string, method: string, caller: string|null}>> $fileCalls
-     * @return array<string, array<string, string>>
      */
-    private function callsInFile(array $fileCalls): array
+    private function addCalls(array &$callers, array $fileCalls): void
     {
-        $callers = [];
-
         foreach ($fileCalls as $calls) {
             foreach ($calls as $call) {
                 $key = $this->key($call['class'], $call['method']);
-                $caller = $call['caller'];
-                $callers[$key][$caller === null ? '' : strtolower($caller)] = $caller;
+                $caller = $call['caller'] ?? null;
+
+                $callers[$key][$caller === null ? '' : strtolower($caller)] = $caller ?? '';
             }
         }
-
-        return $callers;
     }
 
     private function key(string $class, string $method): string

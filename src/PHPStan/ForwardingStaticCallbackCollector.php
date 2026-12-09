@@ -34,9 +34,9 @@ final readonly class ForwardingStaticCallbackCollector implements Collector
         }
 
         return ForwardingCall::collect(
-            $scope->resolveTypeByName(new Node\Name($class))->getObjectClassReflections(),
+            $scope->resolveTypeByName(new Node\Name\FullyQualified($class))->getObjectClassReflections(),
             strtolower($method),
-            $scope->isInClass() ? $scope->getClassReflection()?->getName() : null,
+            $scope->isInClass() ? $scope->getClassReflection()->getName() : null,
             $scope,
         );
     }

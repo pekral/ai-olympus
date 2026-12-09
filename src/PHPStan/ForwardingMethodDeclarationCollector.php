@@ -48,7 +48,19 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     {
         $call = $this->call($method);
 
-        return $call instanceof Expr\CallLike && !$call->isFirstClassCallable() && $this->argumentsAreForwarded($call, $method);
+        return ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall || $call instanceof Expr\StaticCall || $call instanceof Expr\FuncCall)
+            && !$call->isFirstClassCallable()
+            && !$this->hasNestedReceiverCall($call)
+            && $this->argumentsAreForwarded($call, $method);
+    }
+
+    private function hasNestedReceiverCall(Expr\CallLike $call): bool
+    {
+        if ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall) {
+            return $call->var instanceof Expr\CallLike;
+        }
+
+        return $call instanceof Expr\StaticCall && $call->class instanceof Expr\CallLike;
     }
 
     private function call(ClassMethod $method): ?Expr
@@ -74,6 +86,10 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     {
         $parameters = $this->parameters($method);
 
+        if ($parameters === null) {
+            return false;
+        }
+
         foreach ($call->getArgs() as $argument) {
             if ($argument->unpack || !$this->isForwardedArgument($argument->value, $parameters)) {
                 return false;
@@ -84,16 +100,18 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
     }
 
     /**
-     * @return array<string, true>
+     * @return array<string, true>|null
      */
-    private function parameters(ClassMethod $method): array
+    private function parameters(ClassMethod $method): ?array
     {
         $parameters = [];
 
         foreach ($method->params as $parameter) {
-            /** @var string $name */
-            $name = $parameter->var->name;
-            $parameters[$name] = true;
+            if (!$parameter->var instanceof Expr\Variable || !is_string($parameter->var->name)) {
+                return null;
+            }
+
+            $parameters[$parameter->var->name] = true;
         }
 
         return $parameters;
@@ -122,8 +140,20 @@ final readonly class ForwardingMethodDeclarationCollector implements Collector
 
     private function isFixedValue(Expr $value): bool
     {
-        if ($value instanceof Node\Scalar || $value instanceof Expr\ConstFetch || $value instanceof Expr\ClassConstFetch) {
+        if ($value instanceof Node\Scalar\String_
+            || $value instanceof Node\Scalar\LNumber
+            || $value instanceof Node\Scalar\DNumber
+            || $value instanceof Expr\ConstFetch
+        ) {
             return true;
+        }
+
+        if ($value instanceof Expr\UnaryMinus) {
+            return $value->expr instanceof Node\Scalar\LNumber || $value->expr instanceof Node\Scalar\DNumber;
+        }
+
+        if ($value instanceof Expr\ClassConstFetch) {
+            return $value->class instanceof Node\Name && $value->name instanceof Node\Identifier;
         }
 
         if (!$value instanceof Expr\Array_) {

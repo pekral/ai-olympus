@@ -37,7 +37,7 @@ final readonly class ForwardingMethodCallbackCollector implements Collector
         return ForwardingCall::collect(
             $this->classes($receiver->value, $scope),
             strtolower($method->value->value),
-            $scope->isInClass() ? $scope->getClassReflection()?->getName() : null,
+            $scope->isInClass() ? $scope->getClassReflection()->getName() : null,
             $scope,
         );
     }
@@ -47,6 +47,10 @@ final readonly class ForwardingMethodCallbackCollector implements Collector
      */
     private function classes(Expr $receiver, Scope $scope): array
     {
+        if ($receiver instanceof Node\Scalar\String_) {
+            return $scope->resolveTypeByName(new Node\Name\FullyQualified($receiver->value))->getObjectClassReflections();
+        }
+
         if ($receiver instanceof Expr\ClassConstFetch
             && $receiver->class instanceof Node\Name
             && $receiver->name instanceof Node\Identifier
