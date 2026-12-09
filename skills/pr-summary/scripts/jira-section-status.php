@@ -292,3 +292,81 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
 
     return false;
 }
+
+/**
+ * @param array{stray: list<string>, violations: list<string>} $layout
+ * @return list<string>
+ */
+function jiraSummaryLayoutViolations(array $layout): array
+{
+    return [
+        ...$layout['violations'],
+        ...array_map(static fn (string $line): string => 'sections: text outside a collapsed block: ' . $line, $layout['stray']),
+    ];
+}
+
+/**
+ * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
+ * @param list<string> $knownFixes
+ * @return array{criteria: array{title: string, group: int, body: list<string>}|null, findings: list<array{title: string, group: int, body: list<string>}>, violations: list<string>}
+ */
+function jiraMergeReadinessSections(array $layout, string $criteria, array $knownFixes): array
+{
+    [$sections, $violations] = jiraMergeReadinessOrderedSections($layout);
+    $criteriaBlock = $sections[0] ?? null;
+    $findings = isset($sections[1]) ? [$sections[1]] : [];
+
+    if ($criteriaBlock === null && $criteria === 'present') {
+        $violations[] = 'sections: merge-readiness requires an acceptance criteria section';
+    } elseif ($criteriaBlock !== null) {
+        $violations = [...$violations, ...jiraSummaryCriteriaViolations($criteriaBlock, $criteria, [])];
+    }
+
+    $pendingFix = array_filter($knownFixes, static fn (string $fix): bool => !str_starts_with($fix, 'merged:linked='));
+
+    if ($findings !== [] && jiraSummaryActionableFindings($findings[0]['body']) === [] && $pendingFix === []) {
+        $violations[] = 'findings: merge-readiness findings require an actionable point';
+    }
+
+    if (isset($sections[3])) {
+        $violations = [...$violations, ...jiraSummaryChangesViolations([$sections[3]])];
+    }
+
+    return ['criteria' => $criteriaBlock, 'findings' => $findings, 'violations' => $violations];
+}
+
+/**
+ * @param array{blocks: list<array{title: string, group: int, body: list<string>}>, groups: int, stray: list<string>, violations: list<string>} $layout
+ * @return array{array<int, array{title: string, group: int, body: list<string>}>, list<string>}
+ */
+function jiraMergeReadinessOrderedSections(array $layout): array
+{
+    $violations = jiraSummaryLayoutViolations($layout);
+    $titles = jiraSummarySectionTitles(0, 0, 0);
+    $sections = [];
+    $previous = -1;
+
+    if ($layout['groups'] !== 0) {
+        $violations[] = 'sections: a merge-readiness summary uses issue-level sections';
+    }
+
+    foreach ($layout['blocks'] as $block) {
+        $position = array_key_first(array_filter($titles, static fn (string $title): bool => jiraSummarySectionMatches($title, $block['title'])));
+
+        if ($position === null) {
+            $violations[] = 'sections: unexpected merge-readiness section: ' . $block['title'];
+
+            continue;
+        }
+
+        if ($position <= $previous) {
+            $violations[] = 'sections: merge-readiness sections must follow the template order without duplicates';
+        }
+
+        $violations = [...$violations, ...jiraSummarySectionViolations($titles[$position], $block, false)];
+        $sections[$position] = $block;
+        $previous = $position;
+    }
+
+    return [$sections, $violations];
+}
