@@ -10,10 +10,30 @@ use Pekral\AiOlympus\PHPStan\ForwardingMethodDeclarationCollector;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Param;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Return_;
+use PHPStan\Analyser\CollectedDataEmitter;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 use Tests\Support\ChangedCodeRuleAnalysis;
+
+final class ForwardingMethodCollectorScopeStub extends TestCase
+{
+
+    public function make(): Scope&CollectedDataEmitter&DependencyTracker
+    {
+        $scope = self::createStubForIntersectionOfInterfaces([Scope::class, CollectedDataEmitter::class, DependencyTracker::class]);
+
+        if (!$scope instanceof Scope || !$scope instanceof CollectedDataEmitter || !$scope instanceof DependencyTracker) {
+            throw new LogicException('The collector scope stub must implement the PHPStan analysis interfaces.');
+        }
+
+        return $scope;
+    }
+
+}
 
 it('reports a changed forwarding method with callers in one production class', function (): void {
     $project = installerCreateProjectRoot();
@@ -213,11 +233,26 @@ it('reports a changed forwarding method with callers in one production class', f
             ]);
             $collector = new ForwardingMethodDeclarationCollector(new ExternalMethodContract(new ChangedLineManifest(), []));
 
-            expect($collector->processNode($malformedMethod, $this->createStub(Scope::class)))->toBeNull();
+            $scope = (new ForwardingMethodCollectorScopeStub('make'))->make();
+
+            expect($collector->processNode($malformedMethod, $scope))->toBeNull();
+
+            $unscopedMethod = new ClassMethod('unscoped', [
+                'stmts' => [new Return_(new Expr\MethodCall(new Expr\Variable('records'), 'load'))],
+            ]);
+            $expressionMethod = new ClassMethod('expression', [
+                'stmts' => [new Expression(new Expr\MethodCall(new Expr\Variable('records'), 'load'))],
+            ]);
+
+            expect($collector->processNode($unscopedMethod, $scope))->toBeNull()
+                ->and($collector->processNode($expressionMethod, $scope))->toBeNull();
 
             $paths = array_map(
                 static fn (string $file): string => getcwd() . '/' . $file,
-                ['app/Records.php', 'app/GroupReport.php', 'app/OtherReport.php', 'app/global.php', 'app/NamespacedReport.php', 'tests/GroupReportTest.php'],
+                [
+                    'app/Records.php', 'app/GroupReport.php', 'app/OtherReport.php', 'app/global.php', 'app/NamespacedReport.php',
+                    'tests/GroupReportTest.php',
+                ],
             );
             $identifiers = array_map(
                 static function (array $diagnostic): string {

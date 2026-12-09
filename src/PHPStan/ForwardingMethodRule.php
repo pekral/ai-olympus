@@ -26,8 +26,6 @@ final readonly class ForwardingMethodRule implements Rule
 
     public function processNode(Node $node, Scope $scope): array
     {
-        assert($scope->getFile() !== '');
-
         return $node instanceof CollectedDataNode ? $this->errors($node) : [];
     }
 
@@ -90,15 +88,15 @@ final readonly class ForwardingMethodRule implements Rule
         $callers = [];
 
         foreach ($node->get(ForwardingMethodCallCollector::class) as $fileCalls) {
-            $this->addCalls($callers, $fileCalls);
+            $callers = $this->addCalls($callers, $fileCalls);
         }
 
         foreach ($node->get(ForwardingMethodCallbackCollector::class) as $fileCalls) {
-            $this->addCalls($callers, $fileCalls);
+            $callers = $this->addCalls($callers, $fileCalls);
         }
 
         foreach ($node->get(ForwardingStaticCallbackCollector::class) as $fileCalls) {
-            $this->addCalls($callers, $fileCalls);
+            $callers = $this->addCalls($callers, $fileCalls);
         }
 
         return $callers;
@@ -107,8 +105,9 @@ final readonly class ForwardingMethodRule implements Rule
     /**
      * @param array<string, array<string, string>> $callers
      * @param list<list<array{class: string, method: string, caller: string|null}>> $fileCalls
+     * @return array<string, array<string, string>>
      */
-    private function addCalls(array &$callers, array $fileCalls): void
+    private function addCalls(array $callers, array $fileCalls): array
     {
         foreach ($fileCalls as $calls) {
             foreach ($calls as $call) {
@@ -118,6 +117,8 @@ final readonly class ForwardingMethodRule implements Rule
                 $callers[$key][$caller === null ? '' : strtolower($caller)] = $caller ?? '';
             }
         }
+
+        return $callers;
     }
 
     private function key(string $class, string $method): string
