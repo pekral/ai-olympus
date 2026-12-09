@@ -39,7 +39,9 @@ test('a stale clean pull request can enter review only after an admitted default
         ->toContain('--force-with-lease="refs/heads/<branch>:<old head SHA>"')
         ->toContain('Report `push denied` when the harness denies it.')
         ->toContain('`HEAD` equals the live `headRefOid`')
-        ->toContain('the old head, the new head, the default-branch tip and its CI result');
+        ->toContain('the old head, the new head, the default-branch tip and its CI result')
+        ->toContain('Apply *Before running local tools* below for every local install or gate.')
+        ->toContain('A missing, incomplete, or adverse result stops the affected PR before executing the command.');
     expect($gate)
         ->toContain('A clean pre-review rebase with green CI on the old head skips the entire pre-push gate')
         ->toContain('Verify this exception before selecting a pre-push path, including when required checks come from external CI.');
