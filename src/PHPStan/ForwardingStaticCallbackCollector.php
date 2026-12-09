@@ -27,7 +27,7 @@ final readonly class ForwardingStaticCallbackCollector implements Collector
             return null;
         }
 
-        [$class, $method] = array_pad(explode('::', $node->value, 2), 2, null);
+        [$class, $method] = array_pad(explode('::', $node->value, 2), 2, value: null);
 
         if (!is_string($class) || !is_string($method) || $class === '' || $method === '') {
             return null;

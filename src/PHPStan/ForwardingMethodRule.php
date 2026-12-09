@@ -8,6 +8,7 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleError;
 use PHPStan\Rules\RuleErrorBuilder;
 
 /**
@@ -25,7 +26,7 @@ final readonly class ForwardingMethodRule implements Rule
 
     public function processNode(Node $node, Scope $scope): array
     {
-        assert($scope instanceof Scope);
+        assert($scope->getFile() !== '');
 
         return $node instanceof CollectedDataNode ? $this->errors($node) : [];
     }
@@ -42,7 +43,7 @@ final readonly class ForwardingMethodRule implements Rule
             foreach ($methods as $method) {
                 $error = $this->error($method, $calls);
 
-                if ($error !== null) {
+                if ($error instanceof RuleError) {
                     $errors[] = $error;
                 }
             }
@@ -56,7 +57,7 @@ final readonly class ForwardingMethodRule implements Rule
      * @param array<string, array<string, string>> $calls
      * @return (\PHPStan\Rules\RuleError&\PHPStan\Rules\IdentifierRuleError&\PHPStan\Rules\LineRuleError)|null
      */
-    private function error(array $method, array $calls): ?\PHPStan\Rules\RuleError
+    private function error(array $method, array $calls): ?RuleError
     {
         if ($method['required'] || !$this->manifest->intersects($method['file'], $method['line'], $method['end'])) {
             return null;
