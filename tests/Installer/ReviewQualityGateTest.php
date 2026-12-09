@@ -359,7 +359,7 @@ test('leonardo writes only the loop state under the run directory and names it i
             'run `<commands>/_shared/review-state.sh` only as `commands/_shared/orchestration/process-code-review.inc` *Review loop* directs, '
             . 'which writes only the loop state under `.claude/run/review-state/`',
         )
-        ->toContain('Name the loop\'s state file in your handoff on every exit, so `krang` records its counts.');
+        ->toContain('Name the loop’s state file in your handoff when the round wrote it, so Krang can verify its counts.');
 });
 
 test('both review templates name the security lenses among the whole-PR readers', function (string $template): void {

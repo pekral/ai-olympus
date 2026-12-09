@@ -8,7 +8,7 @@ Keep the per-requirement comparison, acceptance and conformance verdicts, findin
 
 Leonardo verifies the bindings and reuses the supplied comparison and verdict in the wrapper and base review. It traces technical effects and callers and reviews code and tests against the supplied criteria. It hands any evidence that changes a requirement's status to Krang. A failed, missing, stale or incomplete required result prevents a clean verdict and publication of a completed review. On direct skill invocation the root session assesses the assignment. A standalone Leonardo request without a bound result returns technical findings to the caller, with the assignment verdict `Not verified`, and does not publish or mark the review converged.
 
-Recheck the binding before consolidation and publication using *Issue Context Analysis* of `@skills/code-review-github/references/cr-wrapper-contract.md`. A changed assignment requires a fresh comparison even on the same head.
+Recheck the binding before consolidation and publication using *Issue Context Analysis* of `@skills/code-review-github/references/cr-wrapper-contract.md`. Reassess changed assignments even on the same head.
 
 ## Specialized Reviews — assignment lenses
 
@@ -22,7 +22,7 @@ This is **distinct from** the per-Critical-finding **Critical Findings Verificat
 
 ## Affected behaviour outside the diff
 
-**Leonardo’s impact agenda:** report every untouched part of the application whose behaviour the current diff changes. Find each caller and consumer of a changed symbol outside the diff, read it, and state what it did before and what it does after. `@rules/code-review/core-analysis.md` *Behaviour changed outside the diff* owns the walk and the severity, and the published review carries the result in `## Affected behaviour outside the diff`, on a converged run too. When the shared brief carries an `## Impact report` (`@skills/blast-radius-analysis/SKILL.md`), read it as a lead, never as evidence: verify each claim you use against the current code. A diff that touches a shared interface, a schema, or a security boundary the report never lists, with no scope-change entry appended, is a **Moderate** finding. A `verification.missing` scenario still untested is a missing test, and the coverage gate owns it.
+**Impact agenda:** report every untouched part of the application whose behaviour the current diff changes. Leonardo owns this walk. Find each caller and consumer of a changed symbol outside the diff, read it, and state what it did before and what it does after. `@rules/code-review/core-analysis.md` *Behaviour changed outside the diff* owns the walk and the severity, and the published review carries the result in `## Affected behaviour outside the diff`, on a converged run too. When the shared brief carries an `## Impact report` (`@skills/blast-radius-analysis/SKILL.md`), read it as a lead, never as evidence: verify each claim you use against the current code. A diff that touches a shared interface, a schema, or a security boundary the report never lists, with no scope-change entry appended, is a **Moderate** finding. A `verification.missing` scenario still untested is a missing test, and the coverage gate owns it.
 
 ## Pre-flight run
 

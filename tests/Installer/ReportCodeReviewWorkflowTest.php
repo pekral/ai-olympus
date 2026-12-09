@@ -26,7 +26,7 @@ extend those steps in the dispatch prompt');
         'Tell the wrapper to publish every comment as a new one, with `--create`, and to leave the comments of an earlier run unchanged.',
     );
     expect($leonardo)->not->toContain('never to pass `--create`');
-    expect($leonardo)->toContain('When the dispatch carries `tracker-report: deferred`, pass it to `process-code-review`');
+    expect($leonardo)->toContain('When the dispatch carries `tracker-report: deferred`, pass it to the wrapper.');
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))
         ->toContain('When the caller passed `tracker-report: deferred`, pass it to the wrapper too');
     expect((string) file_get_contents($packageDir . '/skills/code-review-jira/SKILL.md'))
@@ -52,7 +52,7 @@ extend those steps in the dispatch prompt');
         ->not->toContain('## Missing-tests mode');
     expect($leonardo)->toContain('**When the dispatch carries `review_only`**');
     expect($leonardo)->toContain('skip the step-10 fix loop');
-    expect($leonardo)->toContain('review the pull request\'s head SHA in your review worktree, because no review checks out the main tree');
+    expect($leonardo)->toContain('review the pull request\'s head SHA in the verified review checkout, because no review checks out the main tree');
     expect($leonardo)->toContain('The security checks run inline once over the current PR.');
     expect($krang)->toContain('Raphael\'s actual completed walkthrough', 'with `review phase: consolidate`');
     expect($leonardo)->toContain('pass `review-only` and the published findings to `pr-summary`');
