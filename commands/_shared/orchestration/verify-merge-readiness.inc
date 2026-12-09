@@ -219,13 +219,7 @@ before the review. The round still runs its usual checks.
 ### 2. Rebase and decide whether review work exists
 
 Each step that runs a trusted copy builds its own, uses it, and removes it within that step (`@skills/merge-github-pr/references/merge-exemptions.md` *The trusted classifier* items 6 and 7). No copy is shared between agents or kept for a later step, because code of the pull request runs as the same account between steps.
-Dispatch `leonardo` to run the pull-policy and preparation path in
-`@skills/process-code-review/SKILL.md`. Stop that dispatch at the fingerprint decision below.
-It runs no fresh review lenses. In a batch, `leonardo` runs only the fingerprint decision
-below, because it never pushes. For every unit of a batch, with or without `--merge`, the root
-session first runs *Bring a unit to the default branch tip* of
-`commands/_shared/orchestration/batch-preparation.inc`. That path assigns the rebase and the push to
-`donatello`, and it force-pushes only on a repository with CI, into the same pull request.
+Apply `@skills/code-review/references/pre-review-branch-currentness.md` before the fingerprint decision. For every unit of a batch, with or without `--merge`, the root session first runs *Bring a unit to the default branch tip* of `commands/_shared/orchestration/batch-preparation.inc`. Reuse its currentness evidence only while the live PR and default tip match. Dispatch `leonardo` for the fingerprint decision on the admitted head.
 Before any new CR round, resolve the default branch and compute the current fingerprint from the first field of:
 
 ```bash

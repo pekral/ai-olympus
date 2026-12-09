@@ -36,7 +36,7 @@ test('the command accepts several references and an opt-in merge flag and keeps 
         ->and($skill)->toContain('`$verify-merge-readiness <references> [--merge]`')
         ->and($skill)->toContain('**Several references, or `--merge`.**')
         ->and($skill)->toContain('The batch path comes first:')
-        ->and($skill)->toContain('In a batch, `leonardo` runs only the fingerprint decision')
+        ->and($skill)->toContain('Dispatch `leonardo` for the fingerprint decision on the admitted head.')
         ->and($skill)->toContain('Each unit of this workflow takes exactly one source reference.')
         ->and($skill)->toContain('A missing or malformed reference is a hard stop, and so is a list of references that reached a')
         ->and($skill)->not->toContain('Accept exactly one source reference')
@@ -255,7 +255,7 @@ test('every batch unit is brought to the default branch tip before the readiness
         )
         ->and($batch)->toContain('1. Run *Bring a unit to the default branch tip*. It resolves the default branch tip `T`.')
         ->and($batch)->toContain('A dirty worktree, or one on another commit, stops the unit with `Blocked`')
-        ->and($skill)->toContain('For every unit of a batch, with or without `--merge`, the root')
+        ->and($skill)->toContain('For every unit of a batch, with or without `--merge`, the root session')
         ->and($skill)->toContain('*Bring a unit to the default branch tip* of')
         ->and($donatello)->toContain('`git -C <path> switch -C "<branch>" "origin/<branch>"` on a clean tree')
         ->and($donatello)->toContain('or its `<branch>-vN` after a conflict')
@@ -263,15 +263,9 @@ test('every batch unit is brought to the default branch tip before the readiness
         ->and($donatello)->toContain('never compare the local branch with `origin/<branch>`')
         ->and($donatello)->not->toContain('holds a commit that `origin/<branch>` does not');
 
-    expect($orchestration)->toContain(
-        '| top-level session (holds the `krang` role for a batch) | Bring the pull request of a batch unit to the default branch tip with '
-        . '`gh pr update-branch <PR> --rebase`, with or without `--merge` | L2 |',
-    )
-        ->and($orchestration)->toContain(
-            'runs through `<commands>/_shared/audit-trail.sh run --`, which records an `external-write` line for a successful update '
-            . 'and a `note` line for a refused one.',
-        )
-        ->and($orchestration)->not->toContain('a refused update included');
+    expect($orchestration)->toContain('`donatello` | Push a clean pre-review rebase to the same PR branch, regardless of author')
+        ->and($batch)->toContain('Apply *CI on the default-branch tip* and dispatch `donatello` for *Clean rebase*')
+        ->and($batch)->not->toContain('gh pr update-branch');
 });
 
 test('the merge step is opt-in, rebases on the latest default branch, re-verifies the gate, and goes through merge-github-pr', function (): void {
@@ -279,13 +273,9 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
 
     expect($batch)->toContain('The merge runs only when the operator passed `--merge`.')
         ->and($batch)->toContain('the unit stops before the merge, exactly as in prepare-only mode today')
-        ->and($batch)->toContain('git -C <worktree> merge-base --is-ancestor T <head>')
+        ->and($batch)->toContain('Classify the fresh PR and resolve the default tip `T` through')
         ->and($batch)->toContain('*Rebase that moves the head — analyse the incoming changes first*')
-        ->and($batch)->toContain('On a repository without CI, no step of this path force-pushes a branch')
-        ->and($batch)->toContain('On a repository with CI, step 2.2 force-pushes the rebased branch into its own pull request')
-        ->and($batch)->toContain('`leonardo` cannot do this step, because it never pushes and never uses the unit worktree.')
-        ->and($batch)->toContain('the root session runs `gh pr update-branch <PR> --rebase`.')
-        ->and($batch)->toContain('`gh pr update-branch <PR> --rebase`, through `<commands>/_shared/audit-trail.sh run --`')
+        ->and($batch)->toContain('A blocked CI result or failed push stops the unit.')
         ->and($batch)->toContain('dispatch `donatello` with the unit worktree path, the gate-serialisation block, and the head SHA confirmed above.')
         ->and($batch)->toContain('`git -C <worktree> switch -C "<branch>" "origin/<branch>"`')
         ->and($batch)->not->toContain('reset --keep')
@@ -301,7 +291,7 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
             'The root session decides whether the repository has CI, as `@skills/resolve-issue/references/quality-gates.md` '
             . '*A repository with CI waits for CI instead of a local pre-push gate* step 1 states, and names the answer in the dispatch.',
         )
-        ->and($batch)->toContain('With CI, it puts the worktree on the unit branch as step 2.1 states')
+        ->and($batch)->toContain('With CI, if the local branch exists, run `git -C <worktree> merge-base --is-ancestor "<branch>" <head SHA>`')
         ->and($batch)->toContain(
             '**With CI, the same pull request.** It runs the `pr-gate` fixers and commits what they change. It runs no fast check: '
             . 'the resolved conflict reopens the code review, and the fast checks run at its convergence. It pushes with `git -C <worktree> push '
@@ -456,9 +446,8 @@ test('a unit that already has a pull request starts on the pull-request head and
     expect($batch)->toContain('**A unit that already has a pull request** starts at the head of that pull request')
         ->and($batch)->toContain('with the checked `headRefOid` of step 1 in place of `"origin/$DEFAULT_BRANCH"` in the `git worktree add --detach` line.')
         ->and($batch)->toContain('The worktree stays detached until `donatello` puts it on the unit branch')
-        ->and($batch)->toContain('The unit worktree starts on the pull-request head')
-        ->and($batch)->toContain('so this check holds for a unit that has had a pull request since the start.')
+        ->and($batch)->toContain('`git -C <worktree> rev-parse HEAD` matches the live head.')
         ->and($batch)->toContain('`git -C <worktree> merge-base --is-ancestor "<branch>" <head SHA>`')
-        ->and($batch)->toContain('The check runs before the switch, because `switch -C` drops such a commit without a warning.')
+        ->and($batch)->toContain('The check runs before `git -C <worktree> switch -C "<branch>" "origin/<branch>"` to preserve local commits.')
         ->and($batch)->not->toContain('holds a commit that `origin/<branch>` does not');
 });

@@ -3234,17 +3234,10 @@ test('a parallel unit never switches a branch in the shared tree', function (): 
     expect($read('skills/resolve-issue/SKILL.md'))->toContain('Skip this step when the dispatch names a parallel-unit worktree');
     $reviewSkill = $read('commands/_shared/orchestration/process-code-review.inc');
     expect($reviewSkill)->toContain(
-        'When the caller names a worktree, run the whole sequence of the next item inside it with `git -C <path>`, '
-        . 'never in the shared tree, and skip only the branch switch',
+        'When the caller names a worktree, run each write step with `git -C <path>`, never in the shared tree.',
     );
     expect($reviewSkill)->toContain(
-        'The fetch, the `git pull --rebase` of the branch\'s own remote, the rebase onto `origin/$DEFAULT_BRANCH`, '
-        . 'the fingerprint comparison, the conflict handling, the `composer install` after a rebase that changed `composer.lock`, '
-        . 'and the `git push --force-with-lease` all stay.',
-    );
-    expect($reviewSkill)->toContain(
-        'Run that `composer install` from inside the worktree through '
-        . '`<commands>/_shared/run-gate.sh --exclusive --command "composer install"`',
+        'The implementation agent opens the admitted revision in its assigned clean checkout for fixes and finalization.',
     );
     expect($reviewSkill)->not->toContain('switch and pull inside it');
     expect($read('agents/donatello.md'))->toContain('never switch a branch in the shared tree');

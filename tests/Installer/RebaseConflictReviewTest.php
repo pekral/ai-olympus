@@ -155,11 +155,11 @@ test('no pointer states an unconditional carry or restates the cases of the owne
     'the wrapper contract' => ['skills/code-review-github/references/cr-wrapper-contract.md'],
 ]);
 
-test('the batch merge loop records the conflict from the exit status of the root session, and the executor writes no record', function (): void {
+test('the batch merge loop requires the root session to prove the conflict fact', function (): void {
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
 
     expect($batch)
-        ->toContain('the root session records the conflict from that exit status, with both heads')
+        ->toContain('On success record the admitted head and prove the conflict fact under `@rules/code-review/review-rounds.md`')
         ->toContain('It writes no `Rebase conflict:` record: the root session does')
         ->toContain('start any carry as `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)* states');
 });
