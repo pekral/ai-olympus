@@ -57,6 +57,10 @@ services:
         tags:
             - phpstan.collector
     -
+        class: Pekral\AiOlympus\PHPStan\ForwardingStaticCallbackCollector
+        tags:
+            - phpstan.collector
+    -
         class: Pekral\AiOlympus\PHPStan\ForwardingMethodRule
         tags:
             - phpstan.rules.rule

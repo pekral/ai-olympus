@@ -10,6 +10,7 @@ use Pekral\AiOlympus\PHPStan\ForwardingMethodCallbackCollector;
 use Pekral\AiOlympus\PHPStan\ForwardingMethodCallCollector;
 use Pekral\AiOlympus\PHPStan\ForwardingMethodDeclarationCollector;
 use Pekral\AiOlympus\PHPStan\ForwardingMethodRule;
+use Pekral\AiOlympus\PHPStan\ForwardingStaticCallbackCollector;
 use Pekral\AiOlympus\PHPStan\MethodParameterLimitRule;
 use Pekral\AiOlympus\PHPStan\PrivateTestAccessRule;
 use PHPStan\Rules\Rule;
@@ -110,6 +111,7 @@ final class ChangedCodeRuleAnalysis extends RuleTestCase
             self::getContainer()->getByType(ForwardingMethodDeclarationCollector::class),
             self::getContainer()->getByType(ForwardingMethodCallCollector::class),
             self::getContainer()->getByType(ForwardingMethodCallbackCollector::class),
+            self::getContainer()->getByType(ForwardingStaticCallbackCollector::class),
         ];
     }
 

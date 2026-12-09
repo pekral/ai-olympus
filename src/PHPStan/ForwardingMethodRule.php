@@ -8,7 +8,6 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleError;
 use PHPStan\Rules\RuleErrorBuilder;
 
 /**
@@ -24,28 +23,26 @@ final readonly class ForwardingMethodRule implements Rule
         return CollectedDataNode::class;
     }
 
-    // phpcs:ignore SlevomatCodingStandard.Functions.UnusedParameter.UnusedParameter
     public function processNode(Node $node, Scope $scope): array
     {
+        assert($scope instanceof Scope);
+
         return $node instanceof CollectedDataNode ? $this->errors($node) : [];
     }
 
     /**
-     * @return list<\PHPStan\Rules\RuleError>
+     * @return list<\PHPStan\Rules\RuleError&\PHPStan\Rules\IdentifierRuleError&\PHPStan\Rules\LineRuleError>
      */
     private function errors(CollectedDataNode $node): array
     {
-        $calls = array_replace_recursive(
-            $this->calls($node, ForwardingMethodCallCollector::class),
-            $this->calls($node, ForwardingMethodCallbackCollector::class),
-        );
+        $calls = $this->calls($node);
         $errors = [];
 
         foreach ($node->get(ForwardingMethodDeclarationCollector::class) as $methods) {
             foreach ($methods as $method) {
                 $error = $this->error($method, $calls);
 
-                if ($error instanceof RuleError) {
+                if ($error !== null) {
                     $errors[] = $error;
                 }
             }
@@ -56,9 +53,10 @@ final readonly class ForwardingMethodRule implements Rule
 
     /**
      * @param array{class: string, method: string, file: string, line: int, end: int, required: bool} $method
-     * @param array<string, array<string, string|null>> $calls
+     * @param array<string, array<string, string>> $calls
+     * @return (\PHPStan\Rules\RuleError&\PHPStan\Rules\IdentifierRuleError&\PHPStan\Rules\LineRuleError)|null
      */
-    private function error(array $method, array $calls): ?RuleError
+    private function error(array $method, array $calls): ?\PHPStan\Rules\RuleError
     {
         if ($method['required'] || !$this->manifest->intersects($method['file'], $method['line'], $method['end'])) {
             return null;
@@ -70,11 +68,7 @@ final readonly class ForwardingMethodRule implements Rule
             return null;
         }
 
-        $caller = reset($callers);
-
-        if (!is_string($caller)) {
-            return null;
-        }
+        $caller = array_values($callers)[0];
 
         return RuleErrorBuilder::message(sprintf(
             'PHP standard: %s::%s only forwards one call and removes no repetition because every production caller is in %s. '
@@ -88,14 +82,21 @@ final readonly class ForwardingMethodRule implements Rule
     }
 
     /**
-     * @param class-string<\PHPStan\Collectors\Collector> $collector
-     * @return array<string, array<string, string|null>>
+     * @return array<string, array<string, string>>
      */
-    private function calls(CollectedDataNode $node, string $collector): array
+    private function calls(CollectedDataNode $node): array
     {
         $callers = [];
 
-        foreach ($node->get($collector) as $fileCalls) {
+        foreach ($node->get(ForwardingMethodCallCollector::class) as $fileCalls) {
+            $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
+        }
+
+        foreach ($node->get(ForwardingMethodCallbackCollector::class) as $fileCalls) {
+            $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
+        }
+
+        foreach ($node->get(ForwardingStaticCallbackCollector::class) as $fileCalls) {
             $callers = array_replace_recursive($callers, $this->callsInFile($fileCalls));
         }
 
@@ -104,7 +105,7 @@ final readonly class ForwardingMethodRule implements Rule
 
     /**
      * @param list<list<array{class: string, method: string, caller: string|null}>> $fileCalls
-     * @return array<string, array<string, string|null>>
+     * @return array<string, array<string, string>>
      */
     private function callsInFile(array $fileCalls): array
     {
