@@ -245,7 +245,7 @@ Review the [changelog](CHANGELOG.md) before changing the version constraint, sav
 
 ## Changelog
 
-[AI Olympus 0.6.6](https://github.com/pekral/ai-olympus/releases/tag/0.6.6) adds CI-gated rebases before review, validates the combined Czech GitHub report, and improves the layout of Jira merge-preparation summaries. The API rules also spell out how backend-only changes preserve compatibility with the deployed frontend.
+In 0.6.6, Krang takes over context retrieval and the assignment verdict. Leonardo reviews code and publishes the consolidated findings. Review commands rebase stale pull requests after required CI passes on the default tip. The release also validates the combined Czech GitHub report and improves Jira merge-preparation summaries. The API rules spell out how backend-only changes preserve compatibility with the deployed frontend. [AI Olympus 0.6.6](https://github.com/pekral/ai-olympus/releases/tag/0.6.6)
 
 See the [full changelog](CHANGELOG.md).
 

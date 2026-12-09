@@ -20,7 +20,8 @@ test('Krang settles assignment compliance for the same head after technical and 
 
     expect($round)->toMatch('/Apply .*Krang.*assignment review.*before technical collection.*Start `leonardo` with `review phase: collect`/s')
         ->and($round)->toMatch(
-            '/Before accepting the results, recheck the captured assignment fingerprint.*Settle the assignment verdict.*`review phase: consolidate`, the bound assignment result/s',
+            '/Before accepting the results, recheck the captured assignment fingerprint.*'
+            . 'Settle the assignment verdict.*`review phase: consolidate`, the bound assignment result/s',
         )
         ->and($round)->not->toContain('`shredder`')
         ->and($assignment)->toContain('base, head, diff fingerprint, round, and assignment revision and fingerprint')
