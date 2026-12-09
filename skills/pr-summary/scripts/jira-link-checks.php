@@ -80,7 +80,8 @@ function jiraSummaryMarkerSplit(array $lines, bool $mergeReadiness): array
         $tail = array_slice($lines, $start);
 
         if (count($tail) !== 3 || $tail[2] !== JIRA_SUMMARY_BLOCK_CLOSE
-            || preg_match('/^_merge-readiness:actor=[0-9a-f]{16}(?: lines=[0-9a-f]{8}(?:,[0-9a-f]{8})*)?_$/D', $tail[1]) !== 1) {
+            || preg_match('/^_merge-readiness:actor=[0-9a-f]{16}(?: lines=[0-9a-f]{8}(?:,[0-9a-f]{8})*)?_$/D', $tail[1]) !== 1
+        ) {
             $violations[] = 'marker: end the comment with a technical block containing only the merge-readiness actor marker';
         }
     } elseif (array_slice($lines, $start) !== [$lines[$start], JIRA_SUMMARY_MARKER_SLOT, JIRA_SUMMARY_BLOCK_CLOSE]) {
@@ -166,12 +167,15 @@ function jiraSummaryWholeChangeViolations(array $block, bool $grouped, array $nu
 /**
  * @param list<array{title: string, group: int, body: list<string>}> $blocks
  * @param list<string> $lines
- * @param list<string> $numbers
  * @param list<string> $documentationLinks
  * @return list<string>
  */
-function jiraSummaryFindingLinkViolations(array $blocks, array $lines, array $numbers, array $documentationLinks): array
+function jiraSummaryFindingLinkViolations(array $blocks, array $lines, array $documentationLinks): array
 {
+    $numbers = array_values(array_map(
+        static fn (string $heading): string => ltrim(explode(' ', $heading)[2], '#'),
+        array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1),
+    ));
     $grouped = $numbers !== [];
     $opened = array_values(array_filter($blocks, static fn (array $block): bool => !($grouped && $block['group'] === 0)));
     $openers = array_map(static fn (array $block): string => $block['body'][0] ?? '', $opened);
