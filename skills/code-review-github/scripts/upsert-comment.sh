@@ -374,21 +374,35 @@ if [[ -n "$MERGE_DECISION_COUNT" ]]; then
   fi
   section="$(sed -n '1p' "${template}.md")" || exit 3
   options="$(awk '/^(Options|Možnosti): / { print }' "${template}.md")" || exit 3
+  validation_status=0
   cr_header_fence_reset
-  if ! while IFS= read -r line; do
+  while IFS= read -r line; do
     if ! cr_header_fence_step "$line"; then printf '%s\n' "$line"; fi
-  done <<<"$BODY" | awk -v section="$section" -v options="$options" -v expected="$MERGE_DECISION_COUNT" '
+  done <<<"$BODY" | awk -v section="$section" -v options="$options" -v expected="$MERGE_DECISION_COUNT" -v language="$MERGE_DECISION_LANGUAGE" '
     function finish_decision() {
       if (in_decision && option_rows != 1) invalid = 1
       in_decision = option_rows = 0
     }
+    function finish_answered() {
+      if (in_answered && !answer_rows) invalid_czech = 1
+      in_answered = answer_rows = 0
+    }
+    language == "cs" && /^[[:blank:]]*#+[[:blank:]]+(\*\*)?Přehled([[:space:]*#]|$)/ { invalid_czech = 1 }
     /^## / {
       finish_decision()
+      finish_answered()
       in_section = ($0 == section)
+      in_changes = ($0 == "## Co se změnilo")
       sections += in_section
       next
     }
-    in_section && /^### / {
+    /^### / {
+      finish_answered()
+      if (language == "cs" && /^### Už rozhodnuto([[:space:]]|$)/) {
+        in_answered = 1
+        if (!in_section || ++answered_sections != 1) invalid_czech = 1
+      }
+      if (!in_section) next
       finish_decision()
       in_decision = ($0 ~ /^### [1-9][0-9]*[.] /)
       decisions += in_decision
@@ -399,14 +413,23 @@ if [[ -n "$MERGE_DECISION_COUNT" ]]; then
       if (!in_decision || $0 != options) invalid = 1
       option_rows++
     }
+    language == "cs" && in_changes && /^\*\*Příčina:\*\*/ {
+      causes++
+      if ($0 !~ /^\*\*Příčina:\*\*[[:blank:]]+[^[:space:]<]/) invalid_czech = 1
+    }
+    in_answered && /^[-*] .+ — ([ABC]|\*\*[ABC]\*\*) — .+ — .*https:\/\/github[.]com\/[^[:space:]]+#(issuecomment-|discussion_r|pullrequestreview-)[0-9]+/ { answer_rows++ }
     END {
       finish_decision()
-      exit (invalid || options == "" || sections != 1 || decisions != expected)
+      finish_answered()
+      if (invalid || options == "" || sections != 1 || decisions != expected) exit 1
+      if (language == "cs" && (invalid_czech || causes != 1)) exit 4
     }
-  '; then
-    echo 'upsert-comment.sh: each merge decision must use the template A/B/C options and the decision count must match' >&2
-    exit 3
-  fi
+  ' || validation_status=$?
+  case "$validation_status" in
+    0) ;;
+    4) echo 'upsert-comment.sh: Czech report needs one visible Příčina, no Přehled heading, and an Už rozhodnuto subsection only with a linked answer' >&2; exit 3 ;;
+    *) echo 'upsert-comment.sh: each merge decision must use the template A/B/C options and the decision count must match' >&2; exit 3 ;;
+  esac
 fi
 
 # `gh api` body payloads are built via jq and fed through `--input -` so the
