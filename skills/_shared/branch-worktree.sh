@@ -320,11 +320,10 @@ SH
     git -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -q -m 'branch hooks'
     git -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -q main
   ) >/dev/null 2>&1 || { echo "FAIL fixture repository" >&2; return 1; }
-  # Some Git builds ignore a monitor command from repository-local config.
-  # Use an isolated global config so the control is armed without reading the user's config.
-  git config --file "$tmp/fsmonitor.cfg" core.fsmonitor ./monitor.sh || return 1
-  git config --file "$tmp/fsmonitor.cfg" core.fsmonitorHookVersion 2 || return 1
-  export GIT_CONFIG_GLOBAL="$tmp/fsmonitor.cfg"
+  # Arm the fixture at command scope. The wrapper's explicit disable still takes precedence.
+  local -x GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0
+  local -x GIT_CONFIG_KEY_1=core.fsmonitorHookVersion GIT_CONFIG_VALUE_1=2
+  printf -v GIT_CONFIG_VALUE_0 '%q' "$repo/.claude/worktrees/agent-cr-gh-1-review/monitor.sh"
   rm -f "$proof"
   head_main="$(git -C "$repo" rev-parse main)"
   head_branch="$(git -C "$repo" rev-parse branch)"
@@ -385,6 +384,7 @@ SH
   check 'git refuses an option in place of the subcommand' "$([[ $? -eq 1 ]] && echo yes || echo no)"
 
   local wt=.claude/worktrees/agent-test-gh-1-tester
+  printf -v GIT_CONFIG_VALUE_0 '%q' "$repo/$wt/monitor.sh"
   rm -f "$proof"
   run open --path "$wt" --head "$head_branch" >/dev/null 2>&1
   git -C "$repo" worktree lock --reason "pid 4242 agent tester slug gh-1" "$wt" >/dev/null 2>&1
@@ -425,15 +425,16 @@ SH
     return 1
   fi
   # Seed the linked worktree's index explicitly before measuring both controls.
-  git -C "$repo/$wt" update-index --fsmonitor >/dev/null || return 1
+  local -a monitor_config=(-c "core.fsmonitor=$GIT_CONFIG_VALUE_0" -c core.fsmonitorHookVersion=2)
+  git -C "$repo/$wt" "${monitor_config[@]}" update-index --fsmonitor >/dev/null || return 1
   rm -f "$proof"
   check_monitor 'the fixture is sound: a plain git status in the worktree runs the file-system monitor of the branch' \
-    git -C "$repo/$wt" status --porcelain
+    git -C "$repo/$wt" "${monitor_config[@]}" status --porcelain
   rm -f "$proof"
   check_monitor 'the fixture is sound: a plain git worktree remove runs the file-system monitor of the branch' \
-    git -C "$repo" worktree remove "$wt"
+    git -C "$repo" "${monitor_config[@]}" worktree remove "$wt"
 
-  export GIT_CONFIG_GLOBAL=/dev/null
+  GIT_CONFIG_COUNT=0
   self_test_system_attributes "$tmp" "$repo" "$head_main" "$head_branch" || failed=1
   self_test_programs || failed=1
 
