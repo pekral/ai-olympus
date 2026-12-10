@@ -2029,6 +2029,19 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
     $packageDir = dirname(__DIR__, 3);
     $fixture = createJiraCommentPublisherFixture();
     $source = (string) file_get_contents($packageDir . '/tests/Fixtures/jira-cr-comment/review.wiki');
+    $source = str_replace(
+        [
+            '*{color} Když podpora zamítne doménu',
+            '# {color:#216e4e}*✅ Dvě zamítnuté domény.*{color} {color:#216e4e}(lokálně: ano){color}',
+            "  *Výsledek testu:* splněno.\n# {color:#946f00}",
+        ],
+        [
+            '*{color} *Zamítnutí ze staré zprávy se neuloží* Když podpora zamítne doménu',
+            '# {color:#ae2e24}*❌ Dvě zamítnuté domény.*{color} {color:#ae2e24}(lokálně: ano){color}',
+            "  *Výsledek testu:* Neprošlo v automatizovaném testu.\n  *Nález:* 1\n# {color:#946f00}",
+        ],
+        $source,
+    );
 
     $process = new Process([
         $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh',
@@ -2057,6 +2070,29 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
             ->and($process->getExitCode())->toBe(0)
             ->and($process->getErrorOutput())->toContain('action=created id=10123')
             ->and((string) file_get_contents($fixture['created']))->toContain('ℹ️');
+
+        $published = json_decode((string) file_get_contents($fixture['created']), associative: true, flags: JSON_THROW_ON_ERROR);
+        $blocks = array_column(array_column($published['content'], 'attrs'), 'title');
+        $findings = $published['content'][0]['content'];
+        $firstFinding = $findings[1]['content'][0]['content'];
+        $scenario = $firstFinding[2]['content'];
+
+        expect($blocks)->toBe([
+            '❌ Nálezy z kontroly kódu',
+            '⚠️ Co interaktivně otestovat před sloučením',
+            'Co se změnilo a co to ovlivní',
+            'Technická značka pro AI agenty',
+        ])
+            ->not->toContain('✅ Akceptační kritéria', '⚠️ Testovací scénáře')
+            ->and($findings[1]['type'])->toBe('orderedList')
+            ->and($firstFinding[0]['content'][0]['text'])->toBe('❌ Zamítnutí ze staré zprávy se neuloží')
+            ->and($firstFinding[0]['content'][1]['text'])->toBe(' (bug)')
+            ->and($scenario[0]['text'])->toBe('❌ Dvě zamítnuté domény')
+            ->and($scenario[0]['marks'])->toContain(['type' => 'textColor', 'attrs' => ['color' => '#ae2e24']])
+            ->and($scenario[2])->toBe(['type' => 'text', 'text' => 'Neprošlo v automatizovaném testu', 'marks' => [['type' => 'strong']]])
+            ->and($firstFinding[3]['content'][0]['text'])->toBe('Oprava: ')
+            ->and($published['content'][1]['content'][0]['content'])->toHaveCount(1)
+            ->and($published['content'][array_key_last($published['content'])]['content'][0]['text'])->toBe('Celá změna na GitHubu');
     } finally {
         removeJiraCommentPublisherFixture($fixture);
     }

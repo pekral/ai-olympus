@@ -336,7 +336,7 @@ function jiraSummaryScenarioReport(): string
                 'exception' => null,
                 'id' => 'new-orders',
                 'input' => 'synchronizace objednávek',
-                'observation' => 'interaktivní test neproběhl, scénář není ověřený.',
+                'observation' => 'Neprošlo, nová objednávka v seznamu chyběla.',
                 'scenario' => 'Nové objednávky se po synchronizaci zobrazí v seznamu.',
                 'verdict' => 'Failed',
             ],
@@ -412,10 +412,21 @@ test('the scenario report binds only its named pull-request group in a grouped J
     $report = tempnam(sys_get_temp_dir(), 'ai-olympus-scenarios-');
     expect($report)->not->toBeFalse();
     file_put_contents($report, jiraSummaryScenarioReport());
+    $failure = str_replace(
+        [
+            '# {color:#946f00}*⚠️ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} {color:#946f00}(lokálně: ano){color}',
+            '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
+        ],
+        [
+            '# {color:#ae2e24}*❌ Nové objednávky se po synchronizaci zobrazí v seznamu.*{color} {color:#ae2e24}(lokálně: ano){color}',
+            '  *Výsledek testu:* Neprošlo, nová objednávka v seznamu chyběla.',
+        ],
+        jiraSummaryForTwoPullRequests(),
+    );
 
     try {
         $accepted = runJiraSummaryCheck(
-            jiraSummaryForTwoPullRequests(),
+            $failure,
             'present',
             'none',
             'none',
@@ -425,14 +436,14 @@ test('the scenario report binds only its named pull-request group in a grouped J
             '12',
         );
         $otherGroupChanged = (string) preg_replace(
-            '/(h3\. PR #11.*?\*Výsledek testu:\* )interaktivní test neproběhl, scénář není ověřený\./su',
+            '/(h3\. PR #11.*?\*Výsledek testu:\* )Neprošlo, nová objednávka v seznamu chyběla\./su',
             '$1změněný výsledek.',
-            jiraSummaryForTwoPullRequests(),
+            $failure,
         );
         $selectedGroupChanged = (string) preg_replace(
-            '/(h3\. PR #12.*?\*Výsledek testu:\* )interaktivní test neproběhl, scénář není ověřený\./su',
+            '/(h3\. PR #12.*?\*Výsledek testu:\* )Neprošlo, nová objednávka v seznamu chyběla\./su',
             '$1změněný výsledek.',
-            jiraSummaryForTwoPullRequests(),
+            $failure,
         );
         $otherGroupAccepted = runJiraSummaryCheck(
             $otherGroupChanged,

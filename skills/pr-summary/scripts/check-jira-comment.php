@@ -17,11 +17,13 @@ const JIRA_SUMMARY_ANSWERS = ['Answers since the last review', 'Odpovědi od pos
 
 const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
 
-const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) (?<scenario>[^*]+)\*\{color\} '
+const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|❌|⚠️) (?<scenario>[^*]+)\*\{color\} '
     . '\{color:(?<localColour>#[0-9a-f]{6})\}(?<local>\((?<locality>lokálně: ano(?:, když \S(?:.*\S)?)?'
     . '|lokálně: ne, protože \S(?:.*\S)?|locally: yes(?:, when \S(?:.*\S)?)?|locally: no, because \S(?:.*\S)?)\))\{color\}$/u';
 
-const JIRA_SUMMARY_SCENARIO_COLOURS = ['✅' => '#216e4e', '⚠️' => '#946f00'];
+const JIRA_SUMMARY_SCENARIO_COLOURS = ['✅' => '#216e4e', '❌' => '#ae2e24', '⚠️' => '#946f00'];
+
+const JIRA_SUMMARY_SCENARIO_FINDING = '/^  \*(?:Finding|Nález):\* (?<number>[1-9][0-9]*)$/uD';
 
 const JIRA_SUMMARY_SCENARIO_LABELS = [
     ['Prerequisite', 'Předpoklad'],
@@ -158,7 +160,7 @@ function jiraSummaryLineInsideBlock(array $state, string $line): array
  * @param list<array{title: string, group: int, body: list<string>}> $blocks
  * @return list<string>
  */
-function jiraSummaryChangesViolations(array $blocks): array
+function jiraSummaryChangesViolations(array $blocks, bool $allowPointLabels = true): array
 {
     $block = array_slice($blocks, -1)[0] ?? null;
 
@@ -182,8 +184,9 @@ function jiraSummaryChangesViolations(array $blocks): array
         $point = substr($line, strlen('* '));
 
         $partlyBold = preg_match('/(?<![\p{L}\p{N}])\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
+        $pointLabel = $allowPointLabels && preg_match('/^\*[^*]+\.\* [^*]+$/uD', $point) === 1;
 
-        if (preg_match('/^\* \S/u', $line) === 1 && $partlyBold) {
+        if (preg_match('/^\* \S/u', $line) === 1 && $partlyBold && !$pointLabel) {
             $violations[] = 'changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $line;
         }
     }
@@ -611,7 +614,11 @@ function jiraSummaryScenarioRowViolation(mixed $row, array $item): ?string
         return 'accepted scenario report is malformed or still needs follow-up';
     }
 
-    $expectedIcon = $scenario['verdict'] === 'Passed' ? '✅' : '⚠️';
+    $expectedIcon = match ($scenario['verdict']) {
+        'Passed' => '✅',
+        'Failed', 'Partial' => '❌',
+        default => '⚠️',
+    };
 
     if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1
         || $title['icon'] !== $expectedIcon
@@ -645,7 +652,7 @@ function jiraSummaryScenarioRow(mixed $row): ?array
     $verdict = $row['verdict'] ?? null;
     $observation = $row['observation'] ?? null;
 
-    if (!is_string($scenario) || !is_string($verdict) || !is_string($observation) || $verdict === 'Blocked') {
+    if (!is_string($scenario) || !in_array($verdict, ['Passed', 'Failed', 'Partial', 'Not verified'], true) || !is_string($observation)) {
         return null;
     }
 
@@ -1153,7 +1160,8 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
 
     return [
         ...$marker['violations'],
-        ...(preg_match('/🤖|❌/u', $source) === 1 ? ['content: use the current summary icons'] : []),
+        ...(preg_match('/🤖|❌/u', (string) preg_replace(JIRA_SUMMARY_SCENARIO_TITLE . 'm', '', $source)) === 1
+            ? ['content: use the current summary icons'] : []),
         ...jiraSummaryPublishedViolations($visible, $task, array_merge([], ...array_map(jiraSummaryMentionedIds(...), $priorQuestions))),
         ...jiraSummaryVerdictViolations($mergeReadiness ? $sourceLines : $lines, $mergeReadiness),
         ...($mergeReadiness ? [] : jiraSummaryTitleViolations($layout, $lines)),
@@ -1162,6 +1170,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...($sections['violations'] ?? jiraSummaryShapeViolations($layout, $criteria, $priorQuestions)),
         ...jiraSummaryAnswerViolations($answers),
         ...jiraSummaryFindingsViolations($findings),
+        ...jiraSummaryScenarioFindingViolations($layout['blocks'], $findings, $mergeReadiness),
         ...jiraSummaryExternalFixViolations($findings, $lines, $task->trackedFixes, $task->knownFixes, $task->jiraIssue),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),

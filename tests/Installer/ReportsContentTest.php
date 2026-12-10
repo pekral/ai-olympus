@@ -157,7 +157,8 @@ test('reports/general.md bans developer content from a JIRA comment and names it
         'A JIRA comment fits within **3 000 characters**, and the `pr-summary` code-review comment within **4 500 characters**, '
             . 'counted over the visible text of the published body: a link counts its label, never its address.',
     );
-    expect($content)->toContain('**Never drop an *Acceptance criteria* bullet or a *Review findings* bullet**');
+    expect($content)->toContain('Retain every actionable finding and historical question in a code review.')
+        ->toContain('Retain every open acceptance criterion in a merge-preparation summary.');
     expect($content)->not->toContain('**Never shorten *How to test***');
 
     // Gating against the sibling section in this same file: the two destinations are disjoint, so
@@ -208,8 +209,13 @@ test('every restatement of the JIRA shape names what changed and what it affects
     $reports = (string) file_get_contents($packageDir . '/rules/reports/general.md');
     $summary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
 
-    expect($reports)->toContain('*Nálezy z kontroly kódu*, *Testovací scénáře*, and *Co se změnilo a co to ovlivní*, never an English heading')
-        ->and($summary)->toContain('`Nálezy z kontroly kódu` / `Testovací scénáře` / `Co se změnilo a co to ovlivní` / `Technická značka pro AI agenty`')
+    expect($reports)->toContain(
+        '*Nálezy z kontroly kódu*, *Co interaktivně otestovat před sloučením* when there is pending work, and *Co se změnilo a co to ovlivní*',
+    )
+        ->and($summary)->toContain(
+            '`Nálezy z kontroly kódu`, `Co interaktivně otestovat před sloučením` when needed, '
+                . '`Co se změnilo a co to ovlivní` and `Technická značka pro AI agenty`',
+        )
         ->and($summary)->toContain('a few bullets with no TL;DR label combine observable changes with what to watch after the release')
         ->and($summary)->not->toContain('one TL;DR paragraph');
 });

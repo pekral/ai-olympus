@@ -152,7 +152,7 @@ function jiraSummaryScenarioViolations(array $body, string $icon): array
         ...jiraSummaryAccountRestrictedScenarioViolations($introduction, $items),
         ...array_map(
             static fn (array $item): string => 'sections: write each scenario as a numbered item with a bold title that starts with its status icon '
-                . 'and has the colour of its result, ✅ #216e4e, ⚠️ #946f00, followed by a complete local testability marker in the same colour, '
+                . 'and has the colour of its result, ✅ #216e4e, ❌ #ae2e24, ⚠️ #946f00, followed by a complete local testability marker in the same colour, '
                 . 'then the paragraphs Prerequisite, Steps, Expected result and '
                 . 'Test result: ' . $item[0],
             array_values($malformed),
@@ -263,7 +263,7 @@ function jiraSummaryScenarioIconViolations(array $items, string $icon): array
     );
     $known = array_filter($icons, is_string(...));
     $expected = match (true) {
-        in_array('⚠️', $known, true), !in_array('✅', $known, true) => '⚠️',
+        in_array('⚠️', $known, true), in_array('❌', $known, true), !in_array('✅', $known, true) => '⚠️',
         default => '✅',
     };
 
@@ -280,6 +280,11 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
         && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['colour']
         && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['localColour'];
 
+    $last = $paragraphs[4] ?? null;
+    if ($last !== null && ($title['icon'] ?? '') === '❌' && preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $last) === 1) {
+        array_pop($paragraphs);
+    }
+
     if (!$coloured || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
         return true;
     }
@@ -290,7 +295,47 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
         }
     }
 
-    return false;
+    $result = $paragraphs[3];
+
+    return match (true) {
+        preg_match('/^  \*[^*]+:\* (?:Neprošlo|Failed)\b/iu', $result) === 1 => $title['icon'] !== '❌',
+        preg_match('/^  \*[^*]+:\* (?:Prošlo|Passed)\b/iu', $result) === 1 => $title['icon'] !== '✅',
+        default => false,
+    };
+}
+
+/**
+ * @param list<array{title: string, group: int, body: list<string>}> $blocks
+ * @param list<array{title: string, group: int, body: list<string>}> $findings
+ * @return list<string>
+ */
+function jiraSummaryScenarioFindingViolations(array $blocks, array $findings, bool $mergeReadiness): array
+{
+    $counts = [];
+    foreach ($findings as $block) {
+        $body = $block['body'];
+        foreach ($body as $line) {
+            if (preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
+                break;
+            }
+            if (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1 && ($match['type'] ?? '') !== '') {
+                $counts[$block['group']] = ($counts[$block['group']] ?? 0) + 1;
+            }
+        }
+    }
+
+    $violations = [];
+    foreach ($blocks as $block) {
+        foreach ($block['body'] as $line) {
+            if (preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $line, $reference) === 1
+                && ($mergeReadiness || (int) $reference['number'] > ($counts[$block['group']] ?? 0))
+            ) {
+                $violations[] = 'scenarios: a failed scenario must reference an existing numbered finding in its pull request: ' . trim($line);
+            }
+        }
+    }
+
+    return $violations;
 }
 
 /**
@@ -329,7 +374,7 @@ function jiraMergeReadinessSections(array $layout, string $criteria, array $know
     }
 
     if (isset($sections[3])) {
-        $violations = [...$violations, ...jiraSummaryChangesViolations([$sections[3]])];
+        $violations = [...$violations, ...jiraSummaryChangesViolations([$sections[3]], allowPointLabels: false)];
     }
 
     return ['criteria' => $criteriaBlock, 'findings' => $findings, 'violations' => $violations];

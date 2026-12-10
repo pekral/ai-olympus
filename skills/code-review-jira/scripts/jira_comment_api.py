@@ -18,6 +18,7 @@ from jira_review_media import (HERE, UncertainWrite, attachment_proof, attach_me
 from jira_review_selection import (StaleReview, baseline_revision, default_branch, references_pull_request,
                                    revalidate, selection, source_review)
 from jira_private_file import private_bytes
+from jira_summary_layout import CRITERIA, CRITERIA_QUESTIONS, FINDINGS, MARKERS, expand_title, present_review_summary, text, title_without_status
 from jira_target import issue_origin
 
 
@@ -267,13 +268,14 @@ def marked_wiki(wiki, marker):
 
 def stored_marker(previous, digest):
     """The marker text of a stored summary; an edit keeps it as it is."""
+    blocks = [node for node in previous.get("content", []) if expand_title(node) in MARKERS]
     try:
-        text = previous["content"][-1]["content"][0]["content"][0]["text"]
+        marker = blocks[0]["content"][0]["content"][0]["text"] if len(blocks) == 1 else ""
     except (KeyError, IndexError, TypeError):
-        text = ""
-    require(re.fullmatch("cr-comment:actor=" + digest + r"( lines=[0-9a-f]{8}(,[0-9a-f]{8})*)?( head=(?:[0-9a-f]{40}|[0-9a-f]{64}))?", text),
+        marker = ""
+    require(re.fullmatch("cr-comment:actor=" + digest + r"( lines=[0-9a-f]{8}(,[0-9a-f]{8})*)?( head=(?:[0-9a-f]{40}|[0-9a-f]{64}))?", marker),
             "the stored summary carries no marker of this account")
-    return text
+    return marker
 
 
 def wiki_document(wiki):
@@ -291,12 +293,8 @@ def wiki_document(wiki):
 def expected_summary(body):
     if not valid_adf(body) or not body["content"]:
         return False
-    opening = body["content"][0]
-    titles = [node.get("attrs", {}).get("title", "") for node in body["content"] if node["type"] == "expand"]
-    return (opening["type"] == "paragraph"
-            and any(title.endswith(("Acceptance criteria", "Akceptační kritéria")) for title in titles)
-            and any(title.endswith(("Findings from the code review", "Nálezy z kontroly kódu")) for title in titles)
-            and titles[-1] in ("Technical marker for AI agents", "Technická značka pro AI agenty"))
+    titles = [title_without_status(node) for node in body["content"] if node["type"] == "expand"]
+    return any(title in FINDINGS for title in titles) and sum(title in MARKERS for title in titles) == 1 and titles[-1] in MARKERS
 
 
 def comment_snapshot(site, path, header):
@@ -338,9 +336,9 @@ def issue_has_pull_request(site, key, issue_id, header, pr):
 
 
 def reject_duplicate(comments, document):
-    run_bytes("jq", "-e", "-L", str(HERE), 'include "summary-content"; (.document | summary_content) as $source '
-              '| all(.comments[]; (.body | summary_content) != $source)',
-              data=json.dumps({"comments": comments, "document": document}).encode())
+    run_bytes("jq", "-e", "-L", str(HERE), 'include "summary-content"; (.documents | map(summary_content)) as $sources '
+              '| all(.comments[]; (.body | summary_content) as $body | $sources | index($body) == null)',
+              data=json.dumps({"comments": comments, "documents": [document, present_review_summary(document)]}).encode())
 
 
 def baseline_current(repo, branch, revision):
@@ -425,18 +423,21 @@ def review_questions(document):
                                       data=json.dumps(document).encode()))
     questions = Counter()
     for block in normalized["content"]:
-        title = block.get("attrs", {}).get("title", "").lstrip("✅⚠️ ")
-        if title not in ("Acceptance criteria", "Akceptační kritéria", "Findings from the code review", "Nálezy z kontroly kódu"):
+        title = title_without_status(block)
+        if title not in (*CRITERIA, *FINDINGS):
             continue
+        criteria = title in CRITERIA
+        criteria_title = CRITERIA[title in (CRITERIA[1], FINDINGS[1])]
         for items in block.get("content", []):
+            if items.get("type") == "heading":
+                criteria = text(items) in CRITERIA_QUESTIONS
             if items.get("type") != "bulletList":
                 continue
             for item in items.get("content", []):
                 question = (item.get("content") or [{}])[0]
-                text = "".join(node.get("text", "") for node in question.get("content", []))
-                criteria = title in ("Acceptance criteria", "Akceptační kritéria")
-                if text.startswith("ℹ️ (question):") or (criteria and "?" in text):
-                    questions[(title, json.dumps(question, sort_keys=True))] += 1
+                wording = text(question)
+                if wording.startswith("ℹ️ (question):") or (criteria and "?" in wording):
+                    questions[(criteria_title if criteria else title, json.dumps(question, sort_keys=True))] += 1
     return questions
 
 
@@ -620,6 +621,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     reserved = True
 
             before = set()
+            keep_opening = "questions_sha256" in plan
             if comment_id:
                 stage = "previous-comment"
                 path += "/" + comment_id
@@ -644,7 +646,8 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 if updated is not None:
                     stage = "prior questions must keep their exact text"
                     require(review_questions(document) == review_questions(previous), "repeat review changed the original questions")
-                if not with_media and same_stored_body(previous, document, include_media=bool(previous_path)):
+                if not with_media and any(same_stored_body(previous, candidate, include_media=bool(previous_path))
+                                          for candidate in (document, present_review_summary(document, keep_opening=keep_opening))):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
                     return 0
@@ -690,11 +693,12 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                         reject_duplicate(comments, document)
                 stage = "review"
                 revalidate(pr, key, head, repo, number, original, work, jira_has_pr=jira_has_pr)
-                if comment_id and not reserved and same_stored_body(previous, document):
+                if comment_id and not reserved and same_stored_body(previous, present_review_summary(document, keep_opening=keep_opening)):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
                     return 0
 
+            document = present_review_summary(document, keep_opening=keep_opening)
             stage = "comment-intent"
             reserve()
             durable_intent(file, ledger, target, action + " comment intent; no automatic retry")

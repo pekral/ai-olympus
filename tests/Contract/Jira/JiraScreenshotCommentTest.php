@@ -219,7 +219,8 @@ test('a previously stored summary still blocks retry when the attachment proof b
     $addMedia = new Process(['jq', '--argjson', 'bold', $bold ? 'true' : 'false', <<<'JQ'
         "This change" as $caption
         | {type:"text", text:$caption} as $text
-        | .content[2].content[0].content[0].content += [
+        | (.content[] | select(.attrs.title == "✅ Findings from the code review") | .content[]
+            | select(.type == "bulletList") | .content[0].content) += [
             {type:"paragraph", content:[if $bold then ($text + {marks:[{type:"strong"}]}) else $text end]},
             {type:"mediaSingle", content:[{type:"media", attrs:{alt:$caption, type:"file"}}]}
           ]

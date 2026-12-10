@@ -622,35 +622,36 @@ esac
             elif mode in ("media", "legacy-review", "platform", "rest-edit-add-media"):
                 publish_call = "PUT " + ISSUE_PATH + "/comment/17" if editing else "POST " + ISSUE_PATH + "/comment"
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + [publish_call]
-                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
+                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
                 for item, ids, captions in ((first, ["41"], ["HEAD – Uložení selhalo."]),
                                             (second, ["40", "42"], ["Before the change (BASE) – Zásilka přešla do stavu Odesláno.",
                                                                     "After the change (HEAD) – Odeslání selhalo."])):
-                    assert len(item) == 3 + len(ids) * 2 and item[-2]["content"][0]["text"] == "How to fix:"
-                    assert item[0]["content"][2]["text"].startswith(" (Save form · HEAD) " if item is first else " (Send form · BASE → HEAD) ")
+                    assert len(item) == 4 + len(ids) * 2 and item[-2]["content"][0]["text"] == "Fix: "
+                    assert item[0]["content"][0]["text"].startswith("❌ Saving" if item is first else "❌ Sending")
+                    assert item[0]["content"][1]["text"] == " (bug)"
                     for index, (number, caption) in enumerate(zip(ids, captions), 1):
-                        assert item[2 * index - 1]["content"] == [{"type": "text", "text": caption, "marks": [{"type": "strong"}]}]
-                        node = item[2 * index]["content"][0]
-                        assert item[2 * index]["attrs"] == {"layout": "align-start"}
+                        assert item[2 * index]["content"] == [{"type": "text", "text": caption, "marks": [{"type": "strong"}]}]
+                        node = item[2 * index + 1]["content"][0]
+                        assert item[2 * index + 1]["attrs"] == {"layout": "align-start"}
                         assert node["type"] == "media" and node["attrs"]["id"] == media_id(number) and node["attrs"]["alt"] == caption
                         assert node["attrs"]["type"] == "file" and node["attrs"]["collection"] == ""
             elif mode in ("no-area", "wrong-area", "bad-sentence"):
-                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
+                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
                 reason = {"no-area": "does not name its area and versions", "wrong-area": "do not match the captures",
                           "bad-sentence": "state sentence"}[mode]
-                assert len(first) == 5 and len(second) == 3 and reason in result.stderr and "text only" in result.stderr, result.stderr
+                assert len(first) == 6 and len(second) == 4 and reason in result.stderr and "text only" in result.stderr, result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments", "POST " + ISSUE_PATH + "/comment"]
             elif mode == "sentence-mismatch":
-                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
+                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
-                assert len(first) == 3 and len(second) == 7 and "lacks a unique verified capture" in result.stderr
+                assert len(first) == 4 and len(second) == 8 and "lacks a unique verified capture" in result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 2 + ["POST " + ISSUE_PATH + "/comment"]
             elif mode in ("no-base", "late-base"):
-                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "⚠️ Findings from the code review")
+                findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
-                assert len(first) == 5 and len(second) == 3 and "text only" in result.stderr
+                assert len(first) == 6 and len(second) == 4 and "text only" in result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * (3 if mode == "late-base" else 1) + ["POST " + ISSUE_PATH + "/comment"]
             else:
                 assert mutations == ["POST " + ISSUE_PATH + "/comment"]

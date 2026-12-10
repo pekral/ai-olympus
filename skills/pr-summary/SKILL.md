@@ -12,7 +12,7 @@ Read the branch's commits and its linked tracker. Write one non-technical commen
 
 - **GitHub and Bugsnag render the same two sections** → `What changed`, then `How to test`.
 - **`What changed`** → `Problem`, `Cause`, `Result`, `What I fixed`, plus two conditional fields.
-- **JIRA follows the code-review layout.** Follow the deploy verdict, the four sections and the technical marker block of `references/jira-shape.md`. A merge-preparation summary uses item 15 to omit unpopulated sections. The comment has no byline.
+- **JIRA follows the code-review layout.** Follow the validated source and the visible publication layout of `references/jira-shape.md`. A merge-preparation summary uses item 15 to omit unpopulated sections. The comment has no byline.
 - **`How to test`** (GitHub and Bugsnag) → a scenario a human follows: every step names a concrete input and a must-hold outcome.
 - On GitHub and Bugsnag a closing line links the PR and source issue.
 - Only the delivery format differs per target: GitHub Markdown, JIRA ADF, Bugsnag plain text.
@@ -42,15 +42,15 @@ GitHub and Bugsnag carry the **same** structure and differ only in markup — no
 
 | Element | GitHub PR comment | JIRA comment | Bugsnag comment |
 |---|---|---|---|
-| Status line | no | the deploy verdict paragraph opens the comment | no |
-| `Acceptance criteria` | no | yes — always, as prose; each open criterion is a bullet | no |
+| Status line | no | validated source verdict; the published review keeps a lead only for a linked dependency or separate questions | no |
+| `Acceptance criteria` | no | source only for code review; historical questions stay with findings | no |
 | `Review findings` | review-only run only, in place of `How to test` | yes — every run, after the criteria | review-only run only, in place of `How to test` |
 | `What changed` | yes — four fields, two conditional | included in `What changed and what it affects` | yes — four fields, two conditional |
 | `What changed and what it affects` | no | a few bullets combining changes and deployment impact, at most 600 characters | no |
 | `How to test` | yes, except a review-only run | no | yes, except a review-only run |
-| `Test scenarios` | no | yes | no |
+| `Test scenarios` | no | source only; passed and failed scenarios join findings, pending interactive scenarios get an expand | no |
 | `{embedded_blocks}` | conditional — exactly as the wrapper passed them | no — each question closes its criterion or finding bullet | conditional — exactly as the wrapper passed them |
-| Closing links line | yes | no | yes |
+| Closing links line | yes | the whole-change links follow the technical marker of a published review | yes |
 | Length cap | none | 4 500 characters | none |
 | Markup | GitHub Markdown | ADF at the API boundary; the template's Wiki Markup is intermediate input only | plain text; no markup at all |
 | Template | `templates/pr-summary-github.md` | `templates/pr-summary-jira.md` | `templates/pr-summary-bugsnag.md` |
@@ -61,7 +61,7 @@ A JIRA ticket is read by the person who asked for the work, so its comment has i
 
 ### The section names are translated, the concepts are not
 
-The headings and field labels above are this skill's canonical **concepts**, written in English because the skill itself is. The rendered comment follows the assignment language per `@rules/reports/general.md`, headings and field labels included — a Czech assignment renders `Co se změnilo` / `Problém` / `Příčina` / `Výsledek` / `Co jsem opravil` / `Vedlejší přínos` / `Na jiný ticket` / `Jak otestovat`, and a Czech JIRA ticket renders `Akceptační kritéria` / `Nálezy z kontroly kódu` / `Testovací scénáře` / `Co se změnilo a co to ovlivní` / `Technická značka pro AI agenty`, with the scenario labels `Předpoklad:` / `Kroky:` / `Očekávaný výsledek:` / `Výsledek testu:`. Never publish an English heading above assignment-language prose; that is the bilingual mixing the rule bans.
+The headings and field labels above are this skill's canonical **concepts**, written in English because the skill itself is. The rendered comment follows the assignment language per `@rules/reports/general.md`, headings and field labels included — a Czech assignment renders `Co se změnilo` / `Problém` / `Příčina` / `Výsledek` / `Co jsem opravil` / `Vedlejší přínos` / `Na jiný ticket` / `Jak otestovat`, and Czech JIRA uses the source labels defined in the template. The published review uses `Nálezy z kontroly kódu`, `Co interaktivně otestovat před sloučením` when needed, `Co se změnilo a co to ovlivní` and `Technická značka pro AI agenty`, then the change link. Never publish an English heading above assignment-language prose; that is the bilingual mixing the rule bans.
 
 ### What changed — four required fields, two conditional ones (GitHub and Bugsnag)
 
@@ -86,7 +86,7 @@ Conditional — render only when it has content, never as an empty field:
 - Order the steps by what matters. When one step is the important one, say so in that step.
 - When the change is reachable only behind a locally preparable test parameter — a feature flag, an ENV switch, a query-string parameter, a request header, an A/B variant, or a beta toggle — the **first** step enables it, naming the exact toggle and the value required. A named-account restriction is not a preparable parameter: its interactive-testing result follows the account-restriction rule below. There is no separate metadata line for a preparable toggle on any target; the toggle lives inside the step that enables it.
 - Cover the regression too: name the neighbouring flows the tester should exercise to confirm nothing else moved.
-- The interactive-testing result is the only source of local testability. Render its supplied `yes`, `yes, when <locally preparable condition>`, or `no, because <concrete reason>` after every scenario title; never infer it from the diff or from the scenario text. JIRA uses its coloured marker from `references/jira-shape.md` item 7, while GitHub uses the textual marker in its template.
+- The interactive-testing result is the only source of local testability. Render its supplied `yes`, `yes, when <locally preparable condition>`, or `no, because <concrete reason>` after every scenario title; never infer it from the diff or from the scenario text. The JIRA source uses the coloured marker from `references/jira-shape.md` item 7, while GitHub uses the textual marker in its template. The published JIRA scenario keeps a condition or limitation when one was recorded.
 - When interactive testing detected a new account-name or account-ID allow-list, feature flag, or equivalent restriction for named test accounts, the first scenario sentence lists those accounts and says that other accounts are unchanged. Do not create a temporary account with an allow-listed name to make the scenario run. Every scenario remains pending and locally unavailable with the account-restriction reason from the handoff.
 - **A review-only run replaces the section.** See *Review-only run* below.
 - **Caller-supplied steps win.** When the caller passes pre-authored steps derived from designed test scenarios, use those steps as passed — never compressed, never rewritten. The caller's scenarios are the source of truth for this section.
@@ -200,7 +200,7 @@ On GitHub and Bugsnag there is no word budget and no "fits on one screen" rule. 
 - **Never truncate a fact** to hit a length. A dropped number, boundary, or must-hold outcome costs the reader the decision the report exists to support. On GitHub and Bugsnag there is no length to hit, so nothing ever forces the choice; on JIRA the cap below is met by carrying fewer facts, never by cutting one in half.
 - A one-line fix produces a short report. A change with a measured cause, a measured result, and four things to retest produces a long one. Both are correct.
 
-**JIRA is the one exception, and its cap is real.** That comment carries a 4 500-character limit, because its reader is a product manager rather than a developer (`@rules/reports/general.md` *A JIRA comment is written for a non-technical reader*). Meet the cap by carrying fewer facts, never by truncating one. When the body overflows, shorten the wording of `What changed and what it affects`, keeping each of its facts, then shorten the findings per item 8 of *A finding bullet is a TL;DR of the solution, backed by evidence*; never drop an `Acceptance criteria` bullet or a `Review findings` bullet, because those are what the reader decides on.
+**JIRA is the one exception, and its cap is real.** That comment carries a 4 500-character limit, because its reader is a product manager rather than a developer (`@rules/reports/general.md` *A JIRA comment is written for a non-technical reader*). Meet the cap by carrying fewer facts, never by truncating one. When the body overflows, shorten the wording of `What changed and what it affects`, keeping each of its facts, then shorten the findings per item 8 of *A finding bullet is a TL;DR of the solution, backed by evidence*; retain every actionable review finding and historical question.
 
 ### What the comment carries
 
@@ -237,7 +237,7 @@ On GitHub and Bugsnag, when the caller provides extra markdown blocks, append th
 - Each embedded block must already use the target tracker's source format (GitHub Markdown for GitHub, the supported intermediate Wiki Markup subset for JIRA, plain text for Bugsnag), and carries only the part above its `=== END OF COMMENT BODY` line.
 - The resulting comment is published once per linked tracker target — that single consolidated comment is the only non-technical artifact a CR run posts on each linked issue, JIRA ticket, or Bugsnag error.
 - When no embedded blocks are passed, the template renders without that slot. This is the shape of a non-CR invocation, never of a clean CR result. For a post-convergence report, include the supplied `Assignment Compliance` block.
-- On GitHub and Bugsnag this slot is how the assignment verdict reaches the reader, and on a CR run it carries that verdict on **every** run with a linked tracker — the affirmative one included; on JIRA the `Acceptance criteria` prose carries the verdict and a bullet carries each requirement that still needs action. This skill authors no verdict, no banner, and no "satisfies the assignment" sentence of its own — it renders the passed block, filtered for the target as *The JIRA shape* defines.
+- On GitHub and Bugsnag this slot is how the assignment verdict reaches the reader, and on a CR run it carries that verdict on **every** run with a linked tracker — the affirmative one included; the JIRA source carries the assignment verdict for verification. The published review carries actionable gaps with their findings and keeps historical questions. This skill authors no verdict, no banner, and no "satisfies the assignment" sentence of its own — it renders the passed block, filtered for the target as *The JIRA shape* defines.
 
 ---
 
@@ -266,7 +266,7 @@ Eight numbered steps, three independent jobs. The headings below are the jobs; t
 
 ### Write and publish (6–8)
 
-6. **Write the body sections.** On GitHub and Bugsnag, write `What changed` — the four required fields in order (`Problem`, `Cause`, `Result`, `What I fixed`), then the two conditional ones (`Side benefit`, `Filed separately`) only when each has content. On JIRA follow `references/jira-shape.md` for all four sections. Derive facts from the commits, diff and tracker context.
+6. **Write the body sections.** On GitHub and Bugsnag, write `What changed` — the four required fields in order (`Problem`, `Cause`, `Result`, `What I fixed`), then the two conditional ones (`Side benefit`, `Filed separately`) only when each has content. On JIRA follow `references/jira-shape.md` for the validated source and published layout. Derive facts from the commits, diff and tracker context.
 7. **Write `How to test`** (GitHub and Bugsnag) — an ordered scenario per *How to test* above: concrete inputs, an explicit must-hold outcome per step, the gating toggle enabled in step 1 when the change is gated, and the regression flows named at the end. Use caller-supplied steps as passed when the caller provided them.
 8. **Assemble and render.** On GitHub and Bugsnag, place the embedded blocks, when the caller passed any, directly above the closing links line, separated by a single blank line — each rendered exactly as received, with no re-formatting, no language conversion, and no re-ordering. On JIRA, each question closes its own criterion or finding. Translate all headings, keep the status icons on the first three and use the 4 500-character visible-text cap.
 
