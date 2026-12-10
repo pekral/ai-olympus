@@ -57,12 +57,13 @@ dataset('wrapper self-test scenarios', [
     'hidden record round trip' => ['the hidden record comes back byte for byte, --> and --!> and &lt; and <!-- included'],
     'interactive testing all Blocked' => ['a record whose interactive testing rows are all Blocked publishes nothing'],
     'interactive testing Failed beside Blocked' => [
-        'a record whose interactive testing has a Failed row beside a Blocked row is published',
+        'a record whose interactive testing has a Failed row beside a Blocked row publishes nothing',
     ],
+    'interactive testing Met beside Blocked' => ['a record whose interactive testing has a Met row beside a Blocked row publishes nothing'],
     'interactive testing Passed beside Blocked' => [
-        'a record whose interactive testing has a Passed row beside a Blocked row is published',
+        'a record whose interactive testing has a Passed row beside a Blocked row publishes nothing',
     ],
-    'interactive testing that ran' => ['a record whose interactive testing ran a scenario is published'],
+    'interactive testing that ran' => ['a record whose interactive testing ran every scenario is published'],
     'invalid document' => ['invalid document is refused'],
     'invalid walkthrough' => ['invalid walkthrough is refused'],
     'marker rebuilt after a backtick' => ['a rule marker rebuilt after a backtick is refused with its own message'],

@@ -77,8 +77,8 @@
 #                  skills/_shared/check-cr-header.sh accepts. It lists every published finding in full and never a
 #                  finding withheld on a public repository. Its `Merge risk:` line gives the grade and the sentence of the
 #                  visible Merge Risk block: the record is the one owner of both. A record with no `Merge risk:` line, or
-#                  with a suggestion block, is refused. So is a record whose `## Interactive testing` table holds
-#                  result rows and every one of them is `Blocked`: a walkthrough that did not run is not reported.
+#                  with a suggestion block, is refused. So is a record whose `## Interactive testing` table holds a
+#                  `Blocked` row: the round must follow up before it reports a browser-testable scenario.
 #                  A result row is a data row of the table, never the header row or the separator row, and it
 #                  counts as run when its verdict is anything but `Blocked` (`Met`, `Not met`, `Passed`, `Failed`,
 #                  `Partial`).
@@ -1047,12 +1047,10 @@ cmd_post() {
       verdict = cell[4]
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", verdict)
       if (verdict ~ /^:?-+:?$/) next
-      if (verdict == "Blocked") blocked++
-      else ran++
+      if (verdict == "Blocked") exit 1
     }
-    END { exit (blocked > 0 && ran == 0) ? 1 : 0 }
   ' "$TMP_ROOT/meta.md"; then
-    die 1 "the review record reports interactive testing that did not run: every result row is Blocked, so leave the section out; nothing was published"
+    die 1 "the review record has an interactive testing scenario that is Blocked; run the required follow-up before publishing, or retain a concrete local limitation as Not verified; nothing was published"
   fi
   jq -n -c --rawfile meta "$TMP_ROOT/meta.md" "$JQ_DEFS"$'\n'"$JQ_RISK" >"$TMP_ROOT/risk.json" 2>"$TMP_ROOT/risk.err" \
     || die 1 "the Merge Risk block could not be read from the review record, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/risk.err" | head -n 1)"
@@ -1448,9 +1446,12 @@ MD
   awk '/^\*\*Last updated:\*\*/ { print "**Focused scope:** everything" } { print }' "$tmp/meta.md" >"$tmp/meta-focused-other.md"
   local walk_head=$'\n## Interactive testing\n\n| Scenario | Viewport | Verdict | Observation |\n|---|---|---|---|\n'
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Blocked | No browser was available. |\n| Open the page | mobile | Blocked | No browser was available. |\n'; } >"$tmp/meta-walk-blocked.md"
-  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Met | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-ran.md"
-  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Failed | The page shows an error. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-failed.md"
-  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Passed | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-passed.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Met | The page opens. |\n| Save the form | desktop | Met | The form saves. |\n'; } >"$tmp/meta-walk-ran.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Failed | The page shows an error. |\n| Save the form | desktop | Met | The form saves. |\n'; } >"$tmp/meta-walk-failed.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Met | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-met-blocked.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Failed | The page shows an error. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-failed-blocked.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Passed | The page opens. |\n| Save the form | desktop | Passed | The form saves. |\n'; } >"$tmp/meta-walk-passed.md"
+  { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Passed | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-passed-blocked.md"
 
   # The data of the Walkthrough block: one area over the one file of the pull request, and a diagram.
   local diagram='sequenceDiagram\n  participant Owner\n  participant Colleague\n  Owner->>Colleague: Send invitation'
@@ -2151,13 +2152,16 @@ Outside the diff.
   META_FILE="$tmp/meta-suggestion.md" run_post "[$f_in]"
   check 'a record that holds a suggestion block publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'holds a suggestion block' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-blocked.md" run_post "[$f_in]"
-  check 'a record whose interactive testing rows are all Blocked publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing that did not run' "$tmp/stderr" && echo yes || echo no)"
+  check 'a record whose interactive testing rows are all Blocked publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-ran.md" run_post "[$f_in]"
-  check 'a record whose interactive testing ran a scenario is published' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && echo yes || echo no)"
-  META_FILE="$tmp/meta-walk-failed.md" run_post "[$f_in]"
-  check 'a record whose interactive testing has a Failed row beside a Blocked row is published' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && echo yes || echo no)"
-  META_FILE="$tmp/meta-walk-passed.md" run_post "[$f_in]"
-  check 'a record whose interactive testing has a Passed row beside a Blocked row is published' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && echo yes || echo no)"
+  check 'a record whose interactive testing ran every scenario is published' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && echo yes || echo no)"
+  META_FILE="$tmp/meta-walk-met-blocked.md" run_post "[$f_in]"
+  check 'a record whose interactive testing has a Met row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
+  META_FILE="$tmp/meta-walk-failed-blocked.md" run_post "[$f_in]"
+  check 'a record whose interactive testing has a Failed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
+  META_FILE="$tmp/meta-walk-passed-blocked.md" run_post "[$f_in]"
+  check 'a record whose interactive testing has a Passed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
+  META_FILE="$tmp/meta.md"
   jq -c '. + [{filename: "tests/Feature/ATest.php"}]' "$tmp/files.json" >"$tmp/files.with-test.json"
   jq -c '.areas += [{layer: "Tests", files: ["tests/Feature/ATest.php"], summary: "The happy path."}]' "$tmp/walk.json" >"$tmp/walk-test-row.json"
   GH_FILES_FILE="$tmp/files.with-test.json" WALK_FILE="$tmp/walk-test-row.json" run_post "[$f_in]"
