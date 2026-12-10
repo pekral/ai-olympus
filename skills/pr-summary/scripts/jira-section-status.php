@@ -275,17 +275,17 @@ function jiraSummaryScenarioIconViolations(array $items, string $icon): array
  */
 function jiraSummaryScenarioItemIsMalformed(array $item): bool
 {
-    $paragraphs = array_slice($item, 1);
     $coloured = preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) === 1
         && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['colour']
         && JIRA_SUMMARY_SCENARIO_COLOURS[$title['icon']] === $title['localColour'];
 
-    $last = $paragraphs[4] ?? null;
-    if ($last !== null && ($title['icon'] ?? '') === '❌' && preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $last) === 1) {
-        array_pop($paragraphs);
+    if (!$coloured) {
+        return true;
     }
 
-    if (!$coloured || count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
+    $paragraphs = jiraSummaryScenarioParagraphs($item, $title['icon']);
+
+    if (count($paragraphs) !== count(JIRA_SUMMARY_SCENARIO_LABELS)) {
         return true;
     }
 
@@ -295,13 +295,52 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
         }
     }
 
-    $result = $paragraphs[3];
+    return jiraSummaryScenarioOutcomeMismatch($paragraphs[3], $title['icon']);
+}
 
+/**
+ * @param non-empty-list<string> $item
+ * @return list<string>
+ */
+function jiraSummaryScenarioParagraphs(array $item, string $icon): array
+{
+    $paragraphs = array_slice($item, 1);
+    $reference = $paragraphs[4] ?? '';
+
+    if ($icon === '❌' && preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $reference) === 1) {
+        array_pop($paragraphs);
+    }
+
+    return $paragraphs;
+}
+
+function jiraSummaryScenarioOutcomeMismatch(string $result, string $icon): bool
+{
     return match (true) {
-        preg_match('/^  \*[^*]+:\* (?:Neprošlo|Failed)\b/iu', $result) === 1 => $title['icon'] !== '❌',
-        preg_match('/^  \*[^*]+:\* (?:Prošlo|Passed)\b/iu', $result) === 1 => $title['icon'] !== '✅',
+        preg_match('/^  \*[^*]+:\* (?:Neprošlo|Failed)\b/iu', $result) === 1 => $icon !== '❌',
+        preg_match('/^  \*[^*]+:\* (?:Prošlo|Passed)\b/iu', $result) === 1 => $icon !== '✅',
         default => false,
     };
+}
+
+/**
+ * @param list<string> $lines
+ */
+function jiraSummaryOrdinaryFindingCount(array $lines): int
+{
+    $count = 0;
+
+    foreach ($lines as $line) {
+        if (preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
+            break;
+        }
+
+        if (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1 && $match['type'] !== '') {
+            $count++;
+        }
+    }
+
+    return $count;
 }
 
 /**
@@ -312,26 +351,33 @@ function jiraSummaryScenarioItemIsMalformed(array $item): bool
 function jiraSummaryScenarioFindingViolations(array $blocks, array $findings, bool $mergeReadiness): array
 {
     $counts = [];
+
     foreach ($findings as $block) {
-        $body = $block['body'];
-        foreach ($body as $line) {
-            if (preg_match(JIRA_SUMMARY_TRACKED_HEADING, $line) === 1) {
-                break;
-            }
-            if (preg_match(JIRA_SUMMARY_FINDING_TYPE, $line, $match) === 1 && ($match['type'] ?? '') !== '') {
-                $counts[$block['group']] = ($counts[$block['group']] ?? 0) + 1;
-            }
-        }
+        $group = $block['group'];
+        $counts[$group] = ($counts[$group] ?? 0) + jiraSummaryOrdinaryFindingCount($block['body']);
     }
 
     $violations = [];
+
     foreach ($blocks as $block) {
-        foreach ($block['body'] as $line) {
-            if (preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $line, $reference) === 1
-                && ($mergeReadiness || (int) $reference['number'] > ($counts[$block['group']] ?? 0))
-            ) {
-                $violations[] = 'scenarios: a failed scenario must reference an existing numbered finding in its pull request: ' . trim($line);
-            }
+        $maximum = $mergeReadiness ? 0 : ($counts[$block['group']] ?? 0);
+        $violations = [...$violations, ...jiraSummaryExcessScenarioReferences($block['body'], $maximum)];
+    }
+
+    return $violations;
+}
+
+/**
+ * @param list<string> $lines
+ * @return list<string>
+ */
+function jiraSummaryExcessScenarioReferences(array $lines, int $maximum): array
+{
+    $violations = [];
+
+    foreach ($lines as $line) {
+        if (preg_match(JIRA_SUMMARY_SCENARIO_FINDING, $line, $reference) === 1 && (int) $reference['number'] > $maximum) {
+            $violations[] = 'scenarios: a failed scenario must reference an existing numbered finding in its pull request: ' . trim($line);
         }
     }
 

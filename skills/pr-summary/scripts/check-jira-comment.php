@@ -183,10 +183,7 @@ function jiraSummaryChangesViolations(array $blocks, bool $allowPointLabels = tr
     foreach ($block['body'] as $line) {
         $point = substr($line, strlen('* '));
 
-        $partlyBold = preg_match('/(?<![\p{L}\p{N}])\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
-        $pointLabel = $allowPointLabels && preg_match('/^\*[^*]+\.\* [^*]+$/uD', $point) === 1;
-
-        if (preg_match('/^\* \S/u', $line) === 1 && $partlyBold && !$pointLabel) {
+        if (preg_match('/^\* \S/u', $line) === 1 && jiraSummaryChangesHasMisplacedBold($point, $allowPointLabels)) {
             $violations[] = 'changes: only a point that breaks backward compatibility is bold, and then the whole point: ' . $line;
         }
     }
@@ -196,6 +193,25 @@ function jiraSummaryChangesViolations(array $blocks, bool $allowPointLabels = tr
     }
 
     return $violations;
+}
+
+function jiraSummaryChangesHasMisplacedBold(string $point, bool $allowPointLabels): bool
+{
+    if ($allowPointLabels && preg_match('/^\*[^*]+\.\* [^*]+$/uD', $point) === 1) {
+        return false;
+    }
+
+    return preg_match('/(?<![\p{L}\p{N}])\*[^*\s]/u', $point) === 1 && preg_match('/^\*[^*]+\*$/u', $point) !== 1;
+}
+
+/**
+ * @return list<string>
+ */
+function jiraSummaryIconViolations(string $source): array
+{
+    $withoutScenarioTitles = (string) preg_replace(JIRA_SUMMARY_SCENARIO_TITLE . 'm', '', $source);
+
+    return preg_match('/🤖|❌/u', $withoutScenarioTitles) === 1 ? ['content: use the current summary icons'] : [];
 }
 
 /**
@@ -1160,8 +1176,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
 
     return [
         ...$marker['violations'],
-        ...(preg_match('/🤖|❌/u', (string) preg_replace(JIRA_SUMMARY_SCENARIO_TITLE . 'm', '', $source)) === 1
-            ? ['content: use the current summary icons'] : []),
+        ...jiraSummaryIconViolations($source),
         ...jiraSummaryPublishedViolations($visible, $task, array_merge([], ...array_map(jiraSummaryMentionedIds(...), $priorQuestions))),
         ...jiraSummaryVerdictViolations($mergeReadiness ? $sourceLines : $lines, $mergeReadiness),
         ...($mergeReadiness ? [] : jiraSummaryTitleViolations($layout, $lines)),
