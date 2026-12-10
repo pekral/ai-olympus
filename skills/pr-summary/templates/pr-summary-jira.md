@@ -1,4 +1,4 @@
-[Source verdict in the assignment language, one paragraph (references/jira-shape.md item 1). Record the review status for validation. For a known external task, keep its linked dependency and any action needed from the reader. Put unfinished interactive work in the scenario rows below.]
+[Source verdict in the assignment language, one paragraph (references/jira-shape.md item 1). Record the review status for validation. For a known external task, keep its linked dependency and any action needed from the reader. Put unfinished interactive work in the scenario rows below. For an initial review, omit the merge and deployment state.]
 
 {expand:⚠️ Acceptance criteria}
 [Paragraph: what the reviewer checked and ran on the reviewed revision, and the overall verdict.]

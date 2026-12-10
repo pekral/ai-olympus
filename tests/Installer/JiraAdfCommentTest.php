@@ -315,7 +315,7 @@ test('the deploy verdict never says that nothing is merged or deployed (issue #7
         )
         ->and($shape)->not->toContain('That nothing is merged or deployed.')
         ->and($shape)->not->toContain('Nothing is merged or deployed."')
-        ->and($template)->toContain('Never say that nothing is merged or deployed.]')
+        ->and($template)->toContain('For an initial review, omit the merge and deployment state.]')
         ->and($template)->toContain('when that state is verified.')
         ->and($template)->not->toContain('State whether the change has been merged or deployed.');
 });

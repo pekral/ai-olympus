@@ -52,8 +52,7 @@ test('pr-summary renders no assignment verdict of its own — the embedded block
     expect($prSummary)->toContain('this slot is how the assignment verdict reaches the reader');
     expect($prSummary)->toContain('authors no verdict, no banner');
 
-    // JIRA publishes only remaining requests; the full verdict stays on the pull request.
-    expect($prSummary)->toContain('always, as prose; each open criterion is a bullet');
+    expect($prSummary)->toContain('source only for code review; historical questions stay with findings');
 
     foreach ($templates as $template) {
         expect($template)->not->toContain('{assignment_verdict}');
@@ -2201,7 +2200,7 @@ test('pr-summary skill reads TL;DR — a scannable contract, not a wall of prose
     expect($prSummary)->toContain('**GitHub and Bugsnag render the same two sections** → `What changed`, then `How to test`.');
     expect($prSummary)->toContain('**`What changed`** → `Problem`, `Cause`, `Result`, `What I fixed`, plus two conditional fields.');
     expect($prSummary)->toContain(
-        '**JIRA follows the code-review layout.** Follow the deploy verdict, the four sections and the technical marker block',
+        '**JIRA follows the code-review layout.** Follow the validated source and the visible publication layout of',
     );
     expect($prSummary)->toContain('Only the delivery format differs per target: GitHub Markdown, JIRA ADF, Bugsnag plain text.');
 
@@ -2263,7 +2262,7 @@ test('the pr-summary Length section names JIRA as its one capped target (issue #
 
     // Overflow resolves in one section only, and the template points back at the same rule.
     expect($prSummary)->toContain(
-        'never drop an `Acceptance criteria` bullet or a `Review findings` bullet, because those are what the reader decides on',
+        'retain every actionable review finding and historical question.',
     );
     expect($jiraTemplate)->toContain('@skills/pr-summary/SKILL.md *Length follows the facts* names JIRA as the');
 });
