@@ -679,7 +679,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the code-review summary on JIRA has a 4 500-character cap and shows severity only by icon and colour (#823).
         // Re-baselined: the GitHub review-only comment is technical English output as a whole (#823).
         // Re-baselined: published comments open with the summary content and no summary label.
-        'rules/reports/general.md' => 'f3570a05ad4cd76b8fb5839d5ec22ffa5a0d0780e82e20513a331cb82f2ce11c',
+        // Re-baselined: published Jira reviews move scenarios into findings and pending interactive work.
+        'rules/reports/general.md' => 'edb441b3e632edc1a6e9844e6beb3019a01d4b2e31e4ef295a6baca4d6b8d57f',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
