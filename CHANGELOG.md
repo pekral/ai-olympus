@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: Jira code-review comments number findings, distinguish failed tests from pending interactive checks, and place the full-change links below the technical marker. Based on the approved comment layout.
+
 ## [0.6.6] - 2026-12-09
 
 - Krang gathers relevant project context and owns the verdict on whether a pull request fulfills its assignment. Leonardo reviews code and publishes the consolidated findings. The installer retires unmodified Shredder definitions on Claude Code, Codex, Cursor, and Antigravity.

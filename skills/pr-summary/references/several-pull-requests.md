@@ -19,7 +19,7 @@ Render these once, above the groups, because they describe the issue and not one
 
 1. The assignment verdict: `Acceptance criteria` on JIRA, as prose with a bullet for each open requirement, the `Assignment Compliance` block on GitHub and Bugsnag. An unmet criterion names the pull request that is meant to deliver it.
 2. On GitHub and Bugsnag, the author mention for an unmet criterion (`SKILL.md` *An unmet criterion addresses the author*).
-3. GitHub and Bugsnag carry the closing links line. JIRA ends with the technical marker block, once for the whole comment, after the last group.
+3. GitHub and Bugsnag carry the closing links line. The JIRA source ends with one technical marker block after the last group. In the published comment the per-PR change links follow the marker.
 
 ## What goes into the group of a pull request
 

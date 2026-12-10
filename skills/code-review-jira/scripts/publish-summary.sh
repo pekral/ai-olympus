@@ -63,7 +63,11 @@ publish_summary() {
   else
     # A retry after an uncertain create must never duplicate the already stored body. No write on match.
     if ! before="$(jq -ce '[.[] | .id | tostring]' <<<"$COMMENTS_JSON")" ||
-       ! jq -e -L "$SCRIPT_DIR" --slurpfile sent "$ADF_FILE_TMP" 'include "summary-content"; ($sent[0] | summary_content) as $source | all(.[]; (.body | summary_content) != $source)' <<<"$COMMENTS_JSON" >/dev/null; then
+       ! jq -e -L "$SCRIPT_DIR" --slurpfile sent "$ADF_FILE_TMP" --slurpfile prior_format "$PREVIOUS_BODY_TMP" '
+         include "summary-content";
+         ([$sent[], $prior_format[]] | map(summary_content)) as $sources
+         | all(.[]; (.body | summary_content) as $body | $sources | index($body) == null)
+       ' <<<"$COMMENTS_JSON" >/dev/null; then
       echo "upsert-comment.sh: an identical or undecidable comment exists; inspect the ticket before retrying" >&2
       return 3
     fi

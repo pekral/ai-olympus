@@ -441,7 +441,7 @@ if [[ "$MERGE_READINESS" == 1 ]] || printf '%s' "$BODY" \
     echo "upsert-comment.sh: a stored summary changes only through --operator-edit with the run publication context; nothing was updated" >&2
     exit 1
   fi
-  if [[ "$BODY" == *🤖* || "$BODY" == *❌* ]]; then
+  if [[ "$BODY" == *🤖* ]] || printf '%s\n' "$BODY" | awk 'index($0, "❌") && ($0 !~ /^# \{color:#ae2e24\}\*❌ / || gsub(/❌/, "") != 1) { invalid = 1 } END { exit !invalid }'; then
     echo "upsert-comment.sh: summary contains a retired icon" >&2
     exit 1
   fi
@@ -508,6 +508,15 @@ fi
 if ! printf '%s' "$BODY" | php "$SCRIPT_DIR/wiki-markup-to-adf.php" > "$ADF_FILE_TMP"; then
   echo "upsert-comment.sh: failed to convert the JIRA comment to ADF" >&2
   exit 3
+fi
+
+if [[ "$SUMMARY" == 1 && "$MERGE_READINESS" == 0 && -z "$TARGET_COMMENT_ID" ]]; then
+  if ! python3 -B "$SCRIPT_DIR/jira_summary_layout.py" < "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
+    echo "upsert-comment.sh: failed to format the JIRA review summary" >&2
+    exit 3
+  fi
+  cp "$ADF_FILE_TMP" "$PREVIOUS_BODY_TMP"
+  mv "$CARRIED_ADF_TMP" "$ADF_FILE_TMP"
 fi
 
 if ! jq -e '.version == 1 and .type == "doc" and (.content | type == "array")' "$ADF_FILE_TMP" >/dev/null; then

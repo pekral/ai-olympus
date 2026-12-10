@@ -118,7 +118,7 @@ function approvedShapeScenarioReport(): string
                 'exception' => null,
                 'id' => 'deleted-orders',
                 'input' => 'export objednávek',
-                'observation' => 'interaktivní test neproběhl, scénář není ověřený.',
+                'observation' => 'Neprošlo, soubor obsahoval i smazanou objednávku.',
                 'scenario' => 'Export vynechá smazané objednávky.',
                 'verdict' => 'Failed',
             ],
@@ -139,25 +139,55 @@ test('the Jira checker binds the native five-paragraph Test scenarios section to
     $report = tempnam(sys_get_temp_dir(), 'ai-olympus-scenarios-');
     expect($report)->not->toBeFalse();
     file_put_contents($report, approvedShapeScenarioReport());
+    $failure = str_replace(
+        [
+            '# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color} {color:#946f00}(lokálně: ano){color}',
+            '  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.',
+        ],
+        [
+            '# {color:#ae2e24}*❌ Export vynechá smazané objednávky.*{color} {color:#ae2e24}(lokálně: ano){color}',
+            "  *Výsledek testu:* Neprošlo, soubor obsahoval i smazanou objednávku.\n  *Nález:* 1",
+        ],
+        approvedShapeSource(),
+    );
 
     try {
-        $accepted = approvedShapeCheck(approvedShapeSource(), '--scenario-report', $report);
+        $accepted = approvedShapeCheck($failure, '--scenario-report', $report);
         $mutated = approvedShapeCheck(
-            str_replace('prošlo, soubor se stáhl a obsahoval jednu objednávku.', 'prošlo, ale jinak.', approvedShapeSource()),
+            str_replace('prošlo, soubor se stáhl a obsahoval jednu objednávku.', 'prošlo, ale jinak.', $failure),
             '--scenario-report',
             $report,
         );
         $renamed = approvedShapeCheck(
-            str_replace('Export aktivních objednávek se stáhne.', 'Změněný export aktivních objednávek se stáhne.', approvedShapeSource()),
+            str_replace('Export aktivních objednávek se stáhne.', 'Změněný export aktivních objednávek se stáhne.', $failure),
             '--scenario-report',
             $report,
         );
+        $wrongStatus = approvedShapeCheck(approvedShapeSource(), '--scenario-report', $report);
+        $yellowFailure = approvedShapeCheck(str_replace(
+            [
+                '# {color:#ae2e24}*❌ Export vynechá smazané objednávky.*{color} {color:#ae2e24}',
+                "\n  *Nález:* 1",
+            ],
+            ['# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color} {color:#946f00}', ''],
+            $failure,
+        ));
+        $missingFinding = approvedShapeCheck(str_replace('  *Nález:* 1', '  *Nález:* 2', $failure), '--scenario-report', $report);
+        file_put_contents($report, str_replace('"verdict":"Failed"', '"verdict":"Partial"', approvedShapeScenarioReport()));
+        $partial = approvedShapeCheck($failure, '--scenario-report', $report);
 
         expect($accepted->getExitCode())->toBe(0)
             ->and($mutated->getExitCode())->toBe(2)
             ->and($mutated->getOutput())->toContain('Test result does not match the accepted observation')
             ->and($renamed->getExitCode())->toBe(2)
-            ->and($renamed->getOutput())->toContain('title or verdict does not match the accepted report');
+            ->and($renamed->getOutput())->toContain('title or verdict does not match the accepted report')
+            ->and($wrongStatus->getExitCode())->toBe(2)
+            ->and($wrongStatus->getOutput())->toContain('title or verdict does not match the accepted report')
+            ->and($yellowFailure->getExitCode())->toBe(2)
+            ->and($yellowFailure->getOutput())->toContain('and has the colour of its result')
+            ->and($missingFinding->getExitCode())->toBe(2)
+            ->and($missingFinding->getOutput())->toContain('a failed scenario must reference an existing numbered finding')
+            ->and($partial->getExitCode())->toBe(0);
     } finally {
         unlink($report);
     }
@@ -219,7 +249,12 @@ function approvedShapeMarked(string $source): string
 }
 
 test('the approved comment structure passes the check', function (): void {
-    $process = approvedShapeCheck(approvedShapeSource());
+    $source = str_replace(
+        '* Export objednávek dřív zahrnoval i smazané objednávky, teď je vynechá.',
+        '* *Export objednávek.* Dřív zahrnoval i smazané objednávky, teď je vynechá.',
+        approvedShapeSource(),
+    );
+    $process = approvedShapeCheck($source);
 
     expect($process->getOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0);
