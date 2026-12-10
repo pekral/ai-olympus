@@ -6,6 +6,7 @@ usage() {
   printf '%s\n' 'Usage: review-dispatch.sh --files <path|-> [--interactive-testing-off]' >&2
   printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-scenarios <round-plan.json> <round-report.json>' >&2
+  printf '%s\n' '       review-dispatch.sh --verify-scenarios-at-head <commit> <round-plan.json> <round-report.json>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-rendered-scenarios <round-report.json> <review-record.md>' >&2
   printf '%s\n' '       review-dispatch.sh --coverage-ci <default-manifest.json> <pr.json> <pinned> <checked-out-sha|empty>' >&2
 }
@@ -143,6 +144,27 @@ verify_scenarios() {
 
   printf 'status=blocked\nreason=%s\n' "$result" >&2
   return 1
+}
+
+# A delayed publisher must bind an otherwise internally consistent accepted pair to
+# the exact commit it is about to publish.  Keeping this check here gives every
+# publisher the same fail-closed verdict rather than each one re-reading JSON.
+verify_scenarios_at_head() {
+  local head="$1" plan="$2" report="$3" accepted verified
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || {
+    printf '%s\n' 'status=blocked' 'reason=publication head is missing or invalid' >&2
+    return 1
+  }
+  verified="$(verify_scenarios "$plan" "$report")" || return 1
+  accepted="$(jq -nr --slurpfile plan "$plan" --slurpfile report "$report" '
+    if ($plan | length) == 1 and ($report | length) == 1
+       and $plan[0].head == $report[0].head then $plan[0].head else empty end
+  ' 2>/dev/null || true)"
+  if [[ "$accepted" != "$head" ]]; then
+    printf '%s\n' 'status=blocked' 'reason=accepted scenario head does not match the publication head' >&2
+    return 1
+  fi
+  printf '%s\n' "$verified"
 }
 
 verify_rendered_scenarios() {
@@ -302,6 +324,14 @@ self_test() (
   ]}' "$fixture/scenario-plan.json" >"$fixture/scenario-report.json"
   output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
   [[ "$output" == $'status=verified\nscenarios=2' ]]
+  output="$(bash "$script" --verify-scenarios-at-head "$head" "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
+  [[ "$output" == $'status=verified\nscenarios=2' ]]
+  jq --arg stale "$stale" '.head = $stale' "$fixture/scenario-report.json" >"$fixture/scenario-stale-report.json"
+  if output="$(bash "$script" --verify-scenarios-at-head "$head" "$fixture/scenario-plan.json" "$fixture/scenario-stale-report.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=reported scenario head or round does not match the round plan' ]]
+  jq --arg stale "$stale" '.head = $stale' "$fixture/scenario-plan.json" >"$fixture/scenario-stale-plan.json"
+  if output="$(bash "$script" --verify-scenarios-at-head "$head" "$fixture/scenario-stale-plan.json" "$fixture/scenario-stale-report.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=accepted scenario head does not match the publication head' ]]
   jq '.scenarios = []' "$fixture/scenario-report.json" >"$fixture/scenario-empty.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-empty.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=recovery-required\npending_ids=upload-combined,unsubscribe-link\nreason=planned scenarios are missing or Blocked' ]]
@@ -381,6 +411,7 @@ EOF
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
 if [[ $# == 6 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-scenarios ]]; then shift; verify_scenarios "$@"; exit 0; fi
+if [[ $# == 4 && "$1" == --verify-scenarios-at-head ]]; then shift; verify_scenarios_at_head "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-rendered-scenarios ]]; then shift; verify_rendered_scenarios "$@"; exit 0; fi
 if [[ $# == 5 && "$1" == --coverage-ci ]]; then shift; coverage_ci "$@"; exit 0; fi
 

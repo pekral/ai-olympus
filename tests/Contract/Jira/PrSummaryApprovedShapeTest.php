@@ -107,6 +107,62 @@ function approvedShapeCheck(string $source, string ...$arguments): Process
     );
 }
 
+function approvedShapeScenarioReport(): string
+{
+    return json_encode([
+        'head' => approvedShapeCommit(),
+        'round' => 'round-1',
+        'scenarios' => [
+            [
+                'channel' => 'browser',
+                'exception' => null,
+                'id' => 'deleted-orders',
+                'input' => 'export objednávek',
+                'observation' => 'interaktivní test neproběhl, scénář není ověřený.',
+                'scenario' => 'Export vynechá smazané objednávky.',
+                'verdict' => 'Failed',
+            ],
+            [
+                'channel' => 'browser',
+                'exception' => null,
+                'id' => 'active-orders',
+                'input' => 'export aktivních objednávek',
+                'observation' => 'prošlo, soubor se stáhl a obsahoval jednu objednávku.',
+                'scenario' => 'Export aktivních objednávek se stáhne.',
+                'verdict' => 'Passed',
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+}
+
+test('the Jira checker binds the native five-paragraph Test scenarios section to the accepted report', function (): void {
+    $report = tempnam(sys_get_temp_dir(), 'ai-olympus-scenarios-');
+    expect($report)->not->toBeFalse();
+    file_put_contents($report, approvedShapeScenarioReport());
+
+    try {
+        $accepted = approvedShapeCheck(approvedShapeSource(), '--scenario-report', $report);
+        $mutated = approvedShapeCheck(
+            str_replace('prošlo, soubor se stáhl a obsahoval jednu objednávku.', 'prošlo, ale jinak.', approvedShapeSource()),
+            '--scenario-report',
+            $report,
+        );
+        $renamed = approvedShapeCheck(
+            str_replace('Export aktivních objednávek se stáhne.', 'Změněný export aktivních objednávek se stáhne.', approvedShapeSource()),
+            '--scenario-report',
+            $report,
+        );
+
+        expect($accepted->getExitCode())->toBe(0)
+            ->and($mutated->getExitCode())->toBe(2)
+            ->and($mutated->getOutput())->toContain('Test result does not match the accepted observation')
+            ->and($renamed->getExitCode())->toBe(2)
+            ->and($renamed->getOutput())->toContain('title or verdict does not match the accepted report');
+    } finally {
+        unlink($report);
+    }
+});
+
 /**
  * @return array{content: list<array<string, mixed>>}
  */

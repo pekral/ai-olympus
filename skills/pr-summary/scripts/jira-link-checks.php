@@ -279,7 +279,7 @@ final readonly class JiraSummaryTask
  */
 function jiraSummaryOptions(array $arguments): array
 {
-    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => ''];
+    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => '', '--scenario-report' => ''];
     $repeatable = [
         '--documentation-link' => [],
         '--known-fix' => [],
@@ -326,7 +326,7 @@ function jiraSummaryValidOptions(array $options): bool
 
 /**
  * @param list<string> $arguments
- * @return array{criteria: string, source: string, task: \JiraSummaryTask}|null
+ * @return array{criteria: string, scenarioReport: string, source: string, task: \JiraSummaryTask}|null
  */
 function jiraSummaryCall(array $arguments): ?array
 {
@@ -345,6 +345,7 @@ function jiraSummaryCall(array $arguments): ?array
 
     return [
         'criteria' => $options['--criteria'],
+        'scenarioReport' => $options['--scenario-report'],
         'source' => $parsed['rest'][0],
         'task' => new JiraSummaryTask(
             $options['--author'],

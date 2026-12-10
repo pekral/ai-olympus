@@ -83,7 +83,7 @@ Interactive testing that the project switched off is stated in one sentence (@sk
 
 @skills/pr-summary/SKILL.md *Length follows the facts* names JIRA as the target with a 4 500-character visible-text limit for this comment. A link counts its label. Shorten the impact wording first, then write each Review findings bullet in two sentences. Retain every finding and every open criterion.
 
-Before publishing, run php skills/pr-summary/scripts/check-jira-comment.php --criteria <present|none> --author <account-id|none> --product-owner <account-id|none> --repository <owner/name> --pull-request <number> --jira-issue <issue-url> --revision <commit> <source-file> on the rendered source, with the Reviewed revision from the technical report. Pass each verified external fix with `--known-fix <pending|merged>:<linked|missing>=<issue-url>|<fix-pr-url>` as one argument. Publish only an accepted source.
+Before publishing, run php skills/pr-summary/scripts/check-jira-comment.php --criteria <present|none> --author <account-id|none> --product-owner <account-id|none> --repository <owner/name> --pull-request <number> --jira-issue <issue-url> --revision <commit> <source-file> on the rendered source, with the Reviewed revision from the technical report. For a selected-browser round, add `--scenario-report <accepted-report>` so the native five-paragraph `Test scenarios` source is bound to the accepted rows. Pass each verified external fix with `--known-fix <pending|merged>:<linked|missing>=<issue-url>|<fix-pr-url>` as one argument. Publish only an accepted source.
 
 Merge-preparation summary
 
