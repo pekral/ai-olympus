@@ -4854,8 +4854,8 @@ test('a run that only processes the owner answers and lands no change publishes 
 
 dataset('interactive testing exception carriers', [
     'krang' => [
-        'commands/_shared/krang-workflow.inc',
-        'Krang verifies every `Not verified` row itself against its structured local limitation',
+        'commands/_shared/orchestration/review-scenario-contract.inc',
+        '`Not verified` stays visible and prevents a clean verdict',
     ],
     'leonardo' => [
         'agents/leonardo.md',
@@ -4879,7 +4879,7 @@ dataset('interactive testing exception carriers', [
     ],
     'wrapper contract' => [
         'skills/code-review-github/references/cr-wrapper-contract.md',
-        'A `Not verified` row is valid only after Krang has reconciled its structured local limitation',
+        'A `Not verified` row is valid only after the orchestrator reconciles its structured local limitation',
     ],
 ]);
 

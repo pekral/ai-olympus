@@ -6,6 +6,7 @@ usage() {
   printf '%s\n' 'Usage: review-dispatch.sh --files <path|-> [--interactive-testing-off]' >&2
   printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-scenarios <round-plan.json> <round-report.json>' >&2
+  printf '%s\n' '       review-dispatch.sh --verify-rendered-scenarios <round-report.json> <review-record.md>' >&2
   printf '%s\n' '       review-dispatch.sh --coverage-ci <default-manifest.json> <pr.json> <pinned> <checked-out-sha|empty>' >&2
 }
 
@@ -53,7 +54,7 @@ verify_scenarios() {
   fi
 
   result="$(jq -r -n --slurpfile plan "$plan" --slurpfile report "$report" '
-    def nonempty: type == "string" and length >= 1;
+    def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
     def head: type == "string" and test("^[0-9a-f]{40}$");
     def round: nonempty;
     def plan_row:
@@ -70,8 +71,9 @@ verify_scenarios() {
       and (.scenario | nonempty)
       and (.input | nonempty)
       and (.channel | IN("browser", "http"))
-      and (.verdict | IN("Passed", "Failed", "Partial", "Not verified"))
+      and (.verdict | IN("Passed", "Failed", "Partial", "Not verified", "Blocked"))
       and (.observation | nonempty)
+      and (if .verdict == "Not verified" then (.exception | type == "object") else .exception == null end)
       and (.exception == null or (
         (.exception | type == "object")
         and (.exception | keys == ["reason", "scope", "unavailable_prerequisite"])
@@ -91,15 +93,22 @@ verify_scenarios() {
       and (keys == ["head", "round", "scenarios"])
       and (.head | head)
       and (.round | round)
-      and (.scenarios | type == "array" and length >= 1 and all(.[]; report_row))
+      and (.scenarios | type == "array" and all(.[]; report_row))
       and ([.scenarios[].id] | length == (unique | length));
     if ($plan | length) != 1 or ($report | length) != 1 then
       "round scenario plan or report is unreadable"
     elif ($plan[0] | plan_document | not) or ($report[0] | report_document | not) then
       "round scenario data is malformed"
-    elif $plan[0].head != $report[0].head or $plan[0].round != $report[0].round
-      or $plan[0].scenarios != [$report[0].scenarios[] | {id, scenario, channel, input}] then
-      "reported scenarios do not exactly match the round plan"
+    elif $plan[0].head != $report[0].head or $plan[0].round != $report[0].round then
+      "reported scenario head or round does not match the round plan"
+    elif ([
+      $report[0].scenarios[] as $row
+      | $plan[0].scenarios[] | select(.id == $row.id) | {id, scenario, channel, input}
+    ] | length) != ($report[0].scenarios | length) then
+      "reported scenarios contain an unknown id"
+    elif [$report[0].scenarios[] | {id, scenario, channel, input}]
+      != [$plan[0].scenarios[] | select(.id as $id | ($report[0].scenarios | map(.id) | index($id)))] then
+      "reported scenarios are reordered or do not exactly match the round plan"
     elif any($report[0].scenarios[];
       .verdict == "Not verified"
       and (.channel != "browser"
@@ -110,7 +119,12 @@ verify_scenarios() {
     elif any($report[0].scenarios[]; .verdict != "Not verified" and .exception != null) then
       "only Not verified may carry a local limitation"
     else
-      "status=verified\nscenarios=\($plan[0].scenarios | length)"
+      [$plan[0].scenarios[] | .id as $id
+        | ($report[0].scenarios | map(select(.id == $id)) | first) as $row
+        | select($row == null or $row.verdict == "Blocked") | $id] as $pending
+      | if ($pending | length) > 0 then
+          "status=recovery-required\npending_ids=\($pending | join(","))\nreason=planned scenarios are missing or Blocked"
+        else "status=verified\nscenarios=\($plan[0].scenarios | length)" end
     end
   ')" || {
     printf '%s\n' 'status=blocked' 'reason=round scenario data is malformed' >&2
@@ -122,6 +136,59 @@ verify_scenarios() {
     return 0
   fi
 
+  if [[ "$result" == $'status=recovery-required\npending_ids='* ]]; then
+    printf '%s\n' "$result" >&2
+    return 1
+  fi
+
+  printf 'status=blocked\nreason=%s\n' "$result" >&2
+  return 1
+}
+
+verify_rendered_scenarios() {
+  local report="$1" record="$2" result
+  if [[ ! -r "$report" || ! -r "$record" ]]; then
+    printf '%s\n' 'status=blocked' 'reason=accepted scenario report or review record is unreadable' >&2
+    return 1
+  fi
+
+  result="$(jq -r -n --rawfile report "$report" --rawfile record "$record" '
+    def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
+    def exception:
+      type == "object" and (keys == ["reason", "scope", "unavailable_prerequisite"])
+      and .scope == "local" and (.reason | nonempty) and (.unavailable_prerequisite | nonempty);
+    def report_row:
+      type == "object" and (keys == ["channel", "exception", "id", "input", "observation", "scenario", "verdict"])
+      and (.scenario | nonempty) and (.observation | nonempty)
+      and (.verdict | IN("Passed", "Failed", "Partial", "Not verified"))
+      and (if .verdict == "Not verified" then (.exception | exception) else .exception == null end);
+    def trim: gsub("^[[:space:]]+|[[:space:]]+$"; "");
+    def cells: split("|")[1:-1] | map(trim | gsub("&#124;"; "|"));
+    def visible_observation:
+      if .verdict == "Not verified" then
+        .observation + " Local limitation: " + .exception.reason + ". Unavailable prerequisite: " + .exception.unavailable_prerequisite + "."
+      else .observation end;
+    if (($report | fromjson?) | type) != "object" then "accepted scenario report is malformed"
+    elif (($report | fromjson) | keys != ["head", "round", "scenarios"] or (.scenarios | type) != "array" or any(.scenarios[]; report_row | not)) then "accepted scenario report is malformed"
+    elif ($record | capture("(?ms)^## Interactive testing[[:space:]]*\n(?<table>.*?)(?:^## |\\z)")? | .table) == null then "review record has no Interactive testing table"
+    else
+      ($record | capture("(?ms)^## Interactive testing[[:space:]]*\n(?<table>.*?)(?:^## |\\z)").table
+        | split("\n") | map(select(test("^\\|"))) | map(cells)) as $table
+      | if ($table | length) < 2 or $table[0] != ["Scenario", "Viewport", "Verdict", "Observation"] then "review record Interactive testing table is malformed"
+        elif [$table[2:][] | select(length != 4)] | length > 0 then "review record Interactive testing table is malformed"
+        elif [$table[2:][] | [.[0], .[2], .[3]]]
+          != [($report | fromjson).scenarios[] | [.scenario, .verdict, visible_observation]] then
+          "review record Interactive testing rows do not match the accepted scenario report"
+        else "status=rendered\nscenarios=\(($report | fromjson).scenarios | length)" end
+    end
+  ')" || {
+    printf '%s\n' 'status=blocked' 'reason=accepted scenario report or review record is malformed' >&2
+    return 1
+  }
+  if [[ "$result" == $'status=rendered\nscenarios='* ]]; then
+    printf '%s\n' "$result"
+    return 0
+  fi
   printf 'status=blocked\nreason=%s\n' "$result" >&2
   return 1
 }
@@ -235,12 +302,47 @@ self_test() (
   ]}' "$fixture/scenario-plan.json" >"$fixture/scenario-report.json"
   output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
   [[ "$output" == $'status=verified\nscenarios=2' ]]
+  jq '.scenarios = []' "$fixture/scenario-report.json" >"$fixture/scenario-empty.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-empty.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=recovery-required\npending_ids=upload-combined,unsubscribe-link\nreason=planned scenarios are missing or Blocked' ]]
   jq '.scenarios = [.scenarios[0]]' "$fixture/scenario-report.json" >"$fixture/scenario-missing.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-missing.json" 2>&1)"; then return 1; fi
-  [[ "$output" == $'status=blocked\nreason=reported scenarios do not exactly match the round plan' ]]
+  [[ "$output" == $'status=recovery-required\npending_ids=unsubscribe-link\nreason=planned scenarios are missing or Blocked' ]]
+  jq '(.scenarios[1].verdict) = "Blocked" | .scenarios[1].exception = null' "$fixture/scenario-report.json" >"$fixture/scenario-blocked.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-blocked.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=recovery-required\npending_ids=unsubscribe-link\nreason=planned scenarios are missing or Blocked' ]]
+  jq '.scenarios += [{id: "late-unsubscribe", scenario: "Use the unsubscribe button in the local browser.", channel: "browser", input: "settings button"}]' "$fixture/scenario-plan.json" >"$fixture/scenario-late-plan.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-late-plan.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=recovery-required\npending_ids=late-unsubscribe\nreason=planned scenarios are missing or Blocked' ]]
+  jq '.scenarios += [{id: "late-unsubscribe", scenario: "Use the unsubscribe button in the local browser.", channel: "browser", input: "settings button", verdict: "Passed", observation: "The settings button unsubscribed the local account.", exception: null}]' "$fixture/scenario-report.json" >"$fixture/scenario-late-complete.json"
+  output="$(bash "$script" --verify-scenarios "$fixture/scenario-late-plan.json" "$fixture/scenario-late-complete.json")"
+  [[ "$output" == $'status=verified\nscenarios=3' ]]
+  cat >"$fixture/rendered-record.md" <<'EOF'
+## Interactive testing
+
+| Scenario | Viewport | Verdict | Observation |
+|---|---|---|---|
+| Upload one CSV with new and existing contacts. | desktop | Passed | The combined CSV import completed in the local browser. |
+| Use the unsubscribe link from the contact page. | desktop | Not verified | The link remains visibly unverified. Local limitation: The local environment cannot start the external provider callback.. Unavailable prerequisite: provider callback service. |
+EOF
+  output="$(bash "$script" --verify-rendered-scenarios "$fixture/scenario-report.json" "$fixture/rendered-record.md")"
+  [[ "$output" == $'status=rendered\nscenarios=2' ]]
+  jq '(.scenarios[0].scenario) = "Upload | combine contacts"' "$fixture/scenario-report.json" >"$fixture/scenario-pipe-report.json"
+  sed 's/Upload one CSV with new and existing contacts./Upload \&#124; combine contacts/' "$fixture/rendered-record.md" >"$fixture/rendered-pipe.md"
+  output="$(bash "$script" --verify-rendered-scenarios "$fixture/scenario-pipe-report.json" "$fixture/rendered-pipe.md")"
+  [[ "$output" == $'status=rendered\nscenarios=2' ]]
+  sed '/Use the unsubscribe link/d' "$fixture/rendered-record.md" >"$fixture/rendered-missing.md"
+  if output="$(bash "$script" --verify-rendered-scenarios "$fixture/scenario-report.json" "$fixture/rendered-missing.md" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=review record Interactive testing rows do not match the accepted scenario report' ]]
+  sed 's/contact page/contact settings/' "$fixture/rendered-record.md" >"$fixture/rendered-mutated.md"
+  if output="$(bash "$script" --verify-rendered-scenarios "$fixture/scenario-report.json" "$fixture/rendered-mutated.md" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=review record Interactive testing rows do not match the accepted scenario report' ]]
   jq '(.scenarios[0].channel) = "http"' "$fixture/scenario-report.json" >"$fixture/scenario-wrong-channel.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-wrong-channel.json" 2>&1)"; then return 1; fi
-  [[ "$output" == $'status=blocked\nreason=reported scenarios do not exactly match the round plan' ]]
+  [[ "$output" == $'status=blocked\nreason=reported scenarios are reordered or do not exactly match the round plan' ]]
+  jq '.scenarios |= reverse' "$fixture/scenario-report.json" >"$fixture/scenario-reordered.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-reordered.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=reported scenarios are reordered or do not exactly match the round plan' ]]
   jq '(.scenarios[1].exception.reason) = "Covered by automated tests."' "$fixture/scenario-report.json" >"$fixture/scenario-automated.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-automated.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data' ]]
@@ -250,7 +352,7 @@ self_test() (
   jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=round scenario data is malformed' ]]
-  printf '%s\n' 'ok    every planned browser scenario keeps its exact input and needs observed evidence or a concrete local limitation'
+  printf '%s\n' 'ok    every planned browser scenario keeps its exact input and needs observed evidence or a concrete local limitation; missing and Blocked rows name the same-head follow-up ids'
 
   printf '%s\n' '{"coverage":{"ci-check":"Changed lines"}}' >"$fixture/manifest.json"
   jq -nc --arg head "$head" --arg url 'https://github.com/acme/app/actions/runs/42/job/21' '
@@ -279,6 +381,7 @@ self_test() (
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
 if [[ $# == 6 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-scenarios ]]; then shift; verify_scenarios "$@"; exit 0; fi
+if [[ $# == 3 && "$1" == --verify-rendered-scenarios ]]; then shift; verify_rendered_scenarios "$@"; exit 0; fi
 if [[ $# == 5 && "$1" == --coverage-ci ]]; then shift; coverage_ci "$@"; exit 0; fi
 
 interactive_off=false

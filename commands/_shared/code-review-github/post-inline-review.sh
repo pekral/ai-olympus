@@ -9,7 +9,7 @@
 # The file name keeps the word "inline" because the installed copies, the audit lines, and the callers name it.
 #
 # Usage:
-#   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+#   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
 #   post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
 #   post-inline-review.sh --self-test
 #
@@ -208,6 +208,7 @@ source "$HERE/../skill-path.sh" || exit 3
 SKILL_ROOT="$(command_skill_root)" || exit 3
 AUDIT_TRAIL="$HERE/../audit-trail.sh"
 CHECK_HEADER="$SKILL_ROOT/_shared/check-cr-header.sh"
+REVIEW_DISPATCH="$HERE/../review-dispatch.sh"
 CARRY_LINES="$SKILL_ROOT/_shared/carry-operator-lines.php"
 SCREENSHOT_GUARD="$SKILL_ROOT/_shared/screenshot-guard.sh"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
@@ -223,7 +224,7 @@ source "$SKILL_ROOT/_shared/domain-vocabulary.sh"
 
 usage() {
   cat >&2 <<'EOF'
-Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
        post-inline-review.sh check-mirror <SHA> <FINDINGS_FILE> <MIRROR_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
        post-inline-review.sh --self-test
@@ -233,6 +234,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file 
   --commit-id   the head SHA the round reviewed; a head that moved is refused
   --meta-file   the hidden machine record of the round (templates/pr-comment-output.md)
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
+  --scenario-plan and --scenario-report  the accepted browser-round pair; when supplied, the outgoing Interactive testing table must match it exactly
   --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
@@ -964,7 +966,7 @@ cmd_check_mirror() {
 
 cmd_post() {
   local proof_runs="" proof_digest=""
-  local commit="" findings_src="" meta_file="" walk_file="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
+  local commit="" findings_src="" meta_file="" walk_file="" scenario_plan="" scenario_report="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
@@ -992,6 +994,16 @@ cmd_post() {
       --walkthrough-file)
         [[ $# -ge 2 ]] || die 1 "--walkthrough-file needs a value"
         walk_file="$2"
+        shift 2
+        ;;
+      --scenario-plan)
+        [[ $# -ge 2 && -z "$scenario_plan" ]] || die 1 "--scenario-plan needs one value"
+        scenario_plan="$2"
+        shift 2
+        ;;
+      --scenario-report)
+        [[ $# -ge 2 && -z "$scenario_report" ]] || die 1 "--scenario-report needs one value"
+        scenario_report="$2"
         shift 2
         ;;
       --screenshots)
@@ -1022,6 +1034,8 @@ cmd_post() {
     esac
   done
   [[ -n "$commit" && -n "$findings_src" && -n "$meta_file" && -n "$walk_file" ]] || { usage; exit 1; }
+  [[ -z "$scenario_plan" && -z "$scenario_report" ]] ||
+    [[ -n "$scenario_plan" && -n "$scenario_report" ]] || die 1 "--scenario-plan and --scenario-report are required together"
   [[ -z "$shots_manifest" && -z "$shots_slug" && -z "$shots_approval" ]] ||
     [[ -n "$shots_manifest" && -n "$shots_slug" && "$shots_approval" =~ ^[0-9a-f]{64}$ ]] ||
     die 1 "--screenshots requires --slug and an independently authorized --qa-sha256"
@@ -1051,6 +1065,12 @@ cmd_post() {
     }
   ' "$TMP_ROOT/meta.md"; then
     die 1 "the review record has an interactive testing scenario that is Blocked; run the required follow-up before publishing, or retain a concrete local limitation as Not verified; nothing was published"
+  fi
+  if [[ -n "$scenario_plan" ]]; then
+    bash "$REVIEW_DISPATCH" --verify-scenarios "$scenario_plan" "$scenario_report" >"$TMP_ROOT/scenarios.checked" 2>"$TMP_ROOT/scenarios.err" \
+      || die 1 "the accepted scenario pair needs follow-up or is invalid: $(tr '\n' ';' <"$TMP_ROOT/scenarios.err" | head -c 300); nothing was published"
+    bash "$REVIEW_DISPATCH" --verify-rendered-scenarios "$scenario_report" "$TMP_ROOT/meta.md" >"$TMP_ROOT/scenarios.rendered" 2>"$TMP_ROOT/scenarios-rendered.err" \
+      || die 1 "the review record does not match the accepted scenario report: $(tr '\n' ';' <"$TMP_ROOT/scenarios-rendered.err" | head -c 300); nothing was published"
   fi
   jq -n -c --rawfile meta "$TMP_ROOT/meta.md" "$JQ_DEFS"$'\n'"$JQ_RISK" >"$TMP_ROOT/risk.json" 2>"$TMP_ROOT/risk.err" \
     || die 1 "the Merge Risk block could not be read from the review record, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/risk.err" | head -n 1)"
@@ -1452,6 +1472,13 @@ MD
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Failed | The page shows an error. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-failed-blocked.md"
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Passed | The page opens. |\n| Save the form | desktop | Passed | The form saves. |\n'; } >"$tmp/meta-walk-passed.md"
   { cat "$tmp/meta.md"; printf '%s' "$walk_head"; printf '| Open the page | desktop | Passed | The page opens. |\n| Save the form | desktop | Blocked | No test account. |\n'; } >"$tmp/meta-walk-passed-blocked.md"
+  jq -n --arg head "$sha" '{head: $head, round: "round-1", scenarios: [
+    {id: "open-page", scenario: "Open the page", channel: "browser", input: "page link", verdict: "Passed", observation: "The page opens.", exception: null},
+    {id: "save-form", scenario: "Save the form", channel: "browser", input: "save button", verdict: "Passed", observation: "The form saves.", exception: null}
+  ]}' >"$tmp/scenario-report.json"
+  jq '{head, round, scenarios: [.scenarios[] | {id, scenario, channel, input}]}' "$tmp/scenario-report.json" >"$tmp/scenario-plan.json"
+  jq '(.scenarios[1].verdict) = "Not verified" | (.scenarios[1].observation) = "The form remains visibly unverified." | (.scenarios[1].exception) = {scope: "local", reason: "The local provider callback cannot start.", unavailable_prerequisite: "provider callback service"}' "$tmp/scenario-report.json" >"$tmp/scenario-report-exception.json"
+  sed 's/| Save the form | desktop | Passed | The form saves. |/| Save the form | desktop | Not verified | The form remains visibly unverified. Local limitation: The local provider callback cannot start.. Unavailable prerequisite: provider callback service. |/' "$tmp/meta-walk-passed.md" >"$tmp/meta-walk-exception.md"
 
   # The data of the Walkthrough block: one area over the one file of the pull request, and a diagram.
   local diagram='sequenceDiagram\n  participant Owner\n  participant Colleague\n  Owner->>Colleague: Send invitation'
@@ -1480,6 +1507,9 @@ MD
     fi
     if [[ -n "${POST_RUNS:-}" ]]; then extra+=(--reproducer-runs "$POST_RUNS" "$(shasum -a 256 <"$POST_RUNS" | cut -d' ' -f1)"); fi
     if [[ -n "${POST_STATE:-}" ]]; then extra+=(--decision-state "$POST_STATE"); fi
+    if [[ -n "${POST_SCENARIO_PLAN:-}" || -n "${POST_SCENARIO_REPORT:-}" ]]; then
+      extra+=(--scenario-plan "${POST_SCENARIO_PLAN:-}" --scenario-report "${POST_SCENARIO_REPORT:-}")
+    fi
     set +e
     out="$(cd "${POST_CWD:-$PWD}" && env "$@" PATH="$bin:$PATH" GH_MARKER="$GH_MARKER_TEXT" GH_SHOT_PUTS="$tmp/shot.puts" GH_ACTOR=bot GH_PRIVATE="${GH_PRIVATE_VALUE:-true}" GH_FILES="${GH_FILES_FILE:-$tmp/files.json}" GH_COMPARE="${GH_COMPARE_FILE:-$tmp/compare.ahead}" GH_TREE="${GH_TREE_FILE:-$tmp/tree.json}" \
       GH_THREADS_1="$tmp/threads.1" GH_THREADS_2="$tmp/threads.2" GH_HEAD="$tmp/head" GH_REVIEW="$tmp/review.json" \
@@ -2161,7 +2191,17 @@ Outside the diff.
   check 'a record whose interactive testing has a Failed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-passed-blocked.md" run_post "[$f_in]"
   check 'a record whose interactive testing has a Passed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
-  META_FILE="$tmp/meta.md"
+  META_FILE="$tmp/meta-walk-passed.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
+  check 'a complete accepted scenario report publishes its unchanged Interactive testing table' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  META_FILE="$tmp/meta-walk-exception.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report-exception.json" run_post "[$f_in]"
+  check 'a concrete accepted local limitation remains visible in the published Interactive testing table' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  sed '/| Save the form |/d' "$tmp/meta-walk-passed.md" >"$tmp/meta-walk-omitted.md"
+  META_FILE="$tmp/meta-walk-omitted.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
+  check 'an outgoing record that omits an accepted scenario publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'does not match the accepted scenario report' "$tmp/stderr" && echo yes || echo no)"
+  sed 's/The form saves./The form has changed./' "$tmp/meta-walk-passed.md" >"$tmp/meta-walk-mutated.md"
+  META_FILE="$tmp/meta-walk-mutated.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
+  check 'an outgoing record that mutates an accepted scenario publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'does not match the accepted scenario report' "$tmp/stderr" && echo yes || echo no)"
+  META_FILE="$tmp/meta.md" POST_SCENARIO_PLAN='' POST_SCENARIO_REPORT=''
   jq -c '. + [{filename: "tests/Feature/ATest.php"}]' "$tmp/files.json" >"$tmp/files.with-test.json"
   jq -c '.areas += [{layer: "Tests", files: ["tests/Feature/ATest.php"], summary: "The happy path."}]' "$tmp/walk.json" >"$tmp/walk-test-row.json"
   GH_FILES_FILE="$tmp/files.with-test.json" WALK_FILE="$tmp/walk-test-row.json" run_post "[$f_in]"
