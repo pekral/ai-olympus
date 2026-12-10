@@ -2071,28 +2071,42 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
             ->and($process->getErrorOutput())->toContain('action=created id=10123')
             ->and((string) file_get_contents($fixture['created']))->toContain('ℹ️');
 
-        $published = json_decode((string) file_get_contents($fixture['created']), associative: true, flags: JSON_THROW_ON_ERROR);
-        $blocks = array_column(array_column($published['content'], 'attrs'), 'title');
-        $findings = $published['content'][0]['content'];
-        $firstFinding = $findings[1]['content'][0]['content'];
-        $scenario = $firstFinding[2]['content'];
+        $projection = new Process(['jq', <<<'JQ'
+            .content[0].content[1] as $findings
+            | $findings.content[0].content as $first
+            | $first[2].content as $scenario
+            | {
+                blocks: [.content[] | .attrs.title // empty],
+                list: $findings.type,
+                firstTitle: [$first[0].content[].text],
+                failureTitle: $scenario[0].text,
+                failureColour: ($scenario[0].marks[] | select(.type == "textColor") | .attrs.color),
+                outcome: $scenario[2],
+                fixLabel: $first[3].content[0].text,
+                pendingCount: (.content[1].content[0].content | length),
+                finalLink: .content[-1].content[0].text
+              }
+            JQ,
+            $fixture['created'],
+        ]);
+        $projection->mustRun();
 
-        expect($blocks)->toBe([
-            '❌ Nálezy z kontroly kódu',
-            '⚠️ Co interaktivně otestovat před sloučením',
-            'Co se změnilo a co to ovlivní',
-            'Technická značka pro AI agenty',
-        ])
-            ->not->toContain('✅ Akceptační kritéria', '⚠️ Testovací scénáře')
-            ->and($findings[1]['type'])->toBe('orderedList')
-            ->and($firstFinding[0]['content'][0]['text'])->toBe('❌ Zamítnutí ze staré zprávy se neuloží')
-            ->and($firstFinding[0]['content'][1]['text'])->toBe(' (bug)')
-            ->and($scenario[0]['text'])->toBe('❌ Dvě zamítnuté domény')
-            ->and($scenario[0]['marks'])->toContain(['type' => 'textColor', 'attrs' => ['color' => '#ae2e24']])
-            ->and($scenario[2])->toBe(['type' => 'text', 'text' => 'Neprošlo v automatizovaném testu', 'marks' => [['type' => 'strong']]])
-            ->and($firstFinding[3]['content'][0]['text'])->toBe('Oprava: ')
-            ->and($published['content'][1]['content'][0]['content'])->toHaveCount(1)
-            ->and($published['content'][array_key_last($published['content'])]['content'][0]['text'])->toBe('Celá změna na GitHubu');
+        expect(json_decode($projection->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR))->toBe([
+            'blocks' => [
+                '❌ Nálezy z kontroly kódu',
+                '⚠️ Co interaktivně otestovat před sloučením',
+                'Co se změnilo a co to ovlivní',
+                'Technická značka pro AI agenty',
+            ],
+            'failureColour' => '#ae2e24',
+            'failureTitle' => '❌ Dvě zamítnuté domény',
+            'finalLink' => 'Celá změna na GitHubu',
+            'firstTitle' => ['❌ Zamítnutí ze staré zprávy se neuloží', ' (bug)'],
+            'fixLabel' => 'Oprava: ',
+            'list' => 'orderedList',
+            'outcome' => ['type' => 'text', 'text' => 'Neprošlo v automatizovaném testu', 'marks' => [['type' => 'strong']]],
+            'pendingCount' => 1,
+        ]);
     } finally {
         removeJiraCommentPublisherFixture($fixture);
     }
