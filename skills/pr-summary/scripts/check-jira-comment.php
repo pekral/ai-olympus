@@ -96,6 +96,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --revision         the full hash of the reviewed head commit; a file link may point only to that commit, and\n"
     . "                     without it every file link is refused\n"
     . "  --scenario-report  accepted browser scenario JSON; bind its rows to the native Test scenarios section\n"
+    . "  --scenario-pull-request  current pull request of a grouped source; required with a scenario report there\n"
     . "  Exit codes: 0 the source passes, 1 usage or read error, 2 at least one violation.\n"
     . "  stdout: one `violation: <check>: <detail>` line per violation.\n";
 
@@ -446,7 +447,7 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task, a
  * @param list<array{title: string, group: int, body: list<string>}> $blocks
  * @return list<string>
  */
-function jiraSummaryScenarioReportViolations(array $blocks, string $reportPath, string $revision): array
+function jiraSummaryScenarioReportViolations(array $blocks, array $lines, string $reportPath, string $revision, string $pullRequest): array
 {
     $raw = is_file($reportPath) ? file_get_contents($reportPath) : false;
     $report = is_string($raw) ? json_decode($raw, true) : null;
@@ -459,6 +460,22 @@ function jiraSummaryScenarioReportViolations(array $blocks, string $reportPath, 
         $blocks,
         static fn (array $block): bool => preg_match('/^(?:✅|⚠️) (?:Test scenarios|Testovací scénáře)$/u', $block['title']) === 1,
     ));
+    if (count(array_unique(array_column($blocks, 'group'))) > 1) {
+        if ($pullRequest === '') {
+            return ['scenarios: a grouped JIRA source needs --scenario-pull-request for the accepted report'];
+        }
+        $numbers = array_values(array_map(
+            static fn (string $line): string => ltrim(explode(' ', $line)[2], '#'),
+            array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1),
+        ));
+        $group = array_search($pullRequest, $numbers, true);
+        if ($group === false) {
+            return ['scenarios: --scenario-pull-request is not a group of the outgoing JIRA source'];
+        }
+        $scenarioBlocks = array_values(array_filter($scenarioBlocks, static fn (array $block): bool => $block['group'] === $group + 1));
+    } elseif ($pullRequest !== '') {
+        return ['scenarios: --scenario-pull-request is only valid for a grouped JIRA source'];
+    }
     if (count($scenarioBlocks) !== 1) {
         return ['scenarios: the outgoing JIRA source has exactly one native Test scenarios section for the accepted report'];
     }
@@ -962,7 +979,7 @@ function jiraSummarySplitAnswers(array $blocks, bool $mergeReadiness): array
 /**
  * @return list<string>
  */
-function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview, bool $mergeReadiness, string $scenarioReport = ''): array
+function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview, bool $mergeReadiness, string $scenarioReport = '', string $scenarioPullRequest = ''): array
 {
     $sourceLines = reportCheckLines($source);
     $marker = jiraSummaryMarkerSplit($sourceLines, $mergeReadiness);
@@ -995,7 +1012,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
         ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
-        ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations($layout['blocks'], $scenarioReport, $task->revision)),
+        ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations($layout['blocks'], $lines, $scenarioReport, $task->revision, $scenarioPullRequest)),
     ];
 }
 
@@ -1055,4 +1072,5 @@ reportCheckFinish(jiraSummaryViolations(
     $repeatReview,
     $mergeReadiness,
     $call['scenarioReport'],
+    $call['scenarioPullRequest'],
 ));

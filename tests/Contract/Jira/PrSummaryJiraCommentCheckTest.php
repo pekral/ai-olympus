@@ -5,7 +5,7 @@ declare(strict_types = 1);
 use Symfony\Component\Process\Process;
 use Tests\Support\ReportCheckRun;
 
-function runJiraSummaryCheck(string $source, string $criteria, string $author = 'none', string $productOwner = 'none'): Process
+function runJiraSummaryCheck(string $source, string $criteria, string $author = 'none', string $productOwner = 'none', string ...$arguments): Process
 {
     return ReportCheckRun::over(
         'skills/pr-summary/scripts/check-jira-comment.php',
@@ -17,6 +17,7 @@ function runJiraSummaryCheck(string $source, string $criteria, string $author = 
         '--product-owner',
         $productOwner,
         ...jiraSummaryTaskArguments(),
+        ...$arguments,
     );
 }
 
@@ -324,6 +325,25 @@ function jiraSummaryScenarios(): array
     ];
 }
 
+function jiraSummaryScenarioReport(): string
+{
+    return json_encode([
+        'head' => jiraSummaryRevision(),
+        'round' => 'round-1',
+        'scenarios' => [
+            [
+                'channel' => 'browser',
+                'exception' => null,
+                'id' => 'new-orders',
+                'input' => 'synchronizace objednávek',
+                'observation' => 'interaktivní test neproběhl, scénář není ověřený.',
+                'scenario' => 'Nové objednávky se po synchronizaci zobrazí v seznamu.',
+                'verdict' => 'Failed',
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+}
+
 function jiraSummaryCodeLink(): string
 {
     return '[Zobrazit v kódu →|https://github.com/acme/app/pull/27625/files#diff-' . hash('sha256', 'src/Sync/OrderSync.php') . 'R42]';
@@ -387,6 +407,62 @@ function jiraSummaryForTwoPullRequests(): string
         jiraSummaryMarkerBlock(),
     ]);
 }
+
+test('the scenario report binds only its named pull-request group in a grouped Jira source', function (): void {
+    $report = tempnam(sys_get_temp_dir(), 'ai-olympus-scenarios-');
+    expect($report)->not->toBeFalse();
+    file_put_contents($report, jiraSummaryScenarioReport());
+
+    try {
+        $accepted = runJiraSummaryCheck(
+            jiraSummaryForTwoPullRequests(),
+            'present',
+            'none',
+            'none',
+            '--scenario-report',
+            $report,
+            '--scenario-pull-request',
+            '12',
+        );
+        $otherGroupChanged = (string) preg_replace(
+            '/(h3\. PR #11.*?\*Výsledek testu:\* )interaktivní test neproběhl, scénář není ověřený\./su',
+            '$1změněný výsledek.',
+            jiraSummaryForTwoPullRequests(),
+        );
+        $selectedGroupChanged = (string) preg_replace(
+            '/(h3\. PR #12.*?\*Výsledek testu:\* )interaktivní test neproběhl, scénář není ověřený\./su',
+            '$1změněný výsledek.',
+            jiraSummaryForTwoPullRequests(),
+        );
+        $otherGroupAccepted = runJiraSummaryCheck(
+            $otherGroupChanged,
+            'present',
+            'none',
+            'none',
+            '--scenario-report',
+            $report,
+            '--scenario-pull-request',
+            '12',
+        );
+        $rejected = runJiraSummaryCheck(
+            $selectedGroupChanged,
+            'present',
+            'none',
+            'none',
+            '--scenario-report',
+            $report,
+            '--scenario-pull-request',
+            '12',
+        );
+
+        expect($accepted->getExitCode())->toBe(0)
+            ->and($otherGroupAccepted->getExitCode())->toBe(0)
+            ->and($rejected->getExitCode())->toBe(2)
+            ->and($rejected->getOutput())->toContain('Test result does not match the accepted observation');
+    } finally {
+        unlink($report);
+    }
+});
 
 test('a grouped summary cannot hide a blocker behind a green findings title', function (): void {
     $source = str_replace('{expand:⚠️ Nálezy z kontroly kódu}', '{expand:✅ Nálezy z kontroly kódu}', jiraSummaryWithCriteria());

@@ -279,7 +279,7 @@ final readonly class JiraSummaryTask
  */
 function jiraSummaryOptions(array $arguments): array
 {
-    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => '', '--scenario-report' => ''];
+    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => '', '--scenario-pull-request' => '', '--scenario-report' => ''];
     $repeatable = [
         '--documentation-link' => [],
         '--known-fix' => [],
@@ -321,12 +321,13 @@ function jiraSummaryValidOptions(array $options): bool
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--product-owner']) === 1
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
         && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
+        && preg_match('/^(?:|[1-9][0-9]*)$/D', $options['--scenario-pull-request']) === 1
         && preg_match('/^(?:|[0-9a-f]{40}|[0-9a-f]{64})$/D', $options['--revision']) === 1;
 }
 
 /**
  * @param list<string> $arguments
- * @return array{criteria: string, scenarioReport: string, source: string, task: \JiraSummaryTask}|null
+ * @return array{criteria: string, scenarioPullRequest: string, scenarioReport: string, source: string, task: \JiraSummaryTask}|null
  */
 function jiraSummaryCall(array $arguments): ?array
 {
@@ -336,6 +337,8 @@ function jiraSummaryCall(array $arguments): ?array
         && jiraSummaryValidOptions($options)
         && $parsed['pullRequests'] !== []
         && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
+        && ($options['--scenario-pull-request'] === '' || $options['--scenario-report'] !== '')
+        && ($options['--scenario-pull-request'] === '' || in_array($options['--scenario-pull-request'], $parsed['pullRequests'], true))
         && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
         && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
 
@@ -345,6 +348,7 @@ function jiraSummaryCall(array $arguments): ?array
 
     return [
         'criteria' => $options['--criteria'],
+        'scenarioPullRequest' => $options['--scenario-pull-request'],
         'scenarioReport' => $options['--scenario-report'],
         'source' => $parsed['rest'][0],
         'task' => new JiraSummaryTask(
