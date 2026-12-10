@@ -622,6 +622,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
          else (if $c > 0 then .full = true else . end) | .out += [$f + {show: false}] end)) as $coded
 | [$coded.out[] | entry] as $entries
 | summary($coded.out; $walk.known; $withheld_count; $walk.tested; $walk.pending_fix) as $summary
+| ([ $scenarios[] | select(.verdict == "Not verified")
+     | "Interactive testing has a local exception: \(.scenario | oneline | inert) — \(.local_reason | oneline | inert)" ] | .[0] // null) as $scenario_exception
 | $walk.tldr as $tldr_block
 | collapsed("<strong>Merge Risk:</strong> <strong>\($risk.icon) \($risk.grade | .[0:1] | ascii_upcase)\($risk.grade | .[1:])</strong> · up to <code>\($short)</code>"; $risk.sentence) as $risk_block
 | (([$walk.description]
@@ -632,6 +634,11 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
    | join("\n\n")) as $walk_content
 | collapsed("<strong>Walkthrough</strong>" + (if $walk.since == null then "" else " · since <code>\($walk.since)</code>" end); $walk_content) as $walk_block
 | (if ($walk.routes | length) == 0 then null else collapsed("<strong>Where to test</strong>"; (["| Method and path | What to try |", "| :--- | :--- |"] + $walk.routes) | join("\n")) end) as $test_block
+| (if ($scenarios | length) == 0 then null
+   else collapsed("<strong>Interactive testing</strong>";
+     (["| Scenario | Verdict | Observation |", "| :--- | :--- | :--- |"]
+       + [$scenarios[] | "| \(.scenario | oneline | inert) | \(.verdict | oneline | inert) | \(.observation | oneline | inert) |"])
+       | join("\n")) end) as $interactive_block
 | (if ($entries | length) == 0 then null
    else collapsed("<strong>Actionable comments (\($entries | length))</strong>"; $entries | join("\n\n")) end) as $actionable_block
 | (if ($walk.external_fixes | length) == 0 then null
@@ -646,8 +653,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
     blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block] + [$listed[] | select(.reproducer != null) | proof_block]),
-    body: ([$summary, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $actionable_block, $external_fixes_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
-    visible_text: ([$summary, $walk.tldr, $risk.independence, $risk.sentence, $walk_content] + $walk.routes + $entries + $walk.external_fixes + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
+    body: ([$summary, $scenario_exception, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $interactive_block, $actionable_block, $external_fixes_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
+    visible_text: ([$summary, $scenario_exception, $walk.tldr, $risk.independence, $risk.sentence, $walk_content, $interactive_block] + $walk.routes + $entries + $walk.external_fixes + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
   }
 JQ
 
@@ -746,9 +753,9 @@ read_head() {
 # fingerprint: writes draft.json, visible.md, and body.md.
 render_review_body() {
   local commit="$1" budget="$2"
-  jq --arg actor "$ACTOR" --rawfile meta "$TMP_ROOT/meta.wrapped" --slurpfile risk_doc "$TMP_ROOT/risk.json" --slurpfile walk_doc "$TMP_ROOT/walk.json" --slurpfile shots_doc "$TMP_ROOT/shots.json" \
+  jq --arg actor "$ACTOR" --rawfile meta "$TMP_ROOT/meta.wrapped" --slurpfile risk_doc "$TMP_ROOT/risk.json" --slurpfile walk_doc "$TMP_ROOT/walk.json" --slurpfile shots_doc "$TMP_ROOT/shots.json" --slurpfile scenarios_doc "$TMP_ROOT/scenarios.visible.json" \
     --arg short "${commit:0:7}" --argjson budget "$budget" \
-    "$JQ_DEFS"$'\n''$risk_doc[0] as $risk | $walk_doc[0] as $walk | $shots_doc[0] as $shots | '"$JQ_PAYLOAD" "$TMP_ROOT/classified.json" >"$TMP_ROOT/draft.json" 2>"$TMP_ROOT/payload.err" \
+    "$JQ_DEFS"$'\n''$risk_doc[0] as $risk | $walk_doc[0] as $walk | $shots_doc[0] as $shots | ($scenarios_doc[0] // []) as $scenarios | '"$JQ_PAYLOAD" "$TMP_ROOT/classified.json" >"$TMP_ROOT/draft.json" 2>"$TMP_ROOT/payload.err" \
     || die 1 "the rendered review was refused, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/payload.err" | head -n 1)"
   jq -j '.visible_text' "$TMP_ROOT/draft.json" >"$TMP_ROOT/visible.md"
   local visible_rc=0
@@ -1067,11 +1074,14 @@ cmd_post() {
     die 1 "the review record has an interactive testing scenario that is Blocked; run the required follow-up before publishing, or retain a concrete local limitation as Not verified; nothing was published"
   fi
   if [[ -n "$scenario_plan" ]]; then
-    bash "$REVIEW_DISPATCH" --verify-scenarios "$scenario_plan" "$scenario_report" >"$TMP_ROOT/scenarios.checked" 2>"$TMP_ROOT/scenarios.err" \
+    bash "$REVIEW_DISPATCH" --verify-scenarios-at-head "$commit" "$scenario_plan" "$scenario_report" >"$TMP_ROOT/scenarios.checked" 2>"$TMP_ROOT/scenarios.err" \
       || die 1 "the accepted scenario pair needs follow-up or is invalid: $(tr '\n' ';' <"$TMP_ROOT/scenarios.err" | head -c 300); nothing was published"
     bash "$REVIEW_DISPATCH" --verify-rendered-scenarios "$scenario_report" "$TMP_ROOT/meta.md" >"$TMP_ROOT/scenarios.rendered" 2>"$TMP_ROOT/scenarios-rendered.err" \
       || die 1 "the review record does not match the accepted scenario report: $(tr '\n' ';' <"$TMP_ROOT/scenarios-rendered.err" | head -c 300); nothing was published"
+    jq -ce '[.scenarios[] | {scenario, verdict, observation: (if .verdict == "Not verified" then .observation + " Local limitation: " + .exception.reason + ". Unavailable prerequisite: " + .exception.unavailable_prerequisite + "." else .observation end), local_reason: (if .verdict == "Not verified" then .exception.reason else null end)}]' "$scenario_report" >"$TMP_ROOT/scenarios.visible.json" \
+      || die 1 "the accepted scenario report cannot be rendered, nothing was published"
   fi
+  [[ -s "$TMP_ROOT/scenarios.visible.json" ]] || printf '[]' >"$TMP_ROOT/scenarios.visible.json"
   jq -n -c --rawfile meta "$TMP_ROOT/meta.md" "$JQ_DEFS"$'\n'"$JQ_RISK" >"$TMP_ROOT/risk.json" 2>"$TMP_ROOT/risk.err" \
     || die 1 "the Merge Risk block could not be read from the review record, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/risk.err" | head -n 1)"
   [[ -r "$walk_file" && -s "$walk_file" ]] || die 1 "cannot read the walkthrough file: $walk_file"
@@ -1821,7 +1831,7 @@ Outside the diff.
     "$tmp/walk-external-fix.json" >"$tmp/external-walk.json"
   jq -n --arg actor bot --arg meta '' --arg short "${sha:0:7}" --argjson budget 0 \
     --argjson risk '{"icon":"🟡","grade":"medium","sentence":"Review requires the related fix."}' \
-    --argjson shots '[]' --slurpfile walk_doc "$tmp/external-walk.json" \
+    --argjson shots '[]' --argjson scenarios '[]' --slurpfile walk_doc "$tmp/external-walk.json" \
     "$JQ_DEFS"$'\n''$walk_doc[0] as $walk | [] | '"$JQ_PAYLOAD" >"$tmp/external-render.json"
   check 'a pending external fix is a neutral findings row outside the actionable count' \
     "$(yes_if jq -e '(.listed == 0) and (.body | startswith("The merge waits for the fix tracked in another task.")
@@ -2192,9 +2202,13 @@ Outside the diff.
   META_FILE="$tmp/meta-walk-passed-blocked.md" run_post "[$f_in]"
   check 'a record whose interactive testing has a Passed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-passed.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
-  check 'a complete accepted scenario report publishes its unchanged Interactive testing table' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  check 'a complete accepted scenario report is visibly rendered before the hidden record' "$(yes_if jq -e '(.body | split("<!-- cr-review-meta")[0] | contains("<strong>Interactive testing</strong>") and contains("| Open the page | Passed | The page opens. |"))' "$tmp/review.json")"
   META_FILE="$tmp/meta-walk-exception.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report-exception.json" run_post "[$f_in]"
-  check 'a concrete accepted local limitation remains visible in the published Interactive testing table' "$([[ $rc -eq 0 && -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  check 'a concrete accepted local limitation is visible in the verdict and the scenario rows before the hidden record' "$(yes_if jq -e '(.body | split("<!-- cr-review-meta")[0] | contains("Interactive testing has a local exception: Save the form — The local provider callback cannot start.") and contains("Not verified") and contains("Local limitation: The local provider callback cannot start.") and contains("Unavailable prerequisite: provider callback service."))' "$tmp/review.json")"
+  jq --arg stale 2222222222222222222222222222222222222222 '.head = $stale' "$tmp/scenario-plan.json" >"$tmp/scenario-stale-plan.json"
+  jq --arg stale 2222222222222222222222222222222222222222 '.head = $stale' "$tmp/scenario-report.json" >"$tmp/scenario-stale-report.json"
+  META_FILE="$tmp/meta-walk-passed.md" POST_SCENARIO_PLAN="$tmp/scenario-stale-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-stale-report.json" run_post "[$f_in]"
+  check 'a mutually consistent scenario pair for a different commit publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'accepted scenario head does not match the publication head' "$tmp/stderr" && echo yes || echo no)"
   sed '/| Save the form |/d' "$tmp/meta-walk-passed.md" >"$tmp/meta-walk-omitted.md"
   META_FILE="$tmp/meta-walk-omitted.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
   check 'an outgoing record that omits an accepted scenario publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'does not match the accepted scenario report' "$tmp/stderr" && echo yes || echo no)"

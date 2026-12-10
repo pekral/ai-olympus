@@ -17,7 +17,7 @@ const JIRA_SUMMARY_ANSWERS = ['Answers since the last review', 'Odpovědi od pos
 
 const JIRA_SUMMARY_RETIRED_BYLINE = 'AI Olympus · ';
 
-const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) [^*]+\*\{color\} '
+const JIRA_SUMMARY_SCENARIO_TITLE = '/^# \{color:(?<colour>#[0-9a-f]{6})\}\*(?<icon>✅|⚠️) (?<scenario>[^*]+)\*\{color\} '
     . '\{color:(?<localColour>#[0-9a-f]{6})\}(?<local>\((?<locality>lokálně: ano(?:, když \S(?:.*\S)?)?'
     . '|lokálně: ne, protože \S(?:.*\S)?|locally: yes(?:, when \S(?:.*\S)?)?|locally: no, because \S(?:.*\S)?)\))\{color\}$/u';
 
@@ -95,6 +95,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --tracked-fix     approved Severity=https://tracker/fix from the verified review, once per displayed gap\n"
     . "  --revision         the full hash of the reviewed head commit; a file link may point only to that commit, and\n"
     . "                     without it every file link is refused\n"
+    . "  --scenario-report  accepted browser scenario JSON; bind its rows to the native Test scenarios section\n"
     . "  Exit codes: 0 the source passes, 1 usage or read error, 2 at least one violation.\n"
     . "  stdout: one `violation: <check>: <detail>` line per violation.\n";
 
@@ -435,6 +436,72 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task, a
         ...jiraSummaryAdfTargetViolations($adf, $task, $priorMentions),
         ...jiraSummaryDocumentationLinkViolations($adf, $task->documentationLinks),
     ];
+}
+
+/**
+ * Bind the supported Wiki/ADF scenario shape to the accepted report. The source
+ * is the exact text the publisher converts to ADF, so this compares the native
+ * five-paragraph items rather than a Markdown-only companion table.
+ *
+ * @param list<array{title: string, group: int, body: list<string>}> $blocks
+ * @return list<string>
+ */
+function jiraSummaryScenarioReportViolations(array $blocks, string $reportPath, string $revision): array
+{
+    $raw = is_file($reportPath) ? file_get_contents($reportPath) : false;
+    $report = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($report) || array_diff(array_keys($report), ['head', 'round', 'scenarios']) !== [] || count($report) !== 3 || $report['head'] !== $revision
+        || !is_string($report['round']) || $report['round'] === '' || !is_array($report['scenarios'])) {
+        return ['scenarios: accepted scenario report is unreadable, malformed, or for another reviewed revision'];
+    }
+
+    $scenarioBlocks = array_values(array_filter(
+        $blocks,
+        static fn (array $block): bool => preg_match('/^(?:✅|⚠️) (?:Test scenarios|Testovací scénáře)$/u', $block['title']) === 1,
+    ));
+    if (count($scenarioBlocks) !== 1) {
+        return ['scenarios: the outgoing JIRA source has exactly one native Test scenarios section for the accepted report'];
+    }
+
+    $items = [];
+    foreach ($scenarioBlocks[0]['body'] as $line) {
+        if (str_starts_with($line, '# ')) {
+            $items[] = [$line];
+        } elseif ($items !== []) {
+            $items[count($items) - 1][] = $line;
+        }
+    }
+    if (count($items) !== count($report['scenarios'])) {
+        return ['scenarios: the outgoing JIRA Test scenarios rows do not match the accepted report'];
+    }
+
+    foreach ($report['scenarios'] as $index => $row) {
+        if (!is_array($row) || array_diff(array_keys($row), ['id', 'scenario', 'channel', 'input', 'verdict', 'observation', 'exception']) !== [] || count($row) !== 7
+            || !is_string($row['scenario']) || !is_string($row['observation']) || !is_string($row['verdict'])
+            || $row['verdict'] === 'Blocked') {
+            return ['scenarios: accepted scenario report is malformed or still needs follow-up'];
+        }
+        $item = $items[$index];
+        $expectedIcon = $row['verdict'] === 'Passed' ? '✅' : '⚠️';
+        if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1 || $title['icon'] !== $expectedIcon
+            || $title['scenario'] !== $row['scenario']) {
+            return ['scenarios: the outgoing JIRA Test scenarios title or verdict does not match the accepted report'];
+        }
+        $testResult = $item[4] ?? '';
+        if (!is_string($testResult) || !str_contains($testResult, $row['observation'])) {
+            return ['scenarios: the outgoing JIRA Test result does not match the accepted observation'];
+        }
+        if ($row['verdict'] === 'Not verified') {
+            $exception = $row['exception'] ?? null;
+            if (!is_array($exception) || !is_string($exception['reason'] ?? null) || !is_string($exception['unavailable_prerequisite'] ?? null)
+                || !str_contains(implode("\n", $item), $exception['reason'])
+                || !str_contains(implode("\n", $item), $exception['unavailable_prerequisite'])) {
+                return ['scenarios: the outgoing JIRA local limitation does not match the accepted report'];
+            }
+        }
+    }
+
+    return [];
 }
 
 /**
@@ -895,7 +962,7 @@ function jiraSummarySplitAnswers(array $blocks, bool $mergeReadiness): array
 /**
  * @return list<string>
  */
-function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview, bool $mergeReadiness): array
+function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $criteria, bool $repeatReview, bool $mergeReadiness, string $scenarioReport = ''): array
 {
     $sourceLines = reportCheckLines($source);
     $marker = jiraSummaryMarkerSplit($sourceLines, $mergeReadiness);
@@ -928,6 +995,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
         ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
+        ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations($layout['blocks'], $scenarioReport, $task->revision)),
     ];
 }
 
@@ -986,4 +1054,5 @@ reportCheckFinish(jiraSummaryViolations(
     $call['criteria'],
     $repeatReview,
     $mergeReadiness,
+    $call['scenarioReport'],
 ));
