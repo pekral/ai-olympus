@@ -283,6 +283,18 @@ self_test() {
     fi
   }
 
+  check_monitor() {
+    local description="$1"
+    shift
+
+    if out="$(GIT_TRACE_FSMONITOR=1 "$@" 2>&1)" && grep -qx monitor "$proof" 2>/dev/null; then
+      return 0
+    fi
+
+    printf '%s\n' "$out" >&2
+    check "$description" no
+  }
+
   repo="$tmp/repo"
   proof="$tmp/proof"
   export BRANCH_WORKTREE_TEST_PROOF="$proof"
@@ -294,18 +306,25 @@ self_test() {
     printf 'main\n' >file.txt
     git add .gitignore file.txt && git commit -q -m init
     git config core.hooksPath .githooks
-    git config core.fsmonitor ./monitor.sh
-    git config core.fsmonitorHookVersion 2
     git checkout -q -b branch
     mkdir -p .githooks
     printf '#!/bin/sh\necho hook >>%s\n' "$proof" >.githooks/post-checkout
-    printf '%s\n' '#!/bin/sh' 'echo monitor >>"$BRANCH_WORKTREE_TEST_PROOF"' 'printf "fixture-token\000/\000"' >monitor.sh
+    cat >monitor.sh <<'SH'
+#!/bin/sh
+echo monitor >>"$BRANCH_WORKTREE_TEST_PROOF"
+printf 'fixture-token\000/\000'
+SH
     chmod +x .githooks/post-checkout monitor.sh
     printf 'branch\n' >file.txt
     git -c core.hooksPath=/dev/null add .githooks monitor.sh file.txt
     git -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -q -m 'branch hooks'
     git -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -q main
   ) >/dev/null 2>&1 || { echo "FAIL fixture repository" >&2; return 1; }
+  # Some Git builds ignore a monitor command from repository-local config.
+  # Use an isolated global config so the control is armed without reading the user's config.
+  git config --file "$tmp/fsmonitor.cfg" core.fsmonitor ./monitor.sh || return 1
+  git config --file "$tmp/fsmonitor.cfg" core.fsmonitorHookVersion 2 || return 1
+  export GIT_CONFIG_GLOBAL="$tmp/fsmonitor.cfg"
   rm -f "$proof"
   head_main="$(git -C "$repo" rev-parse main)"
   head_branch="$(git -C "$repo" rev-parse branch)"
@@ -408,16 +427,13 @@ self_test() {
   # Seed the linked worktree's index explicitly before measuring both controls.
   git -C "$repo/$wt" update-index --fsmonitor >/dev/null || return 1
   rm -f "$proof"
-  out="$(GIT_TRACE_FSMONITOR=1 git -C "$repo/$wt" status --porcelain 2>&1)"
-  rc=$?
-  check 'the fixture is sound: a plain git status in the worktree runs the file-system monitor of the branch' \
-    "$([[ $rc -eq 0 ]] && grep -qx monitor "$proof" 2>/dev/null && echo yes || { printf '%s\n' "$out" >&2; echo no; })"
+  check_monitor 'the fixture is sound: a plain git status in the worktree runs the file-system monitor of the branch' \
+    git -C "$repo/$wt" status --porcelain
   rm -f "$proof"
-  out="$(GIT_TRACE_FSMONITOR=1 git -C "$repo" worktree remove "$wt" 2>&1)"
-  rc=$?
-  check 'the fixture is sound: a plain git worktree remove runs the file-system monitor of the branch' \
-    "$([[ $rc -eq 0 ]] && grep -qx monitor "$proof" 2>/dev/null && echo yes || { printf '%s\n' "$out" >&2; echo no; })"
+  check_monitor 'the fixture is sound: a plain git worktree remove runs the file-system monitor of the branch' \
+    git -C "$repo" worktree remove "$wt"
 
+  export GIT_CONFIG_GLOBAL=/dev/null
   self_test_system_attributes "$tmp" "$repo" "$head_main" "$head_branch" || failed=1
   self_test_programs || failed=1
 
