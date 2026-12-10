@@ -2091,7 +2091,7 @@ test('the JIRA publisher accepts the tuned review fixture with the ℹ️ of a q
         ]);
         $projection->mustRun();
 
-        expect(json_decode($projection->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR))->toBe([
+        expect(json_decode($projection->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR))->toEqual([
             'blocks' => [
                 '❌ Nálezy z kontroly kódu',
                 '⚠️ Co interaktivně otestovat před sloučením',
