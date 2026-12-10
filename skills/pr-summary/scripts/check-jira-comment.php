@@ -450,7 +450,7 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task, a
  */
 function jiraSummaryScenarioReportViolations(array $blocks, array $lines, string $reportPath, string $revision, string $pullRequest): array
 {
-    $report = jiraSummaryScenarioReport($reportPath, $revision);
+    $report = jiraSummaryAcceptedScenarioReport($reportPath, $revision);
 
     if ($report === null) {
         return ['scenarios: accepted scenario report is unreadable, malformed, or for another reviewed revision'];
@@ -478,7 +478,7 @@ function jiraSummaryScenarioReportViolations(array $blocks, array $lines, string
 /**
  * @return array{head: string, round: string, scenarios: list<mixed>}|null
  */
-function jiraSummaryScenarioReport(string $reportPath, string $revision): ?array
+function jiraSummaryAcceptedScenarioReport(string $reportPath, string $revision): ?array
 {
     $raw = is_file($reportPath) ? file_get_contents($reportPath) : false;
 
