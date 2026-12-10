@@ -279,7 +279,7 @@ final readonly class JiraSummaryTask
  */
 function jiraSummaryOptions(array $arguments): array
 {
-    $options = ['--author' => 'none', '--criteria' => '', '--jira-issue' => '', '--product-owner' => 'none', '--repository' => '', '--revision' => '', '--scenario-pull-request' => '', '--scenario-report' => ''];
+    $options = jiraSummaryDefaultOptions();
     $repeatable = [
         '--documentation-link' => [],
         '--known-fix' => [],
@@ -312,6 +312,23 @@ function jiraSummaryOptions(array $arguments): array
 }
 
 /**
+ * @return array<string, string>
+ */
+function jiraSummaryDefaultOptions(): array
+{
+    return [
+        '--author' => 'none',
+        '--criteria' => '',
+        '--jira-issue' => '',
+        '--product-owner' => 'none',
+        '--repository' => '',
+        '--revision' => '',
+        '--scenario-pull-request' => '',
+        '--scenario-report' => '',
+    ];
+}
+
+/**
  * @param array<string, string> $options
  */
 function jiraSummaryValidOptions(array $options): bool
@@ -337,8 +354,7 @@ function jiraSummaryCall(array $arguments): ?array
         && jiraSummaryValidOptions($options)
         && $parsed['pullRequests'] !== []
         && preg_grep('/^[1-9][0-9]*$/D', $parsed['pullRequests'], PREG_GREP_INVERT) === []
-        && ($options['--scenario-pull-request'] === '' || $options['--scenario-report'] !== '')
-        && ($options['--scenario-pull-request'] === '' || in_array($options['--scenario-pull-request'], $parsed['pullRequests'], true))
+        && jiraSummaryScenarioSelectionIsValid($options, $parsed['pullRequests'])
         && preg_grep(JIRA_SUMMARY_DOCUMENTATION_LINK, $parsed['documentationLinks'], PREG_GREP_INVERT) === []
         && preg_grep('#^(?:High|Moderate|Low)=https://[^\s<>|\]]+$#D', $parsed['trackedFixes'], PREG_GREP_INVERT) === [];
 
@@ -363,4 +379,16 @@ function jiraSummaryCall(array $arguments): ?array
             $parsed['knownFixes'],
         ),
     ];
+}
+
+/**
+ * @param array<string, string> $options
+ * @param list<string> $pullRequests
+ */
+function jiraSummaryScenarioSelectionIsValid(array $options, array $pullRequests): bool
+{
+    $pullRequest = $options['--scenario-pull-request'];
+
+    return $pullRequest === ''
+        || $options['--scenario-report'] !== '' && in_array($pullRequest, $pullRequests, true);
 }

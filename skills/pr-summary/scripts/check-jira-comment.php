@@ -445,80 +445,235 @@ function jiraSummaryPublishedViolations(string $source, JiraSummaryTask $task, a
  * five-paragraph items rather than a Markdown-only companion table.
  *
  * @param list<array{title: string, group: int, body: list<string>}> $blocks
+ * @param list<string> $lines
  * @return list<string>
  */
 function jiraSummaryScenarioReportViolations(array $blocks, array $lines, string $reportPath, string $revision, string $pullRequest): array
 {
-    $raw = is_file($reportPath) ? file_get_contents($reportPath) : false;
-    $report = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($report) || array_diff(array_keys($report), ['head', 'round', 'scenarios']) !== [] || count($report) !== 3 || $report['head'] !== $revision
-        || !is_string($report['round']) || $report['round'] === '' || !is_array($report['scenarios'])) {
+    $report = jiraSummaryScenarioReport($reportPath, $revision);
+
+    if ($report === null) {
         return ['scenarios: accepted scenario report is unreadable, malformed, or for another reviewed revision'];
     }
 
-    $scenarioBlocks = array_values(array_filter(
-        $blocks,
-        static fn (array $block): bool => preg_match('/^(?:✅|⚠️) (?:Test scenarios|Testovací scénáře)$/u', $block['title']) === 1,
-    ));
-    if (count(array_unique(array_column($blocks, 'group'))) > 1) {
-        if ($pullRequest === '') {
-            return ['scenarios: a grouped JIRA source needs --scenario-pull-request for the accepted report'];
-        }
-        $numbers = array_values(array_map(
-            static fn (string $line): string => ltrim(explode(' ', $line)[2], '#'),
-            array_filter($lines, static fn (string $line): bool => preg_match(JIRA_SUMMARY_GROUP_HEADING, $line) === 1),
-        ));
-        $group = array_search($pullRequest, $numbers, true);
-        if ($group === false) {
-            return ['scenarios: --scenario-pull-request is not a group of the outgoing JIRA source'];
-        }
-        $scenarioBlocks = array_values(array_filter($scenarioBlocks, static fn (array $block): bool => $block['group'] === $group + 1));
-    } elseif ($pullRequest !== '') {
-        return ['scenarios: --scenario-pull-request is only valid for a grouped JIRA source'];
+    $selection = jiraSummaryScenarioBlocks($blocks, $lines, $pullRequest);
+
+    if ($selection['violation'] !== null) {
+        return [$selection['violation']];
     }
-    if (count($scenarioBlocks) !== 1) {
+
+    if (count($selection['blocks']) !== 1) {
         return ['scenarios: the outgoing JIRA source has exactly one native Test scenarios section for the accepted report'];
     }
 
-    $items = [];
-    foreach ($scenarioBlocks[0]['body'] as $line) {
-        if (str_starts_with($line, '# ')) {
-            $items[] = [$line];
-        } elseif ($items !== []) {
-            $items[count($items) - 1][] = $line;
-        }
-    }
+    $items = jiraSummaryScenarioItems($selection['blocks'][0]['body']);
+
     if (count($items) !== count($report['scenarios'])) {
         return ['scenarios: the outgoing JIRA Test scenarios rows do not match the accepted report'];
     }
 
-    foreach ($report['scenarios'] as $index => $row) {
-        if (!is_array($row) || array_diff(array_keys($row), ['id', 'scenario', 'channel', 'input', 'verdict', 'observation', 'exception']) !== [] || count($row) !== 7
-            || !is_string($row['scenario']) || !is_string($row['observation']) || !is_string($row['verdict'])
-            || $row['verdict'] === 'Blocked') {
-            return ['scenarios: accepted scenario report is malformed or still needs follow-up'];
+    return jiraSummaryScenarioRowsViolations($report['scenarios'], $items);
+}
+
+/**
+ * @return array{head: string, round: string, scenarios: list<mixed>}|null
+ */
+function jiraSummaryScenarioReport(string $reportPath, string $revision): ?array
+{
+    $raw = is_file($reportPath) ? file_get_contents($reportPath) : false;
+
+    return jiraSummaryScenarioReportShape(is_string($raw) ? json_decode($raw, true) : null, $revision);
+}
+
+/**
+ * @return array{head: string, round: string, scenarios: list<mixed>}|null
+ */
+function jiraSummaryScenarioReportShape(mixed $report, string $revision): ?array
+{
+    if (!is_array($report)) {
+        return null;
+    }
+
+    if (count($report) !== 3 || array_diff(array_keys($report), ['head', 'round', 'scenarios']) !== []) {
+        return null;
+    }
+
+    $head = $report['head'] ?? null;
+    $round = $report['round'] ?? null;
+    $scenarios = $report['scenarios'] ?? null;
+
+    if (!is_string($head) || !is_string($round) || !is_array($scenarios)) {
+        return null;
+    }
+
+    if ($head !== $revision || $round === '' || !array_is_list($scenarios)) {
+        return null;
+    }
+
+    return [
+        'head' => $head,
+        'round' => $round,
+        'scenarios' => $scenarios,
+    ];
+}
+
+/**
+ * @param list<array{title: string, group: int, body: list<string>}> $blocks
+ * @param list<string> $lines
+ * @return array{blocks: list<array{title: string, group: int, body: list<string>}>, violation: string|null}
+ */
+function jiraSummaryScenarioBlocks(array $blocks, array $lines, string $pullRequest): array
+{
+    $scenarioBlocks = array_values(array_filter(
+        $blocks,
+        static fn (array $block): bool => preg_match('/^(?:✅|⚠️) (?:Test scenarios|Testovací scénáře)$/u', $block['title']) === 1,
+    ));
+
+    if (count(array_unique(array_column($blocks, 'group'))) <= 1) {
+        return $pullRequest === ''
+            ? ['blocks' => $scenarioBlocks, 'violation' => null]
+            : ['blocks' => [], 'violation' => '--scenario-pull-request is only valid for a grouped JIRA source'];
+    }
+
+    if ($pullRequest === '') {
+        return ['blocks' => [], 'violation' => 'a grouped JIRA source needs --scenario-pull-request for the accepted report'];
+    }
+
+    $numbers = [];
+
+    foreach ($lines as $line) {
+        if (preg_match(JIRA_SUMMARY_GROUP_HEADING, $line, $match) === 1) {
+            $numbers[] = $match['number'];
         }
-        $item = $items[$index];
-        $expectedIcon = $row['verdict'] === 'Passed' ? '✅' : '⚠️';
-        if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1 || $title['icon'] !== $expectedIcon
-            || $title['scenario'] !== $row['scenario']) {
-            return ['scenarios: the outgoing JIRA Test scenarios title or verdict does not match the accepted report'];
+    }
+
+    $group = array_search($pullRequest, $numbers, true);
+
+    if ($group === false) {
+        return ['blocks' => [], 'violation' => '--scenario-pull-request is not a group of the outgoing JIRA source'];
+    }
+
+    return [
+        'blocks' => array_values(array_filter($scenarioBlocks, static fn (array $block): bool => $block['group'] === $group + 1)),
+        'violation' => null,
+    ];
+}
+
+/**
+ * @param list<string> $body
+ * @return list<non-empty-list<string>>
+ */
+function jiraSummaryScenarioItems(array $body): array
+{
+    $items = [];
+
+    foreach ($body as $index => $line) {
+        if (str_starts_with($line, '# ')) {
+            $items[] = [$line, ...jiraSummaryItemParagraphs($body, $index)];
         }
-        $testResult = $item[4] ?? '';
-        if (!is_string($testResult) || !str_contains($testResult, $row['observation'])) {
-            return ['scenarios: the outgoing JIRA Test result does not match the accepted observation'];
+    }
+
+    return $items;
+}
+
+/**
+ * @param list<mixed> $rows
+ * @param list<non-empty-list<string>> $items
+ * @return list<string>
+ */
+function jiraSummaryScenarioRowsViolations(array $rows, array $items): array
+{
+    foreach ($rows as $index => $row) {
+        $item = $items[$index] ?? [];
+
+        if ($item === []) {
+            return ['scenarios: the outgoing JIRA Test scenarios rows do not match the accepted report'];
         }
-        if ($row['verdict'] === 'Not verified') {
-            $exception = $row['exception'] ?? null;
-            if (!is_array($exception) || !is_string($exception['reason'] ?? null) || !is_string($exception['unavailable_prerequisite'] ?? null)
-                || !str_contains(implode("\n", $item), $exception['reason'])
-                || !str_contains(implode("\n", $item), $exception['unavailable_prerequisite'])) {
-                return ['scenarios: the outgoing JIRA local limitation does not match the accepted report'];
-            }
+
+        $violation = jiraSummaryScenarioRowViolation($row, $item);
+
+        if ($violation !== null) {
+            return [$violation];
         }
     }
 
     return [];
+}
+
+/**
+ * @param non-empty-list<string> $item
+ */
+function jiraSummaryScenarioRowViolation(mixed $row, array $item): ?string
+{
+    $scenario = jiraSummaryScenarioRow($row);
+
+    if ($scenario === null) {
+        return 'accepted scenario report is malformed or still needs follow-up';
+    }
+
+    $expectedIcon = $scenario['verdict'] === 'Passed' ? '✅' : '⚠️';
+
+    if (preg_match(JIRA_SUMMARY_SCENARIO_TITLE, $item[0], $title) !== 1
+        || $title['icon'] !== $expectedIcon
+        || $title['scenario'] !== $scenario['scenario']
+    ) {
+        return 'the outgoing JIRA Test scenarios title or verdict does not match the accepted report';
+    }
+
+    if (!array_key_exists(4, $item) || !str_contains($item[4], $scenario['observation'])) {
+        return 'the outgoing JIRA Test result does not match the accepted observation';
+    }
+
+    return $scenario['verdict'] === 'Not verified'
+        ? jiraSummaryScenarioExceptionViolation($scenario['exception'], $item)
+        : null;
+}
+
+/**
+ * @return array{scenario: string, verdict: string, observation: string, exception: mixed}|null
+ */
+function jiraSummaryScenarioRow(mixed $row): ?array
+{
+    if (!is_array($row)
+        || count($row) !== 7
+        || array_diff(array_keys($row), ['id', 'scenario', 'channel', 'input', 'verdict', 'observation', 'exception']) !== []
+    ) {
+        return null;
+    }
+
+    $scenario = $row['scenario'] ?? null;
+    $verdict = $row['verdict'] ?? null;
+    $observation = $row['observation'] ?? null;
+
+    if (!is_string($scenario) || !is_string($verdict) || !is_string($observation) || $verdict === 'Blocked') {
+        return null;
+    }
+
+    return [
+        'exception' => $row['exception'] ?? null,
+        'observation' => $observation,
+        'scenario' => $scenario,
+        'verdict' => $verdict,
+    ];
+}
+
+/**
+ * @param non-empty-list<string> $item
+ */
+function jiraSummaryScenarioExceptionViolation(mixed $exception, array $item): ?string
+{
+    $reason = is_array($exception) ? $exception['reason'] ?? null : null;
+    $prerequisite = is_array($exception) ? $exception['unavailable_prerequisite'] ?? null : null;
+
+    if (!is_string($reason)
+        || !is_string($prerequisite)
+        || !str_contains(implode("\n", $item), $reason)
+        || !str_contains(implode("\n", $item), $prerequisite)
+    ) {
+        return 'the outgoing JIRA local limitation does not match the accepted report';
+    }
+
+    return null;
 }
 
 /**
@@ -1012,7 +1167,13 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
         ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
-        ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations($layout['blocks'], $lines, $scenarioReport, $task->revision, $scenarioPullRequest)),
+        ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations(
+            $layout['blocks'],
+            $lines,
+            $scenarioReport,
+            $task->revision,
+            $scenarioPullRequest,
+        )),
     ];
 }
 
