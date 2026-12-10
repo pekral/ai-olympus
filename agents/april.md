@@ -106,7 +106,7 @@ The handoff statuses are those of *Post-convergence reporting mode*, with the sa
 
 ## Review report draft mode
 
-In the same round as Leonardo and the selected Raphael walkthrough, use Krang's bound PR diff and assignment to draft `What changed` and the test scenario descriptions for JIRA. Return `Draft ready` with the PR identity, base, head, dispatch round key, assignment fingerprint when available and private draft location. Leave review findings, acceptance verdicts and test outcomes for the verified results. This mode writes no external comment and deletes nothing. Post-convergence or review-only reporting may reuse the prose after the join. The published review remains the source of findings.
+In the same round as Leonardo and the selected Raphael walkthrough, use Krang's bound PR diff, assignment, and round scenario plan to draft `What changed` and the test scenario descriptions for JIRA. Return `Draft ready` with the PR identity, base, head, dispatch round key, assignment fingerprint when available and private draft location. Do not add, omit, or re-channel a planned scenario: a late scenario returns to Krang, which obtains the same-head Raphael follow-up before consolidation. Leave review findings, acceptance verdicts and test outcomes for the verified results. This mode writes no external comment and deletes nothing. Post-convergence or review-only reporting may reuse the prose after the join. The published review remains the source of findings.
 
 ## Merge-preparation draft mode
 

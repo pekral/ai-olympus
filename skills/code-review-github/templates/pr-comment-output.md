@@ -113,17 +113,17 @@
 
 ## Interactive testing
 
-> Render from the interactive testing report whenever the caller passes one — every publish after a parallel CR round for the reviewed head and every review-only run (`/report-code-review`) — also when a scenario was `Blocked`.
-> Omit the heading when no interactive testing report exists, and when the walkthrough could not run for want of an environment (`@rules/code-review/general.md` *What a code review checks, and nothing else*).
+> Render from the interactive testing report whenever the caller passes one — every publish after a parallel CR round for the reviewed head and every review-only run (`/report-code-review`). A `Blocked` scenario stops publication.
+> Omit the heading only when no interactive testing report exists.
 >
-> When the project switched interactive testing off, render the heading with the one sentence `Interactive testing is switched off for this project.` and nothing else. The wrapper refuses a record of only `Blocked` rows. A `Not met`, `Failed`, or `Partial` result row is also a finding above. An *Affected parts* row is a finding only as `@skills/interactive-testing/references/affected-parts.md` *Walk and report* states. Never publish exploitable security details, a threat that predates the diff, or a local artifact file path.
+> When the project switched interactive testing off, render the heading with the one sentence `Interactive testing is switched off for this project.` and nothing else. A verified concrete local limitation is rendered as `Not verified` with its reason. A `Not met`, `Failed`, or `Partial` result row is also a finding above. An *Affected parts* row is a finding only as `@skills/interactive-testing/references/affected-parts.md` *Walk and report* states. Never publish exploitable security details, a threat that predates the diff, or a local artifact file path.
 
 - **Tested head:** `{full SHA}` · **URL:** {project URL} · **Account:** {role}
 - **Result:**
 
 | Scenario | Viewport | Verdict | Observation |
 |---|---|---|---|
-| {scenario} | {desktop / mobile} | {Met / Not met / Partial / Blocked} | {what the walkthrough observed} |
+| {scenario} | {desktop / mobile} | {Met / Not met / Partial / Not verified} | {what the walkthrough observed or the verified local limitation} |
 
 - **Affected parts:** one row for each part: {part} · {CR / blast radius / own trace} · {scenario} · {Passed / Failed / Blocked / not testable through the UI}, or `none`
 - **Untested:** {scenario — missing prerequisite}, or `none`

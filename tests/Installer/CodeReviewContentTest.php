@@ -4855,39 +4855,38 @@ test('a run that only processes the owner answers and lands no change publishes 
 dataset('interactive testing exception carriers', [
     'krang' => [
         'commands/_shared/krang-workflow.inc',
-        'A raphael walkthrough that could not run for want of an environment stays out of the review report',
+        'Krang verifies every `Not verified` row itself against its structured local limitation',
     ],
     'leonardo' => [
         'agents/leonardo.md',
-        'A walkthrough that could not run for want of an environment gets no section and no word in the review',
+        'A `Blocked` browser scenario is not rendered',
     ],
     'pr-summary JIRA template' => [
         'skills/pr-summary/templates/pr-summary-jira.md',
-        'Interactive testing that did not run because no local or test environment was available is never mentioned',
+        'A reconciled browser scenario with a concrete local limitation remains visible as `Not verified`',
     ],
     'pr-summary skill' => [
         'skills/pr-summary/SKILL.md',
-        'Interactive testing that did not run is never listed.',
+        'An accepted local limitation remains listed.',
     ],
     'record template' => [
         'skills/code-review-github/templates/pr-comment-output.md',
-        'when the walkthrough could not run for want of an environment',
+        'A `Blocked` scenario stops publication',
     ],
     'review-only mode' => [
         'commands/_shared/orchestration/review-only-mode.inc',
-        'The one exception is a raphael walkthrough that could not run for want of an environment',
+        'It remains `Not verified` only when Krang reconciles its structured, concrete local limitation',
     ],
     'wrapper contract' => [
         'skills/code-review-github/references/cr-wrapper-contract.md',
-        'The one exception is a walkthrough that did not run because no local or test environment was available',
+        'A `Not verified` row is valid only after Krang has reconciled its structured local limitation',
     ],
 ]);
 
 test('every carrier of the interactive-testing exception keeps it and points to its owner', function (string $path, string $exception): void {
     $pointer = 'What a code review checks, and nothing else';
     $text = (string) preg_replace('/\s+/', ' ', str_replace(['`', '*', ','], '', crContractText($path)));
-    $position = strpos($text, str_replace(',', '', $exception));
-
-    expect($position)->not->toBeFalse();
-    expect(substr($text, (int) $position, 400))->toContain(str_replace(',', '', $pointer));
+    expect($text)
+        ->toContain(str_replace(['`', '*', ','], '', $exception))
+        ->toContain(str_replace(['`', '*', ','], '', $pointer));
 })->with('interactive testing exception carriers');

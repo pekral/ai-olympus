@@ -5,6 +5,7 @@ set -euo pipefail
 usage() {
   printf '%s\n' 'Usage: review-dispatch.sh --files <path|-> [--interactive-testing-off]' >&2
   printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested>' >&2
+  printf '%s\n' '       review-dispatch.sh --verify-scenarios <round-plan.json> <round-report.json>' >&2
   printf '%s\n' '       review-dispatch.sh --coverage-ci <default-manifest.json> <pr.json> <pinned> <checked-out-sha|empty>' >&2
 }
 
@@ -41,6 +42,87 @@ verify_heads() {
     return 0
   fi
   printf 'blocked=%s\n' "$reason" >&2
+  return 1
+}
+
+verify_scenarios() {
+  local plan="$1" report="$2" result
+  if [[ ! -r "$plan" || ! -r "$report" ]]; then
+    printf '%s\n' 'status=blocked' 'reason=round scenario plan or report is unreadable' >&2
+    return 1
+  fi
+
+  result="$(jq -r -n --slurpfile plan "$plan" --slurpfile report "$report" '
+    def nonempty: type == "string" and length >= 1;
+    def head: type == "string" and test("^[0-9a-f]{40}$");
+    def round: nonempty;
+    def plan_row:
+      type == "object"
+      and (keys == ["channel", "id", "input", "scenario"])
+      and (.id | type == "string" and test("^[a-z][a-z0-9-]*$"))
+      and (.scenario | nonempty)
+      and (.input | nonempty)
+      and (.channel | IN("browser", "http"));
+    def report_row:
+      type == "object"
+      and (keys == ["channel", "exception", "id", "input", "observation", "scenario", "verdict"])
+      and (.id | type == "string" and test("^[a-z][a-z0-9-]*$"))
+      and (.scenario | nonempty)
+      and (.input | nonempty)
+      and (.channel | IN("browser", "http"))
+      and (.verdict | IN("Passed", "Failed", "Partial", "Not verified"))
+      and (.observation | nonempty)
+      and (.exception == null or (
+        (.exception | type == "object")
+        and (.exception | keys == ["reason", "scope", "unavailable_prerequisite"])
+        and (.exception.scope == "local")
+        and (.exception.reason | nonempty)
+        and (.exception.unavailable_prerequisite | nonempty)
+      ));
+    def plan_document:
+      type == "object"
+      and (keys == ["head", "round", "scenarios"])
+      and (.head | head)
+      and (.round | round)
+      and (.scenarios | type == "array" and length >= 1 and all(.[]; plan_row))
+      and ([.scenarios[].id] | length == (unique | length));
+    def report_document:
+      type == "object"
+      and (keys == ["head", "round", "scenarios"])
+      and (.head | head)
+      and (.round | round)
+      and (.scenarios | type == "array" and length >= 1 and all(.[]; report_row))
+      and ([.scenarios[].id] | length == (unique | length));
+    if ($plan | length) != 1 or ($report | length) != 1 then
+      "round scenario plan or report is unreadable"
+    elif ($plan[0] | plan_document | not) or ($report[0] | report_document | not) then
+      "round scenario data is malformed"
+    elif $plan[0].head != $report[0].head or $plan[0].round != $report[0].round
+      or $plan[0].scenarios != [$report[0].scenarios[] | {id, scenario, channel, input}] then
+      "reported scenarios do not exactly match the round plan"
+    elif any($report[0].scenarios[];
+      .verdict == "Not verified"
+      and (.channel != "browser"
+        or .exception == null
+        or ([.observation, .exception.reason, .exception.unavailable_prerequisite] | join(" ")
+          | test("automated tests|same code path|not done in this walkthrough|another input channel|missing sign-in|missing test data|missing local table"; "i")))) then
+      "Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data"
+    elif any($report[0].scenarios[]; .verdict != "Not verified" and .exception != null) then
+      "only Not verified may carry a local limitation"
+    else
+      "status=verified\nscenarios=\($plan[0].scenarios | length)"
+    end
+  ')" || {
+    printf '%s\n' 'status=blocked' 'reason=round scenario data is malformed' >&2
+    return 1
+  }
+
+  if [[ "$result" == $'status=verified\nscenarios='* ]]; then
+    printf '%s\n' "$result"
+    return 0
+  fi
+
+  printf 'status=blocked\nreason=%s\n' "$result" >&2
   return 1
 }
 
@@ -143,6 +225,33 @@ self_test() (
   [[ "$output" == 'blocked=pinned head missing or invalid' ]]
   printf '%s\n' 'ok    selected review evidence must match the pinned and live heads'
 
+  jq -n --arg head "$head" '{head: $head, round: "round-1", scenarios: [
+    {id: "upload-combined", scenario: "Upload one CSV with new and existing contacts.", channel: "browser", input: "CSV upload"},
+    {id: "unsubscribe-link", scenario: "Use the unsubscribe link from the contact page.", channel: "browser", input: "contact-page link"}
+  ]}' >"$fixture/scenario-plan.json"
+  jq '. + {scenarios: [
+    (.scenarios[0] + {verdict: "Passed", observation: "The combined CSV import completed in the local browser.", exception: null}),
+    (.scenarios[1] + {verdict: "Not verified", observation: "The link remains visibly unverified.", exception: {scope: "local", reason: "The local environment cannot start the external provider callback.", unavailable_prerequisite: "provider callback service"}})
+  ]}' "$fixture/scenario-plan.json" >"$fixture/scenario-report.json"
+  output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
+  [[ "$output" == $'status=verified\nscenarios=2' ]]
+  jq '.scenarios = [.scenarios[0]]' "$fixture/scenario-report.json" >"$fixture/scenario-missing.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-missing.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=reported scenarios do not exactly match the round plan' ]]
+  jq '(.scenarios[0].channel) = "http"' "$fixture/scenario-report.json" >"$fixture/scenario-wrong-channel.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-wrong-channel.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=reported scenarios do not exactly match the round plan' ]]
+  jq '(.scenarios[1].exception.reason) = "Covered by automated tests."' "$fixture/scenario-report.json" >"$fixture/scenario-automated.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-automated.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data' ]]
+  jq '(.scenarios[1].exception.unavailable_prerequisite) = "missing test data"' "$fixture/scenario-report.json" >"$fixture/scenario-preparable.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-preparable.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data' ]]
+  jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=round scenario data is malformed' ]]
+  printf '%s\n' 'ok    every planned browser scenario keeps its exact input and needs observed evidence or a concrete local limitation'
+
   printf '%s\n' '{"coverage":{"ci-check":"Changed lines"}}' >"$fixture/manifest.json"
   jq -nc --arg head "$head" --arg url 'https://github.com/acme/app/actions/runs/42/job/21' '
     {kind:"pr",headRefOid:$head,repo:{nameWithOwner:"acme/app"},changedFiles:1,files:[{path:"src/Foo.php"}],
@@ -169,6 +278,7 @@ self_test() (
 
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
 if [[ $# == 6 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
+if [[ $# == 3 && "$1" == --verify-scenarios ]]; then shift; verify_scenarios "$@"; exit 0; fi
 if [[ $# == 5 && "$1" == --coverage-ci ]]; then shift; coverage_ci "$@"; exit 0; fi
 
 interactive_off=false
