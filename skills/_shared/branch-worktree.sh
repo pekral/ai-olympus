@@ -285,6 +285,7 @@ self_test() {
 
   repo="$tmp/repo"
   proof="$tmp/proof"
+  export BRANCH_WORKTREE_TEST_PROOF="$proof"
   mkdir -p "$repo"
   (
     cd "$repo" || exit 1
@@ -294,10 +295,11 @@ self_test() {
     git add .gitignore file.txt && git commit -q -m init
     git config core.hooksPath .githooks
     git config core.fsmonitor ./monitor.sh
+    git config core.fsmonitorHookVersion 2
     git checkout -q -b branch
     mkdir -p .githooks
     printf '#!/bin/sh\necho hook >>%s\n' "$proof" >.githooks/post-checkout
-    printf '#!/bin/sh\necho monitor >>%s\nexit 1\n' "$proof" >monitor.sh
+    printf '%s\n' '#!/bin/sh' 'echo monitor >>"$BRANCH_WORKTREE_TEST_PROOF"' 'printf "fixture-token\000/\000"' >monitor.sh
     chmod +x .githooks/post-checkout monitor.sh
     printf 'branch\n' >file.txt
     git -c core.hooksPath=/dev/null add .githooks monitor.sh file.txt
@@ -399,14 +401,22 @@ self_test() {
   run remove --path "$wt" --lock-pid 'x 1' >/dev/null 2>&1
   check 'remove refuses a lock pid that is not a number' "$([[ $? -eq 1 ]] && echo yes || echo no)"
 
-  run open --path "$wt" --head "$head_branch" >/dev/null 2>&1
-  git -C "$repo/$wt" status --porcelain >/dev/null 2>&1
-  check 'the fixture is sound: a plain git status in the worktree runs the file-system monitor of the branch' \
-    "$([[ -e "$proof" ]] && grep -q monitor "$proof" && echo yes || echo no)"
+  if ! run open --path "$wt" --head "$head_branch" >/dev/null; then
+    echo 'FAIL could not open the file-system monitor control worktree' >&2
+    return 1
+  fi
+  # Seed the linked worktree's index explicitly before measuring both controls.
+  git -C "$repo/$wt" update-index --fsmonitor >/dev/null || return 1
   rm -f "$proof"
-  git -C "$repo" worktree remove "$wt" >/dev/null 2>&1
+  out="$(GIT_TRACE_FSMONITOR=1 git -C "$repo/$wt" status --porcelain 2>&1)"
+  rc=$?
+  check 'the fixture is sound: a plain git status in the worktree runs the file-system monitor of the branch' \
+    "$([[ $rc -eq 0 ]] && grep -qx monitor "$proof" 2>/dev/null && echo yes || { printf '%s\n' "$out" >&2; echo no; })"
+  rm -f "$proof"
+  out="$(GIT_TRACE_FSMONITOR=1 git -C "$repo" worktree remove "$wt" 2>&1)"
+  rc=$?
   check 'the fixture is sound: a plain git worktree remove runs the file-system monitor of the branch' \
-    "$([[ -e "$proof" ]] && grep -q monitor "$proof" && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && grep -qx monitor "$proof" 2>/dev/null && echo yes || { printf '%s\n' "$out" >&2; echo no; })"
 
   self_test_system_attributes "$tmp" "$repo" "$head_main" "$head_branch" || failed=1
   self_test_programs || failed=1
