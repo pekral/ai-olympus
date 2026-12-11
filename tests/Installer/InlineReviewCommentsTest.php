@@ -350,7 +350,7 @@ test('April publishes the single verified review through the canonical wrapper w
     $publication = inlineReviewSource('commands/_shared/orchestration/review-publication.inc');
     $orchestration = inlineReviewSource('rules/compound-engineering/orchestration.md');
 
-    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL> --commit-id <reviewed head SHA>')
+    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL> --commit-id <publication head SHA>')
         ->toContain('--reproducer-runs <file> <digest>')
         ->toContain('Keep the canonical actor marker and `AUDIT_TRAIL_ROLE=april`. Publish one GitHub review with')
         ->toContain('no inline comment.')

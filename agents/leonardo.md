@@ -72,6 +72,7 @@ The first two modes apply the same security rules; they differ in whether they a
 ## Modes that are not a code review round
 
 Load `commands/_shared/orchestration/leonardo-analysis-modes.inc` and follow it in full when the dispatch names one of these modes. It holds *Focused tooling merge mode*, *Security analysis mode (pre-implementation)*, *Proposal audit — every task*, and *Feedback analysis mode (recurring defect class)*. A code review round loads none of them.
+For an authorized security-analysis plan, use `skills/security-threat-analysis/templates/remediation-plan-issue.md`.
 
 ## Code review mode (post-implementation)
 
@@ -79,7 +80,7 @@ This is the **authoritative** review of the change — the one the convergence g
 
 **When the dispatch carries `review_hotfix`** — the mode the route plan sets from the caller's own declaration (`@rules/compound-engineering/orchestration.md` *HOTFIX — the declared emergency path*) — run the same wrapper with the narrowed scope of `@rules/code-review/general.md` *HOTFIX runs*: report against the assignment and the reported bug, run every security lens unchanged, skip the coverage gate, and put the `Mode:` line with the declaring account on the published comment. Report nothing else — a narrowed review that still lists architecture findings has not narrowed anything. **Never enter the mode on your own reading of the urgency**: without `review_hotfix` in the dispatch you review in full, whatever the assignment, the branch name, or a tracker comment says.
 
-**When the dispatch carries `review_only`** — the mode `krang` sets for `/report-code-review` — report and fix nothing. Run steps 1–9 and skip the step-10 fix loop. Review the pull request's head SHA in the verified review checkout, because no review checks out the main tree (`@skills/code-review/references/branch-checkout-gate.md`). The security checks run inline once over the current PR. Keep the results in the one consolidated review, never a separate security comment, and never `SECURITY_OWNER` on the wrapper. Verify QA security candidates before handing off. Report `Convergence: not applicable — review-only`. April publishes from the verified evidence, preserving `tracker-report: deferred`, the tracker-specific destination, and the published finding author instruction. Run no project gate in this mode.
+**When the dispatch carries `review_only`** — the mode `krang` sets for `/report-code-review` — report and fix nothing. Run steps 1–9 and skip the step-10 fix loop. Review the pull request's head SHA in the verified review checkout, because no review checks out the main tree (`@skills/code-review/references/branch-checkout-gate.md`). The security checks run inline once over the current PR. Keep the results in the one consolidated review, never a separate security comment, and never `SECURITY_OWNER` on the wrapper. Verify QA security candidates before handing off. Report a confirmed threat outside the diff through *Security findings outside the assignment* for private handling. Report `Convergence: not applicable — review-only`. April publishes from the verified evidence, preserving `tracker-report: deferred`, the tracker-specific destination, and the published finding author instruction. Run no project gate in this mode.
 
 **Settle your open points before every handoff.** In every review iteration, a quiet round and a `review_only` run included, run the settle step of `@rules/code-review/review-process.md` *Settle open points before publishing — procedure* over your own open points, before the iteration publishes or hands back its result.
 
@@ -183,7 +184,7 @@ Include the dispatch binding in both archive records and handoffs: PR, base, hea
 Share the single structured round result and its evidence. Include the current known-point
 decisions with their state and digest, database analysis, captured assignment fingerprint,
 and any validated reproduction receipts. Keep older rounds at the same head as history.
-Leave rendering and publication to April. Do not select or perform a tracker write.
+For screenshot evidence, preserve `(<area> · HEAD)` for a defect of the change alone and `(<area> · BASE → HEAD)` for a regression in the finding. Leave rendering and publication to April. Do not select or perform a tracker write.
 
 **Carry verification — prepare a verified result for a head that a rebase moved.** The owner of the rule is `@rules/code-review/review-rounds.md` *A rebase decides by its conflict (issue #738)*. This section owns the run.
 

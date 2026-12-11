@@ -91,7 +91,8 @@ test('report-code-review adds the interactive-testing result to the review repor
         ->toContain('Use the shared round\'s parallel dispatch, verification and consolidation.');
     expect(packageSource('commands/_shared/orchestration/review-publication.inc'))
         ->toContain('saves the accepted scenario plan and exact-head report')
-        ->toContain('Render the reconciled `## Interactive testing`');
+        ->toContain('Render the reconciled `## Interactive testing`')
+        ->toContain('`--scenario-plan <file> --scenario-report <file>`');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('Render `## Interactive testing` from the interactive testing report the caller passes');
     expect((string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md'))

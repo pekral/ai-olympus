@@ -4802,7 +4802,6 @@ test('a run that only processes the owner answers and lands no change publishes 
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
-    $leonardo = packageSource('agents/leonardo.md');
 
     expect($rule)->toContain('**A run that only processes the owner\'s answers and lands no change publishes nothing.**')
         ->and($rule)->toContain('The run publishes no pull-request review, no pull-request comment, and no tracker mirror')
