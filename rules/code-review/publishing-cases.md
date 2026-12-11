@@ -51,7 +51,11 @@ and the public-disclosure checks still apply.
 
 **A review of the round head already on the pull request.** A handoff can be lost after the post landed, so `krang` checks, before it dispatches or retries `publish: now`, whether this round already has its review. It reads two pieces of evidence and never the brief:
 
-1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head. For a carry, verify the original reviewed revision and the exact `Review scope:` naming the old and new heads, and bind the posted review commit to the new live head. Require its assignment fingerprint to match the current binding and its submission to belong to the current publication attempt. An older review is history even when it reviewed the same head.
+1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.
+   For a carry, verify the original reviewed revision and the exact `Review scope:` naming the
+   old and new heads. Bind the posted review commit to the new live head. Require its assignment
+   fingerprint to match the current binding and its submission to belong to the current
+   publication attempt. An older review is history even when it reviewed the same head.
 2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `april` whose target is the same review of this pull request (`#pullrequestreview-`), written for this publication dispatch. `post-inline-review.sh` writes that line itself, and no tracker text reaches the ledger.
 
 A `### april — CR published` section of the brief is a report a person reads and never this evidence.
