@@ -2205,8 +2205,26 @@ Outside the diff.
   check 'a record whose interactive testing has a Passed row beside a Blocked row publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'interactive testing scenario that is Blocked' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-walk-passed.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report.json" run_post "[$f_in]"
   check 'a complete accepted scenario report is visibly rendered before the hidden record' "$(yes_if jq -e '(.body | split("<!-- cr-review-meta")[0] | contains("<strong>Interactive testing</strong>") and contains("| Open the page | Passed | The page opens. |"))' "$tmp/review.json")"
-  META_FILE="$tmp/meta-walk-exception.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report-exception.json" run_post "[$f_in]"
+  local real_jq
+  real_jq="$(command -v jq)"
+  mkdir "$tmp/projection-bin"
+  cat >"$tmp/projection-bin/jq" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == -nr && "${2:-}" == --slurpfile && "${3:-}" == text ]]; then
+  cp "$4" "$SCENARIO_PROJECTION"
+fi
+exec "$REAL_JQ" "$@"
+STUB
+  chmod +x "$tmp/projection-bin/jq"
+  PATH="$tmp/projection-bin:$PATH" REAL_JQ="$real_jq" SCENARIO_PROJECTION="$tmp/scenario-projection.json" \
+    META_FILE="$tmp/meta-walk-exception.md" POST_SCENARIO_PLAN="$tmp/scenario-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-report-exception.json" run_post "[$f_in]"
   check 'a concrete accepted local limitation is visible in the verdict and the scenario rows before the hidden record' "$(yes_if jq -e '(.body | split("<!-- cr-review-meta")[0] | contains("Interactive testing has a local exception: Save the form — The local provider callback cannot start.") and contains("Not verified") and contains("Local limitation: The local provider callback cannot start.") and contains("Unavailable prerequisite: provider callback service."))' "$tmp/review.json")"
+  check 'the publication check receives the scenario text, verdict, observation and local reason' "$([[ $rc -eq 0 ]] && yes_if jq -e '
+    index("Save the form") != null and index("Not verified") != null
+    and index("The local provider callback cannot start.") != null
+    and any(.[]; startswith("The form remains visibly unverified. Local limitation: "))
+  ' "$tmp/scenario-projection.json" || echo no)"
   jq --arg stale 2222222222222222222222222222222222222222 '.head = $stale' "$tmp/scenario-plan.json" >"$tmp/scenario-stale-plan.json"
   jq --arg stale 2222222222222222222222222222222222222222 '.head = $stale' "$tmp/scenario-report.json" >"$tmp/scenario-stale-report.json"
   META_FILE="$tmp/meta-walk-passed.md" POST_SCENARIO_PLAN="$tmp/scenario-stale-plan.json" POST_SCENARIO_REPORT="$tmp/scenario-stale-report.json" run_post "[$f_in]"
