@@ -178,13 +178,13 @@ The table lists the agents in this checkout. Each agent's default model tier com
 |---|---|---|---|---|
 | <img src="assets/agents/thumbnails/krang.png" alt="Krang avatar" width="40"> | `krang` | orchestrates delivery, gathers context, and owns the assignment verdict | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/donatello.png" alt="Donatello avatar" width="40"> | `donatello` | implementer, opens a draft PR | `sonnet` · high | `gpt-5.6-terra` · high |
-| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | reviews code and publishes the consolidated findings | `opus` · high | `gpt-6.1-sol` · high |
+| <img src="assets/agents/thumbnails/leonardo.png" alt="Leonardo avatar" width="40"> | `leonardo` | reviews code and consolidates the verified findings | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/splinter.png" alt="Splinter avatar" width="40"> | `splinter` | independent security reviewer, read-only | `opus` · high | `gpt-6.1-sol` · high |
 | <img src="assets/agents/thumbnails/baxter.png" alt="Baxter Stockman avatar" width="40"> | `baxter` | test view of a review, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/raphael.png" alt="Raphael avatar" width="40"> | `raphael` | acceptance tester on a local instance, read-only | `sonnet` · medium | `gpt-6-luna` · medium |
 | <img src="assets/agents/thumbnails/michelangelo.png" alt="Michelangelo avatar" width="40"> | `michelangelo` | page redesign proposal | `opus` · high | `gpt-6-astra` · high |
 | <img src="assets/agents/thumbnails/casey.png" alt="Casey Jones avatar" width="40"> | `casey` | advisory database report, read-only | `sonnet` · high | `gpt-6-luna` · high |
-| <img src="assets/agents/thumbnails/april.png" alt="April O’Neil avatar" width="40"> | `april` | final tracker report and announcements | `sonnet` · medium | `gpt-6-luna` · medium |
+| <img src="assets/agents/thumbnails/april.png" alt="April O’Neil avatar" width="40"> | `april` | writes technical reviews, tracker reports and announcements | `sonnet` · medium | `gpt-6-luna` · medium |
 
 Role boundaries, the handoff contract, and the avatar assets are in [`docs/agents.md`](docs/agents.md). Running a single specialist, the six command workflows, and how agents hand work over are in [`docs/workflows.md`](docs/workflows.md).
 

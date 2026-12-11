@@ -492,19 +492,13 @@ test('leonardo references the laravel security audit workflow for existing-app a
     expect($content)->toContain('@skills/laravel-security/references/audit-workflow.md');
 });
 
-test('leonardo standalone publishing routes to the tracker-matching CR channel, not always GitHub (issue #691)', function (): void {
-    $content = packageSource('agents/leonardo.md');
+test('the reporting agent routes the verified technical review and tracker summary', function (): void {
+    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
+    $reporter = packageSource('agents/april.md');
 
-    // Standalone mode must route to the tracker-specific publish channel, not always GitHub.
-    expect($content)->toContain('skills/code-review-github/scripts/upsert-comment.sh');
-    expect($content)->toContain('skills/code-review-jira/scripts/upsert-comment.sh');
-    expect($content)->toContain('supported JIRA intermediate source');
-    expect($content)->toContain('converts it to ADF');
-    expect($content)->toContain('@skills/code-review-bugsnag/SKILL.md');
-    // Must not hardcode GitHub as the only standalone publish channel.
-    expect($content)->not->toContain('a GitHub PR URL is available does it publish directly');
-    // The tracker-matching routing must be explicit.
-    expect($content)->toContain('tracker-matching');
+    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL>')
+        ->and($reporter)->toContain('skills/code-review-jira/scripts/upsert-comment.sh')
+        ->toContain('skills/code-review-bugsnag/scripts/upsert-comment.sh');
 });
 
 test('leonardo never runs the CR wrapper standalone before the fix loop gates it', function (): void {
@@ -521,10 +515,7 @@ test('leonardo never runs the CR wrapper standalone before the fix loop gates it
 
     // Step 8 points at the loop as the single publish site — never step 3.
     expect($leonardo)->not->toContain('The tracker wrapper publishes it as part of step 3');
-    expect($leonardo)->toContain(
-        'Publishing happens exactly once, at convergence, inside the step-10 loop '
-        . '(`commands/_shared/orchestration/process-code-review.inc` *Completion*) — never here, and never in step 3.',
-    );
+    expect($leonardo)->toContain('Store the verified evidence for April');
 
     // Steps 5 and 7 fold into every loop iteration, so their findings gate convergence.
     expect($leonardo)->toContain('Fold their findings into **every** iteration of the step-10 loop');

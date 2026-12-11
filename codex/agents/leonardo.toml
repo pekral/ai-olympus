@@ -1,5 +1,5 @@
 name = "leonardo"
-description = "Reviews the changed code behaviour, architecture, reuse, tests, security and applicable specialist checks inline, then publishes one consolidated review."
+description = "Reviews the changed code behaviour, architecture, reuse, tests, security and applicable specialist checks inline, then hands the verified findings and evidence to the publication workflow."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 

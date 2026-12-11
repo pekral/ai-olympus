@@ -87,9 +87,9 @@ test('both review templates render the carry form of the review scope line', fun
     'the review output template' => ['skills/code-review/templates/review-output.md'],
 ]);
 
-test('leonardo owns the one carry publish, and krang and the merge request start it', function (): void {
+test('Leonardo verifies the carry and April publishes the carried result', function (): void {
     $leonardo = packageSource('agents/leonardo.md');
-    $start = rebaseTextPosition($leonardo, '**`publish: carry`');
+    $start = rebaseTextPosition($leonardo, '**Carry verification');
     $section = substr($leonardo, $start, rebaseTextPosition($leonardo, '## Review worktree') - $start);
 
     expect($section)

@@ -2952,7 +2952,7 @@ test('every CR wrapper and template renders the Database Analysis section for ei
     // runs no MySQL query lens and points at the advisory `casey` report instead.
     $leonardo = packageSource('agents/leonardo.md');
     expect($leonardo)->toContain('Include the advisory database work in this review.');
-    expect($leonardo)->toContain('the `## Database report` section from your inline advisory analysis');
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))->toContain('applicable `## Database report`');
 });
 
 test('a Blade or Livewire diff triggers all three frontend lenses (issue #60)', function (): void {
@@ -4486,19 +4486,14 @@ test('the JIRA CR wrapper keeps technical findings off the ticket (issue #118)',
     expect($jira)->not->toContain('no status line');
 });
 
-test('a standalone leonardo review on a JIRA source publishes its findings to the pull request (issue #118)', function (): void {
-    $leonardo = packageSource('agents/leonardo.md');
+test('a Jira source keeps technical findings on its pull request and a non-technical tracker report', function (): void {
+    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
+    $reviewer = packageSource('agents/leonardo.md');
+    $reporter = packageSource('agents/april.md');
 
-    // On the base branch a JIRA source routed the severity-sorted findings, with their counts and
-    // code references, straight onto the ticket — the one remaining path that bypassed the split.
-    expect($leonardo)->toContain('**two publications, and the split between them is not optional.**');
-    expect($leonardo)->toContain('The severity-sorted findings go to the **linked GitHub pull request**');
-    expect($leonardo)->toContain('**Never publish the severity-sorted findings, the counts, or the code references to the JIRA ticket**');
-
-    // The tracker-matching routing issue #691 added is preserved: the JIRA helper still publishes,
-    // it just publishes the non-technical summary rather than the findings.
-    expect($leonardo)->toContain('skills/code-review-jira/scripts/upsert-comment.sh --create <JIRA-KEY> -');
-    expect($leonardo)->toContain('composed by `@skills/pr-summary/SKILL.md`');
+    expect($publication)->toContain('Publish one GitHub review')
+        ->and($reviewer)->toContain('Technical findings belong to the linked PR.')
+        ->and($reporter)->toContain('Take the supplied verified read-back of the published review');
 });
 
 test('issue context analysis uses the canonical tracker decision rule in both assignment gates', function (): void {
@@ -4611,14 +4606,14 @@ test('the confirmed JIRA account of the author reaches every orchestrated JIRA p
     $shape = packageSource('skills/pr-summary/references/jira-shape.md');
     $line = '`jira author account: <id|none>`';
 
-    expect($krang)->toContain('**JIRA author account:** before every dispatch that publishes a JIRA comment through `pr-summary`')
+    expect($krang)->toContain('**JIRA author account:** when first resolving the Jira publication destination and PR authors')
         ->and($krang)->toContain('run `skills/code-review-jira/scripts/person-match.sh lookup --pr <PR-URL> --jira-key <KEY>`')
         ->and($krang)->toContain('as your own line `jira author account: <id>` in that dispatch prompt, outside every fenced block')
         ->and($krang)->toContain('A `krang` started as a subagent runs no lookup and names `jira author account: none`')
         ->and($boundary)->toContain('run `skills/code-review-jira/scripts/person-match.sh lookup` only as *JIRA author account* directs')
         ->and($shape)->toContain('names the result as its own dispatch line ' . $line);
 
-    foreach (['agents/april.md', 'agents/leonardo.md'] as $reader) {
+    foreach (['agents/april.md'] as $reader) {
         expect(packageSource($reader))->toContain($line)
             ->and(packageSource($reader))->toContain('only from `krang`\'s own dispatch line');
     }
@@ -4731,14 +4726,12 @@ test('every code-review report is published as a new comment on each destination
         ->and(preg_match_all($updateInPlace, $prSummary))->toBe(0);
     expect($severalPullRequests)->toContain('3. Never copy a group, or any other line, out of an earlier comment into the new one.')
         ->and($severalPullRequests)->not->toContain('Carry every other pull request\'s group over verbatim');
-    expect($krang)->toContain('It publishes the one CR report from the brief as a new pull-request review, through '
-        . '`post-inline-review.sh post --meta-file`')
+    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
+    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL>')
+        ->toContain('Publish one GitHub review')
         ->and($krang)->toContain('`pr-summary` publishes it as a new comment (`--create`), so the tracker comment of an earlier run stays unchanged')
         ->and(preg_match_all($updateInPlace, $krang))->toBe(0);
-    expect(substr_count($leonardo, 'skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>'))->toBe(0)
-        ->and(substr_count($leonardo, 'post-inline-review.sh post <PR-NUMBER|URL> --commit-id <reviewed head SHA> --meta-file '
-            . '<record-file> --walkthrough-file <walkthrough-file> <findings-file>'))->toBe(1)
-        ->and(substr_count($leonardo, 'without `--create`'))->toBe(0);
+    expect($leonardo)->not->toContain('post-inline-review.sh post');
     expect($rule)->toContain(
         '**That one report is new on every run.** On GitHub every run posts a new pull-request review and never edits an earlier one.',
     )
@@ -4848,17 +4841,13 @@ test('a run that only processes the owner answers and lands no change publishes 
         ->and($skill)->toContain('and report each processed answer and that nothing was published')
         ->and($skill)->not->toContain('runs no new review round:**');
 
-    expect($leonardo)->toContain('The owner-answers case of `@rules/code-review/general.md` *One published comment per review run* publishes nothing.');
+    expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('Skip publication for the owner-answers case');
 });
 
 dataset('interactive testing exception carriers', [
     'krang' => [
         'commands/_shared/orchestration/review-scenario-contract.inc',
         '`Not verified` stays visible and prevents a clean verdict',
-    ],
-    'leonardo' => [
-        'agents/leonardo.md',
-        'A `Blocked` browser scenario is not rendered',
     ],
     'pr-summary JIRA template' => [
         'skills/pr-summary/templates/pr-summary-jira.md',
@@ -4875,6 +4864,10 @@ dataset('interactive testing exception carriers', [
     'review-only mode' => [
         'commands/_shared/orchestration/review-only-mode.inc',
         'It remains `Not verified` only when Krang reconciles its structured, concrete local limitation',
+    ],
+    'technical publisher' => [
+        'commands/_shared/orchestration/review-publication.inc',
+        'A `Blocked` browser scenario is not rendered',
     ],
     'wrapper contract' => [
         'skills/code-review-github/references/cr-wrapper-contract.md',

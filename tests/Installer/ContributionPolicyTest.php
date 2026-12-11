@@ -108,7 +108,6 @@ test('every step that generates text or promotes the pull request applies the ru
 
     $promotingSteps = [
         'commands/_shared/orchestration/review-ready-to-merge-signal.inc',
-        'agents/leonardo.md',
         'commands/_shared/orchestration/fast-run.inc',
     ];
 
@@ -155,8 +154,7 @@ test('one rule owns what stays unpublished in a foreign repository and every rev
 
     $publishSteps = [
         'skills/code-review-github/references/cr-wrapper-contract.md' => 'post no review, no inline comment, and no tracker summary in that repository',
-        'agents/leonardo.md' => 'publish nothing there, neither the review nor the tracker summary, and carry the record in your handoff',
-        'commands/_shared/orchestration/process-code-review.inc' => 'then publish nothing there and put the review in the completion report',
+        'commands/_shared/orchestration/review-publication.inc' => 'publish nothing there, neither the review nor the tracker summary',
         'commands/_shared/orchestration/review-round-three-deferral.inc' => 'file nothing there: the Moderate is fixed or judged outside the assignment',
         'skills/pr-summary/SKILL.md' => 'publish nothing in that repository',
     ];

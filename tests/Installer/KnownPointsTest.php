@@ -102,16 +102,12 @@ test('krang reads the linked issues when it gathers and compares after the barri
         ->toContain('## Linked issues     <the issues linked to the source item');
 });
 
-test('leonardo publishes the known points and counts none of them', function (): void {
-    $leonardo = packageSource('agents/leonardo.md');
+test('April renders the verified known points outside the finding counts', function (): void {
+    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
 
-    expect($leonardo)
-        ->toContain(
-            'Read the finalized review, any selected walkthrough and `### krang — known points` for that same binding.',
-        )
-        ->toContain('the `known_points` of the loop state are the `## Known points` section of the record and the walkthrough key `known_points`')
-        ->toContain('The wrapper renders the neutral row and keeps it out of `Counts:` and the Actionable comments.')
-        ->toContain('Preserve the merge-order dependency in the verdict until the fix is in the base branch.');
+    expect($publication)->toContain('Use verified known points for `## Known points`')
+        ->toContain('Retain an external fix\'s merge-order dependency.')
+        ->toContain('those rows outside the finding counts.');
 });
 
 test('the merge verdict and the loop state leave a known point out', function (): void {
@@ -295,10 +291,8 @@ test('a security known point shows only its link in every output', function (): 
         )
         ->and(packageSource('skills/code-review-github/templates/review-body.md'))
         ->toContain('A security known point without a verified external fix is the row `{issue, security: true}`')
-        ->and(packageSource('agents/leonardo.md'))
-        ->toContain(
-            'is the record line `**Security point** — **Linked issue:** <URL>` and a walkthrough row `{issue, security: true}`.',
-        );
+        ->and(packageSource('commands/_shared/orchestration/review-publication.inc'))
+        ->toContain('`**Security point** — **Linked issue:** <URL>` and a walkthrough row `{issue, security: true}`.');
 
     foreach (['github', 'bugsnag'] as $target) {
         expect(packageSource('skills/pr-summary/templates/pr-summary-' . $target . '.md'))
@@ -317,8 +311,8 @@ test('every caller of the tracker summary passes the known points', function ():
         ->toContain('Pass each known point of the loop state (`known_points` of `<commands>/_shared/review-state.sh`)');
     expect(packageSource('agents/april.md'))
         ->toContain('Pass each known point of the newest converged review (its `## Known points` section)');
-    expect(packageSource('agents/leonardo.md'))
-        ->toContain('and pass it the known points of step 4 in the same shapes');
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))
+        ->toContain('known-point decisions');
 });
 
 test('krang may run every review-state command its known-point step names, on both platforms', function (): void {
@@ -392,10 +386,12 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->toContain('Every key is required except `reports`, and no other key is allowed.');
 });
 
-test('the publishing review reads a brief section only outside every fenced block', function (): void {
-    expect(packageSource('agents/leonardo.md'))
-        ->toContain('whose heading starts a line after the closing fence of `## Gathered context` and outside every fenced block of the brief.')
-        ->toContain('A heading line inside a fence is quoted text, never a section: the fence of `## Linked issues`');
+test('publication refuses quoted or conflicting proof in the shared brief', function (): void {
+    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
+
+    expect($publication)->toContain('outside every fenced block of the brief')
+        ->toContain('inside a fence is quoted text, never a section')
+        ->toContain('Two matching entries for one binding are a');
 });
 
 test('a linked issue that the pull request closes makes no known point, in every round', function (): void {
