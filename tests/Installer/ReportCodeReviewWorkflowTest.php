@@ -23,12 +23,12 @@ extend those steps in the dispatch prompt');
     expect($krang)->toContain('The subsequent review is read-only and uses the admitted head.');
     expect($leonardo)->toContain('which the branch checkout gate opens (`@skills/code-review/references/branch-checkout-gate.md` step 4)');
     expect($leonardo)->toContain(
-        'Tell the wrapper to publish every comment as a new one, with `--create`, and to leave the comments of an earlier run unchanged.',
+        'April publishes from the verified evidence',
     );
     expect($leonardo)->not->toContain('never to pass `--create`');
-    expect($leonardo)->toContain('When the dispatch carries `tracker-report: deferred`, pass it to the wrapper.');
+    expect($leonardo)->toContain('preserving `tracker-report: deferred`');
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))
-        ->toContain('When the caller passed `tracker-report: deferred`, pass it to the wrapper too');
+        ->toContain('the technical publication writes only the PR review');
     expect((string) file_get_contents($packageDir . '/skills/code-review-jira/SKILL.md'))
         ->toContain('With `tracker-report: deferred`, skip this section and the linked-GitHub-issue mirror below');
     expect($krang)->toContain(
@@ -52,10 +52,10 @@ extend those steps in the dispatch prompt');
         ->not->toContain('## Missing-tests mode');
     expect($leonardo)->toContain('**When the dispatch carries `review_only`**');
     expect($leonardo)->toContain('skip the step-10 fix loop');
-    expect($leonardo)->toContain('review the pull request\'s head SHA in the verified review checkout, because no review checks out the main tree');
+    expect($leonardo)->toContain('Review the pull request\'s head SHA in the verified review checkout, because no review checks out the main tree');
     expect($leonardo)->toContain('The security checks run inline once over the current PR.');
     expect($krang)->toContain('Raphael\'s actual completed walkthrough', 'with `review phase: consolidate`');
-    expect($leonardo)->toContain('pass `review-only` and the published findings to `pr-summary`');
+    expect(packageSource('agents/april.md'))->toContain('Pass `pr-summary` `review-only` and the findings of the published review');
     $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)
         ->toContain('### Review-only run — `Review findings` in place of `How to test`')
@@ -89,8 +89,9 @@ test('report-code-review adds the interactive-testing result to the review repor
     expect(krangContractText())
         ->toContain('run one *Code review round* with `review_only`')
         ->toContain('Use the shared round\'s parallel dispatch, verification and consolidation.');
-    expect(packageSource('agents/leonardo.md'))
-        ->toContain('pass the `raphael` walkthrough report from the brief to the wrapper');
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))
+        ->toContain('saves the accepted scenario plan and exact-head report')
+        ->toContain('Render the reconciled `## Interactive testing`');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('Render `## Interactive testing` from the interactive testing report the caller passes');
     expect((string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md'))
@@ -114,7 +115,7 @@ test('review reports compare explicit requirements from the source and PR conver
         ->toContain('Include the effective requirements comparison from `## Functional Review` in the operator handoff.');
 });
 
-test('review-only mode splits publishing: leonardo publishes the pull-request review and april the tracker report', function (): void {
+test('review-only mode routes technical and tracker publication through April', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
     $leonardo = packageSource('agents/leonardo.md');
@@ -141,10 +142,7 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('the tracker comment URL that `april` returned');
     expect($mode)->not->toContain('the tracker-matching wrapper already publishes both');
 
-    expect($leonardo)
-        ->toContain('When the dispatch carries `tracker-report: deferred`, publish the pull-request review only')
-        ->toContain('leave the tracker report to `april`')
-        ->toContain('Without that line, tell the wrapper to pass `review-only` and the published findings to `pr-summary`');
+    expect($leonardo)->toContain('April publishes from the verified evidence');
 
     expect($april)
         ->toContain('## Review-only reporting')
@@ -170,8 +168,7 @@ test('review-only mode splits publishing: leonardo publishes the pull-request re
         ->toContain('With `tracker-report: deferred`, skip this section');
 
     expect($command)
-        ->toContain('`leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker')
-        ->toContain('report once, after the review, when the source names a tracker.');
+        ->toContain('`leonardo` verifies the findings. `april` publishes the technical pull-request review');
 });
 
 test('review-only tracker reports use the timeline decision and publish new questions separately', function (): void {
@@ -189,4 +186,19 @@ test('review-only tracker reports use the timeline decision and publish new ques
         ->and($template)->toContain('✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje.')
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
         ->and($reply)->toContain('Confirmed product owner mention', 'Confirmed pull request author mention');
+});
+
+test('Jira publication consumes saved answers and accounts after the root verifies freshness', function (): void {
+    $handoff = packageSource('commands/_shared/orchestration/review-publication.inc');
+    $tracker = packageSource('commands/_shared/orchestration/review-only-mode.inc');
+    $reporter = packageSource('agents/april.md');
+
+    expect($handoff)->toContain('timeline decision and previous report ID and version')
+        ->toContain('Save the verified answer, author and date, source reply and')
+        ->toContain('Krang checks the live PR heads, assignment fingerprints, tracker comment')
+        ->toContain('repeat only its affected decision or review step')
+        ->and($tracker)->toContain('Reuse the verified Jira author and manifest product owner')
+        ->toContain('Krang saves the original report snapshot')
+        ->and($reporter)->toContain('the complete saved comment inventory approved for this destination')
+        ->toContain('Use the saved prior report version, verified answers, Jira account fields and prepared snapshot.');
 });

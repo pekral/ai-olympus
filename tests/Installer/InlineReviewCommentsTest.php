@@ -346,29 +346,16 @@ test('the review rule publishes one review on GitHub and moves the machine recor
         ->and($rule)->toContain('Every reader reads the newest trusted report across both homes');
 });
 
-test('leonardo publishes the review through the wrapper only, with no inline comment, and the consent table names the write', function (): void {
-    $leonardo = inlineReviewSource('agents/leonardo.md');
+test('April publishes the single verified review through the canonical wrapper without inline comments', function (): void {
+    $publication = inlineReviewSource('commands/_shared/orchestration/review-publication.inc');
     $orchestration = inlineReviewSource('rules/compound-engineering/orchestration.md');
 
-    expect($leonardo)->toContain(
-        'publish the one pull-request review of a round, and resolve the inline thread an earlier release opened for a fixed finding, '
-        . 'only through `<commands>/_shared/code-review-github/post-inline-review.sh`',
-    )
-        ->and($leonardo)->toContain(
-            'post every finding as an entry of the Actionable comments block of one pull-request review, with no inline comment, '
-            . 'through `<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> '
-                . '--commit-id <reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`',
-        )
-        ->and(substr_count($leonardo, '--reproducer-runs <file> <digest>'))->toBeGreaterThanOrEqual(2)
-        ->and($leonardo)->not->toContain('except the suggested code of a finding')
-        ->and($leonardo)->toContain('That one review is the whole publish: no `cr-comment` pull-request comment is posted.')
-        ->and($leonardo)->toContain('reaches the handoff only')
-        ->and($orchestration)->toContain('(`upsert-comment.sh`, `post-inline-review.sh`, `delete-owned-github-comment.sh`,')
-        ->and($orchestration)->toContain(
-            '| `leonardo` | Publish the findings of a review round in the Actionable comments block of one pull-request review, '
-            . 'with no inline comment, and resolve the inline thread an earlier release opened for a fixed finding | L1 |',
-        )
-        ->and($orchestration)->toContain('A security finding marked `do not file publicly` is never posted on a public repository');
+    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL> --commit-id <reviewed head SHA>')
+        ->toContain('--reproducer-runs <file> <digest>')
+        ->toContain('Keep the canonical actor marker and `AUDIT_TRAIL_ROLE=april`. Publish one GitHub review with')
+        ->toContain('no inline comment.')
+        ->and($orchestration)->toContain('| `april` | Write and publish the technical CR report from a verified round | L1 |')
+        ->toContain('A security finding marked `do not file publicly` is never posted on a public repository');
 });
 
 test('the review loop reads an inline thread of an earlier release as the agent own finding and resolves it through the wrapper', function (): void {

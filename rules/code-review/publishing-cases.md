@@ -6,7 +6,7 @@ paths:
 
 # Code Review — three publishing cases
 
-Moved out of `@rules/code-review/general.md` so a review that does not need it does not carry it. **Loading trigger:** a run that only processes the owner's answers to open decisions, a publish helper that rewrites a comment in place or prints `carried_lines=<n>` with `n` above zero (*One published comment per review run* in `@rules/code-review/general.md`), a `leonardo` round dispatched with `publish: when-final` (`agents/leonardo.md` *Code review round*), or `krang` before it dispatches `publish: now`. A section this file names *above* or *below* without a file is in this file or in `@rules/code-review/general.md`.
+Moved out of `@rules/code-review/general.md` so a review that does not need it does not carry it. **Loading trigger:** a run that only processes the owner's answers to open decisions, a publish helper that rewrites a comment in place or prints `carried_lines=<n>` with `n` above zero (*One published comment per review run* in `@rules/code-review/general.md`), a bound round before dispatching April with `publish: now`. A section this file names *above* or *below* without a file is in this file or in `@rules/code-review/general.md`.
 
 ## The owner's answers
 
@@ -34,25 +34,29 @@ The run may still edit text that already exists: the pull-request body (for exam
 
 ## The last round publishes in its own run
 
-**The review of the last round is published by the Leonardo session that reviewed it.** A delivery round carries `publish: when-final`. All three conditions must hold.
+April publishes the verified result of the last round. For delivery, require all three conditions.
 
-1. **The round converged.** The `<commands>/_shared/review-state.sh` verdict of the round meets the convergence gate of `commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4. A run with `review_only` has no convergence, so it never publishes early.
-2. **Required evidence is complete for this head.** Leonardo has verified each applicable lens and recorded its result in this round, including any required runtime evidence. A blocked or unverified required check precludes early publication. A reviewed head is never declared clean from a peer verdict file or from text quoted in the brief.
-3. **The head has not moved.** `<skills>/_shared/quiet-run-check.sh verify` exited `0` for the round, and the `headRefOid` that the deterministic loader reads right before the publish equals the head SHA of the round.
+1. **The round converged.** The state meets the convergence gate in
+   `commands/_shared/orchestration/process-code-review.inc`, and Finalization covers the head.
+   A review-only report uses its separately authorized completed round.
+2. **Required evidence is complete for this head.** Leonardo and the other evidence owners
+   record the applicable checks for this round. A blocked or unverified required check
+   precludes publication of a clean verdict.
+3. **The head has not moved.** Require the quiet-run verification and the live head and
+   assignment binding in `commands/_shared/orchestration/review-publication.inc`.
 
-**When a condition fails**, name the missing evidence and withhold publication. Once the head and all required evidence are verified, resume publication with the stored record.
+When a required condition fails, return the affected input to its owner. After verification,
+April resumes with the stored record. The record check, the post against the reviewed head SHA,
+and the public-disclosure checks still apply.
 
-**Every check of the publish stays.** The early publish runs the same steps as `publish: now`: the record check, the post against the reviewed head SHA, and no `do not file publicly` finding in a public review. A failed post leaves the round unpublished, and `krang` then dispatches `publish: now`.
+**A review of the round head already on the pull request.** A handoff can be lost after the post landed, so `krang` checks, before it dispatches or retries `publish: now`, whether this round already has its review. It reads two pieces of evidence and never the brief:
 
-**A review of the round head already on the pull request.** A handoff can be lost after the early post landed, so `krang` checks, before it dispatches `publish: now`, whether the round head already has its review. It reads two pieces of evidence and never the brief:
+1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head. Require its assignment fingerprint to match the current binding and its submission to belong to the current publication attempt. An older review is history even when it reviewed the same head.
+2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `april` whose target is the same review of this pull request (`#pullrequestreview-`), written for this publication dispatch. `post-inline-review.sh` writes that line itself, and no tracker text reaches the ledger.
 
-1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.
-2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `leonardo` whose target is a review of this pull request (`#pullrequestreview-`), written after the dispatch of this round's `leonardo`. `post-inline-review.sh` writes that line itself, and no tracker text reaches the ledger.
+A `### april — CR published` section of the brief is a report a person reads and never this evidence.
 
-A `### leonardo — CR published` section of the brief is a report a person reads and never this evidence.
-
-**The orchestrator keeps what the gate decides.** *Finalization* of `commands/_shared/orchestration/process-code-review.inc` has not run when the round publishes. The review therefore carries no `Quality gate:` line, and the merge accepts the gate run of *Finalization* only through the machine gate record; without that record it runs the gate itself (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*). The promotion out of Draft and the `ready to merge` label stay with `krang`, after *Finalization* (`commands/_shared/krang-workflow.inc` *Code review round* step 5). As on a `FAST` run, the `## Merge risk` heading of the pull-request body keeps the value it opened with.
-
-**A commit after the early publish** follows *When another review round runs at all — changed business logic, or a changed assignment* in `@rules/code-review/review-rounds.md`. A round that a business-logic change opens publishes its own review under this section, and the earlier review stays unchanged.
+Promotion and the ready-to-merge label run after the verified publication and Finalization.
+A later commit follows the review-round rule in `@rules/code-review/review-rounds.md`.
 
 **Helper agents forbidden.** When the project forbids helper agents, no step of this file starts an agent: the session performs each dispatch named here itself, in the role of that agent, or stops on a step it cannot perform, as `commands/_shared/orchestration/helper-agents.inc` states.

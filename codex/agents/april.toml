@@ -1,5 +1,5 @@
 name = "april"
-description = "Publishing specialist that prepares announcements and owns the post-convergence what-changed and how-to-test report."
+description = "Publishing specialist for technical CR reports, tracker summaries, and announcements."
 model = "gpt-6-luna"
 model_reasoning_effort = "medium"
 

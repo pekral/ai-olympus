@@ -169,12 +169,12 @@ This step owns the ready-to-merge signal (`@rules/git/pull-requests.md` *Draft p
 **Precondition:** Review loop has converged (step 4's gate: `criticalCount == 0`, `unfulfilledCount == 0`, no undeferred Moderate).
 
 - **Publish nothing in the owner-answers case of `@rules/code-review/general.md` *One published comment per review run*:** skip every publish below (no pull-request review, comment, or tracker mirror), edit only the pull-request body or the assignment, and report each processed answer and that nothing was published.
-- **Run the final publishing run inline,** unless `@rules/git/pull-requests.md` *Foreign repository with a contribution policy — a human writes the description* holds back AI text in the pull request's repository: then publish nothing there and put the review in the completion report. Invoke the appropriate CR wrapper directly in this skill's context with publishing enabled — this is the **only** review whose output reaches the PR / issue tracker, and it posts **one** report per destination. The invocation must include the PR URL, the converged state (`criticalCount == 0`, no undeferred Moderate),
-  the `reviewedRevision` and `reviewedDiffFingerprint` baseline of the last iteration (per **Incremental review scope**, so the published comment carries the `Reviewed revision:`, `Reviewed diff fingerprint:`, and `Review scope:` header lines), the parts **PR update** assembled, and the instruction to post the final pull-request review + linked-issue / JIRA mirror per the CR wrapper's contract.
-  When the caller passed `tracker-report: deferred`, pass it to the wrapper too: the final publish then writes the pull-request review only, and the caller publishes the one tracker report after every CR step finished (`@skills/code-review-github/references/cr-wrapper-contract.md` *Non-technical tracker summary*).
-  Do not dispatch as a subagent — run it sequentially in the current context:
-  - GitHub: `@skills/code-review-github/SKILL.md`
-  - JIRA: `@skills/code-review-jira/SKILL.md`
+- Send the verified review evidence, the `reviewedRevision` and `reviewedDiffFingerprint` baseline of the last iteration, and the result of Finalization through
+  `commands/_shared/orchestration/review-publication.inc`. April assembles and publishes the
+  technical report without running a code review wrapper again. With `tracker-report: deferred`,
+  the technical publication writes only the PR review. The bound tracker reporting step uses its
+  verified read-back for the one linked report.
+
 - **The published report is a TL;DR, never a systematic report** — shape in `@rules/code-review/general.md` *One published comment per review run — a TL;DR, not a systematic report*.
 - Share a concise completion report (in-conversation, not on the tracker):
   - PR link

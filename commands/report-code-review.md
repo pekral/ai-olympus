@@ -24,8 +24,8 @@ When the operator requests both review and merge preparation for the same task, 
 
 `commands/_shared/krang-workflow.inc` *Review-only mode — `/report-code-review`* is the one owner of this run. It
 defines which agents run, in which order, what each one publishes, and what the run never does. The split of
-publishing is: `leonardo` publishes the technical pull-request review, and `april` publishes the non-technical tracker
-report once, after the review, when the source names a tracker. Run that
+publishing is: `leonardo` verifies the findings. `april` publishes the technical pull-request review and the
+non-technical tracker report when the source names a tracker. Run that
 mode with the reference, and with the fresh-review request when the user gave `fresh`, and nothing
 else. Do not restate, shorten, or
 extend those steps in the dispatch prompt: a step that this command and the agent definition state

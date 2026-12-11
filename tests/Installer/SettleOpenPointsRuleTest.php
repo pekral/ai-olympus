@@ -215,7 +215,7 @@ test('leonardo runs the settle step and its Bash boundary names the scratch dire
             . '`@rules/code-review/review-process.md` *Settle open points before publishing — procedure* defines them',
         )
         ->toContain('which write only under `.claude/run/settle/<run-id>/`');
-    expect($leonardo)->toContain('**Settle your open points before every publish and every handoff.**');
+    expect($leonardo)->toContain('**Settle your open points before every handoff.**');
 });
 
 test('the settle step is bounded by a per-run check budget and a per-check time limit', function (): void {

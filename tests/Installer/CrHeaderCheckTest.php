@@ -132,15 +132,12 @@ test('the publication step checks the header lines of the record it then publish
         ->and($script)->toContain('the review record was refused by check-cr-header.sh, nothing was published');
 });
 
-test('the standalone review publication in the leonardo agent routes the record through the header check', function (): void {
-    $leonardo = crHeaderCheckSource('agents/leonardo.md');
-    $check = '`@skills/code-review-github/references/cr-wrapper-contract.md` *Check the record before publishing*';
+test('the technical review publication applies the canonical record check', function (): void {
+    $publication = crHeaderCheckSource('commands/_shared/orchestration/review-publication.inc');
 
-    expect(substr_count($leonardo, 'skills/code-review-github/scripts/upsert-comment.sh <PR-NUMBER|URL> -'))->toBe(0)
-        ->and(substr_count($leonardo, 'skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>'))->toBe(0)
-        ->and(substr_count($leonardo, $check))->toBe(1)
-        ->and(substr_count($leonardo, 'after the same record check: a JIRA-sourced review reviews a pull request'))->toBe(1)
-        ->and(substr_count($leonardo, 'check-cr-header.sh'))->toBe(0);
+    expect($publication)->toContain(
+        '`@skills/code-review-github/references/cr-wrapper-contract.md` *Check the record before publishing*',
+    )->toContain('post-inline-review.sh post <PR-NUMBER|URL>');
 });
 
 test('the header block is parsed once, by a shared parser both scripts source', function (): void {
