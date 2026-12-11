@@ -10,7 +10,7 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 82 reusable skills, and ten specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
+AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 82 reusable skills, and nine specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.6 --dev
+composer require pekral/ai-olympus:0.6.7 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -34,7 +34,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.6`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.7`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -244,6 +244,8 @@ composer security-audit      # dependency audit
 Review the [changelog](CHANGELOG.md) before changing the version constraint, save local customizations, and refresh the installed files with `--force --prune` after the update. During `0.x`, a new minor version may change workflow behaviour or installer options. A project upgraded from a release that always installed skills globally clears the old home copies once with `vendor/bin/ai-olympus install --prune-global`, which deletes them by name, immediately and without a backup. See [versions and upgrades](docs/installation.md#versions-and-upgrades) and [where skills are installed](docs/installation.md#where-skills-are-installed).
 
 ## Changelog
+
+In 0.6.7, April publishes technical code reviews from verified review and QA results. Merge preparation checks the current pull request description before marking it ready. Jira review comments group failed tests and checks that still need to run. [AI Olympus 0.6.7](https://github.com/pekral/ai-olympus/releases/tag/0.6.7)
 
 In 0.6.6, Krang takes over context retrieval and the assignment verdict. Leonardo reviews code and publishes the consolidated findings. Review commands rebase stale pull requests after required CI passes on the default tip. The release also validates the combined Czech GitHub report and improves Jira merge-preparation summaries. The API rules spell out how backend-only changes preserve compatibility with the deployed frontend. [AI Olympus 0.6.6](https://github.com/pekral/ai-olympus/releases/tag/0.6.6)
 

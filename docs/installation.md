@@ -8,14 +8,14 @@ Everything on this page describes the **Composer** path. A project without Compo
 
 The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. It runs the full quality checks on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4, and lints every PHP file on PHP 8.2 and 8.3.
 
-Install release `0.6.6` from Packagist:
+Install release `0.6.7` from Packagist:
 
 ```bash
-composer require pekral/ai-olympus:0.6.6 --dev
+composer require pekral/ai-olympus:0.6.7 --dev
 vendor/bin/ai-olympus install --force --prune
 ```
 
-Commit the consuming project's `composer.lock` to keep installations reproducible. The `0.6.6` constraint pins this version. Use `^0.6` to allow `0.6.x` patches. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
+Commit the consuming project's `composer.lock` to keep installations reproducible. The `0.6.7` constraint pins this version. Use `^0.6` to allow `0.6.x` patches. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
 
 ## Global settings and attribution
 
@@ -29,7 +29,7 @@ This sets `includeCoAuthoredBy: false` only when the key is absent and preserves
 
 ## How the Installer Works
 
-The installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and ten agent roles for Claude Code, Codex, Cursor, and Google Antigravity. The [README installation section](../README.md#installation) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
+The installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and nine agent roles for Claude Code, Codex, Cursor, and Google Antigravity. The [README installation section](../README.md#installation) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
 
 When the package is required via Composer, sources are read from `vendor/pekral/ai-olympus/rules` and `vendor/pekral/ai-olympus/skills`. The installer never generates a `CLAUDE.md`; this repository's root `CLAUDE.md` holds maintenance instructions for this repository only. [Claude Code 2.1.277+ reads `AGENTS.md` when `CLAUDE.md` is absent](https://code.claude.com/docs/en/changelog#2-1-277), except on Bedrock, Vertex, and Foundry.
 

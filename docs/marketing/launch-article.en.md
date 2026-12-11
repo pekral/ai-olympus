@@ -94,7 +94,7 @@ the review was published.
 
 ## Why a Composer plugin, not a copied file
 
-The standards ship as a Composer package: 40 rule files and 80 skills, installed into
+The standards ship as a Composer package: 40 rule files and 82 skills, installed into
 `.claude/rules` and `.claude/skills` by a binary.
 
 ```bash
