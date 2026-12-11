@@ -1202,8 +1202,10 @@ cmd_post() {
   fi
 
   # Scan the unwrapped record and decoded public fields, including fields omitted by rendering.
-  jq -n --rawfile meta "$TMP_ROOT/meta.md" --slurpfile walk "$walk_file" --slurpfile listed "$TMP_ROOT/public-findings.json" '
-    [$meta, ($walk[0] | .. | strings), ($listed[0][] | (.reproducer.code // empty), (del(.reproducer) | .. | strings))]' >"$TMP_ROOT/projections.json"
+  jq -n --rawfile meta "$TMP_ROOT/meta.md" --slurpfile walk "$walk_file" --slurpfile listed "$TMP_ROOT/public-findings.json" \
+    --slurpfile scenarios "$TMP_ROOT/scenarios.visible.json" '
+    [$meta, ($walk[0] | .. | strings), ($scenarios[0][] | .[] | strings),
+     ($listed[0][] | (.reproducer.code // empty), (del(.reproducer) | .. | strings))]' >"$TMP_ROOT/projections.json"
   check_public_text "$TMP_ROOT/projections.json"
 
   cr_review_meta_wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"
