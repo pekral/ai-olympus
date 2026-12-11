@@ -95,8 +95,8 @@ overflow evidence under the existing rules. The review finalization still owns D
 
 ### Repair during merge preparation
 
-When the live body check returns exit `3`, `donatello` may repair the description of the bound
-PR. If the body carries the human-description marker, leave it for the author. Choose the
+When the live body check returns exit `3`, repair can proceed on the description of the bound PR.
+If the body carries the human-description marker, leave it for the author. Choose the
 template from the delivery evidence and use the current diff, verified tracker links, and
 recorded review and test evidence. State which results remain unverified. For a standard body,
 use the Merge risk procedure above and its `not computed` form when the classifier cannot run.
