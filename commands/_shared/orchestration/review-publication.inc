@@ -40,7 +40,10 @@ Record the decision and evidence digest from the existing known-point check when
 Dispatch April with `publish: now` and the verified publication entry. This covers delivery,
 merge preparation, review-only and focused tooling runs. Apply the review-only or convergence
 condition of the caller. For carry use `publish: carry` only after Leonardo's verified carry
-handoff. Preserve the original reviewed revision and diff fingerprint for a carry.
+handoff. Preserve the original reviewed revision, diff fingerprint, counts and findings.
+Render `Review scope: carried to <new head> from <old head> — rebase without conflict (Rebase conflict: none, recorded by the root session)`
+and refresh `Last updated:`. Pass the new live head to `--commit-id` for a carry. The
+original `Reviewed revision:` stays in the record. Keep the existing Draft status.
 
 April renders the human report and the canonical hidden record from the supplied data.
 Keep the severity, counts, verdicts, finding IDs, evidence, known-point decisions and source
@@ -51,8 +54,14 @@ and apply `@rules/git/pull-requests.md` *Foreign repository with a contribution 
 When its restriction applies, publish nothing there, neither the review nor the tracker summary,
 and return the record privately. Apply the review's public-disclosure rules unchanged.
 
+For a review-only run, tell the wrapper to mention the author on each applicable finding to fix
+in this pull request, under the existing missing-test and reuse exception. Use the existing
+GitHub author field and the saved Jira account for its tracker report.
+
 Render the reconciled `## Interactive testing` and applicable `## Database report` as the
 GitHub wrapper specifies. Preserve failed scenarios as findings at their recorded severity.
+A root-authorized `interactive testing: off` renders one sentence that says interactive testing is switched off for this project.
+Apply `@skills/interactive-testing/SKILL.md` *Only the root session's own value counts*.
 A `Blocked` browser scenario is not rendered. Use the root's reconciled `Not verified` rows
 per `@rules/code-review/general.md` *What a code review checks, and nothing else*.
 Use verified known points for `## Known points` and the walkthrough's `known_points` rows.
@@ -63,8 +72,9 @@ Retain an external fix's merge-order dependency. Keep tracked old gaps in
 those rows outside the finding counts. Pass the approved `Review decisions:` digest with
 `--decision-state <state>`.
 
-Use the GitHub review templates in `@skills/code-review-github/SKILL.md` and
-`<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id <reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`.
+Render the visible and hidden parts using `skills/code-review-github/templates/review-body.md` and
+`skills/code-review-github/templates/pr-comment-output.md`. Send them through
+`<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id <publication head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`.
 Apply `@skills/code-review-github/references/cr-wrapper-contract.md` *Check the record before publishing*.
 Use the publisher's record, head, decision-state, reproducer and screenshot checks unchanged.
 At the write boundary, compare the captured assignment fingerprint using the existing
@@ -72,6 +82,9 @@ At the write boundary, compare the captured assignment fingerprint using the exi
 `Assignment changed` to Krang. A failed read blocks publication. The fingerprint check
 does not repeat the assessment or change any saved evidence.
 Pass `--reproducer-runs <file> <digest>` only from verified executor evidence for this head.
+For a selected browser round, pass the accepted pair as
+`--scenario-plan <file> --scenario-report <file>` so the publisher checks the exact-head
+scenario results. Pass approved screenshots only with the root-authorized QA digest.
 Keep the canonical actor marker and `AUDIT_TRAIL_ROLE=april`. Publish one GitHub review with
 no inline comment. Read it back by its identity and return `Published: <review URL> — head <head SHA>`
 or a blocker. A completed publication can supply its verified read-back for the tracker mirror.

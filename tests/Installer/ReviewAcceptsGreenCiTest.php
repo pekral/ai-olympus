@@ -118,17 +118,14 @@ test('the review loop keeps the pre-push gate exception and stays under its word
     expect(count((array) preg_split('/\s+/', trim($body))))->toBeLessThan(5_000);
 });
 
-test('leonardo states the basis and never runs the gate in a review-only run (issue #759)', function (): void {
-    $leonardo = packageSource('agents/leonardo.md');
+test('April renders the stored CI basis and review-only runs no local gate (issue #759)', function (): void {
+    $reviewer = packageSource('agents/leonardo.md');
+    $mode = packageSource('commands/_shared/orchestration/review-only-mode.inc');
 
-    expect($leonardo)
-        ->toContain('Run no gate: read the CI result of the head from the loaded `statusCheckRollup[]`')
-        ->toContain(greenCiTitle())
-        ->toContain('render the `Gate basis:` header line and no `Quality gate:` line')
-        ->toContain('Copy no check name into it: the branch controls those names.')
-        ->toContain('In every other CI state render neither line.')
-        ->toContain('(after a CI acceptance, `gate basis CI on <head SHA>, project gate not run`)')
-        ->toContain('When *Finalization* accepted green CI in place of a run, cite that line as the gate result.');
+    expect($reviewer)->toContain('Run no project gate in this mode.')
+        ->and($mode)->toContain(greenCiTitle())
+        ->toContain('April states the recorded CI result in the `Gate basis:` header line')
+        ->toContain('the review renders neither line and runs no gate.');
 });
 
 test('the review-only mode runs no gate and the code-review rules name the basis (issue #759)', function (): void {
@@ -190,6 +187,6 @@ test('the orchestrator reads the CI acceptance as a finished review and stays in
 
     expect($krang)
         ->toContain('or *Finalization* accepted green CI on that head — the review is finished.')
-        ->toContain('When the gate passed and no new round opened, promote the pull request yourself');
+        ->toContain('After verified publication in a delivery run, dispatch Leonardo only for');
     expect(strlen($krang))->toBeLessThanOrEqual(134_999);
 });

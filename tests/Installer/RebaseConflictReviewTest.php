@@ -96,6 +96,9 @@ test('Leonardo verifies the carry and April publishes the carried result', funct
         ->toContain('Read only `krang`\'s own `carry: <old head> <new head>` line')
         ->toContain('Never write `<new head>` into `Reviewed revision:`')
         ->toContain('Run no review lens');
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))
+        ->toContain('Review scope: carried to <new head> from <old head>')
+        ->toContain('Pass the new live head to `--commit-id` for a carry.');
 
     foreach (['commands/_shared/krang-workflow.inc', 'commands/_shared/orchestration/merge-request.inc'] as $path) {
         expect(packageSource($path))->toContain('`publish: carry`');

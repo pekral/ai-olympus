@@ -529,7 +529,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Jira relays explicit operator decisions through a dedicated marker (#870).
         // Re-baselined: browser-scenario exceptions now remain visible only after the
         // round binds the exact observed scenario report to its rendered review record.
-        'rules/code-review/general.md' => '23a909e9b93e358afae60ab4af43d1d8eea39d19fa848720f304dda3981beb29',
+        // Re-baselined: publication of the verified review moves to April.
+        'rules/code-review/general.md' => 'de4fa7f19dfb6ec2bfa09407b6a136b6df530e0c1a0c4c85e0365578e0426098',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

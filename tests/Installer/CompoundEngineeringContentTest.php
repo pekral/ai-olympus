@@ -1113,7 +1113,7 @@ test('an inventory of externally-visible actions and consent levels exists (issu
     expect($krang)->toContain('Merging stays a separate, explicit step (L2,');
 
     $leonardo = packageSource('agents/leonardo.md');
-    expect($leonardo)->toContain('**one** review per run and it carries both lenses');
+    expect($rule)->toContain('| `april` | Write and publish the technical CR report from a verified round | L1 |');
     expect($leonardo)->toContain('so a human owns the disclosure decision (L3)');
 
     $jiraRule = (string) file_get_contents($packageDir . '/rules/jira/general.md');

@@ -66,7 +66,7 @@ test('error detection is the result of the existing blanket or empty catch check
 
 test('the reviewer, the skill, and the wrapper contract render the merge risk line from the script', function (): void {
     expect(mergeRiskSource('agents/leonardo.md'))->toContain(
-        '**Merge-risk agenda:** every review you publish carries one triage grade in its header.',
+        '**Merge-risk agenda:** every review you hand off carries one triage grade in its header.',
     )
         ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Compute it with `<commands>/_shared/classify-risk.sh --merge-risk`, never by judgment')
         ->and(mergeRiskSource('skills/code-review/SKILL.md'))->toContain(
@@ -310,8 +310,9 @@ test('a focused review derives its scope from the trusted classifier and marks i
 test('the orchestrator refuses to converge a focused dispatch whose record lacks the canonical line', function (): void {
     $dispatch = mergeRiskSource('commands/_shared/orchestration/merge-request.inc');
 
-    expect($dispatch)->toContain('A focused dispatch never converges while its published record lacks the canonical line')
-        ->and($dispatch)->toContain('require `focused-marker-canonical=yes`')
+    expect($dispatch)->toContain('dispatch April under `review-publication.inc` to publish it')
+        ->and($dispatch)->toContain('Require `focused-marker-canonical=yes`')
+        ->and($dispatch)->toContain('Keep the merge blocked until the published record passes.')
         ->and($dispatch)->toContain('Then the merge step never needs this ledger')
         ->and(mergeRiskSource('skills/merge-github-pr/references/merge-exemptions.md'))->toContain('The ledger of a run is not read at the merge')
         ->and(mergeRiskSource('skills/_shared/cr-header.sh'))->toContain('focused-marker-canonical=yes|no');

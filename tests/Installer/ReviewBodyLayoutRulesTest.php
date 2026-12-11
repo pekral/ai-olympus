@@ -105,7 +105,7 @@ test('the rule, the wrapper contract, the skill, and the agent point to the one 
     'skills/code-review-github/references/cr-wrapper-contract.md',
     'skills/code-review-github/SKILL.md',
     'skills/code-review-github/templates/pr-comment-output.md',
-    'agents/leonardo.md',
+    'agents/april.md',
 ]);
 
 test('the code review rule owns the visible layout in one place and names the blocks and the limit', function (): void {

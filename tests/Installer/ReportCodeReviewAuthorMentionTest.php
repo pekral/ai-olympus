@@ -30,8 +30,9 @@ test('a review-only run mentions the author of the changes on each finding to fi
         ->toContain('When the review has no point to resolve, render one sentence that says so, and no bullets.');
     expect($prSummary)->not->toContain('## Missing tests added');
 
-    expect(packageSource('agents/leonardo.md'))
-        ->toContain('Tell the wrapper to mention the author on each finding to fix in this pull request, so the author fixes it');
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))
+        ->toContain('mention the author on each applicable finding to fix')
+        ->toContain('under the existing missing-test and reuse exception');
 
     expect($donatello)->not->toContain('Missing-tests mode');
     expect($donatello)->not->toContain('Tests done (missing)');

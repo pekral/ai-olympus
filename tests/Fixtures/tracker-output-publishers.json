@@ -1,5 +1,7 @@
 {
     "agents/april.md": [
+        "skills/code-review-github/templates/pr-comment-output.md",
+        "skills/code-review-github/templates/review-body.md",
         "skills/pr-summary/templates/review-questions-comment.md",
         "skills/pr-summary/templates/pr-summary-github.md",
         "skills/pr-summary/templates/pr-summary-jira.md",
@@ -20,8 +22,7 @@
         "skills/_shared/templates/memory-entry-written.md"
     ],
     "agents/leonardo.md": [
-        "skills/code-review-github/templates/pr-comment-output.md",
-        "skills/code-review-github/templates/review-body.md"
+        "skills/security-threat-analysis/templates/remediation-plan-issue.md"
     ],
     "commands/_shared/orchestration/batch-preparation.inc": [
         "skills/_shared/templates/superseded-pr-pointer.md"

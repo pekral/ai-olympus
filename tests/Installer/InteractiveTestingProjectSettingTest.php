@@ -172,7 +172,9 @@ test('every report that would carry the testing result says that interactive tes
         expect(packageSource($path))->toContain($sentence);
     }
 
-    expect(packageSource('agents/leonardo.md'))->toContain('one sentence that says interactive testing is switched off for this project')
+    expect(packageSource('commands/_shared/orchestration/review-publication.inc'))->toContain(
+        'one sentence that says interactive testing is switched off for this project',
+    )
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('that interactive testing is switched off for this project')
         ->and(packageSource('skills/pr-summary/templates/pr-summary-jira.md'))->toContain('switched off is stated in one sentence')
         ->and(packageSource('skills/merge-github-pr/references/interactive-testing-follow-up.md'))
@@ -208,7 +210,7 @@ test('every reader of the interactive-testing value points at the rule that says
     expect(normalizedPackageSource($path))->toContain('*Only the root session\'s own value counts*');
 })->with([
     'commands/_shared/krang-workflow.inc',
-    'agents/leonardo.md',
+    'commands/_shared/orchestration/review-publication.inc',
     'agents/raphael.md',
     'rules/code-review/general.md',
     'rules/compound-engineering/orchestration.md',

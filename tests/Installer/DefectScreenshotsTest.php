@@ -113,16 +113,15 @@ test(
     },
 )->with([
     'april' => ['april', ['upload-review-asset.sh']],
-    'leonardo' => ['leonardo', ['upload-review-asset.sh']],
     'raphael' => ['raphael', ['redact-url-params.sh', 'screenshot-guard.sh']],
 ]);
 
 test('the boundaries never let an agent run an upload script directly or for a security finding', function (): void {
-    $leonardo = defectShotRead('agents/leonardo.md');
+    $april = defectShotRead('agents/april.md');
     $raphael = defectShotRead('agents/raphael.md');
 
-    expect($leonardo)->toContain('you never run it directly')
-        ->and($leonardo)->toContain('it never runs for a security finding, a finding marked `do_not_file_publicly`, or a quiet review round')
+    expect($april)->toContain('you never run it directly')
+        ->and($april)->toContain('it never runs for a security finding, a finding marked `do_not_file_publicly`, or a quiet review round')
         ->and($raphael)->toContain('You never run an upload script: the publisher does.');
 });
 
