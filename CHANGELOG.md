@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: Merge preparation and standard merges check the current pull-request description against its template. Preparation can repair invalid descriptions before marking a pull request ready. (#898)
 - 🔧 **Changed**: Jira code-review comments number findings, distinguish failed tests from pending interactive checks, and place the full-change links below the technical marker. Based on the approved comment layout.
 
 ## [0.6.6] - 2026-12-09

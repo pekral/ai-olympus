@@ -92,3 +92,17 @@ Use the normal audit wrapper with `gh pr edit <PR> --body-file <file>` only for 
 update. Apply the body check above and read the updated body back through the GitHub loader. Recheck the closing or
 tracker link after the write. Keep any host-required contribution-policy outline and link or
 overflow evidence under the existing rules. The review finalization still owns Draft promotion.
+
+### Repair during merge preparation
+
+When the live body check returns exit `3`, `donatello` may repair the description of the bound
+PR. If the body carries the human-description marker, leave it for the author. Choose the
+template from the delivery evidence and use the current diff, verified tracker links, and
+recorded review and test evidence. State which results remain unverified. For a standard body,
+use the Merge risk procedure above and its `not computed` form when the classifier cannot run.
+
+Run the explicit template check on the rendered file. Before writing, reload the PR and confirm
+that its head and body still match the snapshot being repaired. Run
+`<commands>/_shared/audit-trail.sh run -- gh pr edit <PR> --body-file <file>` only after exit `0`.
+Read back the live body through the GitHub loader and recheck it. This repair changes only the
+PR body and preserves its tracker links. The merge-preparation workflow owns the ready verdict.
