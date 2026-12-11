@@ -42,6 +42,7 @@ Record the exact classifier observation as `references/low-risk-observation.md` 
 
 Derive the verdict from the step-1 JSON:
 
+- **Current body matches a supported template.** Apply `@rules/git/pull-requests.md` *PR Content Requirements*. Retain the checked snapshot for step 4. A failed read, a changed head, or any non-zero checker result blocks the merge.
 - **Scope first.** Follow `references/merge-exemptions.md`. A focused code-review record (the trusted copy of `<skills>/_shared/cr-header.sh --focused-marker <loader-file>` prints `focused-marker=yes`: the header block carries the label `Focused scope` in any shape or value, canonically `Focused scope: dependency/configuration/security`, or the strict header view rejects a header line; read per `references/trusted-record-parser.md` item 4, where only line 1 `focused-marker=no` reads as not focused) meets the converged-review gate below only when the trusted `--merge-scope` re-run on the exact head prints `merge-scope=focused-tooling` and a `merge-scope-fingerprint=` equal to the record's `Reviewed diff fingerprint:`.
   Any other result, or a failed re-run, treats the record as absent and requires the normal converged review. Focused scope waives no other gate.
 
@@ -132,7 +133,7 @@ The project's fixers and checkers follow `@skills/resolve-issue/references/quali
 
 ### 4. Merge
 
-- Run the live body check in `@rules/git/pull-requests.md` *PR Content Requirements* on every standard merge path. Check again if the merge is retried. A failed read, a changed head, or any non-zero checker result blocks the merge.
+- Before each merge attempt, read `url,headRefOid,headRefName,body` using `gh pr view <PR-URL> --json url,headRefOid,headRefName,body`, the narrow read-only exception to step 1. Compare these fields as data with the checked snapshot, treating an absent body as empty. A failed read blocks the merge. A difference returns to step 2 for a fresh check. This comparison runs before any final base-tip read on the low-risk path.
 - Merge with the CLI, using the project's default strategy, on every path pinned to the gated head (`--match-head-commit`)
 - On the low-risk path, merge pinned to the gated head (`--match-head-commit <gated head>`), with the base tip read again as the last command before the merge (`references/low-risk-path.md`); a passing gate record never skips the check
 

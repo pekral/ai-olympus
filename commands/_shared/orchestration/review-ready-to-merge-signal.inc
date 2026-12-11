@@ -6,7 +6,14 @@ It runs at exactly one moment: the Review loop converged (`commands/_shared/orch
 
 **One pull request never gets it.** A pull request whose body carries the marker `<!-- ai-olympus:contribution-policy=human-description -->` stays a Draft with no `ready to merge` label and an untouched body, because its description waits for its author (`@rules/git/pull-requests.md` *Foreign repository with a contribution policy — a human writes the description*). Skip *Promote the PR out of Draft*, this section, and the merge-risk refresh for it.
 
-The write is unconditional, idempotent, and verified. A zero exit code is not evidence: an external write can be silently blocked in auto-mode.
+### Description before promotion
+
+Before `gh pr ready` or the label write, require the live description check in
+`@rules/git/pull-requests.md` *PR Content Requirements* on the converged head. If it
+fails, report the reason and skip both writes. Merge preparation can repair the description
+in its readiness step and try again. A published code review remains valid evidence for its diff.
+
+The writes are idempotent and verified. A zero exit code is not evidence: an external write can be silently blocked in auto-mode.
 
 ### Pull-request label
 Run every `gh label` and `gh pr edit` command below, and `gh pr ready` in the revert, as `AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- <command>`: the helper appends the one audit line of the write (`@rules/compound-engineering/orchestration.md` *Record the line at the moment of the write*), and the agent appends none by hand.

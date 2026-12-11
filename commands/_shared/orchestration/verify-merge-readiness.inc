@@ -290,7 +290,7 @@ The PR is merge-ready only when all of these hold at the same head:
 - the exact-head project quality gate is green;
 - required CI checks are green, explicitly absent, or satisfied by the verified billing substitution above;
 - the live description passes the check in `@rules/git/pull-requests.md` *PR Content Requirements*;
-- the PR is non-Draft, mergeable, and neither `BEHIND` nor `DIRTY`;
+- the PR is mergeable and neither `BEHIND` nor `DIRTY`;
 - `reviewDecision` is not `CHANGES_REQUESTED`. A GitHub approval is not required on a same-repository PR (`isCrossRepository == false`): the converged review meets the approval check only when the helper-agents check of `skills/merge-github-pr/references/trusted-record-parser.md` keeps Source 2: the trusted report carries no `Review independence:` line, and the resolver answers `helper-agents=allowed` with `source=manifest` or `source=default`. Otherwise report the unmet check as "approval needs a GitHub approval or the operator's instruction (the review was not independent)". A fork PR needs a GitHub approval (`@rules/git/pull-requests.md` *Merging*).
 
 Run the live description check before promotion. On exit `3`, report its diagnostics and have
@@ -299,7 +299,8 @@ merge preparation*. Run the live check again after the repair. A failed read, a 
 or an unresolved validation failure blocks readiness.
 
 Promote the PR out of Draft and label it `ready to merge` only through
-`@skills/process-code-review/SKILL.md`. Never change the status of the source tracker item. Stop here with `Blocked` when any item fails. Never weaken a
+`@skills/process-code-review/SKILL.md`. Verify that the PR is non-Draft before reporting readiness.
+Never change the status of the source tracker item. Stop here with `Blocked` when any item fails. Never weaken a
 gate to manufacture a ready verdict.
 
 ### 4. Run the final review report, then remove superseded comments

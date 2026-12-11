@@ -36,6 +36,20 @@ test('the body check is the one owner of the count, and no rule or skill counts 
     expect(array_keys(array_filter(packageTextFiles(), $countsItself, ARRAY_FILTER_USE_BOTH)))->toBe([]);
 });
 
+test('merge readiness, draft promotion, and standard merge all require the live body check', function (): void {
+    $rules = packageSource('rules/git/pull-requests.md');
+    $readiness = packageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $promotion = packageSource('commands/_shared/orchestration/review-ready-to-merge-signal.inc');
+    $review = packageSource('commands/_shared/orchestration/process-code-review.inc');
+    $merge = packageSource('skills/merge-github-pr/SKILL.md');
+
+    expect($rules)->toContain('`<skills>/_shared/check-pr-body.sh --pull-request <loader-file>`')
+        ->and($readiness)->toContain('an unresolved validation failure blocks readiness')
+        ->and($promotion)->toContain('If it' . "\n" . 'fails, report the reason and skip both writes.')
+        ->and($review)->toContain('*Description before promotion* before `gh pr ready`')
+        ->and($merge)->toContain('Compare these fields as data with the checked snapshot');
+});
+
 test('verbatim security and package content moves to an overflow comment instead of being shortened', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
