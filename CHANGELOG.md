@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- GitHub applies the review publication checks to the text of interactive test scenarios.
 - April prepares and publishes technical review reports from the verified review and QA handoffs. The Jira report reuses the saved tracker timeline, question dispositions, account matches, and publishing snapshot.
 - 🐛 **Fixed**: Merge preparation and standard merges check the current pull-request description against its template. Preparation can repair invalid descriptions before marking a pull request ready. (#898)
 - 🔧 **Changed**: Jira code-review comments number findings, distinguish failed tests from pending interactive checks, and place the full-change links below the technical marker. Based on the approved comment layout.
