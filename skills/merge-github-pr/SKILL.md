@@ -132,6 +132,7 @@ The project's fixers and checkers follow `@skills/resolve-issue/references/quali
 
 ### 4. Merge
 
+- Run the live body check in `@rules/git/pull-requests.md` *PR Content Requirements* on every standard merge path. Check again if the merge is retried. A failed read, a changed head, or any non-zero checker result blocks the merge.
 - Merge with the CLI, using the project's default strategy, on every path pinned to the gated head (`--match-head-commit`)
 - On the low-risk path, merge pinned to the gated head (`--match-head-commit <gated head>`), with the base tip read again as the last command before the merge (`references/low-risk-path.md`); a passing gate record never skips the check
 
