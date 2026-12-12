@@ -73,3 +73,18 @@ test('the acceptance-criteria test contract binds criteria, simplest code, exact
         ->and($review)->toContain('`@rules/code-testing/general.md` *Acceptance-Criteria Test Contract*')
         ->and($donatello)->toContain('Apply `@rules/code-testing/general.md` *Acceptance-Criteria Test Contract*');
 });
+
+test('testing rules isolate named disks, synchronous external jobs, SDK factories, and failure paths', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    $testing = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
+    $laravel = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
+
+    expect($testing)->toContain('Queue::fake([SyncCustomerJob::class])')
+        ->and($testing)->toContain('Storage::disk(\'assets\')')
+        ->toContain('bind a fake factory in the test container')
+        ->toContain('Do not accept a status-code range that includes a server error.')
+        ->toContain('add the direct behavioural test that owns that branch')
+        ->and($laravel)->toContain('Queue::fake([TheExternalJob::class])')
+        ->toContain('Storage::fake(\'assets\')')
+        ->toContain('Never rely on `QUEUE_CONNECTION=sync`');
+});

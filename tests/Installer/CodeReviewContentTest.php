@@ -1171,6 +1171,11 @@ test('code review enforces test isolation against real HTTP and system processes
 
     expect($content)->toContain('Test isolation — no real HTTP, no real system processes');
     expect($content)->toContain('**Real outbound HTTP**');
+    expect($content)->toContain('**Named storage disk is left real**')
+        ->toContain('**Queued external work runs from its caller test**')
+        ->toContain('**An HTTP test accepts a server-error range as its only result**')
+        ->toContain('Severity: **Critical**. The Suggested Fix fakes that exact disk')
+        ->toContain('Severity: **Moderate**. The Suggested Fix asserts the one expected status');
     expect($content)->toContain('**Real system process / external binary or script**');
     expect($content)->toContain('A test must never invoke an external binary or script directly on the system');
     expect($content)->toContain('Http::fake()');
