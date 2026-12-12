@@ -48,9 +48,10 @@ test('the network proxy scan ships a reproducible real Illuminate sync-queue fix
     $recipe = (string) file_get_contents($fixtureDir . '/README.md');
 
     expect((string) file_get_contents($fixtureDir . '/composer.json'))->toContain('"illuminate/queue": "v13.46.0"')
-        ->and((string) file_get_contents($fixtureDir . '/sync-queue-outbound.php'))->toContain('new SyncQueue')
+        ->and((string) file_get_contents($fixtureDir . '/sync-queue-outbound.php.fixture'))->toContain('new SyncQueue')
         ->toContain('setConnectionName(\'sync\')')
         ->toContain('crm.invalid')
+        ->toContain('Could not connect to the loopback proxy.')
         ->and($recipe)->toContain('network-proxy-scan.php --test')
         ->toContain('expected scanner result is exit `4`');
 });

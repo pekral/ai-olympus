@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types = 1);
+
+$autoload = __DIR__ . '/vendor/autoload.php';
+
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Install this fixture runtime with Composer before running it.\n");
+    exit(2);
+}
+
+require $autoload;
+
+use Illuminate\Bus\Dispatcher as BusDispatcher;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Bus\Dispatcher as BusDispatcherContract;
+use Illuminate\Contracts\Container\Container as ContainerContract;
+use Illuminate\Contracts\Events\Dispatcher as EventsDispatcherContract;
+use Illuminate\Events\Dispatcher as EventsDispatcher;
+use Illuminate\Queue\SyncQueue;
+
+final class SyncCustomerJob
+{
+
+    public function handle(): void
+    {
+        $proxy = parse_url((string) getenv('AI_OLYMPUS_NETWORK_PROXY'));
+
+        if ($proxy === false || !isset($proxy['host'], $proxy['port']) || !is_string($proxy['host']) || !is_int($proxy['port'])) {
+            throw new RuntimeException('The loopback proxy address is invalid.');
+        }
+
+        $connection = @stream_socket_client('tcp://' . $proxy['host'] . ':' . $proxy['port']);
+
+        if (!is_resource($connection)) {
+            throw new RuntimeException('Could not connect to the loopback proxy.');
+        }
+
+        try {
+            $written = fwrite($connection, "CONNECT crm.invalid:443 HTTP/1.1\r\nHost: crm.invalid\r\n\r\n");
+
+            if ($written === false) {
+                throw new RuntimeException('Could not write the proxy request.');
+            }
+        } finally {
+            fclose($connection);
+        }
+    }
+
+}
+
+$container = new Container();
+$container->instance(ContainerContract::class, $container);
+$container->instance(BusDispatcherContract::class, new BusDispatcher($container));
+$container->instance(EventsDispatcherContract::class, new EventsDispatcher($container));
+
+$queue = new SyncQueue();
+$queue->setContainer($container);
+$queue->setConnectionName('sync');
+$queue->push(new SyncCustomerJob());
