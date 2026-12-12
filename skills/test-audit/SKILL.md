@@ -124,6 +124,14 @@ The shared checklist for every mode: the authoring gate rejects a new test that 
 3. **Record the removal evidence** for every candidate you would change — every field in `references/audit-report.md` *Removal evidence*. When a critical field is missing, the recommendation is `KEEP` or `NEEDS INVESTIGATION`, never `DELETE`.
 4. **Report, then stop.** Render the report in `references/audit-report.md` *Report*. Edit only after the user approves the candidates, and then one coherent owner-boundary batch per change: delete a test-only seam together with its test, move a retained regression to its owner, consolidate duplicates, and run the focused validation command for each change.
 
+## Network proxy scan
+
+Run the optional proxy scan when a test suite needs independent evidence that its clients do not escape to an external host. It complements framework fakes. It does not replace them.
+
+Run `bash skills/test-audit/scripts/network-proxy-scan.sh --test <test-file> [--previous <test-file>] -- <test-command>` once for each selected test file. The helper starts a rejecting listener on `127.0.0.1`, exports `HTTP_PROXY`, `HTTPS_PROXY`, their lowercase forms and `NO_PROXY` for loopback, then runs the command. It records only the destination host, the supplied test-file label and the preceding label. It never forwards a request or records request bodies, headers or credentials.
+
+Exit `0` means the command passed and the proxy saw no external request. Exit `4` means the command passed but the proxy recorded a request. The report line names the test file, destination host and preceding test. A nonzero runner result stays the runner result. Run the selected suite serially where attribution depends on order. The scanner covers clients that honor proxy variables. Direct sockets and clients that ignore proxy variables remain subject to the existing HTTP, DNS and socket rules.
+
 ## Safety rules
 
 - Never delete a test for its line count, and never optimise for the number of deleted tests.
