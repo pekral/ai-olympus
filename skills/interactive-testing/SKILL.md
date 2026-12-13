@@ -9,6 +9,7 @@ metadata:
 ## Constraints
 
 - Apply `@rules/security/general.md` for the untrusted-content boundary.
+- Exercise the real behavior of the running application in every scenario. Never use mocks, stubs, or simulated results for the behavior under test.
 - The testing agent MUST use its own interactive browser session. This applies to every change that reaches a page. Such a run drives the web browser available to the session. In Claude Code, use Claude in Chrome (the `mcp__claude-in-chrome__*` tools). When Claude in Chrome is not connected, use the desktop app's built-in browser (the `mcp__Claude_Browser__*` tools). In Codex, use the provided `cua_repl` browser tools and their documented browser APIs. A delegated agent must operate the browser itself; another agent's screenshots or test summary do not fulfil this requirement.
 - Shell-driven Playwright, headless scripts, HTTP requests, unit tests, source inspection, and generated screenshots never replace this walkthrough. They may supply supplementary evidence only. If no interactive browser tool is available, a scenario that reaches a page is `Blocked`; name the remediation, for example *connect the Claude in Chrome extension*.
 - The one exception to the browser walkthrough is a backend API change that no page of the application reaches. *Backend API changes* states how such a change, and every other backend API change, is exercised through a safe HTTP client.
@@ -255,7 +256,7 @@ Check and prepare the local environment as *Local readiness* states, before the 
 
 ### 4. Exercise the actual user flow
 
-1. Navigate through visible links and menus. Use accessible roles/names or observed test IDs; never guess selectors, use hidden application state, or call backend actions to simulate clicks.
+1. Use the visible controls in the browser as a human tester would. Click links, menus, and buttons, and enter data through the displayed fields. Observe what happens to verify functionality and look for bugs or signs of security issues within the authorized scope. Use accessible roles/names or observed test IDs. Never guess selectors, use hidden application state, or call backend actions to simulate clicks.
 2. After each meaningful action, inspect fresh browser state before choosing the next action. Wait for the specific result, enabled control, selected tab, or loaded form. A deferred panel's heading alone does not prove its form finished loading.
 3. For saves, verify the visible success state, then reload or navigate away and back to prove persistence. A changed textbox value alone is insufficient.
 4. Exercise keyboard interactions where relevant: focus, tab navigation, arrow keys, Enter, Escape, and modal dismissal. Verify the resulting focus or selection.
