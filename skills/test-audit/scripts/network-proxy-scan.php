@@ -3,6 +3,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/network-proxy-common.php';
+
 /**
  * Run one test command with a loopback proxy that rejects and records outbound HTTP attempts.
  *
@@ -55,7 +57,7 @@ function runScan(array $arguments): int
     stream_set_blocking($socket, false);
     $address = (string) stream_socket_get_name($socket, false);
     $proxyUrl = 'http://' . $address;
-    $environment = array_merge($_ENV, [
+    $environment = proxyEnvironment([
         'HTTP_PROXY' => $proxyUrl,
         'HTTPS_PROXY' => $proxyUrl,
         'http_proxy' => $proxyUrl,
@@ -82,11 +84,7 @@ function runScan(array $arguments): int
         if ($client !== false) {
             stream_set_timeout($client, 1);
             $line = (string) fgets($client);
-            if (preg_match('/^(?:CONNECT\s+([^\s:]+)(?::\d+)?|(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+https?:\/\/([^\/\s:]+))/i', $line, $match) === 1) {
-                $hosts[] = strtolower($match[1] !== '' ? $match[1] : $match[2]);
-            } else {
-                $hosts[] = 'unknown';
-            }
+            $hosts[] = proxyDestinationHost($line);
 
             fwrite($client, "HTTP/1.1 502 Network audit proxy blocked this request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
             fclose($client);

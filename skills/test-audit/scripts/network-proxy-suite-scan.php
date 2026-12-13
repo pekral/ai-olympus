@@ -3,6 +3,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/network-proxy-common.php';
+
 function suiteUsage(): never
 {
     fwrite(STDERR, "Usage: network-proxy-suite-scan.php -- <serial PHPUnit or Pest command> [args...]\n");
@@ -71,6 +73,7 @@ function runSuiteScan(array $command): int
 
     $trace = $temporary . '/lifecycle.jsonl';
     $ini = $temporary . '/tracer.ini';
+    $prepend = $temporary . '/prepend.php';
     $tracer = __DIR__ . '/network-proxy-phpunit-tracer.php.fixture';
     $address = stream_socket_get_name($socket, false);
     if ($address === false) {
@@ -83,10 +86,12 @@ function runSuiteScan(array $command): int
     }
     $proxyUrl = 'http://' . $address;
     file_put_contents($trace, '');
-    file_put_contents($ini, 'auto_prepend_file = ' . $tracer . "\n");
+    file_put_contents($prepend, "<?php\n\n\$original = getenv('AI_OLYMPUS_NETWORK_PROXY_ORIGINAL_PREPEND');\nif (is_string(\$original) && is_file(\$original)) { require_once \$original; }\nrequire_once " . var_export($tracer, true) . ";\n");
+    file_put_contents($ini, 'auto_prepend_file = ' . $prepend . "\n");
     stream_set_blocking($socket, false);
 
-    $environment = array_merge($_ENV, [
+    $scanDirectory = getenv('PHP_INI_SCAN_DIR');
+    $environment = proxyEnvironment([
         'HTTP_PROXY' => $proxyUrl,
         'HTTPS_PROXY' => $proxyUrl,
         'http_proxy' => $proxyUrl,
@@ -96,7 +101,8 @@ function runSuiteScan(array $command): int
         'AI_OLYMPUS_NETWORK_PROXY' => $proxyUrl,
         'AI_OLYMPUS_NETWORK_PROXY_TRACE' => $trace,
         'AI_OLYMPUS_NETWORK_PROXY_AUTOLOAD' => getcwd() . '/vendor/autoload.php',
-        'PHP_INI_SCAN_DIR' => $temporary,
+        'AI_OLYMPUS_NETWORK_PROXY_ORIGINAL_PREPEND' => (string) ini_get('auto_prepend_file'),
+        'PHP_INI_SCAN_DIR' => ($scanDirectory === false ? PATH_SEPARATOR : $scanDirectory . PATH_SEPARATOR) . $temporary,
     ]);
     $pipes = [];
     $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, null, $environment);
@@ -104,6 +110,7 @@ function runSuiteScan(array $command): int
         fclose($socket);
         unlink($trace);
         unlink($ini);
+        unlink($prepend);
         rmdir($temporary);
         fwrite(STDERR, "network proxy suite scan: could not start the test command\n");
 
@@ -122,15 +129,18 @@ function runSuiteScan(array $command): int
         stream_select($read, $write, $except, 0, 1000);
         $client = @stream_socket_accept($socket, 0);
         if ($client !== false) {
-            usleep(10000);
             [$current, $previous] = suiteLifecycle($trace, $offset, $current, $previous);
             stream_set_blocking($client, true);
             stream_set_timeout($client, 1);
             $line = (string) fgets($client);
-            $host = preg_match('/^(?:CONNECT\s+([^\s:]+)(?::\d+)?|(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+https?:\/\/([^\/\s:]+))/i', $line, $match) === 1
-                ? strtolower($match[1] !== '' ? $match[1] : $match[2])
-                : 'unknown';
-            $attempts[] = ['test' => $current ?? 'unattributed', 'host' => $host, 'previous' => $previous];
+            stream_set_blocking($client, false);
+            stream_get_contents($client);
+            $closed = feof($client);
+            if ($closed && $current !== null) {
+                $previous = $current;
+            }
+            $test = $current !== null && !$closed ? $current : 'unattributed';
+            $attempts[] = ['test' => $test, 'host' => proxyDestinationHost($line), 'previous' => $previous];
             fwrite($client, "HTTP/1.1 502 Network audit proxy blocked this request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
             fclose($client);
         }
@@ -147,6 +157,7 @@ function runSuiteScan(array $command): int
     fclose($socket);
     unlink($trace);
     unlink($ini);
+    unlink($prepend);
     rmdir($temporary);
 
     foreach ($attempts as $attempt) {
