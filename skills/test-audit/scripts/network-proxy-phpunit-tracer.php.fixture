@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+$autoload = getenv('AI_OLYMPUS_NETWORK_PROXY_AUTOLOAD');
+$trace = getenv('AI_OLYMPUS_NETWORK_PROXY_TRACE');
+
+if (is_string($autoload) && is_file($autoload)) {
+    require_once $autoload;
+}
+
+if (is_string($trace) && $trace !== '' && interface_exists(\PHPUnit\Event\Tracer\Tracer::class)) {
+    final class AiOlympusNetworkProxyLifecycle
+    {
+        public static function record(string $trace, string $event, string $file): void
+        {
+            $record = json_encode(['event' => $event, 'file' => $file]);
+            if ($record !== false) {
+                file_put_contents($trace, $record . "\n", FILE_APPEND | LOCK_EX);
+            }
+        }
+    }
+
+    final class AiOlympusNetworkProxyTracer implements \PHPUnit\Event\Tracer\Tracer
+    {
+        public function __construct(private readonly string $trace)
+        {
+        }
+
+        public function trace(\PHPUnit\Event\Event $event): void
+        {
+            if ($event instanceof \PHPUnit\Event\Test\PreparationStarted) {
+                $this->record('started', $event->test()->file());
+
+                return;
+            }
+
+            if ($event instanceof \PHPUnit\Event\Test\Finished) {
+                $this->record('finished', $event->test()->file());
+            }
+        }
+
+        private function record(string $event, string $file): void
+        {
+            AiOlympusNetworkProxyLifecycle::record($this->trace, $event, $file);
+        }
+    }
+
+    final class AiOlympusNetworkProxyPreparationSubscriber implements \PHPUnit\Event\Test\PreparationStartedSubscriber
+    {
+        public function __construct(private readonly string $trace)
+        {
+        }
+
+        public function notify(\PHPUnit\Event\Test\PreparationStarted $event): void
+        {
+            AiOlympusNetworkProxyLifecycle::record($this->trace, 'started', $event->test()->file());
+        }
+    }
+
+    final class AiOlympusNetworkProxyFinishedSubscriber implements \PHPUnit\Event\Test\FinishedSubscriber
+    {
+        public function __construct(private readonly string $trace)
+        {
+        }
+
+        public function notify(\PHPUnit\Event\Test\Finished $event): void
+        {
+            AiOlympusNetworkProxyLifecycle::record($this->trace, 'finished', $event->test()->file());
+        }
+    }
+
+    $facade = \PHPUnit\Event\Facade::instance();
+    $facade->registerTracer(new AiOlympusNetworkProxyTracer($trace));
+    $facade->registerSubscribersForCollectedEvents(
+        new AiOlympusNetworkProxyPreparationSubscriber($trace),
+        new AiOlympusNetworkProxyFinishedSubscriber($trace),
+    );
+}
