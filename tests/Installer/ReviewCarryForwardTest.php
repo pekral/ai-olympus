@@ -558,3 +558,14 @@ test(
             ->toContain('shape_case \'body: `Mode: HOTFIX` between two backticks is not covered\' "$CF"');
     },
 );
+
+test('the carry-forward fingerprint of a stacked pull request is self-tested against its own base branch', function (): void {
+    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
+
+    $fingerprintCase = "expect 'a stacked pull request is fingerprinted against its own base tip and not against the default branch'";
+    $decideCase = "decide_case 'a stacked pull request reads its own base branch and carries the findings of the same change forward'";
+
+    expect(substr_count($script, $fingerprintCase))->toBe(1)
+        ->and(substr_count($script, $decideCase))->toBe(1)
+        ->and($script)->toContain('diff_fingerprint "$stacked_head" phase-1 "$stacked_base" 7');
+});

@@ -9,7 +9,7 @@ test('every review checks the pull request against the current default branch be
 
     expect($contract)
         ->toContain('The canonical GitHub loader supplies the PR author, head and base.')
-        ->toContain('Require a verified open PR and `baseRefName` equal to the repository\'s default branch.')
+        ->toContain('Require a verified open PR. Its base is the repository\'s default branch, or another open branch of the same repository')
         ->toContain('The PR\'s recorded `baseRefOid` can lag behind the live ref and does not decide currentness.')
         ->toContain('Confirm that the fetched default tip matches the live GitHub tip')
         ->toContain('The authenticated operator comes only from `gh api user --jq .login`.')
@@ -44,7 +44,7 @@ test('a stale clean pull request can enter review only after an admitted default
         ->toContain('--force-with-lease="refs/heads/<branch>:<old head SHA>"')
         ->toContain('Report `push denied` when the harness denies it.')
         ->toContain('`HEAD` equals the live `headRefOid`')
-        ->toContain('the old head, the new head, the default-branch tip and its CI result')
+        ->toContain('the old head, the new head, the base-branch tip and its CI result')
         ->toContain('Apply *Before running local tools* below for every local install or gate.')
         ->toContain('A missing, incomplete, or adverse result stops the affected PR before executing the command.');
     expect($gate)
@@ -73,4 +73,29 @@ test('a foreign conflicting pull request returns ownership only with verified tr
         ->toContain('The target is supplied only after the caller read the issue\'s current available transitions.')
         ->toContain('action=transitioned')
         ->toContain('audit-trail.sh');
+});
+
+test('a stacked pull request is reviewed against the tip of its own base branch and is never retargeted', function (): void {
+    $contract = packageSource('skills/code-review/references/pre-review-branch-currentness.md');
+    $template = packageSource('skills/code-review/templates/rebase-required.md');
+    $reviewRule = packageSource('rules/code-review/general.md');
+
+    expect($contract)
+        ->toContain('## Stacked pull request')
+        ->toContain('It is reviewed against its own base branch. The review never retargets it and never rebases it onto the default branch.')
+        ->toContain('check it exactly as `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* item 1 directs')
+        ->toContain('Never read the base through a ref named after it: use the verified base tip SHA wherever this file names `origin/<default>`.')
+        ->toContain('A base name that fails the check, or a base branch with no live ref on GitHub, is unsupported here.')
+        ->toContain('The conflict routes resolve against the base tip too, never against the default branch.')
+        ->toContain('The review diff is `<base tip>...<head>`. It holds only the commits between the base tip and the head.')
+        ->toContain('*A stack of pull requests — one JIRA comment for the whole stack*')
+        ->toContain('When the base tip has no check run and no commit status, the report names its CI under *Not verified*.')
+        ->toContain('The missing result does not block the rebase or the review.')
+        ->not->toContain('A stacked or other-base PR is unsupported here.');
+    expect($template)
+        ->toContain('the current tip of its base branch `<base-branch>`')
+        ->not->toContain('<default-branch>');
+    expect($reviewRule)
+        ->toContain('or `<base tip>...<head SHA>` for a stacked pull request')
+        ->toContain('Resolve the default-branch base, or the base tip of a stacked pull request,');
 });

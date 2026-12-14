@@ -1300,6 +1300,28 @@ EOF
   pr_fixture "$head" "$fx/c-good.jsonl" '.baseRefOid = null'
   decide_case 'a missing loader base runs the round' "$(round_for 'head unverified')" -- --pr-url "$pr_url"
 
+  # A stacked pull request: the base branch phase-1 holds its own commit above main, and the head adds the reviewed change
+  # above phase-1. The fingerprint is taken against the phase-1 tip, so it covers only the commits above that tip.
+  local stacked_base stacked_head stacked_fp default_fp
+  stacked_base="$(cd "$work" && "${g[@]}" checkout -q --detach main && printf 'phase 1\n' >phase.txt && "${g[@]}" add phase.txt \
+    && "${g[@]}" commit -q -m 'phase 1' && "${g[@]}" rev-parse HEAD)"
+  stacked_head="$(cd "$work" && printf 'base\nchange\n' >app.txt && "${g[@]}" commit -q -am 'phase 2' && "${g[@]}" rev-parse HEAD \
+    && "${g[@]}" checkout -q main)"
+  "${g[@]}" -C "$work" push -q origin "$stacked_base:refs/heads/phase-1" 2>/dev/null
+  set_head "$stacked_head"
+  stacked_fp="$(cd "$work" && SCRATCH=.claude/run/review-carry-forward && trap cleanup EXIT \
+    && diff_fingerprint "$stacked_head" phase-1 "$stacked_base" 7)"
+  default_fp="$(cd "$work" && SCRATCH=.claude/run/review-carry-forward && trap cleanup EXIT \
+    && diff_fingerprint "$stacked_head" main "$base_oid" 7)"
+  out="$stacked_fp $default_fp $fp"
+  expect 'a stacked pull request is fingerprinted against its own base tip and not against the default branch' \
+    "$([[ "$stacked_fp" == "$fp" && "$default_fp" =~ ^[0-9a-f]{40}$ && "$default_fp" != "$fp" ]] && echo 0 || echo 1)"
+  pr_fixture "$stacked_head" "$fx/c-good.jsonl" ".baseRefName = \"phase-1\" | .baseRefOid = \"$stacked_base\""
+  decide_case 'a stacked pull request reads its own base branch and carries the findings of the same change forward' \
+    "$findings_carry and (.reads | index([\"git ls-remote origin refs/pull/7/head refs/heads/phase-1\"]) != null)" -- --pr-url "$pr_url"
+  "${g[@]}" --git-dir="$origin" update-ref -d refs/heads/phase-1
+  set_head "$head"
+
   # No trusted review: none at all, a copied marker of an author without write access, a marker of another actor.
   pr_fixture "$head" /dev/null
   decide_case 'a pull request without a review runs the round' "$(round_for 'no trusted review')" -- --pr-url "$pr_url"
