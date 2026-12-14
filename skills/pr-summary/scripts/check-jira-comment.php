@@ -296,16 +296,17 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         $fixes !== [] ? $author : 'none',
         ...$questionRecipients,
     ], static fn (string $id): bool => $id !== 'none')));
-    // A repeat report can retain the opening mention for a legacy separately
-    // published question. It is not evidence that the new body adds a
-    // question, so only actual current question lines enter $expected.
+    // A repeat report can retain legacy opening mentions while adding a
+    // confirmed recipient for an inline question. The current opening is
+    // therefore checked against the trusted review recipients, not rebuilt.
     $openingRecipients = $reviewOnly ? $allowedQuestionRecipients : $expected;
     $violations = [];
 
     foreach ($lines as $index => $line) {
         $ids = jiraSummaryMentionedIds($line);
         $permitted = match (true) {
-            $index === 0 => array_diff($ids, $openingRecipients) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
+            $index === 0 => array_diff($ids, $openingRecipients) === [] && ($reviewOnly
+                || (count($ids) === count(array_unique($ids)) && $opensSentences($line))),
             in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
             in_array($line, $priorQuestions, true) => true,
             in_array($line, $allQuestions, true) => $ids === [] || (count($ids) === 1
@@ -325,7 +326,7 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         ...$violations,
         ...array_map(
             static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
-            $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
+            $reviewOnly || $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
         ),
         ...array_map(
             static fn (string $line): string => 'mention: a question starts with its confirmed product owner, author or tester: ' . $line,

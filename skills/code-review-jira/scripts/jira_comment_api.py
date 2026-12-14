@@ -648,8 +648,11 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 document = wiki_document(marked_wiki(wiki, marker))
                 require(expected_summary(previous), "prior body is not a review summary")
                 if updated is not None:
+                    previous_questions = review_questions(previous)
+                    current_questions = review_questions(document)
                     stage = "prior questions must keep their exact text"
-                    require(review_questions(previous) <= review_questions(document), "repeat review changed the original questions")
+                    require(all(count <= current_questions[question] for question, count in previous_questions.items()),
+                            "repeat review changed the original questions")
                 if not with_media and any(same_stored_body(previous, candidate, include_media=bool(previous_path))
                                           for candidate in (document, present_review_summary(document, keep_opening=keep_opening))):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
