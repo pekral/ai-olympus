@@ -177,8 +177,7 @@ test('every published page has its own title and description (issue #744)', func
     );
 
     expect(array_keys($values))->toEqualCanonicalizing($pages)
-        ->and(array_filter(array_column($values, 'title')))->toHaveCount(count($pages))
-        ->and(array_filter(array_column($values, 'description')))->toHaveCount(count($pages))
+        ->and([...array_column($values, 'title'), ...array_column($values, 'description')])->not->toContain('')
         ->and(array_unique(array_column($values, 'title')))->toHaveCount(count($pages))
         ->and(array_unique(array_column($values, 'description')))->toHaveCount(count($pages));
 });
