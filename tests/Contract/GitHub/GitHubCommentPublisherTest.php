@@ -621,6 +621,8 @@ test(
 
             if ($accepted) {
                 $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+                assert(is_array($payload));
+                assert(is_string($payload['body'] ?? null));
                 expect($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST')
                     ->and($payload['body'])->toContain($body)
                     ->toContain('<!-- cr-comment:actor=bot -->');
@@ -649,6 +651,8 @@ test('GitHub updates the verified review report when its reviewed revision chang
         ], 'Updated review findings.', options: ['--comment-id', '959', '--report-head', $newHead]);
         $calls = (string) file_get_contents($fixture['calls']);
         $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+        assert(is_array($payload));
+        assert(is_string($payload['body'] ?? null));
 
         expect($result->getExitCode())->toBe(0)
             ->and($calls)->toContain('repos/acme/widgets/issues/comments/959 -X PATCH')

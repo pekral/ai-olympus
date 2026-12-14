@@ -182,6 +182,8 @@ test('review-only tracker reports keep questions and verified documentation in t
         ->toContain('Keep ambiguous or incomplete answers open.')
         ->toContain('A security-relevant question stays open or becomes a finding')
         ->toContain('Preserve each carried question verbatim')
+        ->toContain('operator\'s confirmation of its exact wording, confirmed recipient, and reviewed revision')
+        ->toContain('When it returns `report=hold`, an existing report could not be bound safely')
         ->toContain('On `report=update`, update exactly `previousReportId`.')
         ->toContain('On GitHub pass every confirmed recipient with `--question-recipient`')
         ->toContain('A later round updates the same verified report.')

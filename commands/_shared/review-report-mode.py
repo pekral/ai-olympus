@@ -79,6 +79,7 @@ def jira_topology(source, raw):
 
 def decide(source, pr, args):
     result = {"report": "new", "reason": "timeline-unverified", "previousReportId": None, "replyIds": []}
+    hold = result
     try:
         comments = source["comments"]
         if not isinstance(comments, list) or not all(isinstance(comment, dict) for comment in comments):
@@ -90,31 +91,32 @@ def decide(source, pr, args):
             return result
         prior.sort(key=lambda item: item[0], reverse=True)
         created, report_id, report = prior[0]
+        hold = {**result, "report": "hold", "previousReportId": report_id}
         if len(prior) > 1 and prior[1][0] == created:
-            return result
+            return hold
         result["previousReportId"] = report_id
         head = pr.get("headRefOid", "")
         stored_head = report_revision(report["body"], args.marker_actor or args.actor)
         if not isinstance(head, str) or not OID.fullmatch(head) or stored_head is None:
-            return result
+            return hold
         # A later review stays in the same report. The publisher replaces the
         # verified revision marker after it has re-read this exact report.
         if stored_head != head:
             return {**result, "report": "update", "reason": "head-changed"}
         if source.get("reportTimelineComplete", source.get("commentsComplete")) is not True or source.get("commentParentsComplete") is not True:
-            return result
+            return hold
         if pr.get("commitsComplete") is not True or not isinstance(pr.get("commits"), list):
-            return result
+            return hold
         commits = pr["commits"]
         if not commits or commits[-1].get("oid") != head or not all(OID.fullmatch(c.get("oid", "")) for c in commits):
-            return result
+            return hold
         if any(timestamp(c["committedDate"]) > created for c in commits):
             return {**result, "report": "update", "reason": "newer-commit"}
         if "parentId" not in report or report["parentId"] is not None:
-            return result
+            return hold
         identities = [identity(c["id"]) for c in comments]
         if len(set(identities)) != len(identities):
-            return result
+            return hold
         replies = []
         unrelated = False
         for comment, comment_id in zip(comments, identities):
@@ -122,14 +124,14 @@ def decide(source, pr, args):
                 continue
             when = timestamp(comment.get("createdAt", comment.get("created")))
             if when == created:
-                return result
+                return hold
             if when < created:
                 continue
             parent = comment["parentId"]
             author = comment.get("authorAccountId") if args.tracker == "jira" else comment.get("author")
             body = comment["body"]
             if not isinstance(author, str) or not author or not isinstance(body, str):
-                return result
+                return hold
             # Receipts from the retired question-only writer remain history
             # inputs. They do not cause another report to be created.
             if parent is None and comment_id == args.questions_id and author == args.actor:
@@ -150,7 +152,7 @@ def decide(source, pr, args):
         return {**result, "report": "update", "reason": "only-report-thread-replies",
                 "replyIds": [comment_id for _, comment_id in sorted(replies)]}
     except (AttributeError, KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
-        return result
+        return hold
 
 
 def main():
