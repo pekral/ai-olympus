@@ -11,7 +11,17 @@ const README_DEMO_MAX_SECONDS = 60.0;
 function readmeDemoViolations(string $svg): array
 {
     $body = str_replace('xmlns="http://www.w3.org/2000/svg"', '', $svg);
-    $rules = [
+    $leaks = array_keys(array_filter(readmeDemoLeakPatterns(), static fn (string $pattern): bool => preg_match($pattern, $body) === 1));
+
+    return [...$leaks, ...readmeDemoPromptViolations($body), ...readmeDemoTimeViolations($body)];
+}
+
+/**
+ * @return array<string, string>
+ */
+function readmeDemoLeakPatterns(): array
+{
+    return [
         'e-mail' => '~[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+~',
         'external reference' => '~https?:|ftp:|//[a-z0-9]|<(?:image|use|foreignObject|iframe|object|embed|link)\b|href\s*=|url\s*\(|@import~i',
         'local path' => '~/Users/|/home/|/private/|/var/|/tmp/|/root/|[A-Za-z]:\\\\|\~/|file:~',
@@ -21,35 +31,31 @@ function readmeDemoViolations(string $svg): array
             . '|(?:token|secret|password|passwd|api[_-]?key)\s*[=:]\s*\S|[A-Za-z0-9_-]{32,}~i',
         'user name' => '~\b[\w.-]+@[\w-]+\s*[:\~$%#]|\bwhoami\b|\blogname\b~',
     ];
-    $violations = [];
+}
 
-    foreach ($rules as $name => $pattern) {
-        if (preg_match($pattern, $body) === 1) {
-            $violations[] = $name;
-        }
-    }
+/**
+ * @return list<string>
+ */
+function readmeDemoPromptViolations(string $svg): array
+{
+    preg_match_all('~<tspan class="p">([^<]*)</tspan>~', $svg, $prompts);
+    $foreign = array_filter($prompts[1], static fn (string $prompt): bool => $prompt !== '$ ');
 
-    preg_match_all('~<tspan class="p">([^<]*)</tspan>~', $body, $prompts);
+    return $prompts[1] === [] || $foreign !== [] ? ['prompt'] : [];
+}
 
-    if ($prompts[1] === [] || array_filter($prompts[1], static fn (string $prompt): bool => $prompt !== '$ ') !== []) {
-        $violations[] = 'prompt';
-    }
+/**
+ * @return list<string>
+ */
+function readmeDemoTimeViolations(string $svg): array
+{
+    $seconds = readmeDemoLongestAnimation($svg);
 
-    $seconds = readmeDemoLongestAnimation($body);
-
-    if (readmeDemoDeclaredTimes($body)['unreadable'] > 0) {
-        $violations[] = 'time value';
-    }
-
-    if ($seconds === 0.0) {
-        $violations[] = 'animation';
-    }
-
-    if ($seconds > README_DEMO_MAX_SECONDS) {
-        $violations[] = 'duration';
-    }
-
-    return $violations;
+    return array_keys(array_filter([
+        'animation' => $seconds === 0.0,
+        'duration' => $seconds > README_DEMO_MAX_SECONDS,
+        'time value' => readmeDemoDeclaredTimes($svg)['unreadable'] > 0,
+    ]));
 }
 
 function readmeDemoLongestAnimation(string $svg): float
@@ -61,69 +67,148 @@ function readmeDemoLongestAnimation(string $svg): float
 }
 
 /**
+ * @param list<float> $duration
+ * @param list<float> $delay
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoTimes(array $duration = [], array $delay = [], int $unreadable = 0): array
+{
+    return ['duration' => $duration, 'delay' => $delay, 'unreadable' => $unreadable];
+}
+
+/**
+ * @param array{duration: list<float>, delay: list<float>, unreadable: int} $first
+ * @param array{duration: list<float>, delay: list<float>, unreadable: int} $second
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoMergeTimes(array $first, array $second): array
+{
+    return readmeDemoTimes(
+        [...$first['duration'], ...$second['duration']],
+        [...$first['delay'], ...$second['delay']],
+        $first['unreadable'] + $second['unreadable'],
+    );
+}
+
+/**
  * @return array{duration: list<float>, delay: list<float>, unreadable: int}
  */
 function readmeDemoDeclaredTimes(string $svg): array
 {
-    $times = ['duration' => [], 'delay' => [], 'unreadable' => 0];
+    return readmeDemoMergeTimes(readmeDemoCssTimes($svg), readmeDemoSmilTimes($svg));
+}
 
-    preg_match_all('~animation(-duration|-delay)?\s*:\s*([^;}]*)~i', $svg, $css, PREG_SET_ORDER);
+/**
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoCssTimes(string $svg): array
+{
+    preg_match_all('~animation(-duration|-delay)?(?:\s|/\*.*?\*/)*:\s*([^;}"\'<>!]*)~is', $svg, $css, PREG_SET_ORDER);
 
-    foreach ($css as [, $property, $value]) {
-        $property = strtolower($property);
+    return array_reduce(
+        $css,
+        static fn (array $times, array $match): array => readmeDemoMergeTimes($times, readmeDemoCssDeclarationTimes(strtolower($match[1]), $match[2])),
+        readmeDemoTimes(),
+    );
+}
 
-        if (preg_match('~(?:var|calc)\s*\(~i', $value) === 1) {
+/**
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoCssDeclarationTimes(string $property, string $value): array
+{
+    if (preg_match('~(?:var|calc)\s*\(~i', $value) === 1) {
+        return readmeDemoTimes(unreadable: 1);
+    }
+
+    return array_reduce(
+        explode(',', (string) preg_replace('~\([^)]*\)~', '', $value)),
+        static fn (array $times, string $part): array => readmeDemoMergeTimes($times, readmeDemoCssPartTimes($property, $part)),
+        readmeDemoTimes(),
+    );
+}
+
+/**
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoCssPartTimes(string $property, string $part): array
+{
+    preg_match_all('~\S+~', $part, $found);
+    $tokens = $found[0];
+    $declared = readmeDemoDeclaredSeconds($tokens);
+    $missing = $property !== '' && $declared === [] && strtolower(trim($part)) !== 'auto';
+    $unreadable = readmeDemoUnreadableTokens($tokens) + (int) $missing;
+
+    return match ($property) {
+        '-delay' => readmeDemoTimes(delay: [max([0.0, ...$declared])], unreadable: $unreadable),
+        '-duration' => readmeDemoTimes(duration: [max([0.0, ...$declared])], unreadable: $unreadable),
+        default => readmeDemoTimes(duration: [$declared[0] ?? 0.0], delay: [$declared[1] ?? 0.0], unreadable: $unreadable),
+    };
+}
+
+/**
+ * @param list<string> $tokens
+ * @return list<float>
+ */
+function readmeDemoDeclaredSeconds(array $tokens): array
+{
+    $declared = [];
+
+    foreach ($tokens as $token) {
+        $seconds = readmeDemoCssSeconds($token);
+
+        if ($seconds !== null) {
+            $declared[] = $seconds;
+        }
+    }
+
+    return $declared;
+}
+
+/**
+ * @param list<string> $tokens
+ */
+function readmeDemoUnreadableTokens(array $tokens): int
+{
+    return count(array_filter(
+        $tokens,
+        static fn (string $token): bool => readmeDemoCssSeconds($token) === null
+            && preg_match('~^[+-]?\.?\d~', $token) === 1
+            && preg_match('~^[+-]?\d*\.?\d+$~', $token) !== 1,
+    ));
+}
+
+/**
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoSmilTimes(string $svg): array
+{
+    preg_match_all('~\b(dur|repeatDur|begin)\s*=\s*(["\'])(.*?)\2~i', $svg, $smil, PREG_SET_ORDER);
+
+    return array_reduce(
+        $smil,
+        static fn (array $times, array $match): array => readmeDemoMergeTimes($times, readmeDemoSmilAttributeTimes(strtolower($match[1]), $match[3])),
+        readmeDemoTimes(),
+    );
+}
+
+/**
+ * @return array{duration: list<float>, delay: list<float>, unreadable: int}
+ */
+function readmeDemoSmilAttributeTimes(string $attribute, string $value): array
+{
+    $times = readmeDemoTimes();
+
+    foreach (explode(';', $value) as $item) {
+        $seconds = readmeDemoClockSeconds($item);
+
+        if ($seconds === null) {
             $times['unreadable']++;
 
             continue;
         }
 
-        foreach (explode(',', (string) preg_replace('~\([^)]*\)~', '', $value)) as $part) {
-            $declared = [];
-
-            foreach (preg_split('~\s+~', trim($part), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
-                $seconds = readmeDemoCssSeconds($token);
-
-                if ($seconds !== null) {
-                    $declared[] = $seconds;
-                } elseif (preg_match('~^[+-]?\d*\.?\d+[a-z%]+$~i', $token) === 1) {
-                    $times['unreadable']++;
-                }
-            }
-
-            if ($property !== '' && $declared === [] && strtolower(trim($part)) !== 'auto') {
-                $times['unreadable']++;
-            }
-
-            $times['duration'] = [...$times['duration'], ...match ($property) {
-                '-delay' => [],
-                '-duration' => [max([0.0, ...$declared])],
-                default => [$declared[0] ?? 0.0],
-            },
-            ];
-            $times['delay'] = [...$times['delay'], ...match ($property) {
-                '-delay' => [max([0.0, ...$declared])],
-                '' => [$declared[1] ?? 0.0],
-                default => [],
-            },
-            ];
-        }
-    }
-
-    preg_match_all('~\b(dur|repeatDur|begin)\s*=\s*(["\'])(.*?)\2~i', $svg, $smil, PREG_SET_ORDER);
-
-    foreach ($smil as [, $attribute, , $value]) {
-        foreach (explode(';', $value) as $item) {
-            $seconds = readmeDemoClockSeconds($item);
-
-            if ($seconds === null) {
-                $times['unreadable']++;
-
-                continue;
-            }
-
-            $times[strtolower($attribute) === 'begin' ? 'delay' : 'duration'][] = $seconds;
-        }
+        $times[$attribute === 'begin' ? 'delay' : 'duration'][] = $seconds;
     }
 
     return $times;
@@ -177,7 +262,9 @@ test('the demo check fails on every kind of leak and on a too long animation', f
     expect(readmeDemoViolations($svg))->toContain($violation);
 })->with([
     'animation over 60 seconds' => ['<style>.late{animation:fade 61s step-end infinite}</style>', 'duration'],
+    'comment between the property and the colon' => ['<style>.late{animation/**/:fade 90s}</style>', 'duration'],
     'delay pushes it over 60 seconds' => ['<style>.late{animation-delay:35s}</style>', 'duration'],
+    'duration in exponent notation' => ['<style>.late{animation-delay:1e2s}</style>', 'time value'],
     'duration list with the long value first' => ['<style>.late{animation-duration:90s,10s}</style>', 'duration'],
     'duration list with the long value last' => ['<style>.late{animation-duration:10s,90s}</style>', 'duration'],
     'duration that cannot be computed' => ['<style>.late{animation-duration:calc(30s * 3)}</style>', 'time value'],
@@ -188,6 +275,12 @@ test('the demo check fails on every kind of leak and on a too long animation', f
     'external link' => ['<a href="https://example.com/page"><text>x</text></a>', 'external reference'],
     'GitHub token' => ['<text>ghp_' . str_repeat('a', 36) . '</text>', 'token'],
     'home directory' => ['<text>~/project</text>', 'local path'],
+    'important flag after a space' => ['<style>.late{animation-duration:90s !important}</style>', 'duration'],
+    'important flag right after the value' => ['<style>.late{animation:fade 90s!important}</style>', 'duration'],
+    'inline style delay without a semicolon' => ['<rect style="animation-duration:1s;animation-delay:70s"/>', 'duration'],
+    'inline style duration without a semicolon' => ['<rect style="animation-duration:90s"/>', 'duration'],
+    'inline style shorthand in single quotes' => ['<rect style=\'animation:fade 90s\'/>', 'duration'],
+    'inline style shorthand without a semicolon' => ['<rect style="animation:fade 90s"/>', 'duration'],
     'local path' => ['<text>/Users/jane/project</text>', 'local path'],
     'long hex digest' => ['<text>' . str_repeat('0123456789abcdef', 3) . '</text>', 'token'],
     'personal prompt' => ['<text><tspan class="p">jane$ </tspan></text>', 'prompt'],
@@ -202,10 +295,12 @@ test('the demo check fails on every kind of leak and on a too long animation', f
     'SMIL seconds without a unit' => ['<rect><animate attributeName="opacity" dur="90"/></rect>', 'duration'],
     'SMIL start list over 60 seconds' => ['<rect><animate attributeName="opacity" dur="30s" begin="0s;40s"/></rect>', 'duration'],
     'SMIL time that cannot be read' => ['<rect><animate attributeName="opacity" dur="soon"/></rect>', 'time value'],
+    'style element without braces or a semicolon' => ['<style>animation:fade 90s</style>', 'duration'],
     'stylesheet import' => ['<style>@import url(https://example.com/a.css);</style>', 'external reference'],
     'upper-case millisecond unit' => ['<style>.late{animation:fade 61000MS step-end infinite}</style>', 'duration'],
     'upper-case unit' => ['<style>.late{animation:fade 61S step-end infinite}</style>', 'duration'],
     'user at host prompt' => ['<text>jane@laptop:~$ gh</text>', 'user name'],
+    'value closed by a CDATA end' => ['<style><![CDATA[.late{animation:fade 90s]]></style>', 'time value'],
 ]);
 
 test('a still SVG is not a demo', function (): void {
