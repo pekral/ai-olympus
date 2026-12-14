@@ -88,19 +88,61 @@ function documentationSiteResolve(string $page, string $link): string
 }
 
 /**
- * @return list<array{string, string}>
+ * @return list<array{string, string, bool}>
+ */
+function documentationSiteLinksIn(string $page, string $markdown): array
+{
+    $markdownWithoutCode = (string) preg_replace(['/^```.*?^```/ms', '/`[^`\n]*`/'], '', $markdown);
+    preg_match_all('/(!\[[^\]]*)?\]\(([^)\s]+)|(href|src)="([^"]+)"/', $markdownWithoutCode, $matches, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+    $links = [];
+
+    foreach ($matches as $match) {
+        $link = $match[4] ?? $match[2] ?? '';
+        $embedded = isset($match[4]) ? $match[3] === 'src' : isset($match[1]);
+
+        if (preg_match('~^(?:$|#|//|[a-z][a-z0-9+.-]*:)~i', $link) !== 1) {
+            $links[($embedded ? '!' : '') . $link] = [$link, documentationSiteResolve($page, $link), $embedded];
+        }
+    }
+
+    return array_values($links);
+}
+
+/**
+ * @return list<array{string, string, bool}>
  */
 function documentationSiteLinks(string $page): array
 {
-    $markdown = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $page);
-    $markdownWithoutCode = (string) preg_replace(['/^```.*?^```/ms', '/`[^`\n]*`/'], '', $markdown);
-    preg_match_all('/\]\(([^)\s]+)|(?:href|src)="([^"]+)"/', $markdownWithoutCode, $matches);
-    $relativeLinks = array_filter(
-        array_unique([...$matches[1], ...$matches[2]]),
-        static fn (string $link): bool => preg_match('~^(?:$|#|//|[a-z][a-z0-9+.-]*:)~i', $link) !== 1,
+    return documentationSiteLinksIn($page, (string) file_get_contents(dirname(__DIR__, 2) . '/' . $page));
+}
+
+function documentationSiteRepositoryLink(string $page, string $link): bool
+{
+    $up = str_contains($page, '/') ? '../' : '';
+    $matchingEntries = array_filter(
+        documentationSiteConfig()['repository_links'],
+        static fn (string $entry): bool => str_ends_with($entry, '/')
+            ? str_starts_with($link, $up . $entry)
+            : $link === $up . $entry || str_starts_with($link, $up . $entry . '#'),
     );
 
-    return array_values(array_map(static fn (string $link): array => [$link, documentationSiteResolve($page, $link)], $relativeLinks));
+    return $matchingEntries !== [];
+}
+
+/**
+ * @param list<array{string, string, bool}> $links
+ * @return list<string>
+ */
+function documentationSiteUnreachable(string $page, array $links): array
+{
+    $published = documentationSitePublished();
+    $unreachable = array_filter(
+        $links,
+        static fn (array $link): bool => !in_array($link[1], $published, strict: true)
+            && ($link[2] || !documentationSiteRepositoryLink($page, $link[0])),
+    );
+
+    return array_values(array_column($unreachable, 0));
 }
 
 /**
@@ -183,22 +225,20 @@ test('every published page has its own title and description (issue #744)', func
 });
 
 test('every link of a published page reaches a published file or the repository on GitHub (issue #744)', function (string $page): void {
-    $published = documentationSitePublished();
-    $repositoryLinks = documentationSiteConfig()['repository_links'];
-    $up = str_contains($page, '/') ? '../' : '';
-
-    $unreachable = array_filter(
-        documentationSiteLinks($page),
-        static fn (array $link): bool => !in_array($link[1], $published, strict: true) && array_filter(
-            $repositoryLinks,
-            static fn (string $entry): bool => str_ends_with($entry, '/')
-                ? str_starts_with($link[0], $up . $entry)
-                : $link[0] === $up . $entry || str_starts_with($link[0], $up . $entry . '#'),
-        ) === [],
-    );
-
-    expect(array_column($unreachable, 0))->toBe([]);
+    expect(documentationSiteUnreachable($page, documentationSiteLinks($page)))->toBe([]);
 })->with(documentationSitePages());
+
+test(
+    'an embedded link reaches only a published file, while a plain link may reach the repository on GitHub (issue #744)',
+    function (string $markdown, string $unreachable): void {
+        expect(implode(' ', documentationSiteUnreachable('docs/agents.md', documentationSiteLinksIn('docs/agents.md', $markdown))))->toBe($unreachable);
+    },
+)->with([
+    'a Markdown image on an unpublished repository path' => ['![x](../skills/a/b.png)', '../skills/a/b.png'],
+    'a Markdown image on a published file' => ['![x](../assets/logo.webp)', ''],
+    'a plain link to a repository path' => ['[x](../skills/a/)', ''],
+    'a src attribute on an unpublished repository path' => ['<img src="../skills/a/b.svg">', '../skills/a/b.svg'],
+]);
 
 test('{0} carries no Liquid syntax that GitHub Pages would render (issue #744)', function (string $page): void {
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/' . $page))->not->toMatch('/\{\{|\{%/');
