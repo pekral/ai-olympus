@@ -160,7 +160,7 @@ class Connection:
             saved["body"]["content"][0]["content"][0]["text"] = "Edited between write and confirmation."
         if self.mode.startswith("report-"):
             saved["updated"] = "2026-11-20T10:02:00.000+0000"
-        prior = read(self.root / "comments") if self.mode.startswith("report-") and self.mode != "report-update" else []
+        prior = read(self.root / "comments") if self.mode.startswith("report-") and self.mode not in ("report-update", "report-update-round") else []
         save(self.root / "comments", [*prior, saved])
         if self.mode == "create-lost":
             raise TimeoutError
