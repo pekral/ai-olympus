@@ -246,7 +246,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: a growing table is walked from the last processed record, and a read-only loop takes the same choice as a writing one (issue #696).
         // Re-baselined: testing guidance now isolates synchronous external jobs and named storage disks (issue #904).
         // Re-baselined: the two testing bullets point to *External Calls* of the code-testing rule instead of restating it (#904 review round 1).
-        'rules/laravel/laravel.md' => '12d438cb90ed691e11301e73aa96b5138d60c90f5669474ee41424234e9c263e',
+        // Re-baselined: *Migrations* points to the SQL naming and recovery sections and names the Laravel versions that have `Schema::hasForeignKey()` (#906).
+        'rules/laravel/laravel.md' => '1037098d74c34232619fde9301b3ff4c6ad773aa3f91208151d8e372803884ab',
         // Re-baselined: the Minor bucket is retired, so the misleading-name gating no longer
         // hands a merely-less-descriptive name to a Minor default that no longer exists, and its
         // stratification citation now names the section that carries the default after the retired
@@ -297,7 +298,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: a DDL duration is measured on production or a production-size copy, or listed
         // as not verified — never estimated (`rules/general/general.md` *Verified statements only*).
         // Re-baselined: an agent never measures on production; a production-size copy or a person with production access supplies the value.
-        'rules/sql/optimalize.md' => 'f71fa66f0ac9f87b81f897f86123e1b7944d91fea9d4f6304e85f9afa3e6099c',
+        // Re-baselined: *Index and Constraint Naming* gained the 64-character MySQL limit, *Deploy-safe schema changes* gained the in-place repair of a half-applied migration, and the file gained *Code Review Application* with the portable-name severities (#906).
+        'rules/sql/optimalize.md' => 'd4d3a9bc9499dd4fbe26ebea4ef649388c596063db15f8a8216dcad372c69490',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
