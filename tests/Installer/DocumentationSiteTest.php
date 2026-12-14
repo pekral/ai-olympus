@@ -150,13 +150,10 @@ function documentationSiteUnreachable(string $page, array $links): array
  */
 function documentationSitePublished(): array
 {
-    $linkedPaths = array_merge(...array_map(
-        static fn (string $page): array => array_column(documentationSiteLinks($page), 1),
-        documentationSitePages(),
-    ));
-    $images = array_filter($linkedPaths, static fn (string $path): bool => preg_match('/\.(?:png|webp)$/', $path) === 1);
+    $links = array_merge(...array_map(documentationSiteLinks(...), documentationSitePages()));
+    $images = array_filter($links, static fn (array $link): bool => $link[2] || preg_match('/\.(?:png|webp)$/', $link[1]) === 1);
 
-    return array_values(array_unique([...documentationSitePages(), 'llms.txt', ...$images]));
+    return array_values(array_unique([...documentationSitePages(), 'llms.txt', ...array_column($images, 1)]));
 }
 
 /**
