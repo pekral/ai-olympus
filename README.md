@@ -1,6 +1,4 @@
 <div align="left">
-    <img alt="AI Olympus — nine AI agents for PHP and Laravel" src="assets/logo.webp" width="960" height="480">
-
 <h1>AI Olympus</h1>
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/pekral/ai-olympus.svg?style=flat-square)](https://packagist.org/packages/pekral/ai-olympus)
@@ -35,11 +33,11 @@ This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills
 /plugin install ai-olympus@ai-olympus
 ```
 
-This loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+The plugin follows the default branch of this repository, so it loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Why AI Olympus
 
-AI Olympus runs inside the host you already use. It adds the coding-standard rules, 83 reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them. It is not a separate tool or service.
+AI Olympus runs inside the host you already use. It adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them. It is not a separate tool or service.
 
 **Compared with plain Claude Code or Codex**
 
@@ -54,7 +52,7 @@ AI Olympus runs inside the host you already use. It adds the coding-standard rul
 - **Your guidelines win.** The block Boost composes counts as your own project instruction, so it takes precedence over the packaged rules. Only the security floor stays fixed.
 - **Boost rules apply when `laravel/boost` is installed.** Agents edit the `.ai/guidelines` sources instead of the generated file, regenerate in the same commit, and keep the generated file under the 150 000-character limit of Claude Code. The code review raises a hand edit of a generated file as a Moderate finding. See [`rules/laravel/boost.md`](rules/laravel/boost.md).
 
-Every configuration option is documented in [Configuration](docs/installation.md#configuration), one click away.
+Every project manifest key is listed in the [project manifest table](docs/installation.md#project-manifest), and every installer switch in the [CLI switches table](docs/installation.md#cli-switches).
 
 ## Quick start
 
@@ -200,7 +198,7 @@ vendor/bin/ai-olympus memory migrate
 - [`docs/installation.md`](docs/installation.md) — requirements, what the installer writes, configuration, installer flow, every CLI switch, auto-install, the project manifest, and where skills are installed
 - [`docs/agents.md`](docs/agents.md) — the agent roster, capability model, handoff contract, and troubleshooting
 - [`docs/workflows.md`](docs/workflows.md) — command workflows, adaptive routing, metrics, the repository graph, and the code-review memory
-- [`docs/skills.md`](docs/skills.md) — the catalog of all 83 skills
+- [`docs/skills.md`](docs/skills.md) — the catalog of the 83 reusable skills in the default branch
 - [`phpstan/README.md`](phpstan/README.md) — register the PHPStan rules for changed PHP code and tests
 - [`docs/rules.md`](docs/rules.md) — the 40 rule files, grouped by scope
 
