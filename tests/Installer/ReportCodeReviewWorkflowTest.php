@@ -204,5 +204,6 @@ test('Jira publication consumes saved answers and accounts after the root verifi
         ->and($tracker)->toContain('Reuse the verified Jira author and manifest product owner')
         ->toContain('Krang saves the original report snapshot')
         ->and($reporter)->toContain('the complete saved comment inventory approved for this destination')
-        ->toContain('Use the saved prior report version, verified answers, Jira account fields and prepared snapshot.');
+        ->toContain('Use the saved prior report version, verified answers, Jira account fields and prepared snapshot.')
+        ->toContain('Render each unresolved question in that report with `skills/pr-summary/templates/review-questions-comment.md`');
 });
