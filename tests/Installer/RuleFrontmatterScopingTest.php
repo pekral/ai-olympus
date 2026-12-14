@@ -245,7 +245,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: *Carbon and Framework Helpers* reuses the classes the framework ships and states the reuse order.
         // Re-baselined: a growing table is walked from the last processed record, and a read-only loop takes the same choice as a writing one (issue #696).
         // Re-baselined: testing guidance now isolates synchronous external jobs and named storage disks (issue #904).
-        'rules/laravel/laravel.md' => 'b99f36352b0abfe0553f39bf16c884297a4a2817a8b0c6efde475530a85ef680',
+        // Re-baselined: the two testing bullets point to *External Calls* of the code-testing rule instead of restating it (#904 review round 1).
+        'rules/laravel/laravel.md' => '12d438cb90ed691e11301e73aa96b5138d60c90f5669474ee41424234e9c263e',
         // Re-baselined: the Minor bucket is retired, so the misleading-name gating no longer
         // hands a merely-less-descriptive name to a Minor default that no longer exists, and its
         // stratification citation now names the section that carries the default after the retired
@@ -563,7 +564,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: every shipped `run-gate.sh --exclusive` text declares the resource it uses (#764).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
         // Re-baselined: External Calls gained exact fakes, failure-path, status, and coverage guidance (issue #904).
-        'rules/code-testing/general.md' => '9574cd02f479725033307bbe521576e8f151b615a9dc5d24c1a19536cee9ccab',
+        // Re-baselined: the sync-queue advice names the external-call exception, and the job and factory bullets point to *Jobs* (#904 review round 1).
+        'rules/code-testing/general.md' => '62431a064186bc5d3cc7a84fe0686729b1284e029780effc36b82fbb4478eec6',
         // Re-baselined: the JIRA publisher now updates the comment it already owns. It appends the
         // visible marker line `_cr-comment:actor=<acli-email>_`, converts the source to ADF, and
         // applies that ADF to the existing marker-carrying comment, creating one only when none

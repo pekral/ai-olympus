@@ -79,12 +79,14 @@ test('testing rules isolate named disks, synchronous external jobs, SDK factorie
     $testing = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
     $laravel = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
 
-    expect($testing)->toContain('Queue::fake([SyncCustomerJob::class])')
+    expect($testing)->toContain('Queue::fake([SyncCustomerJob::class])`, also on the `sync` queue connection')
         ->and($testing)->toContain('Storage::disk(\'assets\')')
-        ->toContain('bind a fake factory in the test container')
+        ->toContain('the container binding that *Jobs* replaces is the factory')
         ->toContain('Do not accept a status-code range that includes a server error.')
         ->toContain('add the direct behavioural test that owns that branch')
-        ->and($laravel)->toContain('Queue::fake([TheExternalJob::class])')
-        ->toContain('Storage::fake(\'assets\')')
-        ->toContain('Never rely on `QUEUE_CONNECTION=sync`');
+        ->toContain('A job whose handler contacts an external service is the exception: the caller test fakes that job, per *External Calls*.')
+        ->and($laravel)->toContain('also on `QUEUE_CONNECTION=sync`, per `@rules/code-testing/general.md` *External Calls*.')
+        ->toContain('**Storage fakes name the configured disk**, per `@rules/code-testing/general.md` *External Calls*.')
+        ->not->toContain('Queue::fake([TheExternalJob::class])')
+        ->not->toContain('Storage::fake(\'assets\')');
 });
