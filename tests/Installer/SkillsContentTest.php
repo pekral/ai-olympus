@@ -116,22 +116,22 @@ test('draft-PR-until-review-converges policy is wired through the rule and the P
     expect($git)->toContain('### Draft pull requests');
     expect($git)->toContain('gh pr create --draft');
     expect($git)->toContain('gh pr ready');
-    // A Draft is never merged — the merge skill skips it.
-    expect($git)->toContain('isDraft == true');
+    // A Draft is activated only by an explicit merge skill and never merged as Draft.
+    expect($git)->toContain('Only an explicit default-branch merge skill activates the PR.');
 
     // resolve-issue opens the PR as a Draft.
     $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
     expect($resolve)->toContain('Open the pull request as a Draft');
     expect($resolve)->toContain('gh pr create --draft');
 
-    // process-code-review promotes the PR out of Draft only after convergence.
+    // process-code-review records readiness but keeps the PR Draft.
     $process = workflowWithWorkContract('process-code-review', 'skills/process-code-review/SKILL.md');
-    expect($process)->toContain('Promote the PR out of Draft');
-    expect($process)->toContain('gh pr ready');
+    expect($process)->toContain('Record convergence without activating the PR');
+    expect($process)->toContain('only an explicit merge skill may activate it');
 
-    // merge-github-pr refuses to merge a Draft and reads isDraft from the loader.
+    // merge-github-pr owns explicit Draft activation and reads isDraft from the loader.
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
-    expect($merge)->toContain('Not a Draft');
+    expect($merge)->toContain('Activate the candidate, then qualify the promoted PR');
     expect($merge)->toContain('isDraft == false');
 });
 
@@ -1614,7 +1614,7 @@ test('a gate fix commit re-opens the code review unless it is pure tool output (
 
     // The fix commit moves the head SHA, which would otherwise silently stale the converged review.
     // Exactly one narrow case may carry the review forward, and it must be recorded.
-    expect($merge)->toContain('### 3. Pre-merge quality gate (mandatory, runs on every merge)');
+    expect($merge)->toContain('### 4. Pre-merge quality gate (mandatory, runs on every merge)');
     expect($merge)->toContain('**Re-derive the code-review gate against the new head — only when step 5 produced a fix commit.**');
     // The accept-the-recorded-run path produces no fix commit, so it must not enter this step.
     expect($merge)->toContain('there is no fix commit and the head has not moved, so this step does not apply');
@@ -1640,7 +1640,7 @@ test('billing fallback requires verified full local evidence in both entry point
     $packageDir = dirname(__DIR__, 2);
     $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
 
-    expect($merge)->toContain('Run step 3 when that record is missing, stale, or failed.');
+    expect($merge)->toContain('Run step 4 when that record is missing, stale, or failed.');
     expect($merge)->toContain('A failed build or a fast-check result cannot substitute for CI.');
     expect($merge)->toContain('GitHub branch protections remain in force.');
     expect(packageSource('skills/resolve-issue/references/quality-gates.md'))
@@ -2315,11 +2315,13 @@ test('process-code-review labels the converged pull request and writes no tracke
 
     expect(is_file($referencePath))->toBeTrue();
 
-    expect($skill)->toContain('#### Promote the PR out of Draft');
+    expect($skill)->toContain('#### Record convergence without activating the PR');
     expect($skill)->toContain('It never writes a status on the source tracker item');
     expect($skill)->not->toContain('**Write the ready-to-merge phase signal on the source tracker item in this same step**');
     expect($skill)->toContain('`commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Revert when the review re-opens*');
-    expect($skill)->toContain('and label it `ready to merge` (`commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Pull-request label*)');
+    expect($skill)->toContain(
+        'label the evidence `ready to merge` (`commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Pull-request label*)',
+    );
 
     $body = (string) preg_replace('/\A---\R.*?\R---\R/s', '', $skill);
     expect(count((array) preg_split('/\s+/', trim($body))))->toBeLessThan(5_000);
@@ -2339,7 +2341,7 @@ test('the ready-to-merge reference signals on the pull request only and leaves t
     expect($reference)->not->toContain('transition-to-ready-to-merge.sh');
 
     expect($reference)->toContain('### Revert when the review re-opens');
-    expect($reference)->toContain('gh pr ready --undo <PR-NUMBER|URL>');
+    expect($reference)->not->toContain('gh pr ready --undo <PR-NUMBER|URL>');
     expect($reference)->toContain('The source tracker item is left as it is in both directions.');
     expect($reference)->toContain('**The detector is not always the owner.**');
 });

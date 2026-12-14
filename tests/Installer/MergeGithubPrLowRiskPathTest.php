@@ -9,13 +9,13 @@ function lowRiskSource(string $relativePath): string
 
 test('the merge path is opt-in and selected by the verdict of the trusted classifier on the exact head', function (): void {
     $skill = lowRiskSource('skills/merge-github-pr/SKILL.md');
-    $section = installerDocsSection($skill, '### 2. Pre-checks');
+    $section = installerDocsSection($skill, '### 2. Pre-promotion checks');
     $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
 
     expect($section)->toContain('#### Merge path — selected by the merge risk of the exact head')
         ->and($section)->toContain('The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.critical-paths`')
         ->and($section)->toContain('the trusted classifier answers `low-risk-merge=yes` for the exact head')
-        ->and($section)->toContain('Every other case takes the full path, and every check below applies as written.')
+        ->and($section)->toContain('Every other case takes the full path.')
         ->and($section)->toContain('Read `references/low-risk-path.md` and follow it.')
         ->and($path)->toContain('The path is **opt-in and an allow-list**.')
         ->and($path)->toContain(
@@ -147,7 +147,7 @@ test('the security check reads the diff before any code from the head runs and a
         ->and(strpos($path, '## Security check'))->toBeLessThan((int) strpos($path, '## Confirm after the gate'))
         ->and(strpos($path, '## Select the candidate'))->toBeLessThan((int) strpos($path, '## Security check'))
         ->and($path)->toContain('This is the first step that executes code from the head.')
-        ->and($skill)->toContain('run before step 3 executes any code from the head')
+        ->and($skill)->toContain('runs before step 3 executes any code from the head')
         ->and($skill)->toContain('a passing gate record never skips the check')
         ->and($path)->toContain('--match-head-commit <gated head>')
         ->and($path)->toContain('never `--admin`');
@@ -371,7 +371,9 @@ test('the rules state the low-risk path once and the floor names it as the secon
         ->and($section)->toContain('Without both, every merge takes the full path.')
         ->and($section)->toContain('This repository does not opt in.')
         ->and($section)->toContain('- **An allow-list selects the path, never a deny-list.**')
-        ->and($section)->toContain('The merge then needs **no converged code review and no wait for CI**.')
+        ->and($section)->toContain(
+            'The merge then needs **no converged code review**, but still waits for actual required CI after its explicit Draft activation.',
+        )
         ->and($section)->toContain('- **Anything outside the list takes the full path.**')
         ->and($section)->toContain('a `.gitattributes`, a binary entry, a symlink, a submodule, a file mode, or a path that a base symlink')
         ->and($section)->toContain('One security-only check of the diff runs first, before any code from the head runs')
@@ -403,7 +405,9 @@ test('no sentence of the skill or the rule still states that every merge needs t
         ->and($skill)->toContain('The CI conditions of step 2 and the clean-tree check still apply.')
         ->and($skill)->toContain('`GitHub approval`, `converged code review <URL of the comment>`, or `low-risk evidence`')
         ->and($pullRequests)->toContain('On the full path the other gates are unchanged')
-        ->and($pullRequests)->toContain('The low-risk path replaces the review and the CI wait');
+        ->and(lowRiskSource('skills/merge-github-pr/references/low-risk-path.md'))->toContain(
+            'It names the post-promotion CI result or the billing substitution',
+        );
 });
 
 test('the low-risk path reads the newest trusted review report with the shared reader and a Critical or an open Moderate blocks', function (): void {

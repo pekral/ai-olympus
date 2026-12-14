@@ -74,7 +74,7 @@ Execute the queue as *A `/do-it` queue as the batch* of `commands/_shared/orches
 4. After each unit ends, append its status to `## Unit status`: the pull request, the convergence verdict, and the blocker. A blocker on one unit never stops another unit. A unit that depends on a `Blocked` item or unit is `Blocked` too and names it. This holds for a reused (`existing:<n>`) item, which keeps its issue and gets no unit.
 5. Run `commands/_shared/krang-workflow.inc` *Run cleanup* for every unit, remove the unit worktrees as the batch file states, and remove the files of the queue run at the end.
 
-Done when every unit has a terminal status: a converged pull request, promoted out of Draft and linked to its issue, for a `task` item, a converged pull request, promoted out of Draft, for a `review` item, or `Blocked` with its remediation.
+Done when every unit has a terminal status: a converged Draft pull request linked to its issue, for a `task` item, a converged Draft pull request for a `review` item, or `Blocked` with its remediation. An explicit merge owns later activation.
 
 ### 9. Report
 

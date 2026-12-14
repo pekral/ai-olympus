@@ -69,28 +69,32 @@ test('the gate is green CI on the head commit or a passing quality gate on that 
         ->and($skill)->toContain('| An entry failed for a real reason (tests, lint, static analysis) | Stop.')
         ->and($skill)->toContain('| Any other, unknown, or ambiguous state | Stop. Ambiguous is not green |')
         ->and($skill)->toContain('@skills/merge-github-pr/SKILL.md` *GitHub Actions billing exception*')
-        ->and($skill)->toContain('| No check exists on the pull request | Fallback gate (below) |')
+        ->and($skill)->toContain('an empty rollup is pending, not absent CI')
         ->and($skill)->toContain('<commands>/_shared/run-gate.sh --tier full')
         ->and($skill)->toContain('<commands>/_shared/verify-gate.sh --tier full <gated head>')
         ->and($skill)->toContain('This skill never commits the rewrite.');
 });
 
-test('a Draft is promoted and neither a review nor an approval blocks', function (): void {
+test('the explicit fast merge promotes a Draft, rebinds the exact PR, then gates its Actions', function (): void {
     $skill = mergeFastSource('skills/merge-github-pr-fast/SKILL.md');
 
-    expect($skill)->toContain('When `isDraft` is `true`, run `gh pr ready <URL>`')
-        ->and($skill)->toContain('**Every stop after this step that merged nothing returns the pull request to Draft.**')
-        ->and($skill)->toContain('run `gh pr ready --undo <URL>` and report that it was returned to Draft')
-        ->and($skill)->toContain('A missing code review and a missing approval do not block.');
+    expect($skill)->toContain('This user-invoked default-branch merge is the only fast-path activation owner.')
+        ->and($skill)->toContain('When `isDraft` is `true`, run `gh pr ready <URL>`')
+        ->and($skill)->toContain('the identical `url`, `headRefOid`, `baseRefName`, and `baseRefOid`')
+        ->and($skill)->toContain('The fast path never merges a Draft')
+        ->and($skill)->toContain('A missing code review and a missing approval do not block this explicit exception.');
 });
 
-test('the merge strategy is read before the Draft is promoted', function (): void {
+test('the merge strategy and activation precede the CI-dependent gate', function (): void {
     $skill = mergeFastSource('skills/merge-github-pr-fast/SKILL.md');
 
-    expect($skill)->toContain('### 4. Read the merge strategy')
-        ->and($skill)->toContain('A failed read or no allowed strategy stops the run, with the pull request still in its original Draft state.')
-        ->and(strpos($skill, 'rebaseMergeAllowed,squashMergeAllowed,mergeCommitAllowed'))->toBeLessThan((int) strpos($skill, '### 5. Promote a Draft'))
-        ->and(strpos($skill, '### 5. Promote a Draft'))->toBeLessThan((int) strpos($skill, '### 6. Merge'));
+    expect($skill)->toContain('### 3. Pre-promotion merge strategy')
+        ->and($skill)->toContain('### 4. Activate the Draft and bind the promoted PR')
+        ->and($skill)->toContain('### 5. The post-promotion gate')
+        ->and(strpos($skill, 'rebaseMergeAllowed,squashMergeAllowed,mergeCommitAllowed'))->toBeLessThan(
+            (int) strpos($skill, '### 4. Activate the Draft and bind the promoted PR'),
+        )
+        ->and(strpos($skill, '### 4. Activate the Draft and bind the promoted PR'))->toBeLessThan((int) strpos($skill, '### 5. The post-promotion gate'));
 });
 
 test('the merge pins the gated head, never uses --admin, and stops when GitHub refuses', function (): void {

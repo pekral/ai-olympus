@@ -30,11 +30,13 @@ Only a zero exit permits the flow to continue. The GitHub tool fallback follows 
 - For each candidate, load PR context by running the trusted copy of `skills/code-review-github/scripts/load-issue.sh <URL>` (`references/trusted-record-parser.md`) with the full GitHub PR URL, never a bare number. Never call `gh pr view`, `gh pr checks`, or `gh api /repos/.../pulls/...` directly; the one exception is the wait read in `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*. Read `isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`, and `files[]` off the resulting JSON document.
 - A missing helper or failed load stops the merge. Repository access needs only the successful API result.
 
-### 2. Pre-checks (must all pass)
+### 2. Pre-promotion checks (must all pass without depending on CI)
+
+These checks establish a merge candidate. They use the exact loaded PR identity and head, but do not wait for Actions or treat an empty Draft rollup as missing CI. CI-dependent exemptions, native approvals, and protections are qualified only after activation in step 3.
 
 #### Merge path — selected by the merge risk of the exact head
 
-The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.critical-paths` in its default-branch manifest, and the trusted classifier answers `low-risk-merge=yes` for the exact head (`@rules/git/pull-requests.md` *Low-risk merge path*). Read `references/low-risk-path.md` and follow it. It replaces the code-review gate, the delegated security coverage check, and the CI wait below with one security-only check, run before step 3 executes any code from the head. Every other case takes the full path, and every check below applies as written.
+The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.critical-paths` in its default-branch manifest, and the trusted classifier answers `low-risk-merge=yes` for the exact head (`@rules/git/pull-requests.md` *Low-risk merge path*). Read `references/low-risk-path.md` and follow it. Its pre-promotion security check runs before step 3 executes any code from the head. Its CI-dependent qualification runs after promotion like every other default-branch merge. Every other case takes the full path.
 
 #### Observe-only low-risk candidates
 
@@ -59,14 +61,7 @@ If the newest trusted code-review report (`references/trusted-record-parser.md`)
 - **Delegated security coverage is verified before merge.** Require the trusted delivery verdict for the current pull request. The security comment must be linked, trusted and name the head SHA passed to `--match-head-commit`. Another or missing SHA blocks the merge. The low-risk and explicit hotfix paths retain their own security requirements.
 A security pass that dies mid-run leaves exactly this state; `references/merge-exemptions.md` *A dying security pass* owns the rule.
 - **Known points are checked again (hard gate; the low-risk path keeps it)** — read `references/known-points-check.md` and run it as its item 4 states. A refused point, a check that cannot run, and a known point that the review state does not hold stop the merge.
-- **Not a Draft** — `isDraft == false`. A Draft PR signals the review/fix loop has not converged (`@rules/git/pull-requests.md` *Draft pull requests*): the Draft state mirrors the unmet code-review gate, so **do not merge** a Draft and report it as skipped. If the PR's code review has in fact converged (0 Critical, no undeferred Moderate), it must first be promoted out of Draft by `@skills/process-code-review/SKILL.md` (`gh pr ready`) before this skill will merge it — never flip a Draft to ready here just to merge it. The billing exception below never relaxes this.
-- No merge conflicts — `mergeable == "MERGEABLE"` and `mergeStateStatus` is not `DIRTY` or `BEHIND`
-- CI is passing (not on the low-risk path) — every entry in `statusCheckRollup[]` has a passing `state` (`SUCCESS` / `NEUTRAL` / `SKIPPED`), **with the single billing exception below**, which rests on the mandatory *Pre-merge quality gate* run in its place. An entry whose `state` is `PENDING`, `EXPECTED`, `QUEUED`, `IN_PROGRESS`, `WAITING`, or `REQUESTED` is still pending: wait for it per `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*, then run every pre-check again
-- **The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR (`isCrossRepository == false`), by the converged code-review comment verified above, unless the helper-agents check of `references/trusted-record-parser.md` withholds it. `@rules/git/pull-requests.md` *Merging* owns the rule. Record the source for the merge report (*Output*).
-  - **A fork PR needs `reviewDecision == "APPROVED"`.** A missing or `null` `isCrossRepository` counts as a fork PR (fail closed).
-  - **A `CHANGES_REQUESTED` decision, or a trusted author whose latest `APPROVED` or `CHANGES_REQUESTED` review in `reviews[]` is `CHANGES_REQUESTED`, never meets it.** A `COMMENTED` review, and a review that carries an agent marker, never replaces that review.
-  - **An exempt PR (`FAST`-tier or dependency-only) still needs the check.** On a same-repository exempt PR without a GitHub approval and without a converged code review, report the unmet check as "approval needs a converged code review". On a fork PR without a GitHub approval, report "approval needs a GitHub approval (fork PR)".
-- Branch is up to date with base branch — `mergeStateStatus != "BEHIND"`
+- **Draft state is expected.** Retain `isDraft`, `url`, `headRefOid`, `baseRefName`, and `baseRefOid` as the activation binding. A known `CHANGES_REQUESTED`, conflict, `DIRTY`, or other already observable veto blocks before promotion; `BEHIND` is rechecked after promotion.
 - **Every open merge decision is answered** — see *Open merge decisions* below.
 
 If any check fails:
@@ -85,7 +80,7 @@ Read `references/merge-exemptions.md` whenever one of these cases may apply. Eac
 - **Dependency-only PR exemption (code review not required)** — every changed path is a dependency manifest or lockfile, every manifest hunk is a version-constraint change on a package already required, and CI is green.
 - **HOTFIX PR — coverage threshold lifted (code review still required)** — the newest trusted code-review report (`references/trusted-record-parser.md`) carries `Mode: HOTFIX` with the declaring account.
 
-Each exemption covers only the gate it names. Every other check in this step and the *Pre-merge quality gate* in step 3 still apply.
+Each exemption is only a pre-promotion candidate until step 3 qualifies it against the promoted PR's exact head. Every other check and the *Pre-merge quality gate* in step 4 still apply.
 
 #### GitHub Actions billing exception
 
@@ -93,11 +88,22 @@ A single, narrow exception relaxes the CI-passing check. It exists because a bil
 
 - **Verify the jobs truly did not start.** Read the GitHub Actions annotations for every blocking check on the current head (`gh api repos/<owner>/<repo>/check-runs/<id>/annotations`). An annotation must confirm that GitHub did not start the job because of a payment, billing, or spending-limit problem. If a job ran, an annotation is missing, or the reason is ambiguous, keep the merge blocked. A mixture of billing failures and real failures also blocks.
 - **Apply the fallback automatically.** Once every blocking check is confirmed as billing-blocked, continue directly to the ordinary pre-merge quality gate without waiting for billing or asking for confirmation. Prepare-for-merge uses the same decision in the quality-gate reference.
-- **Substitute evidence is mandatory.** Verify the passing full local gate record against the exact head or identical tree to be merged. Run step 3 when that record is missing, stale, or failed. A failed build or a fast-check result cannot substitute for CI. Reuse a verified full result and do not run a second build here.
+- **Substitute evidence is mandatory.** Verify the passing full local gate record against the exact head or identical tree to be merged. Run step 4 when that record is missing, stale, or failed. A failed build or a fast-check result cannot substitute for CI. Reuse a verified full result and do not run a second build here.
 - **The exception is billing-only.** Keep the review, security, approval, branch freshness, draft and conflict checks. GitHub branch protections remain in force.
 - **Report the substitution.** List each substituted check and its billing annotation. Include the local build command, result, and verified head or tree.
 
-### 3. Pre-merge quality gate (mandatory, runs on every merge)
+### 3. Activate the candidate, then qualify the promoted PR
+
+This is the only normal-path Draft activation. It applies only to a merge explicitly requested into the repository's verified default branch, after step 2 completed. Run `gh pr ready <URL>` through the audited merge wrapper only when `isDraft == true`; a non-Draft PR is retained but still receives the same read-back. Immediately reload through the canonical loader and require the same URL, `headRefOid`, `baseRefName`, and `baseRefOid` retained in step 2 plus `isDraft == false`. Any difference or failed read stops before a merge.
+
+On that unchanged promoted head, perform the complete CI-dependent qualification:
+
+- Wait for the actual required GitHub Actions when any check is pending or expected, including an empty rollup while configured checks have not appeared yet. Existing exact-head green checks satisfy this step. A real, unknown, or ambiguous failure blocks; apply the billing-only exception below only when every blocked job annotation proves it never started for billing.
+- Re-run and qualify `FAST`, dependency-only, and low-risk candidates now that their CI-dependent conditions can be established. A candidate that does not qualify takes the full path; no exemption is inferred from a label or pre-promotion observation.
+- Re-read `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, branch protection and the approval source. Require no conflict, no `BEHIND`, no `CHANGES_REQUESTED`, and the approval check of `@rules/git/pull-requests.md` *Merging*. A fork needs `reviewDecision == "APPROVED"`; a same-repository exemption without a GitHub approval still needs its independently verified approval source.
+- Confirm the PR remains non-Draft before proceeding. A billing substitute never relaxes the activation read-back, native protections, approval, review, or conflict checks.
+
+### 4. Pre-merge quality gate (mandatory, runs on every merge)
 
 The project's fixers and checkers follow `@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary*. This step is the branch's last gate boundary. It runs on every merge.
 
@@ -131,13 +137,13 @@ The project's fixers and checkers follow `@skills/resolve-issue/references/quali
    When it is unclear which of the two applies, the commit counts as business logic and requires the re-review. Verify the classification from the commit's own diff, never from its subject line — a `chore(gate):` subject is not evidence that the contents are tool output.
 8. **A gate that cannot be run is a hard stop.** If the full gate cannot execute, **do not merge**. Report what failed. A verdict carried forward under *Rebase that moves the head — analyse the incoming changes first* counts only with CI green on that commit. The step 2 billing fallback requires verified full local evidence for the merge revision.
 
-### 4. Merge
+### 5. Merge
 
 - Before each merge attempt, read `url,headRefOid,headRefName,body` using `gh pr view <PR-URL> --json url,headRefOid,headRefName,body`, the narrow read-only exception to step 1. Compare these fields as data with the checked snapshot, treating an absent body as empty. A failed read blocks the merge. A difference returns to step 2 for a fresh check. This comparison runs before any final base-tip read on the low-risk path.
 - Merge with the CLI, using the project's default strategy, on every path pinned to the gated head (`--match-head-commit`)
 - On the low-risk path, merge pinned to the gated head (`--match-head-commit <gated head>`), with the base tip read again as the last command before the merge (`references/low-risk-path.md`); a passing gate record never skips the check
 
-### 5. Post-merge
+### 6. Post-merge
 
 - Apply wide-merge updates; delete branch (if configured)
 - **Remove worktree (opt-in only)** — if an isolated git worktree was explicitly created for this work unit (per `@rules/git/general.md` *Worktrees / Workspaces*), remove it now that the merge is complete:
@@ -164,6 +170,6 @@ The project's fixers and checkers follow `@skills/resolve-issue/references/quali
 ## Principles
 
 - Safety over speed
-- Never bypass CI or review gates — a converged code review (0 Critical, no undeferred Moderate) on the final diff and green CI are mandatory preconditions for every merge on the full path. A dependency-only PR is exempt from the review, and a low-risk PR from the review and the CI wait (*Merge path* in step 2)
+- Never bypass CI or review gates — a converged code review (0 Critical, no undeferred Moderate) on the final diff and green CI are mandatory post-promotion preconditions for every merge on the full path. A dependency-only PR is exempt from the review, and a low-risk PR from the review only after its post-promotion qualification (*Merge path* in step 2)
 - Merge only fully ready PRs
 - Be explicit about skipped PRs

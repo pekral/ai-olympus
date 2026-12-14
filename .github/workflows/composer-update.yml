@@ -101,4 +101,4 @@ jobs:
           labels: |
             dependencies
             composer
-          draft: false
+          draft: true

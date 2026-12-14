@@ -298,8 +298,9 @@ Run the live description check before promotion. On exit `3`, report its diagnos
 merge preparation*. Run the live check again after the repair. A failed read, a changed head,
 or an unresolved validation failure blocks readiness.
 
-Promote the PR out of Draft and label it `ready to merge` only through
-`@skills/process-code-review/SKILL.md`. Verify that the PR is non-Draft before reporting readiness.
+Keep the PR Draft after preparation. A converged review or FAST validation may label its verified
+evidence `ready to merge`, but only an explicit `@skills/merge-github-pr/SKILL.md` default-branch
+merge activates it and then verifies the unchanged identity, head, base, and post-promotion CI.
 Never change the status of the source tracker item. Stop here with `Blocked` when any item fails. Never weaken a
 gate to manufacture a ready verdict.
 
