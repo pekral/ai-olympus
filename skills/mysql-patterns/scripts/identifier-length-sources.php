@@ -282,9 +282,9 @@ final class IlReport
         ];
     }
 
-    public function notCheckable(string $file, int $line, string $reason): void
+    public function notCheckable(string $file, int $line, string $reason, ?string $method = null): void
     {
-        $key = $file . "\0" . $line . "\0" . $reason;
+        $key = $file . "\0" . $line . "\0" . $reason . "\0" . ($method ?? '');
 
         if (isset($this->notCheckable[$key])) {
             return;
@@ -296,7 +296,14 @@ final class IlReport
             return;
         }
 
-        $this->notCheckable[$key] = ['file' => $file, 'file_plain' => self::plainPath($file), 'line' => $line, 'reason' => $reason];
+        $entry = ['file' => $file, 'file_plain' => self::plainPath($file), 'line' => $line, 'reason' => $reason];
+
+        if ($method !== null) {
+            $entry['method'] = mb_substr($method, 0, IL_MAX_IDENTIFIER_OUTPUT, 'UTF-8');
+            $entry['method_plain'] = preg_match('/^[A-Za-z0-9_]+$/', $method) === 1;
+        }
+
+        $this->notCheckable[$key] = $entry;
     }
 
     public function exitCode(): int
