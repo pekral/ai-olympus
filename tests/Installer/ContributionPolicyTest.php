@@ -82,7 +82,7 @@ test('the rule owns the foreign repository definition, the policy paths, and the
         ->and($outline)->not->toContain('## Merge risk');
 });
 
-test('every step that generates text or promotes the pull request applies the rule', function (): void {
+test('every step that generates text or records readiness applies the rule', function (): void {
     $heading = '*Foreign repository with a contribution policy — a human writes the description*';
     $marker = '<!-- ai-olympus:contribution-policy=human-description -->';
 
@@ -127,14 +127,14 @@ test('a guide that links its policy out leaves the policy unknown', function ():
         ->toContain('`not-verified=` names the link');
 });
 
-test('the promotion step skips a pull request that carries the outline marker', function (): void {
+test('the readiness step skips a pull request that carries the outline marker', function (): void {
     $skill = contributionPolicySource('commands/_shared/orchestration/process-code-review.inc');
-    $promotion = installerDocsSection($skill, '#### Promote the PR out of Draft');
+    $promotion = installerDocsSection($skill, '#### Record convergence without activating the PR');
 
     expect($promotion)->toContain(
         '- Skip this step for a pull request whose body carries the marker `<!-- ai-olympus:contribution-policy=human-description -->`',
     );
-    expect(strpos($promotion, 'Skip this step for a pull request'))->toBeLessThan((int) strpos($promotion, 'gh pr ready <PR-NUMBER|URL>'));
+    expect(strpos($promotion, 'Skip this step for a pull request'))->toBeLessThan((int) strpos($promotion, 'ready to merge'));
 
     $body = (string) preg_replace('/\A---\R.*?\R---\R/s', '', $skill);
     expect(count((array) preg_split('/\s+/', trim($body))))->toBeLessThan(5_000);

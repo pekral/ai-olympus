@@ -14,7 +14,7 @@ test('a repository with ci waits for ci instead of running a local pre-push gate
         ->and($gates)->toContain('Run no other checker and no test before a push, whatever the CI result on the previous head.')
         ->and($gates)->toContain('2. **CI → no local checker and no local test beyond the fast checks of part 2.**')
         ->and($gates)->toContain('This includes the push after a rebase, whether or not the rebase resolved a conflict')
-        ->and($gates)->toContain('before it hands the branch on — to the code review, a promotion out of Draft, or a merge.')
+        ->and($gates)->toContain('before it hands the branch on — to the code review, readiness evidence, or an explicit merge.')
         ->and($gates)->toContain('per `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*')
         ->and($gates)->toContain('On a repository without CI (*A repository with CI waits for CI instead of a local pre-push gate* below)')
         ->and($gates)->toContain(

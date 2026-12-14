@@ -142,7 +142,7 @@ test('leonardo labels the converged pull request and never writes a tracker stat
     expect($boundary)->toContain('gh label create "ready to merge"');
     expect($boundary)->toContain('gh pr edit --add-label "ready to merge"');
     expect($boundary)->toContain('gh pr edit --remove-label "ready to merge"');
-    expect($boundary)->toContain('gh pr ready --undo');
+    expect($boundary)->toContain('Leonardo never runs `gh pr ready` or `gh pr ready --undo`');
     expect($boundary)->toContain('never a status or label write on the source issue and never a JIRA transition');
     expect($boundary)->not->toContain('gh issue edit --add-label "ready to merge"');
     expect($boundary)->not->toContain('transition-to-ready-to-merge.sh');
@@ -152,8 +152,8 @@ test('leonardo labels the converged pull request and never writes a tracker stat
     expect($boundary)->toContain('and writing or withdrawing the `ready to merge` label on the pull request');
 
     $stepTwelve = mb_substr($leonardo, (int) mb_strpos($leonardo, '12. **Append your own audit-trail lines.**'));
-    expect($stepTwelve)->toContain('together with the `ready to merge` label added to the pull request');
-    expect($stepTwelve)->toContain('naming the two skipped writes');
+    expect($stepTwelve)->toContain('the verified `ready to merge` label');
+    expect($stepTwelve)->toContain('naming the skipped write');
 });
 
 test('leonardo may refresh the merge-risk heading with one named body write and the consent inventory lists it', function (): void {
@@ -3012,17 +3012,17 @@ test('an unregistered april stops a tracker-sourced run with a named blocker and
     expect($april)->toContain('On a run with no tracker source nothing is published anyway');
 });
 
-test('krang labels the pull request ready to merge when it closes a FAST run (issue #232)', function (): void {
+test('krang records readiness without activating the pull request when it closes a FAST run (issue #232)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $krang = krangContractText();
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
 
-    expect($krang)->toContain('3. Then, and only then, promote the PR: `gh pr ready <PR>`, label it `gh pr edit <PR> --add-label "ready to merge"`');
+    expect($krang)->toContain('3. Then, and only then, apply the `ready to merge` label with `gh pr edit <PR> --add-label "ready to merge"`');
     expect($krang)->toContain('those commands are this agent\'s sanctioned `gh` writes outside the three backlog skills');
-    expect($rule)->toContain('owns that promotion and the `ready to merge` label on the pull request');
-    expect($krang)->toContain('Run both commands through `<commands>/_shared/audit-trail.sh run --`, which records their lines.');
+    expect($rule)->toContain('Only an explicit default-branch merge skill activates the PR.');
+    expect($krang)->toContain('Keep the PR Draft.');
     expect((string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md'))
-        ->toContain('| `krang` | Close a `FAST`-tier run: promote the pull request out of Draft (`gh pr ready`), add the `ready to merge` label to it');
+        ->toContain('| `krang` | Close a `FAST`-tier run: add the `ready to merge` evidence label while keeping the pull request Draft');
 });
 
 test('krang decides each step against the runs in progress through the one planner', function (): void {

@@ -119,10 +119,10 @@ Apply each fix, commit it, push it, and let the next review iteration read the n
   - **Anything reported → resolve it and land it as one final commit**, placed last on the branch: `chore(gate): apply pre-merge fixer and checker fixes (#<N>)`, or a `fix(<scope>):` subject when resolving it changed behaviour. This is the one commit in this skill that is deliberately **not** a CR item. Re-run the gate on the new head and repeat until it passes.
   - **Only a gate fix that changes business logic re-opens the review.** A fix of a fast-check report counts as a gate fix here. Apply `@rules/code-review/general.md` *When another review round runs at all — changed business logic, or a changed assignment* to the fix commit.
 A commit carrying only the verbatim output of the project's fixers changes no business logic, so the converged verdict carries forward — record which fixer produced it. A hand-written change (a static-analysis error resolved by hand, a failing test, a coverage gap closed with new test code, or a `rector` rewrite that changed behaviour) does change it: go back to the Review loop at step 2 rather than promoting the PR. After a cap-round convergence, `review-state.sh record` accepts the round: it is a round of the orchestrator (step 6), with no round limit.
-When an earlier pass had already promoted it, return the PR to Draft and remove its label now — `commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Revert when the review re-opens*. Classify from the commit's own diff, never from its subject line; an unclear case counts as business logic and gets the round.
-  - **A gate that cannot be run is a hard stop** — do not promote the PR out of Draft and do not report convergence; surface what failed.
+When an earlier pass had already labelled it ready, remove that label now — `commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Revert when the review re-opens*. Classify from the commit's own diff, never from its subject line; an unclear case counts as business logic and gets the round.
+  - **A gate that cannot be run is a hard stop** — keep the PR Draft and do not report convergence; surface what failed.
 - Commit and push changes
-- If PR does not exist, create it per @rules/git/pull-requests.md — as a **Draft** (`gh pr create --draft`) per *Draft pull requests*; the **Promote the PR out of Draft** step below marks it ready once this converged run is published
+- If PR does not exist, create it per @rules/git/pull-requests.md — as a **Draft** (`gh pr create --draft`) per *Draft pull requests*; this workflow keeps it Draft after review convergence
   - Title language per `@rules/git/pull-requests.md`
   - Body language per `@rules/reports/general.md`
   - Body rendered from `skills/resolve-issue/templates/pull-request-body.md` and filled as `@skills/resolve-issue/references/pull-request.md` states, including its `## Merge risk` section. The published review comment is rendered from `skills/code-review-github/templates/pr-comment-output.md`
@@ -151,16 +151,15 @@ Never quote, reply to, or copy a line from a previous CR report: this run's publ
 
 After the fixes are committed and pushed (Finalization above), mark every reviewer thread whose finding was **actually fixed** as resolved, using the thread `id` captured during intake. The mutation, the fixed-only rule, and the fallback live in `commands/_shared/orchestration/review-resolve-reviewer-threads.inc`.
 
-#### Promote the PR out of Draft
+#### Record convergence without activating the PR
 
 This step owns the ready-to-merge signal (`@rules/git/pull-requests.md` *Draft pull requests*). It never writes a status on the source tracker item (`@rules/compound-engineering/tracker.md` *No status write once the code review has started*).
 
 - Skip this step for a pull request whose body carries the marker `<!-- ai-olympus:contribution-policy=human-description -->` (`commands/_shared/orchestration/review-ready-to-merge-signal.inc`).
-- **Keep the PR in Draft while a verified external fix is pending.** Publish the review and recheck the dependency before promotion.
-- Apply `commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Description before promotion* before `gh pr ready`.
-- Because this step runs only after the **Review loop converged** (step 4's gate: `criticalCount == 0`, `unfulfilledCount == 0`, no undeferred Moderate), mark the PR ready for review now: `AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR-NUMBER|URL>` (the helper appends the audit line itself and still runs the write when no ledger is set), and label it `ready to merge` (`commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Pull-request label*); its label commands run in the same per-call `run` form. Both are PR state changes, not code changes.
-- Do **this only on a converged loop.** If the loop stopped without converging, the PR stays a Draft — never promote a PR that still carries a Critical, a security-relevant Moderate, or a Moderate that was neither fixed, deferred, nor judged outside the assignment. A Moderate deferred into a sub-issue is not such a finding: it is resolved for this PR and recorded in the tracker.
-- A PR that was already non-draft stays non-draft; `gh pr ready` is idempotent. If `gh pr ready` is unavailable, fall back to the GitHub MCP server's mark-ready operation.
+- **Keep the PR in Draft while a verified external fix is pending.** Publish the review and recheck the dependency before recording readiness.
+- Apply `commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Description before readiness label* before the label write.
+- Because this step runs only after the **Review loop converged** (step 4's gate: `criticalCount == 0`, `unfulfilledCount == 0`, no undeferred Moderate), label the evidence `ready to merge` (`commands/_shared/orchestration/review-ready-to-merge-signal.inc` *Pull-request label*). Its commands run in the same per-call `run` form. The PR remains Draft; only an explicit merge skill may activate it.
+- Do **this only on a converged loop.** If the loop stopped without converging, the PR stays a Draft and has no readiness label — never record readiness for a PR that still carries a Critical, a security-relevant Moderate, or a Moderate that was neither fixed, deferred, nor judged outside the assignment. A Moderate deferred into a sub-issue is not such a finding: it is resolved for this PR and recorded in the tracker.
 
 ---
 

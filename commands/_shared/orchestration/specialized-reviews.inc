@@ -102,7 +102,7 @@ Criterion: the skill's unit of work is the whole repository, a document, a track
 Criterion: the skill produces or advances the very artifact under review, rather than reading it. The review may invoke such a skill, and it still never reads the diff to produce findings. A skill in this group does **not** leave it by gaining a `MODE=cr` section: a phase is not a lens.
 
 - `resolve-issue` — the implementation phase that produced the diff under review.
-- `process-code-review` — drives the convergence loop this review feeds, and promotes the pull request out of Draft.
+- `process-code-review` — drives the convergence loop this review feeds and records its verified readiness while the pull request stays Draft.
 - `verify-merge-readiness` — drives the issue and pull request to a merge-ready state without merging it.
 - `merge-next-issue` — selects one unattended issue and drives it through the merge path after final-head acceptance.
 - `do-it` — turns free-form instructions into issues and drives each one to a converged pull request through `krang`. It also creates tracker artifacts, but question 1 is asked before question 2, so it lands here.

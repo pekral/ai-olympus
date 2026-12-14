@@ -65,11 +65,11 @@ Run `@skills/merge-github-pr-fast/SKILL.md` step 2 (*Security check — one pass
 | Check | On the low-risk path |
 |---|---|
 | Code-review gate and delegated security coverage | Replaced by the security check. The newest trusted code-review report is still read with the trusted copy of `<skills>/_shared/cr-header.sh --report <loader-file>` (`references/trusted-record-parser.md`): a Critical or an undeferred Moderate in it blocks, as `merge-exemptions.md` states for the `FAST`-tier exemption |
-| CI | Not waited for and not required. A check that already failed for a real reason blocks, and the *GitHub Actions billing exception* applies unchanged. A pending check is not waited for |
+| CI | Qualified after the explicit Draft activation. Wait for actual required checks on the unchanged head; an existing exact-head green result satisfies the check. A real or ambiguous failure blocks, and the *GitHub Actions billing exception* applies unchanged |
 | Pre-merge quality gate | Mandatory, on the gated head |
 | Security check | Mandatory, before the gate |
 | Known-points check | Mandatory, before the gate (`references/known-points-check.md`) |
-| Not a Draft, no conflicts, branch up to date, open merge decisions | Apply unchanged |
+| Not a Draft, no conflicts, branch up to date, open merge decisions | Activate only through the explicit merge skill, re-read the unchanged PR identity/head/base and `isDraft == false`, then apply every check |
 | Approval check | Met by a GitHub approval or, on a same-repository pull request, by the confirmed low-risk evidence (`@rules/git/pull-requests.md` *Merging* Source 3). `CHANGES_REQUESTED` blocks |
 
 ## Merge
@@ -78,6 +78,6 @@ Step 4 of the skill merges only after the confirmation above, the completed secu
 
 ## Report
 
-The merge report names `low-risk path`, the grade lines, the gate record, the security check result as `@skills/merge-github-pr-fast/SKILL.md` *Output* item 3 states it, the approval source `low-risk evidence`, and each skipped gate: the converged code review, the delegated security coverage verification, and the CI wait.
+The merge report names `low-risk path`, the grade lines, the gate record, the security check result as `@skills/merge-github-pr-fast/SKILL.md` *Output* item 3 states it, the approval source `low-risk evidence`, and each skipped gate: the converged code review and the delegated security coverage verification. It names the post-promotion CI result or the billing substitution; the CI wait is not skipped.
 
 After GitHub confirms the merge, follow `low-risk-observation.md` *Merge outcome*. This local telemetry does not make the security check or quality gate optional.
