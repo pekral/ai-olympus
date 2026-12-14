@@ -91,10 +91,10 @@ test('a stacked pull request is reviewed against the tip of its own base branch 
         ->toContain('*A stack of pull requests — one JIRA comment for the whole stack*')
         ->toContain('When the base tip has no check run and no commit status, the report names its CI under *Not verified*.')
         ->toContain('The missing result does not block the rebase or the review.')
-        ->not->toContain('A stacked or other-base PR is unsupported here.');
+        ->and($contract)->not->toContain('A stacked or other-base PR is unsupported here.');
     expect($template)
         ->toContain('the current tip of its base branch `<base-branch>`')
-        ->not->toContain('<default-branch>');
+        ->and($template)->not->toContain('<default-branch>');
     expect($reviewRule)
         ->toContain('or `<base tip>...<head SHA>` for a stacked pull request')
         ->toContain('Resolve the default-branch base, or the base tip of a stacked pull request,');
