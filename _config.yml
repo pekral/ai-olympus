@@ -57,7 +57,7 @@
             "values": {
                 "layout": "default",
                 "title": "Installation",
-                "description": "Install AI Olympus with Composer or the Claude Code plugin marketplace: the installer flow, every CLI switch, auto-install, the project manifest, and skill locations."
+                "description": "Install AI Olympus with Composer or the Claude Code plugin marketplace: the requirements, what the installer writes, the configuration, every CLI switch, auto-install, the project manifest, and skill locations."
             }
         },
         {
