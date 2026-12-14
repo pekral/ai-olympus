@@ -273,6 +273,9 @@ identity/head/base, then waits for actual required CI and runs or reuses the exa
 gate. Do not require CI, a full gate, or a CI-dependent FAST/dependency exemption here: a
 ready-event-only workflow has not run while the PR is Draft.
 
+The merge owner runs the activation as
+`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr ready <URL>`.
+
 **Prepare-only candidate.** Without `--merge`, keep the PR Draft and report `CI: expected after
 explicit merge activation` when required checks have not run. It is not merge-ready and does not
 claim a final CI or gate result. The optional evidence below may be recorded only when it already

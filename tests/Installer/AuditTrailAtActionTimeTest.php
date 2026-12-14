@@ -194,20 +194,20 @@ test('the changelog records the audit line written at the moment of the write', 
 test('the merge owner activates through the helper and Leonardo labels through the helper without hand-written lines', function (): void {
     $leonardo = auditTrailSource('agents/leonardo.md');
     $merge = auditTrailSource('skills/merge-github-pr/SKILL.md');
+    $readiness = auditTrailSource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $signal = auditTrailSource('commands/_shared/orchestration/review-ready-to-merge-signal.inc');
     $step = substr($leonardo, (int) strpos($leonardo, '12. **Append your own audit-trail lines.**'));
     $step = substr($step, 0, (int) strpos($step, "\n", 1));
 
-    expect($leonardo)
-        ->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR>`')
-        ->toContain('each only as `<commands>/_shared/audit-trail.sh run -- <command>`');
+    expect($leonardo)->toContain('Leonardo never runs `gh pr ready` or `gh pr ready --undo`');
     expect($step)
         ->toContain('Each external write leaves exactly one line, written at the moment of the write by the package and never by hand')
         ->toContain('Run `audit-trail.sh append` for the reads no wrapper covers');
     expect($step)->not->toContain('append one line per action you actually performed');
-    expect($merge)->toContain(
-        '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr ready <URL>`',
-    );
+    expect($merge)->toContain('When `isDraft == true`, run `gh pr ready <URL>` through `<commands>/_shared/audit-trail.sh run --`')
+        ->and($readiness)->toContain(
+            '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr ready <URL>`',
+        );
     expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- <command>`');
 });
 

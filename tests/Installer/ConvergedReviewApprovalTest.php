@@ -60,7 +60,7 @@ test('the skills reference the rule and no longer demand a GitHub approval on it
     $exemptions = (string) file_get_contents($packageDir . '/skills/merge-github-pr/references/merge-exemptions.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    expect($skill)->toContain('**The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR')
+    expect($skill)->toContain('**Approval sources.** `reviewDecision == "APPROVED"`, a current trusted converged review')
         ->and($skill)->toContain('The `@rules/git/pull-requests.md` *Merging* rule owns the source and helper-agent checks')
         ->and($skill)->toContain(
             'a converged-review source counts only when the helper-agents check of `references/trusted-record-parser.md` does not withhold it.',

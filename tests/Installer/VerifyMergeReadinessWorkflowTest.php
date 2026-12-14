@@ -422,15 +422,16 @@ test('activation-dependent Actions defer finalization and the implementation han
     $delivery = packageSource('skills/resolve-issue/SKILL.md');
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
 
-    $candidate = 'record `CI: expected after explicit merge activation`, retain the independent review evidence, '
+    $candidate = 'Record `CI: expected after explicit merge activation`, retain the independent review evidence, '
         . 'and hand that candidate to normal independent review and scoped validation.';
 
-    expect($gates)->toContain($candidate)
+    expect($gates)->toContain('The only exception is an exact Draft candidate')
+        ->and($gates)->toContain($candidate)
         ->and($gates)->toContain('Do not call it ready, run a full local gate, or infer absent CI')
         ->and($gates)->toContain(
-            'only after convergence does the explicit merge skill activate the unchanged binding and then wait and qualify its actual checks.',
+            'Only after convergence does the explicit merge skill activate the unchanged binding and then wait and qualify its actual checks.',
         )
-        ->and(strpos($gates, $candidate))->toBeLessThan((int) strpos($gates, 'only after convergence does the explicit merge skill activate'))
+        ->and(strpos($gates, $candidate))->toBeLessThan((int) strpos($gates, 'Only after convergence does the explicit merge skill activate'))
         ->and($finalization)->toContain('**Activation-dependent CI candidate.**')
         ->and($finalization)->toContain('Do not run the fast checks or full quality gate, write a `ready to merge` label, or report readiness')
         ->and($readinessFlow)->toContain('The current effective diff has a trusted converged review, reused only when content-identical.')
