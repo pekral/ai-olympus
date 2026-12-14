@@ -1175,7 +1175,10 @@ test('code review enforces test isolation against real HTTP and system processes
         ->toContain('**Queued external work runs from its caller test**')
         ->toContain('**An HTTP test accepts a server-error range as its only result**')
         ->toContain('Severity: **Critical**. The Suggested Fix fakes that exact disk')
-        ->toContain('Severity: **Moderate**. The Suggested Fix asserts the one expected status');
+        ->toContain('Severity: **Moderate**. The Suggested Fix asserts the one expected status')
+        ->toContain('Independent gates, each **Critical** unless the gate states another severity')
+        ->not->toContain('Three independent gates, all **Critical**')
+        ->toContain('**Gating — one finding per line:** a handler that reaches an unfaked HTTP client is *Real outbound HTTP*. This gate owns only a job whose transport is faked');
     expect($content)->toContain('**Real system process / external binary or script**');
     expect($content)->toContain('A test must never invoke an external binary or script directly on the system');
     expect($content)->toContain('Http::fake()');
@@ -1188,7 +1191,7 @@ test('code review raises a real DNS lookup or network socket reachable from a te
     $testingRule = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
     $laravelRule = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
 
-    expect($content)->toContain('Three independent gates, all **Critical**')
+    expect($content)->toContain('Independent gates, each **Critical** unless the gate states another severity')
         ->and($content)->toContain('**Real DNS lookup or network socket**')
         ->and($content)->toContain('This gate also fires on **production code**')
         ->and($content)->toContain('does not clear the finding')
