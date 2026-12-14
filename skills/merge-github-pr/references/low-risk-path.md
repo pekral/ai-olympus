@@ -17,9 +17,10 @@ No code from the head runs before the security check has read the diff. The step
 
 1. Select the candidate (*Select the candidate*). Nothing from the head runs; the classifier reads diff text.
 2. Run the security check (*Security check*). Nothing from the head runs; the check reads the diff.
-3. Run the *Pre-merge quality gate* of step 3 on the gated head. This is the first step that executes code from the head.
-4. Confirm the verdict with the facts the gate produced (*Confirm after the gate*).
-5. Merge (*Merge*).
+3. Activate the unchanged Draft candidate through step 3 of the merge skill, re-read its identical binding, and wait for actual required CI.
+4. Run the *Pre-merge quality gate* of step 4 on the gated head. This is the first step that executes code from the head.
+5. Confirm the verdict with the facts the gate produced (*Confirm after the gate*).
+6. Merge (*Merge*).
 
 ## Select the candidate
 
@@ -54,8 +55,8 @@ Run `@skills/merge-github-pr-fast/SKILL.md` step 2 (*Security check — one pass
 
 ## Confirm after the gate
 
-1. The *Pre-merge quality gate* of step 3 passed on the gated head, with its clean-tree check. A gate that does not pass stops the merge on every path.
-2. A fix commit of step 3 moves the head, and the full path takes over: no trusted copy runs after the gate (`references/merge-exemptions.md` *The trusted classifier* item 6).
+1. The *Pre-merge quality gate* of step 4 passed on the gated head, with its clean-tree check. A gate that does not pass stops the merge on every path.
+2. A fix commit of step 4 moves the head, and the full path takes over: no trusted copy runs after the gate (`references/merge-exemptions.md` *The trusted classifier* item 6).
 3. Take the output recorded in *Select the candidate* item 3 that matches the observed facts: the `--coverage ok` output only when the gate that passed enforced the project's coverage threshold and a HOTFIX waiver did not lift it. A project whose gate runs no coverage, and a waived shortfall, take the `--coverage gap` output. Run no installed copy after the gate (`references/merge-exemptions.md` *The trusted classifier* item 6).
 4. Read `low-risk-merge=` of the output that item 3 took. Only `low-risk-merge=yes` confirms the path. Any other output selects the full path. Record the `merge-risk-rule=` and `low-risk-merge-rule=` lines in the merge report.
 5. Repeat the exact-ref read of *Select the candidate* as the last command before `gh pr merge`: `git ls-remote origin "refs/heads/${BASE_REF:?}"` in a shell call that sets `BASE_REF` again from the loader output and repeats the check of item 1 first. A name that differs from the name checked in *Select the candidate* item 1 selects the full path. Keep only the output line whose ref field is exactly `refs/heads/${BASE_REF}`. No such line, or more than one, selects the full path. A tip that differs from the recorded **base tip** means the base moved, and the full path takes over, as for a head that moved.
@@ -74,7 +75,7 @@ Run `@skills/merge-github-pr-fast/SKILL.md` step 2 (*Security check — one pass
 
 ## Merge
 
-Step 4 of the skill merges only after the confirmation above, the completed security check, and the base re-read of *Confirm after the gate* item 5. No other command runs between that re-read and the merge. Merge with `gh pr merge <URL> <strategy> --match-head-commit <gated head>`, with the strategy of step 4. A head that moved stops the run. GitHub's refusal stops the run: never `--admin`.
+Step 5 of the skill merges only after the confirmation above, the completed security check, and the base re-read of *Confirm after the gate* item 5. No other command runs between that re-read and the merge. Merge with `gh pr merge <URL> <strategy> --match-head-commit <gated head>`, with the strategy of step 5. A head that moved stops the run. GitHub's refusal stops the run: never `--admin`.
 
 ## Report
 

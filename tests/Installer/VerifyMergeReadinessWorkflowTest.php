@@ -418,6 +418,7 @@ test('activation-dependent Actions defer finalization and the implementation han
     $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
     $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
     $readiness = packageSource('skills/verify-merge-readiness/SKILL.md');
+    $delivery = packageSource('skills/resolve-issue/SKILL.md');
 
     expect($gates)->toContain('record `CI: expected after explicit merge activation`')
         ->and($gates)->toContain('Do not call it ready, run a full local gate, or infer absent CI')
@@ -425,5 +426,8 @@ test('activation-dependent Actions defer finalization and the implementation han
         ->and($finalization)->toContain('Do not run the fast checks or full quality gate, write a `ready to merge` label, or report readiness')
         ->and($readiness)->toContain(
             'CI-dependent qualification and the quality gate remain deferred until an explicit default-branch merge activates the unchanged candidate.',
+        )
+        ->and($delivery)->toContain(
+            'records its independent convergence evidence without activation. Only an explicit default-branch merge activates the unchanged candidate',
         );
 });
