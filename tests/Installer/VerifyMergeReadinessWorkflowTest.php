@@ -418,16 +418,30 @@ test('activation-dependent Actions defer finalization and the implementation han
     $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
     $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
     $readiness = packageSource('skills/verify-merge-readiness/SKILL.md');
+    $readinessFlow = packageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
     $delivery = packageSource('skills/resolve-issue/SKILL.md');
+    $merge = packageSource('skills/merge-github-pr/SKILL.md');
 
-    expect($gates)->toContain('record `CI: expected after explicit merge activation`')
+    $candidate = 'record `CI: expected after explicit merge activation`, retain the independent review evidence, '
+        . 'and hand that candidate to normal independent review and scoped validation.';
+
+    expect($gates)->toContain($candidate)
         ->and($gates)->toContain('Do not call it ready, run a full local gate, or infer absent CI')
+        ->and($gates)->toContain(
+            'only after convergence does the explicit merge skill activate the unchanged binding and then wait and qualify its actual checks.',
+        )
+        ->and(strpos($gates, $candidate))->toBeLessThan((int) strpos($gates, 'only after convergence does the explicit merge skill activate'))
         ->and($finalization)->toContain('**Activation-dependent CI candidate.**')
         ->and($finalization)->toContain('Do not run the fast checks or full quality gate, write a `ready to merge` label, or report readiness')
+        ->and($readinessFlow)->toContain('The current effective diff has a trusted converged review, reused only when content-identical.')
+        ->and($readinessFlow)->toContain(
+            'CI-dependent qualification and the quality gate remain deferred until an explicit default-branch merge activates the unchanged candidate.',
+        )
         ->and($readiness)->toContain(
             'CI-dependent qualification and the quality gate remain deferred until an explicit default-branch merge activates the unchanged candidate.',
         )
         ->and($delivery)->toContain(
             'records its independent convergence evidence without activation. Only an explicit default-branch merge activates the unchanged candidate',
-        );
+        )
+        ->and($merge)->toContain('This is the only normal-path Draft activation.');
 });
