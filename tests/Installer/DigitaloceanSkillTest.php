@@ -22,7 +22,7 @@ test('every doctl command passes the dev/test gate with an explicit validated co
     expect($skill)->toContain('Every `doctl` command, a read included, passes the development/test gate')
         ->and($skill)->toContain('a read against production is forbidden too')
         ->and($skill)->toContain('Validate it against `^[A-Za-z0-9._-]+$`.')
-        ->and($skill)->toContain('Pass `--context <name>` on every command. Never use the implicit default context or a context named `default`.')
+        ->and($skill)->toContain('Pass `--context <name>` on every command.')
         ->and($skill)->toContain('Stop `Blocked` and name what is missing')
         ->and($skill)->toContain('custom token with read scope');
 });
@@ -79,13 +79,14 @@ test('a change needs the explicit request of the user, a proven dev/test resourc
         ->and($skill)->toContain('Never read the `doctl` config file or the value of `DIGITALOCEAN_ACCESS_TOKEN`.');
 });
 
-test('the context named default is rejected, because doctl takes its token from the environment (issue #903)', function (): void {
+test('every spelling of default is rejected, because doctl lower-cases the name and reads its token from the environment (issue #903)', function (): void {
     $skill = packageSource('skills/digitalocean/SKILL.md');
 
-    expect($skill)->toContain('Reject the name `default`: `doctl` takes the token of the `default` context from the environment before its own config')
-        ->and($skill)->toContain(
-            'Stop `Blocked` when the name is `default`. Ask the user for a named context that they create with `doctl auth init --context <name>`.',
-        );
+    expect($skill)->toContain('Reject every name whose lower-case form is `default` (`default`, `Default`, `DEFAULT`)')
+        ->and($skill)->toContain('`doctl` lower-cases the context name and takes the `default` token from the environment')
+        ->and($skill)->toContain('Stop `Blocked` when the lower-case form of the name is `default`.')
+        ->and($skill)->toContain('Ask the user for a named context that they create with `doctl auth init --context <name>`.')
+        ->and($skill)->toContain('Never use the implicit default context or a context whose lower-case name is `default`.');
 });
 
 test(
