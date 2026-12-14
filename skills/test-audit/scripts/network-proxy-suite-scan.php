@@ -80,11 +80,8 @@ function suiteAttempt($client, ?string $current, string $previous): array
 /** @param list<string> $command */
 function runSuiteScan(array $command): int
 {
-    try {
-        $listener = proxyListener();
-    } catch (RuntimeException $exception) {
-        fwrite(STDERR, 'network proxy suite scan: ' . $exception->getMessage() . "\n");
-
+    $listener = proxyListener('network proxy suite scan');
+    if ($listener === null) {
         return 3;
     }
 
@@ -185,17 +182,6 @@ function suiteTraceChildCommand(string $proxyFile, string $connections): array
     return [PHP_BINARY, '-r', $child, $proxyFile, $connections];
 }
 
-/** @param list<string> $command
- * @return array{status: int, report: string}
- */
-function capturedSuiteScan(array $command): array
-{
-    ob_start();
-    $status = runSuiteScan($command);
-
-    return ['status' => $status, 'report' => (string) ob_get_clean()];
-}
-
 /** @return array{0: ?string, 1: string, 2: ?string, 3: string} */
 function suiteHalfWrittenRecord(string $directory): array
 {
@@ -213,12 +199,7 @@ function suiteHalfWrittenRecord(string $directory): array
 
 function suiteSelfTest(): int
 {
-    $warnings = [];
-    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-        $warnings[] = $message;
-
-        return true;
-    });
+    proxyCollectWarnings($warnings);
 
     $temporary = sys_get_temp_dir() . '/ai-olympus-network-suite-' . bin2hex(random_bytes(8));
     mkdir($temporary, 0700);
@@ -234,7 +215,7 @@ use PHPUnit\Framework\TestCase;
 final class BNetworkTest extends TestCase { public function testOpensProxyOnlyAfterSuiteState(): void { self::assertFileExists(' . var_export($state, true) . "); \$proxy = parse_url((string) getenv('AI_OLYMPUS_NETWORK_PROXY')); \$socket = stream_socket_client('tcp://' . \$proxy['host'] . ':' . \$proxy['port']); fwrite(\$socket, \"CONNECT suite.invalid:443 HTTP/1.1\\r\\nHost: suite.invalid\\r\\n\\r\\n\"); self::assertStringContainsString('502', (string) stream_get_contents(\$socket)); fclose(\$socket); } }
 ");
 
-    $suiteScan = capturedSuiteScan([PHP_BINARY, dirname(__DIR__, 3) . '/vendor/bin/phpunit', $first, $second, '--no-coverage', '--colors=never']);
+    $suiteScan = proxyCapture(static fn (): int => runSuiteScan([PHP_BINARY, dirname(__DIR__, 3) . '/vendor/bin/phpunit', $first, $second, '--no-coverage', '--colors=never']));
     $firstPath = realpath($first) ?: $first;
     $secondPath = realpath($second) ?: $second;
     unlink($first);
@@ -244,12 +225,12 @@ final class BNetworkTest extends TestCase { public function testOpensProxyOnlyAf
     }
 
     $proxyFile = $temporary . '/proxy-url';
-    $closedScan = capturedSuiteScan(suiteTraceChildCommand($proxyFile, 'closed'));
+    $closedScan = proxyCapture(static fn (): int => runSuiteScan(suiteTraceChildCommand($proxyFile, 'closed')));
     $proxyUrl = (string) file_get_contents($proxyFile);
 
     $exitedStatuses = [];
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        $exitedStatuses[] = capturedSuiteScan(suiteTraceChildCommand($proxyFile, 'exit'))['status'];
+        $exitedStatuses[] = proxyCapture(static fn (): int => runSuiteScan(suiteTraceChildCommand($proxyFile, 'exit')))['status'];
     }
 
     unlink($proxyFile);
@@ -257,7 +238,7 @@ final class BNetworkTest extends TestCase { public function testOpensProxyOnlyAf
     rmdir($temporary);
     restore_error_handler();
 
-    $checks = [
+    return proxySelfTestReport([
         'suite lifecycle attributes a state-dependent external connection' => $suiteScan['status'] === 4 && str_contains($suiteScan['report'], 'test=' . $secondPath) && str_contains($suiteScan['report'], 'host=suite.invalid') && str_contains($suiteScan['report'], 'previous=' . $firstPath),
         'a closed connection is unattributed and names the active test as preceding' => $closedScan['status'] === 4 && str_contains($closedScan['report'], "test=unattributed host=closed.invalid previous=tests/BNetworkTest.php\n"),
         'a closed connection keeps the preceding test of the next connection' => str_contains($closedScan['report'], "test=tests/BNetworkTest.php host=open.invalid previous=tests/AStateTest.php\n"),
@@ -266,15 +247,7 @@ final class BNetworkTest extends TestCase { public function testOpensProxyOnlyAf
         'a half-written lifecycle record waits for its newline' => $partialCurrent === null && $partialPrevious === 'tests/AStateTest.php',
         'a half-written lifecycle record is parsed once it is complete' => $completeCurrent === 'tests/BNetworkTest.php' && $completePrevious === 'tests/AStateTest.php',
         'suite scans raise no PHP warning, suppressed or not' => $warnings === [],
-    ];
-
-    $failed = 0;
-    foreach ($checks as $label => $passed) {
-        printf("%s %s\n", $passed ? 'ok' : 'not ok', $label);
-        $failed += $passed ? 0 : 1;
-    }
-
-    return $failed === 0 ? 0 : 1;
+    ]);
 }
 
 if (($argv[1] ?? null) === '--self-test') {

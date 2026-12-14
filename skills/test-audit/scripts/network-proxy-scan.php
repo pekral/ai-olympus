@@ -48,11 +48,8 @@ function runScan(array $arguments): int
         usage();
     }
 
-    try {
-        $listener = proxyListener();
-    } catch (RuntimeException $exception) {
-        fwrite(STDERR, 'network proxy scan: ' . $exception->getMessage() . "\n");
-
+    $listener = proxyListener('network proxy scan');
+    if ($listener === null) {
         return 3;
     }
 
@@ -96,36 +93,20 @@ function proxyClientCommand(string $proxyFile, string ...$requestLines): array
     return [PHP_BINARY, '-r', $client, $proxyFile, ...$requestLines];
 }
 
-/** @param list<string> $arguments
- * @return array{status: int, report: string}
- */
-function capturedScan(array $arguments): array
-{
-    ob_start();
-    $status = runScan($arguments);
-
-    return ['status' => $status, 'report' => (string) ob_get_clean()];
-}
-
 function selfTest(): int
 {
-    $warnings = [];
-    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-        $warnings[] = $message;
-
-        return true;
-    });
+    proxyCollectWarnings($warnings);
 
     $fixture = dirname(__DIR__, 3) . '/tests/Fixtures/test-audit-network/sync-queue-outbound.php';
-    $fixtureScan = capturedScan([
+    $fixtureScan = proxyCapture(static fn (): int => runScan([
         '--test', 'tests/Feature/ProfileSyncTest.php',
         '--previous', 'tests/Feature/AccountTest.php',
         '--', PHP_BINARY, $fixture,
-    ]);
-    $cleanScan = capturedScan(['--test', 'tests/Feature/CleanTest.php', '--', PHP_BINARY, '-r', '']);
+    ]));
+    $cleanScan = proxyCapture(static fn (): int => runScan(['--test', 'tests/Feature/CleanTest.php', '--', PHP_BINARY, '-r', '']));
 
     $proxyFile = (string) tempnam(sys_get_temp_dir(), 'ai-olympus-network-proxy-');
-    $credentialScan = capturedScan([
+    $credentialScan = proxyCapture(static fn (): int => runScan([
         '--test', 'tests/Feature/CredentialTest.php',
         '--', ...proxyClientCommand(
             $proxyFile,
@@ -133,18 +114,18 @@ function selfTest(): int
             'CONNECT leakuser:leakpass@vault.example:443 HTTP/1.1',
             'GET http://bad_host!/v1?token=leaktoken HTTP/1.1',
         ),
-    ]);
+    ]));
     $proxyUrl = (string) file_get_contents($proxyFile);
     unlink($proxyFile);
 
     $exitedStatuses = [];
     for ($attempt = 0; $attempt < 20; $attempt++) {
-        $exitedStatuses[] = capturedScan(['--test', 'tests/Feature/ExitTest.php', '--', PHP_BINARY, $fixture])['status'];
+        $exitedStatuses[] = proxyCapture(static fn (): int => runScan(['--test', 'tests/Feature/ExitTest.php', '--', PHP_BINARY, $fixture]))['status'];
     }
 
     restore_error_handler();
 
-    $checks = [
+    return proxySelfTestReport([
         'sync queue fixture outbound call is detected' => $fixtureScan['status'] === 4 && str_contains($fixtureScan['report'], 'test=tests/Feature/ProfileSyncTest.php') && str_contains($fixtureScan['report'], 'host=crm.invalid') && str_contains($fixtureScan['report'], 'previous=tests/Feature/AccountTest.php'),
         'clean command has no finding' => $cleanScan['status'] === 0,
         'absolute-form request reports only its host' => str_contains($credentialScan['report'], 'host=api.example'),
@@ -154,15 +135,7 @@ function selfTest(): int
         'child receives a loopback proxy' => parse_url($proxyUrl, PHP_URL_HOST) === '127.0.0.1',
         'a child that connects and exits at once is always reported' => array_unique($exitedStatuses) === [4],
         'scans raise no PHP warning, suppressed or not' => $warnings === [],
-    ];
-
-    $failed = 0;
-    foreach ($checks as $label => $passed) {
-        printf("%s %s\n", $passed ? 'ok' : 'not ok', $label);
-        $failed += $passed ? 0 : 1;
-    }
-
-    return $failed === 0 ? 0 : 1;
+    ]);
 }
 
 if (($argv[1] ?? null) === '--self-test') {

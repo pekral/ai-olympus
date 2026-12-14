@@ -2,24 +2,22 @@
 
 declare(strict_types=1);
 
-function proxyListenerAddress(): string
+/** @return array{socket: resource, url: string}|null */
+function proxyListener(string $messagePrefix): ?array
 {
-    return 'tcp://127.0.0.1:0';
-}
-
-/** @return array{socket: resource, url: string} */
-function proxyListener(): array
-{
-    $socket = stream_socket_server(proxyListenerAddress(), $errorNumber, $errorMessage);
+    $socket = stream_socket_server('tcp://127.0.0.1:0', $errorNumber, $errorMessage);
     if ($socket === false) {
-        throw new RuntimeException("could not listen on loopback: {$errorMessage}");
+        fwrite(STDERR, "{$messagePrefix}: could not listen on loopback: {$errorMessage}\n");
+
+        return null;
     }
 
     $address = stream_socket_get_name($socket, false);
     if ($address === false) {
         fclose($socket);
+        fwrite(STDERR, "{$messagePrefix}: could not read loopback listener address\n");
 
-        throw new RuntimeException('could not read loopback listener address');
+        return null;
     }
 
     stream_set_blocking($socket, false);
@@ -141,4 +139,43 @@ function proxyScanResult(int $exitCode, bool $recorded): int
 function proxyReportLine(string $test, string $host, string $previous): void
 {
     printf("external connection test=%s host=%s previous=%s\n", $test, $host, $previous);
+}
+
+/**
+ * @param callable(): int $scan
+ * @return array{status: int, report: string}
+ */
+function proxyCapture(callable $scan): array
+{
+    ob_start();
+    $status = $scan();
+
+    return ['status' => $status, 'report' => (string) ob_get_clean()];
+}
+
+/**
+ * Collect every PHP warning, suppressed or not, into $warnings until restore_error_handler().
+ *
+ * @param-out list<string> $warnings
+ */
+function proxyCollectWarnings(?array &$warnings): void
+{
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+}
+
+/** @param array<string, bool> $checks */
+function proxySelfTestReport(array $checks): int
+{
+    $failed = 0;
+    foreach ($checks as $label => $passed) {
+        printf("%s %s\n", $passed ? 'ok' : 'not ok', $label);
+        $failed += $passed ? 0 : 1;
+    }
+
+    return $failed === 0 ? 0 : 1;
 }
