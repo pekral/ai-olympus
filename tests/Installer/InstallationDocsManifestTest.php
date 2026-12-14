@@ -7,7 +7,7 @@ declare(strict_types = 1);
  */
 function installationDocsManifestKeys(string $markdown, string $heading): array
 {
-    $section = explode("\n## ", explode($heading . "\n", $markdown, 2)[1] ?? '', 2)[0];
+    $section = installerDocsSection($markdown, $heading);
 
     preg_match_all('~^\| `([^`]+)` \|~m', $section, $keys);
 
