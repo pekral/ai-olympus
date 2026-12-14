@@ -1,4 +1,6 @@
 /.x-brand-writing export-ignore
+/_config.yml export-ignore
+/_layouts export-ignore
 /assets/ATTRIBUTION.md export-ignore
 /assets/brands export-ignore
 /assets/logo.png export-ignore
@@ -6,5 +8,6 @@
 /assets/social-preview.png export-ignore
 /assets/social-preview.svg export-ignore
 /docs export-ignore
+/llms.txt export-ignore
 /package-lock.json export-ignore
 /package.json export-ignore
