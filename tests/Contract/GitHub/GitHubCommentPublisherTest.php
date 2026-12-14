@@ -695,7 +695,8 @@ test(
         3,
     ],
     'an unapproved citation on the question documentation line' => [
-        "Reference: https://docs.example.com/forms\n\n@author Which fixture covers that state?\n\n**What the documentation says:** https://docs.example.com/other",
+        "Reference: https://docs.example.com/forms\n\n@author Which fixture covers that state?\n\n"
+            . '**What the documentation says:** https://docs.example.com/other',
         3,
     ],
     'an unapproved recipient in a question' => [
