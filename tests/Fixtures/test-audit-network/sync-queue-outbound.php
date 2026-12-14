@@ -34,7 +34,7 @@ final class SyncCustomerJob implements SyncQueueJob
             throw new RuntimeException('The loopback proxy address is invalid.');
         }
 
-        $connection = @stream_socket_client('tcp://' . $proxy['host'] . ':' . $proxy['port']);
+        $connection = stream_socket_client('tcp://' . $proxy['host'] . ':' . $proxy['port']);
 
         if (!is_resource($connection)) {
             throw new RuntimeException('Could not connect to the loopback proxy.');
