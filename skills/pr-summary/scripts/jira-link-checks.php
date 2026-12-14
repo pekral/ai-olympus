@@ -221,6 +221,7 @@ final readonly class JiraSummaryTask
         public array $trackedFixes,
         public array $documentationLinks,
         public string $productOwner = 'none',
+        public string $tester = 'none',
         public array $knownFixes = [],
     ) {
     }
@@ -325,6 +326,7 @@ function jiraSummaryDefaultOptions(): array
         '--revision' => '',
         '--scenario-pull-request' => '',
         '--scenario-report' => '',
+        '--tester' => 'none',
     ];
 }
 
@@ -336,6 +338,7 @@ function jiraSummaryValidOptions(array $options): bool
     return in_array($options['--criteria'], ['present', 'none'], true)
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--author']) === 1
         && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--product-owner']) === 1
+        && preg_match('/^(?:none|[A-Za-z0-9:_-]+)$/D', $options['--tester']) === 1
         && preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $options['--repository']) === 1
         && preg_match(JIRA_SUMMARY_ISSUE_LINK, $options['--jira-issue']) === 1
         && preg_match('/^(?:|[1-9][0-9]*)$/D', $options['--scenario-pull-request']) === 1
@@ -376,6 +379,7 @@ function jiraSummaryCall(array $arguments): ?array
             $parsed['trackedFixes'],
             $parsed['documentationLinks'],
             $options['--product-owner'],
+            $options['--tester'],
             $parsed['knownFixes'],
         ),
     ];

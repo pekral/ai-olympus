@@ -919,6 +919,29 @@ test('without a confirmed account the person is not mentioned at all', function 
         ->toContain('violation: mention: every mention is the author of the changes or the product owner: "' . jiraSummaryAuthor() . '"');
 });
 
+test('a confirmed tester can own an in-report question without becoming a project-wide recipient', function (): void {
+    $tester = '712020:tester';
+    $question = jiraSummaryQuestion('Ověří tester obnovení po timeoutu?', $tester);
+    $source = jiraSummaryWithoutCriteria([
+        jiraSummaryVerdict() => '[~accountid:' . $tester . '] prosím ověř otázku níž.',
+        jiraSummaryFirstItem() => jiraSummaryFirstItem() . "\n" . $question,
+    ]);
+    $accepted = ReportCheckRun::over(
+        'skills/pr-summary/scripts/check-jira-comment.php',
+        $source,
+        '--criteria',
+        'none',
+        '--tester',
+        $tester,
+        ...jiraSummaryTaskArguments(),
+    );
+    $unconfirmed = runJiraSummaryCheck($source, 'none');
+
+    expect($accepted->getExitCode())->toBe(0, $accepted->getOutput())
+        ->and($unconfirmed->getExitCode())->toBe(2)
+        ->and($unconfirmed->getOutput())->toContain('every mention is the author of the changes or the product owner');
+});
+
 test('a mention stands only where an action is expected', function (string $search, string $replacement, string $violation): void {
     $source = str_replace($search, $replacement, jiraSummaryWithMentions());
     $process = runJiraSummaryCheck($source, 'none', jiraSummaryAuthor(), jiraSummaryProductOwner());
@@ -956,15 +979,15 @@ test('a mention stands only where an action is expected', function (string $sear
         '[~accountid:' . jiraSummaryAuthor() . '] Blokuje sloučení:',
         'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * 🔴',
     ],
+    'an unconfirmed recipient on a question' => [
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
+        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', 'other'),
+        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * ℹ️ *(question):*',
+    ],
     'a question without the product owner' => [
         jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
         jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?'),
-        'a question starts with the mention of the product owner: * ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky?',
-    ],
-    'the author on a question' => [
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
-        jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryAuthor()),
-        'only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: * ℹ️ *(question):*',
+        'a question starts with its confirmed product owner, author or tester: * ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky?',
     ],
     'the mention at the end of a line Fix in this ticket' => [
         '[~accountid:' . jiraSummaryAuthor() . '] prosím tě oprav to v tomhle ticketu, oprava je rychlá a navazující úkol nenavrhuji.',
@@ -974,17 +997,17 @@ test('a mention stands only where an action is expected', function (string $sear
     'the mention at the end of a question' => [
         jiraSummaryQuestion('Má synchronizace přeskočit zrušené objednávky?', jiraSummaryProductOwner()),
         '* ℹ️ *(question):* Má synchronizace přeskočit zrušené objednávky? [~accountid:' . jiraSummaryProductOwner() . ']',
-        'a question starts with the mention of the product owner',
+        'a question starts with its confirmed product owner, author or tester',
     ],
     'the opening paragraph without the author' => [
         '[~accountid:' . jiraSummaryAuthor() . '] prosím tě oprav bod',
         'prosím tě oprav bod',
-        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
+        'the opening paragraph mentions each person who must act: the author for fixes and every confirmed question recipient',
     ],
     'the opening paragraph without the product owner' => [
         '[~accountid:' . jiraSummaryProductOwner() . '] potřebuju',
         'potřebuju',
-        'the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions',
+        'the opening paragraph mentions each person who must act: the author for fixes and every confirmed question recipient',
     ],
     'the product owner on a line Fix in this ticket' => [
         jiraSummaryFixHere(jiraSummaryAuthor()),
