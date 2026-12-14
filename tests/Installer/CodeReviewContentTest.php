@@ -390,6 +390,11 @@ test('review applies settled criteria before it asks an owner or suggests a fix'
     expect($loop)->toContain('Before `review-state.sh record`, apply *Re-check assignment decisions before convergence*')
         ->and($scope)->toContain('Record the comment ID and date as the reason')
         ->and($scope)->toContain('If the current change still violates the settled criterion, keep the finding');
+    expect($review)->toContain('5. **Re-check every finding against the comments before the next round and before the final report.**')
+        ->and($review)->toContain('**Answer found, finding still valid:** update the finding to the answer.')
+        ->and($review)->toContain('**Answer found, finding no longer valid:** omit the finding from the next round and from the report.')
+        ->and($scope)->toContain('Its step 5 re-checks every finding of the round against the comments of the assignment.')
+        ->and($loop)->toContain('- **Re-check the findings once more before the report leaves.**');
 });
 
 test('pr-summary output style is terse — caveman-style prose compression (issue #51)', function (): void {

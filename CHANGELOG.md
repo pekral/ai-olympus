@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: Before the next code-review round and before the final report goes to the issue tracker, the review re-checks every finding against the comments of the assignment. An answered finding is updated when it still holds and omitted when it does not.
+
 ## [0.6.7] - 2026-12-11
 
 - GitHub applies the review publication checks to the text of interactive test scenarios.

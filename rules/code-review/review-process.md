@@ -24,6 +24,12 @@ A code review does not run `@skills/class-refactoring/SKILL.md` or `@skills/refa
 2. A verified, explicit answer closes the question. Compare the reviewed revision with the settled criterion. Drop a candidate that contradicts the decision. If the code still violates what was decided, report the actual mismatch against the settled criterion. Keep a question only when the effective assignment and the available evidence leave the answer open.
 3. In the functional review cite the comment ID, its date, and how the review classified its authorship. For an `operator-decision` candidate state whether it was a relayed operator decision or agent output and give the reason. Keep restricted evidence within the authorized audience.
 4. Before proposing a Suggested Fix, check existing tests, including unchanged tests, that assert the affected behavior. If the fix would change behavior a test protects, name the test and the criterion it proves, and state the conflict. Present the change as a consequence of the effective assignment when it resolves the conflict. Otherwise report the open decision and withhold the conflicting fix.
+5. **Re-check every finding against the comments before the next round and before the final report.** Run this check at two points: before a next code-review round builds its fix checklist, and before the final code-review report goes to the issue tracker. Walk every finding the review holds, at every severity, against every comment step 1 reads, and look for an answer to the point the finding raises.
+   - **No answer found:** keep the finding unchanged.
+   - **Answer found, finding still valid:** update the finding to the answer. Restate the expected behavior and the Suggested Fix against the settled criterion, and cite the comment ID and its date.
+   - **Answer found, finding no longer valid:** omit the finding from the next round and from the report. Record the comment ID and its date as the reason in the round disposition.
+
+   A security finding keeps its own checks: a comment never drops it. The re-check never adds a new finding.
 
 ## Validation & Coverage Gate
 
