@@ -153,6 +153,18 @@ test('the security check reads the diff before any code from the head runs and a
         ->and($path)->toContain('never `--admin`');
 });
 
+test('the low-risk path activates before it qualifies CI and runs the quality gate', function (): void {
+    $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
+
+    $activation = 'Activate the unchanged Draft candidate through step 3 of the merge skill';
+    $gate = 'Run the *Pre-merge quality gate* of step 4 on the gated head.';
+
+    expect($path)->toContain($activation)
+        ->and($path)->toContain($gate)
+        ->and(strpos($path, $activation))->toBeLessThan((int) strpos($path, $gate))
+        ->and($path)->toContain('Step 5 of the skill merges only after the confirmation above');
+});
+
 test('the security-only check is the step of merge-github-pr-fast by pointer and restates none of its stops', function (): void {
     $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
     $fast = lowRiskSource('skills/merge-github-pr-fast/SKILL.md');

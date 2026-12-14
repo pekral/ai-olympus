@@ -177,7 +177,7 @@ When a plan does exist, it runs after the self-check above and **still before th
 
 **Opt-out — the user must explicitly ask to skip the PR.** A silent or ambiguous request is **not** an opt-out — when in doubt, create the PR.
 
-**Open the pull request as a Draft** (`gh pr create --draft …`) per `@rules/git/pull-requests.md` *Draft pull requests* — the authoritative `code-review-github` / `process-code-review` loop still runs after the PR exists, and promotes it out of Draft on convergence.
+**Open the pull request as a Draft** (`gh pr create --draft …`) per `@rules/git/pull-requests.md` *Draft pull requests* — the authoritative `code-review-github` / `process-code-review` loop still runs after the PR exists and records its independent convergence evidence without activation. Only an explicit default-branch merge activates the unchanged candidate, then qualifies CI and the final gate.
 
 **A foreign repository can restrict AI-written descriptions.** `<skills>/_shared/contribution-policy.sh` reads its policy first. A restricting or unverified policy replaces the generated body with an outline and holds back every other generated text there (`@rules/git/pull-requests.md` *Foreign repository with a contribution policy — a human writes the description*; steps in `references/pull-request.md`).
 
