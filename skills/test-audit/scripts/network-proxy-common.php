@@ -1,11 +1,12 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 /** @return array{socket: resource, url: string}|null */
 function proxyListener(string $messagePrefix): ?array
 {
     $socket = stream_socket_server('tcp://127.0.0.1:0', $errorNumber, $errorMessage);
+
     if ($socket === false) {
         fwrite(STDERR, "{$messagePrefix}: could not listen on loopback: {$errorMessage}\n");
 
@@ -13,6 +14,7 @@ function proxyListener(string $messagePrefix): ?array
     }
 
     $address = stream_socket_get_name($socket, false);
+
     if ($address === false) {
         fclose($socket);
         fwrite(STDERR, "{$messagePrefix}: could not read loopback listener address\n");
@@ -34,13 +36,13 @@ function proxyEnvironment(string $proxyUrl, array $extra = []): array
     $inherited = getenv();
 
     return array_merge(is_array($inherited) ? $inherited : [], [
-        'HTTP_PROXY' => $proxyUrl,
+        'AI_OLYMPUS_NETWORK_PROXY' => $proxyUrl,
         'HTTPS_PROXY' => $proxyUrl,
-        'http_proxy' => $proxyUrl,
         'https_proxy' => $proxyUrl,
+        'HTTP_PROXY' => $proxyUrl,
+        'http_proxy' => $proxyUrl,
         'NO_PROXY' => '127.0.0.1,localhost,::1',
         'no_proxy' => '127.0.0.1,localhost,::1',
-        'AI_OLYMPUS_NETWORK_PROXY' => $proxyUrl,
     ], $extra);
 }
 
@@ -76,6 +78,7 @@ function proxyAcceptReady($listener, int $waitMicroseconds)
     $write = null;
     $except = null;
     $ready = stream_select($read, $write, $except, 0, $waitMicroseconds);
+
     if ($ready === false || $ready < 1) {
         return null;
     }
@@ -102,29 +105,35 @@ function proxyReject($client): void
 }
 
 /**
+ * @template TResult
  * @param resource $listener
  * @param resource $process
- * @param callable(resource): void $handle
+ * @param callable(resource): TResult $handle
  * @param callable(): void|null $tick
+ * @return array{exitCode: int, results: list<TResult>}
  */
-function proxyServe($listener, $process, int $waitMicroseconds, callable $handle, ?callable $tick = null): int
+function proxyServe($listener, $process, int $waitMicroseconds, callable $handle, ?callable $tick = null): array
 {
+    $results = [];
+
     do {
         $status = proc_get_status($process);
+
         if ($tick !== null) {
             $tick();
         }
 
         $wait = $status['running'] ? $waitMicroseconds : 0;
+
         while (($client = proxyAcceptReady($listener, $wait)) !== null) {
-            $handle($client);
+            $results[] = $handle($client);
             $wait = 0;
         }
     } while ($status['running']);
 
     $closedExitCode = proc_close($process);
 
-    return $status['exitcode'] < 0 ? $closedExitCode : $status['exitcode'];
+    return ['exitCode' => $status['exitcode'] < 0 ? $closedExitCode : $status['exitcode'], 'results' => $results];
 }
 
 function proxyScanResult(int $exitCode, bool $recorded): int
@@ -153,25 +162,49 @@ function proxyCapture(callable $scan): array
     return ['status' => $status, 'report' => (string) ob_get_clean()];
 }
 
-/**
- * Collect every PHP warning, suppressed or not, into $warnings until restore_error_handler().
- *
- * @param-out list<string> $warnings
- */
-function proxyCollectWarnings(?array &$warnings): void
+final class ProxyWarnings
 {
-    $warnings = [];
-    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-        $warnings[] = $message;
+
+    private int $count = 0;
+
+    public function record(): bool
+    {
+        $this->count++;
 
         return true;
-    });
+    }
+
+    public function none(): bool
+    {
+        return $this->count === 0;
+    }
+
+}
+
+function proxyCollectWarnings(): ProxyWarnings
+{
+    $warnings = new ProxyWarnings();
+    set_error_handler($warnings->record(...));
+
+    return $warnings;
+}
+
+function proxyReportHas(string $report, string ...$parts): bool
+{
+    foreach ($parts as $part) {
+        if (!str_contains($report, $part)) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /** @param array<string, bool> $checks */
 function proxySelfTestReport(array $checks): int
 {
     $failed = 0;
+
     foreach ($checks as $label => $passed) {
         printf("%s %s\n", $passed ? 'ok' : 'not ok', $label);
         $failed += $passed ? 0 : 1;
