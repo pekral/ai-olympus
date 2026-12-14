@@ -39,14 +39,45 @@ final readonly class IdentifierLengthRun
     {
         $process = new Process(['php', self::SCRIPT, ...$arguments], $root);
         $process->run();
-        $decoded = json_decode($process->getOutput(), true);
+        $decoded = json_decode($process->getOutput(), associative: true);
 
         return new self((int) $process->getExitCode(), $process->getOutput(), is_array($decoded) ? $decoded : [], $root);
     }
 
+    /**
+     * @return list<string>
+     */
+    public function identifiers(): array
+    {
+        return array_map(static fn (array $finding): string => (string) $finding['identifier'], $this->list('findings'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function reasons(): array
+    {
+        return array_map(static fn (array $entry): string => (string) $entry['reason'], $this->list('not_checkable'));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function list(string $key): array
+    {
+        $entries = $this->report[$key] ?? [];
+
+        return is_array($entries) ? array_values(array_filter($entries, is_array(...))) : [];
+    }
+
+    public static function base(): string
+    {
+        return sys_get_temp_dir() . '/ai-olympus-identifier-length-' . getmypid();
+    }
+
     public static function repository(): string
     {
-        $root = sys_get_temp_dir() . '/ai-olympus-identifier-length-' . bin2hex(random_bytes(6));
+        $root = self::base() . '/' . bin2hex(random_bytes(6));
         mkdir($root, 0o700, recursive: true);
         self::git($root, 'init', '-q');
 
@@ -86,37 +117,11 @@ final readonly class IdentifierLengthRun
         return trim($process->getOutput());
     }
 
-    public static function migration(string $body, string $table = "'orders'", string $call = 'create'): string
+    public static function migration(string $body, string $table = '\'orders\'', string $call = 'create'): string
     {
         return "<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\n"
             . "use Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n"
             . "        Schema::{$call}({$table}, function (Blueprint \$table) {\n{$body}\n        });\n    }\n};\n";
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function identifiers(): array
-    {
-        return array_map(static fn (array $finding): string => (string) $finding['identifier'], $this->list('findings'));
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function reasons(): array
-    {
-        return array_map(static fn (array $entry): string => (string) $entry['reason'], $this->list('not_checkable'));
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public function list(string $key): array
-    {
-        $entries = $this->report[$key] ?? [];
-
-        return is_array($entries) ? array_values(array_filter($entries, is_array(...))) : [];
     }
 
 }
