@@ -97,8 +97,10 @@ def decide(source, pr, args):
         stored_head = report_revision(report["body"], args.marker_actor or args.actor)
         if not isinstance(head, str) or not OID.fullmatch(head) or stored_head is None:
             return result
+        # A later review stays in the same report. The publisher replaces the
+        # verified revision marker after it has re-read this exact report.
         if stored_head != head:
-            return {**result, "reason": "head-changed"}
+            return {**result, "report": "update", "reason": "head-changed"}
         if source.get("reportTimelineComplete", source.get("commentsComplete")) is not True or source.get("commentParentsComplete") is not True:
             return result
         if pr.get("commitsComplete") is not True or not isinstance(pr.get("commits"), list):
@@ -107,7 +109,7 @@ def decide(source, pr, args):
         if not commits or commits[-1].get("oid") != head or not all(OID.fullmatch(c.get("oid", "")) for c in commits):
             return result
         if any(timestamp(c["committedDate"]) > created for c in commits):
-            return {**result, "reason": "newer-commit"}
+            return {**result, "report": "update", "reason": "newer-commit"}
         if "parentId" not in report or report["parentId"] is not None:
             return result
         identities = [identity(c["id"]) for c in comments]
@@ -128,19 +130,21 @@ def decide(source, pr, args):
             body = comment["body"]
             if not isinstance(author, str) or not author or not isinstance(body, str):
                 return result
+            # Receipts from the retired question-only writer remain history
+            # inputs. They do not cause another report to be created.
             if parent is None and comment_id == args.questions_id and author == args.actor:
                 continue
             if parent is None and not AGENT_MARKER.search(body):
                 if comment.get("authorKind") not in ("human", "bot"):
                     return result
                 if comment["authorKind"] == "human":
-                    return {**result, "reason": "new-top-level-comment"}
+                    return {**result, "report": "update", "reason": "new-top-level-comment"}
             if parent is not None and identity(parent) == report_id:
                 replies.append((when, comment_id))
             else:
                 unrelated = True
         if unrelated:
-            return {**result, "reason": "activity-outside-report-thread"}
+            return {**result, "report": "update", "reason": "activity-outside-report-thread"}
         if not replies:
             return {**result, "reason": "no-thread-replies"}
         return {**result, "report": "update", "reason": "only-report-thread-replies",
@@ -158,7 +162,7 @@ def main():
     parser.add_argument("--actor", required=True)
     parser.add_argument("--jira-thread-json", type=Path, help="complete native Jira connector comment pages")
     parser.add_argument("--marker-actor", help="authenticated Jira marker digest")
-    parser.add_argument("--questions-id", help="previously verified standalone questions comment for this report")
+    parser.add_argument("--questions-id", help="legacy verified standalone question receipt")
     args = parser.parse_args()
     try:
         source = json.loads(args.source_json.read_bytes())

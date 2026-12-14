@@ -172,21 +172,22 @@ test('review-only mode routes technical and tracker publication through April', 
         ->toContain('`leonardo` verifies the findings. `april` publishes the technical pull-request review');
 });
 
-test('review-only tracker reports use the timeline decision and publish new questions separately', function (): void {
+test('review-only tracker reports keep questions and verified documentation in the same report', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $mode = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-only-mode.inc');
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
-    $reply = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/review-questions-comment.md');
+    $questions = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/review-questions-comment.md');
 
-    expect($mode)->toContain('The helper owns `new` versus `update`.')
+    expect($mode)->toContain('The helper updates the latest verified report after a new head or new tracker activity.')
         ->toContain('Keep ambiguous or incomplete answers open.')
+        ->toContain('A security-relevant question stays open or becomes a finding')
         ->toContain('Preserve each carried question verbatim')
         ->toContain('On `report=update`, update exactly `previousReportId`.')
-        ->toContain('Never reply inside the report thread.')
-        ->toContain('questions comment ID with the verified head')
+        ->toContain('On GitHub pass every confirmed recipient with `--question-recipient`')
+        ->toContain('A later round updates the same verified report.')
         ->and($template)->toContain('✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje.')
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
-        ->and($reply)->toContain('Confirmed product owner mention', 'Confirmed pull request author mention');
+        ->and($questions)->toContain('What the documentation says', 'Who settles this question');
 });
 
 test('Jira publication consumes saved answers and accounts after the root verifies freshness', function (): void {
