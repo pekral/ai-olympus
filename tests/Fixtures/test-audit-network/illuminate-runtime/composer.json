@@ -1,5 +1,0 @@
-{
-  "require": {
-    "illuminate/queue": "v13.46.0"
-  }
-}
