@@ -48,87 +48,112 @@ function runScan(array $arguments): int
         usage();
     }
 
-    $socket = stream_socket_server('tcp://127.0.0.1:0', $errorNumber, $errorMessage);
-    if ($socket === false) {
-        fwrite(STDERR, "network proxy scan: could not listen on loopback: {$errorMessage}\n");
+    try {
+        $listener = proxyListener();
+    } catch (RuntimeException $exception) {
+        fwrite(STDERR, 'network proxy scan: ' . $exception->getMessage() . "\n");
+
         return 3;
     }
 
-    stream_set_blocking($socket, false);
-    $address = (string) stream_socket_get_name($socket, false);
-    $proxyUrl = 'http://' . $address;
-    $environment = proxyEnvironment([
-        'HTTP_PROXY' => $proxyUrl,
-        'HTTPS_PROXY' => $proxyUrl,
-        'http_proxy' => $proxyUrl,
-        'https_proxy' => $proxyUrl,
-        'NO_PROXY' => '127.0.0.1,localhost,::1',
-        'no_proxy' => '127.0.0.1,localhost,::1',
-        'AI_OLYMPUS_NETWORK_PROXY' => $proxyUrl,
-    ]);
     $pipes = [];
-    $process = proc_open(array_slice($arguments, $commandStart), [STDIN, STDOUT, STDERR], $pipes, null, $environment);
+    $process = proc_open(array_slice($arguments, $commandStart), [STDIN, STDOUT, STDERR], $pipes, null, proxyEnvironment($listener['url']));
     if (!is_resource($process)) {
-        fclose($socket);
+        fclose($listener['socket']);
         fwrite(STDERR, "network proxy scan: could not start the test command\n");
+
         return 3;
     }
 
     $hosts = [];
-    do {
-        $read = [$socket];
-        $write = null;
-        $except = null;
-        stream_select($read, $write, $except, 0, 100000);
-        $client = @stream_socket_accept($socket, 0);
-        if ($client !== false) {
-            stream_set_timeout($client, 1);
-            $line = (string) fgets($client);
-            $hosts[] = proxyDestinationHost($line);
-
-            fwrite($client, "HTTP/1.1 502 Network audit proxy blocked this request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-            fclose($client);
-        }
-
-        $status = proc_get_status($process);
-    } while ($status['running']);
-
-    $exitCode = $status['exitcode'];
-    $closedExitCode = proc_close($process);
-    if ($exitCode < 0) {
-        $exitCode = $closedExitCode;
-    }
-    fclose($socket);
+    $exitCode = proxyServe($listener['socket'], $process, 100000, function ($client) use (&$hosts): void {
+        $hosts[] = proxyDestinationHost(proxyRequestLine($client));
+        proxyReject($client);
+    });
+    fclose($listener['socket']);
 
     foreach (array_values(array_unique($hosts)) as $host) {
-        printf("external connection test=%s host=%s previous=%s\n", $test, $host, $previous);
+        proxyReportLine($test, $host, $previous);
     }
 
-    if ($exitCode !== 0) {
-        return $exitCode;
-    }
+    return proxyScanResult($exitCode, $hosts !== []);
+}
 
-    return $hosts === [] ? 0 : 4;
+/** @return list<string> */
+function proxyClientCommand(string $proxyFile, string ...$requestLines): array
+{
+    $client = <<<'PHP'
+        file_put_contents($argv[1], (string) getenv('AI_OLYMPUS_NETWORK_PROXY'));
+        $proxy = parse_url((string) getenv('AI_OLYMPUS_NETWORK_PROXY'));
+        foreach (array_slice($argv, 2) as $line) {
+            $socket = stream_socket_client('tcp://' . $proxy['host'] . ':' . $proxy['port']);
+            fwrite($socket, $line . "\r\n\r\n");
+            stream_get_contents($socket);
+            fclose($socket);
+        }
+        PHP;
+
+    return [PHP_BINARY, '-r', $client, $proxyFile, ...$requestLines];
+}
+
+/** @param list<string> $arguments
+ * @return array{status: int, report: string}
+ */
+function capturedScan(array $arguments): array
+{
+    ob_start();
+    $status = runScan($arguments);
+
+    return ['status' => $status, 'report' => (string) ob_get_clean()];
 }
 
 function selfTest(): int
 {
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
     $fixture = dirname(__DIR__, 3) . '/tests/Fixtures/test-audit-network/sync-queue-outbound.php';
-    ob_start();
-    $fixtureStatus = runScan([
+    $fixtureScan = capturedScan([
         '--test', 'tests/Feature/ProfileSyncTest.php',
         '--previous', 'tests/Feature/AccountTest.php',
         '--', PHP_BINARY, $fixture,
     ]);
-    $report = (string) ob_get_clean();
+    $cleanScan = capturedScan(['--test', 'tests/Feature/CleanTest.php', '--', PHP_BINARY, '-r', '']);
 
-    ob_start();
-    $cleanStatus = runScan(['--test', 'tests/Feature/CleanTest.php', '--', PHP_BINARY, '-r', '']);
-    ob_end_clean();
+    $proxyFile = (string) tempnam(sys_get_temp_dir(), 'ai-olympus-network-proxy-');
+    $credentialScan = capturedScan([
+        '--test', 'tests/Feature/CredentialTest.php',
+        '--', ...proxyClientCommand(
+            $proxyFile,
+            'GET http://leakuser:leakpass@api.example/v1/customers?token=leaktoken HTTP/1.1',
+            'CONNECT leakuser:leakpass@vault.example:443 HTTP/1.1',
+            'GET http://bad_host!/v1?token=leaktoken HTTP/1.1',
+        ),
+    ]);
+    $proxyUrl = (string) file_get_contents($proxyFile);
+    unlink($proxyFile);
+
+    $exitedStatuses = [];
+    for ($attempt = 0; $attempt < 20; $attempt++) {
+        $exitedStatuses[] = capturedScan(['--test', 'tests/Feature/ExitTest.php', '--', PHP_BINARY, $fixture])['status'];
+    }
+
+    restore_error_handler();
 
     $checks = [
-        'sync queue fixture outbound call is detected' => $fixtureStatus === 4 && str_contains($report, 'test=tests/Feature/ProfileSyncTest.php') && str_contains($report, 'host=crm.invalid') && str_contains($report, 'previous=tests/Feature/AccountTest.php'),
-        'clean command has no finding' => $cleanStatus === 0,
+        'sync queue fixture outbound call is detected' => $fixtureScan['status'] === 4 && str_contains($fixtureScan['report'], 'test=tests/Feature/ProfileSyncTest.php') && str_contains($fixtureScan['report'], 'host=crm.invalid') && str_contains($fixtureScan['report'], 'previous=tests/Feature/AccountTest.php'),
+        'clean command has no finding' => $cleanScan['status'] === 0,
+        'absolute-form request reports only its host' => str_contains($credentialScan['report'], 'host=api.example'),
+        'CONNECT request with user info reports only its host' => str_contains($credentialScan['report'], 'host=vault.example'),
+        'invalid host is reported as unknown' => str_contains($credentialScan['report'], 'host=unknown'),
+        'report carries no user info, password, or query' => $credentialScan['status'] === 4 && !str_contains($credentialScan['report'], 'leak'),
+        'child receives a loopback proxy' => parse_url($proxyUrl, PHP_URL_HOST) === '127.0.0.1',
+        'a child that connects and exits at once is always reported' => array_unique($exitedStatuses) === [4],
+        'scans raise no PHP warning, suppressed or not' => $warnings === [],
     ];
 
     $failed = 0;
