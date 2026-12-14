@@ -149,7 +149,7 @@ When interactive testing is selected, `raphael` runs the walkthrough while `leon
 
 `krang` routes page redesign to `michelangelo`, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
-Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
+Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. A stacked pull request is checked and reviewed against the tip of its own base branch, and it is never retargeted. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
 
 ## What it does
 

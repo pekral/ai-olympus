@@ -7,6 +7,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 - 📋 **Added**: The MySQL and Laravel migration rules document portable index and foreign-key names (error 1059, the 64-character limit) and the in-place repair of a migration that failed half-way. A person with production access runs the repair, and agents verify it on a local or test MySQL. The `Schema::hasForeignKey()` advice now names the Laravel versions that have it. (#906)
 - ✨ **Added**: The `digitalocean` skill inspects DigitalOcean resources with the `doctl` CLI. It runs only allowlisted read commands, against a context that the user proved is a development or test account, and never prints a secret. (#903)
 - 🔧 **Changed**: Before the next code-review round and before the final report goes to the issue tracker, the review re-checks every finding against the comments of the assignment. An answered finding is updated when it still holds and omitted when it does not.
+- ✨ **Added**: `/report-code-review` and the other code-review commands review a stacked pull request against its own base branch. The pre-review check, the clean rebase, and the conflict routes use the tip of that base branch, the review diff holds only the commits above it, and the pull request is never retargeted. Missing CI on the base tip is reported as not verified and does not block the review. (#911)
 
 ## [0.6.7] - 2026-12-11
 

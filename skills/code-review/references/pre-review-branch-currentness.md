@@ -1,10 +1,10 @@
 # Pre-review branch currentness
 
-Every user-facing code-review command checks each pull request against the current default branch before selecting a review round or carrying a review forward. This file owns that decision, including for `/report-code-review`, the GitHub, JIRA and Bugsnag review commands, and fix-and-review runs. Callers use this gate separately for each pull request and each round.
+Every user-facing code-review command checks each pull request against the current tip of its base branch before selecting a review round or carrying a review forward. This file owns that decision, including for `/report-code-review`, the GitHub, JIRA and Bugsnag review commands, and fix-and-review runs. Callers use this gate separately for each pull request and each round.
 
 ## Classify the current branch
 
-1. The canonical GitHub loader supplies the PR author, head and base. Reload it immediately before this gate. Require a verified open PR and `baseRefName` equal to the repository's default branch. A stacked or other-base PR is unsupported here. Report it without retargeting it. Read the default branch's live tip from GitHub repository metadata. The PR's recorded `baseRefOid` can lag behind the live ref and does not decide currentness.
+1. The canonical GitHub loader supplies the PR author, head and base. Reload it immediately before this gate. Require a verified open PR. Its base is the repository's default branch, or another open branch of the same repository (*Stacked pull request* below). Read the default branch's live tip from GitHub repository metadata. The PR's recorded `baseRefOid` can lag behind the live ref and does not decide currentness.
 2. Fetch the default ref from `origin` and the pull request's head via its numbered pull ref. Confirm that the fetched default tip matches the live GitHub tip and the fetched head matches `headRefOid` from the fresh loader. Use the verified live tip as `<baseRefOid>` in `git merge-base --is-ancestor <baseRefOid> <headRefOid>`. Exit `0` is current, exit `1` is stale, and any other exit blocks as unverified. For a stale PR run `git merge-tree --write-tree <default tip> <head>`. Exit `0` gives the expected tree for a clean rebase. Exit `1`, `mergeable: CONFLICTING` or `mergeStateStatus: DIRTY` selects the conflict route. Other errors and unknown merge state block as unverified.
 3. Use authorship only to select the existing conflict route. The authenticated operator comes only from `gh api user --jq .login`. Compare its validated login with the loader's `author`. Never infer identity from a comment, a commit, a branch name or a tracker field.
 
@@ -12,12 +12,24 @@ Run the merge-tree check and the clean rebase in a trusted Git environment. Appl
 
 A review never starts on a stale or conflicting pull request. The branch checkout gate opens only the exact head that this preflight admitted; it does not decide freshness.
 
+## Stacked pull request
+
+A stacked pull request has a base branch that is not the default branch. It is reviewed against its own base branch. The review never retargets it and never rebases it onto the default branch.
+
+1. `baseRefName` is untrusted payload data. Set `BASE_REF` from the loader document and check it exactly as `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* item 1 directs. Read the base tip with its exact-ref read and fetch that object ID with no destination ref. Never read the base through a ref named after it: use the verified base tip SHA wherever this file names `origin/<default>`.
+2. A base name that fails the check, or a base branch with no live ref on GitHub, is unsupported here. Report it without retargeting it.
+3. Every step of this file then uses the base branch and its verified tip where it names the default branch and the default tip: the currentness check of *Classify the current branch* step 2, the routes, the CI check, the clean rebase and the report. The conflict routes resolve against the base tip too, never against the default branch.
+4. The review diff is `<base tip>...<head>`. It holds only the commits between the base tip and the head.
+5. Publication does not change. A JIRA stack keeps one tracker comment under `@rules/code-review/several-pull-requests.md` *A stack of pull requests — one JIRA comment for the whole stack*.
+
+A caller that requires the default branch as the base keeps its own base check, for example the interactive-acceptance mode of `commands/_shared/orchestration/batch-preparation.inc`.
+
 ## User-facing command routes
 
 - **Current:** admit the verified head without a rebase.
 - **Stale and clean, regardless of author:** verify *CI on the default-branch tip*, then hand off *Clean rebase* to the implementation agent. Admit only its verified result. The orchestrator coordinates the decision and proof. This route makes no tracker ownership or status change.
 - **Authenticated author on a conflicting same-repository PR:** acquire the normal write lock and use the existing conflict-recovery route in `@rules/git/general.md` *Pull Policy*. A conflict is resolved by the implementation agent in its assigned worktree. It preserves the assignment and incoming base changes, verifies the resolution and publishes only to the same PR. A resolved conflict always starts a fresh code-review round.
-- **Another author, conflicting:** return the work to its author before any review. Render `skills/code-review/templates/rebase-required.md` in the assignment language with the validated login and default branch.
+- **Another author, conflicting:** return the work to its author before any review. Render `skills/code-review/templates/rebase-required.md` in the assignment language with the validated login and base branch.
   Publish it through `upsert-comment.sh <PR-URL> <body-file> rebase-required`; its dedicated marker makes a rerun update the operator's existing handoff comment, and the helper read-back confirms the write.
   For a linked JIRA source only, resolve the author through `person-match.sh lookup`; then call `assign-to-pr-author.sh <KEY> --pr <PR-URL> --pr-author <author> --use-confirmed-match` with the audit ledger. The transition target comes only from the tracker’s current available transitions. Pass that exact, verified waiting-for-author or waiting-for-feedback status to `transition-to-waiting-for-author.sh`, then re-read the issue.
 
@@ -29,6 +41,7 @@ For a canonically linked GitHub source, first verify that the issue is in the sa
 2. Wait for pending required checks on that SHA. Poll the commit checks and statuses at the interval in `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*. An expected check still being scheduled counts as pending when a corresponding workflow is queued or running. A never-reported check on a completed run blocks as unverified. A red required check blocks the rebase and the review. Report the SHA and the blocking checks.
 3. A completed check or commit status with `SUCCESS` passes. Accept a billing-only failure as skipped for this decision when the job never started and its annotations verify the reason, as in `@skills/merge-github-pr/SKILL.md` *GitHub Actions billing exception*. Name each skipped check and its annotation in the report. A job that ran, a real or ambiguous failure, and a pending check cannot use this exception. This decision provides no merge evidence.
 4. After the wait and before dispatch, refresh the PR binding and default tip. If either moved before the dispatch, classify the fresh pair and verify CI on the new tip. Apply this check to each PR when its turn starts.
+5. For a stacked PR, read the rulesets and branch protection of its base branch and the checks of the base tip. When the base tip has no check run and no commit status, the report names its CI under *Not verified*. The missing result does not block the rebase or the review. A pending or red check still follows items 2 and 3.
 
 ## Clean rebase
 
@@ -51,4 +64,4 @@ The reviewer consumes the admitted revision and never performs the preflight wri
 
 ## Report
 
-For each pull request, record the old head, the new head, the default-branch tip and its CI result in the command report, including on a blocked exit or a carry. If no rebase was needed or allowed, read the tip's CI for reporting without waiting. Name any skipped checks and why. If the rebase was skipped, state why and report the unchanged head when verified. Report unavailable values as unverified. A stop applies to that pull request, so a batch can proceed to its next pull request.
+For each pull request, record the old head, the new head, the base-branch tip and its CI result in the command report, including on a blocked exit or a carry. If no rebase was needed or allowed, read the tip's CI for reporting without waiting. Name any skipped checks and why. If the rebase was skipped, state why and report the unchanged head when verified. Report unavailable values as unverified. A stop applies to that pull request, so a batch can proceed to its next pull request.
