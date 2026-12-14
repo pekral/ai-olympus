@@ -86,7 +86,7 @@ test('testing rules isolate named disks, synchronous external jobs, SDK factorie
         ->toContain('add the direct behavioural test that owns that branch')
         ->toContain('A job whose handler contacts an external service is the exception: the caller test fakes that job, per *External Calls*.')
         ->and($laravel)->toContain('also on `QUEUE_CONNECTION=sync`, per `@rules/code-testing/general.md` *External Calls*.')
-        ->toContain('**Storage fakes name the configured disk**, per `@rules/code-testing/general.md` *External Calls*.')
-        ->not->toContain('Queue::fake([TheExternalJob::class])')
-        ->not->toContain('Storage::fake(\'assets\')');
+        ->toContain('**Storage fakes name the configured disk**, per `@rules/code-testing/general.md` *External Calls*.');
+    expect($laravel)->not->toContain('Queue::fake([TheExternalJob::class])');
+    expect($laravel)->not->toContain('Storage::fake(\'assets\')');
 });
