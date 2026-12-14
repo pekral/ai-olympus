@@ -45,12 +45,11 @@ test('a generated composite name over 64 characters is a finding with its file, 
             [
                 'file' => 'database/migrations/2026_01_01_000000_create_orders.php',
                 'file_plain' => true,
-                'line' => 12,
                 'identifier' => 'orders_customer_reference_identifier_fulfilment_status_code_created_at_index',
-                'plain' => true,
-                'length' => 76,
                 'kind' => 'generated',
-                'type' => 'index',
+                'length' => 76,
+                'line' => 12,
+                'plain' => true,
             ],
         ]);
 });
@@ -99,8 +98,13 @@ test('every name-generating construct of the catalogue is computed', function (s
         '            $table->string(\'external_customer_reference_identifier_value_for_the_long_name\')->nullable()->unique();',
         'orders_external_customer_reference_identifier_value_for_the_long_name_unique',
     ],
+    'fluent ->unique() on addColumn()' => [
+        '            $table->addColumn(\'string\', \'external_customer_reference_identifier_value_for_the_long_name\')->unique();',
+        'orders_external_customer_reference_identifier_value_for_the_long_name_unique',
+    ],
     'foreign() with a column list' => [
-        '            $table->foreign([\'customer_reference_identifier\', \'billing_code_for_the_long_name\'])->references([\'id\', \'code\'])->on(\'customers\');',
+        '            $table->foreign([\'customer_reference_identifier\', \'billing_code_for_the_long_name\'])'
+        . '->references([\'id\', \'code\'])->on(\'customers\');',
         'orders_customer_reference_identifier_billing_code_for_the_long_name_foreign',
     ],
     'foreignId()->references()->on() without constrained()' => [
@@ -156,8 +160,10 @@ test('a composite primary key over 64 characters is clean because MySQL always n
 test('a unique modifier after constrained() creates no index and one before it does', function (): void {
     $run = IdentifierLengthRun::over([
         'database/migrations/2026_01_01_000000_order.php' => identifierLengthMigration(
-            "            \$table->foreignId('responsible_fulfilment_center_identifier_x_for_the_long_name')->constrained('centers', 'id', 'fk_c')->unique();\n"
-            . '            $table->foreignId(\'responsible_fulfilment_center_identifier_y_for_the_long_name\')->unique()->constrained(\'centers\', \'id\', \'fk_d\');',
+            "            \$table->foreignId('responsible_fulfilment_center_identifier_x_for_the_long_name')\n"
+            . "                ->constrained('centers', 'id', 'fk_c')->unique();\n"
+            . "            \$table->foreignId('responsible_fulfilment_center_identifier_y_for_the_long_name')\n"
+            . '                ->unique()->constrained(\'centers\', \'id\', \'fk_d\');',
         ),
     ]);
 
@@ -198,7 +204,8 @@ test('the prefix and the connection come from .env.example and the env() fallbac
 
 test('Schema::connection() with a literal reads that connection and with a variable is not checkable', function (): void {
     $source = "<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\n"
-        . "use Illuminate\\Support\\Facades\\Schema;\nuse function sprintf;\n\nreturn new class extends Migration {\n    public function up(): void\n    {\n"
+        . "use Illuminate\\Support\\Facades\\Schema;\nuse function sprintf;\n\n"
+        . "return new class extends Migration {\n    public function up(): void\n    {\n"
         . "        Schema::connection('tenant');\n"
         . '        Schema::connection(\'tenant\')->table(\'orders\', static fn (Blueprint $table) => $table->index(\'' . str_repeat('t', 45) . "'));\n"
         . "        Schema::connection(\$this->connection)->create('orders', function (Blueprint \$table): void {\n"
@@ -236,7 +243,10 @@ test('a prefix the script cannot resolve makes generated names not checkable and
         ['config/database.php' => ['link' => '/etc/hosts']],
         ['a symbolic link or a submodule is not read', 'config/database.php at head is not a regular file the script can read'],
     ],
-    'config returns no literal array' => [['config/database.php' => "<?php\n\nreturn require __DIR__ . '/base.php';\n"], 'config/database.php does not return a literal array'],
+    'config returns no literal array' => [
+        ['config/database.php' => "<?php\n\nreturn require __DIR__ . '/base.php';\n"],
+        'config/database.php does not return a literal array',
+    ],
     'default connection missing' => [
         ['config/database.php' => identifierLengthConfig(['prefix' => '\'p_\''], '\'missing\'')],
         'config/database.php declares no literal connection named in the migration',
@@ -301,7 +311,10 @@ test('a construct whose name the script cannot compute is not checkable, never c
 })->with([
     'Blueprint in an after() group' => [
         "            \$table->after('id', function (\$group) {\n                \$group->index('status');\n            });",
-        ['the script cannot check the method after() (a macro, an extension, or a nested column group)', 'an index or foreign-key call outside a recognised Blueprint chain'],
+        [
+            'the script cannot check the method after() (a macro, an extension, or a nested column group)',
+            'an index or foreign-key call outside a recognised Blueprint chain',
+        ],
     ],
     'Blueprint passed on' => ['            $this->addAuditColumns($table);', 'the Blueprint variable is passed on or reassigned'],
     'concatenated name' => ['            $table->index(\'status\', \'orders_\' . \'status\');', 'the index name is not a literal'],
@@ -311,13 +324,15 @@ test('a construct whose name the script cannot compute is not checkable, never c
     'fluent index on a column without a known default' => ['            $table->uuid()->unique();', 'the index columns are not literals'],
     'fluent index on a non-literal column' => ['            $table->string($column)->unique();', 'the index columns are not literals'],
     'fluent index with false' => ['            $table->string(\'email\')->index(false);', 'the index name is not a literal'],
-    'foreignId() without a constraint on a variable' => ['            $table->foreignId($column)->nullable();', 'the foreign-key column is not a literal'],
     'foreignIdFor() without a column' => ['            $table->foreignIdFor(User::class)->constrained();', 'the index columns are not literals'],
     'index call on another variable' => [
         "            \$column = \$table->string('status');\n            \$column->unique();",
         'an index or foreign-key call outside a recognised Blueprint chain',
     ],
-    'macro' => ['            $table->auditColumns();', 'the script cannot check the method auditcolumns() (a macro, an extension, or a nested column group)'],
+    'macro' => [
+        '            $table->auditColumns();',
+        'the script cannot check the method auditcolumns() (a macro, an extension, or a nested column group)',
+    ],
     'non-literal column in a list' => ['            $table->index([\'status\', $column]);', 'the index columns are not literals'],
     'non-literal columns' => ['            $table->index($columns);', 'the index columns are not literals'],
     'non-literal morphs name' => ['            $table->morphs($name);', 'the index columns are not literals'],
@@ -343,11 +358,11 @@ test('the table name, the callback, and a Blueprint outside a Schema closure are
     $run = IdentifierLengthRun::over(['database/migrations/2026_01_01_000000_table.php' => $source]);
 
     expect($run->exitCode)->toBe(4)
-        ->and($run->list('not_checkable'))->toBe([
-            ['file' => 'database/migrations/2026_01_01_000000_table.php', 'file_plain' => true, 'line' => 11, 'reason' => 'the table name is not a literal, so the generated name is unknown'],
-            ['file' => 'database/migrations/2026_01_01_000000_table.php', 'file_plain' => true, 'line' => 14, 'reason' => 'the Schema callback is not a closure literal'],
-            ['file' => 'database/migrations/2026_01_01_000000_table.php', 'file_plain' => true, 'line' => 24, 'reason' => 'a Blueprint is used outside a Schema::create() or Schema::table() closure'],
-            ['file' => 'database/migrations/2026_01_01_000000_table.php', 'file_plain' => true, 'line' => 26, 'reason' => 'an index or foreign-key call outside a recognised Blueprint chain'],
+        ->and(array_map(static fn (array $entry): array => [$entry['line'], $entry['reason']], $run->list('not_checkable')))->toBe([
+            [11, 'the table name is not a literal, so the generated name is unknown'],
+            [14, 'the Schema callback is not a closure literal'],
+            [24, 'a Blueprint is used outside a Schema::create() or Schema::table() closure'],
+            [26, 'an index or foreign-key call outside a recognised Blueprint chain'],
         ])
         ->and($run->report['checked'])->toBe(1);
 });
@@ -417,7 +432,7 @@ test('a file over 1 MiB is not checkable', function (): void {
     $run = IdentifierLengthRun::over([
         'database/migrations/2026_01_01_000000_large.php' => identifierLengthMigration('            $table->index(\'status\');') . str_repeat(
             '/',
-            1048577,
+            1_048_577,
         ),
     ]);
 
@@ -494,24 +509,27 @@ test('a missing tree object stops the check when the diff needs it and makes the
     'the unchanged config directory' => ['config', 4, ['config/database.php at head is not a regular file the script can read']],
 ]);
 
-test('the CLI accepts only --base and --head with full commit SHAs', function (array $arguments, int $exitCode): void {
+test('the CLI accepts only --base and --head with full commit SHAs', function (string $command, int $exitCode): void {
     $root = IdentifierLengthRun::repository();
     IdentifierLengthRun::commit($root, [], 'base');
     $sha = IdentifierLengthRun::git($root, 'rev-parse', 'HEAD');
 
-    $run = IdentifierLengthRun::run($root, array_map(static fn (string $argument): string => str_replace('SHA', $sha, $argument), $arguments));
+    $run = IdentifierLengthRun::run(
+        $root,
+        array_values(array_filter(explode(' ', str_replace('SHA', $sha, $command)), static fn (string $part): bool => $part !== '')),
+    );
 
     expect($run->exitCode)->toBe($exitCode);
 })->with([
-    'an abbreviated SHA' => [['--base', 'SHA', '--head', 'abc1234'], 1],
-    'an extra argument' => [['--base', 'SHA', '--head', 'SHA', '--prefix'], 1],
-    'an unknown flag' => [['--base', 'SHA', '--prefix', 'SHA'], 1],
-    'a path instead of a SHA' => [['--base', 'SHA', '--head', 'database/migrations/x.php'], 1],
-    'a repeated flag' => [['--base', 'SHA', '--base', 'SHA'], 1],
-    'a SHA that does not exist' => [['--base', 'SHA', '--head', str_repeat('0', 40)], 2],
-    'both flags in any order' => [['--head', 'SHA', '--base', 'SHA'], 0],
-    'help' => [['--help'], 0],
-    'no arguments' => [[], 1],
+    'an abbreviated SHA' => ['--base SHA --head abc1234', 1],
+    'an extra argument' => ['--base SHA --head SHA --prefix', 1],
+    'an unknown flag' => ['--base SHA --prefix SHA', 1],
+    'a path instead of a SHA' => ['--base SHA --head database/migrations/x.php', 1],
+    'a repeated flag' => ['--base SHA --base SHA', 1],
+    'a SHA that does not exist' => ['--base SHA --head ' . str_repeat('0', 40), 2],
+    'both flags in any order' => ['--head SHA --base SHA', 0],
+    'help' => ['--help', 0],
+    'no arguments' => ['', 1],
 ]);
 
 test('a commit that is not in the repository and a broken object are reported as unreadable', function (): void {

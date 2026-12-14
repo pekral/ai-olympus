@@ -12,14 +12,14 @@ final readonly class IdentifierLengthRun
     public const SCRIPT = __DIR__ . '/../../skills/mysql-patterns/scripts/check-identifier-length.php';
 
     /**
-     * @param array<string, mixed> $report
+     * @param array<mixed> $report
      */
     public function __construct(public int $exitCode, public string $output, public array $report, public string $root)
     {
     }
 
     /**
-     * @param array<string, string|array{link: string}|null> $head
+     * @param array<mixed> $head
      * @param array<string, string> $base
      */
     public static function over(array $head, array $base = []): self
@@ -49,7 +49,7 @@ final readonly class IdentifierLengthRun
      */
     public function identifiers(): array
     {
-        return array_map(static fn (array $finding): string => (string) $finding['identifier'], $this->list('findings'));
+        return $this->strings('findings', 'identifier');
     }
 
     /**
@@ -57,11 +57,11 @@ final readonly class IdentifierLengthRun
      */
     public function reasons(): array
     {
-        return array_map(static fn (array $entry): string => (string) $entry['reason'], $this->list('not_checkable'));
+        return $this->strings('not_checkable', 'reason');
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return list<array<mixed>>
      */
     public function list(string $key): array
     {
@@ -85,24 +85,12 @@ final readonly class IdentifierLengthRun
     }
 
     /**
-     * @param array<string, string|array{link: string}|null> $files
+     * @param array<mixed> $files
      */
     public static function commit(string $root, array $files, string $message): void
     {
         foreach ($files as $path => $content) {
-            $target = $root . '/' . $path;
-
-            if (!is_dir(dirname($target))) {
-                mkdir(dirname($target), 0o700, recursive: true);
-            }
-
-            if ($content === null) {
-                unlink($target);
-            } elseif (is_array($content)) {
-                symlink($content['link'], $target);
-            } else {
-                file_put_contents($target, $content);
-            }
+            self::write($root . '/' . $path, $content);
         }
 
         self::git($root, 'add', '-A');
@@ -122,6 +110,35 @@ final readonly class IdentifierLengthRun
         return "<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\n"
             . "use Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n"
             . "        Schema::{$call}({$table}, function (Blueprint \$table) {\n{$body}\n        });\n    }\n};\n";
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function strings(string $key, string $field): array
+    {
+        $values = [];
+
+        foreach ($this->list($key) as $entry) {
+            if (is_string($entry[$field] ?? null)) {
+                $values[] = $entry[$field];
+            }
+        }
+
+        return $values;
+    }
+
+    private static function write(string $target, mixed $content): void
+    {
+        if (!is_dir(dirname($target))) {
+            mkdir(dirname($target), 0o700, recursive: true);
+        }
+
+        match (true) {
+            $content === null => unlink($target),
+            is_array($content) => symlink(is_string($content['link'] ?? null) ? $content['link'] : '', $target),
+            default => file_put_contents($target, is_string($content) ? $content : ''),
+        };
     }
 
 }
