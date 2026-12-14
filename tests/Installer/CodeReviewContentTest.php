@@ -1178,7 +1178,9 @@ test('code review enforces test isolation against real HTTP and system processes
         ->toContain('Severity: **Moderate**. The Suggested Fix asserts the one expected status')
         ->toContain('Independent gates, each **Critical** unless the gate states another severity')
         ->not->toContain('Three independent gates, all **Critical**')
-        ->toContain('**Gating — one finding per line:** a handler that reaches an unfaked HTTP client is *Real outbound HTTP*. This gate owns only a job whose transport is faked');
+        ->toContain(
+            '**Gating — one finding per line:** a handler that reaches an unfaked HTTP client is *Real outbound HTTP*. This gate owns only a job whose transport is faked',
+        );
     expect($content)->toContain('**Real system process / external binary or script**');
     expect($content)->toContain('A test must never invoke an external binary or script directly on the system');
     expect($content)->toContain('Http::fake()');
