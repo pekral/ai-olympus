@@ -88,21 +88,44 @@ test('the context named default is rejected, because doctl takes its token from 
         );
 });
 
-test('every allowlist row pins its command, its columns, and its JSON fields (issue #903)', function (string $row): void {
-    $skill = packageSource('skills/digitalocean/SKILL.md');
-
-    expect($skill)->toContain($row);
-})->with([
-    'app deployments' => '| App Platform | `apps list-deployments <id>`: `ID,Phase,Cause,Created,Updated` | `id, phase, cause, created_at, updated_at` |',
-    'apps get' => '| App Platform | `apps get <id>`: `ID,Spec.Name,DefaultIngress,Created,Updated` | `id, spec.name, default_ingress, created_at, updated_at` |',
-    'apps list' => '| App Platform | `apps list`: `ID,Spec.Name,DefaultIngress,Created,Updated` | `id, spec.name, default_ingress, created_at, updated_at` |',
-    'databases' => '| Managed databases | `databases list` and `databases get <id>`: `ID,Name,Engine,Version,Region,Status,Size,NumNodes` | `id, name, engine, version, region, status, size, num_nodes` |',
-    'dns records' => '| DNS records | `compute domain records list <domain>`: `ID,Type,Name,Data,TTL` | `id, type, name, data, ttl` |',
-    'domains' => '| Domains | `compute domain list`: `Domain,TTL` | `name, ttl` |',
-    'droplets' => '| Droplets | `compute droplet list` and `compute droplet get <id>`: `ID,Name,Region,Size,Status,Tags` | `id, name, region.slug, size_slug, status, tags` |',
-    'kubernetes' => '| Kubernetes | `kubernetes cluster list` and `kubernetes cluster get <id>`: `ID,Name,Region,Version,Status,NodePools` | `id, name, region, version, status.state, node_pools` |',
-    'load balancers' => '| Load balancers | `compute load-balancer list`: `ID,Name,Region,Status,Algorithm` | `id, name, region.slug, status, algorithm` |',
-    'monitoring' => '| Monitoring | `monitoring alert list`: `UUID,Type,Description,Enabled` | `uuid, type, description, enabled` |',
+test(
+    'every allowlist row pins its command, its columns, and its JSON fields (issue #903)',
+    function (string $resource, string $command, string $columns, string $fields): void {
+        $skill = packageSource('skills/digitalocean/SKILL.md');
+    
+        expect($skill)->toContain('| ' . $resource . ' | ' . $command . ': `' . $columns . '` | `' . $fields . '` |');
+    },
+)->with([
+    'app deployments' => ['App Platform', '`apps list-deployments <id>`', 'ID,Phase,Cause,Created,Updated', 'id, phase, cause, created_at, updated_at'],
+    'apps get' => [
+        'App Platform',
+        '`apps get <id>`',
+        'ID,Spec.Name,DefaultIngress,Created,Updated',
+        'id, spec.name, default_ingress, created_at, updated_at',
+    ],
+    'apps list' => ['App Platform', '`apps list`', 'ID,Spec.Name,DefaultIngress,Created,Updated', 'id, spec.name, default_ingress, created_at, updated_at'],
+    'databases' => [
+        'Managed databases',
+        '`databases list` and `databases get <id>`',
+        'ID,Name,Engine,Version,Region,Status,Size,NumNodes',
+        'id, name, engine, version, region, status, size, num_nodes',
+    ],
+    'dns records' => ['DNS records', '`compute domain records list <domain>`', 'ID,Type,Name,Data,TTL', 'id, type, name, data, ttl'],
+    'domains' => ['Domains', '`compute domain list`', 'Domain,TTL', 'name, ttl'],
+    'droplets' => [
+        'Droplets',
+        '`compute droplet list` and `compute droplet get <id>`',
+        'ID,Name,Region,Size,Status,Tags',
+        'id, name, region.slug, size_slug, status, tags',
+    ],
+    'kubernetes' => [
+        'Kubernetes',
+        '`kubernetes cluster list` and `kubernetes cluster get <id>`',
+        'ID,Name,Region,Version,Status,NodePools',
+        'id, name, region, version, status.state, node_pools',
+    ],
+    'load balancers' => ['Load balancers', '`compute load-balancer list`', 'ID,Name,Region,Status,Algorithm', 'id, name, region.slug, status, algorithm'],
+    'monitoring' => ['Monitoring', '`monitoring alert list`', 'UUID,Type,Description,Enabled', 'uuid, type, description, enabled'],
 ]);
 
 test('the JSON path keeps only the fields of the row and never projects a secret-bearing field (issue #903)', function (): void {
