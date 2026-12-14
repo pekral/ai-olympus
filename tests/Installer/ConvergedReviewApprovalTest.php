@@ -62,6 +62,11 @@ test('the skills reference the rule and no longer demand a GitHub approval on it
 
     expect($skill)->toContain('**The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR')
         ->and($skill)->toContain('The `@rules/git/pull-requests.md` *Merging* rule owns the source and helper-agent checks')
+        ->and($skill)->toContain(
+            'a converged-review source counts only when the helper-agents check of `references/trusted-record-parser.md` does not withhold it.',
+        )
+        ->and($skill)->toContain('GitHub approval and qualified low-risk evidence remain separate approval sources.')
+        ->and($skill)->not->toContain('never counts unless the helper-agents check of `references/trusted-record-parser.md` withholds it')
         ->and($skill)->toContain('Keep the review, security, approval, branch freshness, draft and conflict checks.')
         ->and($skill)->not->toContain('Required approvals are present')
         ->and($skill)->not->toContain('`reviewDecision != "APPROVED"`')
