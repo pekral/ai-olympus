@@ -1,6 +1,6 @@
 # Skill Catalog
 
-All 82 skills this package ships, grouped by what you reach for them for. Each description is the
+All 83 skills this package ships, grouped by what you reach for them for. Each description is the
 skill's own `description:` front-matter, trimmed to one line — nothing here claims a capability the
 skill does not declare.
 
@@ -16,7 +16,7 @@ link to read the skill itself.
 | [Databases](#databases) | 6 |
 | [Frontend & UI](#frontend--ui) | 9 |
 | [Content & writing](#content--writing) | 4 |
-| [Infrastructure & performance](#infrastructure--performance) | 5 |
+| [Infrastructure & performance](#infrastructure--performance) | 6 |
 | [Refactoring & code quality](#refactoring--code-quality) | 6 |
 | [Analysis & planning](#analysis--planning) | 6 |
 | [Meta & tooling](#meta--tooling) | 2 |
@@ -124,6 +124,7 @@ link to read the skill itself.
 | Skill | What it is for |
 |-------|----------------|
 | [`repository-maintenance`](../skills/repository-maintenance/) | Generating a versioned maintenance profile and agent guide from project evidence, with a patch the owner can apply |
+| [`digitalocean`](../skills/digitalocean/) | Inspecting DigitalOcean resources (droplets, App Platform apps and logs, managed databases, Kubernetes clusters, domains and DNS records, load balancers, monitoring alerts) with the official `doctl` CLI |
 | [`docker-patterns`](../skills/docker-patterns/) | Writing or reviewing Docker and docker-compose setups for a Laravel application |
 | [`latency-critical-systems`](../skills/latency-critical-systems/) | Working on latency-sensitive Laravel paths |
 | [`php-memory-leak-audit`](../skills/php-memory-leak-audit/) | A code review diff changes asynchronous PHP code (a queue job, a queued listener, a worker) that can keep memory alive between jobs; only `leonardo` runs it |
