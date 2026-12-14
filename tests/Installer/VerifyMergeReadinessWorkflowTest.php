@@ -42,7 +42,7 @@ test('verify-merge-readiness skips content-identical review rounds but fails clo
     expect($skill)->toContain('do not dispatch another code-review round');
     expect($skill)->toContain('A missing or different fingerprint requires a fresh review');
     expect($skill)->toContain('New actionable reviewer feedback');
-    expect($skill)->toContain('@skills/process-code-review/SKILL.md');
+    expect($skill)->toContain('`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4');
 });
 
 test('verify-merge-readiness delivers the task first when the issue carries no pull request', function (): void {
@@ -346,7 +346,7 @@ test('bug preparation proves the regression and runs the local replay before sha
 
     expect($workflow)->toMatch(
         '/Select the path before branching on PR count.*Load tracker evidence.*Find the root cause.*Build the fixture.*'
-            . 'Prove red, then fix.*Interactive replay before review.*Prove merge readiness/s',
+            . 'Prove red, then fix.*Interactive replay before review.*Establish the exact-head candidate/s',
     )
         ->and($workflow)->toContain('after binding the head and before selecting or dispatching reviewers')
         ->and($testView)->toContain('A missing or ineffective reproducing test is a **Critical** finding')
@@ -401,4 +401,15 @@ test('a joint review and preparation request publishes one source tracker commen
         ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
         ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
         ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');
+});
+
+test('explicit single and batch merges activate before ready-event CI qualification', function (): void {
+    $single = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
+    $batch = normalizedPackageSource('commands/_shared/orchestration/batch-preparation.inc');
+
+    expect($single)->toContain('**Explicit `--merge` candidate.**')
+        ->and($single)->toContain('Do not require CI, a full gate, or a CI-dependent FAST/dependency exemption here')
+        ->and($single)->toContain('CI: expected after explicit merge activation')
+        ->and($batch)->toContain('Do not run the full gate or require CI before Draft activation.')
+        ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 4');
 });
