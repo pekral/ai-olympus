@@ -408,9 +408,15 @@ esac
         context = run / "fixture.jira-publication.json"
         if mode.startswith("report-"):
             editing_report = mode == "report-update"
+            later_round = mode == "report-update-round"
+            editing_report = editing_report or later_round
             old_wiki = wiki().replace(b"{agent-marker}", ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode())
             if editing_report:
-                old_wiki = old_wiki.replace(b"\n\n{expand:", ("\n\nReviewed revision: " + HEAD + "\n\n{expand:").encode(), 1)
+                old_wiki = old_wiki.replace(b"\n\n{expand:", ("\n\nReviewed revision: " + (BASE if later_round else HEAD) + "\n\n{expand:").encode(), 1)
+            if later_round:
+                question = b"* \xe2\x84\xb9\xef\xb8\x8f *(question):* [~accountid:owner] Should staff retain access?\n"
+                old_wiki = old_wiki.replace(b"* Staff can save and send a delivery. Both steps failed.\n",
+                                            b"* Staff can save and send a delivery. Both steps failed.\n" + question)
             old_adf = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=old_wiki,
                                      capture_output=True, check=True).stdout
             old = {**stored_comment(json.loads(old_adf)), "id": "17" if editing_report else "16",
@@ -431,6 +437,15 @@ esac
             save(root / "comments", existing)
             source.write_bytes(wiki().replace(b"The change cannot be deployed yet.",
                 b"The change cannot be deployed yet. [~accountid:owner] I added the product question in a separate comment."))
+            if later_round:
+                source.write_bytes(source.read_bytes()
+                    .replace(b"Saving and sending deliveries fail. The change cannot be deployed yet.",
+                        b"[~accountid:owner] please decide the product question. [~accountid:qa] please check the technical question. The change cannot be deployed yet.")
+                    .replace(b"* Staff can save and send a delivery. Both steps failed.\n",
+                        b"* Staff can save and send a delivery. Both steps failed.\n"
+                        b"* \xe2\x84\xb9\xef\xb8\x8f *(question):* [~accountid:owner] Should staff retain access?\n"
+                        b"* \xe2\x84\xb9\xef\xb8\x8f *(question):* [~accountid:qa] Does the technical retry preserve the previous behavior?\n"
+                        b"  *What the documentation says:* [Retry guide|https://docs.example.test/retries#preserve]\n"))
             questions = root / "questions.wiki"
             questions.write_text("[~accountid:owner] Should we keep the current approval rule?\n")
             snapshot = root / "new-report.json"
@@ -440,9 +455,10 @@ esac
                 identity.update(comment_id="17", previous_updated=old["updated"])
             save(snapshot, identity)
             save(approved, dict(report_mode="update" if editing_report else "new", repository="example/project", pull_requests=["7"], revision=HEAD,
-                                criteria="present", review_author="none", product_owner="owner", review_pr=PULL,
+                                criteria="present", review_author=ACTOR if later_round else "none", product_owner="owner", review_pr=PULL,
                                 review_home="review", review_id="9", review_body_sha256=build_review(root, captured=False, legacy=False),
-                                questions_sha256=digest(questions.read_bytes())))
+                                questions_sha256=digest(source.read_bytes()) if later_round else digest(questions.read_bytes()),
+                                **({"documentation_links": ["https://docs.example.test/retries#preserve"]} if later_round else {})))
             prepare = "--prepare-edit" if editing_report else "--prepare-create"
             prepared = launch(root, mode, [prepare, str(snapshot), str(source), str(approved)], "jira_comment_api.py")
             assert prepared.returncode == 0, prepared.stderr
@@ -458,6 +474,13 @@ esac
             results = read(root / "comments")
             main_report = results[-1]
             assert (editing_report or results[0] == old) and " head=" + HEAD in json.dumps(main_report["body"])
+            if later_round:
+                assert "Should staff retain access?" in json.dumps(main_report["body"])
+                assert "Does the technical retry preserve the previous behavior?" in json.dumps(main_report["body"])
+                calls = (root / "calls").read_text().splitlines()
+                assert calls.count("POST " + ISSUE_PATH + "/comment") == 0
+                assert calls.count("PUT " + ISSUE_PATH + "/comment/17") == 1
+                return
             result = launch(root, mode, ["--create", "--questions-only", main_report["updated"], KEY, str(questions)])
             assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=18", result.stderr
             calls = (root / "calls").read_text().splitlines()
