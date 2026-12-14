@@ -139,7 +139,7 @@ def decide(source, pr, args):
                 continue
             if parent is None and not AGENT_MARKER.search(body):
                 if comment.get("authorKind") not in ("human", "bot"):
-                    return result
+                    return hold
                 if comment["authorKind"] == "human":
                     return {**result, "report": "update", "reason": "new-top-level-comment"}
             if parent is not None and identity(parent) == report_id:

@@ -60,8 +60,8 @@ test('the skills reference the rule and no longer demand a GitHub approval on it
     $exemptions = (string) file_get_contents($packageDir . '/skills/merge-github-pr/references/merge-exemptions.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    expect($skill)->toContain('- **The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR')
-        ->and($skill)->toContain('`@rules/git/pull-requests.md` *Merging* owns the rule.')
+    expect($skill)->toContain('**The approval check is met** — by `reviewDecision == "APPROVED"` or, on a same-repository PR')
+        ->and($skill)->toContain('The `@rules/git/pull-requests.md` *Merging* rule owns the source and helper-agent checks')
         ->and($skill)->toContain('Keep the review, security, approval, branch freshness, draft and conflict checks.')
         ->and($skill)->not->toContain('Required approvals are present')
         ->and($skill)->not->toContain('`reviewDecision != "APPROVED"`')
@@ -106,6 +106,6 @@ test('a converged review approves only a same-repository pull request', function
         ->and($rule)->toContain('Source 2 applies only to a same-repository pull request (`isCrossRepository == false`).')
         ->and($rule)->toContain('A cross-repository (fork) pull request needs Source 1.')
         ->and($skill)->toContain('on a same-repository PR (`isCrossRepository == false`)')
-        ->and($skill)->toContain('A fork PR needs `reviewDecision == "APPROVED"`.**')
+        ->and($skill)->toContain('A fork PR needs `reviewDecision == "APPROVED"`.')
         ->and($readiness)->toContain('A fork PR needs a GitHub approval');
 });

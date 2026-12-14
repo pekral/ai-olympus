@@ -89,8 +89,8 @@ test('a CI acceptance writes no Quality gate line and copies no check name (issu
 
 test('the finalization of a review accepts green CI before it runs the gate (issue #759)', function (): void {
     $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
-    $accept = strpos($finalization, '- **Accept green CI on the reviewed head before you run the gate.**');
-    $gate = strpos($finalization, '- **Run the full quality gate now');
+    $accept = strpos($finalization, '- **When that exception does not apply, accept green CI on the reviewed head before you run the gate.**');
+    $gate = strpos($finalization, '- **When that exception does not apply, run the full quality gate now');
 
     expect($accept)->not->toBeFalse()
         ->and($gate)->not->toBeFalse();

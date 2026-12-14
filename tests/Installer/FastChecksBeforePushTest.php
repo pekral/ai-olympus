@@ -249,17 +249,20 @@ test('the fast checks of the package run the coding standard of CI on every chan
     }
 });
 
-test('finalization runs the fast checks once on the converged head and every other place points to the rule instead of restating it', function (): void {
+test('finalization runs the fast checks once unless activation-dependent CI defers qualification', function (): void {
     $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
     $start = (int) strpos($finalization, '### Finalization (only after Review loop converged)');
 
     expect(substr($finalization, $start))
-        ->toContain('- **Run the fast checks once, on the converged head, before the full gate.**')
+        ->toContain('**Activation-dependent CI candidate.**')
+        ->toContain(
+            '- **When the activation-dependent candidate exception does not apply, run the fast checks once, on the converged head, before the full gate.**',
+        )
         ->toContain('*Gate placement — deferred to the merge boundary* part 2, which owns the rule, the exit codes, and the fix after a report')
         ->toContain('A commit of verbatim fixer output reopens nothing, and a hand-written fix reopens the review')
         ->toContain('A fix of a fast-check report counts as a gate fix here.')
         ->and(strpos(substr($finalization, $start), 'Run the fast checks once'))
-        ->toBeLessThan((int) strpos(substr($finalization, $start), 'Run the full quality gate now'));
+        ->toBeLessThan((int) strpos(substr($finalization, $start), 'run the full quality gate now'));
 
     expect(packageSource('commands/_shared/orchestration/fast-run.inc'))
         ->toContain('1a. **The fast checks, once, on the final head.** Dispatch `donatello` once (ledger role `donatello:fast-checks`)')
