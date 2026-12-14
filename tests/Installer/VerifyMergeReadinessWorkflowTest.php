@@ -413,3 +413,17 @@ test('explicit single and batch merges activate before ready-event CI qualificat
         ->and($batch)->toContain('Do not run the full gate or require CI before Draft activation.')
         ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 4');
 });
+
+test('activation-dependent Actions defer finalization and the implementation handoff without claiming readiness', function (): void {
+    $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
+    $finalization = packageSource('commands/_shared/orchestration/process-code-review.inc');
+    $readiness = packageSource('skills/verify-merge-readiness/SKILL.md');
+
+    expect($gates)->toContain('record `CI: expected after explicit merge activation`')
+        ->and($gates)->toContain('Do not call it ready, run a full local gate, or infer absent CI')
+        ->and($finalization)->toContain('**Activation-dependent CI candidate.**')
+        ->and($finalization)->toContain('Do not run the fast checks or full quality gate, write a `ready to merge` label, or report readiness')
+        ->and($readiness)->toContain(
+            'CI-dependent qualification and the quality gate remain deferred until an explicit default-branch merge activates the unchanged candidate.',
+        );
+});

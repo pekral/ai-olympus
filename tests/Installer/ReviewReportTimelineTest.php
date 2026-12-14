@@ -69,6 +69,12 @@ test('review-only publication selects the write from the authenticated report ti
 
             break;
 
+        case 'unknown-author-kind':
+            unset($extra['authorKind']);
+            $source['comments'][] = $extra;
+
+            break;
+
         case 'commit':
             $pr['commits'][0]['committedDate'] = '2026-11-27T10:00:00Z';
 
@@ -198,6 +204,7 @@ test('review-only publication selects the write from the authenticated report ti
     'a human top-level comment updates the existing report' => ['top-level', 'update', 'new-top-level-comment', 'jira', []],
     'a known report without replies remains the update target' => ['no-replies', 'update', 'no-thread-replies', 'jira', []],
     'an incomplete first inventory never creates a report' => ['incomplete-first-inventory', 'hold', 'timeline-unverified'],
+    'a top-level comment without an account type holds the existing report' => ['unknown-author-kind', 'hold', 'timeline-unverified', 'jira', []],
     'complete Jira connector pages recover native thread topology' => ['connector', 'update', 'only-report-thread-replies'],
     'legacy report without a revision holds the existing report' => ['missing-head-marker', 'hold', 'timeline-unverified'],
     'missing comment pages holds the existing report' => ['incomplete-comments', 'hold', 'timeline-unverified'],

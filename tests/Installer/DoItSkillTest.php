@@ -268,16 +268,16 @@ test('the run reads the shared memory only through the existing protocols', func
 });
 
 test(
-    'every task or review item ends as a converged pull request, promoted out of Draft, or as a blocker, the report lists every item, and nothing merges',
+    'every task or review item ends as a converged Draft pull request or a blocker, the report lists every item, and nothing merges',
     function (): void {
         $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     
         expect($skill)->toContain('A blocker on one unit never stops another unit.')
             ->and($skill)->toContain(
-                'a converged pull request, promoted out of Draft and linked to its issue, for a `task` item, '
-                . 'a converged pull request, promoted out of Draft, for a `review` item, or `Blocked` with its remediation',
+                'a converged Draft pull request linked to its issue, for a `task` item, '
+                . 'a converged Draft pull request for a `review` item, or `Blocked` with its remediation',
             )
-            ->and($skill)->not->toContain('converged Draft pull request')
+            ->and($skill)->toContain('An explicit merge owns later activation.')
             ->and($skill)->toContain('A report that leaves out an item is wrong.')
             ->and($skill)->toContain('Never merge.')
             ->and($skill)->toContain('The invoking session holds the `krang` role itself')
@@ -400,7 +400,7 @@ test('the Bash boundary of krang says what both helpers read and stays under the
         ->and(strlen((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc')))->toBeLessThan(135_000);
 });
 
-test('the Codex entry point carries the name of the command and the wording says a converged, promoted pull request', function (): void {
+test('the Codex entry point carries the name of the command and the wording says a converged Draft pull request', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
     $command = normalizedPackageSource('commands/do-it.md');
 
@@ -409,8 +409,8 @@ test('the Codex entry point carries the name of the command and the wording says
         ->and($skill)->toContain('- Codex: `$do-it` with the same instructions.')
         ->and($command)->toContain('For Codex, invoke `$do-it` with the same instructions.')
         ->and($command)->not->toContain('converged Draft pull request')
-        ->and($skill)->toContain('a converged pull request, promoted out of Draft and linked to its issue, for a `task` item')
-        ->and($skill)->not->toContain('converged Draft pull request');
+        ->and($skill)->toContain('a converged Draft pull request linked to its issue, for a `task` item')
+        ->and($skill)->toContain('An explicit merge owns later activation.');
 });
 
 test(

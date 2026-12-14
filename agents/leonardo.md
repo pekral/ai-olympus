@@ -151,7 +151,7 @@ Krang dispatches Leonardo to collect the review alongside the selected walkthrou
 
 ## Bash boundary
 
-**Draft lifecycle supersedes older command examples below.** Leonardo never runs `gh pr ready` or `gh pr ready --undo`: the review loop records only the verified `ready to merge` label and leaves the pull request Draft. `@skills/merge-github-pr/SKILL.md` and the user-invoked fast exception are the only activation owners, after their explicit merge prechecks.
+**Draft lifecycle supersedes older command examples below.** Leonardo never runs `gh pr ready` or `gh pr ready --undo`: the review loop records only the verified `ready to merge` label and leaves the pull request Draft. The merge skill and the user-invoked fast exception are the only activation owners, after their explicit merge prechecks. This restriction controls any older Bash-boundary example below.
 
 For the advisory database part, use only the local read-only database operations granted by `agents/casey.md` *Bash boundary*. Its trusted Tinker guard and fixed snippet, permitted hosts, and static fallback apply in full. Read the bounded section only when the database lens fires.
 

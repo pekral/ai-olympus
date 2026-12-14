@@ -303,14 +303,9 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
         ->and($batch)->not->toContain('git push --force ')
         ->and($batch)->not->toContain('No step of this path force-pushes a branch')
         ->and($batch)->not->toContain('dispatch `leonardo` for the pull-policy path')
-        ->and($batch)->toContain(
-            '`( cd <the unit worktree> && <the shared tree>/<commands>/_shared/verify-gate.sh --tier full <the new head SHA> )`',
-        )
-        ->and($batch)->toContain('so the check never runs in the shared tree.')
-        ->and($batch)->toContain(
-            'On a non-zero exit, dispatch `donatello` for `<commands>/_shared/run-gate.sh --tier full`, then run `verify-gate.sh` again in the same form.',
-        )
-        ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 3.')
+        ->and($batch)->toContain('Do not run the full gate or require CI before Draft activation.')
+        ->and($batch)->toContain('CI-dependent exemption qualification stays with the merge skill.')
+        ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 4.')
         ->and($batch)->toContain('`@skills/verify-merge-readiness/SKILL.md` step 3 runs the same way for a batch unit.')
         ->and($batch)->toContain('When the default branch tip changed since step 1, go back to step 1.')
         ->and($batch)->toContain('`Blocked: the default branch moved on every attempt before the merge`')

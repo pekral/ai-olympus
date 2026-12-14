@@ -81,8 +81,8 @@ Return:
 - A source issue that carried no pull request was resolved first, and this workflow prepared the
   pull request that delivery opened.
 - The current effective diff has a trusted converged review, reused only when content-identical.
-- Every acceptance criterion and the exact-head quality gate are green.
-- The PR is non-Draft and GitHub reports it mergeable and current with its base.
+- Every acceptance criterion and the independent exact-head candidate evidence are verified. CI-dependent qualification and the quality gate remain deferred until an explicit default-branch merge activates the unchanged candidate.
+- The PR remains Draft unless that explicit merge invokes `@skills/merge-github-pr/SKILL.md`; after activation GitHub must report it non-Draft, mergeable, and current with its base.
 - One final TL;DR exists on the source issue — the GitHub issue or the JIRA ticket — and was read
   back.
 - Only superseded actor-owned preparation comments were deleted; current merge evidence remains.

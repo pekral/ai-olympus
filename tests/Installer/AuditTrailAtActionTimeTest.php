@@ -191,9 +191,9 @@ test('the changelog records the audit line written at the moment of the write', 
         ->and($entry)->toContain('audit-trail.sh');
 });
 
-test('leonardo runs gh pr ready and the label writes through the helper and appends no hand-written line for them', function (): void {
+test('the merge owner activates through the helper and Leonardo labels through the helper without hand-written lines', function (): void {
     $leonardo = auditTrailSource('agents/leonardo.md');
-    $skill = auditTrailSource('commands/_shared/orchestration/process-code-review.inc');
+    $merge = auditTrailSource('skills/merge-github-pr/SKILL.md');
     $signal = auditTrailSource('commands/_shared/orchestration/review-ready-to-merge-signal.inc');
     $step = substr($leonardo, (int) strpos($leonardo, '12. **Append your own audit-trail lines.**'));
     $step = substr($step, 0, (int) strpos($step, "\n", 1));
@@ -205,8 +205,8 @@ test('leonardo runs gh pr ready and the label writes through the helper and appe
         ->toContain('Each external write leaves exactly one line, written at the moment of the write by the package and never by hand')
         ->toContain('Run `audit-trail.sh append` for the reads no wrapper covers');
     expect($step)->not->toContain('append one line per action you actually performed');
-    expect($skill)->toContain(
-        '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- gh pr ready <PR-NUMBER|URL>`',
+    expect($merge)->toContain(
+        '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr ready <URL>`',
     );
     expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- <command>`');
 });
@@ -257,7 +257,7 @@ test('no agent or skill appends by hand a line the package already writes', func
     expect($krang)->not->toContain('each write of *Closing a `FAST` run* step 3');
     expect($krang)
         ->toContain('never a write `run` already records, so each write has one line')
-        ->toContain('Run both commands through `<commands>/_shared/audit-trail.sh run --`, which records their lines.');
+        ->toContain('`run` only for the `gh` writes above');
     expect($proposal)->not->toContain('`external-write` line of the comment, when one was published');
     expect($proposal)->toContain('Append no line for the comment: `upsert-comment.sh` writes its');
     expect($april)->not->toContain('and an authorized publish or deletion. You never run');
