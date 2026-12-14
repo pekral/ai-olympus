@@ -1,5 +1,5 @@
 <div align="left">
-    <img alt="AI Olympus — ten AI agents for PHP and Laravel" src="assets/logo.webp" width="960" height="480">
+    <img alt="AI Olympus — nine AI agents for PHP and Laravel" src="assets/logo.webp" width="960" height="480">
 
 <h1>AI Olympus</h1>
 
@@ -10,46 +10,23 @@
 
 </div>
 
-AI Olympus is a Composer plugin that gives PHP and Laravel teams shared coding-standard rules, 83 reusable skills, and nine specialist agents for Claude Code, Codex, Cursor, and Google Antigravity. Its workflows cover issue implementation, Pest tests, code and security review, acceptance testing, and tracker reporting. The skills, agents, and commands are also published as a Claude Code plugin for projects without Composer, without the rules.
 
-## Requirements
+AI Olympus is a Composer plugin that takes an issue in and gives a reviewed and tested pull request out, for Laravel and PHP teams working in Claude Code, Codex, Cursor, or Google Antigravity.
 
-- PHP 8.2 or newer and Composer 2, for the Composer installer
-- Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
-- Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
+<p align="center">
+    <img alt="Animated replay of real gh output: issue 911 is closed by pull request 916 after a published review and the merge" src="assets/demo-run.svg" width="1000">
+</p>
 
-CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks on PHP 8.4 through 8.6. Agent availability and permissions depend on your host.
+*A replay of real `gh` output for [issue #911](https://github.com/pekral/ai-olympus/issues/911), closed by the merged [pull request #916](https://github.com/pekral/ai-olympus/pull/916) after its [published review](https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298). Every frame comes from a `gh` read of that public data. Merging stays a separate, explicit step.*
 
 ## Installation
-
-Install the current release from your Composer project root.
 
 ```bash
 composer require pekral/ai-olympus:0.6.9 --dev
 vendor/bin/ai-olympus install --force
 ```
 
-> [!IMPORTANT]
-> `install` normally copies only missing files; security rule files are refreshed even without `--force`. `--force` also replaces the other installed rules, skills, and agents, so save local customizations first. Neither root instruction file (`CLAUDE.md`, `AGENTS.md`) is overwritten.
->
-> During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](docs/agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
-
-The constraint pins release `0.6.9`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](SECURITY.md#plugin-trust-model).
-
-The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
-
-- `.claude/rules` and `.codex/rules` — the rule library
-- `.claude/skills` and `.agents/skills` — the skills, in the project only
-- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the nine agents and their Codex adapters
-- `.claude/commands` — the eight Claude Code slash commands; their shared support is in `.claude/command-support`
-- `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
-- `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
-- `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
-- `.agents/rules` and `.agents/rules.json` — generated Antigravity rules and its native discovery manifest
-- `.agents/agents` — generated Antigravity-native agent wrappers from the canonical role definitions
-- `AGENTS.md` in the project root, unless one already exists
-
-`--global` additionally writes the skills to `~/.claude/skills` and `~/.agents/skills`. Every other switch, the installer flow, and the distribution contents are in [`docs/installation.md`](docs/installation.md).
+This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
 ### Claude Code plugin marketplace (no Composer)
 
@@ -60,23 +37,24 @@ The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
 This loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
-## Configuration
+## Why AI Olympus
 
-Nothing has to be configured before the first run; restart the agent session after installation.
+AI Olympus runs inside the host you already use. It adds the coding-standard rules, 83 reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them. It is not a separate tool or service.
 
-The installer never generates a `CLAUDE.md`, and it keeps an existing `CLAUDE.md` and `AGENTS.md`. Without a `CLAUDE.md`, Claude Code 2.1.277+ uses `AGENTS.md` as its project instructions (except on Bedrock, Vertex, and Foundry). If your project already had an `AGENTS.md`, merge the [Codex integration section](AGENTS.md#codex-integration) into it.
+**Compared with plain Claude Code or Codex**
 
-Automatic installation on `composer install` and `composer update` is off by default; [`extra.ai-olympus.auto-install`](docs/installation.md#automatic-installation-via-composer-plugin) turns it on, and then every install and update runs `install --force`. The same `extra.ai-olympus` object is the [project manifest](docs/installation.md#project-manifest), which tells the workflows how your project runs its quality gate and coverage; every key is optional, and an absent key keeps the built-in behaviour. Your own `CLAUDE.md`, `AGENTS.md`, `.ai/rules/**`, and the manifest take precedence over the packaged rules; only the security floor stays fixed.
+- **A fixed path from issue to pull request.** `krang` orchestrates, `donatello` implements and opens a Draft pull request, `leonardo` reviews it, `raphael` tests it on a local instance, and `april` reports to the tracker.
+- **Gates that stay in place.** The workflows require tests for the changed behaviour and a review with zero Critical and no undeferred Moderate findings before merge. Merging itself needs an explicit request.
+- **Effort that matches the task.** A deterministic script classifies each task as `FAST`, `STANDARD`, or `CRITICAL`. A README typo takes the short path, and a change to authentication, secrets, payments, or migrations always takes the full one. See [adaptive routing](#adaptive-routing--how-much-pipeline-a-task-gets).
+- **Rules for the stack.** The agents read standards for PHP, Laravel, security, SQL, APIs, tests, git, and code review before they write.
 
-The manifest key `parallel.max-units` (1 to 3) caps how many units of a batch run at the same time; without it the planner uses 2 and the batch cap is 3 (see *Project manifest* in [`rules/general/general.md`](rules/general/general.md)).
+**With Laravel Boost**
 
-Interactive testing is on by default. The manifest key `interactive-testing` set to `false` switches it off for the project; every report that would carry its result then says it is switched off, and the review, the tests, and CI stay as they are (see [Project manifest](docs/installation.md#project-manifest)).
+- **No fight over the instruction file.** Laravel Boost generates your project's guideline file (`AGENTS.md` by default, or `CLAUDE.md`) from `.ai/guidelines`. AI Olympus never generates a `CLAUDE.md` and never overwrites an existing `CLAUDE.md` or `AGENTS.md`.
+- **Your guidelines win.** The block Boost composes counts as your own project instruction, so it takes precedence over the packaged rules. Only the security floor stays fixed.
+- **Boost rules apply when `laravel/boost` is installed.** Agents edit the `.ai/guidelines` sources instead of the generated file, regenerate in the same commit, and keep the generated file under the 150 000-character limit of Claude Code. The code review raises a hand edit of a generated file as a Moderate finding. See [`rules/laravel/boost.md`](rules/laravel/boost.md).
 
-Helper agents are allowed by default, and the installer adds `"helper-agents": true` to your `composer.json` when the key is missing. The manifest key `helper-agents` set to `false` forbids them for the project: the session you talk to does every step itself, every check stays, the review is then not independent and never counts as merge approval, and every final report says whether helper agents were allowed (see [Project manifest](docs/installation.md#project-manifest)).
-
-Agents talk to you in a relaxed, straight-to-the-point voice, in the chat and in the tracker comments people read. The `voice` key of the project manifest switches it to `technical`, and your own instruction in the session overrides it; commit messages, handoffs, and machine-parsed text stay technical either way (see the [`agent-voice`](skills/agent-voice/SKILL.md) skill). Before a tracker comment is published, the [`unslop`](skills/unslop/SKILL.md) skill cuts AI writing patterns from its prose.
-
-Installation leaves global Claude settings unchanged by default. The opt-in switches, such as `--disable-co-author-attribution`, `--allow-subagent-writes`, and `--deny-network-bash`, configure Claude Code only and grant Codex no permissions; see the [trust model](SECURITY.md).
+Every configuration option is documented in [Configuration](docs/installation.md#configuration), one click away.
 
 ## Quick start
 
@@ -219,7 +197,7 @@ vendor/bin/ai-olympus memory migrate
 
 ## Documentation
 
-- [`docs/installation.md`](docs/installation.md) — installer flow, every CLI switch, auto-install, the project manifest, and where skills are installed
+- [`docs/installation.md`](docs/installation.md) — requirements, what the installer writes, configuration, installer flow, every CLI switch, auto-install, the project manifest, and where skills are installed
 - [`docs/agents.md`](docs/agents.md) — the agent roster, capability model, handoff contract, and troubleshooting
 - [`docs/workflows.md`](docs/workflows.md) — command workflows, adaptive routing, metrics, the repository graph, and the code-review memory
 - [`docs/skills.md`](docs/skills.md) — the catalog of all 83 skills

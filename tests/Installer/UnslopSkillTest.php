@@ -62,6 +62,6 @@ test('the voice skill owns the mandatory pass and the reports rule points to it'
 
 test('the skill is listed in the catalog and the changelog', function (): void {
     expect(unslopSource('docs/skills.md'))->toContain('[`unslop`](../skills/unslop/)')
-        ->and(unslopSource('README.md'))->toContain('[`unslop`](skills/unslop/SKILL.md)')
+        ->and(unslopSource('docs/installation.md'))->toContain('[`unslop`](../skills/unslop/SKILL.md)')
         ->and(unslopSource('CHANGELOG.md'))->toContain('the `unslop` skill');
 });

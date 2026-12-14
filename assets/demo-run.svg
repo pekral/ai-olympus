@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="440" viewBox="0 0 1000 440" role="img" aria-labelledby="t d">
+<title id="t">Replay of a finished AI Olympus run: issue 911 to merged pull request 916</title>
+<desc id="d">Real gh output for issue 911 and pull request 916 of the pekral/ai-olympus repository: the issue, the pull request that closes it, 23 passing checks, the published review with no Critical or Moderate finding, and the merge.</desc>
+<style>
+svg{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.bg{fill:#0d1117}.bar{fill:#161b22}
+.t{fill:#8b949e;font-size:11px}
+.p{fill:#7ee787}.c{fill:#e6edf3}.o{fill:#c9d1d9}
+@keyframes k0{0%{opacity:0}2.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k0{animation:k0 30s step-end infinite}
+@keyframes k1{0%{opacity:0}6.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k1{animation:k1 30s step-end infinite}
+@keyframes k2{0%{opacity:0}16.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k2{animation:k2 30s step-end infinite}
+@keyframes k3{0%{opacity:0}20.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k3{animation:k3 30s step-end infinite}
+@keyframes k4{0%{opacity:0}30.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k4{animation:k4 30s step-end infinite}
+@keyframes k5{0%{opacity:0}34.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k5{animation:k5 30s step-end infinite}
+@keyframes k6{0%{opacity:0}44.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k6{animation:k6 30s step-end infinite}
+@keyframes k7{0%{opacity:0}48.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k7{animation:k7 30s step-end infinite}
+@keyframes k8{0%{opacity:0}58.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k8{animation:k8 30s step-end infinite}
+@keyframes k9{0%{opacity:0}62.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k9{animation:k9 30s step-end infinite}
+@keyframes k10{0%{opacity:0}63.5%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k10{animation:k10 30s step-end infinite}
+@keyframes k11{0%{opacity:0}64.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k11{animation:k11 30s step-end infinite}
+@keyframes k12{0%{opacity:0}72.67%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k12{animation:k12 30s step-end infinite}
+@keyframes k13{0%{opacity:0}76.33%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.k13{animation:k13 30s step-end infinite}
+@media (prefers-reduced-motion:reduce){.k0,.k1,.k2,.k3,.k4,.k5,.k6,.k7,.k8,.k9,.k10,.k11,.k12,.k13{animation:none}}
+</style>
+<rect class="bg" width="1000" height="440" rx="10"/>
+<rect class="bar" width="1000" height="40" rx="10"/>
+<rect class="bar" y="20" width="1000" height="20"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f56"/><circle cx="46" cy="20" r="6" fill="#ffbd2e"/><circle cx="68" cy="20" r="6" fill="#27c93f"/>
+<text class="t" x="92" y="24">replay of real gh output · issue 911 → pull request 916 · 30s loop</text>
+<text class="k0" x="28" y="74" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh issue view 911 --json number,title,state --jq '"#\(.number) \(.title) [\(.state)]"'</tspan></text>
+<text class="k1 o" x="28" y="98" xml:space="preserve">#911 Review a stacked pull request against its own base branch in /report-code-review [CLOSED]</text>
+<text class="k2" x="28" y="122" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh pr view 916 --json number,title --jq '"#\(.number) \(.title)"'</tspan></text>
+<text class="k3 o" x="28" y="146" xml:space="preserve">#916 feat(code-review): review a stacked pull request against its own base branch</text>
+<text class="k4" x="28" y="170" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh pr view 916 --json closingIssuesReferences --jq '.closingIssuesReferences[] | "closes #\(.number)"'</tspan></text>
+<text class="k5 o" x="28" y="194" xml:space="preserve">closes #911</text>
+<text class="k6" x="28" y="218" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh pr checks 916 --json bucket --jq 'group_by(.bucket) | .[] | "\(.[0].bucket): \(length)"'</tspan></text>
+<text class="k7 o" x="28" y="242" xml:space="preserve">pass: 23</text>
+<text class="k8" x="28" y="266" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh api repos/pekral/ai-olympus/pulls/916/reviews/6336011298 --jq .body | grep -E '^\*\*(Status|Counts|Merge verdict):'</tspan></text>
+<text class="k9 o" x="28" y="290" xml:space="preserve">**Status:** clean</text>
+<text class="k10 o" x="28" y="314" xml:space="preserve">**Counts:** Critical 0 · Moderate 0</text>
+<text class="k11 o" x="28" y="338" xml:space="preserve">**Merge verdict:** yes — assignment met: yes · open Critical: 0</text>
+<text class="k12" x="28" y="362" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="c">gh pr view 916 --json state,mergedAt --jq '"\(.state) at \(.mergedAt)"'</tspan></text>
+<text class="k13 o" x="28" y="386" xml:space="preserve">MERGED at 2026-12-14T17:32:56Z</text>
+</svg>
