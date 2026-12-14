@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 final readonly class JiraSummaryMentionPlacement
 {
+
     /**
      * @param list<string> $lines
      * @param list<string> $fixes
@@ -22,4 +23,5 @@ final readonly class JiraSummaryMentionPlacement
         public bool $reviewOnly,
         public string $author,
     ) {}
+
 }

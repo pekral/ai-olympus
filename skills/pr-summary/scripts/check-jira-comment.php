@@ -320,11 +320,38 @@ function jiraSummaryMentionPlacementViolations(JiraSummaryMentionPlacement $plac
 }
 
 /**
+ * @param list<string> $pendingQuestions
+ * @return list<string>
+ */
+function jiraSummaryRequiredMentionViolations(JiraSummaryMentionPlacement $placement, array $pendingQuestions): array
+{
+    return [
+        ...array_map(
+            static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
+            $placement->reviewOnly || $placement->author === 'none'
+                ? []
+                : array_values(array_filter(
+                    $placement->fixes,
+                    static fn (string $line): bool => !jiraSummaryStartsWithMention($line, $placement->author),
+                )),
+        ),
+        ...array_map(
+            static fn (string $line): string => 'mention: a question starts with its confirmed product owner, author or tester: ' . $line,
+            $placement->recipients === [] ? [] : array_values(array_filter(
+                $pendingQuestions,
+                static fn (string $line): bool => !jiraSummaryQuestionStartsWithApprovedRecipient($line, $placement->recipients),
+            )),
+        ),
+    ];
+}
+
+/**
  * Mentions stand only where an action is expected, and each one starts its sentence: the opening paragraph names who
  * acts, a line "Fix in this ticket" starts with the author, and a question starts with its confirmed owner.
  *
  * @param list<array{title: string, group: int, body: list<string>}> $findings
  * @param list<string> $lines
+ * @param list<string> $recipients
  * @param list<string> $priorQuestions
  * @return list<string>
  */
@@ -333,43 +360,34 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
     $allQuestions = jiraSummaryQuestionLines($body);
-    $questions = array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions);
+    $questions = array_values(array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions));
     $expected = array_values(array_unique(array_filter([
         $fixes !== [] ? $author : 'none',
         ...array_merge([], ...array_map(jiraSummaryMentionedIds(...), $questions)),
     ], static fn (string $id): bool => $id !== 'none')));
     $openingRecipients = $reviewOnly ? $recipients : $expected;
     $missing = array_diff($expected, jiraSummaryMentionedIds($lines[0] ?? ''));
+    $placement = new JiraSummaryMentionPlacement($lines, $fixes, $priorQuestions, $allQuestions, $openingRecipients, $recipients, $reviewOnly, $author);
 
     return [
-        ...jiraSummaryMentionPlacementViolations(new JiraSummaryMentionPlacement(
-            lines: $lines,
-            fixes: $fixes,
-            priorQuestions: $priorQuestions,
-            questions: $allQuestions,
-            openingRecipients: $openingRecipients,
-            recipients: $recipients,
-            reviewOnly: $reviewOnly,
-            author: $author,
-        )),
-        ...array_map(
-            static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
-            $reviewOnly || $author === 'none'
-                ? []
-                : array_values(array_filter($fixes, static fn (string $line): bool => !jiraSummaryStartsWithMention($line, $author))),
-        ),
-        ...array_map(
-            static fn (string $line): string => 'mention: a question starts with its confirmed product owner, author or tester: ' . $line,
-            $recipients === [] ? [] : array_values(array_filter(
-                $questions,
-                static fn (string $line): bool => !jiraSummaryQuestionStartsWithApprovedRecipient($line, $recipients),
-            )),
-        ),
+        ...jiraSummaryMentionPlacementViolations($placement),
+        ...jiraSummaryRequiredMentionViolations($placement, $questions),
         ...($missing === [] ? [] : [
             'mention: the opening paragraph mentions each person who must act: the author for fixes '
                 . 'and every confirmed question recipient',
         ]),
     ];
+}
+
+/**
+ * @return list<string>
+ */
+function jiraSummaryConfirmedMentionRecipients(JiraSummaryTask $task): array
+{
+    return array_values(array_filter(
+        [$task->author, $task->productOwner, $task->tester],
+        static fn (string $id): bool => $id !== 'none',
+    ));
 }
 
 /**
@@ -1253,10 +1271,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
             [...$findings, ...$answers],
             $lines,
             $task->author,
-            array_values(array_filter(
-                [$task->author, $task->productOwner, $task->tester],
-                static fn (string $id): bool => $id !== 'none',
-            )),
+            jiraSummaryConfirmedMentionRecipients($task),
             $priorQuestions,
             $repeatReview,
         ),
