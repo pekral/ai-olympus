@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: The `digitalocean` skill inspects DigitalOcean resources with the `doctl` CLI. It runs only allowlisted read commands, against a context that the user proved is a development or test account, and never prints a secret. (#903)
 - 🔧 **Changed**: Before the next code-review round and before the final report goes to the issue tracker, the review re-checks every finding against the comments of the assignment. An answered finding is updated when it still holds and omitted when it does not.
 
 ## [0.6.7] - 2026-12-11

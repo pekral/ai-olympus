@@ -234,7 +234,7 @@ Claude Code reads `skills/` and `agents/` out of a plugin directory. It reads **
 
 | | Loaded by the plugin |
 |---|---|
-| 82 skills (`skills/*/SKILL.md`) | ✅ automatically |
+| 83 skills (`skills/*/SKILL.md`) | ✅ automatically |
 | 9 agents (`agents/*.md`) | ✅ automatically |
 | `/build-prototype`, `/do-it`, `/merge-next-issue`, `/prepare-issue-for-merge`, `/prepare-pr-for-merge`, `/redesign-page`, `/report-code-review`, `/test-assignment` (`commands/*.md`) | ✅ automatically |
 | Rules (`rules/**`) | ❌ Composer only |
