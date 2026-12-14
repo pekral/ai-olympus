@@ -1,0 +1,25 @@
+# AI Olympus
+
+> AI Olympus is a Composer plugin for PHP and Laravel projects. It installs shared coding-standard rules, reusable agent skills, specialist agents, and commands for Claude Code, Codex, Cursor, and Google Antigravity.
+
+- Package: `pekral/ai-olympus` on Packagist, MIT License.
+- Requirements: PHP 8.2 or newer and Composer 2.
+- Without Composer: the skills, agents, and commands are also published as a Claude Code plugin. That path does not install the rules.
+- The workflows cover issue implementation, Pest tests, code and security review, acceptance testing on a local instance, and reports to GitHub, JIRA, and Bugsnag.
+- Install in a Composer project: `composer require pekral/ai-olympus --dev`, then `vendor/bin/ai-olympus install --force`.
+
+## Documentation
+
+- [Overview](https://pekral.github.io/ai-olympus/): what the package installs, requirements, and quick start
+- [Installation](https://pekral.github.io/ai-olympus/docs/installation.html): installer flow, CLI switches, auto-install, the project manifest, and the plugin marketplace path
+- [Agents](https://pekral.github.io/ai-olympus/docs/agents.html): the agent roster, capability model, and handoff contract
+- [Workflows](https://pekral.github.io/ai-olympus/docs/workflows.html): command workflows, adaptive routing, the repository graph, and code-review memory
+- [Skill catalog](https://pekral.github.io/ai-olympus/docs/skills.html): every skill, grouped by purpose
+- [Rules overview](https://pekral.github.io/ai-olympus/docs/rules.html): the rule files, grouped by scope
+- [Command authoring contract](https://pekral.github.io/ai-olympus/docs/commands.html): how commands coordinate agents and skills
+
+## Source
+
+- [GitHub repository](https://github.com/pekral/ai-olympus)
+- [Packagist package](https://packagist.org/packages/pekral/ai-olympus)
+- [Changelog](https://github.com/pekral/ai-olympus/blob/master/CHANGELOG.md)

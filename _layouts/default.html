@@ -1,0 +1,46 @@
+{%- comment -%}
+  The site layout. It replaces the layout of the default GitHub Pages theme (jekyll-theme-primer),
+  which loads a third-party script, and keeps that theme's stylesheet.
+
+  A page links to repository paths that the site does not publish (skills/, rules/, SECURITY.md, ...).
+  Every path in `repository_links` of _config.yml is rewritten to its GitHub URL, so the site has no
+  link to a missing page. An entry that ends with "/" is a prefix; any other entry is an exact path,
+  optionally followed by a #fragment.
+{%- endcomment -%}
+{%- if page.path contains '/' -%}
+  {%- assign up = '../' -%}
+{%- else -%}
+  {%- assign up = '' -%}
+{%- endif -%}
+{%- assign body = content -%}
+{%- for path in site.repository_links -%}
+  {%- assign target = 'href="' | append: site.repository_blob | append: path -%}
+  {%- assign source = 'href="' | append: up | append: path -%}
+  {%- assign last = path | slice: -1 -%}
+  {%- if last == '/' -%}
+    {%- assign body = body | replace: source, target -%}
+  {%- else -%}
+    {%- assign exact_source = source | append: '"' -%}
+    {%- assign exact_target = target | append: '"' -%}
+    {%- assign fragment_source = source | append: '#' -%}
+    {%- assign fragment_target = target | append: '#' -%}
+    {%- assign body = body | replace: exact_source, exact_target | replace: fragment_source, fragment_target -%}
+  {%- endif -%}
+{%- endfor -%}
+<!DOCTYPE html>
+<html lang="{{ site.lang | default: 'en' }}">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+{% seo %}
+    <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      {%- if page.path contains '/' %}
+      <p><a href="{{ '/' | relative_url }}">{{ site.title }}</a></p>
+      {%- endif %}
+      {{ body }}
+    </div>
+  </body>
+</html>

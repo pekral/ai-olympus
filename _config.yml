@@ -1,0 +1,159 @@
+# GitHub Pages builds the documentation site at https://pekral.github.io/ai-olympus/ from this file
+# (Settings -> Pages -> Deploy from a branch -> master, / (root)).
+#
+# The published set is an allowlist: README.md, docs/{agents,commands,installation,rules,skills,workflows}.md,
+# llms.txt, and the images those pages reference. `exclude` names every other path of the repository.
+# tests/Installer/DocumentationSiteTest.php fails when a new path is neither published nor excluded.
+#
+# The body is JSON, which is valid YAML, so the test reads it with json_decode() and no YAML parser.
+# Keep it JSON: the test strips only these leading comment lines.
+{
+    "title": "AI Olympus",
+    "tagline": "AI agents, skills, and rules for PHP and Laravel",
+    "description": "AI Olympus is a Composer plugin that installs coding-standard rules, agent skills, and specialist agents for Claude Code, Codex, Cursor, and Google Antigravity in PHP and Laravel projects.",
+    "url": "https://pekral.github.io",
+    "baseurl": "/ai-olympus",
+    "lang": "en",
+    "repository_blob": "https://github.com/pekral/ai-olympus/blob/master/",
+    "repository_links": [
+        "skills/",
+        "rules/",
+        "commands/",
+        "phpstan/README.md",
+        "AGENTS.md",
+        "CHANGELOG.md",
+        "CODE_OF_CONDUCT.md",
+        "CONTRIBUTING.md",
+        "LICENSE",
+        "SECURITY.md",
+        "assets/ATTRIBUTION.md",
+        "assets/agents",
+        "assets/agents/activity.css",
+        "assets/agents/manifest.json",
+        "assets/agents/placeholder.svg",
+        "assets/agents/preview.html"
+    ],
+    "plugins": [
+        "jekyll-seo-tag",
+        "jekyll-sitemap",
+        "jekyll-relative-links",
+        "jekyll-optional-front-matter",
+        "jekyll-readme-index",
+        "jekyll-titles-from-headings"
+    ],
+    "defaults": [
+        {
+            "scope": {"path": "README.md"},
+            "values": {
+                "layout": "default",
+                "title": "AI Olympus",
+                "description": "AI Olympus is a Composer plugin that installs coding-standard rules, agent skills, and specialist agents for Claude Code, Codex, Cursor, and Google Antigravity."
+            }
+        },
+        {
+            "scope": {"path": "docs/installation.md"},
+            "values": {
+                "layout": "default",
+                "title": "Installation",
+                "description": "Install AI Olympus with Composer or the Claude Code plugin marketplace: the installer flow, every CLI switch, auto-install, the project manifest, and skill locations."
+            }
+        },
+        {
+            "scope": {"path": "docs/agents.md"},
+            "values": {
+                "layout": "default",
+                "title": "Agents",
+                "description": "The AI Olympus agent roster: the role of each agent, the capability model, the handoff contract, the avatar assets, and troubleshooting."
+            }
+        },
+        {
+            "scope": {"path": "docs/workflows.md"},
+            "values": {
+                "layout": "default",
+                "title": "Workflows",
+                "description": "How the AI Olympus roles, commands, and CLI helpers work after installation: command workflows, adaptive routing, metrics, the repository graph, and code-review memory."
+            }
+        },
+        {
+            "scope": {"path": "docs/skills.md"},
+            "values": {
+                "layout": "default",
+                "title": "Skill catalog",
+                "description": "The catalog of AI Olympus agent skills for PHP and Laravel projects, grouped by purpose, with the description each skill declares."
+            }
+        },
+        {
+            "scope": {"path": "docs/rules.md"},
+            "values": {
+                "layout": "default",
+                "title": "Rules overview",
+                "description": "The AI Olympus rule files for PHP, Laravel, security, SQL, APIs, tests, git, and code review, grouped by scope and by when they load."
+            }
+        },
+        {
+            "scope": {"path": "docs/commands.md"},
+            "values": {
+                "layout": "default",
+                "title": "Command authoring contract",
+                "description": "The contract every AI Olympus command follows: the krang root session, the shared command support, and the split between commands and skills."
+            }
+        }
+    ],
+    "exclude": [
+        ".claude-plugin",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".x-brand-writing",
+        "AGENTS.md",
+        "CHANGELOG.md",
+        "CLAUDE.md",
+        "CODE_OF_CONDUCT.md",
+        "CONTRIBUTING.md",
+        "LICENSE",
+        "Makefile",
+        "SECURITY.md",
+        "agents",
+        "bin",
+        "codex",
+        "commands",
+        "composer.json",
+        "package-lock.json",
+        "package.json",
+        "phpstan",
+        "phpstan.neon",
+        "phpunit.xml",
+        "pint.json",
+        "rector.php",
+        "rules",
+        "ruleset.xml",
+        "scripts",
+        "skill-check.config.json",
+        "skills",
+        "src",
+        "test-redundancy.json",
+        "tests",
+        "docs/marketing",
+        "docs/memory",
+        "assets/ATTRIBUTION.md",
+        "assets/brands",
+        "assets/logo.png",
+        "assets/social-preview.png",
+        "assets/social-preview.svg",
+        "assets/agents/activity.css",
+        "assets/agents/manifest.json",
+        "assets/agents/placeholder.svg",
+        "assets/agents/preview.css",
+        "assets/agents/preview.html",
+        "assets/agents/preview.js",
+        "assets/agents/prompts.json",
+        "assets/agents/baxter.png",
+        "assets/agents/bebop.png",
+        "assets/agents/casey.png",
+        "assets/agents/rocksteady.png",
+        "assets/agents/shredder.png",
+        "assets/agents/thumbnails/bebop.png",
+        "assets/agents/thumbnails/rocksteady.png",
+        "assets/agents/thumbnails/shredder.png"
+    ]
+}
