@@ -193,6 +193,7 @@ test('the site publishes only the allowlisted pages, llms.txt, and the images th
 
     expect(documentationSiteUncovered('', $allowed))->toBe([])
         ->and(array_values(array_filter($published, documentationSiteExcluded(...))))->toBe([])
+        ->and(array_values(array_filter($published, static fn (string $path): bool => !is_file(dirname(__DIR__, 2) . '/' . $path))))->toBe([])
         ->and($published)->toContain('assets/demo-run.svg', 'assets/agents/thumbnails/krang.png');
 });
 
