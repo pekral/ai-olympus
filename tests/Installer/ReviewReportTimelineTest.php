@@ -43,6 +43,7 @@ test('review-only publication selects the write from the authenticated report ti
     string $mode,
     string $reason,
     string $tracker = 'jira',
+    array $replyIds = ['18'],
 ): void {
     $head = str_repeat('a', 40);
     $source = trackerReportTimeline($tracker, $head);
@@ -177,17 +178,17 @@ test('review-only publication selects the write from the authenticated report ti
         $decision = (array) json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
         expect($decision['report'])->toBe($mode)
             ->and($decision['reason'])->toBe($reason)
-            ->and($decision['replyIds'])->toBe($mode === 'update' ? ['18'] : []);
+            ->and($decision['replyIds'])->toBe($mode === 'new' ? [] : $replyIds);
     } finally {
         unlink($sourcePath);
         unlink($prPath);
         unlink($threadsPath);
     }
 })->with([
-    'a commit newer than the report' => ['commit', 'new', 'newer-commit'],
-    'a different head with no newer timestamp' => ['new-head', 'new', 'head-changed'],
-    'a flat GitHub comment is top-level' => ['top-level', 'new', 'new-top-level-comment', 'github'],
-    'a human top-level comment after creation' => ['top-level', 'new', 'new-top-level-comment'],
+    'a commit newer than the report updates the same report' => ['commit', 'update', 'newer-commit', 'jira', []],
+    'a different head updates the same report' => ['new-head', 'update', 'head-changed', 'jira', []],
+    'a flat GitHub comment updates the existing report' => ['top-level', 'update', 'new-top-level-comment', 'github', []],
+    'a human top-level comment updates the existing report' => ['top-level', 'update', 'new-top-level-comment', 'jira', []],
     'complete Jira connector pages recover native thread topology' => ['connector', 'update', 'only-report-thread-replies'],
     'legacy report without a revision' => ['missing-head-marker', 'new', 'timeline-unverified'],
     'missing comment pages' => ['incomplete-comments', 'new', 'timeline-unverified'],
@@ -195,14 +196,14 @@ test('review-only publication selects the write from the authenticated report ti
     'missing parent metadata on a comment' => ['missing-parent', 'new', 'timeline-unverified'],
     'no new reply' => ['no-replies', 'new', 'no-thread-replies'],
     'partial connector pages cannot establish the timeline' => ['partial-connector', 'new', 'timeline-unverified'],
-    'reply to a different root' => ['other-thread', 'new', 'activity-outside-report-thread'],
+    'reply to a different root updates the existing report' => ['other-thread', 'update', 'activity-outside-report-thread', 'jira', []],
     'same Jira head and only replies with the exact parent' => ['only-replies', 'update', 'only-report-thread-replies'],
     'someone else copies the Jira marker' => ['foreign-author', 'new', 'no-trusted-report'],
     'the canonical header can bind the GitHub head' => ['header', 'update', 'only-report-thread-replies', 'github'],
     'the GitHub tracker uses the same decision' => ['only-replies', 'update', 'only-report-thread-replies', 'github'],
     'the loader cannot prove parent metadata' => ['unverified-parents', 'new', 'timeline-unverified'],
     'the recorded standalone machine question does not break the thread' => ['known-questions', 'update', 'only-report-thread-replies'],
-    'the regression timeline opens a fresh report' => ['case-regression', 'new', 'head-changed'],
+    'the regression timeline updates its existing report' => ['case-regression', 'update', 'head-changed', 'jira', []],
     'timestamp without a timezone' => ['incomplete-time', 'new', 'timeline-unverified'],
     'untrusted GitHub actor association' => ['github-foreign-association', 'new', 'no-trusted-report', 'github'],
 ]);

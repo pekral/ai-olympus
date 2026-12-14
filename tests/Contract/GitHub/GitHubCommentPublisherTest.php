@@ -27,7 +27,7 @@ if [[ "$1" == "api" && "$2" == *"/comments" && "$*" == *"--paginate"* ]]; then
   exit 0
 fi
 
-if [[ "$1" == api && "$2" == */issues/comments/959 && -n "${FAKE_GH_MAIN_REPORT:-}" ]]; then
+if [[ "$1" == api && "$2" == */issues/comments/959 && "$*" != *"-X PATCH"* && -n "${FAKE_GH_MAIN_REPORT:-}" ]]; then
   jq -n --arg body "$FAKE_GH_MAIN_REPORT" '{id:959,user:{login:"bot"},issue_url:"https://api.github.com/repos/acme/widgets/issues/42",body:$body}'
   exit 0
 fi
@@ -603,30 +603,62 @@ test('--create POSTs a new cr-comment beside this actor\'s marked comment and ca
     }
 });
 
-test('GitHub posts separate questions only when the verified main report names the same recipients', function (bool $addressed): void {
+test(
+    'GitHub refuses an inline question without its confirmed recipient or approved documentation link',
+    function (bool $recipientPresent, bool $linkPresent): void {
+        $fixture = createGitHubCommentPublisherFixture();
+        $documentation = 'https://docs.example.com/forms';
+        $body = ($recipientPresent ? '@author ' : '') . 'Which fixture covers that state?'
+            . ($linkPresent ? "\n\n**What the documentation says:** {$documentation}" : '');
+
+        try {
+            $result = runGitHubCommentPublisher($fixture, [
+                'FAKE_GH_RESPONSE' => '{"id":960,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-960"}',
+            ], $body, options: ['--create', '--question-recipient', 'author', '--documentation-link', $documentation]);
+            $calls = (string) file_get_contents($fixture['calls']);
+            $accepted = $recipientPresent && $linkPresent;
+            expect($result->getExitCode())->toBe($accepted ? 0 : 3);
+
+            if ($accepted) {
+                $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+                expect($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST')
+                    ->and($payload['body'])->toContain($body)
+                    ->toContain('<!-- cr-comment:actor=bot -->');
+            } else {
+                expect($calls)->not->toContain('-X POST');
+            }
+        } finally {
+            removeGitHubCommentPublisherFixture($fixture);
+        }
+    },
+)->with([
+    'documentation link is absent' => [true, false],
+    'recipient and documentation link are present' => [true, true],
+    'recipient is absent' => [false, true],
+]);
+
+test('GitHub updates the verified review report when its reviewed revision changes', function (): void {
     $fixture = createGitHubCommentPublisherFixture();
-    $body = "@owner The form now stays open. Should we keep that change?\n\n@author Which fixture covers that state?";
-    $opening = $addressed ? '@owner and @author, I posted the questions separately.' : '@owner, I posted the question separately.';
+    $oldHead = str_repeat('a', 40);
+    $newHead = str_repeat('b', 40);
 
     try {
         $result = runGitHubCommentPublisher($fixture, [
-            'FAKE_GH_MAIN_REPORT' => $opening . "\n\n<!-- cr-comment:actor=bot -->",
-            'FAKE_GH_RESPONSE' => '{"id":960,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-960"}',
-        ], $body, options: ['--create', '--questions-only', '--question-report', '959']);
+            'FAKE_GH_MAIN_REPORT' => "Previous report\n\n<!-- cr-report-head:{$oldHead} -->\n<!-- cr-comment:actor=bot -->",
+            'FAKE_GH_RESPONSE' => '{"id":959,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-959"}',
+        ], 'Updated review findings.', options: ['--comment-id', '959', '--report-head', $newHead]);
         $calls = (string) file_get_contents($fixture['calls']);
-        expect($result->getExitCode())->toBe($addressed ? 0 : 3);
+        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
 
-        if ($addressed) {
-            $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
-            expect($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST', 'repos/acme/widgets/issues/comments/960 ')
-                ->and($payload)->toBe(['body' => $body]);
-        } else {
-            expect($calls)->not->toContain('-X POST');
-        }
+        expect($result->getExitCode())->toBe(0)
+            ->and($calls)->toContain('repos/acme/widgets/issues/comments/959 -X PATCH')
+            ->and($calls)->not->toContain('issues/42/comments -X POST')
+            ->and($payload['body'])->toContain("<!-- cr-report-head:{$newHead} -->")
+            ->and($payload['body'])->not->toContain("<!-- cr-report-head:{$oldHead} -->");
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }
-})->with([true, false]);
+});
 
 test('GitHub stamps the verified head on a new review-only report', function (): void {
     $fixture = createGitHubCommentPublisherFixture();

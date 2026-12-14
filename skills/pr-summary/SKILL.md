@@ -42,7 +42,7 @@ GitHub and Bugsnag carry the **same** structure and differ only in markup — no
 
 | Element | GitHub PR comment | JIRA comment | Bugsnag comment |
 |---|---|---|---|
-| Status line | no | validated source verdict; the published review keeps a lead only for a linked dependency or separate questions | no |
+| Status line | no | validated source verdict; the published review keeps a lead only for a linked dependency | no |
 | `Acceptance criteria` | no | source only for code review; historical questions stay with findings | no |
 | `Review findings` | review-only run only, in place of `How to test` | yes — every run, after the criteria | review-only run only, in place of `How to test` |
 | `What changed` | yes — four fields, two conditional | included in `What changed and what it affects` | yes — four fields, two conditional |
@@ -141,12 +141,12 @@ A review-only run (`/report-code-review`) passes `review-only` together with the
   - The answer addition names no account with a mention: in backticks on GitHub, as plain text on JIRA and Bugsnag, never as `[~accountid:]`. Showing the answer changes no severity, verdict, or blocking effect.
   - It links the answer only where the target allows a link. On JIRA, a JIRA answer is linked, under exception 3 of `@rules/reports/general.md` *Three exceptions, and there is no fourth*; a GitHub answer is named in words only. On GitHub, the URL from the `Answered` reference is linked. On Bugsnag, the URL is written as plain text.
   - **Restricted content never reaches a public mirror.** The caller passes the `github_allowed` value that `<commands>/_shared/review-carry-forward.sh answer` printed with each answer. The script reads the repository visibility from the GitHub loader's `repo.isPrivate`, and a repository whose visibility cannot be read counts as public. On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words: the finding is rendered without the answer addition, including its TL;DR.
-- **Tracker publication follows the bound review-only decision.** Use the caller’s *Tracker report publication* contract for the write, historical answers and separate questions. The publisher does not infer a mode from the prose.
+- **Tracker publication follows the bound review-only decision.** Use the caller’s *Tracker report publication* contract for the write, historical answers, inline questions and approved documentation links. The publisher does not infer a mode from the prose.
 - **Length on JIRA.** When the comment overflows the 4 500-character cap, shorten the wording of `What changed and what it affects` first, keeping each of its facts, then shorten the findings per item 8 above. Never drop a `Review findings` bullet. Keep the author's answer TL;DR when shortening a finding.
 
 #### Preparation completion
 
-The combined preparation report uses the review format and includes its questions in the same comment. Use the readiness verdict as the opening of the existing review template. Follow the preparation caller's contract for inline question placement, merge decisions, and publication. The standalone review timeline and separate question write apply only to direct review requests.
+The combined preparation report uses the review format and includes its questions in the same comment. Use the readiness verdict as the opening of the existing review template. Follow the preparation caller's contract for inline question placement, merge decisions, and publication. Direct review requests follow the same one-report shape.
 
 ### The GitHub shape of `Review findings`
 

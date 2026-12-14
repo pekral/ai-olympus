@@ -106,11 +106,11 @@ usage() {
   cat >&2 <<'EOF'
 Usage: upsert-comment.sh [--create | --comment-id <ID>] <NUMBER|URL> <BODY_FILE|-> [<MARKER_KEY>]
 
-  --questions-only  with --create, post the approved question paragraphs without an actor marker
   --merge-decision-count N  validate N open decisions in a merge-readiness comment
   --merge-decision-language en|cs  select the decision template (default: en, requires --merge-decision-count)
   --report-head SHA  stamp the verified revision on a review-only tracker report
-  --question-report ID  bind the separate questions to this verified main report
+  --question-recipient LOGIN  verify an inline question names this confirmed recipient
+  --documentation-link URL  verify an inline documentation answer uses this approved HTTPS URL
   --create    always POST a new comment; never look up or PATCH an existing one
   --comment-id <ID>
               PATCH exactly this comment of this actor and namespace; never POST
@@ -124,9 +124,9 @@ EOF
 }
 
 CREATE_ONLY=0
-QUESTIONS_ONLY=0
 REPORT_HEAD=""
-QUESTION_REPORT=""
+QUESTION_RECIPIENTS=()
+DOCUMENTATION_LINKS=()
 TARGET_COMMENT_ID=""
 MERGE_DECISION_COUNT=""
 MERGE_DECISION_LANGUAGE=""
@@ -141,13 +141,12 @@ while [[ "${1:-}" == --* ]]; do
     --report-head)
       [[ $# -ge 2 && -z "$REPORT_HEAD" && "$2" =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ ]] || { usage; exit 1; }
       REPORT_HEAD="$2"; shift 2 ;;
-    --question-report)
-      [[ $# -ge 2 && -z "$QUESTION_REPORT" && "$2" =~ ^[1-9][0-9]*$ ]] || { usage; exit 1; }
-      QUESTION_REPORT="$2"; shift 2 ;;
-    --questions-only)
-      QUESTIONS_ONLY=1
-      shift
-      ;;
+    --question-recipient)
+      [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { usage; exit 1; }
+      QUESTION_RECIPIENTS+=("$2"); shift 2 ;;
+    --documentation-link)
+      [[ $# -ge 2 && "$2" =~ ^https://[^[:space:]]+$ ]] || { usage; exit 1; }
+      DOCUMENTATION_LINKS+=("$2"); shift 2 ;;
     --create)
       CREATE_ONLY=1
       shift
@@ -166,13 +165,6 @@ while [[ "${1:-}" == --* ]]; do
       ;;
   esac
 done
-if [[ -n "$QUESTION_REPORT" && "$QUESTIONS_ONLY" != 1 ]]; then
-  usage; exit 1
-fi
-if [[ "$QUESTIONS_ONLY" == 1 && ( "$CREATE_ONLY" != 1 || $# != 2 || -n "$REPORT_HEAD" || -z "$QUESTION_REPORT" ) ]]; then
-  usage
-  exit 1
-fi
 if [[ "$CREATE_ONLY" -eq 1 && -n "$TARGET_COMMENT_ID" ]]; then
   usage
   exit 1
@@ -241,13 +233,20 @@ if [[ -z "$BODY" ]]; then
   exit 1
 fi
 
-if [[ "$QUESTIONS_ONLY" == 1 ]] && ! awk '
-  BEGIN { RS="" }
-  $0 !~ /^@[A-Za-z0-9][A-Za-z0-9-]* [^<>#*?!]+[?]$/ || $0 ~ /[\n\[\]]|https?:\/\/|www[.]|TL;DR/ { exit 1 }
-' <<<"$BODY"; then
-  echo 'upsert-comment.sh: use only plain question paragraphs that begin with an addressee' >&2
-  exit 3
-fi
+for recipient in "${QUESTION_RECIPIENTS[@]-}"; do
+  [[ -n "$recipient" ]] || continue
+  if ! grep -Eq "(^|[^A-Za-z0-9-])@${recipient}([^A-Za-z0-9-]|$)" <<<"$BODY"; then
+    echo "upsert-comment.sh: inline question does not name confirmed recipient @${recipient}" >&2
+    exit 3
+  fi
+done
+for link in "${DOCUMENTATION_LINKS[@]-}"; do
+  [[ -n "$link" ]] || continue
+  if ! grep -Fq "$link" <<<"$BODY"; then
+    echo "upsert-comment.sh: approved documentation link is absent from the report: ${link}" >&2
+    exit 3
+  fi
+done
 
 # Resolve the current GitHub actor through `gh api user`. Earlier revisions
 # discarded both stderr and the exit code, which collapsed every failure mode
@@ -262,24 +261,6 @@ trap 'rm -f "$LOOKUP_STDERR" "$NEW_BODY_FILE" "$PREVIOUS_BODY_FILE"' EXIT
 github_actor_resolve "" || exit 3
 
 MARKER="<!-- ${MARKER_KEY}:actor=${ACTOR} -->"
-
-# The separate questions and the report point to the same people.
-if [[ -n "$QUESTION_REPORT" ]]; then
-  ISSUE_API_URL="https://api.github.com/repos/${NWO}/issues/${NUMBER}"
-  if ! MAIN_OPENING="$(gh api "repos/${NWO}/issues/comments/${QUESTION_REPORT}" | jq -er \
-    --arg actor "$ACTOR" --arg issue "$ISSUE_API_URL" --arg marker "$MARKER" \
-    'select(.user.login == $actor and (.issue_url | ascii_downcase) == ($issue | ascii_downcase)
-        and (.body | contains($marker))) | .body | split("\n\n")[0]')"; then
-    echo 'upsert-comment.sh: the bound main report could not be verified' >&2
-    exit 3
-  fi
-  while IFS= read -r recipient; do
-    if ! grep -Eq "(^|[^A-Za-z0-9-])${recipient}([^A-Za-z0-9-]|$)" <<<"$MAIN_OPENING"; then
-      echo 'upsert-comment.sh: the report must name the same question recipients' >&2
-      exit 3
-    fi
-  done < <(awk 'BEGIN { RS="" } { print $1 }' <<<"$BODY")
-fi
 
 # Look for a comment this actor already published under the same marker. A
 # failed lookup publishes nothing: a POST without it could duplicate the
@@ -325,16 +306,15 @@ if [[ "$MARKER_KEY" != "agent-note" && "$CREATE_ONLY" -eq 0 ]]; then
   fi
 fi
 
-if [[ "$QUESTIONS_ONLY" == 0 && "$MARKER_KEY" != "agent-note" ]]; then
+if [[ "$MARKER_KEY" != "agent-note" ]]; then
   CARRY_ARGS=(markdown "$MARKER_KEY" "$NEW_BODY_FILE")
   if [[ "$EXISTING_ID" =~ ^[0-9]+$ ]]; then
     printf '%s' "$ALL_COMMENTS" \
       | jq -s 'add // []' \
       | jq -r --argjson id "$EXISTING_ID" '.[] | select(.id == $id) | .body // ""' > "$PREVIOUS_BODY_FILE"
     if [[ -n "$REPORT_HEAD" ]]; then
-      if ! grep -Fxq "<!-- cr-report-head:${REPORT_HEAD} -->" "$PREVIOUS_BODY_FILE" \
-        && ! grep -Fxq "**Reviewed revision:** ${REPORT_HEAD}" "$PREVIOUS_BODY_FILE"; then
-        echo 'upsert-comment.sh: report revision changed; no edit' >&2
+      if ! grep -Eq '^<!-- cr-report-head:[a-f0-9]+ -->$|^\*\*Reviewed revision:\*\* [a-f0-9]+$' "$PREVIOUS_BODY_FILE"; then
+        echo 'upsert-comment.sh: existing report has no verified revision; no edit' >&2
         exit 3
       fi
       sed -E '/^<!-- cr-report-head:[a-f0-9]+ -->$/d' "$PREVIOUS_BODY_FILE" > "$NEW_BODY_FILE"
@@ -359,7 +339,7 @@ if [[ -n "$REPORT_HEAD" ]]; then
 <!-- cr-report-head:${REPORT_HEAD} -->"
 fi
 
-if [[ "$QUESTIONS_ONLY" == 0 ]] && ! grep -Fq "$MARKER" <<<"$BODY"; then
+if ! grep -Fq "$MARKER" <<<"$BODY"; then
   BODY="${BODY}
 
 ${MARKER}"
@@ -464,17 +444,6 @@ if [[ -z "$NEW_URL" ]]; then
   exit 3
 fi
 NEW_ID="$(printf '%s' "$RESPONSE" | jq -r '.id')"
-if [[ -n "$QUESTION_REPORT" ]]; then
-  if [[ ! "$NEW_ID" =~ ^[1-9][0-9]*$ || "$NEW_ID" == "$QUESTION_REPORT" ]] \
-    || ! gh api "repos/${NWO}/issues/comments/${NEW_ID}" | jq -e --arg actor "$ACTOR" --arg body "$BODY" \
-      --arg issue "$ISSUE_API_URL" --arg id "$NEW_ID" \
-      '(.id | tostring) == $id and .user.login == $actor and (.issue_url | ascii_downcase) == ($issue | ascii_downcase)
-       and .body == $body' >/dev/null; then
-    bash "$AUDIT_TRAIL" record --target "$NEW_URL" --status 3 --detail 'questions readback unconfirmed' || true
-    echo "upsert-comment.sh: questions write unconfirmed at ${NEW_URL}" >&2
-    exit 3
-  fi
-fi
 bash "$AUDIT_TRAIL" record --target "$NEW_URL" --status 0 --detail "$ACTION" || true
 printf '%s\n' "$NEW_URL"
 echo "action=${ACTION} id=${NEW_ID}" >&2

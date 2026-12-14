@@ -1,9 +1,13 @@
 [Confirmed product owner mention] [Verified product question]?
 
+**What the documentation says:** [Verified answer with its approved documentation link.] Otherwise: [Who settles this question and why the approved documentation does not answer it.]
+
 [Confirmed pull request author mention] [Verified technical question]?
+
+**What the documentation says:** [Verified answer with its approved documentation link.] Otherwise: [Who settles this question and why the approved documentation does not answer it.]
 
 === END OF COMMENT BODY — NOTHING BELOW THIS LINE IS EVER PUBLISHED ===
 
 TEMPLATE GUIDANCE
 
-Use the separate top-level comment in the caller’s *Tracker report publication* contract. Write one short plain paragraph per question in the assignment language. Start each paragraph with the native mention of the confirmed addressee. Include a relevant verified fact or a proposal when needed to answer the question. Use no headings, lists, opening, closing, links or technical marker.
+Use this block inside the one review report, below the finding it concerns or as a finding item. Start each question with the native mention of its confirmed addressee. Use a documentation line only for an approved official source. A security-relevant question stays open or becomes a finding even when documentation supplies evidence. A fully verified non-security answer becomes a review fact instead of a question.
