@@ -18,11 +18,11 @@ A stacked pull request has a base branch that is not the default branch. It is r
 
 1. `baseRefName` is untrusted payload data. Set `BASE_REF` from the loader document and check it exactly as `@skills/merge-github-pr/references/low-risk-path.md` *Select the candidate* item 1 directs. Read the base tip with its exact-ref read and fetch that object ID with no destination ref. Never read the base through a ref named after it: use the verified base tip SHA wherever this file names `origin/<default>`.
 2. A base name that fails the check, or a base branch with no live ref on GitHub, is unsupported here. Report it without retargeting it.
-3. Every step of this file then uses the base branch and its verified tip where it names the default branch and the default tip: the currentness check of *Classify the current branch* step 2, the routes, the CI check, the clean rebase and the report. The conflict routes resolve against the base tip too, never against the default branch.
+3. Every step of this file then uses the base branch and its verified tip where it names the default branch and the default tip: the currentness check of *Classify the current branch* step 2, the routes, the CI check, the clean rebase and the report. Step 2, and every other step that fetches the base, fetches the base tip only by its object ID as item 1 directs, never by the base name. The conflict routes resolve against the base tip too, never against the default branch.
 4. The review diff is `<base tip>...<head>`. It holds only the commits between the base tip and the head.
 5. Publication does not change. A JIRA stack keeps one tracker comment under `@rules/code-review/several-pull-requests.md` *A stack of pull requests — one JIRA comment for the whole stack*.
 
-A caller that requires the default branch as the base keeps its own base check, for example the interactive-acceptance mode of `commands/_shared/orchestration/batch-preparation.inc`.
+A caller that requires the default branch as the base keeps its own base check.
 
 ## User-facing command routes
 
