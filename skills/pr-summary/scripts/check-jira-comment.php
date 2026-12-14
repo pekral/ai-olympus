@@ -82,7 +82,7 @@ const JIRA_SUMMARY_MARKDOWN = '/^(?:#{2,6}\s|>|-\s)|\*\*[^\s*]|`|\]\(/u';
 const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 
 const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]\n"
-    . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] <source-file>\n"
+    . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] [--tester <account-id|none>] <source-file>\n"
     . "  Checks the Wiki source. --known-fix <pending|merged>:<linked|missing>=<issue>|<pr>\n"
     . "  --shape merge-readiness  use before --criteria to check a merge-preparation summary\n"
     . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
@@ -92,6 +92,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --author none      no JIRA account matches the author, so nobody mentions the author (the default)\n"
     . "  --product-owner <id>  the JIRA account ID of the product owner; the opening paragraph and every question mention it\n"
     . "  --product-owner none  no confirmed product-owner account, so nobody mentions the product owner (the default)\n"
+    . "  --tester <id>      the confirmed account that settles a tester question; it may be mentioned only on that question\n"
     . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
     . "  --pull-request     a pull request of that repository a link may point into, once per pull request\n"
     . "  --jira-issue       the URL of the task issue; a link may point to an issue of its JIRA site\n"
@@ -275,9 +276,8 @@ function jiraSummaryMentionedIds(string $line): array
  * @param list<string> $priorQuestions
  * @return list<string>
  */
-function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, array $priorQuestions, bool $reviewOnly): array
+function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, string $tester, array $priorQuestions, bool $reviewOnly): array
 {
-    unset($reviewOnly);
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
     $allQuestions = jiraSummaryQuestionLines($body);
@@ -287,7 +287,7 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         && preg_match('/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u', $line) === 1
         && jiraSummaryMentionedIds($line) === [$id];
     $opensSentences = static fn (string $line): bool => preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1;
-    $allowedQuestionRecipients = array_values(array_filter([$author, $productOwner], static fn (string $id): bool => $id !== 'none'));
+    $allowedQuestionRecipients = array_values(array_filter([$author, $productOwner, $tester], static fn (string $id): bool => $id !== 'none'));
     $questionRecipients = [];
     foreach ($questions as $question) {
         $questionRecipients = [...$questionRecipients, ...jiraSummaryMentionedIds($question)];
@@ -296,12 +296,16 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
         $fixes !== [] ? $author : 'none',
         ...$questionRecipients,
     ], static fn (string $id): bool => $id !== 'none')));
+    // A repeat report can retain the opening mention for a legacy separately
+    // published question. It is not evidence that the new body adds a
+    // question, so only actual current question lines enter $expected.
+    $openingRecipients = $reviewOnly ? $allowedQuestionRecipients : $expected;
     $violations = [];
 
     foreach ($lines as $index => $line) {
         $ids = jiraSummaryMentionedIds($line);
         $permitted = match (true) {
-            $index === 0 => array_diff($ids, $expected) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
+            $index === 0 => array_diff($ids, $openingRecipients) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
             in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
             in_array($line, $priorQuestions, true) => true,
             in_array($line, $allQuestions, true) => $ids === [] || (count($ids) === 1
@@ -324,8 +328,8 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
             $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
         ),
         ...array_map(
-            static fn (string $line): string => 'mention: a question starts with its confirmed product owner or author: ' . $line,
-            array_values(array_filter($questions, static fn (string $line): bool => count(jiraSummaryMentionedIds($line)) !== 1
+            static fn (string $line): string => 'mention: a question starts with its confirmed product owner, author or tester: ' . $line,
+            $allowedQuestionRecipients === [] ? [] : array_values(array_filter($questions, static fn (string $line): bool => count(jiraSummaryMentionedIds($line)) !== 1
                 || !in_array(jiraSummaryMentionedIds($line)[0], $allowedQuestionRecipients, true)
                 || !$endsWith($line, jiraSummaryMentionedIds($line)[0]))),
         ),
@@ -405,7 +409,7 @@ function jiraSummaryAdfNodeViolations(array $node, JiraSummaryTask $task, array 
     );
     $mention = jiraSummaryAdfAttributes($node)['id'] ?? null;
 
-    $people = array_diff([$task->author, $task->productOwner, ...$priorMentions], ['none']);
+    $people = array_diff([$task->author, $task->productOwner, $task->tester, ...$priorMentions], ['none']);
 
     if (($node['type'] ?? null) === 'mention' && !in_array($mention, $people, true)) {
         $violations[] = 'mention: every mention is the author of the changes or the product owner: ' . jiraSummaryJson($mention);
@@ -1200,7 +1204,7 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryExternalFixViolations($findings, $lines, $task->trackedFixes, $task->knownFixes, $task->jiraIssue),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
-        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $priorQuestions, $repeatReview),
+        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $task->tester, $priorQuestions, $repeatReview),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
         ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations(
             $layout['blocks'],

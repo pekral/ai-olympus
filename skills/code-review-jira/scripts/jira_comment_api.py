@@ -169,7 +169,7 @@ def prepare_report(snapshot_path, wiki_path, review_path, *, edit):
     expected_snapshot = {"issue", "issue_id", "actor"} | ({"comment_id", "previous_updated"} if edit else set())
     require(set(snapshot) == expected_snapshot, "invalid report snapshot")
     required = {"repository", "pull_requests", "revision", "criteria", "review_author"}
-    binding = set(review) - {"documentation_links", "product_owner", "questions_sha256", "report_mode"}
+    binding = set(review) - {"documentation_links", "product_owner", "questions_sha256", "report_mode", "tester"}
     if edit:
         expected = required | REVIEW_BINDING if "report_mode" in review else required
         require(binding in (expected, required | MEDIA_BINDING) and review.get("report_mode", "update") == "update",
@@ -248,6 +248,7 @@ def check_wiki(wiki, plan, work):
             "--author", plan["review_author"], "--repository", plan["repository"],
             "--jira-issue", plan["issue"], "--revision", plan["revision"],
             "--product-owner", plan.get("product_owner", "none")]
+    args.extend(("--tester", plan.get("tester", "none")))
     if "previous_updated" in plan or "report_mode" in plan:
         args.insert(2, "--repeat-review")
     for number in plan["pull_requests"]:
@@ -563,13 +564,14 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
             review_fields = MEDIA_BINDING if with_media or (not comment_id and mode is None) else REVIEW_BINDING
             review_bound = with_media or not comment_id or mode == "update"
             expected = common | (edit if comment_id else set()) | (review_fields if review_bound else set())
-            optional = {"documentation_links", "product_owner", "questions_sha256", "report_mode"}
+            optional = {"documentation_links", "product_owner", "questions_sha256", "report_mode", "tester"}
             require(set(plan) - optional == expected, "unexpected publication context fields")
             if "questions_sha256" in plan:
                 require((comment_id or mode == "new") and re.fullmatch(DIGEST, plan["questions_sha256"]), "invalid approved questions digest")
             documentation = plan.get("documentation_links", [])
             require(isinstance(documentation, list) and all(isinstance(url, str) for url in documentation), "invalid documentation links")
             require(isinstance(plan.get("product_owner", "none"), str), "invalid product owner")
+            require(isinstance(plan.get("tester", "none"), str), "invalid tester")
             destination = re.fullmatch(ISSUE, plan["issue"])
             issue_id, actor = plan["issue_id"], plan["actor"]
             require(destination and re.fullmatch(ID, issue_id) and re.fullmatch(r"[A-Za-z0-9:_-]+", actor)
