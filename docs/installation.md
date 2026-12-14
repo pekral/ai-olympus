@@ -4,6 +4,63 @@ Operational reference for the `ai-olympus` installer. The two commands you need 
 
 Everything on this page describes the **Composer** path. A project without Composer installs through the [plugin marketplace](#installing-without-composer-plugin-marketplace) instead, which is deliberately narrower.
 
+## Requirements
+
+- PHP 8.2 or newer and Composer 2, for the Composer installer
+- Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
+- Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
+
+CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks on PHP 8.4 through 8.6. Agent availability and permissions depend on your host.
+
+## Installing with Composer
+
+Install the current release from your Composer project root.
+
+```bash
+composer require pekral/ai-olympus:0.6.7 --dev
+vendor/bin/ai-olympus install --force
+```
+
+> [!IMPORTANT]
+> `install` normally copies only missing files; security rule files are refreshed even without `--force`. `--force` also replaces the other installed rules, skills, and agents, so save local customizations first. Neither root instruction file (`CLAUDE.md`, `AGENTS.md`) is overwritten.
+>
+> During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
+
+The constraint pins release `0.6.7`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
+
+The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
+
+- `.claude/rules` and `.codex/rules` — the rule library
+- `.claude/skills` and `.agents/skills` — the skills, in the project only
+- `.claude/agents`, `.codex/agents`, and `.codex/agent-instructions` — the nine agents and their Codex adapters
+- `.claude/commands` — the eight Claude Code slash commands; their shared support is in `.claude/command-support`
+- `.codex/commands` — command contracts loaded by the Codex root instructions, not native slash commands
+- `.cursor/rules` — generated Cursor `.mdc` rules from the canonical Markdown rules
+- `.cursor/agents` — generated Cursor-native agent wrappers from the canonical role definitions
+- `.agents/rules` and `.agents/rules.json` — generated Antigravity rules and its native discovery manifest
+- `.agents/agents` — generated Antigravity-native agent wrappers from the canonical role definitions
+- `AGENTS.md` in the project root, unless one already exists
+
+`--global` additionally writes the skills to `~/.claude/skills` and `~/.agents/skills`. Every other switch, the installer flow, and the distribution contents are described further down this page.
+
+## Configuration
+
+Nothing has to be configured before the first run; restart the agent session after installation.
+
+The installer never generates a `CLAUDE.md`, and it keeps an existing `CLAUDE.md` and `AGENTS.md`. Without a `CLAUDE.md`, Claude Code 2.1.277+ uses `AGENTS.md` as its project instructions (except on Bedrock, Vertex, and Foundry). If your project already had an `AGENTS.md`, merge the [Codex integration section](../AGENTS.md#codex-integration) into it.
+
+Automatic installation on `composer install` and `composer update` is off by default; [`extra.ai-olympus.auto-install`](#automatic-installation-via-composer-plugin) turns it on, and then every install and update runs `install --force`. The same `extra.ai-olympus` object is the [project manifest](#project-manifest), which tells the workflows how your project runs its quality gate and coverage; every key is optional, and an absent key keeps the built-in behaviour. Your own `CLAUDE.md`, `AGENTS.md`, `.ai/rules/**`, and the manifest take precedence over the packaged rules; only the security floor stays fixed.
+
+The manifest key `parallel.max-units` (1 to 3) caps how many units of a batch run at the same time; without it the planner uses 2 and the batch cap is 3 (see *Project manifest* in [`rules/general/general.md`](../rules/general/general.md)).
+
+Interactive testing is on by default. The manifest key `interactive-testing` set to `false` switches it off for the project; every report that would carry its result then says it is switched off, and the review, the tests, and CI stay as they are (see [Project manifest](#project-manifest)).
+
+Helper agents are allowed by default, and the installer adds `"helper-agents": true` to your `composer.json` when the key is missing. The manifest key `helper-agents` set to `false` forbids them for the project: the session you talk to does every step itself, every check stays, the review is then not independent and never counts as merge approval, and every final report says whether helper agents were allowed (see [Project manifest](#project-manifest)).
+
+Agents talk to you in a relaxed, straight-to-the-point voice, in the chat and in the tracker comments people read. The `voice` key of the project manifest switches it to `technical`, and your own instruction in the session overrides it; commit messages, handoffs, and machine-parsed text stay technical either way (see the [`agent-voice`](../skills/agent-voice/SKILL.md) skill). Before a tracker comment is published, the [`unslop`](../skills/unslop/SKILL.md) skill cuts AI writing patterns from its prose.
+
+Installation leaves global Claude settings unchanged by default. The opt-in switches, such as `--disable-co-author-attribution`, `--allow-subagent-writes`, and `--deny-network-bash`, configure Claude Code only and grant Codex no permissions; see the [trust model](../SECURITY.md).
+
 ## Versions and upgrades
 
 The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. It runs the full quality checks on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4, and lints every PHP file on PHP 8.2 and 8.3.
@@ -29,7 +86,7 @@ This sets `includeCoAuthoredBy: false` only when the key is absent and preserves
 
 ## How the Installer Works
 
-The installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and nine agent roles for Claude Code, Codex, Cursor, and Google Antigravity. The [README installation section](../README.md#installation) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
+The installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and nine agent roles for Claude Code, Codex, Cursor, and Google Antigravity. [What the installer writes](#installing-with-composer) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
 
 When the package is required via Composer, sources are read from `vendor/pekral/ai-olympus/rules` and `vendor/pekral/ai-olympus/skills`. The installer never generates a `CLAUDE.md`; this repository's root `CLAUDE.md` holds maintenance instructions for this repository only. [Claude Code 2.1.277+ reads `AGENTS.md` when `CLAUDE.md` is absent](https://code.claude.com/docs/en/changelog#2-1-277), except on Bedrock, Vertex, and Foundry.
 
@@ -37,7 +94,7 @@ During the Ninja Turtles identity upgrade, the installer also removes verified, 
 
 ### Distribution contents
 
-GitHub distribution archives and `composer archive` include `assets/agents/` for avatar consumers and omit the social-preview/banner artwork, brand logos, and `docs/`. The installer reads `src/`, `rules/`, `skills/`, `agents/`, `commands/`, `codex/agents/`, `templates/CLAUDE.md`, and `AGENTS.md`; it does not require the artwork or this repository's documentation. A workflow's `docs/memory/PROJECT_MEMORY.md` refers to the consuming project's own memory, not the package's development history.
+GitHub distribution archives and `composer archive` include `assets/agents/` for avatar consumers and omit the social-preview/banner artwork, the README demo replay (`assets/demo-run.svg`), brand logos, and `docs/`. The installer reads `src/`, `rules/`, `skills/`, `agents/`, `commands/`, `codex/agents/`, `templates/CLAUDE.md`, and `AGENTS.md`; it does not require the artwork or this repository's documentation. A workflow's `docs/memory/PROJECT_MEMORY.md` refers to the consuming project's own memory, not the package's development history.
 
 Claude Code receives only the eight public `commands/*.md` files in `.claude/commands`. The installer places `commands/_shared/` below `.claude/command-support/`, because Claude discovers Markdown recursively below `.claude/commands` as commands. Codex receives the complete command contract below `.codex/commands`; it is loaded by the root instructions and is not native slash-command support.
 
