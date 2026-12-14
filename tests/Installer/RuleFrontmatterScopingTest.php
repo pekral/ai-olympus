@@ -247,7 +247,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // Re-baselined: testing guidance now isolates synchronous external jobs and named storage disks (issue #904).
         // Re-baselined: the two testing bullets point to *External Calls* of the code-testing rule instead of restating it (#904 review round 1).
         // Re-baselined: *Migrations* points to the SQL naming and recovery sections and names the Laravel versions that have `Schema::hasForeignKey()` (#906).
-        'rules/laravel/laravel.md' => '1037098d74c34232619fde9301b3ff4c6ad773aa3f91208151d8e372803884ab',
+        // Re-baselined: `Schema::hasForeignKey()` exists from Laravel 13.10, so 11.x, 12.x, and 13.0 to 13.9 check `getForeignKeys()` (#906 review round 1).
+        'rules/laravel/laravel.md' => 'b0ed50cc3d9fd44ab026d3c5d39b3c9f58c29d2a65af7eccf3752b918606c072',
         // Re-baselined: the Minor bucket is retired, so the misleading-name gating no longer
         // hands a merely-less-descriptive name to a Minor default that no longer exists, and its
         // stratification citation now names the section that carries the default after the retired
@@ -299,7 +300,8 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // as not verified — never estimated (`rules/general/general.md` *Verified statements only*).
         // Re-baselined: an agent never measures on production; a production-size copy or a person with production access supplies the value.
         // Re-baselined: *Index and Constraint Naming* gained the 64-character MySQL limit, *Deploy-safe schema changes* gained the in-place repair of a half-applied migration, and the file gained *Code Review Application* with the portable-name severities (#906).
-        'rules/sql/optimalize.md' => 'd4d3a9bc9499dd4fbe26ebea4ef649388c596063db15f8a8216dcad372c69490',
+        // Re-baselined: the forbidden recovery commands hold on the deploy target without a row condition, every index, unique key, and foreign key leaves the create closure, and the naming check gates one finding per violation (#906 review round 1).
+        'rules/sql/optimalize.md' => 'd65f833b7f95d460a5b33c0cea6cfbcc288b2f97fe4d8dbc0fabf6f98a07df46',
     ];
 
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
