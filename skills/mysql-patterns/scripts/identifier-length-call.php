@@ -89,11 +89,6 @@ final readonly class IlCallCheck
         }
     }
 
-    private static function unnamed(IlValue $name): bool
-    {
-        return $name->isUnset() || ($name->kind === IlKind::Text && in_array($name->value, IL_UNNAMED_NAMES, true));
-    }
-
     private function explicit(int $line, IlValue $name): void
     {
         if ($name->kind === IlKind::Text && !self::unnamed($name)) {
@@ -169,45 +164,13 @@ final readonly class IlCallCheck
      */
     private function fluent(?string $column, array $chain): void
     {
-        $links = self::fluentLinks($chain);
+        $link = self::firstFluentLink($chain);
 
-        foreach (IL_FLUENT_ORDER as $attribute) {
-            if (!isset($links[$attribute])) {
-                continue;
-            }
-
-            if ($attribute !== 'primary') {
-                $value = $links[$attribute]->arguments->first();
-                $name = $value->kind === IlKind::Flag && $value->value === true ? IlValue::absent() : $value;
-
-                $this->index($links[$attribute]->line, $attribute, $column === null ? IlValue::unknown() : IlValue::text($column), $name);
-            }
-
+        if ($link === null || $link->name === 'primary') {
             return;
         }
-    }
 
-    /**
-     * @param list<\IlCall> $chain
-     * @return array<string, \IlCall>
-     */
-    private static function fluentLinks(array $chain): array
-    {
-        $links = [];
-
-        foreach ($chain as $link) {
-            if (!in_array($link->name, IL_FLUENT_ORDER, true)) {
-                continue;
-            }
-
-            $links[$link->name] = $link;
-
-            if ($link->arguments->first()->kind === IlKind::Nothing) {
-                unset($links[$link->name]);
-            }
-        }
-
-        return $links;
+        $this->index($link->line, $link->name, $column === null ? IlValue::unknown() : IlValue::text($column), self::fluentName($link));
     }
 
     /**
@@ -232,6 +195,57 @@ final readonly class IlCallCheck
 
         $name = strtolower($prefix . $table . '_' . implode('_', $columns) . '_' . $type);
         $this->report->identifier($this->table->file, $line, str_replace(['-', '.'], '_', $name), 'generated');
+    }
+
+    private static function unnamed(IlValue $name): bool
+    {
+        return $name->isUnset() || ($name->kind === IlKind::Text && in_array($name->value, IL_UNNAMED_NAMES, true));
+    }
+
+    /**
+     * @param list<\IlCall> $chain
+     */
+    private static function firstFluentLink(array $chain): ?IlCall
+    {
+        $links = self::fluentLinks($chain);
+
+        foreach (IL_FLUENT_ORDER as $attribute) {
+            if (isset($links[$attribute])) {
+                return $links[$attribute];
+            }
+        }
+
+        return null;
+    }
+
+    private static function fluentName(IlCall $link): IlValue
+    {
+        $value = $link->arguments->first();
+
+        return $value->kind === IlKind::Flag && $value->value === true ? IlValue::absent() : $value;
+    }
+
+    /**
+     * @param list<\IlCall> $chain
+     * @return array<string, \IlCall>
+     */
+    private static function fluentLinks(array $chain): array
+    {
+        $links = [];
+
+        foreach ($chain as $link) {
+            if (!in_array($link->name, IL_FLUENT_ORDER, true)) {
+                continue;
+            }
+
+            $links[$link->name] = $link;
+
+            if ($link->arguments->first()->kind === IlKind::Nothing) {
+                unset($links[$link->name]);
+            }
+        }
+
+        return $links;
     }
 
 }
