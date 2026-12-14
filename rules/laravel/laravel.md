@@ -98,7 +98,8 @@ paths:
 - Prefer database-level defaults as the source of truth.
 - When adding columns, update `$fillable` only if the project still relies on `$fillable`.
 - Never chain multiple migration-generating commands in one shell line because of timestamp collisions.
-- Use `Schema::hasForeignKey()` to verify a foreign key exists before creating or dropping it, so migrations stay readable and safe to re-run. Prefer it over manual `information_schema` lookups or wrapping constraint changes in a `try`/`catch`.
+- Name every composite index and foreign key explicitly, within the 64-character limit of MySQL, and repair a migration that failed half-way in place. `@rules/sql/optimalize.md` *Index and Constraint Naming* and *Deploy-safe schema changes* own the details.
+- Use `Schema::hasForeignKey()` to verify a foreign key exists before creating or dropping it on Laravel 13, so migrations stay readable and safe to re-run. `Schema::hasForeignKey()` does not exist in the Laravel 12.x `Schema\Builder`: there, check the name against `array_column(Schema::getForeignKeys($table), 'name')`. Prefer either over manual `information_schema` lookups or wrapping constraint changes in a `try`/`catch`.
 
 ## Blade and Views
 - Analyze the existing UI before creating or changing views.
