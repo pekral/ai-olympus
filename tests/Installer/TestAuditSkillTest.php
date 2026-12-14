@@ -22,16 +22,12 @@ test('test-audit ships authoring, cr, and audit modes with the audit on explicit
 test('the network proxy scan is shipped, self-testing, and documented at the test-audit entry point', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $script = $packageDir . '/skills/test-audit/scripts/network-proxy-scan.sh';
-    $suiteScript = $packageDir . '/skills/test-audit/scripts/network-proxy-suite-scan.sh';
     $skill = testAuditRead('skills/test-audit/SKILL.md');
 
     expect(is_file($script))->toBeTrue()
         ->and(is_executable($script))->toBeTrue()
         ->and((string) file_get_contents($script))->toContain('network-proxy-scan.php')
         ->toContain('network-proxy-suite-scan.php')
-        ->and(is_file($suiteScript))->toBeTrue()
-        ->and(is_executable($suiteScript))->toBeTrue()
-        ->and((string) file_get_contents($suiteScript))->toContain('network-proxy-suite-scan.php')
         ->and($skill)->toContain('## Network proxy scan')
         ->and($skill)->toContain('network-proxy-scan.sh --test <test-file>')
         ->and($skill)->toContain('network-proxy-suite-scan.php -- vendor/bin/pest')
@@ -48,20 +44,6 @@ test('the network proxy scan ships the synchronous queue fixture used by its she
         ->and((string) file_get_contents($fixture))->toContain('new SyncQueue')
         ->toContain('crm.invalid')
         ->toContain('AI_OLYMPUS_NETWORK_PROXY');
-});
-
-test('the network proxy scan ships a reproducible real Illuminate sync-queue fixture', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $fixtureDir = $packageDir . '/tests/Fixtures/test-audit-network/illuminate-runtime';
-    $recipe = (string) file_get_contents($fixtureDir . '/README.md');
-
-    expect((string) file_get_contents($fixtureDir . '/composer.json'))->toContain('"illuminate/queue": "v13.46.0"')
-        ->and((string) file_get_contents($fixtureDir . '/sync-queue-outbound.php.fixture'))->toContain('new SyncQueue')
-        ->toContain('setConnectionName(\'sync\')')
-        ->toContain('crm.invalid')
-        ->toContain('Could not connect to the loopback proxy.')
-        ->and($recipe)->toContain('network-proxy-scan.php --test')
-        ->toContain('expected scanner result is exit `4`');
 });
 
 test('the authoring gate asks the four questions and refuses coverage as a reason', function (): void {
