@@ -38,7 +38,9 @@ const IL_TABLE_METHODS = [
     'primary', 'removecolumn',
 ];
 
-const IL_FLUENT_INDEXES = ['fulltext' => 'fulltext', 'index' => 'index', 'spatialindex' => 'spatialindex', 'unique' => 'unique'];
+const IL_FLUENT_ORDER = ['primary', 'unique', 'index', 'fulltext', 'spatialindex'];
+
+const IL_UNNAMED_NAMES = ['', '0'];
 
 final readonly class IlCallCheck
 {
@@ -68,7 +70,8 @@ final readonly class IlCallCheck
             $this->report->notCheckable(
                 $this->table->file,
                 $call->line,
-                'the script cannot check the method ' . $name . '() (a macro, an extension, or a nested column group)',
+                'the script cannot check a method call (a macro, an extension, or a nested column group)',
+                $name,
             );
         }
     }
@@ -77,10 +80,8 @@ final readonly class IlCallCheck
     {
         $list = $columns->columns();
 
-        if ($name->kind === IlKind::Text) {
-            $this->report->identifier($this->table->file, $line, (string) $name->value, 'explicit');
-        } elseif (!$name->isUnset()) {
-            $this->report->notCheckable($this->table->file, $line, 'the index name is not a literal');
+        if (!self::unnamed($name)) {
+            $this->explicit($line, $name);
         } elseif ($list === null) {
             $this->report->notCheckable($this->table->file, $line, 'the index columns are not literals');
         } else {
@@ -88,17 +89,25 @@ final readonly class IlCallCheck
         }
     }
 
-    private function explicitOnly(IlCall $call): void
+    private static function unnamed(IlValue $name): bool
     {
-        $name = $call->arguments->get(1, IL_EXPLICIT_NAMES[$call->name]);
+        return $name->isUnset() || ($name->kind === IlKind::Text && in_array($name->value, IL_UNNAMED_NAMES, true));
+    }
 
-        if ($name->kind === IlKind::Text) {
-            $this->report->identifier($this->table->file, $call->line, (string) $name->value, 'explicit');
+    private function explicit(int $line, IlValue $name): void
+    {
+        if ($name->kind === IlKind::Text && !self::unnamed($name)) {
+            $this->report->identifier($this->table->file, $line, (string) $name->value, 'explicit');
 
             return;
         }
 
-        $this->report->notCheckable($this->table->file, $call->line, 'the index name is not a literal');
+        $this->report->notCheckable($this->table->file, $line, 'the index name is not a literal');
+    }
+
+    private function explicitOnly(IlCall $call): void
+    {
+        $this->explicit($call->line, $call->arguments->get(1, IL_EXPLICIT_NAMES[$call->name]));
     }
 
     private function morphs(IlCall $call): void
@@ -160,16 +169,45 @@ final readonly class IlCallCheck
      */
     private function fluent(?string $column, array $chain): void
     {
-        foreach ($chain as $link) {
-            if (!isset(IL_FLUENT_INDEXES[$link->name])) {
+        $links = self::fluentLinks($chain);
+
+        foreach (IL_FLUENT_ORDER as $attribute) {
+            if (!isset($links[$attribute])) {
                 continue;
             }
 
-            $value = $link->arguments->first();
-            $name = $value->kind === IlKind::Flag && $value->value === true ? IlValue::absent() : $value;
+            if ($attribute !== 'primary') {
+                $value = $links[$attribute]->arguments->first();
+                $name = $value->kind === IlKind::Flag && $value->value === true ? IlValue::absent() : $value;
 
-            $this->index($link->line, IL_FLUENT_INDEXES[$link->name], $column === null ? IlValue::unknown() : IlValue::text($column), $name);
+                $this->index($links[$attribute]->line, $attribute, $column === null ? IlValue::unknown() : IlValue::text($column), $name);
+            }
+
+            return;
         }
+    }
+
+    /**
+     * @param list<\IlCall> $chain
+     * @return array<string, \IlCall>
+     */
+    private static function fluentLinks(array $chain): array
+    {
+        $links = [];
+
+        foreach ($chain as $link) {
+            if (!in_array($link->name, IL_FLUENT_ORDER, true)) {
+                continue;
+            }
+
+            $links[$link->name] = $link;
+
+            if ($link->arguments->first()->kind === IlKind::Nothing) {
+                unset($links[$link->name]);
+            }
+        }
+
+        return $links;
     }
 
     /**
