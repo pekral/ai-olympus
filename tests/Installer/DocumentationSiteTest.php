@@ -193,7 +193,7 @@ test('the site publishes only the allowlisted pages, llms.txt, and the images th
 
     expect(documentationSiteUncovered('', $allowed))->toBe([])
         ->and(array_values(array_filter($published, documentationSiteExcluded(...))))->toBe([])
-        ->and($published)->toContain('assets/logo.webp', 'assets/agents/thumbnails/krang.png');
+        ->and($published)->toContain('assets/demo-run.svg', 'assets/agents/thumbnails/krang.png');
 });
 
 test('the site excludes {0} (issue #744)', function (string $path): void {
@@ -232,7 +232,7 @@ test(
     },
 )->with([
     'a Markdown image on an unpublished repository path' => ['![x](../skills/a/b.png)', '../skills/a/b.png'],
-    'a Markdown image on a published file' => ['![x](../assets/logo.webp)', ''],
+    'a Markdown image on a published file' => ['![x](../assets/agents/thumbnails/krang.png)', ''],
     'a plain link to a repository path' => ['[x](../skills/a/)', ''],
     'a src attribute on an unpublished repository path' => ['<img src="../skills/a/b.svg">', '../skills/a/b.svg'],
 ]);
