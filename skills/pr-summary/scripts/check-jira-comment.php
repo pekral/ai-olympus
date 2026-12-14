@@ -82,7 +82,8 @@ const JIRA_SUMMARY_MARKDOWN = '/^(?:#{2,6}\s|>|-\s)|\*\*[^\s*]|`|\]\(/u';
 const JIRA_SUMMARY_DEVELOPER_TOKEN = '/' . REPORT_CHECK_DEVELOPER_TOKEN . '/u';
 
 const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]\n"
-    . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>] [--tester <account-id|none>] <source-file>\n"
+    . "       --repository <owner/name> --pull-request <number> [--pull-request <number>...] --jira-issue <issue-url> [--revision <commit>]"
+    . " [--tester <account-id|none>] <source-file>\n"
     . "  Checks the Wiki source. --known-fix <pending|merged>:<linked|missing>=<issue>|<pr>\n"
     . "  --shape merge-readiness  use before --criteria to check a merge-preparation summary\n"
     . "  --criteria present the issue has explicit requirements; the criteria block is prose, and each open one is a bullet\n"
@@ -267,6 +268,69 @@ function jiraSummaryMentionedIds(string $line): array
     return $mentions[1];
 }
 
+function jiraSummaryStartsWithMention(string $line, string $id): bool
+{
+    return $id !== 'none'
+        && preg_match(
+            '/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u',
+            $line,
+        ) === 1
+        && jiraSummaryMentionedIds($line) === [$id];
+}
+
+/**
+ * @param list<string> $recipients
+ */
+function jiraSummaryQuestionStartsWithApprovedRecipient(string $line, array $recipients): bool
+{
+    $ids = jiraSummaryMentionedIds($line);
+
+    return count($ids) === 1
+        && in_array($ids[0], $recipients, true)
+        && jiraSummaryStartsWithMention($line, $ids[0]);
+}
+
+/**
+ * @param list<string> $fixes
+ * @param list<string> $priorQuestions
+ * @param list<string> $questions
+ * @param list<string> $openingRecipients
+ * @param list<string> $recipients
+ * @return list<string>
+ */
+function jiraSummaryMentionPlacementViolations(
+    array $lines,
+    array $fixes,
+    array $priorQuestions,
+    array $questions,
+    array $openingRecipients,
+    array $recipients,
+    bool $reviewOnly,
+    string $author,
+): array {
+    $violations = [];
+
+    foreach ($lines as $index => $line) {
+        $ids = jiraSummaryMentionedIds($line);
+        $permitted = match (true) {
+            $index === 0 => array_diff($ids, $openingRecipients) === [] && ($reviewOnly
+                || (count($ids) === count(array_unique($ids))
+                    && preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1)),
+            in_array($line, $fixes, true) => $ids === [] || jiraSummaryStartsWithMention($line, $author),
+            in_array($line, $priorQuestions, true) => true,
+            in_array($line, $questions, true) => $ids === []
+                || jiraSummaryQuestionStartsWithApprovedRecipient($line, $recipients),
+            default => $ids === [],
+        };
+
+        if (!$permitted) {
+            $violations[] = 'mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . $line;
+        }
+    }
+
+    return $violations;
+}
+
 /**
  * Mentions stand only where an action is expected, and each one starts its sentence: the opening paragraph names who
  * acts, a line "Fix in this ticket" starts with the author, and a question starts with its confirmed owner.
@@ -276,65 +340,38 @@ function jiraSummaryMentionedIds(string $line): array
  * @param list<string> $priorQuestions
  * @return list<string>
  */
-function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, string $tester, array $priorQuestions, bool $reviewOnly): array
+function jiraSummaryMentionViolations(array $findings, array $lines, string $author, array $recipients, array $priorQuestions, bool $reviewOnly): array
 {
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
     $allQuestions = jiraSummaryQuestionLines($body);
-    $questions = array_values(array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions));
-    // A mention starts its sentence: right after the label of the line or the type of the question.
-    $endsWith = static fn (string $line, string $id): bool => $id !== 'none'
-        && preg_match('/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u', $line) === 1
-        && jiraSummaryMentionedIds($line) === [$id];
-    $opensSentences = static fn (string $line): bool => preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1;
-    $allowedQuestionRecipients = array_values(array_filter([$author, $productOwner, $tester], static fn (string $id): bool => $id !== 'none'));
-    $questionRecipients = [];
-    foreach ($questions as $question) {
-        $questionRecipients = [...$questionRecipients, ...jiraSummaryMentionedIds($question)];
-    }
+    $questions = array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions);
     $expected = array_values(array_unique(array_filter([
         $fixes !== [] ? $author : 'none',
-        ...$questionRecipients,
+        ...array_merge([], ...array_map(jiraSummaryMentionedIds(...), $questions)),
     ], static fn (string $id): bool => $id !== 'none')));
-    // A repeat report can retain legacy opening mentions while adding a
-    // confirmed recipient for an inline question. The current opening is
-    // therefore checked against the trusted review recipients, not rebuilt.
-    $openingRecipients = $reviewOnly ? $allowedQuestionRecipients : $expected;
-    $violations = [];
-
-    foreach ($lines as $index => $line) {
-        $ids = jiraSummaryMentionedIds($line);
-        $permitted = match (true) {
-            $index === 0 => array_diff($ids, $openingRecipients) === [] && ($reviewOnly
-                || (count($ids) === count(array_unique($ids)) && $opensSentences($line))),
-            in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
-            in_array($line, $priorQuestions, true) => true,
-            in_array($line, $allQuestions, true) => $ids === [] || (count($ids) === 1
-                && in_array($ids[0], $allowedQuestionRecipients, true) && $endsWith($line, $ids[0])),
-            default => $ids === [],
-        };
-
-        if (!$permitted) {
-            $violations[] = 'mention: only the opening paragraph, a line "Fix in this ticket" and a question mention anyone: ' . $line;
-        }
-    }
-
-    $opening = jiraSummaryMentionedIds($lines[0] ?? '');
-    $missing = array_diff($expected, $opening);
+    $openingRecipients = $reviewOnly ? $recipients : $expected;
+    $missing = array_diff($expected, jiraSummaryMentionedIds($lines[0] ?? ''));
 
     return [
-        ...$violations,
+        ...jiraSummaryMentionPlacementViolations($lines, $fixes, $priorQuestions, $allQuestions, $openingRecipients, $recipients, $reviewOnly, $author),
         ...array_map(
             static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
-            $reviewOnly || $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
+            $reviewOnly || $author === 'none'
+                ? []
+                : array_values(array_filter($fixes, static fn (string $line): bool => !jiraSummaryStartsWithMention($line, $author))),
         ),
         ...array_map(
             static fn (string $line): string => 'mention: a question starts with its confirmed product owner, author or tester: ' . $line,
-            $allowedQuestionRecipients === [] ? [] : array_values(array_filter($questions, static fn (string $line): bool => count(jiraSummaryMentionedIds($line)) !== 1
-                || !in_array(jiraSummaryMentionedIds($line)[0], $allowedQuestionRecipients, true)
-                || !$endsWith($line, jiraSummaryMentionedIds($line)[0]))),
+            $recipients === [] ? [] : array_values(array_filter(
+                $questions,
+                static fn (string $line): bool => !jiraSummaryQuestionStartsWithApprovedRecipient($line, $recipients),
+            )),
         ),
-        ...($missing === [] ? [] : ['mention: the opening paragraph mentions each person who must act: the author for fixes and every confirmed question recipient']),
+        ...($missing === [] ? [] : [
+            'mention: the opening paragraph mentions each person who must act: the author for fixes '
+                . 'and every confirmed question recipient',
+        ]),
     ];
 }
 
@@ -834,8 +871,7 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
     // A defect that already exists on the default branch is only mentioned: its one paragraph proposes the follow-up task.
     $preExisting = count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_FOLLOW_UP, $paragraphs[0]) === 1;
     $shaped = $question
-        ? $paragraphs === [] || count($paragraphs) === 1 && (preg_match(JIRA_SUMMARY_THREAD_ANSWER, $paragraphs[0]) === 1
-            || preg_match(JIRA_SUMMARY_QUESTION_CONTEXT, $paragraphs[0]) === 1)
+        ? jiraSummaryQuestionParagraphsAreShaped($paragraphs)
         : $preExisting || count($paragraphs) === 2 && preg_match(JIRA_SUMMARY_HOW_TO_FIX, $paragraphs[0]) === 1
             && (preg_match(JIRA_SUMMARY_FIX_HERE, $decision) === 1 || preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1);
 
@@ -848,8 +884,19 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
         ...$violations,
         'findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task", '
             . 'which ends with the sentence that the task is not created yet; a defect already on the default branch has only "Follow-up task"; '
-            . 'an open question has no further paragraph or one approved documentation/resolver paragraph and an answered question has one attributed thread answer: ' . $line,
+            . 'an open question has no further paragraph or one approved documentation/resolver paragraph; '
+            . 'an answered question has one attributed thread answer: ' . $line,
     ];
+}
+
+/**
+ * @param list<string> $paragraphs
+ */
+function jiraSummaryQuestionParagraphsAreShaped(array $paragraphs): bool
+{
+    return $paragraphs === [] || (count($paragraphs) === 1
+        && (preg_match(JIRA_SUMMARY_THREAD_ANSWER, $paragraphs[0]) === 1
+            || preg_match(JIRA_SUMMARY_QUESTION_CONTEXT, $paragraphs[0]) === 1));
 }
 
 /**
@@ -1205,7 +1252,17 @@ function jiraSummaryViolations(string $source, JiraSummaryTask $task, string $cr
         ...jiraSummaryExternalFixViolations($findings, $lines, $task->trackedFixes, $task->knownFixes, $task->jiraIssue),
         ...jiraSummaryFindingLinkViolations($findings, $lines, $task->documentationLinks),
         ...jiraSummaryStrayCodeLinkViolations($lines, $codeLinkBlocks, $task->documentationLinks),
-        ...jiraSummaryMentionViolations([...$findings, ...$answers], $lines, $task->author, $task->productOwner, $task->tester, $priorQuestions, $repeatReview),
+        ...jiraSummaryMentionViolations(
+            [...$findings, ...$answers],
+            $lines,
+            $task->author,
+            array_values(array_filter(
+                [$task->author, $task->productOwner, $task->tester],
+                static fn (string $id): bool => $id !== 'none',
+            )),
+            $priorQuestions,
+            $repeatReview,
+        ),
         ...jiraSummaryTextViolations($lines, $task, $repeatReview, $mergeReadiness),
         ...($scenarioReport === '' ? [] : jiraSummaryScenarioReportViolations(
             $layout['blocks'],
