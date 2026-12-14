@@ -324,7 +324,6 @@ test('the README first screen leads with the value statement, the replay of a fi
         ->toContain('vendor/bin/ai-olympus install --force')
         ->and($afterWhy)->toContain('## Documentation');
 
-    // Only the install paragraph may sit between the Composer install block and `## Why AI Olympus`.
     $afterInstall = trim((string) preg_replace('~^.*?vendor/bin/ai-olympus install --force\n```~s', '', $fromDemo, 1));
 
     expect($afterInstall)->toStartWith('This needs PHP 8.2 or newer')
