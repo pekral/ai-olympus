@@ -22,6 +22,7 @@ function documentationSitePages(): array
 function documentationSiteConfig(): array
 {
     $yamlWithJsonBody = (string) file_get_contents(dirname(__DIR__, 2) . '/_config.yml');
+
     /**
      * @var array{
      *     url: string,
@@ -32,6 +33,7 @@ function documentationSiteConfig(): array
      * } $config
      */
     $config = json_decode((string) preg_replace('/\A(?:#[^\n]*\n)+/', '', $yamlWithJsonBody), associative: true, flags: JSON_THROW_ON_ERROR);
+    assert(is_array($config));
 
     return $config;
 }
@@ -77,7 +79,7 @@ function documentationSiteResolve(string $page, string $link): string
     foreach (explode('/', dirname($page) . '/' . (string) preg_replace('/[?#].*$/', '', $link)) as $segment) {
         if ($segment === '..') {
             array_pop($segments);
-        } elseif (!in_array($segment, ['', '.'], true)) {
+        } elseif (!in_array($segment, ['', '.'], strict: true)) {
             $segments[] = $segment;
         }
     }
@@ -128,7 +130,7 @@ function documentationSiteUncovered(string $directory, array $allowed): array
         $path = ltrim($directory . '/' . $name, '/');
         $isDirectory = is_dir($root . '/' . $path);
 
-        if (in_array($path, $allowed, true) || documentationSiteExcluded($path) || documentationSiteIgnoredByGit($path, $isDirectory)) {
+        if (in_array($path, $allowed, strict: true) || documentationSiteExcluded($path) || documentationSiteIgnoredByGit($path, $isDirectory)) {
             continue;
         }
 
@@ -188,7 +190,7 @@ test('every link of a published page reaches a published file or the repository 
 
     $unreachable = array_filter(
         documentationSiteLinks($page),
-        static fn (array $link): bool => !in_array($link[1], $published, true) && array_filter(
+        static fn (array $link): bool => !in_array($link[1], $published, strict: true) && array_filter(
             $repositoryLinks,
             static fn (string $entry): bool => str_ends_with($entry, '/')
                 ? str_starts_with($link[0], $up . $entry)
