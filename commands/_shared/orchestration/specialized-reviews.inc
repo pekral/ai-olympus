@@ -81,6 +81,7 @@ Criterion: the skill's evidence comes from a live instance — an HTTP request, 
 
 - `laravel-telescope` — reads telemetry that a live application recorded, and writes nothing itself, so question 2 passes it on to question 3.
 - `interactive-testing` — exercises a live application through the testing agent's own interactive browser and reports observed acceptance results; it does not edit the implementation.
+- `digitalocean` — reads the state of live DigitalOcean resources through the `doctl` CLI, on a development or test account only, and writes nothing, so question 2 passes it on to question 3.
 
 ### Group 3 — its output is not findings on the changed lines
 
