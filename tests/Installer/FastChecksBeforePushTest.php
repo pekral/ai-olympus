@@ -256,7 +256,8 @@ test('finalization runs the fast checks once unless activation-dependent CI defe
     expect(substr($finalization, $start))
         ->toContain('**Activation-dependent CI candidate.**')
         ->toContain(
-            '- **When the activation-dependent candidate exception does not apply, run the fast checks once, on the converged head, before the full gate.**',
+            '- **When the activation-dependent candidate exception does not apply, run the fast checks once, '
+            . 'on the converged head, before the full gate.**',
         )
         ->toContain('*Gate placement — deferred to the merge boundary* part 2, which owns the rule, the exit codes, and the fix after a report')
         ->toContain('A commit of verbatim fixer output reopens nothing, and a hand-written fix reopens the review')
