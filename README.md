@@ -26,15 +26,6 @@ vendor/bin/ai-olympus install --force
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
-### Claude Code plugin marketplace (no Composer)
-
-```text
-/plugin marketplace add pekral/ai-olympus
-/plugin install ai-olympus@ai-olympus
-```
-
-The plugin follows the default branch of this repository, so it loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
-
 ## Why AI Olympus
 
 AI Olympus runs inside the host you already use. It adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them. It is not a separate tool or service.
@@ -53,6 +44,15 @@ AI Olympus runs inside the host you already use. It adds the coding-standard rul
 - **Boost rules apply when `laravel/boost` is installed.** Agents edit the `.ai/guidelines` sources instead of the generated file, regenerate in the same commit, and keep the generated file under the 150 000-character limit of Claude Code. The code review raises a hand edit of a generated file as a Moderate finding. See [`rules/laravel/boost.md`](rules/laravel/boost.md).
 
 Every project manifest key is listed in the [project manifest table](docs/installation.md#project-manifest), and every installer switch in the [CLI switches table](docs/installation.md#cli-switches).
+
+## Install as a Claude Code plugin (no Composer)
+
+```text
+/plugin marketplace add pekral/ai-olympus
+/plugin install ai-olympus@ai-olympus
+```
+
+The plugin follows the default branch of this repository, so it loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Quick start
 

@@ -242,13 +242,8 @@ function readmeDemoClockSeconds(string $time): ?float
     return (float) $count[1] * ['h' => 3_600.0, 'min' => 60.0, 's' => 1.0, 'ms' => 0.001, '' => 1.0][$count[2] ?? ''];
 }
 
-function readmeDemoFile(string $relative): string
-{
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/' . $relative);
-}
-
 test('the demo asset has no script, external reference, local path, user name, e-mail, or token and runs at most 60 seconds', function (): void {
-    $svg = readmeDemoFile(README_DEMO_ASSET);
+    $svg = packageSource(README_DEMO_ASSET);
 
     $violations = readmeDemoViolations($svg);
 
@@ -257,7 +252,7 @@ test('the demo asset has no script, external reference, local path, user name, e
 });
 
 test('the demo check fails on every kind of leak and on a too long animation', function (string $payload, string $violation): void {
-    $svg = str_replace('</svg>', $payload . "\n</svg>", readmeDemoFile(README_DEMO_ASSET));
+    $svg = str_replace('</svg>', $payload . "\n</svg>", packageSource(README_DEMO_ASSET));
 
     expect(readmeDemoViolations($svg))->toContain($violation);
 })->with([
@@ -304,21 +299,21 @@ test('the demo check fails on every kind of leak and on a too long animation', f
 ]);
 
 test('a still SVG is not a demo', function (): void {
-    $still = (string) preg_replace('~animation[^;}]*[;}]?~', '', readmeDemoFile(README_DEMO_ASSET));
+    $still = (string) preg_replace('~animation[^;}]*[;}]?~', '', packageSource(README_DEMO_ASSET));
 
     expect(readmeDemoViolations($still))->toContain('animation');
 });
 
 test('the demo is left out of the Composer dist in composer.json and .gitattributes', function (): void {
     /** @var array{archive: array{exclude: list<string>}} $composer */
-    $composer = json_decode(readmeDemoFile('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
+    $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
 
     expect($composer['archive']['exclude'])->toContain('/' . README_DEMO_ASSET)
-        ->and(readmeDemoFile('.gitattributes'))->toContain('/' . README_DEMO_ASSET . ' export-ignore');
+        ->and(packageSource('.gitattributes'))->toContain('/' . README_DEMO_ASSET . ' export-ignore');
 });
 
 test('the README first screen leads with the value statement, the replay of a finished run, and the two-line installation', function (): void {
-    [$firstScreen, $afterWhy] = explode('## Why AI Olympus', readmeDemoFile('README.md'), 2);
+    [$firstScreen, $afterWhy] = explode('## Why AI Olympus', packageSource('README.md'), 2);
     [$valueStatement, $fromDemo] = explode(README_DEMO_ASSET, $firstScreen, 2);
 
     expect($valueStatement)->toContain('reviewed and tested pull request')
@@ -328,4 +323,11 @@ test('the README first screen leads with the value statement, the replay of a fi
         ->toContain('composer require pekral/ai-olympus:')
         ->toContain('vendor/bin/ai-olympus install --force')
         ->and($afterWhy)->toContain('## Documentation');
+
+    // Only the install paragraph may sit between the Composer install block and `## Why AI Olympus`.
+    $afterInstall = trim((string) preg_replace('~^.*?vendor/bin/ai-olympus install --force\n```~s', '', $fromDemo, 1));
+
+    expect($afterInstall)->toStartWith('This needs PHP 8.2 or newer')
+        ->and(preg_match('~^#{2,6} ~m', $afterInstall))->toBe(0)
+        ->and(substr_count($afterInstall, '```'))->toBe(0);
 });
