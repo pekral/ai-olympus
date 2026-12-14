@@ -278,7 +278,7 @@ test(
     ],
     'the merge skill' => [
         'skills/merge-github-pr/SKILL.md',
-        'unless the helper-agents check of `references/trusted-record-parser.md` withholds it.',
+        'a converged-review source counts only when the helper-agents check of `references/trusted-record-parser.md` does not withhold it.',
     ],
     'the record line only withholds' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
