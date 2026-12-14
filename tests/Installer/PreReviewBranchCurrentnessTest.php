@@ -91,6 +91,7 @@ test('a stacked pull request is reviewed against the tip of its own base branch 
         ->toContain('*A stack of pull requests — one JIRA comment for the whole stack*')
         ->toContain('When the base tip has no check run and no commit status, the report names its CI under *Not verified*.')
         ->toContain('The missing result does not block the rebase or the review.')
+        ->toContain('A caller that requires the default branch as the base keeps its own base check.')
         ->and($contract)->not->toContain('A stacked or other-base PR is unsupported here.');
     expect($template)
         ->toContain('the current tip of its base branch `<base-branch>`')
@@ -99,3 +100,23 @@ test('a stacked pull request is reviewed against the tip of its own base branch 
         ->toContain('or `<base tip>...<head SHA>` for a stacked pull request')
         ->toContain('Resolve the default-branch base, or the base tip of a stacked pull request,');
 });
+
+test('a stacked pull request fetches and reads its base only by object id', function (string $guard): void {
+    expect(packageSource('skills/code-review/references/pre-review-branch-currentness.md'))->toContain($guard);
+})->with([
+    'every origin/<default> read' => ['use the verified base tip SHA wherever this file names `origin/<default>`.'],
+    'the base-tip fetch of item 1' => ['Read the base tip with its exact-ref read and fetch that object ID with no destination ref.'],
+    'the currentness fetch of step 2' => [
+        'Step 2, and every other step that fetches the base, fetches the base tip only by its object ID as item 1 directs, never by the base name.',
+    ],
+]);
+
+test('a stacked pull request never writes or reads a ref named after its base', function (string $pattern): void {
+    expect(packageSource('skills/code-review/references/pre-review-branch-currentness.md'))->not->toMatch($pattern);
+})->with([
+    'a fetch by the base name' => ['/git fetch origin "?<base/i'],
+    'a fetch of the base ref from origin' => ['/fetch(?:es)? the base (?:ref|branch|name) from `?origin/i'],
+    'a fetch of the base variable' => ['/git fetch[^`]*BASE_REF/i'],
+    'a refspec with a destination ref' => ['/refs\/heads\/[^`\s]*:refs\//'],
+    'a remote-tracking ref of the base' => ['/(?:refs\/remotes\/)?origin\/<base[^>]*>/i'],
+]);
