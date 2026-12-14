@@ -30,7 +30,9 @@ blocker.
 
 Before dispatch, Krang checks the live PR heads, assignment fingerprints, tracker comment
 inventory and version of any report to edit. Reuse unchanged evidence. When an input changed,
-repeat only its affected decision or review step, and save the new binding. A failed
+repeat only its affected decision or review step, and save the new binding. A changed comment
+inventory re-runs `@rules/code-review/review-process.md` *Resolve tracker decisions before
+evaluating the assignment* step 5 on the findings. A failed
 required read or an incomplete handoff blocks dispatch. For Jira updates capture the owned
 report snapshot in `review-only-mode.inc` at this point, or reuse the same verified version.
 Record the decision and evidence digest from the existing known-point check when it applies.

@@ -33,9 +33,7 @@ The quiet instruction is a request, and the reviewer's own handoff is not proof 
 
 Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment* before building a fix checklist. Its step 5 re-checks every finding of the round against the comments of the assignment. If an assignment decision could settle a carried finding, the reviewer re-reads that finding on the current revision. Use a full round if the delta would leave it open as carry-over.
 
-When a comment answers a finding that still holds, update the finding to the answer before the fix checklist uses it.
-
-When the re-read refutes the finding, omit it from the blocking input to `review-state.sh record`. Record the comment ID and date as the reason in the round disposition and the final report. If the current change still violates the settled criterion, keep the finding against that criterion. A refuted Critical does not count toward convergence or trigger another question. Security findings and merge gates keep their original checks.
+When the re-read refutes the finding, omit it from the blocking input to `review-state.sh record`. Record the comment ID and date as the reason in the round disposition and in the in-conversation completion report, never in the published report. If the current change still violates the settled criterion, keep the finding against that criterion. A refuted Critical does not count toward convergence or trigger another question. Security findings and merge gates keep their original checks.
 
 #### Incremental review scope (iterations after the first)
 
