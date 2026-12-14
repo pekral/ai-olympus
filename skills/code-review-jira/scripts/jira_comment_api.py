@@ -633,19 +633,21 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 marker = stored_marker(previous, digest)
                 if mode == "update":
                     stage = "stored report revision"
-                    matching_head = f' head={plan["revision"]}'
                     if " head=" in marker:
-                        require(marker.endswith(matching_head), "the bound report revision changed")
+                        require(re.search(r' head=(?:[0-9a-f]{40}|[0-9a-f]{64})$', marker),
+                                "the bound report revision is unavailable")
+                        marker = re.sub(r' head=(?:[0-9a-f]{40}|[0-9a-f]{64})$', f' head={plan["revision"]}', marker)
                     else:
                         report_headers = run_bytes("jq", "-r", '.content[] | select(.type == "paragraph") | [.content[].text // ""] | join("")',
                                                    data=json.dumps(previous).encode()).decode().splitlines()
-                        require(f'Reviewed revision: {plan["revision"]}' in report_headers, "the bound report revision is unavailable")
-                        marker += matching_head
+                        require(any(re.fullmatch(r'Reviewed revision: (?:[0-9a-f]{40}|[0-9a-f]{64})', header)
+                                    for header in report_headers), "the bound report revision is unavailable")
+                        marker += f' head={plan["revision"]}'
                 document = wiki_document(marked_wiki(wiki, marker))
                 require(expected_summary(previous), "prior body is not a review summary")
                 if updated is not None:
                     stage = "prior questions must keep their exact text"
-                    require(review_questions(document) == review_questions(previous), "repeat review changed the original questions")
+                    require(review_questions(previous) <= review_questions(document), "repeat review changed the original questions")
                 if not with_media and any(same_stored_body(previous, candidate, include_media=bool(previous_path))
                                           for candidate in (document, present_review_summary(document, keep_opening=keep_opening))):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)

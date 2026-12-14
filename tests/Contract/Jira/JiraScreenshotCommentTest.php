@@ -285,7 +285,7 @@ test('the public Jira publisher requires a bound dispatch and confirms its sole 
     'qa-flip', 'no-base', 'late-base', 'no-area', 'wrong-area', 'bad-sentence', 'sentence-mismatch',
     'rest-edit', 'rest-edit-stale', 'rest-edit-unchanged', 'rest-edit-with-media', 'rest-edit-with-inline-media', 'edit-answers',
     'rest-edit-add-media', 'rest-edit-protect-media', 'edit-dropped-question',
-    'questions-one', 'questions-lost', 'questions-invalid', 'questions-stale', 'report-new', 'report-update',
+    'questions-one', 'questions-lost', 'questions-invalid', 'questions-stale', 'report-new', 'report-update', 'report-update-round',
     'report-link-comment', 'report-link-description', 'report-link-other', 'report-link-label', 'report-link-removed',
     'report-link-path', 'report-link-text-path',
 ]);

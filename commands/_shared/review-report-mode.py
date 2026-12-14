@@ -78,45 +78,46 @@ def jira_topology(source, raw):
 
 
 def decide(source, pr, args):
-    result = {"report": "new", "reason": "timeline-unverified", "previousReportId": None, "replyIds": []}
-    hold = result
+    result = {"report": "new", "reason": "no-trusted-report", "previousReportId": None, "replyIds": []}
+    hold = {**result, "report": "hold", "reason": "timeline-unverified"}
     try:
         comments = source["comments"]
         if not isinstance(comments, list) or not all(isinstance(comment, dict) for comment in comments):
-            return result
-        prior = [(timestamp(c.get("createdAt", c.get("created"))), identity(c["id"]), c) for c in trusted_reports(comments, args)]
-        if not prior:
-            if source.get("reportTimelineComplete", source.get("commentsComplete")) is True:
-                result["reason"] = "no-trusted-report"
-            return result
-        prior.sort(key=lambda item: item[0], reverse=True)
-        created, report_id, report = prior[0]
-        hold = {**result, "report": "hold", "previousReportId": report_id}
-        if len(prior) > 1 and prior[1][0] == created:
             return hold
-        result["previousReportId"] = report_id
+        if source.get("reportTimelineComplete", source.get("commentsComplete")) is not True \
+                or source.get("commentParentsComplete") is not True:
+            return hold
         head = pr.get("headRefOid", "")
-        stored_head = report_revision(report["body"], args.marker_actor or args.actor)
-        if not isinstance(head, str) or not OID.fullmatch(head) or stored_head is None:
-            return hold
-        # A later review stays in the same report. The publisher replaces the
-        # verified revision marker after it has re-read this exact report.
-        if stored_head != head:
-            return {**result, "report": "update", "reason": "head-changed"}
-        if source.get("reportTimelineComplete", source.get("commentsComplete")) is not True or source.get("commentParentsComplete") is not True:
+        if not isinstance(head, str) or not OID.fullmatch(head):
             return hold
         if pr.get("commitsComplete") is not True or not isinstance(pr.get("commits"), list):
             return hold
         commits = pr["commits"]
         if not commits or commits[-1].get("oid") != head or not all(OID.fullmatch(c.get("oid", "")) for c in commits):
             return hold
-        if any(timestamp(c["committedDate"]) > created for c in commits):
-            return {**result, "report": "update", "reason": "newer-commit"}
+        prior = [(timestamp(c.get("createdAt", c.get("created"))), identity(c["id"]), c) for c in trusted_reports(comments, args)]
+        if not prior:
+            return result
+        prior.sort(key=lambda item: item[0], reverse=True)
+        created, report_id, report = prior[0]
+        hold = {**result, "report": "hold", "reason": "timeline-unverified", "previousReportId": report_id}
+        if len(prior) > 1 and prior[1][0] == created:
+            return hold
+        result["previousReportId"] = report_id
+        stored_head = report_revision(report["body"], args.marker_actor or args.actor)
+        if stored_head is None:
+            return hold
         if "parentId" not in report or report["parentId"] is not None:
             return hold
         identities = [identity(c["id"]) for c in comments]
         if len(set(identities)) != len(identities):
             return hold
+        # A later review stays in the same report. The publisher replaces the
+        # verified revision marker only after it has re-read this exact report.
+        if stored_head != head:
+            return {**result, "report": "update", "reason": "head-changed"}
+        if any(timestamp(c["committedDate"]) > created for c in commits):
+            return {**result, "report": "update", "reason": "newer-commit"}
         replies = []
         unrelated = False
         for comment, comment_id in zip(comments, identities):
@@ -148,7 +149,10 @@ def decide(source, pr, args):
         if unrelated:
             return {**result, "report": "update", "reason": "activity-outside-report-thread"}
         if not replies:
-            return {**result, "reason": "no-thread-replies"}
+            # The caller compares the newly rendered report before writing. It
+            # can therefore no-op when there is no new review content, while a
+            # newly approved question still has this verified report to edit.
+            return {**result, "report": "update", "reason": "no-thread-replies"}
         return {**result, "report": "update", "reason": "only-report-thread-replies",
                 "replyIds": [comment_id for _, comment_id in sorted(replies)]}
     except (AttributeError, KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):

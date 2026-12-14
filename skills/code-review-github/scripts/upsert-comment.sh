@@ -248,6 +248,47 @@ for link in "${DOCUMENTATION_LINKS[@]-}"; do
   fi
 done
 
+# An allowed recipient or link elsewhere in the report cannot authorize a
+# different question. Check the actual inline question and documentation lines
+# before the authenticated write. Carried report prose may contain ordinary
+# mentions and links, so only the template's question and documentation forms
+# participate in this binding.
+while IFS= read -r line; do
+  if [[ "$line" == *"?"* ]]; then
+    question_mentions=0
+    while IFS= read -r mention; do
+      recipient="${mention#@}"
+      [[ -n "$recipient" ]] || continue
+      question_mentions=$((question_mentions + 1))
+      confirmed=0
+      for expected in "${QUESTION_RECIPIENTS[@]-}"; do
+        [[ "$recipient" == "$expected" ]] && confirmed=1
+      done
+      if [[ "$confirmed" -ne 1 ]]; then
+        echo "upsert-comment.sh: inline question names an unconfirmed recipient @${recipient}" >&2
+        exit 3
+      fi
+    done < <(grep -oE '@[A-Za-z0-9][A-Za-z0-9-]*' <<<"$line" || true)
+    if [[ "$question_mentions" -eq 0 && "${#QUESTION_RECIPIENTS[@]}" -gt 0 ]]; then
+      echo 'upsert-comment.sh: inline question does not name a confirmed recipient' >&2
+      exit 3
+    fi
+  fi
+
+  if [[ "$line" == *"What the documentation says:"* || "$line" == *"Co říká dokumentace:"* ]]; then
+    while IFS= read -r cited; do
+      approved=0
+      for expected in "${DOCUMENTATION_LINKS[@]-}"; do
+        [[ "$cited" == "$expected" ]] && approved=1
+      done
+      if [[ "$approved" -ne 1 ]]; then
+        echo "upsert-comment.sh: inline question cites an unapproved documentation link ${cited}" >&2
+        exit 3
+      fi
+    done < <(grep -oE 'https://[^[:space:]]+' <<<"$line" | sed -E 's/[).,\]]$//' || true)
+  fi
+done <<<"$BODY"
+
 # Resolve the current GitHub actor through `gh api user`. Earlier revisions
 # discarded both stderr and the exit code, which collapsed every failure mode
 # (expired token, rate limit, network blip) into the same misleading

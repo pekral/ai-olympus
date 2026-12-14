@@ -76,6 +76,7 @@ test('review-only publication selects the write from the authenticated report ti
 
         case 'new-head':
             $pr['headRefOid'] = str_repeat('b', 40);
+            $pr['commits'][] = ['oid' => $pr['headRefOid'], 'committedDate' => '2026-11-26T12:05:00Z'];
 
             break;
 
@@ -90,6 +91,12 @@ test('review-only publication selects the write from the authenticated report ti
             break;
 
         case 'incomplete-comments':
+            $source['commentsComplete'] = false;
+
+            break;
+
+        case 'incomplete-first-inventory':
+            $source['comments'][0]['authorAccountId'] = 'other';
             $source['commentsComplete'] = false;
 
             break;
@@ -189,12 +196,13 @@ test('review-only publication selects the write from the authenticated report ti
     'a different head updates the same report' => ['new-head', 'update', 'head-changed', 'jira', []],
     'a flat GitHub comment updates the existing report' => ['top-level', 'update', 'new-top-level-comment', 'github', []],
     'a human top-level comment updates the existing report' => ['top-level', 'update', 'new-top-level-comment', 'jira', []],
+    'a known report without replies remains the update target' => ['no-replies', 'update', 'no-thread-replies', 'jira', []],
+    'an incomplete first inventory never creates a report' => ['incomplete-first-inventory', 'hold', 'timeline-unverified'],
     'complete Jira connector pages recover native thread topology' => ['connector', 'update', 'only-report-thread-replies'],
     'legacy report without a revision holds the existing report' => ['missing-head-marker', 'hold', 'timeline-unverified'],
     'missing comment pages holds the existing report' => ['incomplete-comments', 'hold', 'timeline-unverified'],
     'missing commits holds the existing report' => ['incomplete-commits', 'hold', 'timeline-unverified'],
     'missing parent metadata on a comment holds the existing report' => ['missing-parent', 'hold', 'timeline-unverified'],
-    'no new reply' => ['no-replies', 'new', 'no-thread-replies'],
     'partial connector pages holds the existing report' => ['partial-connector', 'hold', 'timeline-unverified'],
     'reply to a different root updates the existing report' => ['other-thread', 'update', 'activity-outside-report-thread', 'jira', []],
     'same Jira head and only replies with the exact parent' => ['only-replies', 'update', 'only-report-thread-replies'],

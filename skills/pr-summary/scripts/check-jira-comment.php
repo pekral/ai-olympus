@@ -48,6 +48,8 @@ const JIRA_SUMMARY_THREAD_ANSWER = '#^  ✅ \*(?:Answer|Odpověď)\* \([^()\[\],
     . '| (?:Kód to splňuje|Kód to zatím nesplňuje|Kód jsem v tomhle bodě neověřil|The code matches|The code still differs|I could not verify the code)'
     . '\. (?:Sloučení to (?:ne)?blokuje|This (?:blocks|does not block) the merge)\.)$#uD';
 
+const JIRA_SUMMARY_QUESTION_CONTEXT = '#^  \*(?:What the documentation says|Co říká dokumentace|Who settles this question|Kdo rozhodne)\*:\s+\S.*$#uD';
+
 const JIRA_SUMMARY_STILL_BLOCKS = '/(?:Sloučení to blokuje|This blocks the merge)\.(?: \[|$)/u';
 
 const JIRA_SUMMARY_CODE_UNCONFIRMED = '/(?:Kód to zatím nesplňuje|Kód jsem v tomhle bodě neověřil|The code still differs|I could not verify the code)\./u';
@@ -266,7 +268,7 @@ function jiraSummaryMentionedIds(string $line): array
 
 /**
  * Mentions stand only where an action is expected, and each one starts its sentence: the opening paragraph names who
- * acts, a line "Fix in this ticket" starts with the author, and a question starts with the product owner.
+ * acts, a line "Fix in this ticket" starts with the author, and a question starts with its confirmed owner.
  *
  * @param list<array{title: string, group: int, body: list<string>}> $findings
  * @param list<string> $lines
@@ -275,29 +277,35 @@ function jiraSummaryMentionedIds(string $line): array
  */
 function jiraSummaryMentionViolations(array $findings, array $lines, string $author, string $productOwner, array $priorQuestions, bool $reviewOnly): array
 {
+    unset($reviewOnly);
     $body = jiraSummaryBodyLines($findings);
     $fixes = array_values(array_filter($body, static fn (string $line): bool => preg_match(JIRA_SUMMARY_FIX_HERE, $line) === 1));
     $allQuestions = jiraSummaryQuestionLines($body);
-    $questions = array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions);
+    $questions = array_values(array_diff(jiraSummaryQuestionLines($body, openOnly: true), $priorQuestions));
     // A mention starts its sentence: right after the label of the line or the type of the question.
     $endsWith = static fn (string $line, string $id): bool => $id !== 'none'
         && preg_match('/^(?:  \*[^*]+:\*|\* ℹ️ \*\(question\):\*) ' . preg_quote(JIRA_SUMMARY_MENTION . $id . ']', '/') . ' \S/u', $line) === 1
         && jiraSummaryMentionedIds($line) === [$id];
     $opensSentences = static fn (string $line): bool => preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1;
-    $expected = array_values(array_filter([
+    $allowedQuestionRecipients = array_values(array_filter([$author, $productOwner], static fn (string $id): bool => $id !== 'none'));
+    $questionRecipients = [];
+    foreach ($questions as $question) {
+        $questionRecipients = [...$questionRecipients, ...jiraSummaryMentionedIds($question)];
+    }
+    $expected = array_values(array_unique(array_filter([
         $fixes !== [] ? $author : 'none',
-        $questions !== [] ? $productOwner : 'none',
-    ], static fn (string $id): bool => $id !== 'none'));
-    $openingRecipients = $reviewOnly ? array_diff([$author, $productOwner], ['none']) : $expected;
+        ...$questionRecipients,
+    ], static fn (string $id): bool => $id !== 'none')));
     $violations = [];
 
     foreach ($lines as $index => $line) {
         $ids = jiraSummaryMentionedIds($line);
         $permitted = match (true) {
-            $index === 0 => array_diff($ids, $openingRecipients) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
+            $index === 0 => array_diff($ids, $expected) === [] && count($ids) === count(array_unique($ids)) && $opensSentences($line),
             in_array($line, $fixes, true) => $ids === [] || $endsWith($line, $author),
             in_array($line, $priorQuestions, true) => true,
-            in_array($line, $allQuestions, true) => $ids === [] || $endsWith($line, $productOwner),
+            in_array($line, $allQuestions, true) => $ids === [] || (count($ids) === 1
+                && in_array($ids[0], $allowedQuestionRecipients, true) && $endsWith($line, $ids[0])),
             default => $ids === [],
         };
 
@@ -316,10 +324,12 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
             $author === 'none' ? [] : array_values(array_filter($fixes, static fn (string $line): bool => !$endsWith($line, $author))),
         ),
         ...array_map(
-            static fn (string $line): string => 'mention: a question starts with the mention of the product owner: ' . $line,
-            $productOwner === 'none' ? [] : array_values(array_filter($questions, static fn (string $line): bool => !$endsWith($line, $productOwner))),
+            static fn (string $line): string => 'mention: a question starts with its confirmed product owner or author: ' . $line,
+            array_values(array_filter($questions, static fn (string $line): bool => count(jiraSummaryMentionedIds($line)) !== 1
+                || !in_array(jiraSummaryMentionedIds($line)[0], $allowedQuestionRecipients, true)
+                || !$endsWith($line, jiraSummaryMentionedIds($line)[0]))),
         ),
-        ...($missing === [] ? [] : ['mention: the opening paragraph mentions each person who must act: the author for the fixes, the product owner for the questions']),
+        ...($missing === [] ? [] : ['mention: the opening paragraph mentions each person who must act: the author for fixes and every confirmed question recipient']),
     ];
 }
 
@@ -819,7 +829,8 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
     // A defect that already exists on the default branch is only mentioned: its one paragraph proposes the follow-up task.
     $preExisting = count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_FOLLOW_UP, $paragraphs[0]) === 1;
     $shaped = $question
-        ? $paragraphs === [] || count($paragraphs) === 1 && preg_match(JIRA_SUMMARY_THREAD_ANSWER, $paragraphs[0]) === 1
+        ? $paragraphs === [] || count($paragraphs) === 1 && (preg_match(JIRA_SUMMARY_THREAD_ANSWER, $paragraphs[0]) === 1
+            || preg_match(JIRA_SUMMARY_QUESTION_CONTEXT, $paragraphs[0]) === 1)
         : $preExisting || count($paragraphs) === 2 && preg_match(JIRA_SUMMARY_HOW_TO_FIX, $paragraphs[0]) === 1
             && (preg_match(JIRA_SUMMARY_FIX_HERE, $decision) === 1 || preg_match(JIRA_SUMMARY_FOLLOW_UP, $decision) === 1);
 
@@ -832,7 +843,7 @@ function jiraSummaryFindingItemViolations(string $line, array $match, array $par
         ...$violations,
         'findings: a finding of the change has the paragraph "How to fix" and then "Fix in this ticket" or "Follow-up task", '
             . 'which ends with the sentence that the task is not created yet; a defect already on the default branch has only "Follow-up task"; '
-            . 'an open question has no further paragraph and an answered question has one attributed thread answer: ' . $line,
+            . 'an open question has no further paragraph or one approved documentation/resolver paragraph and an answered question has one attributed thread answer: ' . $line,
     ];
 }
 

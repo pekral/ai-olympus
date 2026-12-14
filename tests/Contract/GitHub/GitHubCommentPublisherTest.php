@@ -650,19 +650,63 @@ test('GitHub updates the verified review report when its reviewed revision chang
             'FAKE_GH_RESPONSE' => '{"id":959,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-959"}',
         ], 'Updated review findings.', options: ['--comment-id', '959', '--report-head', $newHead]);
         $calls = (string) file_get_contents($fixture['calls']);
-        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
-        assert(is_array($payload));
-        assert(is_string($payload['body'] ?? null));
 
         expect($result->getExitCode())->toBe(0)
             ->and($calls)->toContain('repos/acme/widgets/issues/comments/959 -X PATCH')
-            ->and($calls)->not->toContain('issues/42/comments -X POST')
-            ->and($payload['body'])->toContain("<!-- cr-report-head:{$newHead} -->")
+            ->and($calls)->not->toContain('issues/42/comments -X POST');
+
+        $payload = json_decode((string) file_get_contents($fixture['body']), associative: true, flags: JSON_THROW_ON_ERROR);
+        assert(is_array($payload));
+        assert(is_string($payload['body'] ?? null));
+        expect($payload['body'])
+            ->toContain("<!-- cr-report-head:{$newHead} -->")
             ->and($payload['body'])->not->toContain("<!-- cr-report-head:{$oldHead} -->");
     } finally {
         removeGitHubCommentPublisherFixture($fixture);
     }
 });
+
+test(
+    'GitHub binds every inline question recipient and documentation citation to its approved argument',
+    function (string $body, int $exit): void {
+        $fixture = createGitHubCommentPublisherFixture();
+        $approved = 'https://docs.example.com/forms';
+
+        try {
+            $result = runGitHubCommentPublisher($fixture, [
+                'FAKE_GH_RESPONSE' => '{"id":960,"html_url":"https://github.com/acme/widgets/pull/42#issuecomment-960"}',
+            ], $body, options: ['--create', '--question-recipient', 'author', '--documentation-link', $approved]);
+            $calls = (string) file_get_contents($fixture['calls']);
+
+            expect($result->getExitCode())->toBe($exit);
+
+            if ($exit === 0) {
+                expect($calls)->toContain('repos/acme/widgets/issues/42/comments -X POST');
+            } else {
+                expect($calls)->not->toContain('-X POST');
+            }
+        } finally {
+            removeGitHubCommentPublisherFixture($fixture);
+        }
+    },
+)->with([
+    'a missing recipient in a question' => [
+        "@author is named elsewhere.\n\nWhich fixture covers that state?\n\n**What the documentation says:** https://docs.example.com/forms",
+        3,
+    ],
+    'an unapproved citation on the question documentation line' => [
+        "Reference: https://docs.example.com/forms\n\n@author Which fixture covers that state?\n\n**What the documentation says:** https://docs.example.com/other",
+        3,
+    ],
+    'an unapproved recipient in a question' => [
+        "@author is named elsewhere.\n\n@other Which fixture covers that state?\n\n**What the documentation says:** https://docs.example.com/forms",
+        3,
+    ],
+    'each inline value is approved' => [
+        "@author Which fixture covers that state?\n\n**What the documentation says:** https://docs.example.com/forms",
+        0,
+    ],
+]);
 
 test('GitHub stamps the verified head on a new review-only report', function (): void {
     $fixture = createGitHubCommentPublisherFixture();
