@@ -258,13 +258,27 @@ merge-preparation draft. Leonardo owns the review. The loop converges only on th
 PR Draft and record the blocker for the final report. Before a fresh round, finish any preparation or rebase that can
 change the bound head.
 
-### 3. Prove merge readiness on the exact head
+### 3. Establish the exact-head candidate
 
 Re-evaluate every acceptance criterion against the current effective diff and recorded test
-evidence. No criterion may be assumed met because an older comment says so. Select the gate
-after the last content-changing commit and record its command, result, and head SHA.
+evidence. No criterion may be assumed met because an older comment says so. Verify the live
+description, converged review or structural exemption candidate, known decisions, and every
+already observable veto on the exact head.
 
-When required CI is green or verified absent, apply the *Markdown-only landing gate* of
+**Explicit `--merge` candidate.** When the operator requested `--merge` into the verified default
+branch, stop this step after those independent prerequisites. Keep the PR Draft and hand the
+bound URL, head, base, review evidence, and candidate classification to
+`@skills/merge-github-pr/SKILL.md`. That skill alone activates the Draft, re-reads the unchanged
+identity/head/base, then waits for actual required CI and runs or reuses the exact-head quality
+gate. Do not require CI, a full gate, or a CI-dependent FAST/dependency exemption here: a
+ready-event-only workflow has not run while the PR is Draft.
+
+**Prepare-only candidate.** Without `--merge`, keep the PR Draft and report `CI: expected after
+explicit merge activation` when required checks have not run. It is not merge-ready and does not
+claim a final CI or gate result. The optional evidence below may be recorded only when it already
+exists; it never activates the PR.
+
+When the required CI and exact-head gate evidence already exist, apply the *Markdown-only landing gate* of
 `@skills/resolve-issue/references/quality-gates.md` with the verified base and head. A pass satisfies
 the quality-gate condition below. A failure blocks readiness. Exit `5` and the billing fallback
 keep the full path below.
@@ -283,7 +297,8 @@ substituted checks and the gate result and continue without an extra confirmatio
 tree runs as `( cd <the unit worktree> && … )`, because the unit worktree is the checked-out head and
 holds the gate record (`commands/_shared/orchestration/batch-preparation.inc` *The merge step*).
 
-The PR is merge-ready only when all of these hold at the same head:
+The PR is merge-ready only when all of these hold at the same head; for `--merge` the merge skill
+establishes the CI-dependent and gate conditions after activation:
 
 - every acceptance criterion is met;
 - the newest applicable review is converged and matches the effective diff fingerprint;
