@@ -5,6 +5,7 @@ declare(strict_types = 1);
 require __DIR__ . '/../../_shared/report-check-common.php';
 require __DIR__ . '/jira-section-status.php';
 require __DIR__ . '/jira-link-checks.php';
+require __DIR__ . '/jira-mention-placement.php';
 require __DIR__ . '/tracked-jira-fixes.php';
 
 const JIRA_SUMMARY_MAX_CHARACTERS = 4_500;
@@ -291,35 +292,22 @@ function jiraSummaryQuestionStartsWithApprovedRecipient(string $line, array $rec
 }
 
 /**
- * @param list<string> $fixes
- * @param list<string> $priorQuestions
- * @param list<string> $questions
- * @param list<string> $openingRecipients
- * @param list<string> $recipients
  * @return list<string>
  */
-function jiraSummaryMentionPlacementViolations(
-    array $lines,
-    array $fixes,
-    array $priorQuestions,
-    array $questions,
-    array $openingRecipients,
-    array $recipients,
-    bool $reviewOnly,
-    string $author,
-): array {
+function jiraSummaryMentionPlacementViolations(JiraSummaryMentionPlacement $placement): array
+{
     $violations = [];
 
-    foreach ($lines as $index => $line) {
+    foreach ($placement->lines as $index => $line) {
         $ids = jiraSummaryMentionedIds($line);
         $permitted = match (true) {
-            $index === 0 => array_diff($ids, $openingRecipients) === [] && ($reviewOnly
+            $index === 0 => array_diff($ids, $placement->openingRecipients) === [] && ($placement->reviewOnly
                 || (count($ids) === count(array_unique($ids))
                     && preg_match('/(?<!^)(?<![.!?,] )\[~accountid:/u', $line) !== 1)),
-            in_array($line, $fixes, true) => $ids === [] || jiraSummaryStartsWithMention($line, $author),
-            in_array($line, $priorQuestions, true) => true,
-            in_array($line, $questions, true) => $ids === []
-                || jiraSummaryQuestionStartsWithApprovedRecipient($line, $recipients),
+            in_array($line, $placement->fixes, true) => $ids === [] || jiraSummaryStartsWithMention($line, $placement->author),
+            in_array($line, $placement->priorQuestions, true) => true,
+            in_array($line, $placement->questions, true) => $ids === []
+                || jiraSummaryQuestionStartsWithApprovedRecipient($line, $placement->recipients),
             default => $ids === [],
         };
 
@@ -354,7 +342,16 @@ function jiraSummaryMentionViolations(array $findings, array $lines, string $aut
     $missing = array_diff($expected, jiraSummaryMentionedIds($lines[0] ?? ''));
 
     return [
-        ...jiraSummaryMentionPlacementViolations($lines, $fixes, $priorQuestions, $allQuestions, $openingRecipients, $recipients, $reviewOnly, $author),
+        ...jiraSummaryMentionPlacementViolations(new JiraSummaryMentionPlacement(
+            lines: $lines,
+            fixes: $fixes,
+            priorQuestions: $priorQuestions,
+            questions: $allQuestions,
+            openingRecipients: $openingRecipients,
+            recipients: $recipients,
+            reviewOnly: $reviewOnly,
+            author: $author,
+        )),
         ...array_map(
             static fn (string $line): string => 'mention: a line "Fix in this ticket" starts with the mention of the author: ' . $line,
             $reviewOnly || $author === 'none'
