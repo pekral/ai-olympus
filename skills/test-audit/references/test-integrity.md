@@ -67,6 +67,7 @@ An agent never removes a test, weakens what it checks, skips it, or switches off
 |---|---|
 | `test-file-removed` | a deleted test file, a test file moved out of the test-side paths, or a test file renamed so that it loses its `Test.php`, `.spec.ts`, or `.test.ts` suffix |
 | `test-case-removed` | a removed `it(`, `test(`, `function test`, `#[Test]`, or `@test` declaration in a test file the base already had |
+| `binary-test-fixture-changed` | a changed PNG under a test-side `fixtures/`, `goldens/` or `snapshots/` directory, validated in both revisions by the loaded `sanitize-png.php` decoder, in normal review only |
 | `test-skipped` | an added `->skip(`, `->todo(`, `->only(`, `markTestSkipped`, `markTestIncomplete`, or `xit(` in such a file, in any letter case and with any spacing |
 | `assertion-changed` | a removed `expect(`, `->to…(`, or `assert…(` line in such a file that no added code line carries again; a comment line does not count |
 | `test-config-changed` | a removed line or an added `<exclude` in `phpunit.xml*` or `tests/Pest.php` |
@@ -80,6 +81,7 @@ An agent never removes a test, weakens what it checks, skips it, or switches off
 - **A candidate is a place to read, never a verdict.** No candidate is no proof that nothing was weakened, so the reviewer still reads the test-side and CI diff. The patterns do not see, for example, an early `return` before the assertions or a removed data-set row.
 - **Outside `--without-review`, a test the pull request adds is never a candidate,** and neither is a later change to it, because the scan compares with the merge base. A test file moved inside the test-side paths with the same content is no candidate either.
 - **A suppression is not listed.** A `phpstan-baseline.neon` line and an `ignoreErrors` entry keep their owner (*What this file does not own*).
+- **A PNG candidate requires a reader.** Both paths must be regular non-executable blobs in a case-insensitive `fixtures`, `goldens` or `snapshots` directory, must not match a default runner's collected-file pattern, and must decode under the existing static opaque RGB/RGBA PNG limits (2 MiB, 4,194,304 pixels). An unsupported or malformed image, a missing decoder, every other watched binary and every binary on `--without-review` remain incomplete. The decoder writes temporary copies only; the scanner never changes the source fixtures.
 
 ### How the implementer states a reason
 
@@ -96,6 +98,7 @@ An agent never removes a test, weakens what it checks, skips it, or switches off
    - A reason the review accepts: no finding.
 3. **A weakened security check is a security finding.** A removed or loosened step that runs a security check in CI, for example `composer audit`, meets the S1–S3 test of `@rules/code-review/general.md` and is never deferred.
 4. `scan-verdict=incomplete` means the check did not run (*A check that did not run*).
+5. **A `binary-test-fixture-changed` candidate is not an approval.** Independently compute the SHA-256 of both raw blobs from the exact base and head. Inspect both images and the changed assertions or rendering contract they support. Bind those hashes, the revisions, the visual evidence and the accepted reason in the private review record. A missing image, a failed visual review or missing bound evidence is an unresolved finding. Review metadata or changed loading behaviour too; a picture alone does not establish those contracts. Never accept the author's claimed hashes or baseline-acceptance flag as that proof.
 
 ### The merge paths without a review
 
@@ -113,7 +116,7 @@ A runner that collects files with a documentation extension (`.md`, `.rst`) as i
 ## The trusted copy
 
 - **`verify` and `scan` use the loaded installation** in the existing project after `@rules/general/general.md` *Repository verification*. No clone, export, install, hash check, or blob comparison verifies the helpers.
-- The scanner reads `<skills>/_shared/test-integrity.sh`, `<skills>/_shared/resolve-command-helper.sh`, `<commands>/_shared/gate-record.sh`, `<commands>/_shared/project-commands.sh`, `<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php` from that installation.
+- The scanner reads `<skills>/_shared/test-integrity.sh`, `<skills>/_shared/sanitize-png.php`, `<skills>/_shared/resolve-command-helper.sh`, `<commands>/_shared/gate-record.sh`, `<commands>/_shared/project-commands.sh`, `<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php` from that installation.
 - **The reviewer never runs `prove`.** It executes the code of the branch.
 - **An installation without the scanner.** Read the test-side and CI diff by hand against this file, and render `Not verified: test integrity — the installation ships no scanner`.
 

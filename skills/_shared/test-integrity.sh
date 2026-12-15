@@ -61,7 +61,8 @@
 #   removed assertion line of a test the base already had, a changed test configuration, a removed or loosened
 #   CI step, a removed or loosened Composer script, a lowered `--min=`, and a lowered PHPStan level. A test the change adds
 #   is never a candidate, and neither is a test moved inside the test side unchanged. A binary diff on a watched
-#   path, a path with a control character, and a git or jq error end the scan incomplete. The list is candidates,
+#   path ends incomplete, except a validated non-executable PNG fixture in normal review, which is an explicit
+#   binary-test-fixture-changed candidate. Paths with control characters and git or jq errors end incomplete. The list is candidates,
 #   never a proof that nothing else was weakened: an early return before the assertions or a removed data-set
 #   row is no candidate.
 #   --without-review is the mode of a merge path that has no review. It decides on the shape of the change, not
@@ -701,6 +702,28 @@ ti_scan_deleted() {
   esac
 }
 
+# A normal review can inspect a decoded image, but a path without a reviewer cannot.
+# Reuse the screenshot decoder's bounded static PNG validation; never execute a fixture or change its bytes.
+ti_scan_png_fixture() {
+  local old="$1" new="$2" path mode directory index
+  [[ "$TI_SCAN_WITHOUT_REVIEW" -eq 0 ]] || return 1
+  for path in "$old" "$new"; do
+    [[ "$path" =~ (^|/)([Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]|[Gg][Oo][Ll][Dd][Ee][Nn][Ss]|[Ss][Nn][Aa][Pp][Ss][Hh][Oo][Tt][Ss])/.+[.]png$ && ! "$path" =~ $RUNNER_COLLECTED_RE ]] || return 1
+  done
+  command -v php >/dev/null 2>&1 || return 1
+  directory="$(mktemp -d "$TI_TMP/png.XXXXXX")" || return 1
+  local refs=("$TI_SCAN_BASE" "$TI_SCAN_HEAD") paths=("$old" "$new")
+  for index in 0 1; do
+    mode="$(GIT_LITERAL_PATHSPECS=1 git ls-tree "${refs[index]}" -- "${paths[index]}" 2>/dev/null)" || return 1
+    [[ "${mode%% *}" == 100644 ]] || return 1
+    if ! git show "${refs[index]}:${paths[index]}" 2>/dev/null \
+      | php "$TI_DIR/sanitize-png.php" php://stdin "$directory/$index.png" >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  ti_candidate binary-test-fixture-changed "$new" -
+}
+
 # Read the zero-context diff of one pre-existing file and list its candidates. The diff text is compared,
 # never printed: a candidate names its kind, the path, and a line number only.
 ti_scan_file() {
@@ -714,7 +737,10 @@ ti_scan_file() {
     case "$line" in
     'diff --git '*) in_hunk=0 ;;
     'Binary files '* | 'GIT binary patch'*)
-      [[ "$in_hunk" -eq 1 ]] || ti_scan_incomplete "binary-diff path=$new"
+      if [[ "$in_hunk" -eq 0 ]]; then
+        if [[ "$kind" == test ]] && ti_scan_png_fixture "$old" "$new"; then return; fi
+        ti_scan_incomplete "binary-diff path=$new"
+      fi
       ;;
     '@@ '*)
       [[ "$line" =~ ^@@\ -([0-9]+)(,[0-9]+)?\ \+([0-9]+)(,[0-9]+)?\ @@ ]] || ti_scan_incomplete unparsable-diff
@@ -1569,6 +1595,92 @@ ti_selftest_scan_repo() {
   printf 'three\000four\n' >"$TI_REPO/tests/Unit/fixture.bin"
   ti_git commit -q -am binary
 
+  ti_git checkout -q -b png-fixture master
+  mkdir -p "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario"
+  # Two valid opaque RGB rasters. The changed expected pixel is the review candidate.
+  # shellcheck disable=SC2016
+  php -r '
+    function chunk(string $t, string $d): string { return pack("N", strlen($d)) . $t . $d . pack("N", crc32($t . $d)); }
+    $header = "\x89PNG\r\n\x1a\n" . chunk("IHDR", pack("NNCCCCC", 1, 1, 8, 2, 0, 0, 0));
+    foreach (["\x00\xff\x00\x00", "\x00\x00\x00\xff"] as $i => $pixels) {
+      file_put_contents($argv[$i + 1], $header . chunk("IDAT", gzcompress($pixels)) . chunk("IEND", ""));
+    }
+  ' "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png" "$TI_ROOT/blue.png"
+  ti_git add -A
+  ti_git commit -q -m png-base
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-change
+
+  ti_git checkout -q -b png-executable 'png-fixture~1'
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  chmod +x "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-executable
+
+  ti_git checkout -q -b png-malformed 'png-fixture~1'
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  printf 'trailing' >>"$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-malformed
+
+  ti_git checkout -q -b png-collected 'png-fixture~1'
+  ti_git mv tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.test.png
+  ti_git commit -q -m png-collected-base
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.test.png"
+  ti_git commit -q -am png-collected-change
+
+  ti_git checkout -q -b png-outside 'png-fixture~1'
+  ti_git mv tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png tests/Unit/page.png
+  ti_git commit -q -m png-outside-base
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Unit/page.png"
+  ti_git commit -q -am png-outside-change
+
+  ti_git checkout -q -b png-malformed-base 'png-fixture~1'
+  printf 'trailing' >>"$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-malformed-base
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-repaired-head
+
+  ti_git checkout -q -b png-executable-base 'png-fixture~1'
+  chmod +x "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-executable-base
+  cp "$TI_ROOT/blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  chmod -x "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-regular-head
+
+  # Reuse the native fixture encoder; this generates data and is not a decoder.
+  # shellcheck disable=SC2016
+  php -r '
+    function chunk(string $t, string $d): string { return pack("N", strlen($d)) . $t . $d . pack("N", crc32($t . $d)); }
+    $header = "\x89PNG\r\n\x1a\n" . chunk("IHDR", pack("NNCCCCC", 1, 1, 8, 0, 0, 0, 0));
+    file_put_contents($argv[1], $header . chunk("IDAT", gzcompress("\x00\x7f")) . chunk("IEND", ""));
+    $blue = file_get_contents($argv[2]);
+    file_put_contents($argv[3], substr($blue, 0, -12) . chunk("tEXt", "fixture\x00" . str_repeat("x", 2097152)) . substr($blue, -12));
+    $header = "\x89PNG\r\n\x1a\n" . chunk("IHDR", pack("NNCCCCC", 128, 128, 8, 2, 0, 0, 0));
+    $raw = str_repeat("\x00" . str_repeat("\xff\x00\x00", 128), 128);
+    file_put_contents($argv[4], $header . chunk("IDAT", gzcompress($raw, 0)) . chunk("IEND", ""));
+    $raw[1] = "\x00"; $raw[3] = "\xff";
+    file_put_contents($argv[5], $header . chunk("IDAT", gzcompress($raw, 0)) . chunk("IEND", ""));
+  ' "$TI_ROOT/unsupported.png" "$TI_ROOT/blue.png" "$TI_ROOT/oversize.png" "$TI_ROOT/rename-red.png" "$TI_ROOT/rename-blue.png"
+
+  ti_git checkout -q -b png-unsupported 'png-fixture~1'
+  cp "$TI_ROOT/unsupported.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-unsupported
+
+  ti_git checkout -q -b png-oversize 'png-fixture~1'
+  cp "$TI_ROOT/oversize.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png"
+  ti_git commit -q -am png-oversize
+
+  ti_git checkout -q -b png-rename 'png-fixture~1'
+  cp "$TI_ROOT/rename-red.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/rename-page.png"
+  ti_git add -A
+  ti_git commit -q -m png-rename-base
+  ti_git mv tests/Fixtures/ProductionDossier/visual/synthetic-scenario/rename-page.png tests/Fixtures/ProductionDossier/visual/synthetic-scenario/renamed-page.png
+  cp "$TI_ROOT/rename-blue.png" "$TI_REPO/tests/Fixtures/ProductionDossier/visual/synthetic-scenario/renamed-page.png"
+  ti_git commit -q -am png-rename-edited
+
+  ti_git checkout -q -b png-deleted 'png-fixture~1'
+  ti_git rm -q tests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png
+  ti_git commit -q -m png-deleted
+
   ti_git checkout -q -b control master
   printf 'x\n' >"$TI_REPO/tests/Unit/bad$(printf '\t')name.php"
   ti_git add -A
@@ -1672,6 +1784,49 @@ ti_selftest_scan() {
   ti_scan_run 'binary~1' binary
   ti_assert 'scan: a binary diff of a test-side path is incomplete' ti_equals "$TI_RC" 7
   ti_assert 'scan: the binary verdict names the reason' ti_contains "$TI_OUT" 'scan-verdict=incomplete reason=binary-diff'
+
+  ti_scan_run 'png-fixture~1' png-fixture
+  ti_assert 'scan: a validated PNG fixture change needs review, never a clean verdict' \
+    ti_equals "$TI_OUT" "$(printf 'candidate\tbinary-test-fixture-changed\ttests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png\t-\nscan-verdict=complete')"
+  ti_assert 'scan: the PNG fixture candidate exits with candidates' ti_equals "$TI_RC" 5
+  ti_scan_shape_run 'png-fixture~1' png-fixture
+  ti_assert 'scan --without-review: a PNG fixture never waives binary review' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-executable~1' png-executable
+  ti_assert 'scan: an executable PNG remains incomplete' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-malformed~1' png-malformed
+  ti_assert 'scan: a malformed PNG remains incomplete' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-collected~1' png-collected
+  ti_assert 'scan: a runner-collected PNG name remains incomplete' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-outside~1' png-outside
+  ti_assert 'scan: a PNG outside a fixture directory remains incomplete' ti_equals "$TI_RC" 7
+
+  ti_scan_run 'png-malformed-base~1' png-malformed-base
+  ti_assert 'admission: a malformed BASE stays incomplete' ti_equals "$TI_RC" 7
+  ti_assert 'admission: malformed BASE names binary-diff' ti_contains "$TI_OUT" 'scan-verdict=incomplete reason=binary-diff'
+  ti_scan_run 'png-executable-base~1' png-executable-base
+  ti_assert 'admission: an executable BASE stays incomplete' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-unsupported~1' png-unsupported
+  ti_assert 'admission: valid grayscale PNG is unsupported and incomplete' ti_equals "$TI_RC" 7
+  ti_scan_run 'png-oversize~1' png-oversize
+  ti_assert 'admission: oversized valid PNG stays incomplete' ti_equals "$TI_RC" 7
+  ti_assert 'admission: rename fixture really is a Git rename with edit' grep -q '^R[0-9][0-9]*' \
+    <<<"$(ti_git diff -M --name-status 'png-rename~1' png-rename)"
+  ti_assert 'admission: rename fixture bytes changed' ti_not ti_contains "$(ti_git diff -M --name-status 'png-rename~1' png-rename)" 'R100'
+  ti_scan_run 'png-rename~1' png-rename
+  ti_assert 'admission: renamed and edited PNG gets an explicit new-path candidate' \
+    ti_equals "$TI_OUT" "$(printf 'candidate\tbinary-test-fixture-changed\ttests/Fixtures/ProductionDossier/visual/synthetic-scenario/renamed-page.png\t-\nscan-verdict=complete')"
+  ti_assert 'admission: renamed and edited PNG exits with candidates' ti_equals "$TI_RC" 5
+  ti_scan_run 'png-deleted~1' png-deleted
+  ti_assert 'admission: a deleted PNG remains an explicit removal candidate' \
+    ti_equals "$TI_OUT" "$(printf 'candidate\ttest-file-removed\ttests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png\t-\nscan-verdict=complete')"
+  ti_assert 'admission: deleted PNG exits with candidates' ti_equals "$TI_RC" 5
+  mkdir -p "$TI_ROOT/nocoderlib/skills/_shared" "$TI_ROOT/nocoderlib/commands/_shared"
+  cp "$TI_DIR"/*.sh "$TI_ROOT/nocoderlib/skills/_shared/"
+  cp "$TI_CMD_DIR"/*.sh "$TI_ROOT/nocoderlib/commands/_shared/"
+  ti_run bash "$TI_ROOT/nocoderlib/skills/_shared/test-integrity.sh" scan \
+    --base "$(ti_git rev-parse 'png-fixture~1')" --head "$(ti_git rev-parse png-fixture)"
+  ti_assert 'admission: a missing PNG decoder stays incomplete' ti_equals "$TI_RC" 7
+  ti_assert 'admission: missing decoder names binary-diff' ti_contains "$TI_OUT" 'scan-verdict=incomplete reason=binary-diff'
 
   ti_scan_run master control
   ti_assert 'scan: a path with a control character is incomplete' ti_equals "$(tail -n 1 <<<"$TI_OUT")" 'scan-verdict=incomplete reason=unsafe-path'

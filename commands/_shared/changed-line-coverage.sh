@@ -7,7 +7,9 @@ usage() {
 Usage: changed-line-coverage.sh --base <commit-or-ref> --clover <report.xml> [--source <path>]...
 
 Compares the merge base of --base and the exact checked-out HEAD. The report format is
-Clover XML (`--coverage-clover`); only Clover `type=stmt` entries are executable lines. It prints each uncovered changed coverable PHP line as
+Clover XML (`--coverage-clover`); only Clover `type=stmt` entries are executable lines, except the verified
+single-line empty promoted-constructor representation where Clover's method record replaces its statement record.
+It prints each uncovered changed coverable PHP line as
 `file:line` and exits non-zero. A changed PHP file missing from the report, an unreadable
 or malformed report, or an invalid revision also exits non-zero. --source is an explicit,
 trusted source-scope allowlist; paths outside it are reported as excluded.

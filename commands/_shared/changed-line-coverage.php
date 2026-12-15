@@ -151,34 +151,159 @@ function cloverStatement(DOMElement $line): array
     return ['line' => $number, 'count' => (int) $count];
 }
 
-/** @return list<string> */
-function cloverFileStatementTotals(DOMElement $file): array
+/** @return list<DOMElement> */
+function cloverFileMetrics(DOMElement $file): array
 {
-    $totals = [];
+    $metrics = [];
 
     foreach ($file->childNodes as $child) {
         if ($child instanceof DOMElement && $child->tagName === 'metrics') {
-            $totals[] = $child->getAttribute('statements');
+            $metrics[] = $child;
         }
     }
 
-    return $totals;
+    return $metrics;
 }
 
-/** @param array<int, int> $statements
- * @return array<int, int>|null
+/**
+ * @return array<int, true>
  */
-function cloverMetricsCoverage(DOMElement $file, array $statements): ?array
+function cloverPromotedEmptyConstructorLines(string $source): array
 {
-    $totals = cloverFileStatementTotals($file);
+    $lines = [];
+    $tokens = token_get_all($source);
 
-    if ($totals === []) {
-        return $statements === [] ? null : $statements;
+    foreach ($tokens as $index => $token) {
+        if (!is_array($token) || $token[0] !== T_FUNCTION) {
+            continue;
+        }
+
+        $line = $token[2];
+        $next = $index + 1;
+
+        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
+            $next++;
+        }
+
+        if (($tokens[$next] ?? null) === '&') {
+            $next++;
+        }
+
+        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
+            $next++;
+        }
+
+        $name = $tokens[$next] ?? null;
+
+        if (!is_array($name) || $name[0] !== T_STRING || strtolower($name[1]) !== '__construct') {
+            continue;
+        }
+
+        $next++;
+
+        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
+            $next++;
+        }
+
+        if (($tokens[$next] ?? null) !== '(') {
+            continue;
+        }
+
+        $depth = 0;
+        $promoted = false;
+        $sameLine = true;
+
+        for (; isset($tokens[$next]); $next++) {
+            $parameter = $tokens[$next];
+
+            if (is_array($parameter) && $parameter[2] !== $line) {
+                $sameLine = false;
+
+                break;
+            }
+
+            if ($parameter === '(') {
+                $depth++;
+            } elseif ($parameter === ')') {
+                $depth--;
+
+                if ($depth === 0) {
+                    $next++;
+
+                    break;
+                }
+            } elseif (is_array($parameter) && $depth > 0 && in_array($parameter[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE], true)) {
+                $promoted = true;
+            }
+        }
+
+        while ($sameLine && isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
+            $next++;
+        }
+
+        if ($sameLine && $promoted && ($tokens[$next] ?? null) === '{' && ($tokens[$next + 1] ?? null) === '}') {
+            $lines[$line] = true;
+        }
     }
 
-    $reported = count($totals) === 1 ? $totals[0] : null;
+    return $lines;
+}
 
-    if ($reported === null || preg_match('/^[0-9]+$/', $reported) !== 1 || (int) $reported !== count($statements)) {
+function cloverPromotedEmptyConstructorSource(string $root, string $path): ?string
+{
+    $source = $root . DIRECTORY_SEPARATOR . $path;
+
+    if (!is_file($source) || is_link($source)) {
+        return null;
+    }
+
+    $contents = file_get_contents($source);
+
+    return is_string($contents) ? $contents : null;
+}
+
+/**
+ * @param array<int, int> $statements
+ * @param array<int, array{name: string, count: int}> $methods
+ * @return array<int, int>|null
+ */
+function cloverPromotedEmptyConstructorCoverage(DOMElement $metrics, array $statements, array $methods, string $root, string $path): ?array
+{
+    $statementsTotal = $metrics->getAttribute('statements');
+    $coveredStatementsTotal = $metrics->getAttribute('coveredstatements');
+
+    if (preg_match('/^[0-9]+$/', $statementsTotal) !== 1 || preg_match('/^[0-9]+$/', $coveredStatementsTotal) !== 1) {
+        return null;
+    }
+
+    $source = cloverPromotedEmptyConstructorSource($root, $path);
+
+    if ($source === null) {
+        return null;
+    }
+
+    $constructors = cloverPromotedEmptyConstructorLines($source);
+    $missing = [];
+
+    foreach ($methods as $line => $method) {
+        if (array_key_exists($line, $statements)) {
+            continue;
+        }
+
+        if ($method['name'] !== '__construct' || $method['count'] < 1 || !isset($constructors[$line])) {
+            return null;
+        }
+
+        $missing[] = $line;
+    }
+
+    if ($missing === [] || (int) $statementsTotal !== count($statements) + count($missing)) {
+        return null;
+    }
+
+    $coveredStatements = count(array_filter($statements, static fn (int $count): bool => $count > 0));
+
+    if ((int) $coveredStatementsTotal !== $coveredStatements + count($missing)) {
         return null;
     }
 
@@ -186,20 +311,42 @@ function cloverMetricsCoverage(DOMElement $file, array $statements): ?array
 }
 
 /** @return array<int, int>|null */
-function cloverFileCoverage(DOMElement $file): ?array
+function cloverFileCoverage(DOMElement $file, string $root, string $path): ?array
 {
     $statements = [];
+    $methods = [];
 
     foreach ($file->getElementsByTagName('line') as $line) {
-        if ($line->getAttribute('type') !== 'stmt') {
+        $type = $line->getAttribute('type');
+
+        if ($type !== 'stmt' && $type !== 'method') {
             continue;
         }
 
         $statement = cloverStatement($line);
-        $statements[$statement['line']] = $statement['count'];
+
+        if ($type === 'stmt') {
+            $statements[$statement['line']] = $statement['count'];
+        } elseif ($line->hasAttribute('name')) {
+            $methods[$statement['line']] = ['name' => $line->getAttribute('name'), 'count' => $statement['count']];
+        }
     }
 
-    return cloverMetricsCoverage($file, $statements);
+    $metrics = cloverFileMetrics($file);
+
+    if ($metrics === []) {
+        return $statements === [] ? null : $statements;
+    }
+
+    if (count($metrics) !== 1 || preg_match('/^[0-9]+$/', $metrics[0]->getAttribute('statements')) !== 1) {
+        return null;
+    }
+
+    if ((int) $metrics[0]->getAttribute('statements') === count($statements)) {
+        return $statements;
+    }
+
+    return cloverPromotedEmptyConstructorCoverage($metrics[0], $statements, $methods, $root, $path);
 }
 
 /** @return array<string, array<int, int>|null> */
@@ -211,7 +358,7 @@ function cloverCoverage(string $report, string $root): array
         $name = reportPath($file->getAttribute('name'), $root);
 
         if ($name !== null && str_ends_with(strtolower($name), '.php')) {
-            $coverage[$name] = cloverFileCoverage($file);
+            $coverage[$name] = cloverFileCoverage($file, $root, $name);
         }
     }
 
