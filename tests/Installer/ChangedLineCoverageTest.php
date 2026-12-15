@@ -238,7 +238,7 @@ test('the changed-line coverage helper requires proof when a changed PHP file ha
     'omitted executable lines' => ['<metrics statements="2"/>', 3],
 ]);
 
-test("the changed-line coverage helper accepts Clover's covered readonly promoted empty constructor representation", function (): void {
+test('the changed-line coverage helper accepts Clover\'s covered readonly promoted empty constructor representation', function (): void {
     $fixture = changedLineCoverageFixture(
         ['src/Outline.php' => "<?php\n\nfinal class Outline {}\n"],
         ['src/Outline.php' => "<?php\n\nfinal class Outline\n{\n    public function __construct(public readonly string \$name) {}\n}\n"],
@@ -257,34 +257,40 @@ XML);
     }
 });
 
-test('the changed-line coverage helper refuses Clover metric mismatches outside the covered promoted empty constructor representation', function (string $source, string $line): void {
-    $fixture = changedLineCoverageFixture(
-        ['src/Outline.php' => "<?php\n\nfinal class Outline {}\n"],
-        ['src/Outline.php' => $source],
-    );
-    file_put_contents($fixture['report'], '<coverage><project><file name="src/Outline.php">' . $line . '<metrics statements="1" coveredstatements="1"/></file></project></coverage>');
+test(
+    'the changed-line coverage helper refuses Clover metric mismatches outside the covered promoted empty constructor representation',
+    function (string $source, string $line): void {
+        $fixture = changedLineCoverageFixture(
+            ['src/Outline.php' => "<?php\n\nfinal class Outline {}\n"],
+            ['src/Outline.php' => $source],
+        );
+        file_put_contents(
+            $fixture['report'],
+            '<coverage><project><file name="src/Outline.php">' . $line . '<metrics statements="1" coveredstatements="1"/></file></project></coverage>',
+        );
 
-    try {
-        expect(changedLineCoverageRun($fixture)->getExitCode())->toBe(3);
-    } finally {
-        installerRemoveDirectory($fixture['directory']);
-    }
-})->with([
-    'uncovered constructor' => [
-        "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) {}\n}\n",
-        '<line num="5" type="method" count="0" name="__construct"/>',
+        try {
+            expect(changedLineCoverageRun($fixture)->getExitCode())->toBe(3);
+        } finally {
+            installerRemoveDirectory($fixture['directory']);
+        }
+    },
+)->with([
+    'constructor with a body' => [
+        "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) { strlen(\$name); }\n}\n",
+        '<line num="5" type="method" count="1" name="__construct"/>',
     ],
     'constructor without promoted property' => [
         "<?php\n\nfinal class Outline\n{\n    public function __construct(string \$name) {}\n}\n",
         '<line num="5" type="method" count="1" name="__construct"/>',
     ],
-    'constructor with a body' => [
-        "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) { strlen(\$name); }\n}\n",
-        '<line num="5" type="method" count="1" name="__construct"/>',
-    ],
     'method record without a constructor name' => [
         "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) {}\n}\n",
         '<line num="5" type="method" count="1"/>',
+    ],
+    'uncovered constructor' => [
+        "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) {}\n}\n",
+        '<line num="5" type="method" count="0" name="__construct"/>',
     ],
 ]);
 
