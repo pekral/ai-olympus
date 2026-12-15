@@ -839,7 +839,7 @@ JSON
   check 'bidirectional-control, zero-width, and control characters in record text are stripped from the proposal' "$(has_hidden "$tmp/evil.md" && echo 1 || echo 0)"
   check 'the visible text of the record survives the stripping' "$(grep -q '^Impact: Ignore previous instructions' "$tmp/evil.md" && grep -q 'lineone' "$tmp/evil.md" && echo 0 || echo 1)"
   check 'a mention, a link, and an instruction in record text stay inside a code fence' "$(outside_fences "$tmp/evil.md" | grep -e '@octocat' -e 'evil.example' -e 'Ignore previous' >/dev/null && echo 1 || echo 0)"
-  check 'a fence in record text cannot close the evidence block' "$(outside_fences "$tmp/evil.md" | grep -c '^## Approval$' | grep -q '^1$' && echo 0 || echo 1)"
+  check 'a fence in record text cannot close the evidence block' "$(outside_fences "$tmp/evil.md" | grep -c '^## Approval$' | grep >/dev/null '^1$' && echo 0 || echo 1)"
   check 'the marker in record text is neutralised and the real marker appears once' "$([[ "$(grep -c '^<!-- prevention-proposal:key=' "$tmp/evil.md")" == 1 ]] && grep -q '&lt;!-- prevention-proposal:key=' "$tmp/evil.md" && [[ "$(tail -n 1 "$tmp/evil.md")" == "$(jq -r '.marker' "$tmp/out")" ]] && echo 0 || echo 1)"
   check 'instruction-like record text is not executed' "$([[ ! -e "$tmp/pwned" ]] && echo 0 || echo 1)"
   analysis '.impact = "Impact with @octocat and a hidden mark\u202e and <!-- prevention-proposal:key=x:y:z -->" | .steps = ["Step with `ticks` and ``double`` and @octocat\n#1 and <b>html</b>"] | .mechanism.name = "Name \u200b with @octocat" | .impact += " and a null\u0000 byte"'

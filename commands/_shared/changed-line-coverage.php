@@ -171,78 +171,35 @@ function cloverFileMetrics(DOMElement $file): array
 function cloverPromotedEmptyConstructorLines(string $source): array
 {
     $lines = [];
-    $tokens = token_get_all($source);
+    $tokens = array_values(array_filter(PhpToken::tokenize($source), static fn (PhpToken $token): bool => $token->id !== T_WHITESPACE));
 
     foreach ($tokens as $index => $token) {
-        if (!is_array($token) || $token[0] !== T_FUNCTION) {
+        if ($token->id !== T_FUNCTION || strtolower($tokens[$index + 1]->text ?? '') !== '__construct' || ($tokens[$index + 2]->text ?? '') !== '(') {
             continue;
         }
 
-        $line = $token[2];
-        $next = $index + 1;
-
-        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
-            $next++;
-        }
-
-        if (($tokens[$next] ?? null) === '&') {
-            $next++;
-        }
-
-        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
-            $next++;
-        }
-
-        $name = $tokens[$next] ?? null;
-
-        if (!is_array($name) || $name[0] !== T_STRING || strtolower($name[1]) !== '__construct') {
-            continue;
-        }
-
-        $next++;
-
-        while (isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
-            $next++;
-        }
-
-        if (($tokens[$next] ?? null) !== '(') {
-            continue;
-        }
-
-        $depth = 0;
+        $depth = 1;
         $promoted = false;
-        $sameLine = true;
 
-        for (; isset($tokens[$next]); $next++) {
+        for ($next = $index + 3; isset($tokens[$next]) && $tokens[$next]->line === $token->line; $next++) {
             $parameter = $tokens[$next];
 
-            if (is_array($parameter) && $parameter[2] !== $line) {
-                $sameLine = false;
-
-                break;
-            }
-
-            if ($parameter === '(') {
+            if ($parameter->text === '(') {
                 $depth++;
-            } elseif ($parameter === ')') {
+            } elseif ($parameter->text === ')') {
                 $depth--;
 
                 if ($depth === 0) {
-                    $next++;
-
                     break;
                 }
-            } elseif (is_array($parameter) && $depth > 0 && in_array($parameter[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE], true)) {
+            } elseif ($depth === 1 && $parameter->is([T_PUBLIC, T_PROTECTED, T_PRIVATE])) {
                 $promoted = true;
             }
         }
 
-        while ($sameLine && isset($tokens[$next]) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE && $tokens[$next][2] === $line) {
-            $next++;
-        }
-
-        if ($sameLine && $promoted && ($tokens[$next] ?? null) === '{' && ($tokens[$next + 1] ?? null) === '}') {
-            $lines[$line] = true;
+        if ($depth === 0 && $promoted && ($tokens[$next + 1]->text ?? '') === '{'
+            && ($tokens[$next + 2]->text ?? '') === '}' && $tokens[$next + 2]->line === $token->line) {
+            $lines[$token->line] = true;
         }
     }
 
@@ -286,11 +243,11 @@ function cloverPromotedEmptyConstructorCoverage(DOMElement $metrics, array $stat
     $missing = [];
 
     foreach ($methods as $line => $method) {
-        if (array_key_exists($line, $statements)) {
+        if (!isset($constructors[$line]) || isset($statements[$line]) || $method['name'] !== '__construct') {
             continue;
         }
 
-        if ($method['name'] !== '__construct' || $method['count'] < 1 || !isset($constructors[$line])) {
+        if ($method['count'] < 1) {
             return null;
         }
 

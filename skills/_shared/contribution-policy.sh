@@ -250,7 +250,7 @@ self_test() {
   }
 
   expect_line() {
-    if printf '%s\n' "$out" | grep -qxF -- "$2"; then
+    if printf '%s\n' "$out" | grep -xF >/dev/null -- "$2"; then
       pass=$((pass + 1))
       printf 'PASS  %s\n' "$1"
     else
@@ -259,7 +259,7 @@ self_test() {
     fi
   }
   expect_no_line() {
-    if printf '%s\n' "$out" | grep -q -- "$2"; then
+    if printf '%s\n' "$out" | grep >/dev/null -- "$2"; then
       fail=$((fail + 1))
       printf 'FAIL  %s: found %s in:\n%s\n' "$1" "$2" "$out"
     else
