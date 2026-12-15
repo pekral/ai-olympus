@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: Shell checks now consume the entire input of matching pipelines so that an early match cannot cause a writer to fail under `pipefail`.
 - 🐛 **Fixed**: Test-integrity review now emits an explicit candidate for a bounded, validated PNG fixture change, while preserving fail-closed handling for every other binary change. The changed-line coverage helper now accepts only Clover's covered single-line empty promoted-constructor representation when the source structure and file metrics prove it. Per direct request.
 - 📋 **Added**: The documentation is ready to be published as a website at https://pekral.github.io/ai-olympus/, built by GitHub Pages from `master`. It shows the README and the documentation pages, each with its own title and description, plus `llms.txt`, a short project summary for AI assistants. Only those pages and their images are published, and a test fails when a new path is neither published nor excluded. The Composer package names the site as its homepage. The site goes live after the repository owner enables GitHub Pages. (#744)
 - ✨ **Added**: The MySQL review lens checks the index and foreign-key names of every changed migration against the 64-character MySQL limit before merge. It reports the file, the line, the name, and its length, and it lists every construct whose name it cannot compute as a point to verify on MySQL. The checker reads the migrations and the table prefix from git and never runs project code. (#907)

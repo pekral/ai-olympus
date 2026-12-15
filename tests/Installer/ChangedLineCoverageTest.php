@@ -257,6 +257,40 @@ XML);
     }
 });
 
+test('a promoted constructor does not hide coverage of a separate method', function (int $hits, int $expected): void {
+    $fixture = changedLineCoverageFixture(
+        ['src/Outline.php' => "<?php\n\nfinal class Outline {}\n"],
+        ['src/Outline.php' => <<<'PHP'
+<?php
+
+final class Outline
+{
+    public function __construct(public readonly string $name) {}
+    public function name(): string
+    {
+        return $this->name;
+    }
+}
+PHP,
+        ],
+    );
+    $covered = 1 + $hits;
+    file_put_contents($fixture['report'], <<<XML
+<coverage><project><file name="src/Outline.php">
+  <line num="5" type="method" count="1" name="__construct"/>
+  <line num="6" type="method" count="$hits" name="name"/>
+  <line num="8" type="stmt" count="$hits"/>
+  <metrics statements="2" coveredstatements="$covered"/>
+</file></project></coverage>
+XML);
+
+    try {
+        expect(changedLineCoverageRun($fixture)->getExitCode())->toBe($expected);
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
+    }
+})->with(['covered getter' => [1, 0], 'uncovered getter' => [0, 1]]);
+
 test(
     'the changed-line coverage helper refuses Clover metric mismatches outside the covered promoted empty constructor representation',
     function (string $source, string $line): void {
@@ -276,6 +310,10 @@ test(
         }
     },
 )->with([
+    'body starts on a different line' => [
+        "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name)\n    {}\n}\n",
+        '<line num="5" type="method" count="1" name="__construct"/>',
+    ],
     'constructor with a body' => [
         "<?php\n\nfinal class Outline\n{\n    public function __construct(public string \$name) { strlen(\$name); }\n}\n",
         '<line num="5" type="method" count="1" name="__construct"/>',

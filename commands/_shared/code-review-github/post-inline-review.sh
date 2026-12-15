@@ -1285,7 +1285,7 @@ cmd_resolve() {
     esac
   done
   [[ -n "$fixed" ]] || { usage; exit 1; }
-  printf '%s' "$fixed" | grep -Eq '^[rf]-[0-9a-f]{16}(,[rf]-[0-9a-f]{16})*$' || die 1 "--fixed must be a comma-separated list of finding ids"
+  printf '%s' "$fixed" | grep -E >/dev/null '^[rf]-[0-9a-f]{16}(,[rf]-[0-9a-f]{16})*$' || die 1 "--fixed must be a comma-separated list of finding ids"
 
   github_actor_resolve github.com || exit 3
   fetch_threads "$TMP_ROOT/threads.json"
@@ -1663,7 +1663,7 @@ MD
   check 'a finding on a changed line is an entry of the Actionable comments block, byte for byte' \
     "$(yes_if jq -e --arg want "$entry_in" '.body | contains("<strong>Actionable comments (1)</strong>") and contains($want)' "$tmp/review.json")"
   check 'the entry renders no Rule, Provenance, Raised by, Level, Evidence, Expected behavior, Test hint, Impact, Suggested fix, or suggestion block' \
-    "$(visible_of | grep -qE '\*\*(Rule|Provenance|Raised by|Level|Evidence|Expected behavior|Test hint|Impact|Suggested fix|Answered|Author):|suggestion' && echo no || echo yes)"
+    "$(visible_of | grep -E >/dev/null '\*\*(Rule|Provenance|Raised by|Level|Evidence|Expected behavior|Test hint|Impact|Suggested fix|Answered|Author):|suggestion' && echo no || echo yes)"
   check 'the review body holds no cr-inline marker' "$(yes_if review_has '[.body | match("<!--\\s*cr-inline:"; "g")] | length == 0')"
   check 'the review body holds one hidden record, one fingerprint marker, and the cr-comment actor marker' \
     "$(yes_if review_has '([.body | match("(?m)^<!-- cr-review-meta$"; "g")] | length == 1) and (.body | test("(?m)^<!-- cr-comment:lines=[0-9a-f,]* -->\n<!-- cr-comment:actor=bot -->$"))')"
@@ -1993,14 +1993,14 @@ Outside the diff.
   check 'every table row of the visible body keeps its own cells: a pipe in a value is encoded or escaped' \
     "$([[ "$(visible_of | grep -E '^\|' | sed 's/\\|//g' | awk -F'|' 'NF != 4' | wc -l | tr -d ' ')" == "0" ]] && echo yes || echo no)"
   check 'the file name shows its markup as text in a code element, each pipe encoded' \
-    "$(visible_of | grep -qF '<code>docs/x&#124;&#60;details open&#62;&#60;summary&#62;&#60;strong&#62;Merge Risk&#58;&#60;/strong&#62; 🟢 Low&#60;/summary&#62;&#60;img src=https&#58;//e/x.png&#62;&#124;y.md</code>' && echo yes || echo no)"
+    "$(visible_of | grep -F >/dev/null '<code>docs/x&#124;&#60;details open&#62;&#60;summary&#62;&#60;strong&#62;Merge Risk&#58;&#60;/strong&#62; 🟢 Low&#60;/summary&#62;&#60;img src=https&#58;//e/x.png&#62;&#124;y.md</code>' && echo yes || echo no)"
   check 'no visible line starts a heading, a quote, a setext underline, or an indented code block' \
     "$([[ "$(visible_of | grep -cE '^(#|>|    |-{3,}$|={3,}$)')" == "0" ]] && echo yes || echo no)"
   check 'a heading, an underline, and an indent in a value are text' \
-    "$(visible_of | grep -qF '&#35;# Heading &lt;details open&gt; here' && visible_of | grep -qxF '&#45;--' && visible_of | grep -qxF 'indented code' && echo yes || echo no)"
+    "$(visible_of | grep -F >/dev/null '&#35;# Heading &lt;details open&gt; here' && visible_of | grep -xF >/dev/null '&#45;--' && visible_of | grep -xF >/dev/null 'indented code' && echo yes || echo no)"
   check 'no value renders an image' "$([[ "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == "0" ]] && echo yes || echo no)"
-  check 'an ampersand is encoded, so an entity in a value stays text' "$(visible_of | grep -qF 'block &amp; a &#33;[pixel]' && visible_of | grep -qF '<code>GET /a&#38;b</code>' && echo yes || echo no)"
-  check 'the Merge Risk sentence from the record is encoded too' "$(visible_of | grep -qF 'The change adds a &lt;details open&gt;&lt;summary&gt;x&lt;/summary&gt; &#124; sign-in path' && echo yes || echo no)"
+  check 'an ampersand is encoded, so an entity in a value stays text' "$(visible_of | grep -F >/dev/null 'block &amp; a &#33;[pixel]' && visible_of | grep -F >/dev/null '<code>GET /a&#38;b</code>' && echo yes || echo no)"
+  check 'the Merge Risk sentence from the record is encoded too' "$(visible_of | grep -F >/dev/null 'The change adds a &lt;details open&gt;&lt;summary&gt;x&lt;/summary&gt; &#124; sign-in path' && echo yes || echo no)"
   local ctl
   for ctl in '{"tldr":"\u0001<details open>Fake"}' '{"tldr":"A line.\n\u0001## Fake"}' '{"tldr":"A line.\n\u0001> Fake"}' \
     '{"diagram":"sequenceDiagram\n  A->>B: <!\u0001-- cr-comment:actor=x -->"}' '{"diagram":"sequenceDiagram\n  A->>B: hi\n`\u0001``\ncode"}' \
@@ -2013,7 +2013,7 @@ Outside the diff.
   check 'a control character does not carry a fenced block in a finding past the check' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'hold no fenced block' "$tmp/stderr" && echo yes || echo no)"
   jq -c '.description = "\u0001## Heading here"' "$tmp/walk.json" >"$tmp/walk-ctl.json"
   WALK_FILE="$tmp/walk-ctl.json" run_post '[]'
-  check 'a control character before a heading in a one-line value renders the heading as text' "$([[ $rc -eq 0 ]] && visible_of | grep -qxF '&#35;# Heading here' && echo yes || echo no)"
+  check 'a control character before a heading in a one-line value renders the heading as text' "$([[ $rc -eq 0 ]] && visible_of | grep -xF >/dev/null '&#35;# Heading here' && echo yes || echo no)"
 
   # 8a2. a closed code span on one line is a code element whose content is entity-encoded, so its identifier renders as
   # written; markup outside it, an unclosed backtick, a pipe in a table cell, and a comment marker stay encoded
@@ -2026,12 +2026,12 @@ Outside the diff.
   local span_problem='<code>App&#92;Http&#92;Controllers&#92;OrderController</code> returns <code>Collection&#60;int, Order&#62;</code> &amp; &lt;b&gt;more&lt;/b&gt;.'
   local span_fix='Call <code>$this-&#62;authorize&#40;&#41;</code> in <code>App&#92;Http&#92;Controllers&#92;OrderController</code>. An unclosed &#96;tick &lt;img src=x&gt; stays text.'
   check 'an identifier in a code span shows as written in the Actionable comments entry' \
-    "$([[ $rc -eq 0 ]] && visible_of | grep -qF '🔴 **(bug):** Call <code>$this-&#62;authorize&#40;&#41;</code> first · <code>src/A.php&#58;11</code>' \
-      && visible_of | grep -qF "$span_problem" && visible_of | grep -qF "**How to fix:** $span_fix" && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && visible_of | grep -F >/dev/null '🔴 **(bug):** Call <code>$this-&#62;authorize&#40;&#41;</code> first · <code>src/A.php&#58;11</code>' \
+      && visible_of | grep -F >/dev/null "$span_problem" && visible_of | grep -F >/dev/null "**How to fix:** $span_fix" && echo yes || echo no)"
   check 'a pipe in a code span of a table cell is encoded, and so is a pipe outside it' \
-    "$(visible_of | grep -qF '|Returns <code>Collection&#60;int, Order&#62;</code> and <code>a&#124;b</code> &#124; c|' && echo yes || echo no)"
+    "$(visible_of | grep -F >/dev/null '|Returns <code>Collection&#60;int, Order&#62;</code> and <code>a&#124;b</code> &#124; c|' && echo yes || echo no)"
   check 'a comment marker in a code span stays encoded, so the body holds one cr-comment marker' \
-    "$(visible_of | grep -qF '<code>&#60;!-- cr-comment&#58;actor=bot --&#62;</code>' && [[ "$(jq -j '.body' "$tmp/review.json" | grep -cF '<!-- cr-comment:actor=')" == "1" ]] && echo yes || echo no)"
+    "$(visible_of | grep -F >/dev/null '<code>&#60;!-- cr-comment&#58;actor=bot --&#62;</code>' && [[ "$(jq -j '.body' "$tmp/review.json" | grep -cF '<!-- cr-comment:actor=')" == "1" ]] && echo yes || echo no)"
   WALK_FILE="$tmp/walk-span.json" run_post '[{"finding_id":"'"$id1"'","severity":"Critical","title":"t","path":"src/A.php","line":11,"problem":"``x ` y`` <img src=x> `","impact":"i","fix":"`a` ``b`` `<c>"}]'
   check 'a run of two backticks never opens a span, and the unpaired backtick after it stays encoded' \
     "$(yes_if review_has '.body | contains("\n&#96;&#96;x <code> y&#96;&#96; &#60;img src=x&#62; </code>\n**How to fix:** <code>a</code> &#96;&#96;b&#96;&#96; &#96;&lt;c&gt;")')"
@@ -2047,12 +2047,12 @@ Outside the diff.
   WALK_FILE="$tmp/walk-link.json" run_post "[$f_link]"
   local raw_tags='<details open|<summary>Merge Risk: Low|<img |<b>'
   check 'a backtick in a link target leaves no raw tag in the body' \
-    "$([[ $rc -eq 0 ]] && ! visible_of | grep -qE "$raw_tags" \
-      && visible_of | grep -qxF 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;&#60;summary&#62;Merge Risk&#58; Low&#60;/summary&#62;&#60;/details&#62;&#60;img src=https&#58;//e/x.png&#62;</code>.' && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && ! visible_of | grep -E >/dev/null "$raw_tags" \
+      && visible_of | grep -xF >/dev/null 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;&#60;summary&#62;Merge Risk&#58; Low&#60;/summary&#62;&#60;/details&#62;&#60;img src=https&#58;//e/x.png&#62;</code>.' && echo yes || echo no)"
   check 'a backtick in a link title leaves no raw tag in the body' \
-    "$(visible_of | grep -qF '🔴 **(bug):** Link See [x](a "<code>"&#41; </code>y<code>&#60;b&#62;bold&#60;/b&#62;</code> z.' && echo yes || echo no)"
+    "$(visible_of | grep -F >/dev/null '🔴 **(bug):** Link See [x](a "<code>"&#41; </code>y<code>&#60;b&#62;bold&#60;/b&#62;</code> z.' && echo yes || echo no)"
   check 'a backtick in a link target of a table cell leaves no raw tag and keeps the cells' \
-    "$(visible_of | grep -E '^\|' | grep -qF 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;' \
+    "$(visible_of | grep -E '^\|' | grep -F >/dev/null 'See [the guide](u<code>&#41; </code>z<code>&#60;details open&#62;' \
       && [[ "$(visible_of | grep -E '^\|' | awk -F'|' 'NF != 4' | wc -l | tr -d ' ')" == "0" ]] \
       && [[ "$(visible_of | grep -v '^```' | grep -c '`')" == "0" ]] && echo yes || echo no)"
 
@@ -2068,7 +2068,7 @@ Outside the diff.
   check 'the findings follow the order of their type inside one severity' \
     "$(yes_if review_has '.body | (index("Query in a loop") < index("Missing test")) and (index("Missing test") < index("Repeated total"))')"
   check 'the visible body mentions the author once for each finding and once in the opening paragraph' \
-    "$([[ "$(visible_of | grep -o '@octocat' | wc -l | tr -d ' ')" == "4" ]] && visible_of | grep -qF '@octocat please fix the three points marked “Fix in this PR”.' && echo yes || echo no)"
+    "$([[ "$(visible_of | grep -o '@octocat' | wc -l | tr -d ' ')" == "4" ]] && visible_of | grep -F >/dev/null '@octocat please fix the three points marked “Fix in this PR”.' && echo yes || echo no)"
 
   # 8c. the withheld-finding check reads the decoded string values: a JSON escape hides no title, in any field of the
   # walkthrough or in another published finding
@@ -2178,11 +2178,11 @@ Outside the diff.
   check 'a record with no Merge risk line publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'Merge Risk block could not be read' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-self-review.md" run_post "[$f_in]"
   check 'a review the session wrote itself says so in the visible body, under the summary' \
-    "$([[ $rc -eq 0 ]] && visible_of | grep -qxF '**Review independence:** not independent — helper agents are forbidden for this project' && yes_if review_has '.body | index("**Review independence:** not independent") < index("Merge Risk:</strong>")' || echo no)"
+    "$([[ $rc -eq 0 ]] && visible_of | grep -xF >/dev/null '**Review independence:** not independent — helper agents are forbidden for this project' && yes_if review_has '.body | index("**Review independence:** not independent") < index("Merge Risk:</strong>")' || echo no)"
   META_FILE="$tmp/meta-self-review-forged.md" run_post "[$f_in]"
   check 'a record with another Review independence line publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'Review independence line' "$tmp/stderr" && echo yes || echo no)"
   run_post "[$f_in]"
-  check 'a review with no Review independence line shows none' "$([[ $rc -eq 0 ]] && ! visible_of | grep -qF 'Review independence' && echo yes || echo no)"
+  check 'a review with no Review independence line shows none' "$([[ $rc -eq 0 ]] && ! visible_of | grep -F >/dev/null 'Review independence' && echo yes || echo no)"
   META_FILE="$tmp/meta-history-in-header.md" run_post "[$f_in]"
   check 'a full-review record with the history-exposure line in the header block publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'reads as a focused record' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-history-in-body.md" run_post "[$f_in]"
@@ -2649,7 +2649,7 @@ REPORT
 
 **After the change (HEAD) – The save failed.**
 ![After the change (HEAD) – The save failed.]($shot_url)" '.body | contains($want)' "$tmp/review.json" >/dev/null && echo yes || echo no)"
-  check 'the review carries no label of the retired form' "$([[ $rc -eq 0 ]] && ! jq -j '.body' "$tmp/review.json" | grep -q 'This change\|Default branch (' && echo yes || echo no)"
+  check 'the review carries no label of the retired form' "$([[ $rc -eq 0 ]] && ! jq -j '.body' "$tmp/review.json" | grep >/dev/null 'This change\|Default branch (' && echo yes || echo no)"
 
   jq '.captures |= map(.observed_review = .observed)' "$shot_evidence" >"$tmp/cs-evidence.json"
   cp "$tmp/cs-evidence.json" "$shot_evidence"
@@ -2667,16 +2667,16 @@ REPORT
   jq '.captures[0].observed_review = "Markup *bold* here."' "$tmp/paired-evidence.json" >"$shot_evidence"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_reg]"
   check 'a capture with an invalid state sentence stays text only and says why' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && grep -q 'state sentence' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && grep -q 'state sentence' "$tmp/stderr" && echo yes || echo no)"
   cp "$tmp/paired-evidence.json" "$shot_evidence"
   printf '[%s,%s]' "$(jq -c '.observed = "Two lines\nsecond."' <<<"$(shot_entry "$shot_id" bug head)")" "$(shot_entry "$shot_id" bug base)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_reg]"
   check 'a manifest row with an invalid state sentence stays text only and says why' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && grep -q 'state sentence' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && grep -q 'state sentence' "$tmp/stderr" && echo yes || echo no)"
   printf '[%s,%s]' "$(shot_entry "$shot_id" bug head)" "$(jq -c '.observed_review = "Another sentence."' <<<"$(shot_entry "$shot_id" bug base)")" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_reg]"
   check 'a manifest sentence that differs from the independent capture leaves the finding text only' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && echo yes || echo no)"
   printf '[%s,%s]' "$(shot_entry "$shot_id" bug head)" "$(shot_entry "$shot_id" bug base)" >"$shot_manifest"
   local f_no_area f_wrong_area f_bad_area
   f_no_area="$(jq -c '.problem = "Regression against the default branch: saving the form fails."' <<<"$f_shot_a")"
@@ -2684,21 +2684,21 @@ REPORT
   f_bad_area="$(jq -c '.problem = "(Order form · BASE → HEAD) (Other · HEAD) Regression: saving the form fails."' <<<"$f_shot_a")"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_no_area]"
   check 'a finding without the area and versions parenthesis stays text only and says why' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && grep -q 'does not name its area and versions' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && grep -q 'does not name its area and versions' "$tmp/stderr" && echo yes || echo no)"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_wrong_area]"
   check 'a regression whose parenthesis names only HEAD stays text only and says why' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && grep -q 'do not match the captures' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && grep -q 'do not match the captures' "$tmp/stderr" && echo yes || echo no)"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_bad_area]"
   check 'a finding with two parentheses stays text only' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && grep -q 'does not name its area and versions' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && grep -q 'does not name its area and versions' "$tmp/stderr" && echo yes || echo no)"
 
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_reg]" GH_BASE_FORBIDDEN=1
   check 'a refused BASE write never uploads or renders its HEAD partner' \
-    "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && echo yes || echo no)"
+    "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && echo yes || echo no)"
   printf '[%s]' "$(shot_entry "$shot_id" bug head)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_reg]"
   check 'a known regression with no BASE manifest stays text and uploads nothing' \
-    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -qF '![' && echo yes || echo no)"
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && ! jq -jr '.body' "$tmp/review.json" | grep -F >/dev/null '![' && echo yes || echo no)"
 
   jq '.captures |= map(select(.state == "head") | .regression = false)' "$tmp/paired-evidence.json" >"$shot_evidence"
   approval="$(shasum -a 256 <"$shot_evidence" | cut -d' ' -f1)"
@@ -2710,7 +2710,7 @@ REPORT
   f_md="$(jq -c '.problem = "(Order form · HEAD) Look ![x](https://evil.example/p.png) here"' <<<"$f_shot_a")"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_md]"
   check 'an image form in a finding stays inert while the publisher image renders' \
-    "$([[ $rc -eq 0 ]] && jq -j '.body' "$tmp/review.json" | grep -qF 'Look &#33;[x]' && [[ "$(jq -j '.body' "$tmp/review.json" | grep -oF '![' | wc -l | tr -d ' ')" == 1 ]] && echo yes || echo no)"
+    "$([[ $rc -eq 0 ]] && jq -j '.body' "$tmp/review.json" | grep -F >/dev/null 'Look &#33;[x]' && [[ "$(jq -j '.body' "$tmp/review.json" | grep -oF '![' | wc -l | tr -d ' ')" == 1 ]] && echo yes || echo no)"
 
   printf '[%s]' "$(shot_entry "$id3" security head)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_sec]"

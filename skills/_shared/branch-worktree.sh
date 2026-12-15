@@ -403,7 +403,7 @@ SH
   out="$(run remove --path "$wt" --lock-pid 4242 2>/dev/null)"
   rc=$?
   check 'remove unlocks the lock of the named pid and removes the worktree' \
-    "$([[ $rc -eq 0 && "$out" == "worktree=$wt removed=yes" && ! -e "$repo/$wt" ]] && ! git -C "$repo" worktree list | grep -q agent-test && echo yes || echo no)"
+    "$([[ $rc -eq 0 && "$out" == "worktree=$wt removed=yes" && ! -e "$repo/$wt" ]] && ! git -C "$repo" worktree list | grep >/dev/null agent-test && echo yes || echo no)"
   check 'remove runs no hook and no file-system monitor of the branch' "$([[ ! -e "$proof" ]] && echo yes || echo no)"
   out="$(run remove --path "$wt" 2>/dev/null)"
   check 'remove of a path that is gone is done' "$([[ $? -eq 0 && "$out" == "worktree=$wt removed=absent" ]] && echo yes || echo no)"
@@ -508,7 +508,7 @@ self_test_programs() {
   prog="$tmp/prog"
   proof="$tmp/proof"
   wt=.claude/worktrees/agent-cr-gh-2-review
-  git help -c 2>/dev/null | grep -qx 'hook\.<friendly-name>\.command' && hooks=yes
+  git help -c 2>/dev/null | grep -x >/dev/null 'hook\.<friendly-name>\.command' && hooks=yes
 
   check() {
     if [[ "$2" != "yes" ]]; then
@@ -790,7 +790,7 @@ self_test_worktree_only_config() {
     run open --path "$created" --head "$head_signed" >/dev/null 2>&1
     rc=$?
     listed=no
-    git -C "$prog" -c core.hooksPath=/dev/null worktree list --porcelain | grep -qF -- "$created" && listed=yes
+    git -C "$prog" -c core.hooksPath=/dev/null worktree list --porcelain | grep -F >/dev/null -- "$created" && listed=yes
     check 'open refuses such a hook for a new worktree and leaves no worktree behind' \
       "$([[ $rc -eq 3 && $listed == no && ! -e "$prog/$created" ]] && quiet && echo yes || echo no)"
   fi
