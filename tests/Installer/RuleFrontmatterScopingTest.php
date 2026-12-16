@@ -537,7 +537,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // round binds the exact observed scenario report to its rendered review record.
         // Re-baselined: publication of the verified review moves to April.
         // Re-baselined: a stacked pull request takes its round-1 range and fingerprint from the tip of its own base branch (#911).
-        'rules/code-review/general.md' => '3abeee9c842900b57cf9b03f853ad28485bf1f36ef02d71b50566c34f9064428',
+        // Re-baselined: the executed reproducer runs before the consolidation and copies its assertion verbatim from the failing output.
+        'rules/code-review/general.md' => '903e48ccb341bfec03730c9422075adaa0aeafbe8323c24850d20564ab6c79ce',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

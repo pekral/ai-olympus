@@ -163,6 +163,22 @@ REVIEW_BINDING = {"review_pr", "review_home", "review_id", "review_body_sha256"}
 MEDIA_BINDING = REVIEW_BINDING | {"qa_sha256"}
 
 
+def operation_target(plan):
+    """The ledger name of the one operation a publication context binds."""
+    site, key = re.fullmatch(ISSUE, plan["issue"]).groups()
+    if plan["mode"] == "operator-edit":
+        operation = f'edit/{plan["comment_id"]}/{plan.get("previous_sha256", plan.get("previous_updated"))}'
+    else:
+        operation = f'create/{plan["review_home"]}/{plan["review_id"]}'
+    return f'jira summary publication {site}/{key}/{plan["issue_id"]}/{operation}'
+
+
+def operation_verified(ledger, target):
+    """True when the run ledger holds the verified end of that operation: it is finished, never in flight."""
+    ledger.seek(0)
+    return any(line.rstrip("\n").split("|")[2:] == ["external-write", target, "publication verified (exit 0)"] for line in ledger)
+
+
 def prepare_report(snapshot_path, wiki_path, review_path, *, edit):
     snapshot = publication_context(Path(snapshot_path).absolute())
     review = publication_context(Path(review_path).absolute())
@@ -191,8 +207,15 @@ def prepare_report(snapshot_path, wiki_path, review_path, *, edit):
         context = context_file(file)
         require(not run_bytes("git", "ls-files", "--", str(context)).strip(), "publication context is tracked")
         if context.exists() or context.is_symlink():
-            require(same_json(publication_context(context), plan), "publication context already names another operation")
-        else:
+            existing = publication_context(context)
+            if not same_json(existing, plan):
+                target = operation_target(existing)
+                # A verified operation is finished, so the next one replaces its context. An operation that is not
+                # verified may still be in flight and keeps it.
+                require(operation_verified(ledger, target),
+                        f"{context.name} names another operation that the ledger does not show as verified: {target}")
+                context.unlink()
+        if not (context.exists() or context.is_symlink()):
             with tempfile.NamedTemporaryFile(dir=context.parent, delete=False) as prepared:
                 try:
                     prepared.write(json.dumps(plan, separators=(",", ":")).encode())
@@ -762,8 +785,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 5 and sys.argv[1] in ("--prepare-edit", "--prepare-create"):
         try:
             prepare_report(*sys.argv[2:], edit=sys.argv[1] == "--prepare-edit")
-        except FAILED_READ:
-            print("jira-summary: edit publication context unavailable", file=sys.stderr)
+        except FAILED_READ as error:
+            print("jira-summary: edit publication context unavailable" + (": " + str(error) if isinstance(error, Unconfirmed) else ""), file=sys.stderr)
             sys.exit(3)
     elif len(sys.argv) == 6 and sys.argv[1] == "--snapshot-edit":
         try:

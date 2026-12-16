@@ -210,6 +210,10 @@ def fake_github(args):
         path = endpoint.split("/contents/")[1].split("?")[0]
         image = Path(read(root / "assets")[path]).read_bytes()
         if "Accept: application/vnd.github.raw+json" in args:
+            # gh 2.107 cannot transform a binary body of this media type: it exits 1 with no bytes.
+            print("transform: short source buffer", file=sys.stderr)
+            sys.exit(1)
+        if "Accept: application/vnd.github.raw" in args:
             sys.stdout.buffer.write(image)
         elif "--jq" in args:
             print(len(image))
@@ -480,6 +484,16 @@ esac
                 calls = (root / "calls").read_text().splitlines()
                 assert calls.count("POST " + ISSUE_PATH + "/comment") == 0
                 assert calls.count("PUT " + ISSUE_PATH + "/comment/17") == 1
+                # The verified operation is finished, so the next one replaces its context. A second one that nothing
+                # verified keeps the context and the refusal names the file and the operation.
+                save(snapshot, {**identity, "previous_updated": main_report["updated"]})
+                renewed = launch(root, mode, ["--prepare-edit", str(snapshot), str(source), str(approved)], "jira_comment_api.py")
+                assert renewed.returncode == 0 and read(context)["previous_updated"] == main_report["updated"], renewed.stderr
+                save(snapshot, {**identity, "previous_updated": "2026-11-20T10:09:00.000+0000"})
+                refused = launch(root, mode, ["--prepare-edit", str(snapshot), str(source), str(approved)], "jira_comment_api.py")
+                assert refused.returncode == 3 and "fixture.jira-publication.json names another operation" in refused.stderr, refused.stderr
+                assert "does not show as verified" in refused.stderr and "/edit/17/" + main_report["updated"] in refused.stderr
+                assert read(context)["previous_updated"] == main_report["updated"]
                 return
             result = launch(root, mode, ["--create", "--questions-only", main_report["updated"], KEY, str(questions)])
             assert result.returncode == 0 and result.stdout.strip() == URL + "?focusedCommentId=18", result.stderr
@@ -669,7 +683,7 @@ esac
             elif mode == "sentence-mismatch":
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
                 first, second = [item["content"] for item in findings["content"][1]["content"]]
-                assert len(first) == 4 and len(second) == 8 and "lacks a unique verified capture" in result.stderr
+                assert len(first) == 4 and len(second) == 8 and "the state sentence of the manifest differs from the independent capture" in result.stderr
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 2 + ["POST " + ISSUE_PATH + "/comment"]
             elif mode in ("no-base", "late-base"):
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")
