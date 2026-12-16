@@ -365,6 +365,13 @@ def reject_duplicate(comments, document):
               data=json.dumps({"comments": comments, "documents": [document, present_review_summary(document)]}).encode())
 
 
+def require_stored_media_preserved(previous):
+    """An edit that attaches no approved capture would drop the media the stored comment shows, so it is refused."""
+    require(run_bytes("jq", 'any(.. | objects; .type | IN("media", "mediaInline", "mediaSingle", "mediaGroup"))',
+                      data=json.dumps(previous).encode()).strip() == b"false",
+            "the stored report has media that must be preserved")
+
+
 def baseline_current(repo, branch, revision):
     try:
         return default_branch(repo) == branch and baseline_revision(repo, branch) == revision
@@ -380,7 +387,7 @@ def prepare_media(binding, slug, manifest, approval, document, work, source, ses
         raise
     except FAILED_READ:
         print("jira-summary: no eligible verified images", file=sys.stderr)
-        return
+        return 0
 
     site, actor, header = session
     prepared = []
@@ -402,6 +409,7 @@ def prepare_media(binding, slug, manifest, approval, document, work, source, ses
             continue
         prepared.append((fid, state, item, name, data, digest, media, revision, regression, caption))
 
+    attached = 0
     if prepared:
         inventory = attachment_inventory(binding["key"], site, issue_id, header=header)
         confirmed = []
@@ -427,7 +435,9 @@ def prepare_media(binding, slug, manifest, approval, document, work, source, ses
                 print("jira-summary: regression pair incomplete after readback; text only", file=sys.stderr)
                 continue
             attach_media(item, media, caption)
+            attached += 1
     revalidate(pr, binding["key"], head, repo, number, review, work, jira_has_pr=jira_has_pr)
+    return attached
 
 
 def bound_review(plan, key, work, jira_has_pr):
@@ -683,9 +693,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     return 0
                 if not previous_path and not with_media:
                     stage = "previous-comment media must be preserved"
-                    require(run_bytes("jq", 'any(.. | objects; .type | IN("media", "mediaInline", "mediaSingle", "mediaGroup"))',
-                                      data=json.dumps(previous).encode()).strip() == b"false",
-                            "the stored report has media that must be preserved")
+                    require_stored_media_preserved(previous)
                 evidence += " prior " + plan[previous_field]
             else:
                 marker = "cr-comment:actor=" + digest
@@ -713,9 +721,14 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                         check_comment(fetch(site, path, header), comment_id, actor, previous, service_desk=service_desk, updated=updated)
                     reserve()
 
+                attached = 0
                 if with_media:
-                    prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document, work,
-                                  source, session, issue_id, locked, before_upload, jira_has_pr=jira_has_pr)
+                    attached = prepare_media({"site": site, "key": key, "account": actor}, slug, manifest, plan["qa_sha256"], document,
+                                             work, source, session, issue_id, locked, before_upload, jira_has_pr=jira_has_pr)
+                if with_media and comment_id and not previous_path and not attached:
+                    stage = "previous-comment media must be preserved"
+                    require_stored_media_preserved(previous)
+                    stage = "review"
                 if not comment_id:
                     stage = "comment-snapshot"
                     comments, before = comment_snapshot(site, path, header)

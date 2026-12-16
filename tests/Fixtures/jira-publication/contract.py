@@ -547,7 +547,7 @@ esac
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
                            "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
                            "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media",
-                           "rest-edit-add-media", "rest-edit-protect-media")
+                           "rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
                     pull_requests=["7"], wiki_sha256=digest(source.read_bytes()))
@@ -578,7 +578,7 @@ esac
                 source.write_bytes(source.read_bytes().replace(opening, opening + question + answer, 1))
                 plan["wiki_sha256"] = digest(source.read_bytes())
             if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media",
-                        "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media"):
+                        "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture"):
                 plan.pop("previous_sha256")
                 plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
                 old["updated"] = "2026-11-20T10:02:00.000+0000" if mode == "rest-edit-stale" else plan["previous_updated"]
@@ -587,7 +587,7 @@ esac
                     plan["wiki_sha256"] = digest(source.read_bytes())
                 else:
                     old["body"]["content"][0]["content"][0]["text"] += " Manually edited in Jira."
-                if mode in ("rest-edit-with-media", "rest-edit-protect-media"):
+                if mode in ("rest-edit-with-media", "rest-edit-protect-media", "rest-edit-no-capture"):
                     media = {"type": "media", "attrs": {"id": media_id("1")}}
                     old["body"]["content"].insert(-1, {"type": "mediaSingle", "content": [media]})
                 if mode == "rest-edit-with-inline-media":
@@ -610,8 +610,8 @@ esac
                 capture["sha256"] = digest(image.read_bytes())
                 save(proof, changed)
             arguments = ["--create", "--screenshots", str(manifest), "--slug", "fixture"]
-        if mode in ("rest-edit-add-media", "rest-edit-protect-media"):
-            review_sha = build_review(root, captured=True, legacy=False)
+        if mode in ("rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture"):
+            review_sha = build_review(root, captured=mode != "rest-edit-no-capture", legacy=False)
             proof = run / "fixture.screenshot-evidence.json"
             plan.update(review_pr=PULL, review_id="9", qa_sha256=digest(proof.read_bytes()), review_home="review", review_body_sha256=review_sha)
             arguments += ["--screenshots", str(manifest), "--slug", "fixture"]
@@ -640,7 +640,7 @@ esac
         elif mode == "edit-dropped-question":
             assert result.returncode == 3 and "prior questions must keep their exact text" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media"):
+        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-no-capture"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
         elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "rest-edit-protect-media", "edit-answers", "media", "legacy-review", "text", "concurrent",
