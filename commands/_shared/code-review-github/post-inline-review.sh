@@ -362,7 +362,9 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.do_not_file_publicly == null or (.do_not_file_publicly | type) == "boolean"; "do_not_file_publicly must be a boolean")
     | req((.behavioral | type) == "boolean"; "classify each finding as behavioral true or false")
     | req((.behavioral == true or .type == "bug") == (.reproducer != null);
-        "a behavioral claim requires an executed reproducer; put the unproven claim under Not verified")
+        "finding \(.finding_id // .title // "without an id"): " + (if .reproducer == null
+          then "a behavioral claim requires an executed reproducer; run it on the reviewed head before publishing and copy the failing assertion verbatim from its output into reproducer.assertion, or put the unproven claim under Not verified"
+          else "carries a reproducer although it is neither a bug nor a behavioral claim" end))
     | req(.reproducer == null or (.reproducer |
         type == "object" and keys == ["assertion", "code", "command", "head", "language", "outcome"]
         and .head == $head and .outcome == "assertion-failed"
@@ -370,7 +372,7 @@ req(type == "array"; "the findings document must be a JSON array")
         and (.code | isstr(4000) and test("\\S") and (. == printable) and (split("\n") | length <= 60))
         and ([.code,.command,.assertion] | all(type == "string" and (test("<!--|-->|--!>|[\\p{Cf}]") | not)))
         and (.command | isstr(500)) and (.assertion | isstr(1000)));
-        "the reproducer needs bounded code and the observed failing assertion on the reviewed head; put an unverified claim under Not verified")
+        "finding \(.finding_id // .title // "without an id"): the reproducer needs bounded code and the observed failing assertion on the reviewed head; put an unverified claim under Not verified")
     | req(.type == null or (.type | IN("bug", "tests", "refactor", "performance", "documentation", "security", "question")); "type must be bug, tests, refactor, performance, documentation, security, or question when set")
     | req((.rule | optstr) and (.provenance | optstr) and (.impact | optstr) and (.evidence | optstr) and (.expected_behavior | optstr) and (.test_hint | optstr) and (.answered | optstr); "rule, provenance, impact, evidence, expected_behavior, test_hint, and answered must be 1 to 4000 characters when set")
     | req([.title, .problem, .impact, .fix, .existing, .follow_up_reason] | map(select(. != null) | printable) | all(nocode); "a review carries no code: title, problem, impact, fix, existing, and follow_up_reason hold no fenced block")
@@ -798,15 +800,18 @@ publish_screenshots() {
   local manifest="$1" slug="$2" commit="$3" approval="$4" language="$5" pr_url guard_out ok entry fid state file url n i
   pr_url="https://github.com/${NWO}/pull/${NUMBER}"
   [[ -r "$manifest" ]] || { echo "$PROG: screenshots skipped: the manifest cannot be read; the findings stay text only" >&2; return 0; }
-  guard_out="$(bash "$SCREENSHOT_GUARD" manifest "$manifest" "$slug" 2>/dev/null)" \
-    || { echo "$PROG: screenshots skipped: the manifest is not a valid screenshot manifest; the findings stay text only" >&2; return 0; }
+  guard_out="$(bash "$SCREENSHOT_GUARD" manifest "$manifest" "$slug" 2>"$TMP_ROOT/guard.err")" \
+    || { echo "$PROG: screenshots skipped: the manifest is not a valid screenshot manifest ($(head -c 300 "$TMP_ROOT/guard.err")); the findings stay text only" >&2; return 0; }
   jq -r '.skipped[] | "screenshot skipped for \(.finding_id): \(.reason); the finding stays text only"' <<<"$guard_out" | sed "s/^/$PROG: /" >&2
   # A screenshot belongs to a published finding of the same type that is not withheld.
   local evidence regressions
   evidence="$(dirname -- "$manifest")/$slug.screenshot-evidence.json"
-  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" 2>/dev/null ||
-     ! grep -Fxq "**Reviewed revision:** $commit" "$TMP_ROOT/meta.md"; then
-    echo "$PROG: screenshots skipped: independent QA evidence does not match the authorized digest or revision; text only" >&2
+  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
+    echo "$PROG: screenshots skipped: independent QA evidence does not match the authorized digest ($(head -c 300 "$TMP_ROOT/guard.err")); text only" >&2
+    return 0
+  fi
+  if ! grep -Fxq "**Reviewed revision:** $commit" "$TMP_ROOT/meta.md"; then
+    echo "$PROG: screenshots skipped: the record of the review has no line \"**Reviewed revision:** $commit\"; text only" >&2
     return 0
   fi
   if ! bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/review-findings.jsonl" 2>/dev/null; then
@@ -822,8 +827,8 @@ publish_screenshots() {
     {findings: [$reviewed[] | . as $r | {finding_id: $r.finding_id, file: $r.file, line: $r.line,
         text: ([$cls[0][] | select(.f.finding_id == $r.finding_id) | .f.title + " " + .f.problem] | first // "")}],
      failed_steps: [$failed | split("\n")[] | select(length > 0) | split("\t") | {step: .[0], viewport: .[1]}]}' >"$TMP_ROOT/review.json"
-  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" --review "$TMP_ROOT/review.json" >"$TMP_ROOT/evidence.json" 2>/dev/null; then
-    echo "$PROG: the capture record is invalid; text only" >&2
+  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" --review "$TMP_ROOT/review.json" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
+    echo "$PROG: the capture record is invalid ($(head -c 300 "$TMP_ROOT/guard.err")); text only" >&2
     return 0
   fi
   jq -r '.refused[] | "screenshot skipped for \(.finding_id): \(.reason); the finding stays text only"' "$TMP_ROOT/evidence.json" | sed "s/^/$PROG: /" >&2
@@ -850,8 +855,26 @@ publish_screenshots() {
       | add // []
       | sort_by(.state == "head")' <<<"$guard_out")" || { echo "$PROG: the capture record is invalid; text only" >&2; return 0; }
   regressions="$(jq -c '[.[] | select(.regression == true) | .finding_id] | unique' <<<"$ok")"
-  jq -r --argjson ok "$ok" '[.accepted[] | select(.finding_id | IN($ok[].finding_id) | not) | .finding_id] | unique[]
-    | "screenshot skipped for \(.): the finding is withheld, has another type than the manifest, has another state sentence than the independent capture, or lacks a complete verified regression pair; the finding stays text only"' <<<"$guard_out" | sed "s/^/$PROG: /" >&2
+  # The first condition an entry fails is its reason; the guard prints the refusal of a whole capture group above.
+  jq -r --argjson ok "$ok" --arg pr "$pr_url" --arg head "$commit" --slurpfile cls "$TMP_ROOT/classified.json" --slurpfile raw "$TMP_ROOT/findings.raw" \
+    --slurpfile reviewed "$TMP_ROOT/review-findings.jsonl" --slurpfile qa "$TMP_ROOT/evidence.json" '
+    def why($e):
+      [$reviewed[] | select(.finding_id == $e.finding_id)] as $records
+      | [$cls[0][] | select(.f.finding_id == $e.finding_id)] as $found
+      | [$raw[0][] | select(.finding_id == $e.finding_id)] as $source
+      | [$qa[0].approved[] | select(.finding_id == $e.finding_id and .state == $e.state)] as $captures
+      | if ($records | length) != 1 then "the finding_id is not in the published review record (record ids: \([$reviewed[].finding_id] | join(", "))); a capture carries the r- id that the record gives its finding"
+        elif ($records | all(.revision == $head and .status == "new" and .security == false and .splinter_provenance == "not-splinter") | not) then "the published finding is not a new, non-security finding of the reviewed head"
+        elif ($source | any(.type != $e.finding_type)) then "the manifest type \($e.finding_type) differs from the published finding type \($source[0].type)"
+        elif ($found | length) != 1 or ($found | all(.class == "listed" and .f.withhold == false) | not) then "the finding is withheld from the public review"
+        elif ($source | all(.type == $e.finding_type and .do_not_file_publicly != true and ((.raised_by // "") | test("splinter|leonardo-security|both") | not) and ((.rule // "") | contains("rules/security/") | not)) | not) then "the finding is a security finding or is marked do_not_file_publicly"
+        elif $qa[0].target != $pr or $qa[0].reviewed_head != $head then "the independent QA evidence is of another pull request or head"
+        elif ($captures | length) != 1 then "the independent QA evidence approves \($captures | length) captures of the \($e.state) state, one is required (a refusal of the guard above names the rule)"
+        elif ($captures[0].finding_type != $e.finding_type or $captures[0].file != $e.file) then "the finding_type or file of the manifest differs from the independent capture"
+        elif ($captures[0].observed != $e.observed or $captures[0].observed_review != $e.observed_review) then "the state sentence of the manifest differs from the independent capture"
+        else "the regression pair is incomplete: an approved base and an approved head capture of the same step are both required" end;
+    .accepted[] | select(.finding_id | IN($ok[].finding_id) | not)
+    | "screenshot skipped for \(.finding_id) (\(.state)): \(why(.)); the finding stays text only"' <<<"$guard_out" | sed "s/^/$PROG: /" >&2
   printf '[]' >"$TMP_ROOT/shots.new"
   # Dry-render the maximum-size URLs for this set before making any asset write.
   jq -c --arg prefix "https://github.com/${NWO}/blob/0000000000000000000000000000000000000000/pr-${NUMBER}/${commit:0:12}-" \
@@ -922,16 +945,21 @@ load_findings() {
   # so classification and rendering cannot consume different results during publication.
   printf '[]' >"$TMP_ROOT/proof-runs.json"
   if jq -e 'any(.[]; .reproducer != null)' "$TMP_ROOT/findings.raw" >/dev/null; then
-    [[ -n "$proof_runs" && -f "$proof_runs" && ! -L "$proof_runs" ]] || die 1 'missing private reproducer results; report the claim under Not verified'
+    [[ -n "$proof_runs" && -f "$proof_runs" && ! -L "$proof_runs" ]] || die 1 "missing private reproducer results for $(jq -r '[.[] | select(.reproducer != null) | .finding_id // .title] | join(", ")' "$TMP_ROOT/findings.raw"); pass --reproducer-runs <file> <sha256> of the executor run, or report the claim under Not verified"
     cat "$proof_runs" >"$TMP_ROOT/proof-runs.json"
     [[ "$(shasum -a 256 <"$TMP_ROOT/proof-runs.json" | cut -d' ' -f1)" == "$proof_digest" ]] || die 1 'reproducer results changed after execution'
-    jq -e --slurpfile runs "$TMP_ROOT/proof-runs.json" '
-      all(.[] | select(.reproducer != null); . as $finding |
-        [$runs[0][] | select(.finding_id == $finding.finding_id)] as $match |
-        ($match | length) == 1 and ($match[0] |
-          .reproducer == $finding.reproducer and .exit_code == 1 and
-          (.output | type == "string" and length > 0 and length <= 16000 and contains($finding.reproducer.assertion))))
-      ' "$TMP_ROOT/findings.raw" >/dev/null || die 1 'reproducer does not match the observed failing assertion; report the claim under Not verified'
+    local mismatch
+    mismatch="$(jq -r --slurpfile runs "$TMP_ROOT/proof-runs.json" '
+      .[] | select(.reproducer != null) | . as $finding
+      | [$runs[0][] | select(.finding_id == $finding.finding_id)] as $match
+      | "finding \($finding.finding_id // $finding.title): "
+        + if ($match | length) != 1 then "the executor results hold \($match | length) runs of this finding, one is required"
+          elif $match[0].reproducer != $finding.reproducer then "the executed reproducer differs from the reproducer of the finding"
+          elif $match[0].exit_code != 1 then "the run exited with \($match[0].exit_code | tostring), a failing assertion exits with 1"
+          elif ($match[0].output | type == "string" and length > 0 and length <= 16000) | not then "the run output is missing or longer than 16000 characters"
+          elif ($match[0].output | contains($finding.reproducer.assertion)) | not then "reproducer.assertion is not a verbatim substring of the run output; copy the failing assertion text from the output unchanged"
+          else empty end' "$TMP_ROOT/findings.raw")"
+    [[ -z "$mismatch" ]] || die 1 "reproducer does not match the observed failing assertion; report the claim under Not verified. ${mismatch//$'\n'/; }"
   fi
 }
 
@@ -2717,7 +2745,7 @@ REPORT
   check 'a security finding gets no screenshot and nothing is uploaded' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && grep -q 'a security finding never gets a screenshot' "$tmp/stderr" && echo yes || echo no)"
   printf '[%s]' "$(shot_entry "$id3" bug head)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_sec]"
-  check 'a security finding whose manifest claims another type gets no screenshot' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && grep -q 'another type than the manifest' "$tmp/stderr" && echo yes || echo no)"
+  check 'a security finding whose manifest claims another type gets no screenshot' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && grep -q 'screenshot skipped for' "$tmp/stderr" && echo yes || echo no)"
   GH_PRIVATE_VALUE=false POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_priv,$f_shot_a]"
   check 'a withheld finding gets no screenshot on a public repository' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
   GH_PRIVATE_VALUE=true POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_priv]"
@@ -2770,6 +2798,14 @@ REPORT
   jq --arg head "$other" 'map(.reproducer.head = $head)' "$POST_RUNS" >"$tmp/moved-runs.json"
   COMMIT_ID="$other" POST_RUNS="$tmp/moved-runs.json" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c --arg head "$other" '.reproducer.head = $head' <<<"$f_shot_a")]"
   check 'a head that moved (exit 4) uploads nothing' "$([[ $rc -eq 4 && ! -s "$tmp/shot.puts" && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  # An assertion that the run output does not hold verbatim, and a behavioural finding without a reproducer, name the finding.
+  jq 'map(.output = "Expected true, got false (descriptive text)" | .output |= sub("true, got"; "TRUE got"))' "$POST_RUNS" >"$tmp/paraphrased-runs.json"
+  COMMIT_ID="$sha" POST_RUNS="$tmp/paraphrased-runs.json" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_a]"
+  check 'an assertion that is no verbatim substring of the run output is refused and names the finding and the rule' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && grep -q "finding $shot_id: reproducer.assertion is not a verbatim substring of the run output" "$tmp/stderr" && echo yes || echo no)"
+  POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$(jq -c 'del(.reproducer)' <<<"$f_shot_a")]"
+  check 'a bug finding without a reproducer is refused and names the finding' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && grep -q "finding $shot_id: a behavioral claim requires an executed reproducer" "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-bad.md" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$f_shot_a]"
   check 'a refused record (exit 1) uploads nothing' "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
   META_FILE="$tmp/meta-markup.md" GH_TREE_FILE="$tmp/tree.package" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$(jq -c '.title = "Uses classify-risk.sh"' <<<"$f_shot_a")]"
