@@ -494,7 +494,9 @@ PY;
 
     $reason = 'the finding text does not name its area and versions once in a parenthesis such as (Order export · HEAD)';
 
-    expect($process->getErrorOutput())->toContain('lacks a unique verified capture')
+    expect($process->getErrorOutput())->toContain(
+        'Jira media: unverified (head): the independent evidence approves 0 captures of the head state of unverified',
+    )
         ->and($process->getErrorOutput())->toContain('Jira media: ambiguous: ' . $reason . '; the finding stays text only')
         ->and($process->getExitCode())->toBe(0);
 });
@@ -550,7 +552,61 @@ PY;
     $process = new Process(['python3', '-B', '-c', $fixture], $dir);
     $process->run();
 
-    expect($process->getErrorOutput())->toContain('Jira media: a finding lacks a unique verified capture')
+    expect($process->getErrorOutput())->toContain('Jira media: token (head): finding_id token is not a new, non-security finding of the reviewed head')
+        ->and($process->getExitCode())->toBe(0);
+});
+
+test('the Jira media selection downloads the binary asset with the plain raw type and names a link line that differs from the record', function (): void {
+    $dir = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
+    $fixture = <<<'PY'
+import importlib.util
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('prepare', 'jira_review_selection.py')
+prepare = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(prepare)
+pr, head, data = 'https://github.com/example/project/pull/7', 'a' * 40, b'crop'
+
+# The binary body of the reviewed asset is fetched with the plain raw media type.
+capture = dict(prefix={'cs': 'HEAD', 'en': 'HEAD'}, observed_review='The save failed.')
+entry = dict(finding_id='r-0123456789abcdef', state='head')
+url = 'https://github.com/example/project/blob/' + 'b' * 40 + '/pr-7/' + head[:12] + '-r-0123456789abcdef-head.png?raw=true'
+body = '**HEAD – The save failed.**\n![HEAD – The save failed.](' + url + ')'
+calls = []
+def cli(*args):
+    calls.append(args)
+    return str(len(data)) if args[:2] == ('gh', 'api') else ''
+def raw(*args, **options):
+    calls.append(args)
+    return data
+with patch.object(prepare, 'run_cli', side_effect=cli), patch.object(prepare, 'run_bytes', side_effect=raw):
+    prepare.reviewed_asset(body, pr, 'example/project', '7', head, entry, capture, data)
+download = [call for call in calls if call[-2:-1] == ('-H',)]
+assert len(download) == 1 and download[0][-1] == 'Accept: application/vnd.github.raw', download
+
+# A summary item that links another line than the record names both lines.
+link = 'https://github.com/example/project/pull/7/files#diff-aaR'
+def paragraph(line):
+    return {'type': 'paragraph', 'content': [{'type': 'text', 'text': '🔴 '}, {'type': 'text', 'text': '(bug): Saving fails. '},
+                                             {'type': 'text', 'text': 'orders.php:' + str(line), 'marks': [{'type': 'link', 'attrs': {'href': link + str(line)}}]}]}
+def summary(line):
+    return {'content': [{'type': 'expand', 'attrs': {'title': '⚠️ Findings from the code review'},
+                         'content': [{'type': 'bulletList', 'content': [{'type': 'listItem', 'content': [paragraph(line)]}]}]}]}
+record = dict(file='orders.php', line=384)
+with patch.object(prepare, 'run_cli', side_effect=lambda *args: link + '384\n'):
+    assert prepare.finding_item(summary(384), pr, head, record, 'bug')['content'][0] == paragraph(384)
+    try:
+        prepare.finding_item(summary(387), pr, head, record, 'bug')
+        raise AssertionError('a summary item that links another line was accepted')
+    except prepare.Unconfirmed as reason:
+        assert 'the finding link line does not match the record line' in str(reason), str(reason)
+        assert 'orders.php:384' in str(reason) and link + '387' in str(reason), str(reason)
+PY;
+    $process = new Process(['python3', '-B', '-c', $fixture], $dir);
+    $process->run();
+
+    expect($process->getErrorOutput())->toBe('')
         ->and($process->getExitCode())->toBe(0);
 });
 
