@@ -185,9 +185,7 @@ def capture_problem($head; $slug):
   elif (.viewport | IN("desktop","mobile") | not) then "a capture carries no desktop or mobile viewport"
   elif (.step | type != "string" or length == 0) then "a capture carries no step"
   elif (.regression | type) != "boolean" then "a capture does not say whether it is a regression"
-  elif (has("preview") and ((.preview | type == "object" and keys == ["arrows","sha256"]
-         and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-         and (.arrows | type == "array" and length >= 1 and length <= 6)) | not)) then "the annotated preview of a capture is malformed"
+  elif has("preview") then "a marked page carries no preview; the marked PNG is the capture"
   elif .state == "head" then
     if .verdict != "failed" then "a head capture is not a failed step" elif .revision != $head then "a head capture is not of the reviewed head" else null end
   elif .state == "base" then
@@ -210,7 +208,7 @@ def area_problem($text; $regression):
     else null end;
 def review_problem($review; $group; $id; $regression):
   [$review.findings[] | select(.finding_id == $id)] as $found
-  | if ($found | length) == 0 then "the finding_id is not in the published review record; a capture carries the r- id that the record gives its finding"
+  | if ($found | length) == 0 then "the finding_id is not in the published review record; a capture carries the r- id that the record gives its finding\(if ($id | type == "string" and startswith("f-")) then "; an f- id is made up by the tester and never matches the record" else "" end)"
     elif ($found | length) > 1 then "the finding_id is listed more than once in the published review record"
     elif ($found[0].line | type) != "number" then "the published finding has no reviewed code line"
     elif ([$review.findings[] | select(.file == $found[0].file and .line == $found[0].line)] | length) != 1 then "another published finding shares the file and line of this finding"
@@ -409,6 +407,15 @@ Second line." "Ends with space ." "Markup *bold*." "A [link](x)." "A link http:/
   check 'an unknown key is skipped' "$(m "[$(jq -c '. + {extra: 1}' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   check 'two head entries for one finding are both skipped' "$(m "[$good,$good]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   rc=0; m '{"a":1}' >/dev/null 2>&1 || rc=$?
+  local evidence capture
+  capture='{"finding_id":"f-0123456789abcdef","finding_type":"bug","do_not_file_publicly":false,"kind":"ui","own_pixels":true,"visually_verified":true,"secret_free":true,"state":"head","verdict":"failed","revision":"'"$(printf 'a%.0s' {1..40})"'","sha256":"'"$(printf 'b%.0s' {1..64})"'","viewport":"desktop","step":"Send the delivery","regression":false,"file":".claude/run/demo.artifacts/a.png","observed":"Odeslání selhalo.","observed_review":"The dispatch failed."}'
+  ev() {
+    printf '%s' "{\"reviewed_head\":\"$(printf 'a%.0s' {1..40})\",\"captures\":[$1]}" >"$repo/.claude/run/demo.screenshot-evidence.json"
+    (cd "$repo" && bash "$HERE/screenshot-guard.sh" evidence "$repo/.claude/run/demo.screenshot-evidence.json" demo "$(shasum -a 256 <"$repo/.claude/run/demo.screenshot-evidence.json" | cut -d' ' -f1)")
+  }
+  check 'a capture of the marked page is approved' "$(ev "$capture" | jq -e '(.approved | length) == 1 and (.refused | length) == 0' >/dev/null && echo yes || echo no)"
+  check 'a capture that carries a preview is refused with its reason' \
+    "$(ev "$(jq -c '. + {preview: {sha256: ("c" * 64), arrows: [{tail: [1, 1], tip: [2, 2]}]}}' <<<"$capture")" | jq -e '(.approved | length) == 0 and .refused[0].reason == "a marked page carries no preview; the marked PNG is the capture"' >/dev/null && echo yes || echo no)"
   check 'a manifest that is not an array is refused' "$([[ $rc -eq 1 ]] && echo yes || echo no)"
   rc=0; m "$(jq -nc --argjson g "$good" '[range(21) | $g]')" >/dev/null 2>&1 || rc=$?
   check 'a manifest of more than 20 entries is refused' "$([[ $rc -eq 1 ]] && echo yes || echo no)"

@@ -93,8 +93,6 @@ def caption(capture, sentence, language):
 
 def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
     name = head[:12] + "-" + entry["finding_id"] + "-" + entry["state"]
-    if "preview" in capture:
-        name += "-annotated-" + capture["preview"]["sha256"][:12]
     name += ".png"
     path = "pr-" + number + "/" + name
     prefix = "https://github.com/" + repo + "/blob/"
@@ -109,10 +107,10 @@ def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
     run_cli("bash", str(GITHUB / "upload-review-asset.sh"), "verify", pr, url)
     endpoint = f"repos/{repo}/contents/{path}?ref={commit}"
     size = run_cli("gh", "api", "--hostname", "github.com", endpoint, "--jq", 'select(.type=="file")|.size').strip()
-    require(size == str(len(data)), "GitHub asset size differs from the approved crop")
+    require(size == str(len(data)), "GitHub asset size differs from the approved marked page")
     # A binary body needs the plain raw media type: gh exits 1 with "transform: short source buffer" on the +json one.
     raw = run_bytes("gh", "api", "--hostname", "github.com", endpoint, "-H", "Accept: application/vnd.github.raw")
-    require(hashlib.sha256(raw).digest() == hashlib.sha256(data).digest(), "GitHub asset bytes differ from the approved crop")
+    require(hashlib.sha256(raw).digest() == hashlib.sha256(data).digest(), "GitHub asset bytes differ from the approved marked page")
 
 
 def finding_item(document, pr, head, record, kind):
@@ -199,7 +197,8 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
         found = [r for r in records if r["finding_id"] == fid and r["revision"] == head and r["status"] == "new" and r["security"] is False]
         if len(found) != 1:
             failures[fid] = ("finding_id " + fid + " is not a new, non-security finding of the reviewed head in the published review record (record ids: "
-                             + (", ".join(r["finding_id"] for r in records) or "none") + "); a capture carries the r- id that the record gives its finding")
+                             + (", ".join(r["finding_id"] for r in records) or "none") + "); a capture carries the r- id that the record gives its finding"
+                             + ("; an f- id is made up by the tester and never matches the record" if fid.startswith("f-") else ""))
             continue
         try:
             item = finding_item(document, pr, head, found[0], entry["finding_type"])
@@ -238,10 +237,6 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
         require(fid in items, failures.get(fid, "the published finding is absent from the summary"))
         data = canonical_png(slug, entry["file"], capture["sha256"])
         digest = capture["sha256"]
-        if "preview" in capture:
-            preview = capture["preview"]
-            data = run_bytes("php", str(SHARED / "annotate-screenshot.php"), digest, json.dumps(preview["arrows"]), preview["sha256"], data=data)
-            digest = preview["sha256"]
         reviewed_asset(visible, pr, repo, number, head, entry, capture, data)
         return (fid, state, step, items[fid], data, digest, capture["revision"], capture["regression"],
                 caption(capture, "observed", language))

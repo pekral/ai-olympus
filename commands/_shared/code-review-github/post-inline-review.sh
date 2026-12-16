@@ -848,7 +848,6 @@ publish_screenshots() {
       | select($capture.finding_type == $e.finding_type and $capture.file == $e.file
           and $capture.observed == $e.observed and $capture.observed_review == $e.observed_review)
       | . + {step:$capture.step, viewport:$capture.viewport, revision:$capture.revision, regression:$capture.regression,
-             preview: ($capture.preview.sha256 // null),
              caption: ($capture.prefix[$lang] + " – " + $capture.observed_review)}]
       | group_by(.finding_id)
       | map(select(if .[0].regression then (map(.state) | sort) == ["base","head"] else map(.state) == ["head"] end))
@@ -863,7 +862,7 @@ publish_screenshots() {
       | [$cls[0][] | select(.f.finding_id == $e.finding_id)] as $found
       | [$raw[0][] | select(.finding_id == $e.finding_id)] as $source
       | [$qa[0].approved[] | select(.finding_id == $e.finding_id and .state == $e.state)] as $captures
-      | if ($records | length) != 1 then "the finding_id is not in the published review record (record ids: \([$reviewed[].finding_id] | join(", "))); a capture carries the r- id that the record gives its finding"
+      | if ($records | length) != 1 then "the finding_id is not in the published review record (record ids: \([$reviewed[].finding_id] | join(", "))); a capture carries the r- id that the record gives its finding\(if ($e.finding_id | type == "string" and startswith("f-")) then "; an f- id is made up by the tester and never matches the record" else "" end)"
         elif ($records | all(.revision == $head and .status == "new" and .security == false and .splinter_provenance == "not-splinter") | not) then "the published finding is not a new, non-security finding of the reviewed head"
         elif ($source | any(.type != $e.finding_type)) then "the manifest type \($e.finding_type) differs from the published finding type \($source[0].type)"
         elif ($found | length) != 1 or ($found | all(.class == "listed" and .f.withhold == false) | not) then "the finding is withheld from the public review"
@@ -878,8 +877,7 @@ publish_screenshots() {
   printf '[]' >"$TMP_ROOT/shots.new"
   # Dry-render the maximum-size URLs for this set before making any asset write.
   jq -c --arg prefix "https://github.com/${NWO}/blob/0000000000000000000000000000000000000000/pr-${NUMBER}/${commit:0:12}-" \
-    'map(. + {url:($prefix + .finding_id + "-" + .state +
-             (if .preview then "-annotated-" + .preview[0:12] else "" end) + ".png?raw=true")})' <<<"$ok" >"$TMP_ROOT/shots.json"
+    'map(. + {url:($prefix + .finding_id + "-" + .state + ".png?raw=true")})' <<<"$ok" >"$TMP_ROOT/shots.json"
   render_passes "$commit"
   if ! jq --arg commit "$commit" --rawfile body "$TMP_ROOT/body.md" "$JQ_REVIEW" "$TMP_ROOT/draft.json" >/dev/null 2>&1; then
     die 1 "the review with its images exceeds the body limit; nothing was uploaded"
@@ -2745,7 +2743,12 @@ REPORT
   check 'a security finding gets no screenshot and nothing is uploaded' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && grep -q 'a security finding never gets a screenshot' "$tmp/stderr" && echo yes || echo no)"
   printf '[%s]' "$(shot_entry "$id3" bug head)" >"$shot_manifest"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_sec]"
-  check 'a security finding whose manifest claims another type gets no screenshot' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && grep -q 'screenshot skipped for' "$tmp/stderr" && echo yes || echo no)"
+  check 'a security finding whose manifest claims another type gets no screenshot' \
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && grep -qxF "$PROG: screenshot skipped for $id3 (head): the finding_id is not in the published review record (record ids: $shot_id); a capture carries the r- id that the record gives its finding; the finding stays text only" "$tmp/stderr" && echo yes || echo no)"
+  printf '[%s]' "$(shot_entry f-0123456789abcdef bug head)" >"$shot_manifest"
+  POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_a]"
+  check 'a capture keyed by a made-up f- id is refused with the reason that names the tester' \
+    "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && grep -qxF "$PROG: screenshot skipped for f-0123456789abcdef (head): the finding_id is not in the published review record (record ids: $shot_id); a capture carries the r- id that the record gives its finding; an f- id is made up by the tester and never matches the record; the finding stays text only" "$tmp/stderr" && echo yes || echo no)"
   GH_PRIVATE_VALUE=false POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_priv,$f_shot_a]"
   check 'a withheld finding gets no screenshot on a public repository' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
   GH_PRIVATE_VALUE=true POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_record" run_post "[$f_shot_priv]"

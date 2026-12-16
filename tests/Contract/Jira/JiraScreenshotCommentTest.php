@@ -284,7 +284,7 @@ test('the public Jira publisher requires a bound dispatch and confirms its sole 
     'sync', 'create-lost', 'upload-lost', 'concurrent', 'platform', 'platform-edit', 'jsm-unknown', 'unknown-project', 'sync-edit',
     'qa-flip', 'no-base', 'late-base', 'no-area', 'wrong-area', 'bad-sentence', 'sentence-mismatch',
     'rest-edit', 'rest-edit-stale', 'rest-edit-unchanged', 'rest-edit-with-media', 'rest-edit-with-inline-media', 'edit-answers',
-    'rest-edit-add-media', 'rest-edit-protect-media', 'edit-dropped-question',
+    'rest-edit-add-media', 'rest-edit-protect-media', 'rest-edit-no-capture', 'edit-dropped-question',
     'questions-one', 'questions-lost', 'questions-invalid', 'questions-stale', 'report-new', 'report-update', 'report-update-round',
     'report-link-comment', 'report-link-description', 'report-link-other', 'report-link-label', 'report-link-removed',
     'report-link-path', 'report-link-text-path',
@@ -407,9 +407,10 @@ test('only independently verified captures at unambiguous accepted finding locat
     $dir = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
     $fixture = <<<'PY'
 import importlib.util
+import io
 import json
 import tempfile
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -445,17 +446,13 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as patching:
     mock('current_review', return_value={'body': ''})
     mock('accepted_records', return_value=(records, report))
     mock('finding_item', return_value={'content': [{'content': [{'text': 'Save fails'}]}]})
-    mock('canonical_png', return_value=b'crop')
+    mock('canonical_png', return_value=b'marked page')
     asset = mock('reviewed_asset')
     *_, default, pairs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64)
     assert default == 'release' and [p[0] for p in pairs] == ['unique'] and asset.call_count == 1
     assert pairs[0][8] == 'HEAD – Uložení selhalo.'
-    captures[0]['preview'] = dict(arrows=[dict(tail=[10, 10], tip=[50, 50])], sha256='3' * 64)
-    render = mock('run_bytes', return_value=b'reviewed preview')
-    *_, pairs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64)
-    assert pairs[0][4:6] == (b'reviewed preview', '3' * 64)
-    assert render.call_args.kwargs['data'] == b'crop'
-    assert asset.call_args.args[-1] == b'reviewed preview'
+    assert pairs[0][4:6] == (b'marked page', '1' * 64)
+    assert asset.call_args.args[-1] == b'marked page'
     qa['captures'][0]['observed'] = 'Jiná věta.'
     qa['approved'] = captures[:1]
     try:
@@ -464,6 +461,16 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as patching:
     except prepare.Unconfirmed:
         pass
     qa['captures'][0]['observed'] = sentences['observed']
+    entries.extend(dict(sentences, finding_id=fid, finding_type='bug', state='head', file=fid + '.png')
+                   for fid in ('f-0123456789abcdef', 'r-0123456789abcdef'))
+    stderr = io.StringIO()
+    with redirect_stderr(stderr):
+        prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64)
+    refusals = {line.split(' ')[2]: line for line in stderr.getvalue().splitlines() if line.startswith('Jira media: ') and ' (head): ' in line}
+    assert 'an f- id is made up by the tester and never matches the record' in refusals['f-0123456789abcdef']
+    assert 'is not a new, non-security finding of the reviewed head in the published review record' in refusals['r-0123456789abcdef']
+    assert 'made up by the tester' not in refusals['r-0123456789abcdef']
+    del entries[-2:]
     cs = prepare.selection(binding, 'run', 'run.screenshots.json', {'content': [{'type': 'expand', 'attrs': {'title': '⚠️ Nálezy z kontroly kódu'}}]},
                            Path(work), approval='2' * 64)[-1]
     assert cs[0][8] == 'HEAD – Uložení selhalo.'
@@ -534,7 +541,7 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as patching:
     mock('run_cli', side_effect=read)
     mock('accepted_records', return_value=(records, report))
     item = mock('finding_item', return_value={'content': [{'content': [{'text': 'Token is logged'}]}]})
-    mock('canonical_png', return_value=b'crop')
+    mock('canonical_png', return_value=b'marked page')
     asset = mock('reviewed_asset')
     try:
         prepare.selection(binding, 'run', 'run.screenshots.json', {'content': []}, Path(work), approval='2' * 64,
