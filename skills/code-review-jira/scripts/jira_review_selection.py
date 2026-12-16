@@ -110,7 +110,8 @@ def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
     endpoint = f"repos/{repo}/contents/{path}?ref={commit}"
     size = run_cli("gh", "api", "--hostname", "github.com", endpoint, "--jq", 'select(.type=="file")|.size').strip()
     require(size == str(len(data)), "GitHub asset size differs from the approved crop")
-    raw = run_bytes("gh", "api", "--hostname", "github.com", endpoint, "-H", "Accept: application/vnd.github.raw+json")
+    # A binary body needs the plain raw media type: gh exits 1 with "transform: short source buffer" on the +json one.
+    raw = run_bytes("gh", "api", "--hostname", "github.com", endpoint, "-H", "Accept: application/vnd.github.raw")
     require(hashlib.sha256(raw).digest() == hashlib.sha256(data).digest(), "GitHub asset bytes differ from the approved crop")
 
 
@@ -119,12 +120,23 @@ def finding_item(document, pr, head, record, kind):
     args = ["php", str(HERE.parent.parent / "pr-summary/scripts/pr-code-link.php"), pr, record["file"], str(record["line"])]
     links = {run_cli(*args).strip(), run_cli(*args, head).strip()}
 
+    linked = []
+
     def matches(paragraph):
         content = paragraph["content"]
-        return finding_text(paragraph).startswith("(" + kind + "):") and any(
-            m.get("type") == "link" and m.get("attrs", {}).get("href") in links for m in content[-1].get("marks", []))
+        if not finding_text(paragraph).startswith("(" + kind + "):"):
+            return False
+        hrefs = [m.get("attrs", {}).get("href") for m in content[-1].get("marks", []) if m.get("type") == "link"]
+        linked.extend(href for href in hrefs if href not in linked)
+        return any(href in links for href in hrefs)
 
-    return find_item(document, matches)
+    try:
+        return find_item(document, matches)
+    except Unconfirmed as refusal:
+        if linked and not any(href in links for href in linked):
+            raise Unconfirmed("the finding link line does not match the record line: the record puts the finding at "
+                              + record["file"] + ":" + str(record["line"]) + ", the summary links " + ", ".join(linked)) from refusal
+        raise
 
 
 def source_review(pr, key, head, work, *, jira_has_pr=None):
@@ -142,6 +154,18 @@ def default_branch(repo):
 
 def baseline_revision(repo, branch):
     return run_cli("gh", "api", "--hostname", "github.com", f"repos/{repo}/branches/{branch}", "--jq", ".commit.sha").strip()
+
+
+def reason_of(error):
+    """The concrete reason a step of the media selection failed, in one line."""
+    if isinstance(error, subprocess.CalledProcessError):
+        stderr = " ".join((error.stderr or b"").decode(errors="replace").split())[:200]
+        return Path(str(error.cmd[0])).name + " exited " + str(error.returncode) + (": " + stderr if stderr else "")
+    if isinstance(error, subprocess.TimeoutExpired):
+        return Path(str(error.cmd[0])).name + " timed out"
+    if isinstance(error, (KeyError, IndexError)):
+        return "a required field is missing: " + repr(error.args[0] if error.args else "")
+    return str(error) or type(error).__name__
 
 
 def selection(binding, slug, manifest, document, work, *, approval, source=None):
@@ -169,15 +193,20 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
             failed.add((cells[1], cells[2]))
     pairs = []
     default = default_branch(repo)
-    items, texts = {}, {}
+    items, texts, failures = {}, {}, {}
     for entry in entries:
-        found = [r for r in records if r["finding_id"] == entry["finding_id"] and r["revision"] == head and r["status"] == "new" and r["security"] is False]
+        fid = entry["finding_id"]
+        found = [r for r in records if r["finding_id"] == fid and r["revision"] == head and r["status"] == "new" and r["security"] is False]
+        if len(found) != 1:
+            failures[fid] = ("finding_id " + fid + " is not a new, non-security finding of the reviewed head in the published review record (record ids: "
+                             + (", ".join(r["finding_id"] for r in records) or "none") + "); a capture carries the r- id that the record gives its finding")
+            continue
         try:
             item = finding_item(document, pr, head, found[0], entry["finding_type"])
-            texts[entry["finding_id"]] = "".join(node.get("text", "") for node in item["content"][0]["content"])
-            items[entry["finding_id"]] = item
-        except (Unconfirmed, KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
-            continue
+            texts[fid] = "".join(node.get("text", "") for node in item["content"][0]["content"])
+            items[fid] = item
+        except (Unconfirmed, KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError) as reason:
+            failures[fid] = reason_of(reason)
     # The screenshot guard approves the captures, so the GitHub review and this summary apply the same rules.
     review_path = work / "review.json"
     review_path.write_text(json.dumps({
@@ -187,6 +216,8 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
                                 "--review", str(review_path)))
     approved_captures = judged["approved"]
     for refusal in judged["refused"]:
+        if refusal["finding_id"] in failures:
+            continue
         print("Jira media: " + refusal["finding_id"] + ": " + refusal["reason"] + "; the finding stays text only", file=sys.stderr)
     language = review_language(document)
 
@@ -194,7 +225,9 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
         fid, state, kind = entry["finding_id"], entry["state"], entry["finding_type"]
         candidates = [r for r in records if r["finding_id"] == fid and r["revision"] == head and r["status"] == "new" and r["security"] is False]
         captures = [c for c in approved_captures if c["finding_id"] == fid and c["state"] == state]
-        require(len(candidates) == len(captures) == 1, "finding or independent capture is absent or ambiguous")
+        require(len(candidates) == 1, failures.get(fid, "finding_id " + fid + " is absent or ambiguous in the published review record"))
+        require(len(captures) == 1, "the independent evidence approves " + str(len(captures)) + " captures of the " + state
+                + " state of " + fid + ", one is required; a refusal reason of the screenshot guard is printed above when it refused them")
         capture = captures[0]
         step = (capture["step"], capture["viewport"])
         require(capture["finding_type"] == kind and capture["file"] == entry["file"], "capture is not the failed interactive step")
@@ -202,7 +235,7 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
                 "the state sentence of the manifest differs from the independent capture")
         if state == "base":
             require(entry["default_branch"] == default and capture["revision"] == baseline_revision(repo, default), "baseline has changed")
-        require(fid in items, "the published finding is absent")
+        require(fid in items, failures.get(fid, "the published finding is absent from the summary"))
         data = canonical_png(slug, entry["file"], capture["sha256"])
         digest = capture["sha256"]
         if "preview" in capture:
@@ -216,8 +249,8 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
     for entry in entries:
         try:
             pairs.append(approved(entry))
-        except (Unconfirmed, KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
-            print("Jira media: a finding lacks a unique verified capture", file=sys.stderr)
+        except (Unconfirmed, KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as reason:
+            print("Jira media: " + entry["finding_id"] + " (" + entry["state"] + "): " + reason_of(reason) + "; the finding stays text only", file=sys.stderr)
     complete = []
     for fid in dict.fromkeys(p[0] for p in pairs):
         group = [p for p in pairs if p[0] == fid]
