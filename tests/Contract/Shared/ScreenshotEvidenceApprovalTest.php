@@ -16,7 +16,7 @@ function screenshotApprovalCapture(string $finding, string $state, array $overri
 {
     return array_replace([
         'do_not_file_publicly' => false,
-        'file' => $finding . '.png',
+        'file' => '.claude/run/demo.artifacts/' . $finding . '.png',
         'finding_id' => $finding,
         'finding_type' => 'bug',
         'kind' => 'ui',
@@ -183,7 +183,7 @@ test('two reviewed findings on one code location approve neither of them, for ev
 test('a finding that is unlisted, has no line, or whose step did not fail gets no screenshot', function (string $case): void {
     $id = 'f-0000000000000007';
     $finding = $case === 'no line'
-        ? [['finding_id' => $id, 'file' => 'orders.php', 'line' => null, 'text' => 'Fails.']]
+        ? [['finding_id' => $id, 'file' => 'orders.php', 'line' => null, 'text' => '(Order export · HEAD) Fails.']]
         : [screenshotApprovalFinding(
             $id,
             2,
@@ -192,8 +192,44 @@ test('a finding that is unlisted, has no line, or whose step did not fail gets n
     $findings = $case === 'unlisted' ? [] : $finding;
     $failed = $case === 'step passed' ? [['step' => 'Save', 'viewport' => 'mobile']] : [['step' => 'Save', 'viewport' => 'desktop']];
 
-    expect(screenshotApproved([screenshotApprovalCapture($id, 'head')], $findings, $failed))->toBe([]);
+    $result = screenshotApprovalResult([screenshotApprovalCapture($id, 'head')], $findings, $failed);
+    $reason = match ($case) {
+        'unlisted' => 'the finding_id is not in the published review record',
+        'no line' => 'the published finding has no reviewed code line',
+        default => 'the capture step "Save" (desktop) is not a Failed or Not met row of ## Interactive testing',
+    };
+
+    expect($result['approved'])->toBe([])
+        ->and($result['refused'])->toHaveCount(1)
+        ->and($result['refused'][0]['finding_id'])->toBe($id)
+        ->and($result['refused'][0]['reason'])->toContain($reason);
 })->with(['unlisted', 'no line', 'step passed']);
+
+test('a refused capture names the rule it failed instead of staying silent', function (string $case, string $reason): void {
+    $id = 'f-0000000000000011';
+    $text = '(Order export · BASE → HEAD) A regression.';
+    $result = match ($case) {
+        'bare file' => screenshotApprovalResult(
+            [screenshotApprovalCapture($id, 'head', ['file' => 'save-head.png'])],
+            [screenshotApprovalFinding($id, 2)],
+        ),
+        'passed head' => screenshotApprovalResult([screenshotApprovalCapture($id, 'head', ['verdict' => 'passed'])], [screenshotApprovalFinding($id, 2)]),
+        'head only regression' => screenshotApprovalResult(
+            [screenshotApprovalCapture($id, 'head', ['regression' => true])],
+            [screenshotApprovalFinding($id, 2, $text)],
+        ),
+        default => screenshotApprovalResult([screenshotApprovalCapture($id, 'head')], [screenshotApprovalFinding($id, 2, $text)]),
+    };
+
+    expect($result['approved'])->toBe([])
+        ->and($result['refused'])->toHaveCount(1)
+        ->and($result['refused'][0]['reason'])->toContain($reason);
+})->with([
+    'bare file' => ['bare file', 'the file is not the repo-root-relative path .claude/run/demo.artifacts/<name>.png'],
+    'head only regression' => ['head only regression', 'a regression needs exactly one base and one head capture'],
+    'passed head' => ['passed head', 'a head capture is not a failed step'],
+    'regression text on an isolated capture' => ['regression text', 'a regression needs exactly one base and one head capture'],
+]);
 
 test('every approved capture carries the version prefix of its caption in both languages', function (): void {
     $pair = screenshotApprovalResult(

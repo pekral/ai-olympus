@@ -22,7 +22,8 @@
 #   An entry is accepted only when it carries exactly the keys
 #     finding_id, finding_type, do_not_file_publicly, state, default_branch, file, masking, crop, own_data_only,
 #     not_error_page, masked_in_capture_session, observed, observed_review
-#   and: finding_id is `r-` or `f-` and 16 hex digits; finding_type is one of bug, tests, refactor, performance,
+#   and: `file` is the repo-root-relative path `.claude/run/<slug>.artifacts/<name>.png` (or `.codex/run/`, or the same path made
+#   absolute; a bare name is refused with that shape in the reason); finding_id is `r-` or `f-` and 16 hex digits; finding_type is one of bug, tests, refactor, performance,
 #   documentation (a `security` finding never gets a screenshot, and neither does a missing type);
 #   do_not_file_publicly is false; state is `head` or `base`; default_branch matches `^[A-Za-z0-9._/-]{1,100}$` for
 #   `base` and is null for `head`; masking is `none`; crop is `element`;
@@ -36,14 +37,14 @@
 # evidence
 #   Reads the independent QA evidence only when it is the run artifact `<slug>.screenshot-evidence.json` and its SHA-256 is
 #   the approved digest, and prints it on stdout with two added keys: `approved`, the captures that every publisher may use,
-#   and `refused`, one {finding_id, reason} for each finding that failed only the sentence or the area check below.
+#   and `refused`, one {finding_id, reason} for each finding whose captures a rule below refuses, with the concrete reason.
 #   Every approved capture gets `prefix`: {cs, en}, the version prefix of its caption (`Před změnou (BASE)` / `Before the
 #   change (BASE)` for a regression baseline, `Po změně (HEAD)` / `After the change (HEAD)` for the head of a regression,
 #   `HEAD` for a defect of the change alone). A publisher builds the caption as prefix + ` – ` + `observed` (tracker
 #   comment) or `observed_review` (GitHub review); both sentences must pass the manifest rule above.
 #   This is the one capture approval of the GitHub review, its asset upload, and the JIRA summary. A capture is approved only
 #   when its whole finding group is: every capture of the finding is `ui`, `own_pixels`, `visually_verified` and `secret_free`,
-#   is not marked `do_not_file_publicly`, carries a finding type of the manifest, a 64-digit `sha256`, a `desktop` or `mobile`
+#   is not marked `do_not_file_publicly`, carries the `file` of the manifest rule above, a finding type of the manifest, a 64-digit `sha256`, a `desktop` or `mobile`
 #   viewport, a step and a boolean `regression`; a `head` capture is a `failed` step on the reviewed head, and a `base` capture
 #   is a `passed` step on another full commit. A regression (any capture marked `regression` or `base`, or a finding text
 #   that says so) needs exactly one `base` and one `head` capture of the same step, viewport and type, both marked
@@ -55,7 +56,8 @@
 #   area and versions once in a parenthesis, `(<area> · HEAD)` for a defect of the change alone and
 #   `(<area> · BASE → HEAD)` for a regression (the area is 1 to 60 characters without `·`, `(` and `)`; after a change type
 #   such as `(bug):` the parenthesis follows it at once, after the mention of the author when the finding carries one).
-#   Without it only the
+#   Every refusal names its reason: the capture rule that failed, the finding_id that is not in the published record, the step that
+#   is no Failed or Not met row of `## Interactive testing`, or the missing regression pair. Without `--review` only the
 #   capture rules apply. A publisher keeps the transport rules that need live state: the finding record, the manifest entry,
 #   the default branch, and the asset.
 #
@@ -116,6 +118,17 @@ def sentence_ok: type == "string" and length <= 160 and test("\\A[\\p{L}\\p{N}](
   and (test("\\.[^ ]") | not) and (test("[0-9]{6,}") | not);
 JQ
 
+# The one rule of the `file` value of a manifest entry and of a capture: the repo-root-relative path of the run artifact, never a bare
+# name, because the publishers hand the value unchanged to the `file` command from the repository root.
+IFS= read -r -d '' JQ_FILE <<'JQ' || true
+def file_problem($slug):
+  if type != "string" or length < 1 then "the file is missing"
+  elif (split("/") | last | test("^[a-z0-9-]{1,100}\\.png$") | not) then "the file name does not match ^[a-z0-9-]{1,100}\\.png$"
+  elif test("^(.*/)?\\.(claude|codex)/run/" + ($slug | gsub("\\."; "\\.")) + "\\.artifacts/[^/]+$") | not then
+    "the file is not the repo-root-relative path .claude/run/\($slug).artifacts/<name>.png of the run artifacts; a bare name is refused"
+  else null end;
+JQ
+
 IFS= read -r -d '' JQ_MANIFEST <<'JQ' || true
 def keys_ok: (keys | sort) == (["crop","default_branch","do_not_file_publicly","file","finding_id","finding_type","masked_in_capture_session","masking","not_error_page","observed","observed_review","own_data_only","state"]);
 def problem:
@@ -128,7 +141,7 @@ def problem:
   elif (.state | IN("head","base") | not) then "the state is neither head nor base"
   elif .state == "base" and (.default_branch | type != "string" or (test("^[A-Za-z0-9._/-]{1,100}$") | not)) then "the default branch name is not a plain name"
   elif .state == "head" and .default_branch != null then "a head screenshot carries no default branch"
-  elif (.file | type != "string" or length < 1) then "the file is missing"
+  elif (.file | file_problem($slug)) != null then (.file | file_problem($slug))
   elif .masking != "none" then "capture must use unmodified pixels"
   elif .crop != "element" then "the capture is not cropped to the failing element"
   elif .own_data_only != true then "the cropped area is not proven to hold only data this run created"
@@ -157,22 +170,31 @@ JQ
 cmd_manifest() {
   [[ $# -eq 2 ]] || die 2 "usage: screenshot-guard.sh manifest <manifest.json> <slug>"
   require_tools
-  read_artifact "$2" screenshots "$1" | jq -ce --argjson max "$MAX_ENTRIES" "$JQ_SENTENCE"$'\n'"$JQ_MANIFEST" || die 1 "the manifest is not a valid run artifact"
+  read_artifact "$2" screenshots "$1" | jq -ce --argjson max "$MAX_ENTRIES" --arg slug "$2" "$JQ_SENTENCE"$'\n'"$JQ_FILE"$'\n'"$JQ_MANIFEST" || die 1 "the manifest is not a valid run artifact"
 }
 
 IFS= read -r -d '' JQ_EVIDENCE <<'JQ' || true
 def regression_wording: type == "string" and test("(?i)\\b(regression|regrese|regresi|regresí|BASE[[:space:]]*→[[:space:]]*HEAD)\\b");
-def capture_ok($head):
-  .kind == "ui" and .own_pixels == true and .visually_verified == true and .secret_free == true and .do_not_file_publicly == false
-  and (.finding_type | IN("bug","tests","refactor","performance","documentation"))
-  and (.sha256 | type == "string" and test("^[0-9a-f]{64}$")) and (.viewport | IN("desktop","mobile"))
-  and (.step | type == "string" and length > 0) and (.regression | type) == "boolean"
-  and (if has("preview") then (.preview | type == "object" and keys == ["arrows","sha256"]
+def printable: gsub("\\p{C}"; "?") | .[0:80];
+def capture_problem($head; $slug):
+  if (.file | file_problem($slug)) != null then (.file | file_problem($slug))
+  elif .kind != "ui" or .own_pixels != true or .visually_verified != true or .secret_free != true then "a capture is not a visually verified ui capture of the tester's own pixels that is free of secrets"
+  elif .do_not_file_publicly != false then "a capture is marked do_not_file_publicly"
+  elif (.finding_type | IN("bug","tests","refactor","performance","documentation") | not) then "a capture carries no known finding type"
+  elif (.sha256 | type != "string" or (test("^[0-9a-f]{64}$") | not)) then "a capture carries no 64-digit sha256"
+  elif (.viewport | IN("desktop","mobile") | not) then "a capture carries no desktop or mobile viewport"
+  elif (.step | type != "string" or length == 0) then "a capture carries no step"
+  elif (.regression | type) != "boolean" then "a capture does not say whether it is a regression"
+  elif (has("preview") and ((.preview | type == "object" and keys == ["arrows","sha256"]
          and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-         and (.arrows | type == "array" and length >= 1 and length <= 6)) else true end)
-  and (if .state == "head" then .verdict == "failed" and .revision == $head
-       elif .state == "base" then .verdict == "passed" and (.revision | type == "string" and test("^[0-9a-f]{40}$")) and .revision != $head
-       else false end);
+         and (.arrows | type == "array" and length >= 1 and length <= 6)) | not)) then "the annotated preview of a capture is malformed"
+  elif .state == "head" then
+    if .verdict != "failed" then "a head capture is not a failed step" elif .revision != $head then "a head capture is not of the reviewed head" else null end
+  elif .state == "base" then
+    if .verdict != "passed" then "a base capture is not a passed step"
+    elif (.revision | type != "string" or (test("^[0-9a-f]{40}$") | not)) or .revision == $head then "a base capture is not of another full commit than the reviewed head"
+    else null end
+  else "a capture is neither head nor base" end;
 def sentences_ok: (.observed | sentence_ok) and (.observed_review | sentence_ok);
 def prefix($regression):
   if .state == "base" then {cs: "Před změnou (BASE)", en: "Before the change (BASE)"}
@@ -186,16 +208,22 @@ def area_problem($text; $regression):
     elif $m[0].captures[1].string != (if $regression then "BASE → HEAD" else "HEAD" end) then "the versions in the parenthesis of the finding text do not match the captures"
     elif ($text | test("\\A\\(" + change_type + "\\):")) and ($text | test("\\A\\(" + change_type + "\\):\\s*" + area_paren) | not) then "the parenthesis of the finding text does not follow its change type"
     else null end;
-def review_ok($review; $group; $id; $regression):
+def review_problem($review; $group; $id; $regression):
   [$review.findings[] | select(.finding_id == $id)] as $found
-  | ($found | length) == 1 and ($found[0].line | type) == "number"
-    and ([$review.findings[] | select(.file == $found[0].file and .line == $found[0].line)] | length) == 1
-    and ($found[0].text | regression_wording) == $regression
-    and all($group[]; . as $c | any($review.failed_steps[]; .step == $c.step and .viewport == $c.viewport));
+  | if ($found | length) == 0 then "the finding_id is not in the published review record; a capture carries the r- id that the record gives its finding"
+    elif ($found | length) > 1 then "the finding_id is listed more than once in the published review record"
+    elif ($found[0].line | type) != "number" then "the published finding has no reviewed code line"
+    elif ([$review.findings[] | select(.file == $found[0].file and .line == $found[0].line)] | length) != 1 then "another published finding shares the file and line of this finding"
+    elif ($found[0].text | regression_wording) != $regression then
+      (if $regression then "the captures are a regression pair but the finding text does not say regression" else "the finding text says regression but the captures are no regression pair" end)
+    else first($group[] | . as $c | select(any($review.failed_steps[]; .step == $c.step and .viewport == $c.viewport) | not)
+      | "the capture step \"\($c.step | printable)\" (\($c.viewport)) is not a Failed or Not met row of ## Interactive testing; the step is the exact scenario row text of the accepted report") // null
+    end;
 # One group is the captures of one finding: {} (not approved), {refused: {finding_id, reason}}, or {approved: [captures]}.
-def classify($head; $review):
+def classify($head; $review; $slug):
   . as $group | $group[0].finding_id as $id
-  | if (all($group[]; capture_ok($head)) | not) then {}
+  | (first($group[] | capture_problem($head; $slug) | select(. != null)) // null) as $capture_problem
+  | if $capture_problem != null then {refused: {finding_id: $id, reason: $capture_problem}}
     else
       (any($group[]; .regression == true or .state == "base")
        or ($review != null and any($review.findings[]; .finding_id == $id and (.text | regression_wording)))) as $regression
@@ -203,17 +231,21 @@ def classify($head; $review):
       | if (if $regression
             then ($group | map(.state) | sort) == ["base","head"] and all($group[]; .regression == true)
               and ($group | map([.step, .viewport, .finding_type]) | unique | length) == 1
-            else ($group | length) == 1 and $group[0].state == "head" and $group[0].regression == false end | not) then {}
+            else ($group | length) == 1 and $group[0].state == "head" and $group[0].regression == false end | not) then
+          {refused: {finding_id: $id, reason: (if $regression
+            then "a regression needs exactly one base and one head capture of the same step, viewport and type, both marked regression"
+            else "a defect of the change alone needs exactly one head capture marked not a regression" end)}}
         elif (all($group[]; sentences_ok) | not) then {refused: {finding_id: $id, reason: "the state sentence of a capture is not one plain line of 1 to 160 characters that ends with a full stop"}}
         elif $review != null and ($found | length) == 1 and area_problem(($found[0].text | if type == "string" then . else "" end); $regression) != null then
           {refused: {finding_id: $id, reason: area_problem(($found[0].text | if type == "string" then . else "" end); $regression)}}
-        elif $review != null and (review_ok($review; $group; $id; $regression) | not) then {}
+        elif $review != null and review_problem($review; $group; $id; $regression) != null then
+          {refused: {finding_id: $id, reason: review_problem($review; $group; $id; $regression)}}
         else {approved: [$group[] | . + {prefix: prefix($regression)}]} end
     end;
 if (.captures | type) != "array" or (.reviewed_head | type) != "string" then error("the evidence has no captures")
 else
   .reviewed_head as $head
-  | [(.captures | group_by(.finding_id))[] | classify($head; $review)] as $results
+  | [(.captures | group_by(.finding_id))[] | classify($head; $review; $slug)] as $results
   | . + {approved: [$results[] | .approved // empty | .[]], refused: [$results[] | .refused // empty]}
 end
 JQ
@@ -234,7 +266,7 @@ cmd_evidence() {
   if [[ -n "$review" ]]; then
     json="$(jq -ce 'select((.findings | type) == "array" and (.failed_steps | type) == "array")' "$review" 2>/dev/null)" || die 1 "the reviewed findings are not a valid review document"
   fi
-  jq -ce --argjson review "$json" "$JQ_SENTENCE"$'\n'"$JQ_EVIDENCE" <<<"$evidence" 2>/dev/null || die 1 "the independent QA evidence is not a valid evidence document"
+  jq -ce --argjson review "$json" --arg slug "${args[1]}" "$JQ_SENTENCE"$'\n'"$JQ_FILE"$'\n'"$JQ_EVIDENCE" <<<"$evidence" 2>/dev/null || die 1 "the independent QA evidence is not a valid evidence document"
 }
 
 # --- self-test ------------------------------------------------------------------------------------------------
@@ -337,7 +369,7 @@ self_test() {
   rc=0; run_file "$repo/.claude/run/demo.artifacts/hidden-data.png" >/dev/null || rc=$?
   check 'a private suffix inside IDAT is discarded or refused' "$([[ $rc -ne 0 ]] || ! grep -aq private-text "$tmp/out/hidden-data.png" && echo yes || echo no)"
   local good base
-  good='{"finding_id":"f-0123456789abcdef","finding_type":"bug","do_not_file_publicly":false,"state":"head","default_branch":null,"file":"a.png","masking":"none","crop":"element","own_data_only":true,"not_error_page":true,"masked_in_capture_session":false,"observed":"Odeslání selhalo.","observed_review":"The dispatch failed."}'
+  good='{"finding_id":"f-0123456789abcdef","finding_type":"bug","do_not_file_publicly":false,"state":"head","default_branch":null,"file":".claude/run/demo.artifacts/a.png","masking":"none","crop":"element","own_data_only":true,"not_error_page":true,"masked_in_capture_session":false,"observed":"Odeslání selhalo.","observed_review":"The dispatch failed."}'
   base="$(jq -c '.state = "base" | .default_branch = "master"' <<<"$good")"
   m() { printf '%s' "$1" >"$repo/.claude/run/demo.screenshots.json"; (cd "$repo" && bash "$HERE/screenshot-guard.sh" manifest "$repo/.claude/run/demo.screenshots.json" demo); }
   check 'a head entry is accepted and carries both state sentences, and no label' \
@@ -358,6 +390,12 @@ Second line." "Ends with space ." "Markup *bold*." "A [link](x)." "A link http:/
     "$(m "[$(jq -c 'del(.observed_review)' <<<"$good"),$(jq -c '.finding_id = "f-0123456789abcde0" | .observed = 5' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   check 'a sentence with letters of the tracker language, digits and a percent sign is accepted' \
     "$(m "[$(jq -c '.observed = "Zásilka zůstala ve stavu Připraveno, 100 % hotovo."' <<<"$good")]" | jq -e '(.accepted | length) == 1' >/dev/null && echo yes || echo no)"
+  check 'a bare file name is skipped with the shape the file needs' \
+    "$(m "[$(jq -c '.file = "a.png"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("repo-root-relative path .claude/run/demo.artifacts/"))' >/dev/null && echo yes || echo no)"
+  check 'a file of another slug directory is skipped' \
+    "$(m "[$(jq -c '.file = ".claude/run/other.artifacts/a.png"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("bare name is refused"))' >/dev/null && echo yes || echo no)"
+  check 'an absolute file path inside the run artifacts is accepted' \
+    "$(m "[$(jq -c --arg f "$repo/.claude/run/demo.artifacts/a.png" '.file = $f' <<<"$good")]" | jq -e '(.accepted | length) == 1' >/dev/null && echo yes || echo no)"
   check 'a base entry without the head entry is skipped' "$(m "[$base]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("needs the head"))' >/dev/null && echo yes || echo no)"
   check 'a security finding is skipped' "$(m "[$(jq -c '.finding_type = "security"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("security"))' >/dev/null && echo yes || echo no)"
   check 'a missing finding type is skipped' "$(m "[$(jq -c '.finding_type = null' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
