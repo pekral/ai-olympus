@@ -194,7 +194,8 @@ test('a finding that is unlisted, has no line, or whose step did not fail gets n
 
     $result = screenshotApprovalResult([screenshotApprovalCapture($id, 'head')], $findings, $failed);
     $reason = match ($case) {
-        'unlisted' => 'the finding_id is not in the published review record',
+        'unlisted' => 'the finding_id is not in the published review record; a capture carries the r- id that the record gives its finding'
+            . '; an f- id is made up by the tester and never matches the record',
         'no line' => 'the published finding has no reviewed code line',
         default => 'the capture step "Save" (desktop) is not a Failed or Not met row of ## Interactive testing',
     };
@@ -204,6 +205,16 @@ test('a finding that is unlisted, has no line, or whose step did not fail gets n
         ->and($result['refused'][0]['finding_id'])->toBe($id)
         ->and($result['refused'][0]['reason'])->toContain($reason);
 })->with(['unlisted', 'no line', 'step passed']);
+
+test('an unlisted finding id that is not an f- id carries no made-up clause', function (): void {
+    $id = 'r-0000000000000007';
+
+    $result = screenshotApprovalResult([screenshotApprovalCapture($id, 'head')], [], [['step' => 'Save', 'viewport' => 'desktop']]);
+
+    expect($result['refused'][0]['reason'])->toBe(
+        'the finding_id is not in the published review record; a capture carries the r- id that the record gives its finding',
+    );
+});
 
 test('a refused capture names the rule it failed instead of staying silent', function (string $case, string $reason): void {
     $id = 'f-0000000000000011';
