@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-16
+
 - 🔧 **Changed**: A defect screenshot shows the whole visible page with the defect marked, never a crop. The new `mark-defect.php` draws a red frame around the failing element, an arrow, and a label in the assignment language (Czech diacritics included), reads the PNG or JPEG of the browser tool, and writes the PNG both publishers upload. The guard requires `crop: page`, the publication gate checks the whole page for secrets and other people's personal data, and an operator edit of a JIRA review that carries new media replaces the stored media instead of refusing. Per PR #921.
 - 🐛 **Fixed**: A review-only report publishes without silent refusals. The Jira media path downloads a binary asset with the plain `application/vnd.github.raw` type, every refused screenshot, finding link line, and reproducer names its concrete reason, and a verified publication context no longer blocks the next operation. The capture `file` shape, the `r-` finding id, the exact scenario row as `step`, the language of the scenario rows, and the brief path `.claude/run/<source-slug>.md` are documented where each role reads them. Per PR #921.
 - 🐛 **Fixed**: Shell checks now consume the entire input of matching pipelines so that an early match cannot cause a writer to fail under `pipefail`.
