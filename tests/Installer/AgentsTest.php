@@ -1371,9 +1371,9 @@ test('agents directory ships the raphael acceptance-tester subagent with require
 
     // Only the observed pixels of the run's own UI may travel with a finding.
     expect($content)->toContain('**Capture evidence for a reproduced UI failure.**')
-        ->toContain('Capture without masking, crop to the failing element')
+        ->toContain('Capture the whole visible page without masking, mark the defect')
         ->toContain('bind that exact digest to the tested step, revision and finding')
-        ->toContain('If the page, crop or pixels change, keep a text observation.')
+        ->toContain('If the page or pixels change, keep a text observation.')
         ->toContain('Name the step without copying its URL.');
     expect((string) file_get_contents($packageDir . '/agents/april.md'))
         ->toContain('**Never publish the artifact\'s filesystem path**');

@@ -633,7 +633,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
         // Re-baselined: a command names a shipped script as `<commands>/_shared/<name>`, the installed copy (#755).
         // The pre-review conflict handoff adds the guarded waiting-for-author transition.
-        'rules/jira/general.md' => 'c856065fa9df49af59208fc3bf9ad991a574f65b168d53da8db31b97fad5d1f0',
+        // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
+        'rules/jira/general.md' => '2d9d5257eb2def2ddcda45b0c14b466c6774c2f974499a9871c88f8839a18117',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

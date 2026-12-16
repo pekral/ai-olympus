@@ -681,7 +681,7 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     print(plan["issue"] + "?focusedCommentId=" + comment_id)
                     print("action=unchanged id=" + comment_id, file=sys.stderr)
                     return 0
-                if not previous_path:
+                if not previous_path and not with_media:
                     stage = "previous-comment media must be preserved"
                     require(run_bytes("jq", 'any(.. | objects; .type | IN("media", "mediaInline", "mediaSingle", "mediaGroup"))',
                                       data=json.dumps(previous).encode()).strip() == b"false",
