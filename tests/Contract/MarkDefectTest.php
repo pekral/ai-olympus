@@ -59,7 +59,7 @@ test('a box outside the capture is refused with its reason', function (): void {
 test('a capture above the publication limit is scaled down with its box', function (): void {
     $capture = markDefectPath('large.png');
     $output = markDefectPath('scaled.png');
-    $image = imagecreatetruecolor(2880, 1800);
+    $image = imagecreatetruecolor(2_880, 1_800);
     imagefill($image, 0, 0, 0xffffff);
     imagepng($image, $capture);
 

@@ -589,7 +589,8 @@ assert len(download) == 1 and download[0][-1] == 'Accept: application/vnd.github
 link = 'https://github.com/example/project/pull/7/files#diff-aaR'
 def paragraph(line):
     return {'type': 'paragraph', 'content': [{'type': 'text', 'text': '🔴 '}, {'type': 'text', 'text': '(bug): Saving fails. '},
-                                             {'type': 'text', 'text': 'orders.php:' + str(line), 'marks': [{'type': 'link', 'attrs': {'href': link + str(line)}}]}]}
+                                             {'type': 'text', 'text': 'orders.php:' + str(line),
+                                              'marks': [{'type': 'link', 'attrs': {'href': link + str(line)}}]}]}
 def summary(line):
     return {'content': [{'type': 'expand', 'attrs': {'title': '⚠️ Findings from the code review'},
                          'content': [{'type': 'bulletList', 'content': [{'type': 'listItem', 'content': [paragraph(line)]}]}]}]}
