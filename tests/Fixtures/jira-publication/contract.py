@@ -345,7 +345,7 @@ def build_review(root, captured, legacy, *, include_baseline=True, tweak=None):
                              own_pixels=True, visually_verified=True, secret_free=True, regression=step == "Send",
                              observed=observed, observed_review=capture_review,
                              revision=BASE if state == "base" else HEAD, sha256=digest(image.read_bytes())))
-        manifest.append(dict(entry, crop="element", masking="none", masked_in_capture_session=False, not_error_page=True,
+        manifest.append(dict(entry, crop="page", masking="none", masked_in_capture_session=False, not_error_page=True,
                              own_data_only=True, default_branch="release" if state == "base" else None,
                              observed=manifest_observed, observed_review=observed_review))
         key = f"pr-7/{HEAD[:12]}-{fid}-{state}.png"
@@ -640,23 +640,25 @@ esac
         elif mode == "edit-dropped-question":
             assert result.returncode == 3 and "prior questions must keep their exact text" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-protect-media"):
+        elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "edit-answers", "media", "legacy-review", "text", "concurrent",
+        elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "rest-edit-protect-media", "edit-answers", "media", "legacy-review", "text", "concurrent",
                     "platform", "platform-edit", "qa-flip", "no-base", "late-base",
                     "no-area", "wrong-area", "bad-sentence", "sentence-mismatch"):
             assert result.returncode == 0, (mode, result.stderr, calls)
             assert result.stdout.strip() == URL + "?focusedCommentId=17"
             body = read(root / "comments")[0]["body"]
-            if editing and mode != "rest-edit-add-media":
+            if editing and mode not in ("rest-edit-add-media", "rest-edit-protect-media"):
                 assert mutations == ["PUT " + ISSUE_PATH + "/comment/17"]
                 assert "Store a complete delivery" in json.dumps(body) and "Store and Release are available" in json.dumps(body)
                 assert sum(call == "GET " + ISSUE_PATH + "/comment/17" for call in calls) == 3
                 if mode == "edit-answers":
                     answer_adf = json.dumps(body)
                     assert "Should staff retain access? Blocks the merge." in answer_adf and "The code matches." in answer_adf
-            elif mode in ("media", "legacy-review", "platform", "rest-edit-add-media"):
+            elif mode in ("media", "legacy-review", "platform", "rest-edit-add-media", "rest-edit-protect-media"):
+                if mode == "rest-edit-protect-media":
+                    assert media_id("1") not in json.dumps(body), "the replaced media stays in the edited comment"
                 publish_call = "PUT " + ISSUE_PATH + "/comment/17" if editing else "POST " + ISSUE_PATH + "/comment"
                 assert mutations == ["POST " + ISSUE_PATH + "/attachments"] * 3 + [publish_call]
                 findings = next(n for n in body["content"] if n.get("attrs", {}).get("title") == "❌ Findings from the code review")

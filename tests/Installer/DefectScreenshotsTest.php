@@ -29,7 +29,7 @@ test('the publication gate is an allow-list with five conditions and a text-only
 
     expect($reference)->toContain('an allow-list, never a deny-list')
         ->and($reference)->toContain('A condition that is unmet or cannot be verified leaves the finding text-only, and the handoff names the condition.')
-        ->and($reference)->toContain('**The cropped area holds only data this run created.**')
+        ->and($reference)->toContain('**The page shows no other person\'s personal data.**')
         ->and($reference)->toContain(
             'a name, an address, an order number, or any other value of a record this run did not create counts as personal data',
         );
@@ -45,10 +45,11 @@ test('an error or debug page is never captured, and the detection list is pinned
         ->and($reference)->toContain('`Whoops`, `Ignition`, `Stack trace`, `Request headers`, `Environment`');
 });
 
-test('the capture is cropped and never a full page', function (): void {
+test('the capture is the whole visible page, marked and never cropped', function (): void {
     $reference = defectShotRead('skills/interactive-testing/references/defect-screenshots.md');
 
-    expect($reference)->toContain('It covers the failing element within the tested viewport, never the full page (`fullPage: true`).');
+    expect($reference)->toContain('**The capture is the whole visible page.**')
+        ->and($reference)->toContain('php <skills>/_shared/mark-defect.php');
 });
 
 test('the walkthrough keeps its own test values visible and withholds a crop containing credentials', function (): void {
@@ -129,7 +130,9 @@ test('the JIRA publisher can attach a verified review screenshot without deletio
     $rule = defectShotRead('rules/compound-engineering/orchestration.md');
     expect($rule)->toContain('GitHub Contents API only: no `git push`, no hook, no force');
     expect($rule)->not->toContain('Attach the masked screenshot of a reproduced defect to the JIRA work item');
-    expect(defectShotRead('rules/jira/general.md'))->toContain('can upload the verified crop as a work-item attachment. It never deletes attachments.');
+    expect(defectShotRead('rules/jira/general.md'))->toContain(
+        'can upload the verified marked page as a work-item attachment. It never deletes attachments.',
+    );
 });
 
 test('the GitHub review template and the wrapper contract describe the one allowed image', function (): void {

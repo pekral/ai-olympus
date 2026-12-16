@@ -26,7 +26,7 @@
 #   absolute; a bare name is refused with that shape in the reason); finding_id is `r-` or `f-` and 16 hex digits; finding_type is one of bug, tests, refactor, performance,
 #   documentation (a `security` finding never gets a screenshot, and neither does a missing type);
 #   do_not_file_publicly is false; state is `head` or `base`; default_branch matches `^[A-Za-z0-9._/-]{1,100}$` for
-#   `base` and is null for `head`; masking is `none`; crop is `element`;
+#   `base` and is null for `head`; masking is `none`; crop is `page` (the whole visible page, marked with mark-defect.php);
 #   own_data_only and not_error_page are true, and masked_in_capture_session is false. `observed` (the language of the
 #   tracker comment) and `observed_review` (the language of the GitHub review) each hold the one sentence that says what
 #   the screen shows: one line of 1 to 160 characters of letters, digits, spaces and `.,;:'"%-`, no digit run of 6 or
@@ -143,8 +143,8 @@ def problem:
   elif .state == "head" and .default_branch != null then "a head screenshot carries no default branch"
   elif (.file | file_problem($slug)) != null then (.file | file_problem($slug))
   elif .masking != "none" then "capture must use unmodified pixels"
-  elif .crop != "element" then "the capture is not cropped to the failing element"
-  elif .own_data_only != true then "the cropped area is not proven to hold only data this run created"
+  elif .crop != "page" then "the capture is not the whole visible page (crop must be page)"
+  elif .own_data_only != true then "the page is not confirmed to show no other person's personal data"
   elif .not_error_page != true then "the page is not proven to be free of an error or debug view"
   elif .masked_in_capture_session != false then "capture contains masking"
   elif ((.observed | sentence_ok) and (.observed_review | sentence_ok) | not) then "the state sentence is not one plain line of 1 to 160 characters that ends with a full stop"
@@ -369,7 +369,7 @@ self_test() {
   rc=0; run_file "$repo/.claude/run/demo.artifacts/hidden-data.png" >/dev/null || rc=$?
   check 'a private suffix inside IDAT is discarded or refused' "$([[ $rc -ne 0 ]] || ! grep -aq private-text "$tmp/out/hidden-data.png" && echo yes || echo no)"
   local good base
-  good='{"finding_id":"f-0123456789abcdef","finding_type":"bug","do_not_file_publicly":false,"state":"head","default_branch":null,"file":".claude/run/demo.artifacts/a.png","masking":"none","crop":"element","own_data_only":true,"not_error_page":true,"masked_in_capture_session":false,"observed":"Odeslání selhalo.","observed_review":"The dispatch failed."}'
+  good='{"finding_id":"f-0123456789abcdef","finding_type":"bug","do_not_file_publicly":false,"state":"head","default_branch":null,"file":".claude/run/demo.artifacts/a.png","masking":"none","crop":"page","own_data_only":true,"not_error_page":true,"masked_in_capture_session":false,"observed":"Odeslání selhalo.","observed_review":"The dispatch failed."}'
   base="$(jq -c '.state = "base" | .default_branch = "master"' <<<"$good")"
   m() { printf '%s' "$1" >"$repo/.claude/run/demo.screenshots.json"; (cd "$repo" && bash "$HERE/screenshot-guard.sh" manifest "$repo/.claude/run/demo.screenshots.json" demo); }
   check 'a head entry is accepted and carries both state sentences, and no label' \
@@ -400,7 +400,7 @@ Second line." "Ends with space ." "Markup *bold*." "A [link](x)." "A link http:/
   check 'a security finding is skipped' "$(m "[$(jq -c '.finding_type = "security"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("security"))' >/dev/null && echo yes || echo no)"
   check 'a missing finding type is skipped' "$(m "[$(jq -c '.finding_type = null' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   check 'a do_not_file_publicly finding is skipped' "$(m "[$(jq -c '.do_not_file_publicly = true' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("do_not_file_publicly"))' >/dev/null && echo yes || echo no)"
-  check 'a full-page capture is skipped' "$(m "[$(jq -c '.crop = "fullPage"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("cropped"))' >/dev/null && echo yes || echo no)"
+  check 'an element crop is skipped' "$(m "[$(jq -c '.crop = "element"' <<<"$good")]" | jq -e '(.accepted | length) == 0 and (.skipped[0].reason | test("whole visible page"))' >/dev/null && echo yes || echo no)"
   check 'an unknown masking state is skipped' "$(m "[$(jq -c '.masking = "unverified"' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   check 'data the run did not create is skipped' "$(m "[$(jq -c '.own_data_only = false' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"
   check 'an error or debug page is skipped' "$(m "[$(jq -c '.not_error_page = false' <<<"$good")]" | jq -e '(.accepted | length) == 0' >/dev/null && echo yes || echo no)"

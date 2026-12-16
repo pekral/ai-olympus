@@ -2626,7 +2626,7 @@ REPORT
   shot_entry() {
     jq -n -c --arg id "$1" --arg type "$2" --arg state "$3" --arg file "$shotrepo/.claude/run/demo.artifacts/step-$3.png" \
       '{finding_id: $id, finding_type: $type, do_not_file_publicly: false, state: $state, default_branch: (if $state == "base" then "master" else null end), file: $file,
-        masking: "none", crop: "element", own_data_only: true, not_error_page: true, masked_in_capture_session: false,
+        masking: "none", crop: "page", own_data_only: true, not_error_page: true, masked_in_capture_session: false,
         observed: (if $state == "head" then "Uložení selhalo." else "Formulář se uložil." end),
         observed_review: (if $state == "head" then "The save failed." else "The form was saved." end)}'
   }
