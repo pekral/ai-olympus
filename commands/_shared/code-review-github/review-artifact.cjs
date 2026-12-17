@@ -85,7 +85,7 @@ function render(input, evidence = {}, media = []) {
   const notes = [];
   const criteria = evidence.criteria ?? [];
   if (criteria.length) {
-    const table = ['| Result | Requirement | Evidence |','| :--- | :--- | :--- |'];
+    const table = ['| Result | Requirement | Evidence |','| :---: | :--- | :---: |'];
     for (const [i,c] of criteria.entries()) {
       const manual = c.scenario == null ? null : scenarios[c.scenario-1];
       valid(c.scenario == null || (Number.isInteger(c.scenario) && manual));
@@ -96,8 +96,8 @@ function render(input, evidence = {}, media = []) {
       valid(status !== 'Met' || (c.code?.some(ref => !isTest(ref)) && c.tests?.length &&
         !['Failed','Partial'].includes(manual?.verdict)));
       const links = [...refs(c.code,'Code'),...refs(c.tests,'Test')];
-      const id = 'AC '+(i+1);
-      table.push('| '+resultIcon(status)+' '+status+' | **'+id+'** · '+cell(c.requirement)+' | '+(links.join(' · ') || '—')+' |');
+      const id = 'AC\u00a0'+(i+1);
+      table.push('| '+resultIcon(status)+'\u00a0'+status.replaceAll(' ','\u00a0')+' | **'+id+'** · '+cell(c.requirement)+' | '+(links.join('<br>') || '—')+' |');
       if (manual) notes.push('- '+resultIcon(manual.verdict)+' **'+id+'** · '+cell(manual.verdict)+' — '+cell(manual.observation));
     }
     rows.push(table.join('\n'));
@@ -177,7 +177,7 @@ function attachments(input, evidence, manifest, dir) {
 // Pin the public assets so an old report keeps its original palette.
 function findingSummary(headers, reviewText) {
   if (!Array.isArray(headers)) return '';
-  const base = 'https://raw.githubusercontent.com/pekral/ai-olympus/5e767e39c2631a99fe4bf3d861d32a496f0295c9/assets/review/';
+  const base = 'https://raw.githubusercontent.com/pekral/ai-olympus/1e44c46389640a4afa162f22ac6602f6ab00551c/assets/review/';
   const grades = new Map([['🔴','Critical'],['🟡','Moderate'],['🟢','Low']]);
   const colouredText = label => '!['+label+']('+base+label.toLowerCase()+'.svg)';
   const lines = new Set(reviewText.split('\n'));
@@ -201,7 +201,7 @@ function publish(input, dir, manifest, hash, gh = github) {
   const body = render(input,evidence,media);
   const api = 'repos/'+repo+'/pulls/'+pr;
   const url = 'https://github.com/'+repo+'/pull/'+pr;
-  const round = 'Code-review-v'+version+'-'+roundId;
+  const round = 'Code-review-v'+version+'-'+roundId.slice(0,8);
   // GitHub upserts by name. Even concurrent attempts must never address the same object.
   const name = round+'-'+randomBytes(8).toString('hex');
   const request = ['api','--hostname','github.com'];
