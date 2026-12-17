@@ -10,8 +10,14 @@
 #
 # Usage:
 #   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+#   post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
 #   post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
 #   post-inline-review.sh --self-test
+#
+# check-findings
+#   Runs the findings checks of `post` and nothing else: no network call and no write. The orchestrator runs it on the
+#   consolidated findings before it dispatches the publisher, so a finding without evidence, or a behavioural claim
+#   without an executed reproducer, goes back to the reviewer before the publish step. Exit 0 prints `findings ready`.
 #
 # post
 #   FINDINGS_FILE  A JSON array, or `-` for stdin; `[]` for a round with no finding. One object per finding:
@@ -49,7 +55,10 @@
 #                                          for a `dry` finding, `security` for a typed security finding, `bug` otherwise). A
 #                                          question has no fix, no decision, and no suggestion. A screenshot is shown only for a
 #                                          finding whose type is set and is not `security`
-#                    rule, provenance, evidence, expected_behavior, test_hint, answered
+#                    evidence              required except on a `question`, 4000 characters at most; opens with its kind
+#                                          (`failing-test`, `static-analysis`, `runtime-failure`, `exploit-path`,
+#                                          `logic-trace`, or `rule-violation`) and states the check; never rendered
+#                    rule, provenance, expected_behavior, test_hint, answered
 #                                          optional text (4000 characters at most); accepted and never rendered: the
 #                                          full finding lives in the hidden record
 #                    raised_by             optional, `splinter`, `leonardo`, `both`, or one or more view names (`bebop`,
@@ -226,6 +235,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
        post-inline-review.sh check-mirror <SHA> <FINDINGS_FILE> <MIRROR_FILE> [--reproducer-runs <FILE> <SHA256>]
+       post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
        post-inline-review.sh --self-test
 
@@ -383,6 +393,8 @@ req(type == "array"; "the findings document must be a JSON array")
     | req(.splinter_provenance == null or (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter")); "splinter_provenance must be splinter, leonardo-security or not-splinter")
     | req(.security_assessment == null or .security_assessment == "met" or .security_assessment == "unknown" or .security_assessment == "not-met"; "security_assessment is invalid")
     | req([.s1,.s2,.s3] | all(. == null or (type == "object" and ((keys - ["result","evidence"])|length) == 0 and (.result == "met" or .result == "unknown" or .result == "not-met") and ((.evidence|isstr(4000)) or (.result == "unknown" and .evidence == null)))); "S1-S3 must be typed evidence")
+    | req(.type == "question" or (.evidence | type == "string" and test("^\\W*(failing-test|static-analysis|runtime-failure|exploit-path|logic-trace|rule-violation)\\b"));
+        "finding \(.finding_id // .title // "without an id"): evidence must open with its kind (failing-test, static-analysis, runtime-failure, exploit-path, logic-trace, or rule-violation) and state the check; put a point without evidence under Needs verification")
     | req((security_signal | not) or .reproducer != null or (.evidence | type == "string" and test("\\S"));
         "a security finding requires evidence of the affected control or an executed defensive check")
     | req(.security_assessment != "unknown"; "an unresolved security candidate belongs in private verification evidence")
@@ -997,6 +1009,14 @@ cmd_check_mirror() {
   check_public_text "$TMP_ROOT/projections.json"
 }
 
+# The findings checks of `post`, run before the publisher is dispatched: no network call, no write.
+cmd_check_findings() {
+  [[ $# == 2 || ($# == 5 && "$3" == --reproducer-runs && "$5" =~ ^[0-9a-f]{64}$) ]] || { usage; exit 1; }
+  [[ "$1" =~ ^[0-9a-f]{40}$ ]] || die 1 "expected the reviewed head as a full SHA"
+  load_findings "$1" "$2" "${4:-}" "${5:-}"
+  echo "findings ready: $(jq 'length' "$TMP_ROOT/findings.json") finding(s) carry evidence and every behavioral claim an executed reproducer on $1"
+}
+
 cmd_post() {
   local proof_runs="" proof_digest=""
   local commit="" findings_src="" meta_file="" walk_file="" scenario_plan="" scenario_report="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
@@ -1527,10 +1547,11 @@ MD
   run_post() {
     local findings="$1"
     shift
-    # Every current packet classifies its claim. The older layout fixtures exercise
-    # structural findings unless they explicitly supply a behavioural case.
+    # Every current packet classifies its claim and names its evidence. The older layout fixtures
+    # exercise structural findings unless they explicitly supply a behavioural case or evidence.
     if [[ "${POST_RAW_FINDINGS:-0}" != 1 ]] && jq -e 'type == "array" and all(.[]; type == "object")' <<<"$findings" >/dev/null 2>&1; then
-      findings="$(jq -c 'map(if has("behavioral") then . else .behavioral = (.type == "bug") end)' <<<"$findings")"
+      findings="$(jq -c 'map(if has("behavioral") then . else .behavioral = (.type == "bug") end
+        | if has("evidence") or .type == "question" then . else .evidence = "rule-violation — the fixture line breaks the rule." end)' <<<"$findings")"
     fi
     : >"$tmp/review.calls"
     : >"$tmp/graphql.calls"
@@ -1819,9 +1840,21 @@ Outside the diff.
   WALK_FILE="$tmp/walk-refuted.json" run_post '[]'
   check 'refuted Moderate candidates show their count and reasons outside the findings' \
     "$([[ $rc -eq 0 ]] && review_has '.body | contains("Refuted Moderate candidates (2)") and contains("The query already scopes results to the account.") and contains("The success path closes the pending request.") and (contains("Actionable comments") | not)' && echo yes || echo no)"
-  run_post "[$(jq -c 'del(.evidence)' <<<"$f_in")]"
+  POST_RAW_FINDINGS=1 run_post "[$(jq -c 'del(.evidence) | .behavioral = false' <<<"$f_in")]"
   check 'security without evidence is refused before a review is posted' \
-    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'a security finding requires evidence' "$tmp/stderr" && echo yes || echo no)"
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q "finding $id1: evidence must open with its kind" "$tmp/stderr" && echo yes || echo no)"
+  POST_RAW_FINDINGS=1 run_post "[$(jq -c '.behavioral = false' <<<"$f_mod")]"
+  check 'a Moderate without evidence is refused before a review is posted' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q "finding $id6: evidence must open with its kind" "$tmp/stderr" && echo yes || echo no)"
+  POST_RAW_FINDINGS=1 run_post "[$(jq -c '.behavioral = false | .evidence = "The query runs once per row."' <<<"$f_mod")]"
+  check 'evidence that names no kind is refused before a review is posted' \
+    "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q "finding $id6: evidence must open with its kind" "$tmp/stderr" && echo yes || echo no)"
+  printf '[%s]' "$(jq -c '.behavioral = false | .evidence = "logic-trace — src/A.php:10 runs the query inside the loop."' <<<"$f_mod")" >"$tmp/ready-findings.json"
+  check 'check-findings accepts findings that carry evidence, and posts nothing' \
+    "$(grep -q '^findings ready: 1 finding' <<<"$(bash "$script" check-findings "$sha" "$tmp/ready-findings.json" 2>/dev/null)" && [[ ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
+  printf '[%s]' "$(jq -c '.behavioral = true' <<<"$f_mod")" >"$tmp/unproven-findings.json"
+  check 'check-findings refuses a behavioural claim without an executed reproducer' \
+    "$(if bash "$script" check-findings "$sha" "$tmp/unproven-findings.json" 2>"$tmp/ready.err"; then echo no; else grep -q 'a behavioral claim requires an executed reproducer' "$tmp/ready.err" && echo yes || echo no; fi)"
   run_post "[$(jq -c '.security_assessment = "unknown"' <<<"$f_in")]"
   check 'an unresolved security candidate is refused even when the candidate has evidence of the underlying behavior' \
     "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'an unresolved security candidate belongs in private' "$tmp/stderr" && echo yes || echo no)"
@@ -2826,7 +2859,7 @@ REPORT
   # Only neutral fixture data enters these public projection checks.
   local private_sample private_runs private_digest diagnostic
   diagnostic='Neutral ledger fixture detail'
-  private_sample="$(jq -c '.behavioral = true | .reproducer.command = "pest LedgerSampleTest.php" |
+  private_sample="$(jq -c '.behavioral = true | .evidence = "failing-test — the reproducer fails on the reviewed head." | .reproducer.command = "pest LedgerSampleTest.php" |
     .reproducer.assertion = "Ledger sample did not match"' <<<"$f_shot_priv")"
   private_runs="$tmp/sample-runs.json"
   jq -n --argjson f "$private_sample" --arg detail "$diagnostic" '[$f | {finding_id,reproducer,exit_code:1,
@@ -2961,6 +2994,12 @@ main() {
       shift
       TMP_ROOT="$(mktemp -d)"
       cmd_check_mirror "$@"
+      return
+      ;;
+    check-findings)
+      shift
+      TMP_ROOT="$(mktemp -d)"
+      cmd_check_findings "$@"
       return
       ;;
     post | resolve) ;;
