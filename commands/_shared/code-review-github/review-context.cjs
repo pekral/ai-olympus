@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const {randomUUID,createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 
-const namePattern = /^Code-review-(?:[a-f0-9]{40}|v[1-9]\d*-[a-f0-9-]{36}(?:-[a-f0-9]{16})?)$/;
+const namePattern = /^Code-review-(?:[a-f0-9]{40}|v[1-9]\d*-(?:[a-f0-9]{8}-[a-f0-9]{16}|[a-f0-9-]{36}(?:-[a-f0-9]{16})?))$/;
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const read = file => JSON.parse(fs.readFileSync(file,'utf8'));
 const fingerprint = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');

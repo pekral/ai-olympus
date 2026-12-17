@@ -4,10 +4,10 @@
 
 {{riskNote}}
 
-PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　**CR v{{version}}**　·　[Files changed]({{filesUrl}})
+PR #{{pr}} · [{{revision}}]({{commitUrl}}) · **CR v{{version}}** · [Files changed]({{filesUrl}})
 
 | 🎯 Criteria met | 🧪 Manual checks | 📁 Files changed |
-| :--- | :--- | :--- |
+| :---: | :---: | :---: |
 | **{{met}}** | **{{manual}}** | **{{files}}** |
 
 {{summary}}
@@ -54,7 +54,7 @@ PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　**CR v{{version}}**　·　[F
 ---
 
 <details>
-<summary><strong>📝 Full code review</strong> · walkthrough, findings and evidence</summary>
+<summary><strong>📝 Full code review</strong></summary>
 
 {{review}}
 

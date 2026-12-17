@@ -68,7 +68,7 @@ try {
   const preview = render({...input,shots},evidence).split('<summary><strong>🗺️ Change map</strong>')[0];
   assert.match(preview,/Raphael[\s\S]*!\[Defect\]/);
   assert.doesNotMatch(preview,/hidden.png/);
-  assert.match(preview,/⚠️ Not verified/);
+  assert.match(preview,/⚠️\u00a0Not\u00a0verified/);
   assert.match(render(input),/❌ Save/);
   assert.ok(text.includes(publicBody));
   assert.doesNotMatch(text,/PRIVATE|<script>|cr-review-meta/);
@@ -145,7 +145,8 @@ try {
     return bytes || args[3]?.endsWith('/artifacts/17') ? gh(args,bytes) : inventory(args);
   }
   assert.ok(saved.name.startsWith('Code-review-v3-'));
-  assert.match(saved.name,/-[0-9a-f]{16}$/);
+  assert.match(saved.name,/^Code-review-v3-[a-f0-9]{8}-[a-f0-9]{16}$/);
+  assert.ok(saved.body.includes('| :---: | :---: | :---: |'));
   assert.doesNotMatch(saved.body,/Private assignment|Private comment|pullrequestreview/);
   console.log('Review artifact checks passed');
 } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
