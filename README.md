@@ -10,9 +10,9 @@
 
 AI Olympus helps Laravel and PHP teams turn an issue into a reviewed and tested pull request in Claude Code, Codex, Cursor, or Google Antigravity.
 
-![AI Olympus demo showing issue #911, pull request #916, 23 passing checks, a clean review and a separate merge](assets/demo-run.gif)
+![Claude Code session showing issue #911, fixes after review, 23 passing checks and PR #916 marked ready to merge](assets/demo-run.gif)
 
-*22-second replay of [issue #911](https://github.com/pekral/ai-olympus/issues/911) and [PR #916](https://github.com/pekral/ai-olympus/pull/916). The example command shows how to start. [GitHub output](assets/demo-run.svg) and the [published review](https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298) show what happened. Merging requires a separate request.*
+*48-second replay of the saved Claude Code session for [issue #911](https://github.com/pekral/ai-olympus/issues/911). Selected terminal frames show the work through [review](https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298) and handoff of [PR #916](https://github.com/pekral/ai-olympus/pull/916). [GitHub output](assets/demo-run.svg) shows the separate merge.*
 
 ## Installation
 
