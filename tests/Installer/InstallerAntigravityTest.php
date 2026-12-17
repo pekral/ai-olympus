@@ -79,7 +79,7 @@ test('Antigravity splits oversized canonical rules without losing UTF-8 content'
         $sources = oversizedAntigravitySources($sourceRoot);
 
         expect($exitCode)->toBe(0);
-        expect($sources)->toHaveCount(13);
+        expect($sources)->toHaveCount(14);
         expect($manifestPaths)->toBe($sortedManifestPaths);
 
         foreach ($manifestPaths as $path) {
