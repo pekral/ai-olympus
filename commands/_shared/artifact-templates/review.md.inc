@@ -12,17 +12,26 @@ PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl
 
 {{summary}}
 
-## 🎯 Acceptance criteria
+{{findings}}
+
+<details>
+<summary><strong>🎯 Acceptance criteria</strong> · {{met}} met</summary>
 
 {{criteria}}
 
 {{manualNotes}}
 
-## 📸 Raphael · Interactive testing
+</details>
+
+<details>
+<summary><strong>📸 Raphael · Interactive testing</strong> · {{manual}}</summary>
 
 {{media}}
 
-## 🗺️ Change map
+</details>
+
+<details>
+<summary><strong>🗺️ Change map</strong> · {{files}} files · {{lines}}</summary>
 
 {{flows}}
 
@@ -37,6 +46,8 @@ PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl
 <summary><strong>🗄️ Query plans</strong> · {{planStatus}}</summary>
 
 {{plans}}
+
+</details>
 
 </details>
 

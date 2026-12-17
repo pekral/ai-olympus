@@ -57,7 +57,7 @@ try {
   assert.match(text,/Criteria met/);
   const shots = [{caption:'Defect',url:'https://example.org/cr-assets/head.png'},
     {caption:'Hidden',url:'https://example.org/hidden.png'}];
-  const preview = render({...input,shots},evidence).split('## 🗺️ Change map')[0];
+  const preview = render({...input,shots},evidence).split('<summary><strong>🗺️ Change map</strong>')[0];
   assert.match(preview,/Raphael[\s\S]*!\[Defect\]/);
   assert.doesNotMatch(preview,/hidden.png/);
   assert.match(preview,/⚠️ Not verified/);
@@ -91,5 +91,14 @@ try {
   assert.equal(JSON.parse(writes[1].bytes).commit_oid,sha);
   assert.throws(()=>publish(input,fs.mkdtempSync(tmp+'/stale-'),'','',()=> 'b'.repeat(40)));
   assert.equal(writes.length,2);
+  for (const section of ['🎯 Acceptance criteria','📸 Raphael · Interactive testing','🗺️ Change map']) {
+    assert.ok(text.includes('<details>\n<summary><strong>'+section+'</strong>'));
+  }
+  assert.equal(text.match(/<details[ >]/g).length,text.match(/<\/details>/g).length);
+  const findings = ['🔴 **(bug):** One','🟡 **(tests):** Two','🟢 **(refactor):** Three','ℹ️ **(question):** Why?'];
+  const report = render({...input,findings:[...findings,'🔴 Private'],body:findings.join('\n')+'\n'+input.body});
+  for (const label of ['critical','moderate','low']) assert.ok(report.includes('/'+label+'.svg) **1**'));
+  assert.ok(report.includes('- ℹ️ **(question):** Why?'));
+  assert.doesNotMatch(report,/Private/);
   console.log('Review artifact checks passed');
 } finally { fs.rmSync(tmp,{recursive:true,force:true}); }

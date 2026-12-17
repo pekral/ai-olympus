@@ -132,6 +132,7 @@ function render(input, evidence = {}, media = []) {
     evidence.database === 'unchanged' ? 'No database changes' : 'No verified plans';
   const total = key => changes.every(f => number(f[key]) !== '—') ? changes.reduce((n,f)=>n+f[key],0) : '—';
   return template('review',{
+    findings:findingSummary(input.findings,reviewText),
     pr,revision:sha.slice(0,7),commitUrl:root+'/commit/'+sha,
     reviewUrl:root+'/pull/'+pr+'#pullrequestreview-'+review,filesUrl:root+'/pull/'+pr+'/files',
     risk:previous ? risk+' · reviewed at `'+input.reviewRevision.slice(0,7)+'` · ⚠️ Review pending for this revision' : risk,riskNote,summary,review:reviewText,files:changes.length,lines:'+'+total('additions')+' / −'+total('deletions'),
@@ -175,6 +176,23 @@ function attachments(input, evidence, manifest, dir) {
 
 function github(args, input) {
   return execFileSync('gh',args,{input,encoding:'utf8',timeout:60000,stdio:['pipe','pipe','pipe']}).trim();
+}
+
+// Pin the public assets so an old report keeps its original palette.
+function findingSummary(headers, reviewText) {
+  if (!Array.isArray(headers)) return '';
+  const base = 'https://raw.githubusercontent.com/pekral/ai-olympus/1f765631335a16f53f1a90395a4e7d018fa32cf5/assets/review/';
+  const grades = new Map([['🔴','Critical'],['🟡','Moderate'],['🟢','Low']]);
+  const badge = label => '!['+label+']('+base+label.toLowerCase()+'.svg)';
+  const lines = new Set(reviewText.split('\n'));
+  const visible = headers.filter(header => lines.has(header));
+  const counts = Array.from(grades,([icon,label]) =>
+    badge(label)+' **'+visible.filter(h=>h.startsWith(icon+' ')).length+'**');
+  const items = visible.map(header => {
+    const icon = header.split(' ')[0];
+    return '- '+(grades.has(icon) ? badge(grades.get(icon))+header.slice(icon.length) : header);
+  });
+  return ['**Review findings**',counts.join('　 ·　 '),items.join('\n')].filter(Boolean).join('\n\n');
 }
 
 function publish(input, dir, manifest, hash, gh = github) {
