@@ -203,9 +203,9 @@ test(
     function (): void {
         $rule = reviewCarryForwardSource('rules/code-review/review-rounds.md');
     
+        expect($rule)->not->toContain('### An answered finding stays in the report');
         expect($rule)
             ->toContain('### A finding discussed after the previous report is not reported again')
-            ->not->toContain('### An answered finding stays in the report')
             ->toContain('- Every kind of reply counts: an answer, an objection, an explanation, a decision of the owner, or an agreed follow-up task.')
             ->toContain('- The wording of the reply does not matter. Whether the reviewer accepts the reply does not matter either.')
             ->toContain(
@@ -264,9 +264,10 @@ test('a claim in a discussed reply is verified on the reviewed head, and a faile
 test('review-process step 5 and the review-only answers point to the one owner of the discussed rule', function (): void {
     $owner = '*A finding discussed after the previous report is not reported again*';
 
-    expect(reviewCarryForwardSource('rules/code-review/review-process.md'))
-        ->toContain('- **A comment replied to it:** apply `@rules/code-review/review-rounds.md` ' . $owner)
-        ->not->toContain('nothing changes. Apply');
+    $process = reviewCarryForwardSource('rules/code-review/review-process.md');
+
+    expect($process)->toContain('- **A comment replied to it:** apply `@rules/code-review/review-rounds.md` ' . $owner);
+    expect($process)->not->toContain('nothing changes. Apply');
     expect(reviewCarryForwardSource('commands/_shared/orchestration/review-only-mode.inc'))
         ->toContain('First apply `@rules/code-review/review-rounds.md` ' . $owner . ' to every finding and question of the previous report.');
     expect(substr_count(reviewCarryForwardSource('rules/code-review/review-rounds.md'), 'This section is the one owner of the rule.'))->toBe(2);
