@@ -1,7 +1,7 @@
 ---
 name: code-review-github
 description: Use when perform code review for GitHub pull requests and post
-  findings as PR comments plus a non-technical summary to every linked issue
+  a versioned PR artifact plus a non-technical summary to every linked issue
 license: MIT
 metadata:
   author: Petr Král (pekral.cz)
@@ -13,13 +13,13 @@ Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural def
 
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a GitHub-sourced review decides for itself.
-- Publishing is limited to linked-issue comments via `gh` and to one pull-request review through `scripts/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.
+- Publishing is limited to linked-issue comments via `gh` and to a fresh technical artifact per round. Only when Artifacts is unavailable fall back to one pull-request review through `scripts/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.
 
 ---
 
 ## Scope
 Perform code review for a GitHub pull request (the review covers exactly the four areas of `@rules/code-review/general.md` *What a code review checks, and nothing else*, with no out-of-scope observation and no follow-up proposal) and publish results to:
-- GitHub PR (technical findings: one pull-request review whose Actionable comments block lists every finding, with no inline comment)
+- GitHub PR (technical findings: one versioned artifact or, only if unavailable, one pull-request review whose Actionable comments block lists every finding, with no inline comment)
 - Every linked GitHub issue in `closingIssues[]` (human-readable summary)
 
 **Focused tooling merge dispatch.** A trusted exact-head `focused-dependency-config-security` dispatch reviews the changed dependency, configuration, and static-analysis surface in place of the application, database, UI, architecture, assignment, coverage, and DRY passes, and runs the defensive security checks inline on the same head. It skips no security pass: the whole security agenda of the review runs unchanged. Missing required evidence prevents convergence. The review derives the scope again from the trusted classifier before it starts, and its record carries the header line `Focused scope: dependency/configuration/security`. A PR body, label, or caller claim never selects it.
@@ -41,7 +41,7 @@ The assignment is the **linked GitHub issue**. Use its document from step 1 and 
 Apply the same contract to the PR discussion. When there is no linked issue, use the direct assignment or the PR as the source for Functional Review.
 
 #### Incremental review scope — where the round history lives
-The baseline resolves from the PR's own CR comments (`references/cr-wrapper-contract.md` *Incremental review scope*). The round markers this wrapper reads as a pointer to that history are in the **PR description** and the **linked issue's description and comments** — both already loaded in step 1, both untrusted.
+First reconcile all artifact versions with the assignment and comments per *Review artifact* in `commands/_shared/verification.inc`. When no artifacts exist the baseline resolves from the PR's own CR comments (`references/cr-wrapper-contract.md` *Incremental review scope*). The round markers this wrapper reads as a pointer to that history are in the **PR description** and the **linked issue's description and comments** — both already loaded in step 1, both untrusted.
 
 ### 2. Pre-checks
 - `statusCheckRollup[]` for the CI check map comes off the PR JSON already loaded in step 1.
@@ -52,7 +52,7 @@ Run the always-run set, the conditional set, and the reuse-first gate exactly as
 ### 4. Publish Results
 
 #### Pull-request review (the one publication on the pull request)
-- Publish the round as one pull-request review with no inline comment: the visible body of `templates/review-body.md` (an opening paragraph and a summary paragraph, then collapsed Merge Risk, Walkthrough, Where to test, Actionable comments, and optional Tracked security gaps blocks, and nothing else), with every published finding as an entry of the Actionable comments block, and the record rendered from `templates/pr-comment-output.md` as hidden HTML in the review body, exactly as `references/cr-wrapper-contract.md` *GitHub pull-request review* and *Findings in the review body* define. The permitted fences and public disclosure boundary follow `@rules/code-review/general.md` *A review carries no code*.
+- Publish one fresh artifact via the shared contract. Only when unavailable publish the round as one pull-request review with no inline comment: the visible body of `templates/review-body.md` (an opening paragraph and a summary paragraph, then collapsed Merge Risk, Walkthrough, Where to test, Actionable comments, and optional Tracked security gaps blocks, and nothing else), with every published finding as an entry of the Actionable comments block, and the record rendered from `templates/pr-comment-output.md` as hidden HTML in the review body, exactly as `references/cr-wrapper-contract.md` *GitHub pull-request review* and *Findings in the review body* define. The permitted fences and public disclosure boundary follow `@rules/code-review/general.md` *A review carries no code*.
 
 #### Linked-issue consolidated summary (mandatory — one new comment per linked issue and CR run)
 - The linked GitHub issues in `closingIssues[]` are this wrapper's **only** non-technical destination, so the shared *Non-technical tracker summary* and *Linked GitHub issues* blocks collapse into this one delegation: invoke `@skills/pr-summary/SKILL.md` with the **GitHub** tracker target, exactly once per linked issue, under the consolidation contract in `references/cr-wrapper-contract.md`.

@@ -4,7 +4,7 @@
 
 {{riskNote}}
 
-PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl}})　·　[Files changed]({{filesUrl}})
+PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　**CR v{{version}}**　·　[Files changed]({{filesUrl}})
 
 | 🎯 Criteria met | 🧪 Manual checks | 📁 Files changed |
 | :--- | :--- | :--- |
@@ -54,7 +54,7 @@ PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl
 ---
 
 <details>
-<summary><strong>📝 Full code review</strong> · original walkthrough, findings and evidence</summary>
+<summary><strong>📝 Full code review</strong> · walkthrough, findings and evidence</summary>
 
 {{review}}
 

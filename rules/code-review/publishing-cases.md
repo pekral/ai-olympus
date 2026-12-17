@@ -49,6 +49,8 @@ When a required condition fails, return the affected input to its owner. After v
 April resumes with the stored record. The record check, the post against the reviewed head SHA,
 and the public-disclosure checks still apply.
 
+**Artifact reconciliation.** For artifact rounds use the exact round ID in the private snapshot, the artifact URL, head, publisher and matching audit receipt. A second round on the same SHA has a different ID. Never edit a report or post a conversation copy after an uncertain result. The following conversation checks apply only to legacy publication.
+
 **A review of the round head already on the pull request.** A handoff can be lost after the post landed, so `krang` checks, before it dispatches or retries `publish: now`, whether this round already has its review. It reads two pieces of evidence and never the brief:
 
 1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.

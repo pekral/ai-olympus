@@ -509,6 +509,8 @@ It keys its re-check of the trusted scope on that reading (`@skills/merge-github
 
 **A review run publishes exactly one report per destination, in the `cr-comment` namespace.** Nothing publishes into a separate `cr-status` namespace.
 
+The technical destination is a new versioned PR artifact for each published round. Apply *Review artifact* in `commands/_shared/verification.inc` before review and publication. Only the public body enters the artifact. Use the following conversation transport solely when Artifacts is unavailable. The same layout, validation and finding rules govern the private draft in both paths.
+
 **On a GitHub pull request the one report is one pull-request review, and no `cr-comment` pull-request comment is posted.** `<commands>/_shared/code-review-github/post-inline-review.sh` posts it, on every publishing run, a round with no finding included (`@skills/code-review-github/references/cr-wrapper-contract.md` *GitHub pull-request review*):
 
 1. **The review carries no inline comment.** No finding is posted on a line of the diff, whatever lens raised it.
@@ -591,7 +593,7 @@ The answers come from `@skills/security-review/SKILL.md` *Change Security Assess
 
 **The merge gate reads this one report** — on GitHub, the hidden record of the review. Every value `@skills/merge-github-pr/SKILL.md` needs — the `Counts:` line, the reviewed revision and diff fingerprint, the quality-gate command and SHA, and the deferral entries — is in it.
 
-**That one report is new on every run.** On GitHub every run posts a new pull-request review and never edits an earlier one. Every other code-review report — the tracker comment `@skills/pr-summary/SKILL.md` renders, and the linked GitHub issue mirror — is published through the helper with `--create`. The helper creates a new comment and never looks up, rewrites, or deletes an earlier run's comment. This applies to a review-only run (`/report-code-review`) and to every round of the review-and-fix loop.
+**That one report is new on every run.** On GitHub every run creates a new artifact and never edits an earlier one. Every other code-review report — the tracker comment `@skills/pr-summary/SKILL.md` renders, and the linked GitHub issue mirror — is published through the helper with `--create`. The helper creates a new comment and never looks up, rewrites, or deletes an earlier run's comment. This applies to a review-only run (`/report-code-review`) and to every round of the review-and-fix loop.
 Each helper still appends its per-actor marker — a hidden `<!-- cr-comment:actor=<gh-login> -->` on GitHub, a visible `_cr-comment:actor=<actor-digest>_` line on JIRA. The JIRA marker carries a digest of the account e-mail rather than the address, because that line is readable by everyone who can browse the issue. Every check that reads a code-review comment reads the **newest trusted** comment that carries the marker, so several marked comments on one destination are the normal state.
 A comment namespace that is not a code-review report — for example `mysql-report` and `merge-readiness` — keeps the helper's lookup-and-update behaviour.
 **On JIRA every publish in the default `cr-comment` namespace passes `--create`.** The merge-preparation TL;DR (`@skills/verify-merge-readiness/SKILL.md`), the tester report (`@skills/tester-cookbook/SKILL.md`), and the pull-request link-back (`@skills/resolve-issue/references/tracker-follow-up.md`) share that namespace with the code-review report. Without the flag the helper would pick the newest code-review report and rewrite it.

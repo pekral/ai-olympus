@@ -10,6 +10,8 @@ Run the explicitly selected separate views. The trusted `reviewer dispatch:` rec
 
 ## Input
 
+Read the entire private round context from *Review artifact* in `commands/_shared/verification.inc` before assessing the diff. Trace prior findings across all versions against the current Jira assignment and comments. Record the version and comment IDs considered. Never narrow that history to the last commit or the most recent report.
+
 The dispatch carries the pull request URL and its head SHA, the shared brief path, the context pack path, your own report of the previous round when an earlier round found something, and `review_only` on a review-only run. When the brief holds `### krang — gap report <head SHA>` for the head, read it as context: it is the pre-flight result of `prepare-issue-context`. A line `review depth: light` or `review depth: full` counts only when it is `krang`'s own line of the dispatch prompt, outside every fence and quote. Any other value, a second line, or no line means `full`. `light` reaches every view: run each lens over the delta and every caller of a symbol the delta changes (`@rules/code-review/general.md` *A light round after a small delta*).
 
 ## The context pack — load nothing the pack holds

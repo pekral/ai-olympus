@@ -102,6 +102,7 @@
         }
     ],
     "exclude": [
+        "assets/review",
         ".claude-plugin",
         ".gitattributes",
         ".github",

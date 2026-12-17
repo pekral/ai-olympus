@@ -145,7 +145,7 @@ This step **assembles** the report; **Completion** publishes it. This skill publ
 - **`## Deferred to sub-issues`** — only when the Review loop deferred a Moderate from the cap round on or a refactoring-only pull request carries over a discrepancy: one entry per finding with `file:line`, the original severity, the reason, and the sub-issue or follow-up issue URL (`commands/_shared/orchestration/review-round-three-deferral.inc` *Reporting the deferral*).
 - **`## Pre-existing fixes`** — only when **Pre-fix phase** landed a security fix: each commit subject with a one-line rationale from the commit body. Omit when none landed.
 
-Never quote, reply to, or copy a line from a previous CR report: this run's publish posts a new pull-request review and leaves earlier reports unchanged. The `Reviewed revision:` / `Reviewed diff fingerprint:` header lines of the newest trusted report carry the next round's baseline, and this skill holds the previous round's finding dispositions in its own loop state.
+Never quote, reply to, or copy a line from a previous CR report: this run's publication creates a new versioned PR artifact and leaves earlier reports unchanged. The `Reviewed revision:` / `Reviewed diff fingerprint:` header lines of the newest trusted report carry the next round's baseline, and this skill holds the previous round's finding dispositions in its own loop state.
 
 
 #### Resolve addressed reviewer threads (GitHub)

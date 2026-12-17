@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # post-inline-review.sh — GitHub pull-request review publisher used by CR-track skills. It publishes one review round
-# as ONE pull-request review with no inline comment: its body carries the visible layout of templates/review-body.md (a
+# as one immutable artifact (legacy review only when unavailable): its body carries the visible layout of templates/review-body.md (a
 # TL;DR of at most 500 characters, a collapsed Merge Risk block, a collapsed Walkthrough block, a collapsed Where to test
 # block, and a collapsed Actionable comments block that lists every published finding) above the hidden machine record
 # of the round. It also resolves an agent inline thread that an earlier release posted, once a later round found its
@@ -9,7 +9,7 @@
 # The file name keeps the word "inline" because the installed copies, the audit lines, and the callers name it.
 #
 # Usage:
-#   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+#   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --round-context <FILE> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
 #   post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
 #   post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
 #   post-inline-review.sh --self-test
@@ -167,7 +167,7 @@
 #      skills/_shared/check-visible-review-text.php decides, and a name that the reviewed repository holds, or that an
 #      added or removed line of the changed files carries, is the project's own. A refusal publishes nothing (exit 1), a
 #      failed lookup exits 3.
-#   5. POST one review, always, a round with no finding included (`event` COMMENT, `commit_id` the reviewed head, and no
+#   5. Publish one fresh artifact per round. Only if unavailable POST one review (`event` COMMENT, `commit_id` the reviewed head, and no
 #      `comments` key: the review carries no inline comment). Every published finding, on a changed line or not, is one
 #      entry of the Actionable comments block. The body is the visible layout, the record wrapped by
 #      `cr_review_meta_wrap` (skills/_shared/cr-header.sh), the `<!-- cr-comment:lines=… -->` fingerprint that
@@ -202,7 +202,7 @@
 #   fixed. A thread of a finding that is rejected, deferred, or still open stays unresolved.
 #
 # Output (stdout, one JSON document):
-#   post     {"review_url","review_id","listed":[{finding_id,path,line}],"withheld":[{finding_id}]}  Each `listed`
+#   post     {"destination","review_url","review_id","listed":[{finding_id,path,line}],"withheld":[{finding_id}]}  Each `listed`
 #            finding is one entry of the Actionable comments block. A withheld finding stays out of every public surface.
 #   resolve  {"resolved":[{finding_id,thread_id}],"has_reply":[{finding_id,thread_id}],"not_open":[finding ids with no
 #            open thread]}
@@ -245,7 +245,7 @@ source "$SKILL_ROOT/_shared/domain-vocabulary.sh"
 
 usage() {
   cat >&2 <<'EOF'
-Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
+Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --round-context <FILE> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
        post-inline-review.sh check-mirror <SHA> <FINDINGS_FILE> <MIRROR_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
@@ -258,6 +258,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file 
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
   --scenario-plan and --scenario-report  the accepted browser-round pair; when supplied, the outgoing Interactive testing table must match it exactly
   --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
+  --round-context <file>  private output of review-context.cjs for this round
   --artifact-evidence <file> <sha256>  optional public criteria, plans and approved failed media
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
@@ -1052,25 +1053,23 @@ cmd_check_findings() {
   echo "findings ready: $(jq 'length' "$TMP_ROOT/findings.json") finding(s) carry evidence and every behavioral claim an executed reproducer on $1"
 }
 
-# Never change the submitted review, its stdout receipt, or its success when the mirror fails.
+# This is the primary destination. Exit 20 means the artifact service refused access.
 publish_review_artifact() {
-  local revision="$1" id="$2" evidence="$3" approval="$4" destination
-  jq -n --arg repo "$NWO" --arg pr "$NUMBER" --arg sha "$revision" --arg review "$id" --arg test_re "$TEST_RE" \
+  local revision="$1" evidence="$2" approval="$3"
+  jq -n --arg repo "$NWO" --arg pr "$NUMBER" --arg sha "$revision" --slurpfile round "$TMP_ROOT/round.json" --arg test_re "$TEST_RE" \
     --slurpfile draft "$TMP_ROOT/draft.json" --slurpfile payload "$TMP_ROOT/payload.json" --slurpfile walk "$TMP_ROOT/walk.json" \
     --slurpfile scenarios "$TMP_ROOT/scenarios.visible.json" --slurpfile files "$TMP_ROOT/files.json" \
     --slurpfile shots "$TMP_ROOT/shots.json" --slurpfile classes "$TMP_ROOT/classified.json" '
-    {findings:$draft[0].finding_headers,shots:$shots[0],repo:$repo, pr:$pr, sha:$sha, review:$review, body:$payload[0].body,
+    {findings:$draft[0].finding_headers,shots:$shots[0],repo:$repo, pr:$pr, sha:$sha, roundId:$round[0].roundId,version:$round[0].version,historyHash:$round[0].historyHash,body:$payload[0].body,
      withheld:($classes[0] | any(.class == "withheld")), scenarios:$scenarios[0],
      areas:[$walk[0].areas[] | {layer, files:.paths}],
      changes:[$files[0][] | {filename,status,additions,deletions,test:(.filename | ascii_downcase | test($test_re))}]}
     ' >"$TMP_ROOT/artifact.json" || return 1
-  destination="$(node "$HERE/review-artifact.cjs" "$TMP_ROOT/artifact.json" "$evidence" "$approval")" || return 1
-  echo "review artifact: $destination" >&2
-  bash "$AUDIT_TRAIL" record --target "$destination" --status 0 --detail "review artifact for $revision" || true
+  node "$HERE/review-artifact.cjs" "$TMP_ROOT/artifact.json" "$evidence" "$approval"
 }
 
 cmd_post() {
-  local artifact_evidence="" artifact_approval=""
+  local artifact_evidence="" artifact_approval="" round_context="" publication=legacy
   local proof_runs="" proof_digest=""
   local commit="" findings_src="" meta_file="" walk_file="" scenario_plan="" scenario_report="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
   while [[ $# -gt 0 ]]; do
@@ -1100,6 +1099,11 @@ cmd_post() {
       --walkthrough-file)
         [[ $# -ge 2 ]] || die 1 "--walkthrough-file needs a value"
         walk_file="$2"
+        shift 2
+        ;;
+      --round-context)
+        [[ $# -ge 2 && -z "$round_context" ]] || die 1 "--round-context needs a snapshot"
+        round_context="$2"
         shift 2
         ;;
       --artifact-evidence)
@@ -1198,6 +1202,15 @@ cmd_post() {
   if [[ "$HEAD_SHA" != "$commit" ]]; then
     echo "$PROG: the commit id ${commit} is not the current head ${HEAD_SHA} of ${NWO}#${NUMBER}; nothing was published" >&2
     exit 4
+  fi
+
+  if [[ "${AI_OLYMPUS_PR_ARTIFACTS:-1}" != 0 ]]; then
+    [[ -s "$round_context" ]] || die 1 "prepare --round-context before reviewing this PR"
+    jq -ce --arg repo "$NWO" --arg pr "$NUMBER" --arg sha "$commit" '
+      select(.repo==$repo and .pr==$pr and .sha==$sha and (.mode=="artifact" or .mode=="legacy"))
+      | {mode,version,roundId,historyHash}' "$round_context" >"$TMP_ROOT/round.json" ||
+      die 1 "review context does not match this pull request and revision"
+    publication="$(jq -r '.mode' "$TMP_ROOT/round.json")"
   fi
 
   local private_value="" private=false
@@ -1347,35 +1360,46 @@ cmd_post() {
     exit 4
   fi
   local review_url="" review_id="" write_rc=0 response=""
-  response="$(gh api --hostname github.com "repos/${NWO}/pulls/${NUMBER}/reviews" -X POST --input - <"$TMP_ROOT/payload.json" 2>"$TMP_ROOT/post.err")" || write_rc=$?
-  review_url="$(printf '%s' "$response" | jq -r '.html_url // empty' 2>/dev/null || true)"
-  if [[ -z "$review_url" ]]; then
-    [[ "$write_rc" -ne 0 ]] || write_rc=1
-    bash "$AUDIT_TRAIL" record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc" || true
-    die 3 "review creation on ${NWO}#${NUMBER} was not confirmed; reconcile existing reviews before retrying: $(printf '%s' "$response" | jq -r '.message // empty' 2>/dev/null || true) $(head -c 300 "$TMP_ROOT/post.err")"
+  if [[ "$publication" == artifact ]]; then
+    review_url="$(publish_review_artifact "$commit" "$artifact_evidence" "$artifact_approval")" || write_rc=$?
+    if [[ "$write_rc" == 20 ]]; then
+      publication=legacy
+      write_rc=0
+      read_head
+      [[ "$HEAD_SHA" == "$commit" ]] || exit 4
+    elif [[ "$write_rc" != 0 || ! "$review_url" =~ /artifacts/[1-9][0-9]*$ ]]; then
+      bash "$AUDIT_TRAIL" record --target "review artifact on ${NWO}#${NUMBER}" --status 1 || true
+      die 3 "artifact not confirmed; reconcile the round before retrying"
+    else
+      review_id="${review_url##*/}"
+      bash "$AUDIT_TRAIL" record --target "$review_url" --status 0 --detail "created review artifact for $commit" || true
+    fi
   fi
-  review_id="$(printf '%s' "$response" | jq -r '.id // empty')"
-  bash "$AUDIT_TRAIL" record --target "$review_url" --status 0 --detail "created review with ${listed} listed findings and no inline comment" || true
-  if jq -e 'length > 0' "$TMP_ROOT/shots.json" >/dev/null; then
-    if ! [[ "$review_id" =~ ^[1-9][0-9]*$ ]] ||
-       ! gh api --hostname github.com "repos/${NWO}/pulls/${NUMBER}/reviews/${review_id}" >"$TMP_ROOT/readback.json" ||
-       ! jq -e --slurpfile sent "$TMP_ROOT/payload.json" --arg id "$review_id" \
-         '(.id | tostring) == $id and .commit_id == $sent[0].commit_id and .body == $sent[0].body' "$TMP_ROOT/readback.json" >/dev/null; then
-      die 3 "review ${review_url} was created but its screenshot placement could not be confirmed. Inspect the existing review before retrying."
+  if [[ "$publication" == legacy ]]; then
+    response="$(gh api --hostname github.com "repos/${NWO}/pulls/${NUMBER}/reviews" -X POST --input - <"$TMP_ROOT/payload.json" 2>"$TMP_ROOT/post.err")" || write_rc=$?
+    review_url="$(printf '%s' "$response" | jq -r '.html_url // empty' 2>/dev/null || true)"
+    if [[ -z "$review_url" ]]; then
+      [[ "$write_rc" -ne 0 ]] || write_rc=1
+      bash "$AUDIT_TRAIL" record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc" || true
+      die 3 "review creation on ${NWO}#${NUMBER} was not confirmed; reconcile existing reviews before retrying: $(printf '%s' "$response" | jq -r '.message // empty' 2>/dev/null || true) $(head -c 300 "$TMP_ROOT/post.err")"
+    fi
+    review_id="$(printf '%s' "$response" | jq -r '.id // empty')"
+    bash "$AUDIT_TRAIL" record --target "$review_url" --status 0 --detail "created review with ${listed} listed findings and no inline comment" || true
+    if jq -e 'length > 0' "$TMP_ROOT/shots.json" >/dev/null; then
+      if ! [[ "$review_id" =~ ^[1-9][0-9]*$ ]] ||
+         ! gh api --hostname github.com "repos/${NWO}/pulls/${NUMBER}/reviews/${review_id}" >"$TMP_ROOT/readback.json" ||
+         ! jq -e --slurpfile sent "$TMP_ROOT/payload.json" --arg id "$review_id" \
+           '(.id | tostring) == $id and .commit_id == $sent[0].commit_id and .body == $sent[0].body' "$TMP_ROOT/readback.json" >/dev/null; then
+        die 3 "review ${review_url} was created but its screenshot placement could not be confirmed. Inspect the existing review before retrying."
+      fi
     fi
   fi
   echo "action=created id=${review_id} listed=${listed}" >&2
-  if [[ "${AI_OLYMPUS_PR_ARTIFACTS:-1}" == 1 ]]; then
-    if ! publish_review_artifact "$commit" "$review_id" "$artifact_evidence" "$artifact_approval"; then
-      echo "$PROG: review confirmed but artifact unavailable. Do not retry the review." >&2
-      bash "$AUDIT_TRAIL" record --target "review artifact on ${NWO}#${NUMBER}" --status 1 || true
-    fi
-  fi
 
-  jq --arg url "$review_url" --arg id "$review_id" '
+  jq --arg url "$review_url" --arg id "$review_id" --arg destination "$publication" '
     def pick($c): [.[] | select(.class == $c) | .f | {finding_id, path, line}];
     {
-      review_url: $url,
+      destination: $destination, review_url: $url,
       review_id: $id,
       listed: pick("listed"),
       withheld: [.[] | select(.class == "withheld") | .f | {finding_id}]
@@ -1527,10 +1551,14 @@ case "$*" in
     if [[ "${GH_TREE_FAILS:-0}" == "1" ]]; then echo 'gh: Not Found' >&2; exit 1; fi
     cat "$GH_TREE"
     ;;
+  "api repos/o/r/pulls/7/artifacts?"*) echo '[]' ;;
   "api repos/o/r/pulls/7/artifacts/Code-review-"*)
-    cat >"$GH_REVIEW.artifact"
-    [[ "${GH_ARTIFACT_DENIED:-0}" == 0 ]] || exit 1
+    if [[ "${GH_ARTIFACT_DENIED:-0}" == 1 ]]; then echo 'gh: Forbidden (HTTP 403)' >&2; exit 1; fi
+    if [[ "${GH_ARTIFACT_TIMEOUT:-0}" == 1 ]]; then exit 1; fi
+    jq --arg name "${2##*/}" '. + {name:$name,number:17}' >"$GH_REVIEW.artifact"
     echo '{"number":17}' ;;
+  "api repos/o/r/pulls/7/artifacts/17")
+    jq '{artifact:.,versions:[{version:1}],has_next_page:false}' "$GH_REVIEW.artifact" ;;
   "api repos/o/r/pulls/7/reviews/99")
     if [[ "${GH_READBACK_CHANGED:-0}" == 1 ]]; then jq '. + {id:99, body:"changed"}' "$GH_REVIEW"; else jq '. + {id:99}' "$GH_REVIEW"; fi ;;
   "api repos/o/r/pulls/7/reviews"*)
@@ -1634,6 +1662,7 @@ MD
       extra=(--screenshots "$POST_SHOTS" --slug demo --qa-sha256 "$proof_digest" --language "${POST_LANG:-en}")
     fi
     if [[ -n "${POST_RUNS:-}" ]]; then extra+=(--reproducer-runs "$POST_RUNS" "$(shasum -a 256 <"$POST_RUNS" | cut -d' ' -f1)"); fi
+    if [[ -n "${POST_CONTEXT:-}" ]]; then extra+=(--round-context "$POST_CONTEXT"); fi
     if [[ -n "${POST_STATE:-}" ]]; then extra+=(--decision-state "$POST_STATE"); fi
     if [[ -n "${POST_SCENARIO_PLAN:-}" || -n "${POST_SCENARIO_REPORT:-}" ]]; then
       extra+=(--scenario-plan "${POST_SCENARIO_PLAN:-}" --scenario-report "${POST_SCENARIO_REPORT:-}")
@@ -1789,15 +1818,17 @@ MD
   check 'output lists the finding' "$(yes_if out_has ".listed[0].finding_id == \"$id1\" and (.listed | length) == 1 and .review_url != null")"
   check 'the review is one external-write audit line' "$([[ "$(grep -c '|external-write|https://github.com/o/r/pull/7#pullrequestreview-99|' "$tmp/ledger.audit")" == "1" ]] && echo yes || echo no)"
 
-  cp "$tmp/review.json" "$tmp/original.json"
-  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1
-  check 'the artifact preserves the exact public review and excludes the private record' \
-    "$([[ "$rc" == 0 ]] && cmp -s "$tmp/original.json" "$tmp/review.json" && yes_if jq -e --arg visible "$(visible_of)" --arg sha "$sha" ' .commit_oid == $sha and (.body | contains($visible) and contains("<summary><strong>🗺️ Change map</strong>") and (contains("<!-- cr-") | not))' "$tmp/review.json.artifact" || echo no)"
-  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_DENIED=1
-  check 'artifact denial cannot duplicate or fail a confirmed review' \
-    "$([[ "$rc" == 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == 1 ]] && grep -q 'artifact unavailable' "$tmp/stderr" && echo yes || echo no)"
-  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_POST_FAILS=1
-  check 'no artifact before the review is confirmed' "$([[ "$rc" == 3 && ! -e "$tmp/review.json.artifact" ]] && echo yes || echo no)"
+  local original_visible
+  original_visible="$(visible_of)"
+  jq -n --arg sha "$sha" '{repo:"o/r",pr:"7",sha:$sha,mode:"artifact",version:1,
+    roundId:"12345678-1234-1234-1234-123456789012",historyHash:"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}' >"$tmp/context.json"
+  POST_CONTEXT="$tmp/context.json" run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1
+  check 'artifact only, with the public review and no conversation write' \
+    "$([[ "$rc" == 0 && ! -s "$tmp/review.calls" ]] && yes_if jq -e --arg visible "$original_visible" --arg sha "$sha" ' .commit_oid == $sha and (.body | contains($visible) and contains("<summary><strong>🗺️ Change map</strong>") and (contains("<!-- cr-") | not))' "$tmp/review.json.artifact" || echo no)"
+  POST_CONTEXT="$tmp/context.json" run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_DENIED=1
+  check 'confirmed artifact denial uses one legacy review' "$([[ "$rc" == 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == 1 ]] && echo yes || echo no)"
+  POST_CONTEXT="$tmp/context.json" run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_TIMEOUT=1
+  check 'ambiguous write never duplicates a report in conversation' "$([[ "$rc" == 3 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   node "$HERE/review-artifact-cases.cjs" || return 1
 
   # 2. a stale commit id is refused and nothing is posted

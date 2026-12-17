@@ -14,7 +14,7 @@ Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural def
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `@skills/code-review-github/references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a JIRA-sourced review decides for itself.
 - Apply @rules/jira/general.md
-- Publishing is limited to PR / linked-issue comments via `gh` and to JIRA ticket comments via `acli`.
+- Read all artifact versions with the complete Jira issue and comments before each round per *Review artifact* in `commands/_shared/verification.inc`. Publishing is limited to a new PR artifact per round (legacy review if unavailable), linked-issue comments via `gh` and to JIRA ticket comments via `acli`.
 - Apply @rules/reports/general.md *A JIRA comment is written for a non-technical reader* — the banned-content list, its exceptions, and its length cap bind every comment this skill puts on a JIRA ticket, the embedded blocks included. The publisher converts the constrained template source to ADF and applies it through `--body-adf`.
 - **The split is the point of this wrapper: technical findings go to the GitHub pull request, and the JIRA ticket receives the non-technical summary alone.** Never publish severity labels, finding counts, code references, a head SHA, a diff fingerprint, a gate result, a CI status, or a coverage figure to JIRA. The count of blocking findings in the deploy verdict, the links into the pull request, and the link of a finding outside the pull request to its file and line at the reviewed head commit are the exceptions `@rules/reports/general.md` *A JIRA comment is written for a non-technical reader* names. None of it is lost — the GitHub PR comment carries it, and that is the comment `@skills/merge-github-pr/SKILL.md` reads.
 
@@ -100,7 +100,7 @@ Apply `@skills/code-review-github/references/cr-wrapper-contract.md` *Output Rul
 
 Before the run ends, confirm both halves actually landed where they belong. The split is a property of what was published, not of what was intended.
 
-1. The **GitHub PR comment** carries the technical report — findings, severities, counts, the reviewed revision, the diff fingerprint, coverage, and the quality-gate result.
+1. The **GitHub PR artifact** (legacy review only if unavailable) carries the technical report — findings, severities, counts, the reviewed revision, the diff fingerprint, coverage, and the quality-gate result.
 2. The **JIRA comment** carries the non-technical summary alone, and nothing on the banned list survives in it. Walk the rendered body against that list before the publish.
 
 A path that would put technical content on the ticket is a defect in that path, never an exception to grant here.
