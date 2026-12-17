@@ -187,6 +187,8 @@ function renderReview(array $walkthroughChanges = [], ?array $findings = null): 
             $work . '/findings.json',
         ],
         env: [
+            // This golden file covers the original conversation layout when Artifacts is unavailable.
+            'AI_OLYMPUS_PR_ARTIFACTS' => '0',
             'AUDIT_TRAIL_FILE' => $work . '/ledger.audit',
             'AUDIT_TRAIL_ROLE' => 'leonardo',
             'PATH' => $work . '/bin:' . getenv('PATH'),
