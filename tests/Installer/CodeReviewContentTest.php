@@ -392,8 +392,13 @@ test('review applies settled criteria before it asks an owner or suggests a fix'
         ->and($scope)->toContain('If the current change still violates the settled criterion, keep the finding');
     expect($review)->toContain('5. **Re-check every finding against the comments before the next round and before the final report.**')
         ->and($review)->toContain('- **No comment replied to the finding after the report that published it:** keep the finding unchanged.')
-        ->and($review)->toContain('- **A comment replied to it:** apply `@rules/code-review/review-rounds.md` *A finding discussed after the previous report is not reported again*.')
-        ->and($review)->toContain('When the reviewer\'s own re-read on the current revision refutes the finding, omit it from the next round and from the published report')
+        ->and($review)->toContain(
+            '- **A comment replied to it:** apply `@rules/code-review/review-rounds.md` '
+                . '*A finding discussed after the previous report is not reported again*.',
+        )
+        ->and($review)->toContain(
+            'When the reviewer\'s own re-read on the current revision refutes the finding, omit it from the next round and from the published report',
+        )
         ->and($review)->toContain('A comment never drops or downgrades a security finding.')
         ->and($scope)->toContain('Its step 5 re-checks every finding of the round against the comments of the assignment.')
         ->and($loop)->toContain('- **Re-check the findings once more before the report leaves.**');
