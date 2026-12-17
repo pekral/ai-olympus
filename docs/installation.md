@@ -17,7 +17,7 @@ CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.8 --dev
+composer require pekral/ai-olympus:0.6.9 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -26,7 +26,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.8`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.9`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 

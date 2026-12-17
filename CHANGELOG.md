@@ -4,7 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- 🔧 **Changed**: The README shows how to start a task and replays issue #911 through review and merge in a short GIF. It puts the two installation commands below the demo and explains how AI Olympus works with Laravel Boost. The installation guide now includes the requirements, installed files, and configuration options. (#743)
+- 🔧 **Changed**: The README replays the Claude Code session for issue #911 in a short GIF, from the initial check to PR #916 ready for merge. It puts the two installation commands below the demo and explains how AI Olympus works with Laravel Boost. The installation guide now includes the requirements, installed files, and configuration options. (#743)
 
 ## [0.6.9] - 2026-12-17
 

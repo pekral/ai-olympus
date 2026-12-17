@@ -120,8 +120,8 @@ test('a still SVG is not a demo', function (): void {
     expect(readmeDemoViolations($still))->toContain('animation');
 });
 
-test('the README uses the verified 21.8-second GIF of the public run', function (): void {
-    expect(hash('sha256', packageSource(README_DEMO_ASSET)))->toBe('06bea2edf9156a4daf2419106eea2a526f6e4b7b790e08d7a028837775161003');
+test('the README uses the verified 48.45-second replay of the Claude Code session', function (): void {
+    expect(hash('sha256', packageSource(README_DEMO_ASSET)))->toBe('6529e0d7f047a642e6caad1772b58ba9d868f1b8f4afcff769b29ec2a87f76ee');
 });
 
 test('the demo is left out of the Composer dist in composer.json and .gitattributes', function (string $asset): void {
