@@ -8,14 +8,11 @@
 
 </div>
 
+AI Olympus helps Laravel and PHP teams turn an issue into a reviewed and tested pull request in Claude Code, Codex, Cursor, or Google Antigravity.
 
-AI Olympus is a Composer plugin that takes an issue in and gives a reviewed and tested pull request out, for Laravel and PHP teams working in Claude Code, Codex, Cursor, or Google Antigravity.
+![AI Olympus demo showing issue #911, pull request #916, 23 passing checks, a clean review and a separate merge](assets/demo-run.gif)
 
-<p align="center">
-    <img alt="Animated replay of real gh output: issue 911 is closed by pull request 916 after a published review and the merge" src="assets/demo-run.svg" width="1000">
-</p>
-
-*A replay of real `gh` output for [issue #911](https://github.com/pekral/ai-olympus/issues/911), closed by the merged [pull request #916](https://github.com/pekral/ai-olympus/pull/916) after its [published review](https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298). Every frame comes from a `gh` read of that public data. Merging stays a separate, explicit step.*
+*22-second replay of [issue #911](https://github.com/pekral/ai-olympus/issues/911) and [PR #916](https://github.com/pekral/ai-olympus/pull/916). The example command shows how to start. [GitHub output](assets/demo-run.svg) and the [published review](https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298) show what happened. Merging requires a separate request.*
 
 ## Installation
 
@@ -28,7 +25,7 @@ This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills
 
 ## Why AI Olympus
 
-AI Olympus runs inside the host you already use. It adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them. It is not a separate tool or service.
+The AI Olympus Composer plugin adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them.
 
 **Compared with plain Claude Code or Codex**
 

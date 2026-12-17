@@ -17,7 +17,7 @@ CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks
 Install the current release from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.7 --dev
+composer require pekral/ai-olympus:0.6.8 --dev
 vendor/bin/ai-olympus install --force
 ```
 
@@ -26,7 +26,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.7`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
+The constraint pins release `0.6.8`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -94,7 +94,7 @@ During the Ninja Turtles identity upgrade, the installer also removes verified, 
 
 ### Distribution contents
 
-GitHub distribution archives and `composer archive` include `assets/agents/` for avatar consumers and omit the social-preview/banner artwork, the README demo replay (`assets/demo-run.svg`), brand logos, and `docs/`. The installer reads `src/`, `rules/`, `skills/`, `agents/`, `commands/`, `codex/agents/`, `templates/CLAUDE.md`, and `AGENTS.md`; it does not require the artwork or this repository's documentation. A workflow's `docs/memory/PROJECT_MEMORY.md` refers to the consuming project's own memory, not the package's development history.
+GitHub distribution archives and `composer archive` include `assets/agents/` for avatar consumers and omit the social-preview/banner artwork, the README demo replay (`assets/demo-run.gif` and `assets/demo-run.svg`), brand logos, and `docs/`. The installer reads `src/`, `rules/`, `skills/`, `agents/`, `commands/`, `codex/agents/`, `templates/CLAUDE.md`, and `AGENTS.md`; it does not require the artwork or this repository's documentation. A workflow's `docs/memory/PROJECT_MEMORY.md` refers to the consuming project's own memory, not the package's development history.
 
 Claude Code receives only the eight public `commands/*.md` files in `.claude/commands`. The installer places `commands/_shared/` below `.claude/command-support/`, because Claude discovers Markdown recursively below `.claude/commands` as commands. Codex receives the complete command contract below `.codex/commands`; it is loaded by the root instructions and is not native slash-command support.
 

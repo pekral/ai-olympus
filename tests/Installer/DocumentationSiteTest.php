@@ -151,7 +151,10 @@ function documentationSiteUnreachable(string $page, array $links): array
 function documentationSitePublished(): array
 {
     $links = array_merge(...array_map(documentationSiteLinks(...), documentationSitePages()));
-    $images = array_filter($links, static fn (array $link): bool => $link[2] || preg_match('/\.(?:png|webp)$/', $link[1]) === 1);
+    $images = array_filter(
+        $links,
+        static fn (array $link): bool => $link[2] || $link[1] === 'assets/demo-run.svg' || preg_match('/\.(?:png|webp)$/', $link[1]) === 1,
+    );
 
     return array_values(array_unique([...documentationSitePages(), 'llms.txt', ...array_column($images, 1)]));
 }
@@ -194,7 +197,7 @@ test('the site publishes only the allowlisted pages, llms.txt, and the images th
     expect(documentationSiteUncovered('', $allowed))->toBe([])
         ->and(array_values(array_filter($published, documentationSiteExcluded(...))))->toBe([])
         ->and(array_values(array_filter($published, static fn (string $path): bool => !is_file(dirname(__DIR__, 2) . '/' . $path))))->toBe([])
-        ->and($published)->toContain('assets/demo-run.svg', 'assets/agents/thumbnails/krang.png');
+        ->and($published)->toContain('assets/demo-run.gif', 'assets/demo-run.svg', 'assets/agents/thumbnails/krang.png');
 });
 
 test('the site excludes {0} (issue #744)', function (string $path): void {
