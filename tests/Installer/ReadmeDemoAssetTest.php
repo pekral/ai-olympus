@@ -121,7 +121,7 @@ test('a still SVG is not a demo', function (): void {
 });
 
 test('the README uses the verified 48.45-second replay of the Claude Code session', function (): void {
-    expect(hash('sha256', packageSource(README_DEMO_ASSET)))->toBe('6529e0d7f047a642e6caad1772b58ba9d868f1b8f4afcff769b29ec2a87f76ee');
+    expect(hash('sha256', packageSource(README_DEMO_ASSET)))->toBe('a433a57bc37690c958a1b899839e6187897208b94dbdf37ea73a86d4be1db151');
 });
 
 test('the demo is left out of the Composer dist in composer.json and .gitattributes', function (string $asset): void {
