@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 **Fixed**: Every public command and a free-form orchestrator run start with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte and stops the run with the repair command `vendor/bin/ai-olympus install --force` when they differ. An installed copy that `composer install` left behind no longer runs an old workflow without the pre-review currentness check. Per direct request.
+- 🐛 **Fixed**: The GitHub review publisher refuses a Critical or Moderate finding without `evidence` of a named kind. Its new `check-findings` mode runs the same checks without a network call, and the orchestrator runs it before the publish dispatch, so a finding without evidence or a behavioural claim without an executed reproducer goes back to the reviewer. `/report-code-review` records the currentness proof of each pull request in the brief under `## Currentness` before the first dispatch. Per direct request.
+
 ## [0.6.8] - 2026-12-16
 
 - 🔧 **Changed**: A defect screenshot shows the whole visible page with the defect marked, never a crop. The new `mark-defect.php` draws a red frame around the failing element, an arrow, and a label in the assignment language (Czech diacritics included), reads the PNG or JPEG of the browser tool, and writes the PNG both publishers upload. The guard requires `crop: page`, the publication gate checks the whole page for secrets and other people's personal data, and an operator edit of a JIRA review that carries new media replaces the stored media instead of refusing. An edit that attaches no approved capture is still refused when the stored comment shows media. A capture that carries a `preview` is refused, and `annotate-screenshot.php` is removed. A refusal names an `f-` finding id as made up by the tester. Per PR #921.

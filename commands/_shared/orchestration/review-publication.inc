@@ -37,6 +37,15 @@ required read or an incomplete handoff blocks dispatch. For Jira updates capture
 report snapshot in `review-only-mode.inc` at this point, or reuse the same verified version.
 Record the decision and evidence digest from the existing known-point check when it applies.
 
+Before dispatch, Krang also runs
+`<commands>/_shared/code-review-github/post-inline-review.sh check-findings <head SHA> <findings-file>`
+on Leonardo's consolidated findings, with `--reproducer-runs <file> <digest>` when a finding
+carries a reproducer. Exit 0 is required. A refusal names the finding: a Critical or Moderate
+finding without `Evidence` of a named kind, or a behavioural claim without an executed
+reproducer on this head. Return it to Leonardo, who runs the reproducer or moves the claim to
+`Not verified` (`@rules/code-review/general.md` *Executed reproducer for a behavioural defect*).
+Never dispatch April with refused findings.
+
 ## Publish the technical review
 
 Dispatch April with `publish: now` and the verified publication entry. This covers delivery,

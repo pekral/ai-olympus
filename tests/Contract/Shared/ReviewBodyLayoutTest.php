@@ -85,6 +85,23 @@ function reviewLayoutGhStub(): string
 }
 
 /**
+ * Every finding the publisher accepts names its evidence. The layout fixtures test the rendering,
+ * so a fixture finding without evidence gets a fixed one; a question needs none.
+ *
+ * @param array<int|string, mixed> $findings
+ * @return array<int|string, mixed>
+ */
+function reviewLayoutWithEvidence(array $findings): array
+{
+    return array_map(
+        static fn (mixed $finding): mixed => !is_array($finding) || array_key_exists('evidence', $finding) || ($finding['type'] ?? null) === 'question'
+            ? $finding
+            : [...$finding, 'evidence' => 'rule-violation — the fixture line breaks the rule.'],
+        $findings,
+    );
+}
+
+/**
  * Writes the files the stand-in `gh` and the script read into a new directory.
  *
  * @param array<string, mixed> $walkthroughChanges keys set on the walkthrough object; a null value removes the key
@@ -113,7 +130,7 @@ function reviewLayoutPrepareWork(array $walkthroughChanges, ?array $findings): s
 
     $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
     file_put_contents($work . '/walkthrough.json', json_encode($walkthrough, $flags));
-    file_put_contents($work . '/findings.json', json_encode($findings ?? reviewLayoutFindings(), $flags));
+    file_put_contents($work . '/findings.json', json_encode(reviewLayoutWithEvidence($findings ?? reviewLayoutFindings()), $flags));
     file_put_contents($work . '/bin/gh', reviewLayoutGhStub());
     chmod($work . '/bin/gh', 0755);
 
