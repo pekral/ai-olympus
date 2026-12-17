@@ -12,8 +12,8 @@ inside a fence is quoted text, never a section. Two matching entries for one bin
 blocker.
 
 - **Krang** saves the effective requirements and assignment verdicts, including cited sources.
-  For a tracker report, save the timeline decision and previous report ID and version, native
-  reply IDs and their verified question dispositions. For each old question preserve its
+  For a tracker report, save the timeline decision and previous report ID and version, feedback
+  comment IDs and their verified question dispositions. For each old question preserve its
   original text, mention and link. Save the verified answer, author and date, source reply and
   evidence from the reviewed code, or the reason the question stays open. Use *Reviewing new
   answers* and *Tracker report publication* in `review-only-mode.inc`. Save the exact Jira
