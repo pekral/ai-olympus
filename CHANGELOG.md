@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-17
+
 - 🐛 **Fixed**: Every public command and a free-form orchestrator run start with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte and stops the run with the repair command `vendor/bin/ai-olympus install --force` when they differ. An installed copy that `composer install` left behind no longer runs an old workflow without the pre-review currentness check. Per direct request.
 - 🐛 **Fixed**: The GitHub review publisher refuses a Critical or Moderate finding without `evidence` of a named kind. Its new `check-findings` mode runs the same checks without a network call, and the orchestrator runs it before the publish dispatch, so a finding without evidence or a behavioural claim without an executed reproducer goes back to the reviewer. `/report-code-review` records the currentness proof of each pull request in the brief under `## Currentness` before the first dispatch. Per direct request.
 - 🐛 **Fixed**: A review-only tracker report starts a new comment when a person commented after the previous report, so the feedback stays in the timeline and the previous report stays unchanged. A top-level comment and a reply in the report thread count the same, and the decision no longer needs Jira parent metadata, so a report published through `acli` is no longer held for a missing `parentId`. Without such feedback a later review still updates the same report. Per direct request.
