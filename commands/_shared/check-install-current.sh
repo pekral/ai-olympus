@@ -24,18 +24,18 @@
 #   is a difference. A file that exists only in the installed copy is not one.
 #
 # When the check applies
-#   The script runs from the host project root. It compares only when its own
-#   command directory is the Composer installation of this project:
+#   It compares only when its own command directory is a Composer installation:
 #   `<root>/.claude/command-support` (Claude Code) or `<root>/.codex/commands`
-#   (Codex). It prints `skipped` and exits 0 when the project has no
-#   vendor/pekral/ai-olympus/commands directory (a clone of this package), or
-#   when the command directory is another one (the native Claude Code plugin).
+#   (Codex). `<root>` comes from that path, never from the current directory.
+#   It prints `skipped` and exits 0 when the command directory is another one
+#   (a clone of this package, the native Claude Code plugin), or when `<root>`
+#   has no vendor/pekral/ai-olympus/commands directory.
 #
 # Usage
 #   check-install-current.sh [--package <dir>] [--commands <dir>]
 #   check-install-current.sh --self-test
 #
-#   --package   the package directory (default: vendor/pekral/ai-olympus)
+#   --package   the package directory (default: <root>/vendor/pekral/ai-olympus)
 #   --commands  the installed command directory (default: the parent directory
 #               of this script)
 #
@@ -87,7 +87,7 @@ list_pairs() {
 }
 
 check_install() {
-  local package="vendor/pekral/ai-olympus" commands=""
+  local package="" commands=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -105,36 +105,36 @@ check_install() {
 
   [[ -n "$commands" ]] || commands="$(dirname "${BASH_SOURCE[0]}")/.."
 
-  local source_root installed_root root
-  if ! source_root="$(physical_dir "$package/commands")"; then
-    echo "install-current: skipped — no $package/commands in this project"
-    return 0
-  fi
+  local installed_root root support_root public_root source_root
   if ! installed_root="$(physical_dir "$commands")"; then
     echo "$PROG: the installed command directory does not exist: $commands" >&2
     return 1
   fi
-  root="$(pwd -P)"
 
-  local support_root public_root
+  # The project root comes from the installed path, never from the current directory, so a call
+  # from a subdirectory compares the same files as a call from the root.
   case "$installed_root" in
-  "$source_root")
-    echo "install-current: ok — the commands run from the package itself"
-    return 0
-    ;;
-  "$root/.claude/command-support")
+  */.claude/command-support)
+    root="${installed_root%/.claude/command-support}"
     support_root="$installed_root"
     public_root="$root/.claude/commands"
     ;;
-  "$root/.codex/commands")
+  */.codex/commands)
+    root="${installed_root%/.codex/commands}"
     support_root="$installed_root"
     public_root=""
     ;;
   *)
-    echo "install-current: skipped — $commands is not the Composer installation of this project"
+    echo "install-current: skipped — $commands is not a Composer installation of the commands"
     return 0
     ;;
   esac
+
+  [[ -n "$package" ]] || package="$root/vendor/pekral/ai-olympus"
+  if ! source_root="$(physical_dir "$package/commands")"; then
+    echo "install-current: skipped — no ${package#"$root"/}/commands in this project"
+    return 0
+  fi
 
   local source installed compared=0
   local -a differing=()
@@ -146,12 +146,12 @@ check_install() {
   done < <(list_pairs "$source_root" "$support_root" "$public_root")
 
   if [[ "${#differing[@]}" -eq 0 ]]; then
-    echo "install-current: ok — $compared command files match $package"
+    echo "install-current: ok — $compared command files match ${package#"$root"/}"
     return 0
   fi
 
   {
-    echo "install-current: STALE — ${#differing[@]} of $compared installed command files differ from $package:"
+    echo "install-current: STALE — ${#differing[@]} of $compared installed command files differ from ${package#"$root"/}:"
     printf '  %s\n' "${differing[@]:0:$MAX_LISTED}"
     [[ "${#differing[@]}" -le "$MAX_LISTED" ]] || echo "  … and $((${#differing[@]} - MAX_LISTED)) more"
     echo "The command stops: it would run an old workflow. Run '$FIX_COMMAND' in the project root, then start the command again."
@@ -223,12 +223,17 @@ self_test() {
   ln -s "$package/commands/_shared/run-gate.sh" "$project/.codex/commands/_shared/run-gate.sh"
   expect 'a symbolic-link install of the same file passes' "$project" 0 'ok' --commands .codex/commands
 
-  expect 'the package itself needs no check' "$project" 0 'ok — the commands run from the package itself' --commands vendor/pekral/ai-olympus/commands
-  mkdir -p "$tmp/plugin/commands"
-  expect 'a command directory outside the project is skipped' "$project" 0 'skipped' --commands "$tmp/plugin/commands"
+  expect 'a call from a subdirectory compares the same files' "$project/.claude" 0 'ok — 3 command files match vendor/pekral/ai-olympus' --commands command-support
+  printf 'flow v1\n' >"$project/.codex/commands/_shared/orchestration/review-only-mode.inc"
+  expect 'a call from a subdirectory still stops on a difference' "$project/.codex" 3 '.codex/commands/_shared/orchestration/review-only-mode.inc' --commands commands
+  cp "$package/commands/_shared/orchestration/review-only-mode.inc" "$project/.codex/commands/_shared/orchestration/"
 
-  mkdir -p "$tmp/clone/commands"
-  expect 'a project without the vendor package is skipped' "$tmp/clone" 0 'skipped — no vendor/pekral/ai-olympus/commands' --commands commands
+  expect 'the package itself is no installation' "$project" 0 'skipped — vendor/pekral/ai-olympus/commands is not a Composer installation' --commands vendor/pekral/ai-olympus/commands
+  mkdir -p "$tmp/plugin/commands"
+  expect 'a plugin command directory is skipped' "$project" 0 'skipped' --commands "$tmp/plugin/commands"
+
+  mkdir -p "$tmp/bare/.claude/command-support"
+  expect 'a project without the vendor package is skipped' "$tmp/bare" 0 'skipped — no vendor/pekral/ai-olympus/commands' --commands .claude/command-support
 
   expect 'a missing installed directory is a usage error' "$project" 1 'does not exist' --commands .claude/missing
   expect 'an unknown flag is a usage error' "$project" 1 'Usage' --nonsense
