@@ -2,7 +2,8 @@
 
 declare(strict_types = 1);
 
-const README_DEMO_ASSET = 'assets/demo-run.svg';
+const README_DEMO_ASSET = 'assets/demo-run.gif';
+const README_DEMO_TRANSCRIPT = 'assets/demo-run.svg';
 const README_DEMO_MAX_SECONDS = 60.0;
 
 /**
@@ -79,7 +80,7 @@ function readmeDemoAnimationSeconds(string $svg): ?float
 }
 
 test('the demo asset has no script, external reference, local path, user name, e-mail, or token and runs at most 60 seconds', function (): void {
-    $svg = packageSource(README_DEMO_ASSET);
+    $svg = packageSource(README_DEMO_TRANSCRIPT);
 
     $violations = readmeDemoViolations($svg);
 
@@ -88,7 +89,7 @@ test('the demo asset has no script, external reference, local path, user name, e
 });
 
 test('the demo check fails on every kind of leak and on a too long animation', function (string $payload, string $violation): void {
-    $svg = str_replace('</svg>', $payload . "\n</svg>", packageSource(README_DEMO_ASSET));
+    $svg = str_replace('</svg>', $payload . "\n</svg>", packageSource(README_DEMO_TRANSCRIPT));
 
     expect(readmeDemoViolations($svg))->toContain($violation);
 })->with([
@@ -114,18 +115,22 @@ test('the demo check fails on every kind of leak and on a too long animation', f
 ]);
 
 test('a still SVG is not a demo', function (): void {
-    $still = (string) preg_replace('~animation[^;}]*[;}]?~', '', packageSource(README_DEMO_ASSET));
+    $still = (string) preg_replace('~animation[^;}]*[;}]?~', '', packageSource(README_DEMO_TRANSCRIPT));
 
     expect(readmeDemoViolations($still))->toContain('animation');
 });
 
-test('the demo is left out of the Composer dist in composer.json and .gitattributes', function (): void {
+test('the README uses the verified 21.8-second GIF of the public run', function (): void {
+    expect(hash('sha256', packageSource(README_DEMO_ASSET)))->toBe('06bea2edf9156a4daf2419106eea2a526f6e4b7b790e08d7a028837775161003');
+});
+
+test('the demo is left out of the Composer dist in composer.json and .gitattributes', function (string $asset): void {
     /** @var array{archive: array{exclude: list<string>}} $composer */
     $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
 
-    expect($composer['archive']['exclude'])->toContain('/' . README_DEMO_ASSET)
-        ->and(packageSource('.gitattributes'))->toContain('/' . README_DEMO_ASSET . ' export-ignore');
-});
+    expect($composer['archive']['exclude'])->toContain('/' . $asset)
+        ->and(packageSource('.gitattributes'))->toContain('/' . $asset . ' export-ignore');
+})->with([README_DEMO_ASSET, README_DEMO_TRANSCRIPT]);
 
 test('the README first screen leads with the value statement, the replay of a finished run, and the two-line installation', function (): void {
     [$firstScreen, $afterWhy] = explode('## Why AI Olympus', packageSource('README.md'), 2);

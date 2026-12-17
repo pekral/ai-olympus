@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- 🔧 **Changed**: The README shows how to start a task and replays issue #911 through review and merge in a short GIF. It puts the two installation commands below the demo and explains how AI Olympus works with Laravel Boost. The installation guide now includes the requirements, installed files, and configuration options. (#743)
+
 ## [0.6.9] - 2026-12-17
 
 - 🐛 **Fixed**: Every public command and a free-form orchestrator run start with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte and stops the run with the repair command `vendor/bin/ai-olympus install --force` when they differ. An installed copy that `composer install` left behind no longer runs an old workflow without the pre-review currentness check. Per direct request.
@@ -23,7 +25,6 @@ All notable changes to `ai-olympus` will be documented in this file.
 - ✨ **Added**: The `digitalocean` skill inspects DigitalOcean resources with the `doctl` CLI. It runs only allowlisted read commands, against a context that the user proved is a development or test account, and never prints a secret. (#903)
 - 🔧 **Changed**: Before the next code-review round and before the final report goes to the issue tracker, the review re-checks every finding against the comments of the assignment. An answered finding is updated when it still holds and omitted when it does not.
 - ✨ **Added**: `/report-code-review` and the other code-review commands review a stacked pull request against its own base branch. The pre-review check, the clean rebase, and the conflict routes use the tip of that base branch, the review diff holds only the commits above it, and the pull request is never retargeted. Missing CI on the base tip is reported as not verified and does not block the review. (#911)
-- 🔧 **Changed**: The README first screen opens with a one-sentence value statement, a short animated replay of a finished run (issue #911 and its merged pull request #916, built from public `gh` output), the two-line installation, and a *Why AI Olympus* section that compares AI Olympus with plain Claude Code or Codex and describes how it works with Laravel Boost. The requirements, the list of installed files, and the configuration notes moved to `docs/installation.md`, one click from the README. The replay `assets/demo-run.svg` stays out of the Composer dist, and a test fails it on a script, an external reference, a local path, a user name, an e-mail, a token, or an animation over 60 seconds. The banner image no longer opens the README, so the replay sits on the first screen. (#743)
 
 ## [0.6.7] - 2026-12-11
 
