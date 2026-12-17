@@ -21,6 +21,7 @@
 #   review-state.sh evaluate --state <file> [--final]
 #   review-state.sh scope    --state <file> --changed-files <file|-> [--numstat <file|->]
 #   review-state.sh dismiss  --state <file> --finding <id> --comment <comment-url>
+#   review-state.sh discussed --state <file> --finding <id> --comment <comment-url|jira-id> --after <utc> [--source <ref>]
 #   review-state.sh defer    --state <file> --finding <id> (--url <https-url> | --outside-assignment) --reason <text>
 #   review-state.sh owner-drop --state <file> --finding <id> --comment <trusted-owner-comment>
 #   review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --covers <text> --snapshot <digest>
@@ -74,6 +75,13 @@
 #                    `Disposition: drop <finding_id> at <reviewed-revision> — <reason>`. The canonical author login,
 #                    association, comment URL, finding, reason, revision, and proof digest are retained and checked
 #                    again at `known --verify`; quotations, fences, negation, or any extra text are refused.
+#
+#   discussed        closes an open finding that a reply discussed after the report that published it
+#                    (rules/code-review/review-rounds.md *A finding discussed after the previous report is not reported
+#                    again*). review-carry-forward.sh answer verifies the comment: it is loaded, trusted, marker-less,
+#                    and newer than --after. The finding becomes `dismissed` with the actor `discussed`, at any severity;
+#                    a later report of the same finding_id keeps it closed. A security finding, and a finding without a
+#                    complete non-security assessment, is refused (exit 4), as is a comment the check refuses.
 #
 #   known            marks an open finding as a known point: a linked issue already reports the same problem
 #                    (rules/code-review/review-process.md *Known points*). Only the orchestrator runs it, after its
@@ -129,7 +137,7 @@
 #
 # Output (stdout, one line of JSON)
 #   init      {"resumed", "iteration", "max_iterations", "blocking_threshold"}
-#   record, evaluate, dismiss, defer, known
+#   record, evaluate, dismiss, discussed, defer, known
 #             the verdict: {"verdict", "status", "escalation_reason", "iteration", "max_iterations",
 #             "blocking_threshold", "reason", "counts", "rounds", "blocking", "deferrable", "decisions", "carried"}
 #             Verdicts: continue, converged, deferral-required (the orchestrator decides the deferrable findings),
@@ -178,6 +186,8 @@ SMALL_DELTA_FILES=5
 SMALL_DELTA_LINES=100
 # A comment on a pull request: the shape of a rejection.
 COMMENT_URL_RE='^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}#issuecomment-[1-9][0-9]{0,19}$'
+# A reply that discusses a finding: a GitHub comment of the pull request or its issue, or a JIRA comment id.
+DISCUSSION_COMMENT_RE='^(https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(pull|issues)/[1-9][0-9]{0,8}#(issuecomment-|pullrequestreview-|discussion_r)[1-9][0-9]{0,19}|[1-9][0-9]{0,19})$'
 
 usage() {
   cat >&2 <<'EOF'
@@ -187,6 +197,7 @@ Usage: review-state.sh init     --state <file> --repo <owner/name> --pr <number>
        review-state.sh evaluate --state <file> [--final]
        review-state.sh scope    --state <file> --changed-files <file|-> [--numstat <file|->]
        review-state.sh dismiss  --state <file> --finding <id> --comment <comment-url>
+       review-state.sh discussed --state <file> --finding <id> --comment <comment-url|jira-id> --after <utc> [--source <ref>]
        review-state.sh defer    --state <file> --finding <id> (--url <https-url> | --outside-assignment) --reason <text>
        review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --covers <text> --snapshot <digest>
        review-state.sh known    --state <file> --finding <id> --source <task> --issue <url> --inspect
@@ -267,6 +278,14 @@ def can_check_known:
    and .security_assessment == "met" and any_s_met and all(.s1,.s2,.s3; .result != "unknown"));
 def security_blocker:
   .security or ((.splinter_provenance | IN("splinter", "leonardo-security")) and eligibility == "reassess");
+# A finding a discussion can close (rules/code-review/review-rounds.md *A finding discussed after the previous report is
+# not reported again*): any severity, never a security finding, and never one without a complete non-security assessment.
+def discussable:
+  (.security | not) and (ordinary_finding or (valid_assessment_fields and all_s_not_met and .security_assessment == "not-met"));
+# The findings a verified discussion closed: dismissed, and the last transition of each was written by `discussed`.
+def discussed_ids:
+  . as $s | [$s.findings[] | select(.status == "dismissed") | .finding_id as $id
+    | select(([$s.transitions[] | select(.finding_id == $id)] | last | .actor) == "discussed") | $id];
 # Every open finding blocks. The eligibility result decides whether it may be deferred, dismissed, or known.
 def is_blocking:
   .status == "new" or .status == "confirmed" or (.status == "needs-verification" and (.severity == "critical" or (ordinary_finding | not)));
@@ -433,7 +452,7 @@ def state_errors:
                     and ($t.revision != $s.revision or any($s.deferrals[]; .decision == "drop" and .finding_id == $t.finding_id and .actor == $t.actor
                       and .association == $t.association and .reason == $t.reason and .url == $t.url
                       and .revision == $t.revision and .proof_digest == $t.proof_digest))
-                   elif .to == "dismissed" then isstr(.actor; "^trusted:(OWNER|MEMBER|COLLABORATOR)$")
+                   elif .to == "dismissed" then isstr(.actor; "^(trusted:(OWNER|MEMBER|COLLABORATOR)|discussed)$")
                    elif .to == "known" then .actor == "orchestrator"
                    elif .to == "needs-verification" and .actor == "orchestrator" then true
                    elif .from == "known" then (.actor == "orchestrator" or .actor == "reviewer")
@@ -572,10 +591,13 @@ def keep_regression($p):
 # reopens, an open one keeps the stronger status and severity. A known point stays known only when the report is one
 # finding that repeats the marked one: any other report of the identity (a second defect merged into it, another line
 # or text, a higher severity, another security flag) opens it as the finding it was, merged with the report.
-def merge_reported($prev; $marks; $fresh):
+def merge_reported($prev; $marks; $fresh; $discussed):
   . as $c0 | $prev[$c0.finding_id] as $p
   | ($c0 | keep_regression($p)) as $c
   | if $p == null then {rec: $c, from: null, carried: false}
+    # The same identity as a discussed finding is the discussed point: it stays closed while it is no security finding.
+    elif $p.status == "dismissed" and ($discussed | index([$p.finding_id])) != null and ($c | discussable) then
+      {rec: $p, from: $p.status, carried: false}
     elif $p.status == "known" and $c.reports == 1 and ($c | marked_view) == $marks[$c.finding_id] then
       {rec: ($c | .status = "known"), from: $p.status, carried: false}
     elif $p.status == "known" then
@@ -637,7 +659,8 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
 | ($s | verdict($cap; $threshold)) as $before
 | (reduce (if $before.verdict == "fix-round" then $before.open[] else empty end) as $f
     (($s.fix_targets // {}); .[$f.finding_id] = ((.[$f.finding_id] // 0) + 1))) as $targets
-| [ $cur[] | merge_reported($prev; $marks; true) ]
+| ($s | discussed_ids) as $discussed
+| [ $cur[] | merge_reported($prev; $marks; true; $discussed) ]
   + [ $s.findings[] | select($now[.finding_id] == null) | . as $f
       | if ($f | is_open | not) then {rec: $f, from: $f.status, carried: false}
         elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}
@@ -672,7 +695,8 @@ IFS= read -r -d '' JQ_LATE <<'EOF' || true
 | ($s.findings | map({key: .finding_id, value: .}) | from_entries) as $prev
 | ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
 | (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
-| ([ $cur[] | merge_reported($prev; $marks; false) ]
+| ($s | discussed_ids) as $discussed
+| ([ $cur[] | merge_reported($prev; $marks; false; $discussed) ]
    + [ $s.findings[] | select($now[.finding_id] == null) | {rec: ., from: .status, carried: false} ]) as $merged
 | [ $merged[] | select(.from != .rec.status)
     | {iteration: $n, finding_id: .rec.finding_id, from, to: .rec.status, actor: "reviewer"} ] as $moves
@@ -770,7 +794,9 @@ load_state() {
     (if .status == "escalated" and (.escalation_reason as $r | retired_escalation_reasons | index([$r])) != null
      then .status = "open" | .escalation_reason = null else . end)
     | .deferrals |= map(if has("decision") then . else {decision: "follow-up", finding_id, reason: "recorded before decisions carried a reason", url} end)
-    | [.findings[] | select((.status == "known" and (can_check_known | not)) or (.status == "dismissed" and eligibility != "eligible"))
+    | discussed_ids as $discussed
+    | [.findings[] | select((.status == "known" and (can_check_known | not))
+         or (.status == "dismissed" and eligibility != "eligible" and ((.finding_id as $id | $discussed | index([$id])) == null or (discussable | not))))
        | {finding_id, from: .status}] as $reassess
     | reduce $reassess[] as $r (.;
         .transitions += [{iteration: .iteration, finding_id: $r.finding_id, from: $r.from, to: "needs-verification", actor: "orchestrator"}]
@@ -1230,6 +1256,64 @@ cmd_dismiss() {
   jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg actor "trusted:$association" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
     (.findings[] | select(.finding_id == $id)) as $f
     | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "dismissed", actor: $actor}]
+    | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))
+    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
+  write_state "$TMP/next.json" "$state"
+  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+}
+
+cmd_discussed() {
+  local state='' id='' comment='' after='' source=''
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
+    --finding) [[ $# -ge 2 ]] || die_usage '--finding needs a value'; id="$2"; shift 2 ;;
+    --comment) [[ $# -ge 2 ]] || die_usage '--comment needs a value'; comment="$2"; shift 2 ;;
+    --after) [[ $# -ge 2 ]] || die_usage '--after needs a value'; after="$2"; shift 2 ;;
+    --source) [[ $# -ge 2 ]] || die_usage '--source needs a value'; source="$2"; shift 2 ;;
+    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    esac
+  done
+  [[ -n "$state" ]] || die_usage '--state is required'
+  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
+  [[ "$comment" =~ $DISCUSSION_COMMENT_RE ]] \
+    || die_usage '--comment must be a GitHub comment URL of the pull request or a JIRA comment id'
+  [[ "$after" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]] \
+    || die_usage '--after must be the UTC time of the earliest published review that reported the finding (YYYY-MM-DDThh:mm:ssZ)'
+  [[ -z "$source" || ("${#source}" -le 300 && "$source" =~ ^[A-Za-z0-9:/._#?=-]+$) ]] || die_usage '--source is not a tracker reference'
+  check_writable "$state"
+  new_tmp
+  load_state "$state" "$TMP/state.json"
+  [[ "$(jq -r '.status' "$TMP/state.json")" != 'escalated' ]] || fail 5 "the loop escalated; the state is closed"
+
+  local finding
+  finding="$(jq -c --arg id "$id" '.findings[] | select(.finding_id == $id)' "$TMP/state.json")"
+  [[ -n "$finding" ]] || fail 4 "no finding $id in the review state"
+  jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' discussable' <<<"$finding" >/dev/null \
+    || fail 4 "finding $id is a security finding or has no complete non-security assessment; a discussion never closes it"
+  jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
+    || fail 4 "finding $id is not open; the status is unchanged"
+
+  # The comment is verified by the one deterministic answer check: loaded, trusted, marker-less, and newer than the report.
+  local repo pr rc=0
+  repo="$(jq -r '.repo' "$TMP/state.json")"
+  pr="$(jq -r '.pr' "$TMP/state.json")"
+  local -a answer=("$HERE/review-carry-forward.sh" answer --pr-url "https://github.com/$repo/pull/$pr" --comment "$comment" --after "$after")
+  [[ -z "$source" ]] || answer+=(--source "$source")
+  set +e
+  "${answer[@]}" >"$TMP/answer.json" 2>"$TMP/answer.err" </dev/null
+  rc=$?
+  set -e
+  [[ "$rc" -eq 0 ]] && jq -e '(.url | type) == "string"' "$TMP/answer.json" >/dev/null 2>&1 \
+    || fail 4 "the discussion cannot be verified: $(state_path_display "$(head -n 1 "$TMP/answer.err")"); the state is unchanged"
+
+  local config cap threshold
+  config="$(effective_config "$TMP/state.json")"
+  cap="${config%% *}"
+  threshold="${config#* }"
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+    (.findings[] | select(.finding_id == $id)) as $f
+    | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "dismissed", actor: "discussed"}]
     | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))
     | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
   write_state "$TMP/next.json" "$state"
@@ -2077,6 +2161,20 @@ EOF
 cat "$tmp/jira-\$1.json"
 EOF
   chmod +x "$tmp/pkg/skills/code-review-jira/scripts/load-issue.sh"
+  # The answer check of a discussion: a fixture that accepts only the comments listed in $tmp/answers.
+  cat >"$tmp/pkg/commands/_shared/review-carry-forward.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$tmp/answer-calls"
+comment=''
+while [[ \$# -gt 0 ]]; do [[ "\$1" == --comment ]] && comment="\$2"; shift; done
+if [[ -f "$tmp/answers" ]] && grep -qxF -- "\$comment" "$tmp/answers"; then
+  printf '{"url":"%s","author":"owner","created":"2026-12-03T10:00:00Z","restricted":false,"repository_public":true,"github_allowed":true}\n' "\$comment"
+  exit 0
+fi
+echo 'review-carry-forward.sh: the comment is not a trusted, marker-less comment' >&2
+exit 3
+EOF
+  chmod +x "$tmp/pkg/commands/_shared/review-carry-forward.sh"
   # gh_issue <[owner/repo#]number> <association> <state> <author> — the loader payload of the issue
   # (acme/shop when no repository is named), which links #12, #13, #14, and, as a loader of another version could list
   # them, evil/x#1, evil/x#12, and acme/shopx#1.
@@ -2537,6 +2635,53 @@ EOF
   run_case 'the reviewer reports the dismissed finding again' 0 -- record --state "$S" --input "$tmp/d2.md" --changed-files "$tmp/changed-both"
   check 'a dismissed finding the code still carries reopens instead of being suppressed' "$(jq -e --arg id "$struct_id" '(.findings[] | select(.finding_id == $id) | .status) == "confirmed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   run_case 'a deferral before the cap round is refused' 4 -- defer --state "$S" --finding "$struct_id" --url https://github.com/acme/shop/issues/9 --reason 'too early'
+
+  # --- discussion after the report: closes a non-security finding of any severity, never a security finding ----
+  local saved_state="$tmp/state-before-discussion-section"
+  cp "$repo/$S" "$saved_state"
+  rm -f "$repo/$S" "$tmp/answers" "$tmp/answer-calls"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  local F_CRIT_PLAIN F_CRIT_UNKNOWN
+  F_CRIT_PLAIN="$(printf '%s\n' '### 🔴 Critical 1. Save stops early' '' '- **Location:** `src/Foo/Save.php:8`' "- **Rule:** \`$STRUCT\`" \
+    '- **Security assessment:** not-met' '- **S1 result:** not-met' '- **S1 evidence:** No security lens raised the finding.' \
+    '- **S2 result:** not-met' '- **S2 evidence:** The finding cites no security rule.' \
+    '- **S3 result:** not-met' '- **S3 evidence:** The defect is on no security surface.' \
+    '- **Provenance:** `regression — introduced in this revision`' '- **Impact:** Save stops early impact.' \
+    '- **Evidence:** logic-trace — the later steps never run' '- **Faulty Example:** x' '- **Expected behavior:** y' '- **Test hint:** z' \
+    '- **Suggested fix:** n/a — w')"
+  F_CRIT_UNKNOWN="$(finding Critical 'Send stops early' 'src/Foo/Send.php:4' "$STRUCT" 'logic-trace — the send never runs')"
+  report "$tmp/t1.md" 1 "$F_CRIT_PLAIN" "$F_CRIT_UNKNOWN" "$F_SQL" "$F_STRUCT"
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/t1.md" >/dev/null)
+  local crit_id talk_sql_id talk_struct_id unknown_id
+  crit_id="$(jq -r '.findings[] | select(.file == "src/Foo/Save.php") | .finding_id' "$repo/$S")"
+  unknown_id="$(jq -r '.findings[] | select(.file == "src/Foo/Send.php") | .finding_id' "$repo/$S")"
+  talk_sql_id="$(jq -r '.findings[] | select(.file == "app/Http/Orders.php") | .finding_id' "$repo/$S")"
+  talk_struct_id="$(jq -r '.findings[] | select(.file == "src/Foo/Bar.php") | .finding_id' "$repo/$S")"
+  printf '%s\n' 'https://github.com/acme/shop/pull/7#issuecomment-31' '10431' >"$tmp/answers"
+  local AFTER=2026-12-01T09:00:00Z
+  cp "$repo/$S" "$tmp/before-discussion"
+  run_case 'a comment the answer check refuses discusses nothing' 4 -- discussed --state "$S" --finding "$crit_id" --comment https://github.com/acme/shop/pull/7#issuecomment-32 --after "$AFTER"
+  check 'the refused discussion leaves the state untouched' "$(cmp -s "$tmp/before-discussion" "$repo/$S" && echo 0 || echo 1)"
+  run_case 'a discussion without --after is a usage error' 1 -- discussed --state "$S" --finding "$crit_id" --comment 10431
+  rm -f "$tmp/answer-calls"
+  run_case 'a discussion never closes a security finding' 4 -- discussed --state "$S" --finding "$talk_sql_id" --comment 10431 --after "$AFTER"
+  check 'a security finding is refused before the answer check runs' "$([[ ! -e "$tmp/answer-calls" ]] && echo 0 || echo 1)"
+  run_case 'a Critical without a complete non-security assessment is never closed by a discussion' 4 -- discussed --state "$S" --finding "$unknown_id" --comment 10431 --after "$AFTER"
+  run_case 'a JIRA reply closes a non-security Critical' 0 -- discussed --state "$S" --finding "$crit_id" --comment 10431 --after "$AFTER" --source ACME-1
+  check 'the answer check gets the pull request, the comment, the report time, and the source' \
+    "$(grep -qxF -- "answer --pr-url https://github.com/acme/shop/pull/7 --comment 10431 --after $AFTER --source ACME-1" "$tmp/answer-calls" && echo 0 || echo 1)"
+  check 'the discussed finding is dismissed by the actor discussed' "$(jq -e --arg id "$crit_id" '(.findings[] | select(.finding_id == $id) | .status) == "dismissed"
+      and any(.transitions[]; .finding_id == $id and .to == "dismissed" and .actor == "discussed")' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  run_case 'a GitHub reply closes a non-security Moderate' 0 -- discussed --state "$S" --finding "$talk_struct_id" --comment https://github.com/acme/shop/pull/7#issuecomment-31 --after "$AFTER"
+  run_case 'the state with a discussed Critical stays valid on evaluate' 0 -- evaluate --state "$S"
+  check 'a discussed Critical is not reopened for a new assessment' "$(jq -e --arg id "$crit_id" '(.findings[] | select(.finding_id == $id) | .status) == "dismissed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  check 'the discussed findings no longer block' "$(jq -e --arg a "$crit_id" --arg b "$talk_struct_id" '[.findings[] | select(.status == "new" or .status == "confirmed" or .status == "needs-verification") | .finding_id] | (index([$a]) == null and index([$b]) == null)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  check 'the security finding still blocks' "$(jq -e --arg id "$talk_sql_id" '(.findings[] | select(.finding_id == $id) | .status) | IN("new", "confirmed")' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  report "$tmp/t2.md" 2 "$F_CRIT_PLAIN" "$F_CRIT_UNKNOWN" "$F_SQL"
+  run_case 'the reviewer reports the discussed finding again' 0 -- record --state "$S" --input "$tmp/t2.md" --changed-files "$tmp/changed-both"
+  check 'the same finding_id as a discussed finding stays closed' "$(jq -e --arg id "$crit_id" '(.findings[] | select(.finding_id == $id) | .status) == "dismissed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
+  run_case 'a closed finding cannot be discussed again' 4 -- discussed --state "$S" --finding "$crit_id" --comment 10431 --after "$AFTER"
+  cp "$saved_state" "$repo/$S"
 
   # --- known points: a trusted linked issue already reports the finding; shown, never blocking ----------------
   # The task is acme/shop#10. It links #12 (a trusted author), #13 (an untrusted author), and #14 (closed, otherwise
@@ -4098,6 +4243,7 @@ late) cmd_late "$@" ;;
 evaluate) cmd_evaluate "$@" ;;
 scope) cmd_scope "$@" ;;
 dismiss) cmd_dismiss "$@" ;;
+discussed) cmd_discussed "$@" ;;
 known) cmd_known "$@" ;;
 defer) cmd_defer "$@" ;;
 owner-drop) cmd_owner_drop "$@" ;;

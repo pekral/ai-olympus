@@ -476,7 +476,7 @@ A missing or different fingerprint requires a new review of the whole PR diff an
 
 ### A round after the first — `@rules/code-review/review-rounds.md`
 
-A round whose baseline resolves from source 1 or source 2 of *Baseline resolution* above, and every decision whether another round runs at all, reads and applies `@rules/code-review/review-rounds.md` first. It owns *What the delta scopes, and what it never scopes*, *A light round after a small delta (issue #599)*, *Later rounds raise only new Critical findings (issue #455)*, *A finding is settled by the reviewer's own re-read, never by a claim*, *An answered finding stays in the report — the answer is shown, never applied*, *Filter on detection*, and *When another review round runs at all — changed business logic, or a changed assignment*.
+A round whose baseline resolves from source 1 or source 2 of *Baseline resolution* above, and every decision whether another round runs at all, reads and applies `@rules/code-review/review-rounds.md` first. It owns *What the delta scopes, and what it never scopes*, *A light round after a small delta (issue #599)*, *Later rounds raise only new Critical findings (issue #455)*, *A finding is settled by the reviewer's own re-read, never by a claim*, *A finding discussed after the previous report is not reported again*, *Filter on detection*, and *When another review round runs at all — changed business logic, or a changed assignment*.
 
 ### Round markers are a pointer, never an authority
 

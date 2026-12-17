@@ -92,6 +92,15 @@ function jiraSummaryMarkerSplit(array $lines, bool $mergeReadiness): array
 }
 
 /**
+ * A paragraph that lists a point discussed after the previous review. It ends with the code link of its evidence
+ * (rules/code-review/review-rounds.md *A finding discussed after the previous report is not reported again*).
+ */
+function jiraSummaryIsDiscussedEntry(string $line): bool
+{
+    return str_starts_with($line, 'Discussed after the previous review: ') || str_starts_with($line, 'Projednáno po minulém kole: ');
+}
+
+/**
  * @param list<string> $documentationLinks
  */
 function jiraSummaryMisplacesCodeLink(string $line, array $documentationLinks): bool
@@ -103,7 +112,7 @@ function jiraSummaryMisplacesCodeLink(string $line, array $documentationLinks): 
 
         if (preg_match(JIRA_SUMMARY_CODE_LINK, $link['url']) === 1
             && !in_array($link['url'], $documentationLinks, strict: true)
-            && (!str_starts_with($line, '* ') || !$last)
+            && (!(str_starts_with($line, '* ') || jiraSummaryIsDiscussedEntry($line)) || !$last)
         ) {
             return true;
         }

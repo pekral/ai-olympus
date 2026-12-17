@@ -80,7 +80,7 @@
 - **Location:** `path/to/file.php:42`
 - **Rule:** `@rules/<area>/<file>.md#<section>`
 - **Provenance:** `regression — introduced in this revision` | `pre-existing — carried from round {n}` | `pre-existing — untouched by this revision`
-- **Answered:** {comment URL} — `{login}`, {date}  *(render only on a carried-over finding whose answer `<commands>/_shared/review-carry-forward.sh answer … --after <time>` verified with `"github_allowed": true`; the finding keeps its severity and still blocks — `@rules/code-review/general.md` *An answered finding stays in the report — the answer is shown, never applied*. Never quote the answer.)*
+- **Answered:** {comment URL} — `{login}`, {date}  *(render only on a carried-over security finding whose answer `<commands>/_shared/review-carry-forward.sh answer … --after <time>` verified with `"github_allowed": true`; the finding keeps its severity and still blocks — `@rules/code-review/review-rounds.md` *A finding discussed after the previous report is not reported again*. A non-security finding that a comment discussed is no finding here: it goes under `## Discussed after the previous report`. Never quote the answer.)*
 - **Raised by:** {canonical finding origin} *(On a security-lens finding, render the canonical inline origin supplied by the review protocol, including on a direct review. If an independent report actually contributed, render its verified source. A missing required origin blocks publication. Omit the field for an ordinary finding without a supplied origin.)*
   Include the typed `Security assessment` and S1/S2/S3 results and evidence for a security origin. Preserve its verified `Filed disposition` when present. Withheld findings stay out of public records. Render known points only in their dedicated section.
 - **Linked issue:** {URL of the linked issue} — {one sentence: what the change adds on top of the issue, the regression, or the behaviour that differs}  *(render only on a finding that a linked issue on the same topic did not make a known point — `@rules/code-review/review-process.md` *Known points — a finding that a linked issue already reports (issue #682)*. Omit it on every other finding.)*
@@ -159,6 +159,15 @@
    **After:** {what it does after the diff}
    **Asked for by the assignment:** {yes — <criterion> | no — see finding <n>}
    **Test:** `{test that covers it}` | `no test`
+
+---
+
+## Discussed after the previous report
+
+> Render only when a comment discussed at least one finding or question of the previous published report (`@rules/code-review/review-rounds.md` *A finding discussed after the previous report is not reported again*). Omit the heading otherwise. An entry is information, not a finding: it has no severity, it is in no `Counts:` slot, and it is not in `Merge verdict:`. A security finding is never an entry here. On GitHub the walkthrough row `discussed` carries the same data (`<commands>/_shared/code-review-github/post-inline-review.sh`).
+
+- `{finding_id}` or the question — [comment]({URL from review-carry-forward.sh answer}), {comment date} — **{holds | holds in part | does not hold | decision}**{: the concrete remainder, for holds in part}
+  *(for holds in part and does not hold, always:)* Evidence on `{reviewed head SHA}`: ran {test or reproducer}; expected: {expected}; actual: {the assertion copied from the output} — [Reproducer]({review URL, when one carries the block})
 
 ---
 

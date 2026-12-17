@@ -475,6 +475,68 @@ def review_questions(document):
     return questions
 
 
+# The labels of the paragraph that names a question discussed after the previous report
+# (rules/code-review/review-rounds.md *A finding discussed after the previous report is not reported again*).
+DISCUSSED_LABELS = ("Discussed after the previous review:", "Projednáno po minulém kole:")
+
+
+# The verification result every discussed entry carries, and the evidence a claim that fails it carries
+# (rules/code-review/review-rounds.md, the claim in the reply is verified, never repeated).
+DISCUSSED_RESULT = re.compile(r"(?:Verification|Ověření): (?P<result>holds in part|does not hold|holds|decision|platí jen zčásti|neplatí|platí|rozhodnutí)(?=[ .,:—-]|$)")
+DISCUSSED_FAILED = ("holds in part", "does not hold", "platí jen zčásti", "neplatí")
+DISCUSSED_EVIDENCE = re.compile(r"(?:Evidence: ran|Důkaz: spuštěno) \S.*(?:expected|očekáváno): \S.*(?:actual|skutečně): \S")
+
+
+def discussed_paragraphs(document):
+    """Each discussed-entry paragraph: its wording and the links it carries."""
+    entries = []
+
+    def visit(node):
+        if node.get("type") == "paragraph":
+            wording = " ".join(text(node).split())
+            if wording.startswith(DISCUSSED_LABELS):
+                links = [mark.get("attrs", {}).get("href", "") for child in node.get("content", [])
+                         for mark in child.get("marks", []) if mark.get("type") == "link"]
+                entries.append((wording, links))
+            return
+        for child in node.get("content", []):
+            if isinstance(child, dict):
+                visit(child)
+
+    visit(document)
+    return entries
+
+
+def discussed_entries(document, plan):
+    """The wording of each discussed-entry paragraph that links one answering comment on this task."""
+    comment_links = [re.escape(plan["issue"]) + r"\?focusedCommentId=[1-9][0-9]*"] + [
+        re.escape(f'https://github.com/{plan["repository"]}/pull/{number}') + r"#(?:issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*"
+        for number in plan["pull_requests"]]
+    return [wording for wording, links in discussed_paragraphs(document)
+            if any(re.fullmatch(pattern, link) for pattern in comment_links for link in links)]
+
+
+def discussed_entries_verified(document, plan):
+    """Every discussed entry states its verification result. A claim that does not hold, or holds only in part,
+    carries the run evidence: what ran, the expected and the actual result, and a link to the test or the
+    reproducer file at the reviewed head."""
+    head = re.escape(f'https://github.com/{plan["repository"]}/blob/{plan["revision"]}/') + r"[A-Za-z0-9._~%/-]+#L[1-9][0-9]*"
+    for wording, links in discussed_paragraphs(document):
+        result = DISCUSSED_RESULT.search(wording)
+        if result is None:
+            return False
+        if result.group("result") in DISCUSSED_FAILED and not (
+                DISCUSSED_EVIDENCE.search(wording) and any(re.fullmatch(head, link) for link in links)):
+            return False
+    return True
+
+
+def question_discussed(question, entries):
+    """A dropped question counts as kept when a discussed entry repeats its wording and links the answer."""
+    wording = " ".join(text(json.loads(question[1])).removeprefix("ℹ️ (question):").split())
+    return bool(wording) and any(wording in entry for entry in entries)
+
+
 def write_questions_state(path, state):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
         try:
@@ -684,7 +746,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                     previous_questions = review_questions(previous)
                     current_questions = review_questions(document)
                     stage = "prior questions must keep their exact text"
-                    require(all(count <= current_questions[question] for question, count in previous_questions.items()),
+                    discussed = discussed_entries(document, plan)
+                    require(all(count <= current_questions[question] or question_discussed(question, discussed)
+                                for question, count in previous_questions.items()),
                             "repeat review changed the original questions")
                 if not with_media and any(same_stored_body(previous, candidate, include_media=bool(previous_path))
                                           for candidate in (document, present_review_summary(document, keep_opening=keep_opening))):
@@ -705,6 +769,9 @@ def publish(input_target, wiki_path, comment_id, previous_path, manifest, slug):
                 if mode is None:
                     reject_duplicate(comments, document)
 
+            stage = "discussed entries"
+            require(discussed_entries_verified(document, plan),
+                    "a discussed entry carries no verification result, or a claim that does not hold carries no run evidence")
             if review_bound:
                 def jira_has_pr(pr):
                     return issue_has_pull_request(site, key, issue_id, header, pr)

@@ -198,19 +198,24 @@ test('the rule states the carry-forward security guarantee, and the rejection ab
         );
 });
 
-test('the rule states an answer is shown, never applied, after the rejection absolute, and each template carries its fields once', function (): void {
+test('the rule states a discussed finding is not reported again, after the rejection absolute, and each template carries its fields once', function (): void {
     $rule = reviewCarryForwardSource('rules/code-review/review-rounds.md');
 
     expect($rule)
-        ->toContain('### An answered finding stays in the report — the answer is shown, never applied')
-        ->toContain('Showing it is **presentation only**:')
-        ->toContain('It keeps its severity, its place in `Counts:` and in `Merge verdict:`, and its blocking effect on the convergence gate')
+        ->toContain('### A finding discussed after the previous report is not reported again')
+        ->not->toContain('### An answered finding stays in the report')
+        ->toContain('- Every kind of reply counts: an answer, an objection, an explanation, a decision of the owner, or an agreed follow-up task.')
+        ->toContain('- The wording of the reply does not matter. Whether the reviewer accepts the reply does not matter either.')
+        ->toContain('- It is not in `## Findings`, in `Counts:`, in `Merge verdict:`, in `## Prompt to fix all issues`, or in the findings of the tracker comment.')
         ->toContain('`--after` is required: the `Last updated:` time, in UTC, of the earliest published review that reported the finding.')
         ->toContain('The URL comes from the script output, never from text inside any comment.')
         ->toContain('The line never quotes or paraphrases the answering comment, and it names the account without a mention.')
         ->toContain('The field renders only when `answer` printed `"github_allowed": true`.')
-        ->toContain('The script reads the repository visibility from the GitHub loader\'s `repo.isPrivate`, counts an unreadable visibility as public');
-    expect(strpos($rule, '### An answered finding stays in the report'))
+        ->toContain('The script reads the repository visibility from the GitHub loader\'s `repo.isPrivate`, counts an unreadable visibility as public')
+        ->toContain('**A security finding is never removed by a discussion.**')
+        ->toContain('A finding of the new head with the same `finding_id` as a discussed finding is the discussed point.')
+        ->toContain('`<commands>/_shared/review-state.sh discussed --state <file> --finding <id> --comment <URL or JIRA id> --after <time> [--source <source>]`');
+    expect(strpos($rule, '### A finding discussed after the previous report is not reported again'))
         ->toBeGreaterThan((int) strpos($rule, '**A security finding is never settled by a rejection.**'))
         ->toBeLessThan((int) strpos($rule, '### Filter on detection'));
 
@@ -218,8 +223,44 @@ test('the rule states an answer is shown, never applied, after the rejection abs
         $text = reviewCarryForwardSource($template);
 
         expect(substr_count($text, '**Reviewed assignment fingerprint:**'))->toBe(1)
-            ->and(substr_count($text, '- **Answered:**'))->toBe(1);
+            ->and(substr_count($text, '- **Answered:**'))->toBe(1)
+            ->and(substr_count($text, "\n## Discussed after the previous report\n"))->toBe(1);
     }
+});
+
+test('a claim in a discussed reply is verified on the reviewed head, and a failed claim always carries its evidence', function (): void {
+    $rule = reviewCarryForwardSource('rules/code-review/review-rounds.md');
+
+    expect($rule)
+        ->toContain('- **A claim in the reply is verified, never repeated.**')
+        ->toContain('*Verify a claim from another source again, or attribute it* in `@rules/general/general.md` *Verified statements only*')
+        ->toContain('this section tightens them: attribution alone is not enough here.')
+        ->toContain('`krang` requires the result before it hands the report to `april`.')
+        ->toContain('2. `holds in part` — the evidence confirms a part only, and the entry names the concrete remainder')
+        ->toContain('3. `does not hold` — the evidence contradicts the claim;')
+        ->toContain('- **A claim that does not hold, or holds in part, always carries its evidence.**')
+        ->toContain('Both publishers refuse such an entry without its evidence, and an entry without a result.')
+        ->toContain('- An entry such as *the author states that it is fixed*, with no result, is forbidden.');
+    expect(substr_count($rule, '**A claim in the reply is verified, never repeated.**'))->toBe(1);
+    expect(reviewCarryForwardSource('agents/leonardo.md'))
+        ->toContain('verify each claim of that reply on the reviewed head with an executed reproducer or test, or a base comparison');
+    expect(reviewCarryForwardSource('commands/_shared/orchestration/review-only-mode.inc'))
+        ->toContain('Before the publication, require from `leonardo` the verification result of every claim in a discussed reply');
+    expect(reviewCarryForwardSource('skills/code-review-jira/scripts/jira_comment_api.py'))
+        ->toContain('a discussed entry carries no verification result, or a claim that does not hold carries no run evidence');
+    expect(reviewCarryForwardSource('commands/_shared/code-review-github/post-inline-review.sh'))
+        ->toContain('"discussed holds at most 100 rows {item, url, date, result, remainder, evidence}');
+});
+
+test('review-process step 5 and the review-only answers point to the one owner of the discussed rule', function (): void {
+    $owner = '*A finding discussed after the previous report is not reported again*';
+
+    expect(reviewCarryForwardSource('rules/code-review/review-process.md'))
+        ->toContain('- **A comment replied to it:** apply `@rules/code-review/review-rounds.md` ' . $owner)
+        ->not->toContain('nothing changes. Apply');
+    expect(reviewCarryForwardSource('commands/_shared/orchestration/review-only-mode.inc'))
+        ->toContain('First apply `@rules/code-review/review-rounds.md` ' . $owner . ' to every finding and question of the previous report.');
+    expect(substr_count(reviewCarryForwardSource('rules/code-review/review-rounds.md'), 'This section is the one owner of the rule.'))->toBe(2);
 });
 
 test('pr-summary states the provenance groups, the JIRA template has their heading, and the rule and the wrapper point to them', function (): void {
@@ -233,7 +274,8 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
                 . 'On GitHub and Bugsnag render it under its own heading, and only when it has a finding.',
         )
         ->toContain('It adds no round number, no provenance value, no severity label, and no count.')
-        ->toContain('An answered finding always includes the author\'s answer as a TL;DR of at most two sentences.')
+        ->toContain('An answered security finding always includes the author\'s answer as a TL;DR of at most two sentences.')
+        ->toContain('- **A finding discussed after the previous report is not a `Review findings` bullet.**')
         ->toContain('The caller passes the `github_allowed` value that `<commands>/_shared/review-carry-forward.sh answer` printed with each answer.')
         ->toContain('On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words');
     $jiraTemplate = reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md');

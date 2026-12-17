@@ -188,8 +188,8 @@
 #   A changed `Reviewed revision` with a matching diff fingerprint returns `findings-carry-forward`
 #   with `rebase only — diff unchanged`. Current assignment and reviewer feedback still require disposition.
 #
-# `answer` — the deterministic test of a recorded answer that rules/code-review/general.md *An answered finding
-#   stays in the report — the answer is shown, never applied* owns. --after is required, and a comment that is not
+# `answer` — the deterministic test of a recorded answer that rules/code-review/review-rounds.md *A finding
+#   discussed after the previous report is not reported again* owns. --after is required, and a comment that is not
 #   newer is refused. The printed URL comes from the loader, never from comment text. `restricted` is true for a
 #   JIRA comment with a visibility restriction. `repository_public` is false only when the GitHub loader read
 #   `repo.isPrivate` as true; an unreadable visibility counts as public. `github_allowed` is false for a restricted

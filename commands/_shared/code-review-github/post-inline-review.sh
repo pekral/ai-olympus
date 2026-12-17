@@ -131,6 +131,18 @@
 #                    tested        optional, one sentence of 1 to 400 characters on what the walkthrough clicked through
 #                                  and what it did not try. It closes the opening paragraph, after 👍, and mentions nobody.
 #                                  Left out when no walkthrough ran
+#                    discussed     optional, at most 100 rows {item, url, date}: each finding or question of the previous
+#                                  published report that a comment discussed afterwards (rules/code-review/review-rounds.md
+#                                  *A finding discussed after the previous report is not reported again*). `item` is the
+#                                  finding_id or the plain question, with no mention; `url` the comment URL that
+#                                  review-carry-forward.sh answer printed, or null when github_allowed was false; `date`
+#                                  the comment date (YYYY-MM-DD); `result` the verification of the reply's claim on the
+#                                  reviewed head: `holds`, `holds in part` (with `remainder`), `does not hold`, or
+#                                  `decision` for a reply that states no fact. `holds in part` and `does not hold` require
+#                                  `evidence` {ran, expected, actual, head, review_url}: what ran, the expected and the
+#                                  actual result copied from the output, the reviewed head SHA, and optionally the review
+#                                  that carries the **Reproducer** block. Rendered as a collapsed block outside every
+#                                  finding and count. A row with any other key, a mention, or another URL shape is refused
 #
 # Behavior of post:
 #   1. Validate the findings, the walkthrough, and the record. A bad document, a record that check-cr-header.sh
@@ -486,10 +498,24 @@ def level_name: ["Trivial", "Simple", "Moderate", "Complex", "Critical"][. - 1];
 def testfile: ascii_downcase | test($test_re);
 ($files[0] | map(.filename, (.previous_filename // empty)) | map({key: ., value: true}) | from_entries) as $changed
 | req(type == "object"; "the walkthrough must be a JSON object")
-| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "assignment_deferred", "since", "tested", "refuted_moderates"]) | length) == 0; "the walkthrough holds an unknown key")
+| req(((keys - ["tldr", "title", "description", "areas", "effort", "change_type", "diagram", "test_routes", "known_points", "tracked_security_gaps", "assignment_deferred", "since", "tested", "refuted_moderates", "discussed"]) | length) == 0; "the walkthrough holds an unknown key")
 | req(.refuted_moderates == null or (.refuted_moderates | type == "array" and length <= 100
     and all(.[]; isstr(250) and (printable | nocode and (test("@[A-Za-z0-9]") | not))));
     "refuted_moderates holds at most 100 plain reasons without mentions")
+| req(.discussed == null or (.discussed | type == "array" and length <= 100
+    and all(.[]; type == "object" and ((keys - ["item", "url", "date", "result", "remainder", "evidence"]) | length) == 0
+      and (.result | IN("holds", "holds in part", "does not hold", "decision"))
+      and ((.result == "holds in part") == (.remainder != null))
+      and (.remainder == null or (.remainder | isstr(400) and (printable | nocode and (test("@[A-Za-z0-9]") | not))))
+      and ((.result | IN("holds in part", "does not hold")) == (.evidence != null))
+      and (.evidence == null or (.evidence | type == "object" and ((keys - ["ran", "expected", "actual", "head", "review_url"]) | length) == 0
+        and all(.ran, .expected, .actual; isstr(400) and (printable | nocode))
+        and (.head | type == "string" and test("^([0-9a-f]{40}|[0-9a-f]{64})$"))
+        and (.review_url == null or (.review_url | type == "string" and test("^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+(#pullrequestreview-[0-9]+)?$")))))
+      and (.item | isstr(250) and (printable | nocode and (test("@[A-Za-z0-9]") | not)))
+      and (.date | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+      and (.url == null or (.url | type == "string" and test("^https://(github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(pull|issues)/[0-9]+#(issuecomment-|discussion_r|pullrequestreview-)[0-9]+|[A-Za-z0-9-]+\\.atlassian\\.net/browse/[A-Z][A-Z0-9_]*-[0-9]+\\?focusedCommentId=[0-9]+)$")))));
+    "discussed holds at most 100 rows {item, url, date, result, remainder, evidence}: a finding_id or a plain question without mentions, the verified comment URL or null, the comment date, and the verification result; holds in part names its remainder, and a claim that does not hold or holds in part carries its evidence {ran, expected, actual, head, review_url}")
 | req(.tested == null or (.tested | isstr(400) and (test("@[A-Za-z0-9]") | not)); "walkthrough tested must be 1 to 400 characters and mention nobody when set")
 | req(.since == null or (.since | type == "string" and test("^[0-9a-f]{40}$")); "walkthrough since must be a full 40-character commit SHA when set")
 | req(.tldr | isstr(1000); "walkthrough tldr must be 1 to 500 characters")
@@ -546,6 +572,11 @@ def testfile: ascii_downcase | test($test_re);
     tracked: [(.tracked_security_gaps // [])[]
       | "- **\(.severity)** — Already on the default branch. [Fix tracked here](\(.fix))."],
     refuted: [(.refuted_moderates // [])[] | "- \(. | cell)"],
+    discussed: [(.discussed // [])[] | "- \(.item | cell) — \(if .url == null then "" else "[comment](\(.url)), " end)\(.date) — **\(.result)**"
+      + (if .remainder == null then "" else ": \(.remainder | cell)" end)
+      + (if .evidence == null then "" else
+          "\n  Evidence on `\(.evidence.head[0:12])`: ran \(.evidence.ran | cell); expected: \(.evidence.expected | cell); actual: \(.evidence.actual | cell)"
+          + (if .evidence.review_url == null then "" else " — [Reproducer](\(.evidence.review_url))" end) end)],
     pending_fix: any((.known_points // [])[]; .merge_pending == true),
     external_fixes: [(.known_points // [])[] | select(.fix != null)
       | (.issue | split("/") | if .[-2] == "issues" then "#" + last else last end) as $issue
@@ -659,6 +690,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
    else collapsed("<strong>Review findings</strong>"; $walk.external_fixes | join("\n")) end) as $external_fixes_block
 | (if ($walk.tracked | length) == 0 then null
    else collapsed("<strong>Tracked security gaps (\($walk.tracked | length))</strong>"; $walk.tracked | join("\n")) end) as $tracked_block
+| (if ($walk.discussed | length) == 0 then null
+   else collapsed("<strong>Discussed after the previous report (\($walk.discussed | length))</strong>"; $walk.discussed | join("\n")) end) as $discussed_block
 | (if ($walk.refuted | length) == 0 then null
    else collapsed("<strong>Refuted Moderate candidates (\($walk.refuted | length))</strong>"; $walk.refuted | join("\n")) end) as $refuted_block
 | {
@@ -667,8 +700,8 @@ def collapsed($summary; $content): "<details>\n<summary>\($summary)</summary>\n<
     code_shown: ([$coded.out[] | select(.show)] | length),
     code_omitted: ([$coded.out[] | select(.show | not) | select(.suggestion != null)] | length),
     blocks: ((if $walk.diagram == null then [] else ["```mermaid\n\($walk.diagram)\n```"] end) + [$coded.out[] | select(.show) | code_block] + [$listed[] | select(.reproducer != null) | proof_block]),
-    body: ([$summary, $scenario_exception, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $interactive_block, $actionable_block, $external_fixes_block, $tracked_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
-    visible_text: ([$summary, $scenario_exception, $walk.tldr, $risk.independence, $risk.sentence, $walk_content, $interactive_block] + $walk.routes + $entries + $walk.external_fixes + $walk.tracked + $walk.refuted | map(select(. != null)) | join("\n\n"))
+    body: ([$summary, $scenario_exception, $tldr_block, $risk.independence, $risk_block, $walk_block, $test_block, $interactive_block, $actionable_block, $external_fixes_block, $tracked_block, $discussed_block, $refuted_block, ($meta | rtrimstr("\n")), "<!-- cr-comment:actor=\($actor) -->"] | map(select(. != null)) | join("\n\n")),
+    visible_text: ([$summary, $scenario_exception, $walk.tldr, $risk.independence, $risk.sentence, $walk_content, $interactive_block] + $walk.routes + $entries + $walk.external_fixes + $walk.tracked + $walk.discussed + $walk.refuted | map(select(. != null)) | join("\n\n"))
   }
 JQ
 
@@ -1836,6 +1869,26 @@ Outside the diff.
   check 'a round with no finding posts one review with no inline comment' "$([[ $rc -eq 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == "1" ]] && yes_if review_has '(has("comments") | not) and (.body | contains("\n\n<!-- cr-review-meta\n"))' || echo no)"
   check 'a round with no finding shows the summary, Merge Risk, and Walkthrough, and no Actionable comments block' \
     "$(yes_if review_has '.body | startswith("Nothing is left to fix before the merge. 👍\n\nWorkspace owners") and contains("<summary><strong>Merge Risk:</strong>") and contains("<strong>Walkthrough</strong>") and (contains("Actionable comments") | not)')"
+  local proof_head=0123456789abcdef0123456789abcdef01234567
+  jq --arg head "$proof_head" '.discussed = [
+      {item: "r-0123456789abcdef", url: "https://github.com/o/r/pull/7#issuecomment-42", date: "2026-12-03", result: "holds in part",
+       remainder: "a DynamoDB error still stops the steps after the account write",
+       evidence: {ran: "tests/Feature/SaveAccountTest.php", expected: "the later steps run", actual: "Failed asserting that false is true.", head: $head,
+         review_url: "https://github.com/o/r/pull/7#pullrequestreview-9"}},
+      {item: "Keep the old export?", url: null, date: "2026-12-04", result: "decision"}]' "$tmp/walk.json" >"$tmp/walk-discussed.json"
+  WALK_FILE="$tmp/walk-discussed.json" run_post '[]'
+  check 'a discussed finding and question show outside the findings, with the link, the date, the result, and the evidence' \
+    "$([[ $rc -eq 0 ]] && review_has '.body | contains("Discussed after the previous report (2)") and contains("- r-0123456789abcdef — [comment](https://github.com/o/r/pull/7#issuecomment-42), 2026-12-03 — **holds in part**: a DynamoDB error still stops the steps after the account write") and contains("Evidence on `0123456789ab`") and contains("actual: Failed asserting that false is true.") and contains("[Reproducer](https://github.com/o/r/pull/7#pullrequestreview-9)") and contains("- Keep the old export? — 2026-12-04 — **decision**") and (contains("Actionable comments") | not)' && echo yes || echo no)"
+  local bad_row
+  for bad_row in '{item: "Ask @someone", url: "https://evil.example/x", date: "2026-12-03", result: "holds"}' \
+    '{item: "r-0123456789abcdef", url: null, date: "2026-12-03"}' \
+    '{item: "r-0123456789abcdef", url: null, date: "2026-12-03", result: "does not hold"}' \
+    '{item: "r-0123456789abcdef", url: null, date: "2026-12-03", result: "holds in part", evidence: {ran: "t", expected: "e", actual: "a", head: "0123456789abcdef0123456789abcdef01234567"}}'; do
+    jq ".discussed = [$bad_row]" "$tmp/walk.json" >"$tmp/walk-discussed-bad.json"
+    WALK_FILE="$tmp/walk-discussed-bad.json" run_post '[]'
+    check "a discussed row without a result, without evidence for a failed claim, or with a mention is refused: $bad_row" \
+      "$([[ $rc -ne 0 && ! -s "$tmp/review.calls" ]] && grep -q 'discussed holds at most 100 rows' "$tmp/stderr" && echo yes || echo no)"
+  done
   jq '.refuted_moderates = ["The query already scopes results to the account.", "The success path closes the pending request."]' "$tmp/walk.json" >"$tmp/walk-refuted.json"
   WALK_FILE="$tmp/walk-refuted.json" run_post '[]'
   check 'refuted Moderate candidates show their count and reasons outside the findings' \
