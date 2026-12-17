@@ -406,6 +406,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     echo "$PROG: required tool not found: jq" >&2
     exit 2
   fi
+  node "$(dirname "$0")/verification-cases.cjs" || exit 4
   self_test
   exit $?
 fi

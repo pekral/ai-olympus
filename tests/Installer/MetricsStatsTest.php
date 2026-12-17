@@ -355,3 +355,29 @@ test('the help text advertises the stats command', function (): void {
     expect($output)->toContain('ai-olympus stats [--last=7d|30d|all]');
     expect($output)->toContain('Summarise local orchestration metrics');
 });
+
+test('stats reports an individual agent run in the console without mixing routing entries', function (): void {
+    $home = getenv('AI_OLYMPUS_HOME');
+    $directory = sys_get_temp_dir() . '/olympus-run-' . uniqid();
+    mkdir($directory, 0o700);
+    $path = $directory . '/metrics.jsonl';
+    metricsWriteStore($path, [metricsEntry('FAST', 'FAST')]);
+    $event = '{"kind":"agent-v1","run":"demo","id":"a","agent":"raphael","model":"small","phase":"qa",'
+        . '"iteration":1,"attempt":1,"start":1,"end":10,"outcome":"passed"}';
+    file_put_contents($path, PHP_EOL . $event . PHP_EOL, FILE_APPEND);
+
+    try {
+        putenv('AI_OLYMPUS_HOME=' . $directory);
+        ob_start();
+        $code = Installer::run(['ai-olympus', 'stats', '--run=demo']);
+        $text = (string) ob_get_clean();
+
+        expect($code)->toBe(0);
+        expect($text)->toContain('raphael', 'Wall time (ms)   9');
+        expect(MetricsStore::read($path))->toHaveCount(1);
+    } finally {
+        putenv($home === false ? 'AI_OLYMPUS_HOME' : 'AI_OLYMPUS_HOME=' . $home);
+        unlink($path);
+        rmdir($directory);
+    }
+});

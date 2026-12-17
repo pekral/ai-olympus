@@ -27,6 +27,12 @@ final class MetricsCommand
             return 1;
         }
 
+        foreach ($argv as $argument) {
+            if (str_starts_with($argument, '--run=')) {
+                return self::showRun(substr($argument, 6), $path);
+            }
+        }
+
         $window = self::resolveWindow($argv);
 
         if ($window === null) {
@@ -40,6 +46,18 @@ final class MetricsCommand
         echo MetricsReport::render(MetricsStore::read($path, $since), $label);
 
         return 0;
+    }
+
+    private static function showRun(string $run, string $path): int
+    {
+        $process = proc_open(
+            ['node', __DIR__ . '/../commands/_shared/agent-telemetry.cjs', 'table', $run, $path],
+            [1 => ['pipe', 'w']],
+            $pipes,
+        );
+        echo is_resource($process) ? (string) stream_get_contents($pipes[1]) : '';
+
+        return is_resource($process) ? proc_close($process) : 1;
     }
 
     /**
