@@ -85,7 +85,7 @@ those rows outside the finding counts. Pass the approved `Review decisions:` dig
 
 Render the visible and hidden parts using `skills/code-review-github/templates/review-body.md` and
 `skills/code-review-github/templates/pr-comment-output.md`. Send them through
-`<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id <publication head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>`.
+`<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id <publication head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> --round-context <round.json> <findings-file>`.
 Apply `@skills/code-review-github/references/cr-wrapper-contract.md` *Check the record before publishing*.
 Use the publisher's record, head, decision-state, reproducer and screenshot checks unchanged.
 At the write boundary, compare the captured assignment fingerprint using the existing
@@ -106,8 +106,10 @@ private handoff. Stage only separately approved copies beside the packet. Reuse
 the verified review screenshots directly. Never pass private recording paths to GitHub.
 April supplies `--artifact-evidence <file> <sha256>` on the same post command.
 No separate review, model call, or raw tracker text. A missing packet leaves the public
-review, accepted scenarios and file map available. Treat a failed mirror as a warning,
-never as a reason to repeat a confirmed review. Return the artifact URL when available.
+review, accepted scenarios and file map available. Publish only a fresh versioned artifact, with no conversation write. Read back the artifact
+number, head, body and single initial version. Return its URL and keep the verified machine
+record private for the merge gate. Use the same round ID for reconciliation after failure.
+Only if the artifact service is definitively unavailable use the following legacy path.
 Keep the canonical actor marker and `AUDIT_TRAIL_ROLE=april`. Publish one GitHub review with
 no inline comment. Read it back by its identity and return `Published: <review URL> — head <head SHA>`
 or a blocker. A completed publication can supply its verified read-back for the tracker mirror.

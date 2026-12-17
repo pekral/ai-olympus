@@ -4,7 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- ✨ **Added**: A confirmed GitHub review now publishes its visible report as a PR artifact with acceptance evidence, a change map, query plan comparisons and approved failure media. The original review remains unchanged.
+- ✨ **Added**: Each technical review round creates a new PR artifact, reads all earlier versions alongside Jira comments and falls back to a conversation review only when Artifacts is unavailable. The original review remains unchanged.
 
 - ✨ **Added**: See per-agent usage in the console with `ai-olympus stats --run=<id>`. Publish a visual QA report for a tested PR revision with approved failure evidence. Agent usage stays out of PR artifacts. (#926, #927)
 

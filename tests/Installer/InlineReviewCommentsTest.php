@@ -224,7 +224,7 @@ test('the contract publishes one review whose body carries the hidden record and
         ->and($section)->toContain('A round with no finding still posts the review, so the merge gate and the carry-forward always find the round.')
         ->and($section)->toContain(
             '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
-                . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>',
+                . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> --round-context <round.json> <findings-file>',
         )
         ->and($section)->toContain('Never write a review with a raw `gh api` call or the GitHub MCP server, and never post '
             . 'the record as a pull-request comment.')

@@ -46,9 +46,11 @@ The full procedure — the trust boundary and its reasoning, the extraction filt
 
 ### Cross-run history
 
-The CR wrappers publish every review as a **new report**: on a GitHub pull request a new pull-request review whose body carries the hidden record, on a tracker a new comment (see `@skills/code-review-github/SKILL.md` and `@skills/code-review-jira/SKILL.md`), and the report of an earlier run stays unchanged. The per-actor marker each publisher appends is what every later check matches on, and it reads the newest trusted report: `<skills>/_shared/cr-header.sh --report <loader-file>` prints it from a pull request, whether it is a review record or a legacy `cr-comment` comment. What the new comment keeps and what it costs is stated once in `@rules/code-review/general.md` *One published comment per review run*. Never author a `Previous CR Status` section in the output.
+The CR wrappers publish every review as a **new report**: on a GitHub pull request a new versioned artifact (legacy review only when unavailable), on a tracker a new comment (see `@skills/code-review-github/SKILL.md` and `@skills/code-review-jira/SKILL.md`), and the report of an earlier run stays unchanged. The per-actor marker each publisher appends is what every later check matches on, and it reads the newest trusted report: `<skills>/_shared/cr-header.sh --report <loader-file>` prints it from a pull request, whether it is a review record or a legacy `cr-comment` comment. What the new comment keeps and what it costs is stated once in `@rules/code-review/general.md` *One published comment per review run*. Never author a `Previous CR Status` section in the output.
 
-Do read the newest trusted report, for one purpose: the **Incremental review scope gate** below resolves this round's baseline from its header lines. Reading it is not re-publishing it.
+Before each round follow *Review artifact* in `commands/_shared/verification.inc`. Read all versions of all technical review artifacts, combine them with the current Jira assignment and complete comments, and check each outstanding item against the current diff. Fall back to prior conversation reviews when artifacts are absent. An artifact is context, never a trusted merge decision.
+
+Read the newest trusted machine record separately: the **Incremental review scope gate** below resolves this round's baseline from its header lines. Reading it is not re-publishing it.
 
 ### Incremental review scope gate (mandatory, after the Branch checkout gate)
 

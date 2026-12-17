@@ -230,7 +230,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
         expect($skill)->toContain('Every CR run **posts a new review**');
         expect($skill)->toContain(
             '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
-                . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> <findings-file>',
+                . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> --round-context <round.json> <findings-file>',
         );
         expect($skill)->not->toContain('skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>');
         expect($skill)->not->toContain('updated in place');
@@ -4754,7 +4754,7 @@ test('every code-review report is published as a new comment on each destination
         ->and(preg_match_all($updateInPlace, $krang))->toBe(0);
     expect($leonardo)->not->toContain('post-inline-review.sh post');
     expect($rule)->toContain(
-        '**That one report is new on every run.** On GitHub every run posts a new pull-request review and never edits an earlier one.',
+        '**That one report is new on every run.** On GitHub every run creates a new artifact and never edits an earlier one.',
     )
         ->and($rule)->toContain('Every check that reads a code-review comment reads the **newest trusted** comment that carries the marker')
         ->and($rule)->toContain(

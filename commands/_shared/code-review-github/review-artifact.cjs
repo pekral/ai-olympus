@@ -1,10 +1,10 @@
 'use strict';
 
-// Only the public part of the confirmed review is mirrored. No tracker or model calls.
+// Publish only the public portion of a validated review. No tracker or model calls.
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
-const {execFileSync} = require('node:child_process');
+const {createHash,randomBytes} = require('node:crypto');
+const {github,history,fingerprint,unavailable} = require('./review-context.cjs');
 const template = require('../artifact-template.cjs');
 const {approved} = require('../pr-artifacts.cjs');
 
@@ -61,9 +61,9 @@ function gallery(input, reviewText, media) {
 }
 
 function render(input, evidence = {}, media = []) {
-  const {repo,pr,sha,review,body,areas,scenarios,changes} = input;
+  const {repo,pr,sha,version,body,areas,scenarios,changes} = input;
   valid(/^[\w.-]+\/[\w.-]+$/.test(repo) && /^[1-9]\d*$/.test(pr) &&
-    /^[1-9]\d*$/.test(review) && /^[0-9a-f]{40}$/.test(sha));
+    Number.isSafeInteger(version) && version>0 && /^[0-9a-f]{40}$/.test(sha));
   const split = body.split('\n\n<!-- cr-review-meta\n');
   valid(split.length === 2 && split[0].trim() && !split[0].includes('<!-- cr-'));
   const root = 'https://github.com/'+repo;
@@ -134,7 +134,7 @@ function render(input, evidence = {}, media = []) {
   return template('review',{
     findings:findingSummary(input.findings,reviewText),
     pr,revision:sha.slice(0,7),commitUrl:root+'/commit/'+sha,
-    reviewUrl:root+'/pull/'+pr+'#pullrequestreview-'+review,filesUrl:root+'/pull/'+pr+'/files',
+    version,filesUrl:root+'/pull/'+pr+'/files',
     risk:previous ? risk+' · reviewed at `'+input.reviewRevision.slice(0,7)+'` · ⚠️ Review pending for this revision' : risk,riskNote,summary,review:reviewText,files:changes.length,lines:'+'+total('additions')+' / −'+total('deletions'),
     met:criteria.length ? criteria.filter(c=>c.status==='Met').length+' / '+criteria.length : 'Unknown',
     manual:scenarios.length ? scenarios.filter(s=>['Passed','Met'].includes(s.verdict)).length+' / '+scenarios.length+' passed' : '⚠️ Not verified',
@@ -174,10 +174,6 @@ function attachments(input, evidence, manifest, dir) {
   return result;
 }
 
-function github(args, input) {
-  return execFileSync('gh',args,{input,encoding:'utf8',timeout:60000,stdio:['pipe','pipe','pipe']}).trim();
-}
-
 // Pin the public assets so an old report keeps its original palette.
 function findingSummary(headers, reviewText) {
   if (!Array.isArray(headers)) return '';
@@ -187,45 +183,82 @@ function findingSummary(headers, reviewText) {
   const lines = new Set(reviewText.split('\n'));
   const visible = headers.filter(header => lines.has(header));
   const counts = Array.from(grades,([icon,label]) =>
-    colouredText(label)+' **'+visible.filter(h=>h.startsWith(icon+' ')).length+'**');
+    '<td align="center" valign="middle"><img src="'+base+label.toLowerCase()+'.svg" alt="'+label+
+    '" height="22" align="middle"></td><td align="center" valign="middle"><strong>'+
+    visible.filter(h=>h.startsWith(icon+' ')).length+'</strong></td>');
   const items = visible.map(header => {
     const icon = header.split(' ')[0];
     return '- '+(grades.has(icon) ? colouredText(grades.get(icon))+header.slice(icon.length) : header);
   });
-  return ['**Review findings**',counts.join('　 ·　 '),items.join('\n')].filter(Boolean).join('\n\n');
+  return ['**Review findings**','<table><tr>'+counts.join('')+'</tr></table>',items.join('\n')].filter(Boolean).join('\n\n');
 }
 
 function publish(input, dir, manifest, hash, gh = github) {
+  const {repo,pr,sha,roundId,version,historyHash} = input;
+  valid(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(roundId));
   const evidence = evidenceFor(input,manifest,hash);
   const media = attachments(input,evidence,manifest,dir);
   const body = render(input,evidence,media);
-  const {repo,pr,sha} = input;
   const api = 'repos/'+repo+'/pulls/'+pr;
   const url = 'https://github.com/'+repo+'/pull/'+pr;
-  const name = 'Code-review-'+sha;
+  const round = 'Code-review-v'+version+'-'+roundId;
+  // GitHub upserts by name. Even concurrent attempts must never address the same object.
+  const name = round+'-'+randomBytes(8).toString('hex');
   const request = ['api','--hostname','github.com'];
   const file = path.join(dir,'code-review.md');
   fs.writeFileSync(file,body,{mode:0o600,flag:'wx'});
+  const rounds = history(api,gh);
+  if (!rounds) return null;
+  if (rounds.some(r=>r.name===round || r.name.startsWith(round+'-')) || fingerprint(rounds)!==historyHash)
+    throw Error('Review history changed. Reconcile this round before retrying.');
   if (gh([...request,api,'--jq','.head.sha']) !== sha) throw Error('Stale review');
+  let number;
   if (media.length) {
-    gh(['pr-artifact','publish',url,'--commit',sha,'--name',name,'--body-file',file,
-      ...media.flatMap(m => ['--attach',path.join(dir,m.name)])]);
+    const result = gh(['pr-artifact','publish',url,'--commit',sha,'--name',name,'--body-file',file,
+      ...media.flatMap(m => ['--attach',path.join(dir,m.name)])]).split('\t');
+    valid(result[0]==='created' && result[2]===name);
+    number = Number(result[1]);
   } else {
-    const result = JSON.parse(gh([...request,api+'/artifacts/'+name,'-X','PUT','--input','-'],
-      JSON.stringify({type:'generic',commit_oid:sha,body})));
-    const id = (result.artifact ?? result).number;
-    valid(Number.isSafeInteger(id) && id > 0);
-    return url+'/artifacts/'+id;
+    let response;
+    try {
+      response = gh([...request,api+'/artifacts/'+name,'-X','PUT','--input','-'],
+        JSON.stringify({type:'generic',commit_oid:sha,body}));
+    } catch (error) {
+      if (unavailable(error)) return null;
+      throw error;
+    }
+    const result = JSON.parse(response);
+    number = (result.artifact ?? result).number;
   }
-  return url+'/artifacts';
+  valid(Number.isSafeInteger(number) && number>0);
+  const saved = JSON.parse(gh([...request,api+'/artifacts/'+number]));
+  const artifact = saved.artifact;
+  valid(artifact.number===number && artifact.name===name && artifact.commit_oid===sha &&
+    saved.versions.length===1 && saved.versions[0].version===1 && saved.has_next_page===false);
+  if (!media.length) valid(artifact.body===body);
+  else {
+    let expected = body;
+    for (const {name} of media) {
+      const match = artifact.body.match(/https:\/\/github\.com\/user-attachments\/assets\/[a-f0-9-]+/g)??[];
+      const marker = './'+name;
+      const start = expected.indexOf(marker);
+      const replacement = match.find(link=>artifact.body.startsWith(link,start));
+      valid(start>=0 && replacement);
+      expected = expected.replace(marker,replacement);
+    }
+    valid(artifact.body===expected);
+  }
+  return url+'/artifacts/'+number;
 }
 
 if (require.main === module) {
   try {
     const [file,manifest,hash] = process.argv.slice(2);
-    console.log(publish(json(file),path.dirname(file),manifest,hash));
+    const url = publish(json(file),path.dirname(file),manifest,hash);
+    if (url) console.log(url);
+    else process.exitCode = 20;
   } catch {
-    console.error('Review saved. Check artifact access, current head, evidence approval and gh-pr-artifact for media.');
+    console.error('Artifact not confirmed. Reconcile this round before retrying. No conversation fallback.');
     process.exitCode = 1;
   }
 }

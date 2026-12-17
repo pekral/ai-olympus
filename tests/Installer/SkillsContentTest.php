@@ -154,7 +154,7 @@ test('the CR staleness gate matches reviewed SHA or effective diff fingerprint',
 
     // The premise's source of truth agrees: the baseline lives in the one comment's header lines,
     // not in a comment chain and not in a tracker's edit history.
-    expect($codeReview)->toContain('publish every review as a **new report**: on a GitHub pull request a new pull-request review');
+    expect($codeReview)->toContain('publish every review as a **new report**: on a GitHub pull request a new versioned artifact');
     expect($codeReview)->not->toContain('updating the comment they already own on the destination');
     expect($codeReview)->toContain(
         'History across CR runs** lives in the header lines of the newest trusted comment',
