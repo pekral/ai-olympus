@@ -1,34 +1,40 @@
-# Code review · #{{pr}}
+# Code review
 
-[{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl}})　·　[Files changed]({{filesUrl}})
+**Merge risk** · {{risk}}
 
-| Merge risk | Criteria met | Manual checks | Files changed |
-| :--- | :--- | :--- | :--- |
-| **{{risk}}** | **{{met}}** | **{{manual}}** | **{{files}}** |
+{{riskNote}}
+
+PR #{{pr}} · [{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl}})　·　[Files changed]({{filesUrl}})
+
+| 🎯 Criteria met | 🧪 Manual checks | 📁 Files changed |
+| :--- | :--- | :--- |
+| **{{met}}** | **{{manual}}** | **{{files}}** |
 
 {{summary}}
 
-## Acceptance criteria
+## 🎯 Acceptance criteria
 
 {{criteria}}
 
 {{manualNotes}}
 
+## 📸 Raphael · Interactive testing
+
 {{media}}
 
-## Change map
+## 🗺️ Change map
 
 {{flows}}
 
 <details>
-<summary><strong>All changed files</strong> · {{files}} files · {{lines}}</summary>
+<summary><strong>📁 All changed files</strong> · {{files}} files · {{lines}}</summary>
 
 {{fileTable}}
 
 </details>
 
 <details>
-<summary><strong>Query plans</strong> · {{planStatus}}</summary>
+<summary><strong>🗄️ Query plans</strong> · {{planStatus}}</summary>
 
 {{plans}}
 
@@ -37,7 +43,7 @@
 ---
 
 <details>
-<summary><strong>Full code review</strong> · original walkthrough, findings and evidence</summary>
+<summary><strong>📝 Full code review</strong> · original walkthrough, findings and evidence</summary>
 
 {{review}}
 

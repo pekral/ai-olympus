@@ -100,7 +100,11 @@ Before posting, project the already verified **public** assignment verdicts, cha
 execution paths, test links and database advice from this same round into one private
 evidence packet per PR. Follow *Review artifact* in `commands/_shared/verification.inc`.
 Krang checks the packet against the exact head, authorizes its SHA-256 and passes it to
-April. April supplies `--artifact-evidence <file> <sha256>` on the same post command.
+April. Include Raphael’s inspected, approved failure media for each matching public
+scenario. Check the revision, viewport, criterion and retained attempt against the
+private handoff. Stage only separately approved copies beside the packet. Reuse
+the verified review screenshots directly. Never pass private recording paths to GitHub.
+April supplies `--artifact-evidence <file> <sha256>` on the same post command.
 No separate review, model call, or raw tracker text. A missing packet leaves the public
 review, accepted scenarios and file map available. Treat a failed mirror as a warning,
 never as a reason to repeat a confirmed review. Return the artifact URL when available.

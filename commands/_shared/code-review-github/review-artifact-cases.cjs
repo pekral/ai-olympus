@@ -53,7 +53,15 @@ try {
   assert.doesNotMatch(flow(['Submit',undefined]),/flowchart/);
   assert.match(render({...input,reviewRevision:'b'.repeat(40)}),/Review pending/);
   const text = render(input,evidence);
+  assert.match(text,/^# Code review\n\n\*\*Merge risk\*\*/);
   assert.match(text,/Criteria met/);
+  const shots = [{caption:'Defect',url:'https://example.org/cr-assets/head.png'},
+    {caption:'Hidden',url:'https://example.org/hidden.png'}];
+  const preview = render({...input,shots},evidence).split('## 🗺️ Change map')[0];
+  assert.match(preview,/Raphael[\s\S]*!\[Defect\]/);
+  assert.doesNotMatch(preview,/hidden.png/);
+  assert.match(preview,/⚠️ Not verified/);
+  assert.match(render(input),/❌ Save/);
   assert.ok(text.includes(publicBody));
   assert.doesNotMatch(text,/PRIVATE|<script>|cr-review-meta/);
   for (const word of ['Save flow','Failed','No confirmation','tests/T.php#L7','src/A.php#L10','scan','index','Controller','+3 / −1']) {
@@ -74,7 +82,9 @@ try {
   assert.throws(()=>run(input,evidence));
   assert.equal(writes.length,0);
   fs.writeFileSync(tmp+'/page-1.webm','approved');
-  assert.match(run(input,evidence),/Failed scenario 1 · Save/);
+  const playback = run(input,evidence);
+  assert.match(playback,/Failed scenario 1 · Save/);
+  assert.match(playback,/🎬 Watch recording · page-1.webm/);
   assert.ok(writes[0].args.includes('--attach'));
   assert.equal(fs.readFileSync(writes[0].args.at(-1),'utf8'),'approved');
   assert.doesNotMatch(run({...input,withheld:true},evidence),/webm|scan|<script>/);

@@ -70,7 +70,9 @@ Collect rows through the raw helper’s optional fourth argument or the fixture 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AC-1 | mobile | reviewed commit | 0 | failed | retained | filenames from this attempt | inspected frame or pending |
 
-Keep references and video files private. A tracker comment can describe the observed failure. Existing screenshot publication permissions apply only to the separately approved screenshot. Never attach these videos to GitHub, JIRA, a model request, an HTML reporter, or an artifact uploader.
+Keep references and video files private. A tracker comment can describe the observed failure. Existing screenshot publication permissions apply only to the separately approved screenshot. Never attach these raw videos to GitHub, JIRA, a model request, an HTML reporter, or an artifact uploader.
+
+For the PR report, give Krang the private attempt reference and matching failed scenario. Only a separate, inspected and sanitized copy approved for publication by digest may enter the review artifact under [Review artifact](../../../commands/_shared/verification.inc#review-artifact). Omit the video if inspection or consent is missing. Do not retain successful recordings.
 
 The default expiry is seven elapsed days from finalization. Set `retentionDays` to a positive integer in the attempt options. The helper runs expiry cleanup when recording starts and after finalization. A local maintenance call may also run `cleanup('.codex/run')` or `cleanup('.claude/run')` from the installed helper inside the project. Expired entries are removed only while cleanup runs and only when their finalized ownership record and complete set of regular files match. Keep active attempts, incomplete or unrecognised ownership, unrelated files and linked paths out of manual bulk cleanup. Normal task scratch and test-worktree cleanup leave retained attempts in the main checkout until expiry.
 
