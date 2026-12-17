@@ -116,4 +116,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = {generate, render, publish, read};
+module.exports = {generate, render, publish, read, approved};

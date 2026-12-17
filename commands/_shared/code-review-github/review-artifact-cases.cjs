@@ -1,0 +1,67 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const {createHash} = require('node:crypto');
+const {publish,render} = require('./review-artifact.cjs');
+
+const tmp = fs.realpathSync(fs.mkdtempSync(os.tmpdir()+'/review-artifact-'));
+const sha = 'a'.repeat(40);
+const digest = value => createHash('sha256').update(value).digest('hex');
+const publicBody = 'Summary\n\n<details>\n<summary>Walkthrough</summary>\n\n![Defect](https://example.org/cr-assets/head.png)\n\n</details>';
+const input = {sha,repo:'o/r',pr:'7',review:'99',body:publicBody+'\n\n<!-- cr-review-meta\nPRIVATE\n-->',
+  scenarios:[{scenario:'Save',verdict:'Failed',observation:'No confirmation'}],
+  areas:[{layer:'Controller',files:['src/A.php']}],
+  changes:[{filename:'src/A.php',status:'modified',additions:3,deletions:1},
+    {filename:'tests/T.php',status:'added',test:true}]};
+const evidence = {sha,repo:'o/r',pr:'7',
+  criteria:[{requirement:'Save | <script>',code:['src/A.php#L10'],tests:['tests/T.php#L7'],scenario:1}],
+  paths:[{title:'Save flow',steps:[{code:'src/A.php#L10',tests:['tests/T.php#L7']}]}],
+  plans:[{operation:'Read',before:'scan',after:'index'}],
+  media:[{name:'page-1.webm',scenario:1,sha256:digest('approved')}]};
+const filename = tmp+'/evidence.json';
+const writes = [];
+function gh(args,bytes) {
+  if (args.includes('.head.sha')) return sha;
+  writes.push({args,bytes});
+  return '{"number":17}';
+}
+function run(data, packet, hash) {
+  const dir = fs.mkdtempSync(tmp+'/publish-');
+  const bytes = JSON.stringify(packet);
+  fs.writeFileSync(filename,bytes);
+  publish(data,dir,filename,hash ?? digest(bytes),gh);
+  return fs.readFileSync(dir+'/code-review.md','utf8');
+}
+try {
+  const text = render(input,evidence);
+  assert.ok(text.includes(publicBody));
+  assert.doesNotMatch(text,/PRIVATE|<script>|cr-review-meta/);
+  for (const word of ['Save flow','Failed','No confirmation','tests/T.php#L7','src/A.php#L10','scan','index','Controller','+3 / −1']) {
+    assert.ok(text.includes(word),word);
+  }
+  assert.throws(()=>render(input,{criteria:[{...evidence.criteria[0],status:'Met'}]}));
+  const met = {...evidence.criteria[0],status:'Met',scenario:null};
+  assert.match(render(input,{criteria:[met]}),/Met/);
+  assert.throws(()=>render(input,{criteria:[{...met,tests:met.code}]}));
+  assert.throws(()=>render({...input,changes:input.changes.map(f=>({...f,status:'removed'}))},{criteria:[met]}));
+  assert.match(render(input),/Save \| Failed/);
+  assert.match(render({...input,scenarios:[]}),/No acceptance evidence/);
+  assert.throws(()=>render({...input,body:'missing boundary'}));
+  assert.throws(()=>run(input,evidence,'wrong'));
+  assert.throws(()=>run(input,{...evidence,sha:'b'.repeat(40)}));
+  assert.throws(()=>run({...input,scenarios:[{...input.scenarios[0],verdict:'Passed'}]},evidence));
+  fs.writeFileSync(tmp+'/page-1.webm','different');
+  assert.throws(()=>run(input,evidence));
+  assert.equal(writes.length,0);
+  fs.writeFileSync(tmp+'/page-1.webm','approved');
+  assert.match(run(input,evidence),/Failed scenario 1 · Save/);
+  assert.ok(writes[0].args.includes('--attach'));
+  assert.equal(fs.readFileSync(writes[0].args.at(-1),'utf8'),'approved');
+  assert.doesNotMatch(run({...input,withheld:true},evidence),/webm|scan|<script>/);
+  assert.equal(JSON.parse(writes[1].bytes).commit_oid,sha);
+  assert.throws(()=>publish(input,fs.mkdtempSync(tmp+'/stale-'),'','',()=> 'b'.repeat(40)));
+  assert.equal(writes.length,2);
+  console.log('Review artifact checks passed');
+} finally { fs.rmSync(tmp,{recursive:true,force:true}); }

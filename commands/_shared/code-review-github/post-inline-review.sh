@@ -258,6 +258,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --meta-file 
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
   --scenario-plan and --scenario-report  the accepted browser-round pair; when supplied, the outgoing Interactive testing table must match it exactly
   --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
+  --artifact-evidence <file> <sha256>  optional public criteria, plans and approved failed media
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
   --fixed       finding ids whose inline threads are resolved
@@ -563,7 +564,7 @@ def testfile: ascii_downcase | test($test_re);
     title: (.title | if . == null then null else oneline | inert end),
     description: (.description | oneline | inert),
     tested: (.tested | if . == null then null else oneline | inert end),
-    areas: [.areas[] | {layer: (.layer | cell), summary: (.summary | cell),
+    areas: [.areas[] | {paths: .files, layer: (.layer | cell), summary: (.summary | cell),
         files: ((.files | length) as $n | (.files[0:4] | map("`" + gsub("`"; "") + "`" | inert) | join(", ")) + (if $n > 4 then " and \($n - 4) more" else "" end))}],
     effort: "\(.effort.level) (\(.effort.level | level_name)) | ~\(.effort.minutes) minutes",
     change_type,
@@ -1050,7 +1051,25 @@ cmd_check_findings() {
   echo "findings ready: $(jq 'length' "$TMP_ROOT/findings.json") finding(s) carry evidence and every behavioral claim an executed reproducer on $1"
 }
 
+# Never change the submitted review, its stdout receipt, or its success when the mirror fails.
+publish_review_artifact() {
+  local revision="$1" id="$2" evidence="$3" approval="$4" destination
+  jq -n --arg repo "$NWO" --arg pr "$NUMBER" --arg sha "$revision" --arg review "$id" --arg test_re "$TEST_RE" \
+    --slurpfile payload "$TMP_ROOT/payload.json" --slurpfile walk "$TMP_ROOT/walk.json" \
+    --slurpfile scenarios "$TMP_ROOT/scenarios.visible.json" --slurpfile files "$TMP_ROOT/files.json" \
+    --slurpfile classes "$TMP_ROOT/classified.json" '
+    {repo:$repo, pr:$pr, sha:$sha, review:$review, body:$payload[0].body,
+     withheld:($classes[0] | any(.class == "withheld")), scenarios:$scenarios[0],
+     areas:[$walk[0].areas[] | {layer, files:.paths}],
+     changes:[$files[0][] | {filename,status,additions,deletions,test:(.filename | ascii_downcase | test($test_re))}]}
+    ' >"$TMP_ROOT/artifact.json" || return 1
+  destination="$(node "$HERE/review-artifact.cjs" "$TMP_ROOT/artifact.json" "$evidence" "$approval")" || return 1
+  echo "review artifact: $destination" >&2
+  bash "$AUDIT_TRAIL" record --target "$destination" --status 0 --detail "review artifact for $revision" || true
+}
+
 cmd_post() {
+  local artifact_evidence="" artifact_approval=""
   local proof_runs="" proof_digest=""
   local commit="" findings_src="" meta_file="" walk_file="" scenario_plan="" scenario_report="" decision_state="" shots_manifest="" shots_slug="" shots_approval="" shots_language="en" arg
   while [[ $# -gt 0 ]]; do
@@ -1081,6 +1100,12 @@ cmd_post() {
         [[ $# -ge 2 ]] || die 1 "--walkthrough-file needs a value"
         walk_file="$2"
         shift 2
+        ;;
+      --artifact-evidence)
+        [[ $# -ge 3 && -z "$artifact_evidence" ]] || die 1 "--artifact-evidence needs one file and digest"
+        artifact_evidence="$2"
+        artifact_approval="$3"
+        shift 3
         ;;
       --scenario-plan)
         [[ $# -ge 2 && -z "$scenario_plan" ]] || die 1 "--scenario-plan needs one value"
@@ -1339,6 +1364,12 @@ cmd_post() {
     fi
   fi
   echo "action=created id=${review_id} listed=${listed}" >&2
+  if [[ "${AI_OLYMPUS_PR_ARTIFACTS:-1}" == 1 ]]; then
+    if ! publish_review_artifact "$commit" "$review_id" "$artifact_evidence" "$artifact_approval"; then
+      echo "$PROG: review confirmed but artifact unavailable. Do not retry the review." >&2
+      bash "$AUDIT_TRAIL" record --target "review artifact on ${NWO}#${NUMBER}" --status 1 || true
+    fi
+  fi
 
   jq --arg url "$review_url" --arg id "$review_id" '
     def pick($c): [.[] | select(.class == $c) | .f | {finding_id, path, line}];
@@ -1495,6 +1526,10 @@ case "$*" in
     if [[ "${GH_TREE_FAILS:-0}" == "1" ]]; then echo 'gh: Not Found' >&2; exit 1; fi
     cat "$GH_TREE"
     ;;
+  "api repos/o/r/pulls/7/artifacts/Code-review-"*)
+    cat >"$GH_REVIEW.artifact"
+    [[ "${GH_ARTIFACT_DENIED:-0}" == 0 ]] || exit 1
+    echo '{"number":17}' ;;
   "api repos/o/r/pulls/7/reviews/99")
     if [[ "${GH_READBACK_CHANGED:-0}" == 1 ]]; then jq '. + {id:99, body:"changed"}' "$GH_REVIEW"; else jq '. + {id:99}' "$GH_REVIEW"; fi ;;
   "api repos/o/r/pulls/7/reviews"*)
@@ -1590,7 +1625,7 @@ MD
     : >"$tmp/graphql.calls"
     : >"$tmp/ledger.audit"
     : >"$tmp/shot.puts"
-    rm -f "$tmp/review.json"
+    rm -f "$tmp/review.json" "$tmp/review.json.artifact"
     local -a extra=()
     if [[ -n "${POST_SHOTS:-}" ]]; then
       local proof_digest
@@ -1603,7 +1638,7 @@ MD
       extra+=(--scenario-plan "${POST_SCENARIO_PLAN:-}" --scenario-report "${POST_SCENARIO_REPORT:-}")
     fi
     set +e
-    out="$(cd "${POST_CWD:-$PWD}" && env "$@" PATH="$bin:$PATH" GH_MARKER="$GH_MARKER_TEXT" GH_SHOT_PUTS="$tmp/shot.puts" GH_ACTOR=bot GH_PRIVATE="${GH_PRIVATE_VALUE:-true}" GH_FILES="${GH_FILES_FILE:-$tmp/files.json}" GH_COMPARE="${GH_COMPARE_FILE:-$tmp/compare.ahead}" GH_TREE="${GH_TREE_FILE:-$tmp/tree.json}" \
+    out="$(cd "${POST_CWD:-$PWD}" && env AI_OLYMPUS_PR_ARTIFACTS=0 "$@" PATH="$bin:$PATH" GH_MARKER="$GH_MARKER_TEXT" GH_SHOT_PUTS="$tmp/shot.puts" GH_ACTOR=bot GH_PRIVATE="${GH_PRIVATE_VALUE:-true}" GH_FILES="${GH_FILES_FILE:-$tmp/files.json}" GH_COMPARE="${GH_COMPARE_FILE:-$tmp/compare.ahead}" GH_TREE="${GH_TREE_FILE:-$tmp/tree.json}" \
       GH_THREADS_1="$tmp/threads.1" GH_THREADS_2="$tmp/threads.2" GH_HEAD="$tmp/head" GH_REVIEW="$tmp/review.json" \
       GH_REVIEW_CALLS="$tmp/review.calls" GH_GRAPHQL_CALLS="$tmp/graphql.calls" GH_RESOLVES="$tmp/resolves" GH_NODE_PAGE="$tmp/node.page" AUDIT_TRAIL_FILE="$tmp/ledger.audit" AUDIT_TRAIL_ROLE=leonardo \
       bash "$script" post https://github.com/o/r/pull/7 --commit-id "${COMMIT_ID:-$sha}" --meta-file "${META_FILE:-$tmp/meta.md}" --walkthrough-file "${WALK_FILE:-$tmp/walk.json}" "${extra[@]+"${extra[@]}"}" - <<<"$findings" 2>"$tmp/stderr")"
@@ -1752,6 +1787,17 @@ MD
   check 'the hidden block holds no raw --> of the record' "$(yes_if review_has '[.body | match("-->"; "g")] | length == 3')"
   check 'output lists the finding' "$(yes_if out_has ".listed[0].finding_id == \"$id1\" and (.listed | length) == 1 and .review_url != null")"
   check 'the review is one external-write audit line' "$([[ "$(grep -c '|external-write|https://github.com/o/r/pull/7#pullrequestreview-99|' "$tmp/ledger.audit")" == "1" ]] && echo yes || echo no)"
+
+  cp "$tmp/review.json" "$tmp/original.json"
+  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1
+  check 'the artifact preserves the exact public review and excludes the private record' \
+    "$([[ "$rc" == 0 ]] && cmp -s "$tmp/original.json" "$tmp/review.json" && yes_if jq -e --arg visible "$(visible_of)" --arg sha "$sha" ' .commit_oid == $sha and (.body | contains($visible) and contains("## Change map") and (contains("<!-- cr-") | not))' "$tmp/review.json.artifact" || echo no)"
+  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_DENIED=1
+  check 'artifact denial cannot duplicate or fail a confirmed review' \
+    "$([[ "$rc" == 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == 1 ]] && grep -q 'artifact unavailable' "$tmp/stderr" && echo yes || echo no)"
+  run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_POST_FAILS=1
+  check 'no artifact before the review is confirmed' "$([[ "$rc" == 3 && ! -e "$tmp/review.json.artifact" ]] && echo yes || echo no)"
+  node "$HERE/review-artifact-cases.cjs" || return 1
 
   # 2. a stale commit id is refused and nothing is posted
   COMMIT_ID="$other" run_post "[$f_in]"
