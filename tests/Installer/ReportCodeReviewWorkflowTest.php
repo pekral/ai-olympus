@@ -178,7 +178,9 @@ test('review-only tracker reports keep questions and verified documentation in t
     $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
     $questions = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/review-questions-comment.md');
 
-    expect($mode)->toContain('The helper updates the latest verified report after a new head or new tracker activity.')
+    expect($mode)->toContain('The helper starts a new report when a person commented after the latest verified report.')
+        ->toContain('A top-level comment and a reply in the report thread count the same.')
+        ->toContain('When `previousReportId` is set, leave that report unchanged')
         ->toContain('Keep ambiguous or incomplete answers open.')
         ->toContain('A security-relevant question stays open or becomes a finding')
         ->toContain('Preserve each carried question verbatim')
@@ -186,7 +188,7 @@ test('review-only tracker reports keep questions and verified documentation in t
         ->toContain('When it returns `report=hold`, an existing report could not be bound safely')
         ->toContain('On `report=update`, update exactly `previousReportId`.')
         ->toContain('On GitHub pass every confirmed recipient with `--question-recipient`')
-        ->toContain('A later round updates the same verified report.')
+        ->toContain('A later round updates the latest verified report, unless a person commented after it.')
         ->and($template)->toContain('✅ *Odpověď* ([jméno], [d. m.]): [ověřená odpověď]. Kód to splňuje. Sloučení to neblokuje.')
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
         ->and($questions)->toContain('What the documentation says', 'Who settles this question');
