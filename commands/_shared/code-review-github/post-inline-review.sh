@@ -1057,8 +1057,8 @@ publish_review_artifact() {
   jq -n --arg repo "$NWO" --arg pr "$NUMBER" --arg sha "$revision" --arg review "$id" --arg test_re "$TEST_RE" \
     --slurpfile payload "$TMP_ROOT/payload.json" --slurpfile walk "$TMP_ROOT/walk.json" \
     --slurpfile scenarios "$TMP_ROOT/scenarios.visible.json" --slurpfile files "$TMP_ROOT/files.json" \
-    --slurpfile classes "$TMP_ROOT/classified.json" '
-    {repo:$repo, pr:$pr, sha:$sha, review:$review, body:$payload[0].body,
+    --slurpfile shots "$TMP_ROOT/shots.json" --slurpfile classes "$TMP_ROOT/classified.json" '
+    {shots:$shots[0],repo:$repo, pr:$pr, sha:$sha, review:$review, body:$payload[0].body,
      withheld:($classes[0] | any(.class == "withheld")), scenarios:$scenarios[0],
      areas:[$walk[0].areas[] | {layer, files:.paths}],
      changes:[$files[0][] | {filename,status,additions,deletions,test:(.filename | ascii_downcase | test($test_re))}]}
@@ -1791,7 +1791,7 @@ MD
   cp "$tmp/review.json" "$tmp/original.json"
   run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1
   check 'the artifact preserves the exact public review and excludes the private record' \
-    "$([[ "$rc" == 0 ]] && cmp -s "$tmp/original.json" "$tmp/review.json" && yes_if jq -e --arg visible "$(visible_of)" --arg sha "$sha" ' .commit_oid == $sha and (.body | contains($visible) and contains("## Change map") and (contains("<!-- cr-") | not))' "$tmp/review.json.artifact" || echo no)"
+    "$([[ "$rc" == 0 ]] && cmp -s "$tmp/original.json" "$tmp/review.json" && yes_if jq -e --arg visible "$(visible_of)" --arg sha "$sha" ' .commit_oid == $sha and (.body | contains($visible) and contains("## 🗺️ Change map") and (contains("<!-- cr-") | not))' "$tmp/review.json.artifact" || echo no)"
   run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_DENIED=1
   check 'artifact denial cannot duplicate or fail a confirmed review' \
     "$([[ "$rc" == 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == 1 ]] && grep -q 'artifact unavailable' "$tmp/stderr" && echo yes || echo no)"

@@ -35,6 +35,31 @@ function flowDiagram(steps) {
   return ['```mermaid','flowchart '+(steps.length <= 4 ? 'LR' : 'TD'),...lines,'```'].join('\n');
 }
 
+function resultIcon(status) {
+  if (['Passed','Met'].includes(status)) return '✅';
+  return ['Failed','Not met'].includes(status) ? '❌' : '⚠️';
+}
+
+function gallery(input, reviewText, media) {
+  const blocks = [];
+  for (const shot of input.shots ?? []) {
+    const image = '!['+shot.caption+']('+shot.url+')';
+    if (reviewText.includes('\n'+image)) blocks.push('**📷 '+cell(shot.caption)+'**\n\n'+image);
+  }
+  for (const [i,s] of input.scenarios.entries()) {
+    const items = media.filter(item => item.scenario === i+1);
+    if (!items.length) continue;
+    blocks.push('### ❌ Failed scenario '+(i+1)+' · '+cell(s.scenario),cell(s.observation));
+    for (const {name} of items) {
+      blocks.push(name.endsWith('.png') ? '![Failure screenshot](./'+name+')' :
+        '[🎬 Watch recording · '+name+'](./'+name+')');
+    }
+  }
+  return blocks.join('\n\n') || (input.scenarios.length
+    ? 'No approved screenshots or failure recordings for these scenarios.'
+    : '⚠️ No interactive test results or approved media for this revision.');
+}
+
 function render(input, evidence = {}, media = []) {
   const {repo,pr,sha,review,body,areas,scenarios,changes} = input;
   valid(/^[\w.-]+\/[\w.-]+$/.test(repo) && /^[1-9]\d*$/.test(pr) &&
@@ -52,6 +77,7 @@ function render(input, evidence = {}, media = []) {
   const risk = reviewText.match(/<strong>Merge Risk:<\/strong> <strong>(🟡 Medium|🟢 Low|🔴 High)<\/strong>/u)?.[1] ?? 'See review';
   const previous = input.reviewRevision && input.reviewRevision !== sha;
   if (previous) valid(/^[0-9a-f]{40}$/.test(input.reviewRevision));
+  const riskNote = reviewText.match(/<summary><strong>Merge Risk:<\/strong>[^\n]*\n<dl>\n<dd>\n<br>\n\n([^\n]+)/)?.[1] ?? '';
   const summary = previous
     ? '> The original review covers [`'+input.reviewRevision.slice(0,7)+'`]('+root+'/commit/'+input.reviewRevision+'). The evidence and change map cover the current revision.'
     : reviewText.split('\n<details>')[0].trim();
@@ -60,7 +86,6 @@ function render(input, evidence = {}, media = []) {
   const criteria = evidence.criteria ?? [];
   if (criteria.length) {
     const table = ['| Result | Requirement | Evidence |','| :--- | :--- | :--- |'];
-    const icons = {Met:'✅',Partial:'🟡','Not met':'❌','Not verified':'⚪'};
     for (const [i,c] of criteria.entries()) {
       const manual = c.scenario == null ? null : scenarios[c.scenario-1];
       valid(c.scenario == null || (Number.isInteger(c.scenario) && manual));
@@ -72,13 +97,13 @@ function render(input, evidence = {}, media = []) {
         !['Failed','Partial'].includes(manual?.verdict)));
       const links = [...refs(c.code,'Code'),...refs(c.tests,'Test')];
       const id = 'AC '+(i+1);
-      table.push('| '+icons[status]+' '+status+' | **'+id+'** · '+cell(c.requirement)+' | '+(links.join(' · ') || '—')+' |');
-      if (manual) notes.push('- **'+id+'** · '+cell(manual.verdict)+' — '+cell(manual.observation));
+      table.push('| '+resultIcon(status)+' '+status+' | **'+id+'** · '+cell(c.requirement)+' | '+(links.join(' · ') || '—')+' |');
+      if (manual) notes.push('- '+resultIcon(manual.verdict)+' **'+id+'** · '+cell(manual.verdict)+' — '+cell(manual.observation));
     }
     rows.push(table.join('\n'));
   } else if (scenarios.length) {
     rows.push(['| Scenario | Manual check | Observation |','|---|---|---|',
-      ...scenarios.map(s => '| '+[s.scenario,s.verdict,s.observation].map(cell).join(' | ')+' |')].join('\n'));
+      ...scenarios.map(s => '| '+resultIcon(s.verdict)+' '+[s.scenario,s.verdict,s.observation].map(cell).join(' | ')+' |')].join('\n'));
   } else rows.push('No acceptance evidence supplied. Manual verification is unknown.');
 
   const flows = [];
@@ -89,8 +114,8 @@ function render(input, evidence = {}, media = []) {
         (step.tests?.length ? ' · '+step.tests.map(ref => source(ref)).join(', ') : '');
     });
     const diagram = flowDiagram(flow.steps);
-    flows.push('### '+cell(flow.title),diagram,
-      '<details'+(diagram ? '' : ' open')+'>\n<summary>Code and tests for each step</summary>\n\n'+
+    flows.push('### 🔀 '+cell(flow.title),diagram,
+      '<details'+(diagram ? '' : ' open')+'>\n<summary>🔗 Code and tests for each step</summary>\n\n'+
       steps.map((step,i) => (i+1)+'. '+step).join('\n')+'\n\n</details>');
   }
   const map = ['| Area | File | Change | Lines |','| :--- | :--- | :--- | ---: |'];
@@ -106,17 +131,15 @@ function render(input, evidence = {}, media = []) {
   const planStatus = plans.length ? plans.length+' compared' :
     evidence.database === 'unchanged' ? 'No database changes' : 'No verified plans';
   const total = key => changes.every(f => number(f[key]) !== '—') ? changes.reduce((n,f)=>n+f[key],0) : '—';
-  const mediaLinks = media.map(({name,scenario}) => '### Failed scenario '+scenario+' · '+
-    cell(scenarios[scenario-1].scenario)+'\n\n'+(name.endsWith('.png') ? '!' : '')+'[Evidence](./'+name+')');
   return template('review',{
     pr,revision:sha.slice(0,7),commitUrl:root+'/commit/'+sha,
     reviewUrl:root+'/pull/'+pr+'#pullrequestreview-'+review,filesUrl:root+'/pull/'+pr+'/files',
-    risk:previous ? 'Review pending' : risk,summary,review:reviewText,files:changes.length,lines:'+'+total('additions')+' / −'+total('deletions'),
+    risk:previous ? risk+' · reviewed at `'+input.reviewRevision.slice(0,7)+'` · ⚠️ Review pending for this revision' : risk,riskNote,summary,review:reviewText,files:changes.length,lines:'+'+total('additions')+' / −'+total('deletions'),
     met:criteria.length ? criteria.filter(c=>c.status==='Met').length+' / '+criteria.length : 'Unknown',
-    manual:scenarios.length ? scenarios.filter(s=>s.verdict==='Passed').length+' / '+scenarios.length+' passed' : 'Not verified',
-    criteria:rows.join('\n\n'),manualNotes:notes.length ? '### Manual checks\n\n'+notes.join('\n') : '',
+    manual:scenarios.length ? scenarios.filter(s=>['Passed','Met'].includes(s.verdict)).length+' / '+scenarios.length+' passed' : '⚠️ Not verified',
+    criteria:rows.join('\n\n'),manualNotes:notes.length ? '### 🧪 Manual checks\n\n'+notes.join('\n') : '',
     flows:flows.filter(Boolean).join('\n\n') || 'No execution paths supplied. See the file list below.',
-    fileTable:map.join('\n'),planStatus,media:mediaLinks.join('\n\n'),
+    fileTable:map.join('\n'),planStatus,media:gallery(input,reviewText,media),
     plans:plans.length ? ['| Operation | Before | After |','|---|---|---|',
       ...plans.map(p => '| '+[p.operation,p.before,p.after].map(cell).join(' | ')+' |')].join('\n') :
       evidence.database === 'unchanged' ? 'Not applicable. No database changes.' : 'No verified plans supplied. No performance conclusion.'
