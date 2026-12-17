@@ -96,6 +96,14 @@ Pass `--reproducer-runs <file> <digest>` only from verified executor evidence fo
 For a selected browser round, pass the accepted pair as
 `--scenario-plan <file> --scenario-report <file>` so the publisher checks the exact-head
 scenario results. Pass approved screenshots only with the root-authorized QA digest.
+Before posting, project the already verified **public** assignment verdicts, changed
+execution paths, test links and database advice from this same round into one private
+evidence packet per PR. Follow *Review artifact* in `commands/_shared/verification.inc`.
+Krang checks the packet against the exact head, authorizes its SHA-256 and passes it to
+April. April supplies `--artifact-evidence <file> <sha256>` on the same post command.
+No separate review, model call, or raw tracker text. A missing packet leaves the public
+review, accepted scenarios and file map available. Treat a failed mirror as a warning,
+never as a reason to repeat a confirmed review. Return the artifact URL when available.
 Keep the canonical actor marker and `AUDIT_TRAIL_ROLE=april`. Publish one GitHub review with
 no inline comment. Read it back by its identity and return `Published: <review URL> — head <head SHA>`
 or a blocker. A completed publication can supply its verified read-back for the tracker mirror.

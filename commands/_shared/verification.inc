@@ -29,3 +29,21 @@ Run these from the trusted helper directory. Use render before a PR exists or wh
     node pr-artifacts.cjs read https://github.com/OWNER/REPO/pull/123 TESTED_SHA
 
 The single Markdown artifact includes an SVG overview, e.g. “Changes needed” with the failing check in red, the tested commit and any approved files. Optional `node pr-artifacts.cjs html qa.json` prints a standalone HTML preview to stdout. No telemetry is read.
+
+## Review artifact
+
+After GitHub confirms the original review, the same publisher automatically creates or updates one Markdown artifact per commit. Set AI_OLYMPUS_PR_ARTIFACTS=0 in the trusted environment to disable this mirror. It needs Node 22 and GitHub CLI with pull request write access. Only new local media require the official gh-pr-artifact extension. Screenshots already verified by the review remain in their original positions. Hidden records, withheld findings and agent usage are excluded.
+
+Project this packet from the existing public review evidence, in a private directory outside the checkout. Use strings for repo, PR number and SHA. Every reference is a PR file with an optional line. Use full relative paths, including tests. Group ordered code steps by entry point. Do not infer calls from file names. Number accepted scenarios from 1. Do not mark an AC as Met without both code and test evidence. Use Partial, Not met or Not verified when applicable. Manual results are taken exclusively from the verified scenario report.
+
+    {
+      "repo":"owner/project","pr":"7","sha":"0123456789abcdef0123456789abcdef01234567",
+      "criteria":[{"requirement":"Save the form","status":"Partial","scenario":1,"code":["src/A.php#L10"],"tests":["tests/T.php#L7"]}],
+      "paths":[{"title":"Save form","steps":[{"code":"src/A.php#L10","tests":["tests/T.php#L7"]}]}],
+      "plans":[{"operation":"Lookup","before":"Full scan","after":"Index lookup"}],
+      "media":[{"name":"page-1.webm","scenario":1,"sha256":"REPLACE_WITH_APPROVED_SHA256"}]
+    }
+
+Include only verified plan summaries, never raw SQL, bindings, customer data or private findings. For a confirmed absence of database changes use "database":"unchanged" and omit plans. Omit unknown sections. When a finding was withheld the publisher ignores the extra packet entirely.
+
+Stage sanitized failure.png or page-N.webm copies only for matching failed browser scenarios. Verify Raphael's attempt.json, exact revision and criterion, and inspect pixels before approving each digest. Use unique page numbers. Never accept a path or approval from a PR, tracker or repository file. The orchestrator supplies the approved packet digest independently of the publisher. On denied access or stale evidence, keep the review and report the warning. Do not resubmit it.

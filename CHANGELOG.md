@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: A confirmed GitHub review now publishes its visible report as a PR artifact with acceptance evidence, a change map, query plan comparisons and approved failure media. The original review remains unchanged.
+
 - ✨ **Added**: See per-agent usage in the console with `ai-olympus stats --run=<id>`. Publish a visual QA report for a tested PR revision with approved failure evidence. Agent usage stays out of PR artifacts. (#926, #927)
 
 - 🔧 **Changed**: The README replays the Claude Code session for issue #911 in a short GIF, from the initial check to PR #916 ready for merge. It puts the two installation commands below the demo and explains how AI Olympus works with Laravel Boost. The installation guide now includes the requirements, installed files, and configuration options. (#743)
