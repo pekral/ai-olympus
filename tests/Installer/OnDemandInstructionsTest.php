@@ -51,7 +51,7 @@ function onDemandCodeReviewParts(): array
             '### A light round after a small delta (issue #599)',
             '### Later rounds raise only new Critical findings (issue #455)',
             '### A finding is settled by the reviewer\'s own re-read, never by a claim',
-            '### An answered finding stays in the report — the answer is shown, never applied',
+            '### A finding discussed after the previous report is not reported again',
             '### Filter on detection',
             '### When another review round runs at all — changed business logic, or a changed assignment',
         ],

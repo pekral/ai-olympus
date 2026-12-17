@@ -22,7 +22,7 @@ test('the code-review rule owns the later-round filter with the security floor a
             'a finding that meets the S1–S3 carve-out of the Exclusion Gate, a finding of a security skill, '
                 . 'a finding that cites any rule in `@rules/security/**`, and every security point under `## Needs verification`.',
         )
-        ->toContain('- **An earlier finding stays tracked until it is fixed.**')
+        ->toContain('- **An earlier finding stays tracked until it is fixed or discussed.**')
         ->toContain('The convergence gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4) counts them as before.')
         ->toContain('The reviewer alone applies this section.')
         ->toContain('apply no filter: they record every finding a round reports');

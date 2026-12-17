@@ -546,8 +546,8 @@ esac
         editing = mode in ("edit", "legacy-byline", "edit-lost", "mismatched-readback", "target", "actor", "issue",
                            "previous", "foreign-comment", "visibility", "no-context", "wiki-change", "manual",
                            "platform-edit", "jsm-unknown", "unknown-project", "sync-edit", "rest-edit", "rest-edit-stale",
-                           "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media", "rest-edit-with-inline-media",
-                           "rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture")
+                           "edit-answers", "edit-dropped-question", "edit-discussed-question", "edit-discussed-unlinked", "edit-discussed-no-evidence", "rest-edit-unchanged",
+                           "rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture")
         plan = dict(mode="operator-edit" if editing else "create", actor=ACTOR, issue=URL, issue_id=ISSUE,
                     criteria="present", review_author="none", repository="example/project", revision=HEAD,
                     pull_requests=["7"], wiki_sha256=digest(source.read_bytes()))
@@ -555,7 +555,7 @@ esac
             marker = "_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_"
             old_wiki = b"Manual note from the operator." if mode == "manual" else wiki().replace(b"{agent-marker}", marker.encode())
             question = b"* [~accountid:owner] Should staff retain access? Blocks the merge.\n"
-            if mode in ("edit-answers", "edit-dropped-question"):
+            if mode in ("edit-answers", "edit-dropped-question", "edit-discussed-question", "edit-discussed-unlinked", "edit-discussed-no-evidence"):
                 opening = b"* Staff can save and send a delivery. Both steps failed.\n"
                 old_wiki = old_wiki.replace(opening, opening + question, 1)
             if mode == "legacy-byline":
@@ -577,7 +577,19 @@ esac
                 answer = "  ✅ *Answer* (Owner, 21 Nov): Staff retain access. The code matches. This does not block the merge.\n".encode()
                 source.write_bytes(source.read_bytes().replace(opening, opening + question + answer, 1))
                 plan["wiki_sha256"] = digest(source.read_bytes())
-            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "edit-dropped-question", "rest-edit-unchanged", "rest-edit-with-media",
+            if mode in ("edit-discussed-question", "edit-discussed-unlinked", "edit-discussed-no-evidence"):
+                whole = f"You can go through the whole change here: [code of the change on GitHub|{PULL}/files]\n".encode()
+                link = (f"[comment of 21 Nov|{URL}?focusedCommentId=42]" if mode != "edit-discussed-unlinked"
+                        else "comment of 21 Nov")
+                verification = ("Verification: does not hold." if mode == "edit-discussed-no-evidence" else
+                                "Verification: holds in part — staff keep access, but the audit entry is still missing. "
+                                "Evidence: ran StaffAccessTest on the reviewed revision, expected: an audit entry, "
+                                "actual: Failed asserting that 0 is identical to 1. "
+                                f"[StaffAccessTest →|https://github.com/example/project/blob/{HEAD}/src/Save.php#L2]")
+                entry = f"Discussed after the previous review: the question Should staff retain access? Blocks the merge. — {link}. {verification}\n".encode()
+                source.write_bytes(source.read_bytes().replace(whole, whole + entry, 1))
+                plan["wiki_sha256"] = digest(source.read_bytes())
+            if mode in ("rest-edit", "rest-edit-stale", "edit-answers", "edit-dropped-question", "edit-discussed-question", "edit-discussed-unlinked", "edit-discussed-no-evidence", "rest-edit-unchanged", "rest-edit-with-media",
                         "rest-edit-with-inline-media", "rest-edit-add-media", "rest-edit-protect-media", "rest-edit-no-capture"):
                 plan.pop("previous_sha256")
                 plan["previous_updated"] = "2026-11-20T10:01:00.000+0000"
@@ -637,13 +649,16 @@ esac
         if mode == "rest-edit-unchanged":
             assert result.returncode == 0 and "action=unchanged id=17" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode == "edit-dropped-question":
+        elif mode in ("edit-dropped-question", "edit-discussed-unlinked"):
             assert result.returncode == 3 and "prior questions must keep their exact text" in result.stderr, result.stderr
+            assert mutations == [] and read(root / "comments")[0] == old
+        elif mode == "edit-discussed-no-evidence":
+            assert result.returncode == 3 and "discussed entries" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
         elif mode in ("rest-edit-with-media", "rest-edit-with-inline-media", "rest-edit-no-capture"):
             assert result.returncode == 3 and "previous-comment media must be preserved" in result.stderr, result.stderr
             assert mutations == [] and read(root / "comments")[0] == old
-        elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "rest-edit-protect-media", "edit-answers", "media", "legacy-review", "text", "concurrent",
+        elif mode in ("edit", "edit-lost", "rest-edit", "rest-edit-add-media", "rest-edit-protect-media", "edit-answers", "edit-discussed-question", "media", "legacy-review", "text", "concurrent",
                     "platform", "platform-edit", "qa-flip", "no-base", "late-base",
                     "no-area", "wrong-area", "bad-sentence", "sentence-mismatch"):
             assert result.returncode == 0, (mode, result.stderr, calls)
@@ -653,6 +668,12 @@ esac
                 assert mutations == ["PUT " + ISSUE_PATH + "/comment/17"]
                 assert "Store a complete delivery" in json.dumps(body) and "Store and Release are available" in json.dumps(body)
                 assert sum(call == "GET " + ISSUE_PATH + "/comment/17" for call in calls) == 3
+                if mode == "edit-discussed-question":
+                    discussed_adf = json.dumps(body, ensure_ascii=False)
+                    assert "Discussed after the previous review: the question Should staff retain access?" in discussed_adf
+                    assert URL + "?focusedCommentId=42" in discussed_adf
+                    assert "actual: Failed asserting that 0 is identical to 1." in discussed_adf
+                    assert "https://github.com/example/project/blob/" + HEAD + "/src/Save.php#L2" in discussed_adf
                 if mode == "edit-answers":
                     answer_adf = json.dumps(body)
                     assert "Should staff retain access? Blocks the merge." in answer_adf and "The code matches." in answer_adf

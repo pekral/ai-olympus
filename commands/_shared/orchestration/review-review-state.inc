@@ -55,6 +55,7 @@ Keep the state at `.claude/run/review-state/<owner>-<name>-<pr>.json` (Codex: `.
 3. **From the cap round on, when deferrable findings are left:** once the comparison with the linked issues ran (*Known points* below), the orchestrator decides each deferrable finding (*From the cap round on, the orchestrator decides*). It files a follow-up through `skills/process-code-review/scripts/file-deferred-moderate.sh` and records it with `review-state.sh defer --state <file> --finding <id> --url <sub-issue URL> --reason <why>`. It records a finding it judges outside the assignment with `review-state.sh defer --state <file> --finding <id> --outside-assignment --reason <why>`. It then runs `review-state.sh evaluate --state <file> --final`, which leaves every other deferrable finding to be fixed. The verdict is then `fix-round` or `security-round`: fix the findings it lists and record the next round as step 2 states.
 5. **A round the operator decided after an escalation:** `review-state.sh record … --operator-round`, only on the operator's own explicit instruction in the chat of the session (*From the cap round on, the orchestrator decides*).
 4. **A trusted rejection** of a non-security finding: `review-state.sh dismiss --state <file> --finding <id> --comment <URL of the rejection comment on the pull request>`. The script checks the author itself; see *Who may change a status*.
+4a. **A finding a comment discussed after the report that published it:** `review-state.sh discussed --state <file> --finding <id> --comment <GitHub comment URL or JIRA comment id> --after <time> [--source <source>]` (`@rules/code-review/review-rounds.md` *A finding discussed after the previous report is not reported again*). `review-carry-forward.sh answer` verifies the comment. The finding becomes `dismissed` with the actor `discussed`, at any severity. A security finding, and a finding without a complete non-security S1–S3 assessment, is refused.
 6. **A security finding the security view reports after its round was recorded:** `review-state.sh late --state <file> --input <report>`. The report is a round report that carries only those findings, with the `Reviewed revision` of the last recorded round (*A security finding reported late counts for its round*).
 
 Every command except `scope` prints the verdict as one line of JSON. Act on its typed fields, never on its `reason` text.
@@ -67,7 +68,7 @@ Every command except `scope` prints the verdict as one line of JSON. Act on its 
 | `confirmed` | Reported with evidence in an earlier round and still present. | yes |
 | `needs-verification` | Reported under `## Needs verification`. | only when it meets S1–S3 |
 | `resolved` | The reviewer re-read the cited location and the construct is gone. | no |
-| `dismissed` | Rejected by a trusted author with a recorded reason. Never a security finding. | no |
+| `dismissed` | Rejected by a trusted author with a recorded reason, or discussed by a verified comment after the report that published it (actor `discussed`). Never a security finding. | no |
 | `known` | A linked issue already reports the same problem (*Known points* below). | no |
 
 ### Who may change a status
@@ -78,6 +79,7 @@ Every command except `scope` prints the verdict as one line of JSON. Act on its 
 | `new` / `needs-verification` → `confirmed` | the reviewer's round report | The identity is reported again, and evidence exists. |
 | open → `resolved` | the reviewer's round report | The report no longer carries the identity after the reviewer re-read its location. |
 | open → `dismissed` | a trusted author, through `dismiss` | A recorded rejection that passes *Authorship trust*. Refused for a security finding. |
+| open → `dismissed` (actor `discussed`) | the orchestrator, through `discussed` | A verified comment discussed the finding after the report that published it. Refused for a security finding. A later report of the same identity keeps it closed. |
 | `resolved` / `dismissed` → `confirmed` / `needs-verification` | the reviewer's round report | The identity is reported again: a **reopened** finding, counted as a regression and never as new. |
 | open → `known` | the orchestrator, through `known` | `krang` compared the finding with the linked issues and found the same problem in an open one (*Known points* below). |
 | `known` → `confirmed` / `needs-verification` | the orchestrator, through `known --reopen`, or the reviewer's round report | `krang` compared again and the match no longer holds, or a round report of the identity differs from the finding as it was marked. |

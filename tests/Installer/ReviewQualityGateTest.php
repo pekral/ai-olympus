@@ -200,7 +200,7 @@ test('a dismissal reads the author association from the GitHub loader, never fro
         )
         ->toContain('elif ([$m[0].body | splits("\\r?\\n")] | any(test($pattern)) | not) then "refused:the comment does not name \\($what)"')
         ->toContain('association="$(trusted_comment "$comment" "$id" "finding $id" "dismisses a finding")"')
-        ->toContain('isstr(.actor; "^trusted:(OWNER|MEMBER|COLLABORATOR)$")')
+        ->toContain('isstr(.actor; "^(trusted:(OWNER|MEMBER|COLLABORATOR)|discussed)$")')
         ->toContain('# The scripts are copied into a temporary tree, so the GitHub loader is a fixture and not the network.');
     expect($script)->not->toContain('association="$2"');
     expect($script)->not->toContain('OPERATOR');
