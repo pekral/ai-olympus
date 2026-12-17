@@ -1304,8 +1304,9 @@ cmd_discussed() {
   "${answer[@]}" >"$TMP/answer.json" 2>"$TMP/answer.err" </dev/null
   rc=$?
   set -e
-  [[ "$rc" -eq 0 ]] && jq -e '(.url | type) == "string"' "$TMP/answer.json" >/dev/null 2>&1 \
-    || fail 4 "the discussion cannot be verified: $(state_path_display "$(head -n 1 "$TMP/answer.err")"); the state is unchanged"
+  if [[ "$rc" -ne 0 ]] || ! jq -e '(.url | type) == "string"' "$TMP/answer.json" >/dev/null 2>&1; then
+    fail 4 "the discussion cannot be verified: $(state_path_display "$(head -n 1 "$TMP/answer.err")"); the state is unchanged"
+  fi
 
   local config cap threshold
   config="$(effective_config "$TMP/state.json")"
