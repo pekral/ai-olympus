@@ -181,16 +181,16 @@ function github(args, input) {
 // Pin the public assets so an old report keeps its original palette.
 function findingSummary(headers, reviewText) {
   if (!Array.isArray(headers)) return '';
-  const base = 'https://raw.githubusercontent.com/pekral/ai-olympus/1f765631335a16f53f1a90395a4e7d018fa32cf5/assets/review/';
+  const base = 'https://raw.githubusercontent.com/pekral/ai-olympus/5e767e39c2631a99fe4bf3d861d32a496f0295c9/assets/review/';
   const grades = new Map([['🔴','Critical'],['🟡','Moderate'],['🟢','Low']]);
-  const badge = label => '!['+label+']('+base+label.toLowerCase()+'.svg)';
+  const colouredText = label => '!['+label+']('+base+label.toLowerCase()+'.svg)';
   const lines = new Set(reviewText.split('\n'));
   const visible = headers.filter(header => lines.has(header));
   const counts = Array.from(grades,([icon,label]) =>
-    badge(label)+' **'+visible.filter(h=>h.startsWith(icon+' ')).length+'**');
+    colouredText(label)+' **'+visible.filter(h=>h.startsWith(icon+' ')).length+'**');
   const items = visible.map(header => {
     const icon = header.split(' ')[0];
-    return '- '+(grades.has(icon) ? badge(grades.get(icon))+header.slice(icon.length) : header);
+    return '- '+(grades.has(icon) ? colouredText(grades.get(icon))+header.slice(icon.length) : header);
   });
   return ['**Review findings**',counts.join('　 ·　 '),items.join('\n')].filter(Boolean).join('\n\n');
 }
