@@ -1,0 +1,44 @@
+# Code review · #{{pr}}
+
+[{{revision}}]({{commitUrl}})　·　[Original review]({{reviewUrl}})　·　[Files changed]({{filesUrl}})
+
+| Merge risk | Criteria met | Manual checks | Files changed |
+| :--- | :--- | :--- | :--- |
+| **{{risk}}** | **{{met}}** | **{{manual}}** | **{{files}}** |
+
+{{summary}}
+
+## Acceptance criteria
+
+{{criteria}}
+
+{{manualNotes}}
+
+{{media}}
+
+## Change map
+
+{{flows}}
+
+<details>
+<summary><strong>All changed files</strong> · {{files}} files · {{lines}}</summary>
+
+{{fileTable}}
+
+</details>
+
+<details>
+<summary><strong>Query plans</strong> · {{planStatus}}</summary>
+
+{{plans}}
+
+</details>
+
+---
+
+<details>
+<summary><strong>Full code review</strong> · original walkthrough, findings and evidence</summary>
+
+{{review}}
+
+</details>

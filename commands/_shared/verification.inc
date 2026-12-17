@@ -30,6 +30,10 @@ Run these from the trusted helper directory. Use render before a PR exists or wh
 
 The single Markdown artifact includes an SVG overview, e.g. “Changes needed” with the failing check in red, the tested commit and any approved files. Optional `node pr-artifacts.cjs html qa.json` prints a standalone HTML preview to stdout. No telemetry is read.
 
+## Artifact templates
+
+Every Markdown render reads the installed `commands/_shared/artifact-templates/review.md.inc` or `qa.md.inc` from this repository. Edit the layout there and reinstall to deploy it. Keep all named placeholders. Missing templates or unknown or omitted fields stop rendering. Give each path step a short label (up to 42 English letters, digits, spaces, commas, periods or hyphens) for a diagram. The numbered code links remain available without a diagram.
+
 ## Review artifact
 
 After GitHub confirms the original review, the same publisher automatically creates or updates one Markdown artifact per commit. Set AI_OLYMPUS_PR_ARTIFACTS=0 in the trusted environment to disable this mirror. It needs Node 22 and GitHub CLI with pull request write access. Only new local media require the official gh-pr-artifact extension. Screenshots already verified by the review remain in their original positions. Hidden records, withheld findings and agent usage are excluded.
@@ -39,7 +43,7 @@ Project this packet from the existing public review evidence, in a private direc
     {
       "repo":"owner/project","pr":"7","sha":"0123456789abcdef0123456789abcdef01234567",
       "criteria":[{"requirement":"Save the form","status":"Partial","scenario":1,"code":["src/A.php#L10"],"tests":["tests/T.php#L7"]}],
-      "paths":[{"title":"Save form","steps":[{"code":"src/A.php#L10","tests":["tests/T.php#L7"]}]}],
+      "paths":[{"title":"Save form","steps":[{"label":"Save form","code":"src/A.php#L10","tests":["tests/T.php#L7"]}]}],
       "plans":[{"operation":"Lookup","before":"Full scan","after":"Index lookup"}],
       "media":[{"name":"page-1.webm","scenario":1,"sha256":"REPLACE_WITH_APPROVED_SHA256"}]
     }

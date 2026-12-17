@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
+const template = require('../artifact-template.cjs');
 const {approved} = require('../pr-artifacts.cjs');
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -17,15 +18,24 @@ function cell(value) {
   return value.replace(/[^\p{L}\p{N} ,.-]/gu, c => '&#'+c.codePointAt(0)+';');
 }
 
-function link(root, files, ref) {
+function link(root, files, ref, label) {
   const [file,line] = ref.split('#L');
   valid(!file.split('/').some(part => ['.','..',''].includes(part)));
   valid(files.has(file) && files.get(file).status !== 'removed' && (!line || /^[1-9]\d*$/.test(line)));
   const encoded = file.split('/').map(encodeURIComponent).join('/').replaceAll('(', '%28').replaceAll(')', '%29');
-  return '['+cell(path.basename(file))+(line ? ':'+line : '')+']('+root+encoded+(line ? '#L'+line : '')+')';
+  return '['+(label || cell(path.basename(file)))+(line ? ':'+line : '')+']('+root+encoded+(line ? '#L'+line : '')+')';
 }
 
-function render(input, evidence = {}) {
+function flowDiagram(steps) {
+  if (steps.length < 2 || !steps.every(step => typeof step.label === 'string' && /^[a-zA-Z0-9 ,.-]{1,42}$/.test(step.label))) return '';
+  const lines = steps.map((step,i) => '  n'+i+'["'+step.label+'"]');
+  lines.push('  '+steps.map((_,i) => 'n'+i).join(' --> '),
+    '  style n0 fill:#dbeafe,stroke:#2563eb,color:#172554',
+    '  style n'+(steps.length-1)+' fill:#ccfbf1,stroke:#0f766e,color:#134e4a');
+  return ['```mermaid','flowchart '+(steps.length <= 4 ? 'LR' : 'TD'),...lines,'```'].join('\n');
+}
+
+function render(input, evidence = {}, media = []) {
   const {repo,pr,sha,review,body,areas,scenarios,changes} = input;
   valid(/^[\w.-]+\/[\w.-]+$/.test(repo) && /^[1-9]\d*$/.test(pr) &&
     /^[1-9]\d*$/.test(review) && /^[0-9a-f]{40}$/.test(sha));
@@ -37,24 +47,33 @@ function render(input, evidence = {}) {
     const file = ref.split('#L')[0];
     return files.get(file)?.test === true || /^commands\/_shared\/(?:[\w-]+\/)*[\w-]+-cases\.cjs$/.test(file);
   };
-  const source = ref => link(root+'/blob/'+sha+'/',files,ref);
-  const rows = ['# Code review · #'+pr+' · '+sha.slice(0,7),
-    '[Original review]('+root+'/pull/'+pr+'#pullrequestreview-'+review+')',split[0],
-    '## Acceptance criteria'];
+  const source = (ref,label) => link(root+'/blob/'+sha+'/',files,ref,label);
+  const reviewText = split[0];
+  const risk = reviewText.match(/<strong>Merge Risk:<\/strong> <strong>(🟡 Medium|🟢 Low|🔴 High)<\/strong>/u)?.[1] ?? 'See review';
+  const previous = input.reviewRevision && input.reviewRevision !== sha;
+  if (previous) valid(/^[0-9a-f]{40}$/.test(input.reviewRevision));
+  const summary = previous
+    ? '> The original review covers [`'+input.reviewRevision.slice(0,7)+'`]('+root+'/commit/'+input.reviewRevision+'). The evidence and change map cover the current revision.'
+    : reviewText.split('\n<details>')[0].trim();
+  const rows = [];
+  const notes = [];
   const criteria = evidence.criteria ?? [];
   if (criteria.length) {
-    const table = ['| AC | Requirement | Status | Code | Tests | Manual check |','|---|---|---|---|---|---|'];
+    const table = ['| Result | Requirement | Evidence |','| :--- | :--- | :--- |'];
+    const icons = {Met:'✅',Partial:'🟡','Not met':'❌','Not verified':'⚪'};
     for (const [i,c] of criteria.entries()) {
       const manual = c.scenario == null ? null : scenarios[c.scenario-1];
       valid(c.scenario == null || (Number.isInteger(c.scenario) && manual));
-      const refs = list => list?.map(source).join('<br>') || 'No evidence';
+      const refs = (list,label) => (list ?? []).map((ref,n) => source(ref,label+(list.length>1 ? ' '+(n+1) : '')));
       const status = c.status ?? 'Not verified';
       valid(['Met','Partial','Not met','Not verified'].includes(status));
       valid(!c.tests || c.tests.every(isTest));
       valid(status !== 'Met' || (c.code?.some(ref => !isTest(ref)) && c.tests?.length &&
         !['Failed','Partial'].includes(manual?.verdict)));
-      table.push('| '+(i+1)+' | '+cell(c.requirement)+' | '+status+' | '+refs(c.code)+' | '+refs(c.tests)+' | '+
-        (manual ? cell(manual.verdict)+' · '+cell(manual.observation) : 'Not verified')+' |');
+      const links = [...refs(c.code,'Code'),...refs(c.tests,'Test')];
+      const id = 'AC '+(i+1);
+      table.push('| '+icons[status]+' '+status+' | **'+id+'** · '+cell(c.requirement)+' | '+(links.join(' · ') || '—')+' |');
+      if (manual) notes.push('- **'+id+'** · '+cell(manual.verdict)+' — '+cell(manual.observation));
     }
     rows.push(table.join('\n'));
   } else if (scenarios.length) {
@@ -62,35 +81,46 @@ function render(input, evidence = {}) {
       ...scenarios.map(s => '| '+[s.scenario,s.verdict,s.observation].map(cell).join(' | ')+' |')].join('\n'));
   } else rows.push('No acceptance evidence supplied. Manual verification is unknown.');
 
-  rows.push('## Change map');
+  const flows = [];
   for (const flow of evidence.paths ?? []) {
     const steps = flow.steps.map(step => {
       valid(!step.tests || step.tests.every(isTest));
-      return source(step.code)+
-        (step.tests?.length ? ' · '+step.tests.map(source).join(', ') : '');
+      return (step.label ? cell(step.label)+' · ' : '')+source(step.code)+
+        (step.tests?.length ? ' · '+step.tests.map(ref => source(ref)).join(', ') : '');
     });
-    rows.push('<details open>\n<summary>'+cell(flow.title)+'</summary>\n\n'+
+    const diagram = flowDiagram(flow.steps);
+    flows.push('### '+cell(flow.title),diagram,
+      '<details'+(diagram ? '' : ' open')+'>\n<summary>Code and tests for each step</summary>\n\n'+
       steps.map((step,i) => (i+1)+'. '+step).join('\n')+'\n\n</details>');
   }
-  const map = ['| Layer | File | Change | Lines | Tests |','|---|---|---|---:|---|'];
+  const map = ['| Area | File | Change | Lines |','| :--- | :--- | :--- | ---: |'];
   for (const file of changes) {
     const name = file.filename;
-    const tests = new Set(criteria.filter(c => c.code?.some(ref => ref.split('#L')[0] === name))
-      .flatMap(c => c.tests ?? []));
     const area = areas.find(a => a.files.includes(name));
     const status = file.status ?? 'modified';
     const target = status === 'removed' ? cell(name) : source(name);
     map.push('| '+(area ? cell(area.layer) : isTest(name) ? 'Tests' : 'Other')+' | '+target+' | '+
-      cell(status)+' | +'+number(file.additions)+' / −'+number(file.deletions)+' | '+
-      ([...tests].map(source).join('<br>') || '—')+' |');
+      cell(status)+' | +'+number(file.additions)+' / −'+number(file.deletions)+' |');
   }
-  rows.push(map.join('\n'),'## Query plans');
-  if (evidence.plans?.length) {
-    rows.push(['| Operation | Before | After |','|---|---|---|',
-      ...evidence.plans.map(p => '| '+[p.operation,p.before,p.after].map(cell).join(' | ')+' |')].join('\n'));
-  } else rows.push(evidence.database === 'unchanged' ? 'Not applicable. No database changes.' :
-    'No verified plans supplied. No performance conclusion.');
-  return rows.join('\n\n');
+  const plans = evidence.plans ?? [];
+  const planStatus = plans.length ? plans.length+' compared' :
+    evidence.database === 'unchanged' ? 'No database changes' : 'No verified plans';
+  const total = key => changes.every(f => number(f[key]) !== '—') ? changes.reduce((n,f)=>n+f[key],0) : '—';
+  const mediaLinks = media.map(({name,scenario}) => '### Failed scenario '+scenario+' · '+
+    cell(scenarios[scenario-1].scenario)+'\n\n'+(name.endsWith('.png') ? '!' : '')+'[Evidence](./'+name+')');
+  return template('review',{
+    pr,revision:sha.slice(0,7),commitUrl:root+'/commit/'+sha,
+    reviewUrl:root+'/pull/'+pr+'#pullrequestreview-'+review,filesUrl:root+'/pull/'+pr+'/files',
+    risk:previous ? 'Review pending' : risk,summary,review:reviewText,files:changes.length,lines:'+'+total('additions')+' / −'+total('deletions'),
+    met:criteria.length ? criteria.filter(c=>c.status==='Met').length+' / '+criteria.length : 'Unknown',
+    manual:scenarios.length ? scenarios.filter(s=>s.verdict==='Passed').length+' / '+scenarios.length+' passed' : 'Not verified',
+    criteria:rows.join('\n\n'),manualNotes:notes.length ? '### Manual checks\n\n'+notes.join('\n') : '',
+    flows:flows.filter(Boolean).join('\n\n') || 'No execution paths supplied. See the file list below.',
+    fileTable:map.join('\n'),planStatus,media:mediaLinks.join('\n\n'),
+    plans:plans.length ? ['| Operation | Before | After |','|---|---|---|',
+      ...plans.map(p => '| '+[p.operation,p.before,p.after].map(cell).join(' | ')+' |')].join('\n') :
+      evidence.database === 'unchanged' ? 'Not applicable. No database changes.' : 'No verified plans supplied. No performance conclusion.'
+  });
 }
 
 function evidenceFor(input, manifest, hash) {
@@ -126,12 +156,8 @@ function github(args, input) {
 
 function publish(input, dir, manifest, hash, gh = github) {
   const evidence = evidenceFor(input,manifest,hash);
-  let body = render(input,evidence);
   const media = attachments(input,evidence,manifest,dir);
-  for (const {name,scenario} of media) {
-    body += '\n\n### Failed scenario '+scenario+' · '+cell(input.scenarios[scenario-1].scenario)+'\n\n'+
-      (name.endsWith('.png') ? '!' : '')+'[Evidence](./'+name+')';
-  }
+  const body = render(input,evidence,media);
   const {repo,pr,sha} = input;
   const api = 'repos/'+repo+'/pulls/'+pr;
   const url = 'https://github.com/'+repo+'/pull/'+pr;

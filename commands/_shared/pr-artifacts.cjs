@@ -1,5 +1,6 @@
 'use strict';
 
+const template = require('./artifact-template.cjs');
 const card = require('./report-card.cjs');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
@@ -12,7 +13,7 @@ const checks = ['Tests','PHPStan','Rector','Review','Acceptance'];
 const states = ['passed','failed','skipped','unavailable'];
 const target = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)$/;
 
-function render(data) {
+function render(data, media = '') {
   const {sha} = data;
   if (typeof sha !== 'string' || !oid.test(sha)) throw Error('Invalid revision');
   const results = checks.map(name => [name, states.includes(data[name]) ? data[name] : 'unavailable']);
@@ -22,13 +23,14 @@ function render(data) {
   const metrics = [['Critical',count(data.critical)],['Moderate',count(data.moderate)],
     ['Before (ms)',count(data.beforeMs)],['After (ms)',count(data.afterMs)]]
     .filter(([,v]) => v !== null);
-  const lines = ['# AI Olympus · ' + verdict, '', 'Tested commit `' + sha + '`', '',
-    '| Check | Result |','| --- | --- |', ...results.map(([k,v]) => '| '+k+' | '+v+' |'),'', ...metrics.map(([k,v]) => '- '+k+' · '+v)];
+  const markdown = template('qa',{verdict,sha,media,
+    checks:results.map(([k,v]) => '| '+k+' | '+v+' |').join('\n'),
+    metrics:metrics.map(([k,v]) => '- '+k+' · '+v).join('\n')});
   const svg = card({sha, demo:data.demo === true, verdict, results, metrics});
   const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>AI Olympus verification</title><style>body{margin:0}svg{display:block;width:100%;max-width:640px;height:auto;margin:auto}code{overflow-wrap:anywhere}</style>' +
     '<main>' + svg + '<details><summary>Tested revision</summary><code>'+sha+'</code></details></main></html>';
-  return {svg,html,markdown:lines.join('\n')+'\n'};
+  return {svg,html,markdown};
 }
 
 function github(args) {
@@ -77,14 +79,14 @@ function approved(data,dir) {
 }
 
 function generate(data, dir) {
-  const {markdown,svg} = render(data);
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   dir = fs.realpathSync(dir);
   const links = ['![Quality checks](./overview.svg)'];
   for (const name of approved(data,dir)) {
     links.push((name.endsWith('.png') ? '!' : '')+'['+name+'](./'+name+')');
   }
-  for (const [file,body] of [['verification.md',markdown+'\n'+links.join('\n\n')],['overview.svg',svg]]) {
+  const {markdown,svg} = render(data,links.join('\n\n'));
+  for (const [file,body] of [['verification.md',markdown],['overview.svg',svg]]) {
     const dest = path.join(dir,file);
     const tmp = fs.mkdtempSync(path.join(dir,'.report-'));
     try {
