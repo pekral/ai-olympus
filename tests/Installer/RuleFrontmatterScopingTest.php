@@ -540,7 +540,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the executed reproducer runs before the consolidation and copies its assertion verbatim from the failing output.
         // Re-baselined: the companion pointer names *A finding discussed after the previous report is not reported again*.
         // #929 makes an immutable artifact the primary technical destination.
-        'rules/code-review/general.md' => '97b9b935442adf6e20a22a344265deac69b790c266fd7d0636bc67db54a18419',
+        // Re-baselined: only an environment limitation qualifies, with the tester's evidence and Krang's own check.
+        'rules/code-review/general.md' => 'd268d8ad00de9ea690550ebb23e050a3e7af6eebd95343db2379ca0b81f9f62e',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
