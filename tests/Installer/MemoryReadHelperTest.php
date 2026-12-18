@@ -139,3 +139,79 @@ function memoryHelperStats(string $root, string $runDirectory): string
 
     return $output;
 }
+
+/**
+ * @return array{0: int, 1: string}
+ */
+function memoryHelperShell(string $root, string $script, string ...$arguments): array
+{
+    $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg(dirname(__DIR__, 2) . '/commands/_shared/' . $script) . ' '
+        . implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
+    $output = [];
+    $exitCode = 0;
+    exec($command, $output, $exitCode);
+
+    return [$exitCode, implode("\n", $output)];
+}
+
+test('a lesson that reached its dispatch is reported as offered when the offer statistics write fails (issue #940)', function (): void {
+    $root = memoryHelperRoot();
+    memoryHelperAdd($root, 'unsafe-path-join', '.claude/run');
+    $read = ['--phase', 'critical', '--key', 'r1', '--brief', '.claude/run/t.md', '--role', 'donatello'];
+
+    memoryHelperRun($root, 'read', ...[...$read, '--path', 'src/PathJoin.php']);
+    [$offerExit] = memoryHelperShell($root, 'memory-read.sh', 'offer', ...[...$read, '--binary', $root . '/missing-binary']);
+    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+
+    expect($offerExit)->toBe(0)
+        ->and($report)->toBe(
+            'critical/r1 donatello: matched; paths 1 (src/PathJoin.php); offered unsafe-path-join (offer statistics not recorded)',
+        );
+
+    installerRemoveDirectory($root);
+});
+
+test('a search that runs after its dispatch is recorded late, reported late, and never offered (issue #940)', function (): void {
+    $root = memoryHelperRoot();
+    memoryHelperAdd($root, 'unsafe-path-join', '.claude/run');
+    installerWriteFile($root . '/.claude/run/t.dispatches', "donatello:fix|abc|2|dispatched|2026-12-18T10:00:00Z\n");
+    $critical = ['--phase', 'critical', '--key', 'r2', '--brief', '.claude/run/t.md', '--role', 'donatello'];
+
+    [$readExit, $record] = memoryHelperRun($root, 'read', ...[...$critical, '--path', 'src/PathJoin.php']);
+    [$offerExit] = memoryHelperRun($root, 'offer', ...$critical);
+    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+
+    expect($readExit)->toBe(0)
+        ->and($record)->toContain('"status":"matched"')->toContain('"late":true')
+        ->and($offerExit)->toBe(0)
+        ->and(memoryHelperStats($root, '.claude/run'))->toContain('"offered":0,"slug":"unsafe-path-join"')
+        ->and($report)->toBe(
+            'critical/r2 donatello: matched; paths 1 (src/PathJoin.php); matched unsafe-path-join, not offered; late: searched after its dispatch',
+        );
+
+    installerRemoveDirectory($root);
+});
+
+test('the round check owes no search for a loop state an earlier run left, and owes the fix search this run dispatched (issue #940)', function (): void {
+    $root = memoryHelperRoot();
+    $head = str_repeat('1', 40);
+    $earlierHead = str_repeat('2', 40);
+    $state = '.claude/run/state.json';
+    $verify = ['--verify-heads', $head, $head, $head, 'skip', '', '.claude/run/t.md', $state];
+    installerWriteFile($root . '/' . $state, (string) json_encode(['iteration' => 2, 'revision' => $earlierHead, 'findings' => [
+        ['finding_id' => 'r-a', 'severity' => 'critical', 'status' => 'confirmed'],
+        ['finding_id' => 'r-b', 'severity' => 'medium', 'status' => 'new'],
+    ],
+    ]));
+
+    [$resumedExit, $resumed] = memoryHelperShell($root, 'review-dispatch.sh', ...$verify);
+    installerWriteFile($root . '/.claude/run/t.dispatches', "donatello:fix|{$earlierHead}|2|dispatched|2026-12-18T10:00:00Z\n");
+    [$fixedExit, $fixed] = memoryHelperShell($root, 'review-dispatch.sh', ...$verify);
+
+    expect($resumedExit)->toBe(0)
+        ->and($resumed)->toBe('verified-head=' . $head)
+        ->and($fixedExit)->toBe(3)
+        ->and($fixed)->toEndWith('blocked=no code-review memory search is recorded for the fix of the Critical findings of round 2');
+
+    installerRemoveDirectory($root);
+});

@@ -63,7 +63,7 @@ verify_heads() {
   elif [[ "$qa_mode" != run && ( "$qa_mode" != skip || -n "$tested" ) ]]; then
     reason='invalid Raphael selection or unexpected result'
   else
-    verify_memory "$brief" "$state" "$pinned" "$qa_mode" || return $?
+    verify_memory "$brief" "$state" "$qa_mode" || return $?
     printf 'verified-head=%s\n' "$pinned"
     return 0
   fi
@@ -71,34 +71,42 @@ verify_heads() {
   return 1
 }
 
-# A round is accepted only when its code-review memory searches are on record (issue #940): the first-round search
-# of leonardo in every round, the search of raphael in the first round of the loop, and the search for the fix of a
-# Critical finding that the last recorded round left open once the head has moved past that round.
+# A round is accepted only when the code-review memory searches that this run owed for it are on record (issue #940).
+# The loop state may come from an earlier run, and the records of that run are gone, so each check is bound to what
+# this run dispatched: the searches of leonardo and the selected raphael when the round is the first of the loop
+# (the state records no round yet), and the search for the fix of the Critical findings that the last recorded round
+# left open when this run's dispatch ledger holds that fix (`memory-read.sh dispatched`).
 verify_memory() {
-  local brief="$1" state="$2" pinned="$3" qa_mode="$4" summary iteration=0 revision='' critical=0 raphael=skip
+  local brief="$1" state="$2" qa_mode="$3" summary iteration=0 critical=0 code=0
   if [[ -z "$state" ]]; then
     printf 'blocked=%s\n' 'the review state path is missing' >&2
     return 1
   fi
   if [[ -e "$state" ]]; then
-    summary="$(jq -er '[(.iteration // 0), (.revision // ""), ([.findings[]? | select(.severity == "critical"
+    summary="$(jq -er '[(.iteration // 0), ([.findings[]? | select(.severity == "critical"
       and (.status == "new" or .status == "confirmed" or .status == "needs-verification"))] | length)] | @tsv' "$state" 2>/dev/null)" || {
       printf 'blocked=%s\n' 'the review state is unreadable' >&2
       return 1
     }
-    IFS=$'\t' read -r iteration revision critical <<<"$summary"
+    IFS=$'\t' read -r iteration critical <<<"$summary"
   fi
-  [[ "$iteration" != 0 ]] || raphael="$qa_mode"
-  require_memory "$brief" round1 "$raphael" >/dev/null || {
-    printf 'blocked=%s\n' 'no code-review memory search is recorded for the first review round' >&2
-    return 3
-  }
-  if [[ "$critical" -gt 0 && "$revision" != "$pinned" ]]; then
-    "$HERE/memory-read.sh" require --phase critical --key "r$iteration" --brief "$brief" --role donatello >/dev/null || {
-      printf 'blocked=%s\n' "no code-review memory search is recorded for the fix of the Critical findings of round $iteration" >&2
+  if [[ "$iteration" == 0 ]]; then
+    require_memory "$brief" round1 "$qa_mode" >/dev/null || {
+      printf 'blocked=%s\n' 'no code-review memory search is recorded for the first review round' >&2
       return 3
     }
   fi
+  [[ "$critical" -gt 0 ]] || return 0
+  "$HERE/memory-read.sh" dispatched --phase critical --key "r$iteration" --brief "$brief" 2>/dev/null || code=$?
+  case "$code" in
+  0) ;;
+  3) return 0 ;;
+  *) printf 'blocked=%s\n' 'the dispatch ledger check failed' >&2; return 1 ;;
+  esac
+  "$HERE/memory-read.sh" require --phase critical --key "r$iteration" --brief "$brief" --role donatello >/dev/null || {
+    printf 'blocked=%s\n' "no code-review memory search is recorded for the fix of the Critical findings of round $iteration" >&2
+    return 3
+  }
 }
 
 # The first review round dispatches only after the code-review memory search of every recipient is recorded:
@@ -411,16 +419,28 @@ self_test() (
   assert_memory_refused 'no code-review memory search is recorded for the first review round' "$head" "$head" "$head" skip ''
   printf '%s\n' '{"event":"read","phase":"review","role":"leonardo","key":"round1","status":"none","slice":null}' >"$ledger"
   assert_memory_refused 'no code-review memory search is recorded for the first review round' "$head" "$head" "$head" run "$head"
+  : >"$ledger"
+  local dispatches=.claude/run/v.dispatches
+  jq -n --arg revision "$stale" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-b", severity: "medium", status: "new"}]}' >"$state"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
+  [[ "$output" == "verified-head=$head" ]]
+  jq -n --arg revision "$stale" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "confirmed"}]}' >"$state"
+  printf '%s\n' "leonardo:cr|$head|3|dispatched|2026-12-18T10:00:00Z" >"$dispatches"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
+  [[ "$output" == "verified-head=$head" ]]
+  printf '%s\n' 'ok    a loop state that an earlier run left behind owes no search of this run'
   jq -n --arg revision "$stale" '{iteration: 1, revision: $revision, findings: [
     {finding_id: "r-a", severity: "critical", status: "confirmed"}, {finding_id: "r-b", severity: "medium", status: "new"}]}' >"$state"
+  printf '%s\n' "donatello:fix|$stale|1|dispatched|2026-12-18T10:01:00Z" "donatello:fix|$head|1|delivered|2026-12-18T10:02:00Z" >>"$dispatches"
   assert_memory_refused 'no code-review memory search is recorded for the fix of the Critical findings of round 1' \
     "$head" "$head" "$head" run "$head"
   printf '%s\n' '{"event":"read","phase":"critical","role":"donatello","key":"r1","status":"none","slice":null}' >>"$ledger"
   output="$(bash "$script" --verify-heads "$head" "$head" "$head" run "$head" "$brief" "$state")"
   [[ "$output" == "verified-head=$head" ]]
-  jq -n --arg revision "$head" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "confirmed"}]}' >"$state"
-  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
-  [[ "$output" == "verified-head=$head" ]]
+  jq -n --arg revision "$head" '{iteration: 1, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "confirmed"}]}' >"$state"
+  : >"$ledger"
+  assert_memory_refused 'no code-review memory search is recorded for the fix of the Critical findings of round 1' \
+    "$head" "$head" "$head" skip ''
   jq -n --arg revision "$stale" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "resolved"}]}' >"$state"
   output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
   [[ "$output" == "verified-head=$head" ]]

@@ -435,7 +435,7 @@ test('the memory search is one recorded command, and a dispatch that needs it is
         ->and($handoff)->toContain('`implementation-handoff.sh new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
         ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
         ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below and their `report`;')
-        ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a memory search with no record')
+        ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a missing memory search: run it, recorded as late, then verify again.')
         ->and($krang)->toContain('it writes only `${BRIEF%.md}.memory-read*`, its audit line, and through `offer` the memory offer statistics)')
         ->and($krang)->toContain(
             '- **Memory searches:** the output of `<commands>/_shared/memory-read.sh report --brief "$BRIEF"`, read before *Run cleanup*',
@@ -457,6 +457,7 @@ test('the memory search runs from the installed command on both platforms with t
         ->and($codex)->toContain(
             '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
         )
+        ->and($codex)->toContain('`memory-read.sh` reads the dispatch ledger `.codex/run/<slug>.dispatches` beside the brief to mark a late search')
         ->and($helper)->toContain('BRIEF_RE=\'^\\.(claude|codex)/run/[A-Za-z0-9._-]{1,64}\\.md$\'')
         ->and($helper)->toContain('elif [[ -x vendor/bin/ai-olympus ]]')
         ->and($helper)->toContain('elif [[ -x bin/ai-olympus ]]')
@@ -474,7 +475,10 @@ test('the mandatory round check and the run report carry the memory searches, an
     $dispatch = codeReviewMemoryFile('commands/_shared/review-dispatch.sh');
     $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
 
-    expect($dispatch)->toContain('verify_memory "$brief" "$state" "$pinned" "$qa_mode" || return $?')
+    expect($dispatch)->toContain('verify_memory "$brief" "$state" "$qa_mode" || return $?')
+        ->and($dispatch)->toContain('a loop state that an earlier run left behind owes no search of this run')
+        ->and($dispatch)->toContain('"$HERE/memory-read.sh" dispatched --phase critical --key "r$iteration" --brief "$brief"')
+        ->and($helper)->toContain('a search after its dispatch is recorded late, noted, and never offered')
         ->and($dispatch)->toContain('if [[ $# == 8 && "$1" == --verify-heads ]]')
         ->and($dispatch)->toContain('a round is accepted only with the memory searches of the first round and of the last Critical fix')
         ->and($helper)->toContain('report) shift; cmd_report "$@" ;;')
