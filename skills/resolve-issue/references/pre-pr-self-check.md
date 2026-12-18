@@ -28,7 +28,7 @@ Use the actual diff from `references/diff-impact-check.md`, including pending ed
 After item 8, a change that classifies `CRITICAL` also runs `<skills>/_shared/test-integrity.sh mutate`, as `@skills/test-audit/references/test-integrity.md` *The mutation check — observe only* states. Pass the tier of the dispatch as `--floor`. The script classifies the diff itself and ends `not-run` below `CRITICAL`.
 
 - **It is not an item of the self-check and gates nothing.** A surviving mutant, a `not-run` check, and an `incomplete` check never return `Blocked`, never change the code, and never delay the pull request beyond the run itself.
-- **Record the verdict once.** The `Mutation check:` and `Mutation survivor:` lines go into **Testing** in the PR, and the `Mutation check:` field of the handoff carries the verdict and the run time, so the later trial can weigh the cost.
+- **Record the verdict once.** The `Mutation check:` and `Mutation survivor:` lines go into **Testing** in the PR, and the `Mutation check:` field of the handoff carries the verdict, the caught, surviving, and not-measured counts, and the run time, so the later trial can weigh the cost.
 
 ## The boundary
 

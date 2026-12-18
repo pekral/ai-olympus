@@ -37,7 +37,7 @@ Closes #<N>
 
 Evidence: <file>::<test name> — base <failed|errored>, head passed — record <path>, or unprovable — <reason>
 Test change: <path>[::<test>] — <kind> — <reason>
-Mutation check: observed — caught <n>, survived <n> of <total> mutants, <seconds> s — record <path>, or not run — <reason>, or incomplete — <reason>, <seconds> s
+Mutation check: observed — caught <n>, survived <n>, not measured <n> of <total> mutants, <seconds> s — record <path>, or not run — <reason>, or incomplete — <reason>, <seconds> s
 Mutation survivor: <path>:<line> — <mutator> — <changed code>
 
 ## Security acceptance checklist
