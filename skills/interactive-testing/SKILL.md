@@ -200,6 +200,18 @@ Pass the verified handoff to `pr-summary`: the account names or IDs, that other 
 
 For an unrestricted scenario, use `yes` when the verified local setup can exercise it. Use `yes, when <condition>` when *Local readiness* or *Missing test data* can prepare that condition locally. Use `no, because <reason>` when a verified prerequisite cannot be provided locally. The marker states feasibility regardless of whether the test ran. Report the execution verdict and its evidence separately.
 
+## A missing UI path is a claim, not a limitation
+
+A sentence such as *the UI has no path or control for X* is an absence claim. Report it only with this evidence:
+
+1. Search the routes and controllers for every action that changes the same state as X, for example the route files and the framework's route list. Record the command and its result.
+2. When a route changes that state, find the UI control that calls it and use it: a row action, a detail page, a menu, a bulk action, or a modal. A route without a found control is a lead to search further, never proof of absence.
+3. Record every UI place you checked.
+
+When the front end lives outside the repository and the search cannot prove the absence, the absence is not a fact: the scenario stays `Blocked` with the step that settles it. A proven absence that the assignment requires is a finding (`Failed`). Neither is a local limitation (`@rules/code-review/general.md` *What a code review checks, and nothing else*).
+
+**The main action of a scenario runs in the UI.** When it ran through code, `tinker`, a facade, a console command, or a direct HTTP call, the scenario is not done: its verdict is `Blocked`, never `Partial`, and never `Not verified` with a local limitation. Data prepared before the walkthrough (*Missing test data*) is not the main action.
+
 ## Browser tabs
 
 This section owns which browser tabs a testing agent opens and closes. Other skills and agents reference it and do not restate it.
@@ -256,7 +268,7 @@ Check and prepare the local environment as *Local readiness* states, before the 
 
 ### 4. Exercise the actual user flow
 
-1. Use the visible controls in the browser as a human tester would. Click links, menus, and buttons, and enter data through the displayed fields. Observe what happens to verify functionality and look for bugs or signs of security issues within the authorized scope. Use accessible roles/names or observed test IDs. Never guess selectors, use hidden application state, or call backend actions to simulate clicks.
+1. Use the visible controls in the browser as a human tester would. Click links, menus, and buttons, and enter data through the displayed fields. Observe what happens to verify functionality and look for bugs or signs of security issues within the authorized scope. Use accessible roles/names or observed test IDs. Never guess selectors, use hidden application state, or call backend actions to simulate clicks. Before you report that the UI has no control for an action, apply *A missing UI path is a claim, not a limitation*.
 2. After each meaningful action, inspect fresh browser state before choosing the next action. Wait for the specific result, enabled control, selected tab, or loaded form. A deferred panel's heading alone does not prove its form finished loading.
 3. For saves, verify the visible success state, then reload or navigate away and back to prove persistence. A changed textbox value alone is insufficient.
 4. Exercise keyboard interactions where relevant: focus, tab navigation, arrow keys, Enter, Escape, and modal dismissal. Verify the resulting focus or selection.

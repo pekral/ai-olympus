@@ -1632,7 +1632,7 @@ MD
     {id: "save-form", scenario: "Save the form", channel: "browser", input: "save button", verdict: "Passed", observation: "The form saves.", exception: null}
   ]}' >"$tmp/scenario-report.json"
   jq '{head, round, scenarios: [.scenarios[] | {id, scenario, channel, input}]}' "$tmp/scenario-report.json" >"$tmp/scenario-plan.json"
-  jq '(.scenarios[1].verdict) = "Not verified" | (.scenarios[1].observation) = "The form remains visibly unverified." | (.scenarios[1].exception) = {scope: "local", reason: "The local provider callback cannot start.", unavailable_prerequisite: "provider callback service"}' "$tmp/scenario-report.json" >"$tmp/scenario-report-exception.json"
+  jq '(.scenarios[1].verdict) = "Not verified" | (.scenarios[1].observation) = "The form remains visibly unverified." | (.scenarios[1].exception) = {scope: "local", reason: "The local provider callback cannot start.", unavailable_prerequisite: "provider callback service", evidence: "curl -sS http://localhost:9300/health exited 7: connection refused"}' "$tmp/scenario-report.json" >"$tmp/scenario-report-exception.json"
   sed 's/| Save the form | desktop | Passed | The form saves. |/| Save the form | desktop | Not verified | The form remains visibly unverified. Local limitation: The local provider callback cannot start.. Unavailable prerequisite: provider callback service. |/' "$tmp/meta-walk-passed.md" >"$tmp/meta-walk-exception.md"
 
   # The data of the Walkthrough block: one area over the one file of the pull request, and a diagram.
