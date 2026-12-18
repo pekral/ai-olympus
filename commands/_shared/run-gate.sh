@@ -465,9 +465,7 @@ self_test() {
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls gate-ok)" -eq 0 && -d "$MLOCK" ]] && echo pass)"
 
   local dead
-  sh -c 'exit 0' &
-  dead=$!
-  wait "$dead" || true
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$MLOCK/holder"
   code=0; run_in "$project" --tier full || code=$?
   check 'a lock left by a dead holder is reclaimed' \
@@ -500,6 +498,7 @@ SH
     rm -f "$AI_OLYMPUS_LOCK_DIR/mkdir-race-attempts" "$AI_OLYMPUS_LOCK_DIR/mkdir-race-released"
     mkdir -p "$MLOCK"
     if [[ "$race_attempt" -eq 2 ]]; then
+      dead="$(gate_selftest_dead_pid)"
       printf 'PID=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(date +%s)" >"$MLOCK/holder"
     fi
     : >"$GATE_SELFTEST_CALLS"
@@ -559,6 +558,7 @@ SH
     "$([[ "$first_code" -eq 0 && "$second_code" -eq 0 && "$spans" == 'span-start span-end span-start span-end ' ]] && echo pass)"
 
   mkdir -p "$MLOCK"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$MLOCK/holder"
   : >"$GATE_SELFTEST_CALLS"
   rm -rf "$worktree/.claude/run/gates"
@@ -611,6 +611,7 @@ SH
   # fast waiter starts half a second later, reads the same dead holder, reclaims the lock, and
   # takes it. Without a guard the slow waiter then removes the fast waiter's live lock.
   mkdir -p "$MLOCK"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$MLOCK/holder"
   : >"$GATE_SELFTEST_CALLS"
   cat >"$tmp/reclaimer.sh" <<'RECLAIMER'
@@ -651,6 +652,7 @@ RECLAIMER
   # clear-out is a death check, not an age check.
   local reclaim="$MLOCK.reclaim" main_lock="$MLOCK"
   mkdir -p "$main_lock" "$reclaim"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$main_lock/holder"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$reclaim/holder"
   : >"$GATE_SELFTEST_CALLS"
@@ -660,6 +662,7 @@ RECLAIMER
 
   # A waiter that is stopped, not dead, keeps its reclaim lock however old the directory is.
   mkdir -p "$main_lock" "$reclaim"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$main_lock/holder"
   gate_holder_text >"$reclaim/holder"
   touch -t 200001010000 "$reclaim" "$reclaim/holder"
@@ -1058,12 +1061,9 @@ RECLAIMER
   # A lock left by a dead holder is reclaimed by the waiter, for each kind of lock.
   local kind kind_lock
   for kind in checkout test-services cpu; do
-    # A fresh dead PID: the system may have given the one from the start of the self-test to a new process.
-    true &
-    dead=$!
-    wait "$dead" || true
     kind_lock="$(lock_of "$plain" "$kind")"
     mkdir -p "$kind_lock"
+    dead="$(gate_selftest_dead_pid)"
     printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$kind_lock/holder"
     : >"$GATE_SELFTEST_CALLS"
     code=0; (cd "$plain" && "$script" --exclusive --resource "$kind" --command 'vendor/bin/gate-ok' >/dev/null 2>&1) || code=$?
