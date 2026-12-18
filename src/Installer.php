@@ -21,7 +21,7 @@ final class Installer
                 return self::showHelp();
             }
 
-            $commandExit = self::runDataCommand($command, $normalizedArgv);
+            $commandExit = DataCommand::run($command, $normalizedArgv);
 
             if ($commandExit !== null) {
                 return $commandExit;
@@ -53,20 +53,6 @@ final class Installer
     /**
      * @param array<int, string> $argv
      */
-    private static function runDataCommand(string $command, array $argv): ?int
-    {
-        return match ($command) {
-            'stats' => MetricsCommand::run($argv),
-            'graph' => GraphCommand::run($argv),
-            'memory' => MemoryCommand::run($argv),
-            'bench' => BenchmarkCommand::run($argv),
-            default => null,
-        };
-    }
-
-    /**
-     * @param array<int, string> $argv
-     */
     private static function hasEditorArgument(array $argv): bool
     {
         foreach ($argv as $arg) {
@@ -86,7 +72,7 @@ final class Installer
         echo "                                 [--disable-co-author-attribution]\n\n";
         echo "  vendor/bin/ai-olympus stats [--last=7d|30d|all]\n";
         echo "  vendor/bin/ai-olympus graph build | graph query <path|class|symbol>\n";
-        echo "  vendor/bin/ai-olympus bench validate <manifest.json>\n";
+        echo "  vendor/bin/ai-olympus bench validate <manifest.json> --agent-output <file.json> --private-output <file.json>\n";
         echo '  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> '
             . '| memory query --role <role> [--path <p> --symbol <s>] '
             . '[--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>] '

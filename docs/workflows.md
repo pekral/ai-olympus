@@ -169,7 +169,7 @@ vendor/bin/ai-olympus bench validate bench/tasks.json \
   --private-output .claude/run/bench/results.json
 ```
 
-For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The agent artifact contains only the task id, prompt, and base revision. The private report identifies the exact hidden test, solution revision, and acceptance or rejection result. Both output paths must be different, ignored JSON files below a run directory.
+For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The agent artifact contains only the task id, prompt, and base revision; a prompt that embeds its solution revision or hidden-test path is rejected. The private report identifies the exact hidden test, solution revision, and acceptance or rejection result. Both output paths must be different, ignored JSON files below a run directory.
 
 ## Querying the repository graph
 
