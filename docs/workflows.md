@@ -164,10 +164,12 @@ The summary answers the questions a single run cannot: how often `FAST` runs esc
 `bench validate` accepts an operator-curated JSON manifest for historical tasks. Each case names a prompt, the exact base and merged solution revisions, and one private PHP test asset. The manifest must set `trusted` to `true`: the command only executes locally selected revisions and tests. A Git worktree is isolation for repository state, not a sandbox for untrusted code.
 
 ```bash
-vendor/bin/ai-olympus bench validate bench/tasks.json
+vendor/bin/ai-olympus bench validate bench/tasks.json \
+  --agent-output .claude/run/bench/tasks.json \
+  --private-output .claude/run/bench/results.json
 ```
 
-For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The JSON result reports the agent-visible prompt, revisions, and an acceptance or rejection reason. Hidden test paths and output stay private.
+For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The agent artifact contains only the task id, prompt, and base revision. The private report identifies the exact hidden test, solution revision, and acceptance or rejection result. Both output paths must be different, ignored JSON files below a run directory.
 
 ## Querying the repository graph
 

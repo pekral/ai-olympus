@@ -51,6 +51,8 @@ function benchmarkRepository(): array
 test('trusted historical task accepts a repeatable fail/pass fixture from fresh state and keeps hidden tests out of output', function (): void {
     [$root, $base, $solution] = benchmarkRepository();
     $manifest = $root . '/bench.json';
+    mkdir($root . '/.claude/run/bench', recursive: true);
+    file_put_contents($root . '/.gitignore', ".claude/run/\n");
     file_put_contents($manifest, json_encode([
         'version' => 1,
         'trusted' => true,
@@ -65,22 +67,27 @@ test('trusted historical task accepts a repeatable fail/pass fixture from fresh 
         ],
     ], JSON_THROW_ON_ERROR));
 
-    [$exitCode, $stdout, $stderr] = benchmarkRun($root, 'validate', $manifest);
+    [$exitCode, $stdout, $stderr] = benchmarkRun(
+        $root,
+        'validate',
+        $manifest,
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
 
     expect($exitCode)->toBe(0);
     expect($stderr)->toBe('');
-    expect(json_decode($stdout, associative: true))->toBe([
-        'version' => 1,
-        'tasks' => [
-            [
-                'id' => 'fixed-file',
-                'status' => 'accepted',
-                'prompt' => 'Make the fixed file exist.',
-                'base' => $base,
-                'solution' => $solution,
-            ],
-        ],
-    ]);
+    expect(json_decode($stdout, associative: true))->toBe(
+        ['agent_output' => '.claude/run/bench/tasks.json', 'private_output' => '.claude/run/bench/results.json'],
+    );
+    expect(json_decode((string) file_get_contents($root . '/.claude/run/bench/tasks.json'), associative: true))->toBe(
+        ['version' => 1, 'tasks' => [['id' => 'fixed-file', 'prompt' => 'Make the fixed file exist.', 'base' => $base]]],
+    );
+    expect(json_decode((string) file_get_contents($root . '/.claude/run/bench/results.json'), associative: true))->toBe(
+        ['version' => 1, 'tasks' => [['id' => 'fixed-file', 'status' => 'accepted', 'solution' => $solution, 'hidden_test' => 'bench/tests/fixed.php']]],
+    );
 
     installerRemoveDirectory($root);
 });
@@ -90,7 +97,15 @@ test('bench rejects a manifest without an explicit trust declaration and explain
     $manifest = $root . '/bench.json';
     file_put_contents($manifest, '{"version":1,"cases":[]}');
 
-    [$invalidExit, $invalidOutput, $invalidError] = benchmarkRun($root, 'validate', $manifest);
+    [$invalidExit, $invalidOutput, $invalidError] = benchmarkRun(
+        $root,
+        'validate',
+        $manifest,
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
     [$usageExit, $usageOutput, $usageError] = benchmarkRun($root, 'validate');
 
     expect($invalidExit)->toBe(1);
@@ -98,7 +113,7 @@ test('bench rejects a manifest without an explicit trust declaration and explain
     expect($invalidError)->toBe('The benchmark manifest must be a trusted version 1 JSON object with cases.' . PHP_EOL);
     expect($usageExit)->toBe(1);
     expect($usageOutput)->toBe('');
-    expect($usageError)->toBe('Usage: ai-olympus bench validate <manifest.json>' . PHP_EOL);
+    expect($usageError)->toBe('Usage: ai-olympus bench validate <manifest.json> --agent-output <file.json> --private-output <file.json>' . PHP_EOL);
 
     installerRemoveDirectory($root);
 });

@@ -9,7 +9,7 @@ use JsonException;
 final class BenchmarkCommand
 {
 
-    private const USAGE = 'Usage: ai-olympus bench validate <manifest.json>';
+    private const USAGE = 'Usage: ai-olympus bench validate <manifest.json> --agent-output <file.json> --private-output <file.json>';
 
     private const TEST_TIMEOUT_SECONDS = 30;
 
@@ -18,7 +18,11 @@ final class BenchmarkCommand
      */
     public static function run(array $argv): int
     {
-        if (($argv[2] ?? null) !== 'validate' || !isset($argv[3]) || isset($argv[4])) {
+        $flags = ($argv[2] ?? null) === 'validate' && isset($argv[3])
+            ? CommandOptions::flags(array_slice($argv, 4), ['--agent-output', '--private-output'])
+            : null;
+
+        if ($flags === null || !isset($flags['--agent-output'], $flags['--private-output'])) {
             fwrite(STDERR, self::USAGE . PHP_EOL);
 
             return 1;
@@ -27,14 +31,19 @@ final class BenchmarkCommand
         try {
             $manifest = self::manifest($argv[3]);
             $root = InstallerPath::resolveProjectRoot();
+            $agentOutput = $flags['--agent-output'][0];
+            $privateOutput = $flags['--private-output'][0];
+            self::assertOutput($root, $agentOutput, $privateOutput);
             $results = array_map(static fn (array $case): array => self::validate($root, $case), $manifest['cases']);
+            self::write($root, $agentOutput, ['version' => 1, 'tasks' => array_values(array_filter(array_column($results, 'agent')))]);
+            self::write($root, $privateOutput, ['version' => 1, 'tasks' => array_column($results, 'private')]);
         } catch (InstallerFailure $exception) {
             fwrite(STDERR, $exception->getMessage() . PHP_EOL);
 
             return 1;
         }
 
-        echo json_encode(['version' => 1, 'tasks' => $results], CommandOptions::JSON_FLAGS) . PHP_EOL;
+        echo json_encode(['agent_output' => $agentOutput, 'private_output' => $privateOutput], CommandOptions::JSON_FLAGS) . PHP_EOL;
 
         return 0;
     }
@@ -83,7 +92,7 @@ final class BenchmarkCommand
 
     /**
      * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
-     * @return array{id: string, status: string, reason?: string, prompt?: string, base?: string, solution?: string}
+     * @return array{agent: array{id: string, prompt: string, base: string}|null, private: array{id: string, status: string, solution: string, hidden_test: string, reason?: string}}
      */
     private static function validate(string $root, array $case): array
     {
@@ -91,7 +100,7 @@ final class BenchmarkCommand
             || !self::isAncestor($root, $case['base'], $case['solution'])
             || !self::isAncestor($root, $case['solution'], 'HEAD')
         ) {
-            return ['id' => $case['id'], 'status' => 'rejected', 'reason' => 'untrusted revision or unavailable hidden test'];
+            return self::rejected($case, 'untrusted revision or unavailable hidden test');
         }
 
         $outcomes = [];
@@ -101,14 +110,53 @@ final class BenchmarkCommand
         }
 
         if ($outcomes[0] !== $outcomes[1]) {
-            return ['id' => $case['id'], 'status' => 'rejected', 'reason' => 'unstable hidden test'];
+            return self::rejected($case, 'unstable hidden test');
         }
 
         if ($outcomes[0] !== [false, true]) {
-            return ['id' => $case['id'], 'status' => 'rejected', 'reason' => 'hidden test does not fail on base and pass on solution'];
+            return self::rejected($case, 'hidden test does not fail on base and pass on solution');
         }
 
-        return ['id' => $case['id'], 'status' => 'accepted', 'prompt' => $case['prompt'], 'base' => $case['base'], 'solution' => $case['solution']];
+        return ['agent' => ['id' => $case['id'], 'prompt' => $case['prompt'], 'base' => $case['base']], 'private' => ['id' => $case['id'], 'status' => 'accepted', 'solution' => $case['solution'], 'hidden_test' => $case['hidden_test']]];
+    }
+
+    /**
+     * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
+     * @return array{agent: null, private: array{id: string, status: string, solution: string, hidden_test: string, reason: string}}
+     */
+    private static function rejected(array $case, string $reason): array
+    {
+        return ['agent' => null, 'private' => ['id' => $case['id'], 'status' => 'rejected', 'solution' => $case['solution'], 'hidden_test' => $case['hidden_test'], 'reason' => $reason]];
+    }
+
+    private static function assertOutput(string $root, string $agentOutput, string $privateOutput): void
+    {
+        foreach ([$agentOutput, $privateOutput] as $location) {
+            if (!preg_match('~\A\.(?:claude|codex)/run/bench/[A-Za-z0-9._/-]+\.json\z~', $location)
+                || str_contains($location, '..')
+                || CommandOptions::containsLink($root, $location)
+                || !CommandOptions::isIgnored($root, $location)
+            ) {
+                throw new InstallerFailure('Benchmark outputs must be distinct git-ignored JSON files below .claude/run/bench or .codex/run/bench.');
+            }
+        }
+
+        if ($agentOutput === $privateOutput) {
+            throw new InstallerFailure('Benchmark agent and private outputs must be different files.');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function write(string $root, string $location, array $data): void
+    {
+        InstallerPath::ensureDirectory(dirname($root . '/' . $location));
+        $written = file_put_contents($root . '/' . $location, json_encode($data, CommandOptions::JSON_FLAGS | JSON_PRETTY_PRINT) . PHP_EOL);
+
+        if ($written === false) {
+            throw new InstallerFailure('Cannot write benchmark output ' . $location . '.');
+        }
     }
 
     private static function isAncestor(string $root, string $ancestor, string $descendant): bool
