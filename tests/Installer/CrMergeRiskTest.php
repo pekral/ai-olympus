@@ -46,7 +46,7 @@ test('the code review rule states that a script computes the merge risk and that
     expect(substr_count($rule, '**Merge risk — one triage grade for a person who reads many pull requests.**'))->toBe(1)
         ->and($rule)->toContain('`Security assessment:`, `Merge risk:`, `Reviewed revision:`')
         ->and($rule)->toContain('1. **A script computes the grade, never the reviewer.** Run `<commands>/_shared/classify-risk.sh --merge-risk')
-        ->and($rule)->toContain('3. **Production monitoring is never claimed.** When it matters whether a new failure path alerts in production')
+        ->and($rule)->toContain('3. **Production monitoring is never claimed.** When the assignment requires that a new failure path alerts in production')
         ->and($rule)->toContain('that point goes on the `Not verified:` line with the step that settles it.')
         ->and($rule)->toContain(
             '4. **The line adds no finding, and at the merge a verdict of the script selects the merge path.**',
