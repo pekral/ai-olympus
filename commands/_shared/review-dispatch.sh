@@ -18,13 +18,16 @@ SAFE_NON_DB_RE="$SAFE_RE|(^|/)(resources/|public/)"
 SAFE_NON_UI_RE="$SAFE_RE|$DB_RE"
 # An absence claim about the application ("the UI has no path for X") is never an
 # environment limitation: it is a finding or an unfinished walkthrough.
-ABSENCE_RE='no (ui|user interface|frontend|front-end|browser) (path|control|route|way|option|button|entry|action)'
-ABSENCE_RE+='|(ui|user interface|frontend|front-end|application|app) (has|offers|provides|exposes) no '
-ABSENCE_RE+='|no (path|control|button|way|option|action) (in|on|through) the (ui|user interface|frontend|front-end|browser)'
-ABSENCE_RE+='|not (available|possible|exposed|reachable) (in|through) the (ui|user interface|frontend|front-end)'
-ABSENCE_RE+='|cannot be (done|performed|triggered|reached) (in|through|from) the (ui|user interface|frontend|front-end)'
-ABSENCE_RE+='|(ui|rozhraní|aplikace|frontend) nemá|v (ui|rozhraní|aplikaci) (není|neexistuje|chybí)'
-ABSENCE_RE+='|(neexistuje|chybí) (cesta|ovládací prvek|tlačítko|akce) v (ui|rozhraní|aplikaci)'
+CONTROL_RE='(path|control|button|action|option|link|menu)s?\b'
+ABSENCE_RE="\\bno( [a-z-]+){0,3} $CONTROL_RE"
+ABSENCE_RE+="|\\b(ui|user interface|frontend|front-end|screen|page)\\b( [a-z']+){0,2} (lacks|does not|doesn't|has no|offers no|provides no|exposes no)( [a-z-]+){0,4} $CONTROL_RE"
+ABSENCE_RE+='|\bno (ui|user interface)\b( [a-z]+)? (exists|for|to)\b'
+ABSENCE_RE+='|\b(cannot|can.t) be [a-z]+ (from|in|through|via) the (ui|user interface)\b'
+ABSENCE_RE+='|\bnot (possible|available|exposed|doable) (from|in|through|via) the (ui|user interface)\b'
+ABSENCE_RE+='|\bno way\b.* (from|in|through|via) the (ui|user interface|browser)\b'
+ABSENCE_RE+='|\b(ui|rozhraní) (neumožňuje|nenabízí|nemá)'
+ABSENCE_RE+='|(nemá|chybí|neexistuje|není)( [^ ]+){0,3} (ovládací prvek|tlačítk|cest|akc|odkaz|volb)'
+ABSENCE_RE+='|nelze( [^ ]+){0,4} (v|z|přes) (ui|rozhraní)'
 
 emit() {
   local database="$1" database_reason="$2" raphael="$3" raphael_reason="$4"
@@ -195,7 +198,8 @@ verify_rendered_scenarios() {
     def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
     def exception:
       type == "object" and (keys == ["evidence", "reason", "scope", "unavailable_prerequisite"])
-      and .scope == "local" and (.reason | nonempty) and (.unavailable_prerequisite | nonempty);
+      and .scope == "local" and (.reason | nonempty) and (.unavailable_prerequisite | nonempty)
+      and (.evidence | nonempty);
     def report_row:
       type == "object" and (keys == ["channel", "exception", "id", "input", "observation", "scenario", "verdict"])
       and (.scenario | nonempty) and (.observation | nonempty)
@@ -337,7 +341,7 @@ self_test() (
   ]}' >"$fixture/scenario-plan.json"
   jq '. + {scenarios: [
     (.scenarios[0] + {verdict: "Passed", observation: "The combined CSV import completed in the local browser.", exception: null}),
-    (.scenarios[1] + {verdict: "Not verified", observation: "The link remains visibly unverified.", exception: {scope: "local", reason: "The local environment cannot start the external provider callback.", unavailable_prerequisite: "provider callback service", evidence: "curl -sS http://localhost:9300/health exited 7: connection refused; docker compose config --services lists no callback service"}})
+    (.scenarios[1] + {verdict: "Not verified", observation: "The link remains visibly unverified.", exception: {scope: "local", reason: "The local environment cannot start the external provider callback.", unavailable_prerequisite: "provider callback service", evidence: "curl -sS http://localhost:9300/health exited 7: connection refused; grep -c callback docker-compose.yml printed 0"}})
   ]}' "$fixture/scenario-plan.json" >"$fixture/scenario-report.json"
   output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
   [[ "$output" == $'status=verified\nscenarios=2' ]]
@@ -412,6 +416,40 @@ EOF
   jq '(.scenarios[1].exception.reason) = "Aplikace nemá ovládací prvek pro opětovné přihlášení kontaktu."' "$fixture/scenario-report.json" >"$fixture/scenario-no-ui-path-cs.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-no-ui-path-cs.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation' ]]
+  local phrase
+  while IFS= read -r phrase; do
+    jq --arg phrase "$phrase" '(.scenarios[1].exception.reason) = $phrase' "$fixture/scenario-report.json" >"$fixture/scenario-phrase.json"
+    if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-phrase.json" 2>&1)"; then
+      printf 'FAIL absence claim accepted: %s\n' "$phrase" >&2; return 1
+    fi
+    [[ "$output" == *'never a local limitation' ]] || { printf 'FAIL absence claim not named: %s\n' "$phrase" >&2; return 1; }
+  done <<'PHRASES'
+There is no way to resubscribe a contact in the UI.
+The UI does not offer a resubscribe action.
+The UI lacks a resubscribe button.
+There is no resubscribe button.
+The contact detail has no resubscribe control.
+Unsubscribed contacts cannot be resubscribed from the UI.
+No UI exists for resubscribing.
+The UI doesn't have a resubscribe option.
+UI neumožňuje znovu přihlásit kontakt.
+Nelze to udělat v UI.
+V aplikaci neexistuje tlačítko pro opětovné přihlášení.
+PHRASES
+  while IFS= read -r phrase; do
+    jq --arg phrase "$phrase" '(.scenarios[1].exception.reason) = $phrase' "$fixture/scenario-report.json" >"$fixture/scenario-phrase.json"
+    output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-phrase.json" 2>&1)" \
+      || { printf 'FAIL environment limitation refused: %s\n' "$phrase" >&2; return 1; }
+  done <<'PHRASES'
+Error reporting is production-only; the application provides no local Bugsnag endpoint.
+Lokální aplikace nemá přístup k produkčnímu Bugsnagu.
+V aplikaci chybí lokální SMTP služba.
+The WhatsApp app has no local runtime.
+The app has no local sandbox for the WhatsApp provider.
+The application has no credentials for the payment gateway sandbox locally.
+The frontend has no local build: the SPA lives in a separate repository.
+The provider callback service is not reachable through the frontend proxy locally.
+PHRASES
   jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=round scenario data is malformed' ]]
