@@ -18,6 +18,7 @@ test('every deterministic orchestration helper is shipped, executable, and self-
         'plan-parallel',
         'check-handoff',
         'implementation-handoff',
+        'memory-read',
         'render-report',
         'record-metrics',
         'read-manifest',

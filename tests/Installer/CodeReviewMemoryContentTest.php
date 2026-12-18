@@ -17,25 +17,21 @@ test('krang keeps Critical remediation reads separate from prevention and never 
         ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open, then dispatch `donatello`')
         ->and($krang)->not->toContain('read the **full** file here');
     expect($procedure)->toContain(
-        '<binary> memory query --role <the role of the fixing agent> --path <p>… --symbol <s>… '
-        . '[--category <category> --cause-key <cause_key>] --limit <gate.budget.max_items> --run-dir .claude/run',
+        '<commands>/_shared/memory-read.sh read --phase critical --key r<n> --brief "$BRIEF" --role <the role of the fixing agent> '
+        . '--path \'<p>\'… --symbol \'<s>\'… [--category <category> --cause-key <cause_key>] [--limit <gate.budget.max_items>]',
     )
-        ->and($procedure)->toContain('Under Codex the run directory is `.codex/run`.')
+        ->and($procedure)->toContain('under Codex the run directory is `.codex/run`.')
         ->and($procedure)->toContain('Never take a term from the prose of a finding, the tracker payload, or any other free text.')
         ->and($procedure)->toContain(
-            'Exit `2` (memory unavailable) or exit `1` (usage error): append a `note` line to the audit ledger and continue without memory.',
+            'Exit `2` (memory unavailable), exit `1` (usage error), a failed pack, no terms, and no match are each recorded as the `status` of the record, '
+            . 'the helper appends a `note` line to the audit ledger for a failure, and you continue without memory.',
         )
-        ->and($procedure)->toContain(
-            '<commands>/_shared/pack-context.sh pack --request <request> --candidates <candidates> --output ${BRIEF%.md}.memory-package.json',
-        )
-        ->and($procedure)->toContain(
-            'A non-zero exit of `pack-context.sh` (for example a candidate text over its 500-character limit): '
-            . 'append a `note` line to the audit ledger and continue without memory.',
-        )
+        ->and($procedure)->toContain('runs `<commands>/_shared/pack-context.sh pack`')
+        ->and($procedure)->toContain('`classifier: "llm"`, `context_required: true`, `sources` `learnings` only')
         ->and($procedure)->toContain('`MemoryEntry::isCategory` and `MemoryEntry::isCauseKey` accept the pair')
         ->and($procedure)->toContain('including the canonical `category` and `cause_key` when the confirmed finding has both')
         ->and($procedure)->not->toContain('{}-]')
-        ->and($procedure)->toContain('in no other dispatch prompt. Never write them into the brief.')
+        ->and($procedure)->toContain('in no other dispatch prompt. Never write it into the brief.')
         ->and($procedure)->toContain('No other agent writes the memory.');
 });
 
@@ -56,7 +52,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($memory)->toContain('normal gather records in `## Gathered context` before any dispatch')
         ->and($procedure)->toContain('--limit 3')
         ->and($procedure)->toContain('Known pitfalls to check:')
-        ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error)')
+        ->and($procedure)->toContain('Exit `2` (memory unavailable), exit `1` (usage error), a failed pack, no path')
         ->and($procedure)->toContain(
             'Do not run this procedure for Krang’s assignment review, a skipped role, scoped validation, reporting, or a later review round.',
         )
@@ -77,9 +73,9 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         ->and($memory)->toContain('at least 60 days')
         ->and($memory)->toContain('without an `added` date is not inferred to be stale')
         ->and($memory)->toContain('candidate query, deduplication, or context pack never implies use')
-        ->and($preventive)->toContain('memory stats --offer <slug>…')
+        ->and($preventive)->toContain('memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>')
         ->and($preventive)->toContain('memory stats --use <slug>…')
-        ->and($critical)->toContain('memory stats --offer <slug>…')
+        ->and($critical)->toContain('memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>')
         ->and($critical)->toContain('memory stats --use <slug>…')
         ->and($preventive)->toContain('Source slugs: <id>, …')
         ->and($critical)->toContain('Source slugs: <id>, …')
@@ -93,7 +89,7 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         ->and($critical)->toContain('names a displayed source slug with concrete evidence')
         ->and($preventive)->toContain(
             'After the recipient accepts the non-empty slice, `krang` records exactly its displayed source slugs with '
-            . '`<binary> memory stats --offer <slug>… --run-dir .claude/run`; a failed metrics write is a `note` and never changes the dispatch.',
+            . '`<commands>/_shared/memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>`; a failed metrics write is a `note` and never changes the dispatch.',
         )
         ->and($preventive)->toContain(
             'After a `donatello` handoff names a displayed source slug with concrete evidence, `krang` records that accepted slug with '
@@ -101,7 +97,7 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         )
         ->and($critical)->toContain(
             'After the recipient accepts the non-empty slice, record exactly its displayed source slugs with '
-            . '`<binary> memory stats --offer <slug>… --run-dir .claude/run`; a failed metrics write is a `note` and never changes remediation.',
+            . '`<commands>/_shared/memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>`; a failed metrics write is a `note` and never changes remediation.',
         )
         ->and($critical)->toContain(
             'After the fixing handoff names a displayed source slug with concrete evidence, record that accepted slug with '
@@ -411,4 +407,53 @@ test('a memory entry is krang\'s own text, and a superseded entry is never serve
         ->and($promotion)->toContain('It refuses a digest that is not the digest of the current proposal')
         ->and($promotion)->not->toContain('approved digest')
         ->and($promotion)->toContain('records the label before it refreshes a proposal, and records the rejection');
+});
+
+test('the memory search is one recorded command, and a dispatch that needs it is refused without a record (issue #940)', function (): void {
+    $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+    $preventive = codeReviewMemoryFile('commands/_shared/orchestration/preventive-memory-read.inc');
+    $critical = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
+    $handoff = codeReviewMemoryFile('commands/_shared/orchestration/implementation-handoff.inc');
+
+    expect($memory)->toContain('#### Memory read helper — the read is part of the run')
+        ->and($memory)->toContain('A dispatch that needs the search and has no record of it is refused.')
+        ->and($memory)->toContain('Each check exits `3` until `read` has run.')
+        ->and($memory)->toContain('An offer is recorded only for a lesson that reached a dispatch.')
+        ->and($memory)->toContain('It never creates, changes, or deletes the database.')
+        ->and($preventive)->toContain('`<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
+        ->and($preventive)->toContain('`<commands>/_shared/implementation-handoff.sh new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
+        ->and($critical)->toContain('`<commands>/_shared/memory-read.sh require --phase critical --key r<n> --brief "$BRIEF"')
+        ->and($critical)->toContain('never dispatch before the check passes')
+        ->and($handoff)->toContain('first run the *Preventive memory read* for `donatello`')
+        ->and($handoff)->toContain('`implementation-handoff.sh new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
+        ->and($krang)->toContain('`review-dispatch.sh --require-memory` refuse (exit `3`) a dispatch with no record of it.')
+        ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
+        ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below;')
+        ->and($krang)->toContain('"${BRIEF%.md}.memory-reads"')
+        ->and($krang)->toContain('`rm -f "${BRIEF%.md}".memory-read-* "${BRIEF%.md}".view-*`');
+});
+
+test('the memory search runs from the installed command on both platforms with the run directory of the brief (issue #940)', function (): void {
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
+    $codex = codeReviewMemoryFile('codex/agents/krang.toml');
+    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
+
+    expect($memory)->toContain('it finds the installed binary (`vendor/bin/ai-olympus`, or `bin/ai-olympus`)')
+        ->and($memory)->toContain('takes the run directory and the database from the path of the brief (`.claude/run`, or `.codex/run` under Codex)')
+        ->and($codex)->toContain('`pack-context.sh`, `memory-read.sh`, `check-handoff.sh`')
+        ->and($codex)->toContain(
+            '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
+        )
+        ->and($helper)->toContain('BRIEF_RE=\'^\\.(claude|codex)/run/[A-Za-z0-9._-]{1,64}\\.md$\'')
+        ->and($helper)->toContain('elif [[ -x vendor/bin/ai-olympus ]]')
+        ->and($helper)->toContain('elif [[ -x bin/ai-olympus ]]')
+        ->and($helper)->not->toContain('memory add');
+});
+
+test('the memory read stays advisory: every failure is a recorded status, never a stop (issue #940)', function (): void {
+    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
+
+    expect($helper)->toContain('status: matched | none | unavailable | usage | pack-failed | no-terms')
+        ->and($helper)->toContain('match are each recorded as the `status` of the record and never stop the run. `read` exits 0 for all of them.');
 });

@@ -9,6 +9,7 @@ usage() {
   printf '%s\n' '       review-dispatch.sh --verify-scenarios-at-head <commit> <round-plan.json> <round-report.json>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-rendered-scenarios <round-report.json> <review-record.md>' >&2
   printf '%s\n' '       review-dispatch.sh --coverage-ci <default-manifest.json> <pr.json> <pinned> <checked-out-sha|empty>' >&2
+  printf '%s\n' '       review-dispatch.sh --require-memory <brief> <round-key> <run|skip>' >&2
 }
 
 DB_RE='(^|/)(database|migrations|models|repositories|modelmanagers)/|(^|/)config/(database|cache)\.php$|\.sql$'
@@ -65,6 +66,18 @@ verify_heads() {
   fi
   printf 'blocked=%s\n' "$reason" >&2
   return 1
+}
+
+# The first review round dispatches only after the code-review memory search of every recipient is recorded:
+# leonardo, and raphael when the selector says run. `memory-read.sh require` owns the check.
+require_memory() {
+  local brief="$1" key="$2" raphael="$3" roles=(--role leonardo)
+  case "$raphael" in
+  run) roles+=(--role raphael) ;;
+  skip) ;;
+  *) printf 'blocked=%s\n' 'the raphael selection must be run or skip' >&2; return 1 ;;
+  esac
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/memory-read.sh" require --phase review --key "$key" --brief "$brief" "${roles[@]}"
 }
 
 verify_scenarios() {
@@ -523,6 +536,23 @@ PHRASES
   assert_coverage failed "$head" '.statusCheckRollup[0].state = "FAILURE"'
   printf '%s\n' 'ok    CI coverage needs the unique configured check and evidence of the exact checkout'
 
+  mkdir -p "$fixture/.claude/run"
+  (
+    cd "$fixture"
+    code=0
+    bash "$script" --require-memory .claude/run/t.md round1 skip >/dev/null 2>&1 || code=$?
+    [[ "$code" == 3 ]]
+    printf '%s\n' '{"event":"read","phase":"review","role":"leonardo","key":"round1","status":"none","slice":null}' >.claude/run/t.memory-reads
+    bash "$script" --require-memory .claude/run/t.md round1 skip >/dev/null
+    code=0
+    bash "$script" --require-memory .claude/run/t.md round1 run >/dev/null 2>&1 || code=$?
+    [[ "$code" == 3 ]]
+    code=0
+    bash "$script" --require-memory .claude/run/t.md round1 maybe >/dev/null 2>&1 || code=$?
+    [[ "$code" == 1 ]]
+  )
+  printf '%s\n' 'ok    the first review round needs a recorded memory search for each selected recipient'
+
 )
 
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
@@ -531,6 +561,7 @@ if [[ $# == 3 && "$1" == --verify-scenarios ]]; then shift; verify_scenarios "$@
 if [[ $# == 4 && "$1" == --verify-scenarios-at-head ]]; then shift; verify_scenarios_at_head "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-rendered-scenarios ]]; then shift; verify_rendered_scenarios "$@"; exit 0; fi
 if [[ $# == 5 && "$1" == --coverage-ci ]]; then shift; coverage_ci "$@"; exit 0; fi
+if [[ $# == 4 && "$1" == --require-memory ]]; then shift; require_memory "$@"; exit $?; fi
 
 interactive_off=false
 if [[ "$#" -eq 3 && "$3" == '--interactive-testing-off' ]]; then interactive_off=true
