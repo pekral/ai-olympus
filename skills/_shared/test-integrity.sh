@@ -108,11 +108,15 @@
 #      The working tree is never swapped.
 #   3. Ends `incomplete` (exit 7) when Infection wrote no readable result: it was stopped, it crashed, or it
 #      could not run the tests (for example the test framework is not one it supports). Ends `not-run`
-#      (exit 4) when it generated no mutant for the changed lines: nothing was measured, and zero survivors
+#      (exit 4) when it generated no mutant for the changed lines, or when no test judged a mutant (static
+#      analysis killed them, or they were skipped, ignored, or a syntax error): nothing was measured, and zero survivors
 #      of zero mutants is never a good result.
 #   4. Ends `observed` (exit 0), with survivors or without, once the result is readable. A mutant that the tests
 #      killed, that timed out, or that made the code error counts as caught. A mutant that escaped, or that no
-#      test covers, survived.
+#      test covers, survived. A mutant that static analysis killed, or that was skipped, ignored, or a syntax
+#      error, is not measured: no test judged it. Every mutant lands in exactly one of the three classes, so
+#      caught + survived + not-measured equals the total. A result where they differ ends `incomplete`, and a
+#      result with no caught and no survived mutant ends `not-run`.
 #   5. Writes `<gate-evidence>/mutation/<head>.json` (the tool result) and `<head>.log` (its output). The run
 #      time in seconds is printed in every verdict, `not-run` after a start and `incomplete` included, so the
 #      cost of the check is recorded.
@@ -153,7 +157,7 @@
 #           `scan-verdict=incomplete reason=<reason>`. It never prints the text of a diff line.
 #   mutate  `mutation-check=<observed|not-run|incomplete>`, `reason=<text>` unless observed, `duration-seconds=<n>`
 #           once the tool started. `observed` adds `tier=`, `mutants-total=`, `mutants-caught=`,
-#           `mutants-survived=`, `mutants-not-measured=` (skipped, ignored, or syntax-error mutants),
+#           `mutants-survived=`, `mutants-not-measured=` (killed by static analysis, skipped, ignored, or syntax-error mutants),
 #           `mutants-detail=`, `runner-exit=`, `record=`, and one
 #           `survivor TAB <path> TAB <line> TAB <mutator> TAB <escaped|not-covered> TAB <the changed code>` line per
 #           survivor, at most 50, then `survivors-omitted=<n>` when there are more.
@@ -1055,7 +1059,7 @@ ti_mutate_survivors() {
 ti_mutate() {
   local base='' head='' floor='' command='vendor/bin/infection' top reason tier runner config path
   local status=0 started php_count=0 dir json log counts listed
-  local total killed timeout errored escaped uncovered skipped ignored syntax caught survived
+  local total killed timeout errored escaped uncovered skipped ignored syntax static caught survived unmeasured
   local -a floor_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1148,20 +1152,28 @@ ti_mutate() {
     ti_mutate_stop 7 incomplete "Infection ended with exit status $status and wrote no readable result; its output is in $log"
   fi
   counts="$(jq -r '.stats | [.totalMutantsCount, .killedCount, .timeOutCount, .errorCount, .escapedCount, .notCoveredCount,
-      .skippedCount, .ignoredCount, .syntaxErrorCount] | map((. // 0) | floor | tostring) | @tsv' "$json" 2>/dev/null)" \
+      .skippedCount, .ignoredCount, .syntaxErrorCount, .killedByStaticAnalysisCount]
+      | map((. // 0) | floor | if . < 0 then error("negative count") else tostring end) | @tsv' "$json" 2>/dev/null)" \
     || ti_mutate_stop 7 incomplete "the result of Infection holds a count that is not a number; its output is in $log"
-  IFS=$'\t' read -r total killed timeout errored escaped uncovered skipped ignored syntax <<<"$counts"
+  IFS=$'\t' read -r total killed timeout errored escaped uncovered skipped ignored syntax static <<<"$counts"
   caught=$((killed + timeout + errored))
   survived=$((escaped + uncovered))
-  [[ $((caught + survived)) -gt 0 ]] \
-    || ti_mutate_stop 4 not-run 'Infection generated no mutant for the changed lines, so nothing was measured'
+  unmeasured=$((skipped + ignored + syntax + static))
+  [[ $((caught + survived + unmeasured)) -eq "$total" ]] \
+    || ti_mutate_stop 7 incomplete "the counts of Infection do not add up to its total of $total mutants, so a counter is unknown; its output is in $log"
+  if [[ $((caught + survived)) -eq 0 ]]; then
+    [[ "$unmeasured" -gt 0 ]] \
+      || ti_mutate_stop 4 not-run 'Infection generated no mutant for the changed lines, so nothing was measured'
+    ti_mutate_stop 4 not-run "no test judged a mutant: $unmeasured were killed by static analysis, skipped, ignored, or a syntax error, so nothing was measured"
+  fi
   reason="$(ti_mutate_survivors "$json" "$top")" \
     || ti_mutate_stop 7 incomplete "the result of Infection holds a survivor that cannot be read; its output is in $log"
   listed="$(jq -r '[(.escaped // []), (.uncovered // [])] | map(length) | add' "$json" 2>/dev/null)" || listed=0
 
   printf 'mutation-check=observed\ntier=%s\nmutants-total=%s\nmutants-caught=%s\nmutants-survived=%s\n' "$tier" "$total" "$caught" "$survived"
-  printf 'mutants-not-measured=%s\nmutants-detail=killed:%s,timed-out:%s,errored:%s,escaped:%s,not-covered:%s\n' \
-    "$((skipped + ignored + syntax))" "$killed" "$timeout" "$errored" "$escaped" "$uncovered"
+  printf 'mutants-not-measured=%s\nmutants-detail=killed:%s,timed-out:%s,errored:%s,escaped:%s,not-covered:%s,' \
+    "$unmeasured" "$killed" "$timeout" "$errored" "$escaped" "$uncovered"
+  printf 'killed-by-static-analysis:%s,skipped:%s,ignored:%s,syntax-error:%s\n' "$static" "$skipped" "$ignored" "$syntax"
   printf 'duration-seconds=%s\nrunner-exit=%s\nrecord=%s/%s\n' "$TI_MUTATE_DURATION" "$status" "$top" "$json"
   [[ -z "$reason" ]] || printf '%s\n' "$reason"
   if [[ "$listed" =~ ^[0-9]+$ && "$listed" -gt "$TI_MUTATE_LISTED" ]]; then
@@ -2185,6 +2197,13 @@ printf '%s\n' "$*" >>"$TI_STUB_CALLS"
 case "${TI_STUB_MODE:-ok}" in
 crash) exit 1 ;;
 zero) printf '{"stats":{"totalMutantsCount":0},"escaped":[],"uncovered":[]}' >"$json" ;;
+static) printf '{"stats":{"totalMutantsCount":4,"killedCount":1,"killedByStaticAnalysisCount":2,"escapedCount":1},"escaped":[],"uncovered":[]}' >"$json" ;;
+staticonly) printf '{"stats":{"totalMutantsCount":3,"killedByStaticAnalysisCount":3},"escaped":[],"uncovered":[]}' >"$json" ;;
+others) printf '{"stats":{"totalMutantsCount":6,"killedCount":1,"skippedCount":2,"ignoredCount":1,"syntaxErrorCount":1,"escapedCount":1},"escaped":[],"uncovered":[]}' >"$json" ;;
+othersonly) printf '{"stats":{"totalMutantsCount":4,"skippedCount":2,"ignoredCount":1,"syntaxErrorCount":1},"escaped":[],"uncovered":[]}' >"$json" ;;
+mismatch) printf '{"stats":{"totalMutantsCount":6,"killedCount":2,"escapedCount":1,"notCoveredCount":1},"escaped":[],"uncovered":[]}' >"$json" ;;
+unknown) printf '{"stats":{"totalMutantsCount":4,"killedCount":2,"escapedCount":1,"futureCount":1},"escaped":[],"uncovered":[]}' >"$json" ;;
+negative) printf '{"stats":{"totalMutantsCount":2,"killedCount":3,"skippedCount":-1},"escaped":[],"uncovered":[]}' >"$json" ;;
 many)
   jq -n --arg top "$PWD" '{stats: {totalMutantsCount: 52, killedCount: 0, escapedCount: 52},
     escaped: [range(52) | {mutator: {mutatorName: "X", originalFilePath: ($top + "/src/Calc.php"), originalStartLine: .}, diff: "-a\n+b\n"}]}' >"$json" ;;
@@ -2248,6 +2267,31 @@ ti_selftest_mutate() {
   ti_assert 'mutate: no mutant means nothing was measured, with exit 4' ti_equals "$TI_RC" 4
   ti_assert 'mutate: no mutant is reported as not run' ti_contains "$TI_OUT" 'mutation-check=not-run'
   ti_assert 'mutate: no mutant says nothing was measured' ti_contains "$TI_OUT" 'nothing was measured'
+
+  TI_STUB_MODE=static ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL --command 'vendor/bin/infection --static-analysis-tool=phpstan'
+  ti_assert 'mutate: a mutant killed by static analysis is observed, not lost' ti_equals "$(sed -n 1p <<<"$TI_OUT")" 'mutation-check=observed'
+  ti_assert 'mutate: a mutant killed by static analysis is not caught by a test' ti_contains "$TI_OUT" $'\nmutants-caught=1\n'
+  ti_assert 'mutate: a mutant killed by static analysis is not measured' ti_contains "$TI_OUT" $'\nmutants-not-measured=2\n'
+  ti_assert 'mutate: the detail names the mutants killed by static analysis' ti_contains "$TI_OUT" 'killed-by-static-analysis:2'
+  ti_assert 'mutate: caught, survived, and not measured add up to the total' \
+    ti_equals "$(awk -F= '/^mutants-(caught|survived|not-measured)=/ { n += $2 } /^mutants-total=/ { t = $2 } END { print (n == t) }' <<<"$TI_OUT")" 1
+  TI_STUB_MODE=staticonly ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL --command 'vendor/bin/infection --static-analysis-tool=phpstan'
+  ti_assert 'mutate: only static analysis killed mutants is not run, with exit 4' ti_equals "$TI_RC" 4
+  ti_assert 'mutate: only static analysis killed mutants says no test judged one' ti_contains "$TI_OUT" 'no test judged a mutant: 3 were killed by static analysis'
+  ti_assert 'mutate: only static analysis killed mutants is not reported as no mutant generated' ti_not ti_contains "$TI_OUT" 'generated no mutant'
+  TI_STUB_MODE=others ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: skipped, ignored, and syntax-error mutants are not measured' ti_contains "$TI_OUT" $'\nmutants-not-measured=4\n'
+  ti_assert 'mutate: the detail names the skipped, ignored, and syntax-error mutants' ti_contains "$TI_OUT" 'skipped:2,ignored:1,syntax-error:1'
+  TI_STUB_MODE=othersonly ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: only skipped, ignored, and syntax-error mutants is not run, with exit 4' ti_equals "$TI_RC" 4
+  ti_assert 'mutate: only skipped, ignored, and syntax-error mutants is not reported as no mutant generated' ti_not ti_contains "$TI_OUT" 'generated no mutant'
+  TI_STUB_MODE=mismatch ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: counts that do not add up to the total end incomplete, with exit 7' ti_equals "$TI_RC" 7
+  ti_assert 'mutate: counts that do not add up are never observed' ti_not ti_contains "$TI_OUT" 'mutation-check=observed'
+  TI_STUB_MODE=unknown ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a counter the script does not know ends incomplete' ti_equals "$TI_RC" 7
+  TI_STUB_MODE=negative ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a negative count ends incomplete' ti_equals "$TI_RC" 7
 
   TI_STUB_MODE=many ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
   ti_assert 'mutate: a long list of survivors is cut at 50 lines' ti_equals "$(grep -c $'^survivor\t' <<<"$TI_OUT")" 50
