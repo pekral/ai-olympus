@@ -4,7 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- 🐛 **Fixed**: A code review no longer accepts *the UI has no path for this action* as a local limitation. Only an environment limitation qualifies, such as a service with no local runtime or a production-only integration. The tester backs an absence claim with a search of the routes and the UI places it checked, and a scenario whose main action ran outside the UI is `Blocked`. The orchestrator verifies each limitation with its own check, and `review-dispatch.sh --verify-scenarios` refuses a limitation without `evidence` and every limitation that claims a missing UI path or control. Per direct request.
+- 🐛 **Fixed**: A code review no longer accepts *the UI has no path for this action* as a local limitation. Only an environment limitation qualifies, such as a service with no local runtime or a production-only integration. The tester backs an absence claim with a search of the routes and the UI places it checked, and a scenario whose main action ran outside the UI is `Blocked`. The orchestrator verifies each limitation with its own check, and `review-dispatch.sh --verify-scenarios` refuses a limitation without `evidence` and a limitation that matches a known missing-UI-path phrasing in English or Czech. Per direct request.
 
 - ✨ **Added**: Each technical review round creates a new PR artifact, reads all earlier versions alongside Jira comments and falls back to a conversation review only when Artifacts is unavailable. The original review remains unchanged.
 
