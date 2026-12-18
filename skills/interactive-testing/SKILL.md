@@ -210,7 +210,7 @@ A sentence such as *the UI has no path or control for X* is an absence claim. Re
 
 When the front end lives outside the repository and the search cannot prove the absence, the absence is not a fact: the scenario stays `Blocked` with the step that settles it. A proven absence that the assignment requires is a finding (`Failed`). Neither is a local limitation (`@rules/code-review/general.md` *What a code review checks, and nothing else*).
 
-**The main action of a browser scenario runs in the UI.** This applies to a scenario or criterion whose channel is the browser; an HTTP or console scenario of *Backend API changes* keeps its own channel. When the main action of a browser scenario ran through code, `tinker`, a facade, a console command, or a direct HTTP call, the scenario is not done: its verdict is `Blocked`, never `Partial`, and never `Not verified` with a local limitation. Data prepared before the walkthrough (*Missing test data*) is not the main action.
+**The main action of a browser scenario runs in the UI.** This applies to a scenario or criterion whose channel is the browser; an HTTP scenario of *Backend API changes* and a console-command scenario keep their own channel. When the main action of a browser scenario ran through code, `tinker`, a facade, a console command, or a direct HTTP call, the scenario is not done: its verdict is `Blocked`, never `Partial`, and never `Not verified` with a local limitation. Data prepared before the walkthrough (*Missing test data*) is not the main action.
 
 ## Browser tabs
 

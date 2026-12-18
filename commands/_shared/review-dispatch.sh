@@ -18,16 +18,21 @@ SAFE_NON_DB_RE="$SAFE_RE|(^|/)(resources/|public/)"
 SAFE_NON_UI_RE="$SAFE_RE|$DB_RE"
 # An absence claim about the application ("the UI has no path for X") is never an
 # environment limitation: it is a finding or an unfinished walkthrough.
-CONTROL_RE='(path|control|button|action|option|link|menu)s?\b'
-ABSENCE_RE="\\bno( [a-z-]+){0,3} $CONTROL_RE"
-ABSENCE_RE+="|\\b(ui|user interface|frontend|front-end|screen|page)\\b( [a-z']+){0,2} (lacks|does not|doesn't|has no|offers no|provides no|exposes no)( [a-z-]+){0,4} $CONTROL_RE"
-ABSENCE_RE+='|\bno (ui|user interface)\b( [a-z]+)? (exists|for|to)\b'
-ABSENCE_RE+='|\b(cannot|can.t) be [a-z]+ (from|in|through|via) the (ui|user interface)\b'
-ABSENCE_RE+='|\bnot (possible|available|exposed|doable) (from|in|through|via) the (ui|user interface)\b'
-ABSENCE_RE+='|\bno way\b.* (from|in|through|via) the (ui|user interface|browser)\b'
-ABSENCE_RE+='|\b(ui|rozhraní) (neumožňuje|nenabízí|nemá)'
-ABSENCE_RE+='|(nemá|chybí|neexistuje|není)( [^ ]+){0,3} (ovládací prvek|tlačítk|cest|akc|odkaz|volb)'
-ABSENCE_RE+='|nelze( [^ ]+){0,4} (v|z|přes) (ui|rozhraní)'
+# Every alternative is anchored to the UI or to a UI control, so a missing link from a local
+# mail catcher or a provider with no local runtime stays a valid environment limitation.
+UI_WORD='(ui|user interface)'
+CS_CONTROL='(ovládací prvek|tlačítko|cesta|cestu|akce|akci|odkaz|volba|volbu)([ ,;.]|$)'
+ABSENCE_RE="\\bno( [a-z-]+){0,3} (control|button)s?\\b"
+ABSENCE_RE+="|\\bno $UI_WORD\\b( [a-z]+)? (exists|for|to|path|control|way|route|button|option|action|entry)"
+ABSENCE_RE+="|\\b$UI_WORD\\b( [a-z']+){0,2} (lacks|does not|doesn't|has no|offers no|provides no|exposes no)( [a-z-]+){0,4} (path|control|button|action|option|link|menu|way)s?\\b"
+ABSENCE_RE+="|\\bno( [a-z-]+){0,3} (path|action|option|link|way)s?\\b[^,;.]* (in|on|from|through|via) the $UI_WORD\\b"
+ABSENCE_RE+="|\\b(cannot|can.t) be [a-z]+ (from|in|through|via) the $UI_WORD\\b"
+ABSENCE_RE+="|\\bnot (possible|available|exposed|doable) (from|in|through|via) the $UI_WORD\\b"
+ABSENCE_RE+='|\b(ui|rozhraní) (neumožňuje|nenabízí)'
+ABSENCE_RE+="|(ui|rozhraní|aplikace) nemá( [^ ,;.]+){0,2} $CS_CONTROL"
+ABSENCE_RE+="|v (ui|rozhraní|aplikaci) (není|neexistuje|chybí)( [^ ,;.]+){0,2} $CS_CONTROL"
+ABSENCE_RE+='|(nelze|nejde)( [^ ,;.]+){0,4} (v|z|přes) (ui|rozhraní)([ ,;.]|$)'
+ABSENCE_RE+='|(v|z|přes) (ui|rozhraní) (nelze|nejde)'
 
 emit() {
   local database="$1" database_reason="$2" raphael="$3" raphael_reason="$4"
@@ -132,7 +137,7 @@ verify_scenarios() {
       "Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data"
     elif any($report[0].scenarios[];
       .verdict == "Not verified"
-      and ([.observation, .exception.reason, .exception.unavailable_prerequisite] | join(" ")
+      and ([.exception.reason, .exception.unavailable_prerequisite] | join(" ")
         | test($absence; "i"))) then
       "a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation"
     elif any($report[0].scenarios[]; .verdict == "Not verified" and (.exception.evidence | nonempty | not)) then
@@ -449,6 +454,16 @@ The app has no local sandbox for the WhatsApp provider.
 The application has no credentials for the payment gateway sandbox locally.
 The frontend has no local build: the SPA lives in a separate repository.
 The provider callback service is not reachable through the frontend proxy locally.
+The external provider sends no unsubscribe link to the local mail catcher.
+The OAuth provider has no local callback path.
+The payment provider offers no sandbox for checkout path testing.
+The status page does not load the provider callback link locally.
+There is no way to start the SMS gateway locally, so the verification code cannot be typed in the browser.
+Platební brána není lokálně dostupná, akce platby proto nejde dokončit.
+Bugsnag není lokálně dostupný pro akceptační kritérium.
+Lokálně chybí SMTP server pro odkaz v e-mailu.
+No local mail catcher runs, so the reset link cannot be opened.
+The local environment has no SMS gateway.
 PHRASES
   jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
