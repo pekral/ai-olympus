@@ -14,14 +14,14 @@ function memoryHelperRoot(): string
     return $root;
 }
 
-function memoryHelperAdd(string $root, string $slug, string $runDirectory): void
+function memoryHelperAdd(string $root, string $slug, string $runDirectory, string $role = 'donatello'): void
 {
     installerWriteFile($root . '/' . $runDirectory . '/' . $slug . '.json', (string) json_encode([
         'added' => '2026-11-11',
         'evidence' => 'PR #9, tests/PathTest.php',
         'lesson' => 'A joined path escaped the project',
         'paths' => ['src/PathJoin.php'],
-        'role' => 'donatello',
+        'role' => $role,
         'rule' => 'Resolve the path and compare its prefix.',
         'slug' => $slug,
         'source' => 'https://example.test/pull/9',
@@ -187,6 +187,25 @@ test('a search that runs after its dispatch is recorded late, reported late, and
         ->and(memoryHelperStats($root, '.claude/run'))->toContain('"offered":0,"slug":"unsafe-path-join"')
         ->and($report)->toBe(
             'critical/r2 donatello: matched; paths 1 (src/PathJoin.php); matched unsafe-path-join, not offered; late: searched after its dispatch',
+        );
+
+    installerRemoveDirectory($root);
+});
+
+test('a first-round search after the collect dispatch of the review is recorded late and never offered (issue #940)', function (): void {
+    $root = memoryHelperRoot();
+    memoryHelperAdd($root, 'unsafe-path-join', '.claude/run', 'leonardo');
+    installerWriteFile($root . '/.claude/run/t.dispatches', "leonardo:collect|abc|1|dispatched|2026-12-18T10:00:00Z\n");
+    $review = ['--phase', 'review', '--key', 'round1', '--brief', '.claude/run/t.md', '--role', 'leonardo'];
+
+    [, $record] = memoryHelperRun($root, 'read', ...[...$review, '--path', 'src/PathJoin.php']);
+    memoryHelperRun($root, 'offer', ...$review);
+    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+
+    expect($record)->toContain('"status":"matched"')->toContain('"late":true')
+        ->and(memoryHelperStats($root, '.claude/run'))->toContain('"offered":0,"slug":"unsafe-path-join"')
+        ->and($report)->toBe(
+            'review/round1 leonardo: matched; paths 1 (src/PathJoin.php); matched unsafe-path-join, not offered; late: searched after its dispatch',
         );
 
     installerRemoveDirectory($root);

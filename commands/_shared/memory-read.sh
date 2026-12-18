@@ -52,12 +52,12 @@
 # `late: searched after its dispatch`. It prints `no code-review memory search recorded` when the record holds no search.
 #
 # Dispatch ledger (`<brief>.dispatches`, `role|head|round|state|time`, the run's own record of what it dispatched)
-#   The search of each dispatch maps to one ledger key: implementation to `donatello:impl`, review `round<k>` to
-#   `leonardo:cr` round `k`, and critical `r<n>` to `donatello:fix` round `n`, the `iteration` of the review round
-#   whose Critical finding the fix answers. Another key maps to no line. The ledger outlives no run, so a loop state
-#   that an earlier run left behind never makes this run owe a search.
+#   The search of each dispatch maps to its ledger keys: implementation to `donatello:impl`, review `round<k>` to
+#   `leonardo:collect`, `leonardo:cr`, and `raphael` round `k`, and critical `r<n>` to `donatello:fix` round `n`, the
+#   `iteration` of the review round whose Critical finding the fix answers. Another key maps to no line. The ledger
+#   outlives no run, so a loop state that an earlier run left behind never makes this run owe a search.
 #   `dispatched` exits 0 when the ledger holds a `dispatched` line for the key, and 3 when it holds none.
-#   `read` marks the record `late` when the last ledger line of the key is neither `failed` nor `skipped`.
+#   `read` marks the record `late` when the last ledger line of one of those keys is neither `failed` nor `skipped`.
 #
 # Exit codes
 #   0  done (read, offer) or every role has a record (require)
@@ -180,23 +180,21 @@ json_list() {
   fi
 }
 
-# dispatch_states — the state of each line of this run's dispatch ledger for the dispatch of the search, in order.
+# dispatch_states — `<role>|<state>` of each line of this run's dispatch ledger for the dispatch of the search.
 dispatch_states() {
-  local ledger="$STEM.dispatches" role round=''
+  local ledger="$STEM.dispatches" roles round=''
   [[ -f "$ledger" ]] || return 0
   case "$PHASE" in
-  implementation) role=donatello:impl ;;
-  review) [[ "$KEY" =~ ^round([1-9][0-9]{0,2})$ ]] || return 0; role=leonardo:cr round="${BASH_REMATCH[1]}" ;;
-  critical) [[ "$KEY" =~ ^r([1-9][0-9]{0,2})$ ]] || return 0; role=donatello:fix round="${BASH_REMATCH[1]}" ;;
+  implementation) roles=donatello:impl ;;
+  review) [[ "$KEY" =~ ^round([1-9][0-9]{0,2})$ ]] || return 0; roles='leonardo:collect leonardo:cr raphael' round="${BASH_REMATCH[1]}" ;;
+  critical) [[ "$KEY" =~ ^r([1-9][0-9]{0,2})$ ]] || return 0; roles=donatello:fix round="${BASH_REMATCH[1]}" ;;
   esac
-  awk -F'|' -v role="$role" -v round="$round" '$1 == role && (round == "" || $3 == round) { print $4 }' "$ledger"
+  awk -F'|' -v roles=" $roles " -v round="$round" 'index(roles, " " $1 " ") && (round == "" || $3 == round) { print $1 "|" $4 }' "$ledger"
 }
 
-# is_late — true when the dispatch of the search is already in flight or done, so the search comes after it.
+# is_late — true when a dispatch of the search is already in flight or done, so the search comes after it.
 is_late() {
-  local state
-  state="$(dispatch_states | tail -n 1)"
-  [[ -n "$state" && "$state" != failed && "$state" != skipped* ]]
+  dispatch_states | awk -F'|' '{ last[$1] = $2 } END { for (role in last) if (last[role] != "failed" && last[role] !~ /^skipped/) exit 0; exit 1 }'
 }
 
 # record_read <role> <status> <slugs csv> <slice or empty> — appends the record and prints it.
@@ -352,7 +350,7 @@ cmd_dispatched() {
   parse "$@"
   validate no-role
   states="$(dispatch_states)"
-  grep -qx dispatched <<<"$states" || exit 3
+  grep -q '|dispatched$' <<<"$states" || exit 3
 }
 
 cmd_report() {
@@ -552,6 +550,13 @@ FAKE
   out="$(run none read --phase review --key round1 --brief .claude/run/t.md --role raphael --path src/A.php)"
   if test "$(jq -r .late <<<"$out")" == true && "$script" dispatched --phase implementation --brief "$brief" \
     && test "$(run none read --phase review --key round2 --brief "$brief" --role leonardo --path src/A.php | jq -r .late)" == false; then check 0; else check 1; fi
+
+  CHECK_NAME='a first-round search after the collect dispatch is late and never offered, whatever the walkthrough did'
+  printf '%s\n' 'leonardo:collect|abc|1|dispatched|2026-12-18T10:00:00Z' 'raphael|abc|1|failed|2026-12-18T10:01:00Z' >"$dispatches"
+  out="$(run match read --phase review --key round1 --brief "$brief" --role leonardo --path src/A.php)"
+  : >"$FAKE_LOG"
+  run match offer --phase review --key round1 --brief "$brief" --role leonardo
+  if test "$(jq -r .late <<<"$out")" == true && test ! -s "$FAKE_LOG"; then check 0; else check 1; fi
   rm -f "$dispatches"
 
   CHECK_NAME='the report names each search with its role, paths, and offered slugs or none matched'
