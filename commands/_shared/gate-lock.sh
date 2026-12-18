@@ -616,10 +616,8 @@ self_test() {
 
   # --- A dead holder ----------------------------------------------------------------
   local dead
-  sh -c 'exit 0' &
-  dead=$!
-  wait "$dead" || true
   mkdir -p "$lock"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$lock/holder"
   code=0; status_of || code=$?
   check 'status reports a dead holder and exits 10' "$([[ "$code" -eq 10 && "$(jq -r .state <<<"$OUT")" == dead ]] && echo pass)"
@@ -630,6 +628,7 @@ self_test() {
 
   # The ledger goes into a public PR body: it names another project, never its path or command.
   mkdir -p "$lock"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=%s\n' "$dead" "$(gate_now)" "$(date +%s)" "$other" 'vendor/bin/pest tests/PrivateClientTest.php' >"$lock/holder"
   : >"$audit"
   code=0; "$self" repair --audit "$audit" >/dev/null 2>&1 || code=$?
@@ -638,6 +637,7 @@ self_test() {
 
   # Repair refuses before it changes anything when its audit line could not be written.
   mkdir -p "$lock"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$lock/holder"
   : >"$audit"
   chmod 444 "$audit"
@@ -659,6 +659,7 @@ self_test() {
   printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/stub/audit-trail.sh"
   chmod +x "$tmp/stub/"*.sh
   mkdir -p "$lock"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$lock/holder"
   : >"$audit"
   code=0; OUT="$("$tmp/stub/gate-lock.sh" repair --audit "$audit" 2>/dev/null)" || code=$?
@@ -830,6 +831,7 @@ self_test() {
     want="$kind"
     [[ "$kind" != cpu ]] || want='cpu slot 1'
     mkdir -p "$kind_lock"
+    dead="$(gate_selftest_dead_pid)"
     printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$kind_lock/holder"
     code=0; status_of || code=$?
     check "status reports a dead $kind holder, names its resource, and exits 10" \
@@ -842,6 +844,7 @@ self_test() {
 
   # A repair acts on the locks that need it and leaves a live lock of another resource alone.
   mkdir -p "$(lock_of checkout)" "$(lock_of test-services)"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$(lock_of checkout)/holder"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(gate_now)" "$(date +%s)" >"$(lock_of test-services)/holder"
   code=0; status_of || code=$?
@@ -900,6 +903,7 @@ self_test() {
 
   # --- A lock the repair cannot remove ---------------------------------------------------
   mkdir -p "$lock"
+  dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$lock/holder"
   : >"$audit"
   chmod 555 "$AI_OLYMPUS_LOCK_DIR"

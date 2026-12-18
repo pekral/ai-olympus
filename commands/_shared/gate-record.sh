@@ -1278,3 +1278,13 @@ gate_selftest_manifest() {
 gate_selftest_mode() {
   stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
 }
+
+# The PID of a process that has just exited. Take a new one for each holder file: the system can
+# give an older one to a new process, and the lock then counts as live.
+gate_selftest_dead_pid() {
+  local pid
+  true &
+  pid=$!
+  wait "$pid" || true
+  printf '%s' "$pid"
+}
