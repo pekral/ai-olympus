@@ -16,6 +16,7 @@
 #   memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
 #   memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
 #   memory-read.sh report  --brief <brief>
+#   memory-read.sh dispatched --phase <phase> --brief <brief> [--key <key>]
 #   memory-read.sh --self-test
 #
 #   --brief   the relative path `.claude/run/<slug>.md` (`.codex/run/<slug>.md` under Codex). The run directory,
@@ -31,11 +32,13 @@
 #   2. `pack-context.sh pack` with a request this script builds itself (classifier `llm`, `learnings` only).
 #   3. The slice file `<brief>.memory-read-<role>-<phase>-<key>.md`, headed `## Project memory — <role>`.
 #   4. One record line in `<brief>.memory-reads` and one audit line (`memory-read`, or `note` for a failure).
+#   The record is `late` when the dispatch the search serves is already on this run's dispatch ledger: the search ran
+#   after its dispatch, so its lessons reached no recipient. `offer` records nothing for a late record.
 #   Memory stays advisory: an unavailable memory (exit 2), a usage error (exit 1), a failed pack, no terms, and no
 #   match are each recorded as the `status` of the record and never stop the run. `read` exits 0 for all of them.
 #
 # Record (`<brief>.memory-reads`, one JSON object per line, append-only)
-#   {"event":"read","phase","role","key","status","paths":[],"symbols":[],"slugs":[],"slice":null|path,"at"}
+#   {"event":"read","phase","role","key","status","paths":[],"symbols":[],"slugs":[],"slice":null|path,"late":bool,"at"}
 #   {"event":"offer","phase","role","key","slugs":[],"status":"recorded|failed","at"}
 #   status: matched | none | unavailable | usage | pack-failed | no-terms
 #
@@ -44,13 +47,22 @@
 # `offer` runs `ai-olympus memory stats --offer <slugs>` once, only for a `matched` record of the dispatch that
 # the caller reports accepted; a second call and a record with no match change nothing. Its exit is always 0.
 # `report` prints one line for each search of the record, for the final report of the run: the phase and key, the
-# role, the status, the paths and symbols, and the slugs offered, or `none matched`. It prints
-# `no code-review memory search recorded` when the record holds no search.
+# role, the status, the paths and symbols, and the slugs offered, or `none matched`. An offer whose statistics write
+# failed still reads `offered`, followed by `(offer statistics not recorded)`, and a late search ends with
+# `late: searched after its dispatch`. It prints `no code-review memory search recorded` when the record holds no search.
+#
+# Dispatch ledger (`<brief>.dispatches`, `role|head|round|state|time`, the run's own record of what it dispatched)
+#   The search of each dispatch maps to one ledger key: implementation to `donatello:impl`, review `round<k>` to
+#   `leonardo:cr` round `k`, and critical `r<n>` to `donatello:fix` round `n`, the `iteration` of the review round
+#   whose Critical finding the fix answers. Another key maps to no line. The ledger outlives no run, so a loop state
+#   that an earlier run left behind never makes this run owe a search.
+#   `dispatched` exits 0 when the ledger holds a `dispatched` line for the key, and 3 when it holds none.
+#   `read` marks the record `late` when the last ledger line of the key is neither `failed` nor `skipped`.
 #
 # Exit codes
 #   0  done (read, offer) or every role has a record (require)
 #   1  usage error
-#   3  require: a role has no record of its search
+#   3  require: a role has no record of its search; dispatched: this run's ledger holds no dispatch for the key
 #   4  self-test failure
 set -euo pipefail
 
@@ -68,6 +80,7 @@ Usage: memory-read.sh read    --phase <implementation|review|critical> --brief <
        memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
        memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
        memory-read.sh report  --brief <brief>
+       memory-read.sh dispatched --phase <phase> --brief <brief> [--key <key>]
        memory-read.sh --self-test
 EOF
 }
@@ -121,6 +134,7 @@ validate() {
   esac
   [[ "$KEY" =~ $KEY_RE ]] || die "the key must match $KEY_RE"
   validate_brief
+  [[ "${1:-}" != no-role ]] || return 0
 
   [[ ${#ROLES[@]} -gt 0 ]] || die 'at least one --role is required'
   for role in "${ROLES[@]}"; do
@@ -166,17 +180,38 @@ json_list() {
   fi
 }
 
+# dispatch_states — the state of each line of this run's dispatch ledger for the dispatch of the search, in order.
+dispatch_states() {
+  local ledger="$STEM.dispatches" role round=''
+  [[ -f "$ledger" ]] || return 0
+  case "$PHASE" in
+  implementation) role=donatello:impl ;;
+  review) [[ "$KEY" =~ ^round([1-9][0-9]{0,2})$ ]] || return 0; role=leonardo:cr round="${BASH_REMATCH[1]}" ;;
+  critical) [[ "$KEY" =~ ^r([1-9][0-9]{0,2})$ ]] || return 0; role=donatello:fix round="${BASH_REMATCH[1]}" ;;
+  esac
+  awk -F'|' -v role="$role" -v round="$round" '$1 == role && (round == "" || $3 == round) { print $4 }' "$ledger"
+}
+
+# is_late — true when the dispatch of the search is already in flight or done, so the search comes after it.
+is_late() {
+  local state
+  state="$(dispatch_states | tail -n 1)"
+  [[ -n "$state" && "$state" != failed && "$state" != skipped* ]]
+}
+
 # record_read <role> <status> <slugs csv> <slice or empty> — appends the record and prints it.
 record_read() {
-  local role="$1" status="$2" slugs="$3" slice="$4" line slug_list=()
+  local role="$1" status="$2" slugs="$3" slice="$4" line slug_list=() late=false
   [[ -z "$slugs" ]] || IFS=',' read -r -a slug_list <<<"$slugs"
+  ! is_late || late=true
   line="$(jq -cn --arg phase "$PHASE" --arg role "$role" --arg key "$KEY" --arg status "$status" --arg slice "$slice" \
-    --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
+    --argjson late "$late" --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
     --argjson symbols "$(json_list "${SYMBOLS[@]+"${SYMBOLS[@]}"}")" --argjson slugs "$(json_list "${slug_list[@]+"${slug_list[@]}"}")" \
     '{event: "read", phase: $phase, role: $role, key: $key, status: $status, paths: $paths, symbols: $symbols,
-      slugs: $slugs, slice: (if $slice == "" then null else $slice end), at: $at}')"
+      slugs: $slugs, slice: (if $slice == "" then null else $slice end), late: $late, at: $at}')"
   printf '%s\n' "$line" >>"$LEDGER"
   printf '%s\n' "$line"
+  [[ "$late" == false ]] || audit note "code-review memory read for $role ($PHASE, $KEY)" "late: searched after its dispatch; no lesson reached it"
   case "$status" in
   matched | none) audit memory-read "$RUN_DIR/code-review-memory.sqlite ($PHASE read for $role)" "${slugs:-none matched}" ;;
   *) audit note "code-review memory read for $role ($PHASE)" "no lessons offered: $status; the dispatch continues without memory" ;;
@@ -295,7 +330,7 @@ cmd_offer() {
   validate
   [[ ${#ROLES[@]} -eq 1 ]] || die 'offer takes one role'
   record="$(latest "${ROLES[0]}" read)"
-  [[ -n "$record" && "$(jq -r .status <<<"$record")" == matched ]] || return 0
+  [[ -n "$record" && "$(jq -r '.status + " " + (.late // false | tostring)' <<<"$record")" == 'matched false' ]] || return 0
   [[ -z "$(latest "${ROLES[0]}" offer)" ]] || return 0
   while IFS= read -r slug; do offer+=(--offer "$slug"); done < <(jq -r '.slugs[]' <<<"$record")
   if resolve_binary; then
@@ -312,6 +347,14 @@ cmd_offer() {
     '{event: "offer", phase: $phase, role: $role, key: $key, slugs: $slugs, status: $status, at: $at}' >>"$LEDGER"
 }
 
+cmd_dispatched() {
+  local states
+  parse "$@"
+  validate no-role
+  states="$(dispatch_states)"
+  grep -qx dispatched <<<"$states" || exit 3
+}
+
 cmd_report() {
   [[ $# -eq 2 && "$1" == --brief ]] || { usage; exit 1; }
   BRIEF="$2"
@@ -326,14 +369,16 @@ cmd_report() {
     | [.[] | select(.event == "read")]
     | if length == 0 then "no code-review memory search recorded" else .[]
       | . as $read
-      | ([$all[] | select(.event == "offer" and .phase == $read.phase and .role == $read.role and .key == $read.key
-          and .status == "recorded")] | last) as $offer
+      | ([$all[] | select(.event == "offer" and .phase == $read.phase and .role == $read.role and .key == $read.key)]
+          | last) as $offer
       | "\(.phase)/\(.key) \(.role): \(.status); paths \(.paths | length) (\(.paths | list))"
         + (if (.symbols | length) > 0 then "; symbols \(.symbols | list)" else "" end)
         + "; " + (if $offer != null then "offered \($offer.slugs | list)"
+            + (if $offer.status != "recorded" then " (offer statistics not recorded)" else "" end)
           elif .status == "matched" then "matched \(.slugs | list), not offered"
           elif .status == "none" then "none matched"
           else "no lessons offered" end)
+        + (if .late == true then "; late: searched after its dispatch" else "" end)
       end' "$LEDGER"
 }
 
@@ -475,13 +520,49 @@ FAKE
   run stats-fails offer --phase review --key round9 --brief "$brief" --role leonardo
   if grep -q 'memory stats --offer failed' "$AUDIT_TRAIL_FILE"; then check 0; else check 1; fi
 
+  CHECK_NAME='a search before its dispatch is on time and the dispatch check sees no dispatch yet'
+  local dispatches=.claude/run/t.dispatches
+  code=0
+  "$script" dispatched --phase critical --key r4 --brief "$brief" || code=$?
+  out="$(run match read --phase critical --key r4 --brief "$brief" --role donatello --path src/A.php)"
+  if test "$code" -eq 3 && test "$(jq -r .late <<<"$out")" == false; then check 0; else check 1; fi
+
+  CHECK_NAME='a search after its dispatch is recorded late, noted, and never offered'
+  printf '%s\n' 'leonardo:cr|abc|4|delivered|2026-12-18T10:00:00Z' 'donatello:fix|abc|4|dispatched|2026-12-18T10:01:00Z' >"$dispatches"
+  out="$(run match read --phase critical --key r4 --brief "$brief" --role donatello --path src/A.php)"
+  : >"$FAKE_LOG"
+  run match offer --phase critical --key r4 --brief "$brief" --role donatello
+  if test "$(jq -r .late <<<"$out")" == true && test ! -s "$FAKE_LOG" \
+    && grep -q '|note|code-review memory read for donatello (critical, r4)|late: searched after its dispatch' "$AUDIT_TRAIL_FILE" \
+    && test "$(jq -cs '[.[] | select(.event == "offer" and .key == "r4")] | length' .claude/run/t.memory-reads)" -eq 0; then check 0; else check 1; fi
+
+  CHECK_NAME='the dispatch check finds this run'"'"'s fix of the round and no other round'
+  code=0
+  "$script" dispatched --phase critical --key r3 --brief "$brief" || code=$?
+  if "$script" dispatched --phase critical --key r4 --brief "$brief" && test "$code" -eq 3; then check 0; else check 1; fi
+
+  CHECK_NAME='a search after a failed dispatch is on time for the next dispatch'
+  printf '%s\n' 'donatello:fix|abc|4|failed|2026-12-18T10:02:00Z' >>"$dispatches"
+  out="$(run none read --phase critical --key r4 --brief "$brief" --role donatello --path src/A.php)"
+  if test "$(jq -r .late <<<"$out")" == false; then check 0; else check 1; fi
+
+  CHECK_NAME='a first-round search after the review dispatch is late, and the implementation search maps to its dispatch'
+  printf '%s\n' 'donatello:impl|-|1|dispatched|2026-12-18T09:00:00Z' \
+    'donatello:impl|-|1|delivered|2026-12-18T09:30:00Z' 'leonardo:cr|abc|1|dispatched|2026-12-18T10:03:00Z' >>"$dispatches"
+  out="$(run none read --phase review --key round1 --brief .claude/run/t.md --role raphael --path src/A.php)"
+  if test "$(jq -r .late <<<"$out")" == true && "$script" dispatched --phase implementation --brief "$brief" \
+    && test "$(run none read --phase review --key round2 --brief "$brief" --role leonardo --path src/A.php | jq -r .late)" == false; then check 0; else check 1; fi
+  rm -f "$dispatches"
+
   CHECK_NAME='the report names each search with its role, paths, and offered slugs or none matched'
   out="$("$script" report --brief "$brief")"
   if grep -qx 'implementation/initial donatello: matched; paths 1 (src/A.php); offered run-path, adapter-pin' <<<"$out" \
     && grep -qx 'review/round1 leonardo: none; paths 1 (src/A.php); none matched' <<<"$out" \
     && grep -qx 'review/round1 splinter: no-terms; paths 0 (none); no lessons offered' <<<"$out" \
     && grep -qx 'critical/r2 donatello: matched; paths 1 (src/A.php); symbols Foo::bar; matched run-path, adapter-pin, not offered' <<<"$out" \
-    && grep -qx 'review/round9 leonardo: matched; paths 1 (src/A.php); matched run-path, adapter-pin, not offered' <<<"$out"; then check 0; else check 1; fi
+    && grep -qx 'review/round9 leonardo: matched; paths 1 (src/A.php); offered run-path, adapter-pin (offer statistics not recorded)' <<<"$out" \
+    && grep -qx 'critical/r4 donatello: matched; paths 1 (src/A.php); matched run-path, adapter-pin, not offered; late: searched after its dispatch' <<<"$out" \
+    && grep -qx 'review/round1 raphael: none; paths 1 (src/A.php); none matched; late: searched after its dispatch' <<<"$out"; then check 0; else check 1; fi
 
   CHECK_NAME='the report of a run with no search says so'
   if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi
@@ -495,5 +576,6 @@ read) shift; cmd_read "$@" ;;
 require) shift; cmd_require "$@" ;;
 offer) shift; cmd_offer "$@" ;;
 report) shift; cmd_report "$@" ;;
+dispatched) shift; cmd_dispatched "$@" ;;
 *) usage; exit 1 ;;
 esac
