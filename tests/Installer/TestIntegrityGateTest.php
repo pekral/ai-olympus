@@ -240,6 +240,13 @@ test('the mutation check observes only and its self-test covers every verdict', 
         'mutate: a tool that writes no result ends incomplete, with exit 7',
         'mutate: an incomplete check still records its run time',
         'mutate: no mutant means nothing was measured, with exit 4',
+        'mutate: a mutant killed by static analysis is not measured',
+        'mutate: only static analysis killed mutants is not run, with exit 4',
+        'mutate: only static analysis killed mutants is not reported as no mutant generated',
+        'mutate: skipped, ignored, and syntax-error mutants are not measured',
+        'mutate: counts that do not add up to the total end incomplete, with exit 7',
+        'mutate: a counter the script does not know ends incomplete',
+        'mutate: a negative count ends incomplete',
         'mutate: a long list of survivors is cut at 50 lines',
         'mutate: a change that is not committed is not run',
         'mutate: a --head that is not HEAD is not run',
@@ -262,6 +269,7 @@ test('one reference owns the observe-only mutation check, and the implementer fi
         ->and($reference)->toContain('**It runs before the pull request, and only for a `CRITICAL` change.**')
         ->and($reference)->toContain('**It only observes.** A surviving mutant, a `not-run` check, and an `incomplete` check never block a pull request.')
         ->and($reference)->toContain('**A check that did not run, or did not finish, is reported as such.**')
+        ->and($reference)->toContain('**Every mutant lands in exactly one class.**')
         ->and($reference)->toContain('**Not verified: whether Infection runs Pest tests.**')
         ->and($reference)->toContain('the check does not switch to it')
         ->and($reference)->toContain('the mutation check above never blocks a review and never makes one not converge')
