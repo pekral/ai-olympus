@@ -4905,21 +4905,41 @@ test('every carrier of the interactive-testing exception keeps it and points to 
 
 test('logging that no local or test environment shows is left out of every scenario report', function (): void {
     $owner = 'Logging that no local or test environment shows is not reported';
+    $skillSection = 'Logging that no local or test environment shows is not a scenario';
     $normalize = static fn (string $path): string => (string) preg_replace('/\s+/', ' ', str_replace(['`', '*', ','], '', crContractText($path)));
+    $rule = $normalize('rules/code-review/general.md');
 
-    expect($normalize('rules/code-review/general.md'))
-        ->toContain($owner)
-        ->toContain('the assignment itself requires the report or the log entry')
-        ->toContain('Behavior that is not logging and that no local environment can run stays a Not verified point')
-        ->not->toContain('a production-only integration such as error reporting');
+    expect($rule)->toContain($owner)
+        ->and($rule)->toContain('the assignment itself requires the report or the log entry')
+        ->and($rule)->toContain('the part carries a security risk the code or a test shows')
+        ->and($rule)->toContain('Behavior that is not logging and that no local environment can run stays a Not verified point')
+        ->and($rule)->toContain('Logging monitoring or error reporting is never an environment limitation');
+
+    foreach ([
+        'rules/code-review/general.md',
+        'commands/_shared/orchestration/review-scenario-contract.inc',
+        'commands/_shared/orchestration/review-only-mode.inc',
+    ] as $limitationCarrier) {
+        expect($normalize($limitationCarrier))->not->toContain('production-only integration such as error reporting');
+    }
 
     foreach ([
         'commands/_shared/orchestration/review-scenario-contract.inc',
+        'commands/_shared/orchestration/review-only-mode.inc',
         'skills/interactive-testing/SKILL.md',
         'skills/pr-summary/SKILL.md',
     ] as $carrier) {
         expect($normalize($carrier))->toContain($owner);
     }
 
-    expect($normalize('agents/raphael.md'))->toContain('Logging that no environment shows is not a scenario');
+    foreach ([
+        'agents/raphael.md',
+        'skills/interactive-testing/references/affected-parts.md',
+    ] as $pointer) {
+        expect($normalize($pointer))->toContain($skillSection);
+    }
+
+    expect($normalize('skills/interactive-testing/SKILL.md'))
+        ->toContain('## ' . $skillSection)
+        ->toContain('except logging that no local or test environment shows');
 });

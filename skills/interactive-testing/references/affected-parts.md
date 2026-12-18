@@ -22,7 +22,7 @@ Record the source of every part: `CR`, `blast radius`, or `own trace`. A part is
 ## Turn each part into a scenario
 
 1. A part with a user-visible surface becomes a regression scenario. Record its entry point (a URL or a UI path), its preconditions, and its expected unchanged behaviour.
-2. A part without a UI surface is listed as `not testable through the UI`, with the reason. A job whose result no page shows is an example.
+2. A part without a UI surface is listed as `not testable through the UI`, with the reason. A job whose result no page shows is an example. A part that only logs or reports an error and that no local or test environment shows is not listed at all (`@skills/interactive-testing/SKILL.md` *Logging that no local or test environment shows is not a scenario*).
 3. A regression scenario never replaces an assignment scenario. It proves that behaviour the change could affect still works.
 
 ## Walk and report

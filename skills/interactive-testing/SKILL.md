@@ -212,7 +212,7 @@ When the front end lives outside the repository and the search cannot prove the 
 
 **The main action of a browser scenario runs in the UI.** This applies to a scenario or criterion whose channel is the browser; an HTTP scenario of *Backend API changes* and a console-command scenario keep their own channel. When the main action of a browser scenario ran through code, `tinker`, a facade, a console command, or a direct HTTP call, the scenario is not done: its verdict is `Blocked`, never `Partial`, and never `Not verified` with a local limitation. Data prepared before the walkthrough (*Missing test data*) is not the main action.
 
-## Logging that no environment shows is not a scenario
+## Logging that no local or test environment shows is not a scenario
 
 A part of the behavior that only logs, monitors, or reports an error (an error reporter such as Bugsnag or Sentry, a log channel, a metric) is not a scenario when neither the local nor the test environment lets anyone observe it, for example because the reporter sends only in production. Leave it out of the scenario rows, the verdicts, *Untested*, and every report. It never makes a scenario `Partial` or `Not verified`: the scenario takes its verdict from the rest of its behavior.
 
@@ -260,9 +260,9 @@ A scratch script stays inside these limits:
 
 1. Read repository instructions and relevant project memory. Inspect `git status`, current revision, and the requested diff. Do not modify files; switch the checkout only as *Local readiness* allows.
 2. For a merged change, compare its recorded base and head; an empty working-tree diff does not mean there is nothing to test. Include all commits in the requested change, not just the last styling commit.
-3. Turn each requirement and meaningful changed behavior into a row, except logging that no environment shows (*Logging that no environment shows is not a scenario*): preconditions, user actions, expected visible result, persistence check, and relevant viewport/role.
+3. Turn each requirement and meaningful changed behavior into a row, except logging that no local or test environment shows (*Logging that no local or test environment shows is not a scenario*): preconditions, user actions, expected visible result, persistence check, and relevant viewport/role.
 4. Include the main successful flow, validation/empty states, navigation, save/reload behavior, and immediate regressions implied by the diff. Distinguish layout changes from processing or integration behavior outside the assignment.
-5. Build the list of affected parts before the walkthrough, and turn each part with a user-visible surface into a regression scenario, as `@skills/interactive-testing/references/affected-parts.md` states. A part without a UI surface is listed as `not testable through the UI`, with the reason.
+5. Build the list of affected parts before the walkthrough, and turn each part with a user-visible surface into a regression scenario, as `@skills/interactive-testing/references/affected-parts.md` states. A part without a UI surface is listed as `not testable through the UI`, with the reason; logging that no local or test environment shows is not listed.
 6. Record the revision and browser target. If the served checkout/version cannot be established, state that limitation instead of assuming it matches the diff.
 
 ### 2. Prepare the local environment
