@@ -32,8 +32,7 @@ function memoryHelperAdd(string $root, string $slug, string $runDirectory): void
 
     try {
         ob_start();
-        $exitCode = 0;
-        StderrCapture::run(
+        [$exitCode] = StderrCapture::run(
             static fn (): int => Installer::run(
                 ['ai-olympus', 'memory', 'add', '--entry', $runDirectory . '/' . $slug . '.json', '--run-dir', $runDirectory],
             ),
