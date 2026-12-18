@@ -21,6 +21,9 @@ SAFE_NON_UI_RE="$SAFE_RE|$DB_RE"
 # Every alternative is anchored to the UI or to a UI control, so a missing link from a local
 # mail catcher or a provider with no local runtime stays a valid environment limitation.
 UI_WORD='(ui|user interface)'
+# Logging, monitoring, or error reporting is never a local limitation: a part that no local or
+# test environment shows is left out of the scenario, and a required one is judged from code and tests.
+LOGGING_RE='\b(bugsnag|sentry)|\b(logging|logování|monitoring)\b|\berror report(s|ing|er)?\b|\blog (channel|entry|entries|file)s?\b|hlášení chyb|chybové hlášení'
 CS_CONTROL='(ovládací prvek|tlačítko|cesta|cestu|akce|akci|odkaz|volba|volbu)([ ,;.]|$)'
 ABSENCE_RE="\\bno( [a-z-]+){0,3} (control|button)s?\\b"
 ABSENCE_RE+="|\\bno $UI_WORD\\b( [a-z]+)? (exists|for|to|path|control|way|route|button|option|action|entry)"
@@ -71,7 +74,7 @@ verify_scenarios() {
     return 1
   fi
 
-  result="$(jq -r -n --arg absence "$ABSENCE_RE" --slurpfile plan "$plan" --slurpfile report "$report" '
+  result="$(jq -r -n --arg absence "$ABSENCE_RE" --arg logging "$LOGGING_RE" --slurpfile plan "$plan" --slurpfile report "$report" '
     def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
     def head: type == "string" and test("^[0-9a-f]{40}$");
     def round: nonempty;
@@ -140,6 +143,11 @@ verify_scenarios() {
       and ([.exception.reason, .exception.unavailable_prerequisite] | join(" ")
         | test($absence; "i"))) then
       "a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation"
+    elif any($report[0].scenarios[];
+      .verdict == "Not verified"
+      and ([.exception.reason, .exception.unavailable_prerequisite] | join(" ")
+        | test($logging; "i"))) then
+      "logging that no local or test environment shows is left out of the scenario, never a local limitation"
     elif any($report[0].scenarios[]; .verdict == "Not verified" and (.exception.evidence | nonempty | not)) then
       "Not verified needs evidence: the command that shows the local prerequisite unavailable and its result"
     elif any($report[0].scenarios[]; .verdict != "Not verified" and .exception != null) then
@@ -425,6 +433,21 @@ EOF
   while IFS= read -r phrase; do
     jq --arg phrase "$phrase" '(.scenarios[1].exception.reason) = $phrase' "$fixture/scenario-report.json" >"$fixture/scenario-phrase.json"
     if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-phrase.json" 2>&1)"; then
+      printf 'FAIL logging limitation accepted: %s\n' "$phrase" >&2; return 1
+    fi
+    [[ "$output" == $'status=blocked\nreason=logging that no local or test environment shows is left out of the scenario, never a local limitation' ]] \
+      || { printf 'FAIL logging limitation not named: %s\n' "$phrase" >&2; return 1; }
+  done <<'PHRASES'
+Error reporting is production-only; the application provides no local Bugsnag endpoint.
+Lokální aplikace nemá přístup k produkčnímu Bugsnagu.
+Bugsnag není lokálně dostupný pro akceptační kritérium.
+Sentry receives events only in production.
+The production log channel is not available locally.
+Chybové hlášení odchází jen z produkce.
+PHRASES
+  while IFS= read -r phrase; do
+    jq --arg phrase "$phrase" '(.scenarios[1].exception.reason) = $phrase' "$fixture/scenario-report.json" >"$fixture/scenario-phrase.json"
+    if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-phrase.json" 2>&1)"; then
       printf 'FAIL absence claim accepted: %s\n' "$phrase" >&2; return 1
     fi
     [[ "$output" == *'never a local limitation' ]] || { printf 'FAIL absence claim not named: %s\n' "$phrase" >&2; return 1; }
@@ -446,8 +469,8 @@ PHRASES
     output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-phrase.json" 2>&1)" \
       || { printf 'FAIL environment limitation refused: %s\n' "$phrase" >&2; return 1; }
   done <<'PHRASES'
-Error reporting is production-only; the application provides no local Bugsnag endpoint.
-Lokální aplikace nemá přístup k produkčnímu Bugsnagu.
+The application provides no local endpoint for the shipping carrier.
+Lokální aplikace nemá přístup k produkčnímu skladovému systému.
 V aplikaci chybí lokální SMTP služba.
 The WhatsApp app has no local runtime.
 The app has no local sandbox for the WhatsApp provider.
@@ -460,7 +483,7 @@ The payment provider offers no sandbox for checkout path testing.
 The status page does not load the provider callback link locally.
 There is no way to start the SMS gateway locally, so the verification code cannot be typed in the browser.
 Platební brána není lokálně dostupná, akce platby proto nejde dokončit.
-Bugsnag není lokálně dostupný pro akceptační kritérium.
+Dopravce není lokálně dostupný pro akceptační kritérium.
 Lokálně chybí SMTP server pro odkaz v e-mailu.
 No local mail catcher runs, so the reset link cannot be opened.
 The local environment has no SMS gateway.
