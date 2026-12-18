@@ -15,6 +15,7 @@
 #                          [--limit <n>] [--binary <path>]
 #   memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
 #   memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
+#   memory-read.sh report  --brief <brief>
 #   memory-read.sh --self-test
 #
 #   --brief   the relative path `.claude/run/<slug>.md` (`.codex/run/<slug>.md` under Codex). The run directory,
@@ -42,6 +43,9 @@
 # `matched` record has lost its slice file. Otherwise it prints one JSON line per role and exits 0.
 # `offer` runs `ai-olympus memory stats --offer <slugs>` once, only for a `matched` record of the dispatch that
 # the caller reports accepted; a second call and a record with no match change nothing. Its exit is always 0.
+# `report` prints one line for each search of the record, for the final report of the run: the phase and key, the
+# role, the status, the paths and symbols, and the slugs offered, or `none matched`. It prints
+# `no code-review memory search recorded` when the record holds no search.
 #
 # Exit codes
 #   0  done (read, offer) or every role has a record (require)
@@ -63,6 +67,7 @@ Usage: memory-read.sh read    --phase <implementation|review|critical> --brief <
                               [--limit <n>] [--binary <path>]
        memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
        memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
+       memory-read.sh report  --brief <brief>
        memory-read.sh --self-test
 EOF
 }
@@ -98,6 +103,14 @@ parse() {
   done
 }
 
+validate_brief() {
+  [[ "$BRIEF" == "$PWD"/* ]] && BRIEF="${BRIEF#"$PWD"/}"
+  [[ "$BRIEF" =~ $BRIEF_RE ]] || die "the brief must be a relative path that matches $BRIEF_RE"
+  RUN_DIR="${BRIEF%/*}"
+  STEM="${BRIEF%.md}"
+  LEDGER="$STEM.memory-reads"
+}
+
 validate() {
   local role
   case "$PHASE" in
@@ -107,12 +120,7 @@ validate() {
   *) die 'the phase must be implementation, review, or critical' ;;
   esac
   [[ "$KEY" =~ $KEY_RE ]] || die "the key must match $KEY_RE"
-
-  [[ "$BRIEF" == "$PWD"/* ]] && BRIEF="${BRIEF#"$PWD"/}"
-  [[ "$BRIEF" =~ $BRIEF_RE ]] || die "the brief must be a relative path that matches $BRIEF_RE"
-  RUN_DIR="${BRIEF%/*}"
-  STEM="${BRIEF%.md}"
-  LEDGER="$STEM.memory-reads"
+  validate_brief
 
   [[ ${#ROLES[@]} -gt 0 ]] || die 'at least one --role is required'
   for role in "${ROLES[@]}"; do
@@ -304,6 +312,31 @@ cmd_offer() {
     '{event: "offer", phase: $phase, role: $role, key: $key, slugs: $slugs, status: $status, at: $at}' >>"$LEDGER"
 }
 
+cmd_report() {
+  [[ $# -eq 2 && "$1" == --brief ]] || { usage; exit 1; }
+  BRIEF="$2"
+  validate_brief
+  if [[ ! -s "$LEDGER" ]]; then
+    printf '%s\n' 'no code-review memory search recorded'
+    return 0
+  fi
+  jq -rs '
+    def list: if length == 0 then "none" else join(", ") end;
+    . as $all
+    | [.[] | select(.event == "read")]
+    | if length == 0 then "no code-review memory search recorded" else .[]
+      | . as $read
+      | ([$all[] | select(.event == "offer" and .phase == $read.phase and .role == $read.role and .key == $read.key
+          and .status == "recorded")] | last) as $offer
+      | "\(.phase)/\(.key) \(.role): \(.status); paths \(.paths | length) (\(.paths | list))"
+        + (if (.symbols | length) > 0 then "; symbols \(.symbols | list)" else "" end)
+        + "; " + (if $offer != null then "offered \($offer.slugs | list)"
+          elif .status == "matched" then "matched \(.slugs | list), not offered"
+          elif .status == "none" then "none matched"
+          else "no lessons offered" end)
+      end' "$LEDGER"
+}
+
 self_test() (
   local scratch fails=0 out code
   scratch="$(mktemp -d)"
@@ -334,7 +367,7 @@ FAKE
   : >"$AUDIT_TRAIL_FILE"
 
   check() {
-    if "$@"; then printf 'ok    %s\n' "$CHECK_NAME"; else printf 'FAIL  %s\n' "$CHECK_NAME" >&2; fails=$((fails + 1)); fi
+    if [[ "$1" -eq 0 ]]; then printf 'ok    %s\n' "$CHECK_NAME"; else printf 'FAIL  %s\n' "$CHECK_NAME" >&2; fails=$((fails + 1)); fi
   }
   run() { FAKE_MODE="$1" "$script" "${@:2}" --binary ./fake-binary; }
   local brief=.claude/run/t.md
@@ -342,105 +375,116 @@ FAKE
   CHECK_NAME='an unrecorded dispatch is refused until the search ran'
   code=0
   "$script" require --phase implementation --brief "$brief" --role donatello 2>"$scratch/err" || code=$?
-  check test "$code" -eq 3 && grep -q 'no code-review memory search is recorded' "$scratch/err"
+  if test "$code" -eq 3 && grep -q 'no code-review memory search is recorded' "$scratch/err"; then check 0; else check 1; fi
 
   CHECK_NAME='a match writes the slice, the record, and one memory-read audit line'
   out="$(run match read --phase implementation --brief "$brief" --role donatello --path src/A.php)"
-  check test "$(jq -r '.status + " " + (.slugs | join(","))' <<<"$out")" == 'matched run-path,adapter-pin' \
+  if test "$(jq -r '.status + " " + (.slugs | join(","))' <<<"$out")" == 'matched run-path,adapter-pin' \
     && grep -q '^## Project memory — donatello$' .claude/run/t.memory-read-donatello-implementation-initial.md \
     && grep -q '^Known pitfalls to check:$' .claude/run/t.memory-read-donatello-implementation-initial.md \
     && grep -q '^Source slugs: run-path, adapter-pin$' .claude/run/t.memory-read-donatello-implementation-initial.md \
-    && grep -q '|memory-read|' "$AUDIT_TRAIL_FILE" && grep -q 'run-path,adapter-pin' "$AUDIT_TRAIL_FILE"
+    && grep -q '|memory-read|' "$AUDIT_TRAIL_FILE" && grep -q 'run-path,adapter-pin' "$AUDIT_TRAIL_FILE"; then check 0; else check 1; fi
 
   CHECK_NAME='the query is an argv with the run directory, the paths, and the limit 3'
-  check grep -q 'memory query --role donatello --path src/A.php --limit 3 --run-dir .claude/run' "$FAKE_LOG"
+  if grep -q 'memory query --role donatello --path src/A.php --limit 3 --run-dir .claude/run' "$FAKE_LOG"; then check 0; else check 1; fi
 
   CHECK_NAME='the intermediate request, candidates, and package files are removed'
-  check test ! -e .claude/run/t.memory-read-donatello-implementation-initial.request.json \
+  if test ! -e .claude/run/t.memory-read-donatello-implementation-initial.request.json \
     && test ! -e .claude/run/t.memory-read-donatello-implementation-initial.candidates.json \
-    && test ! -e .claude/run/t.memory-read-donatello-implementation-initial.package.json
+    && test ! -e .claude/run/t.memory-read-donatello-implementation-initial.package.json; then check 0; else check 1; fi
 
   CHECK_NAME='the recorded dispatch passes require'
-  check "$script" require --phase implementation --brief "$brief" --role donatello >/dev/null
+  if "$script" require --phase implementation --brief "$brief" --role donatello >/dev/null; then check 0; else check 1; fi
 
   CHECK_NAME='an offer records the displayed slugs once and a second call changes nothing'
   : >"$FAKE_LOG"
   run match offer --phase implementation --brief "$brief" --role donatello
   run match offer --phase implementation --brief "$brief" --role donatello
-  check test "$(grep -c 'memory stats' "$FAKE_LOG")" -eq 1 && grep -q 'memory stats --offer run-path --offer adapter-pin --run-dir .claude/run' "$FAKE_LOG" \
-    && test "$(grep -c '"event":"offer"' .claude/run/t.memory-reads)" -eq 1
+  if test "$(grep -c 'memory stats' "$FAKE_LOG")" -eq 1 && grep -q 'memory stats --offer run-path --offer adapter-pin --run-dir .claude/run' "$FAKE_LOG" \
+    && test "$(grep -c '"event":"offer"' .claude/run/t.memory-reads)" -eq 1; then check 0; else check 1; fi
 
   CHECK_NAME='a record with no match is never offered'
   run none read --phase review --brief "$brief" --role leonardo --path src/A.php >/dev/null
   : >"$FAKE_LOG"
   run none offer --phase review --brief "$brief" --role leonardo
-  check test ! -s "$FAKE_LOG" && test "$(run none require --phase review --brief "$brief" --role leonardo | jq -r .status)" == none
+  if test ! -s "$FAKE_LOG" && test "$(run none require --phase review --brief "$brief" --role leonardo | jq -r .status)" == none; then check 0; else check 1; fi
 
   CHECK_NAME='an unavailable memory is recorded, fails open, and leaves a note'
   out="$(run unavailable read --phase review --brief "$brief" --role raphael --path src/A.php)"
-  check test "$(jq -r .status <<<"$out")" == unavailable && grep -q '|note|code-review memory read for raphael' "$AUDIT_TRAIL_FILE" \
-    && run unavailable require --phase review --brief "$brief" --role raphael >/dev/null
+  if test "$(jq -r .status <<<"$out")" == unavailable && grep -q '|note|code-review memory read for raphael' "$AUDIT_TRAIL_FILE" \
+    && run unavailable require --phase review --brief "$brief" --role raphael >/dev/null; then check 0; else check 1; fi
 
   CHECK_NAME='a usage error of the query is recorded and fails open'
   out="$(run usage read --phase review --brief "$brief" --role baxter --path src/A.php)"
-  check test "$(jq -r .status <<<"$out")" == usage
+  if test "$(jq -r .status <<<"$out")" == usage; then check 0; else check 1; fi
 
   CHECK_NAME='a missing binary is recorded as unavailable'
   out="$("$script" read --phase review --brief "$brief" --role casey --path src/A.php)"
-  check test "$(jq -r .status <<<"$out")" == unavailable
+  if test "$(jq -r .status <<<"$out")" == unavailable; then check 0; else check 1; fi
 
   CHECK_NAME='a read with no path is recorded and runs no query'
   : >"$FAKE_LOG"
   out="$(run match read --phase review --brief "$brief" --role splinter)"
-  check test "$(jq -r .status <<<"$out")" == no-terms && test ! -s "$FAKE_LOG"
+  if test "$(jq -r .status <<<"$out")" == no-terms && test ! -s "$FAKE_LOG"; then check 0; else check 1; fi
 
   CHECK_NAME='the review phase reads several roles in one call'
   out="$(run match read --phase review --key round2 --brief "$brief" --role leonardo --role raphael --path src/A.php)"
-  check test "$(wc -l <<<"$out" | tr -d ' ')" -eq 2
+  if test "$(wc -l <<<"$out" | tr -d ' ')" -eq 2; then check 0; else check 1; fi
 
   CHECK_NAME='a record of round one does not satisfy round two'
   code=0
   "$script" require --phase review --key round3 --brief "$brief" --role leonardo 2>/dev/null || code=$?
-  check test "$code" -eq 3
+  if test "$code" -eq 3; then check 0; else check 1; fi
 
   CHECK_NAME='a lost slice file refuses the dispatch'
   rm -f .claude/run/t.memory-read-donatello-implementation-initial.md
   code=0
   "$script" require --phase implementation --brief "$brief" --role donatello 2>/dev/null || code=$?
-  check test "$code" -eq 3
+  if test "$code" -eq 3; then check 0; else check 1; fi
 
   CHECK_NAME='the critical phase needs a key, takes symbols and a defect kind, and uses limit 5'
   code=0
   "$script" read --phase critical --brief "$brief" --role donatello --path src/A.php 2>/dev/null || code=$?
   : >"$FAKE_LOG"
   out="$(run match read --phase critical --key r2 --brief "$brief" --role donatello --path src/A.php --symbol Foo::bar --category logic --cause-key null-guard)"
-  check test "$code" -eq 1 && grep -q 'memory query --role donatello --path src/A.php --symbol Foo::bar --category logic --cause-key null-guard --limit 5 --run-dir .claude/run' "$FAKE_LOG" \
-    && grep -q '^Earlier solutions of matching findings:$' .claude/run/t.memory-read-donatello-critical-r2.md
+  if test "$code" -eq 1 && grep -q 'memory query --role donatello --path src/A.php --symbol Foo::bar --category logic --cause-key null-guard --limit 5 --run-dir .claude/run' "$FAKE_LOG" \
+    && grep -q '^Earlier solutions of matching findings:$' .claude/run/t.memory-read-donatello-critical-r2.md; then check 0; else check 1; fi
 
   CHECK_NAME='the preventive phases refuse a symbol and a limit'
   code=0
   "$script" read --phase review --brief "$brief" --role leonardo --path src/A.php --symbol Foo 2>/dev/null || code=$?
-  check test "$code" -eq 1
+  if test "$code" -eq 1; then check 0; else check 1; fi
 
   CHECK_NAME='the implementation phase searches for donatello only'
   code=0
   "$script" read --phase implementation --brief "$brief" --role leonardo --path src/A.php 2>/dev/null || code=$?
-  check test "$code" -eq 1
+  if test "$code" -eq 1; then check 0; else check 1; fi
 
   CHECK_NAME='a brief outside the run directory is refused'
   code=0
   "$script" read --phase review --brief ../x.md --role leonardo --path src/A.php 2>/dev/null || code=$?
-  check test "$code" -eq 1
+  if test "$code" -eq 1; then check 0; else check 1; fi
 
   CHECK_NAME='under Codex the run directory is .codex/run'
   : >"$FAKE_LOG"
   run match read --phase implementation --brief .codex/run/t.md --role donatello --path src/A.php >/dev/null
-  check grep -q -- '--run-dir .codex/run' "$FAKE_LOG" && test -f .codex/run/t.memory-reads
+  if grep -q -- '--run-dir .codex/run' "$FAKE_LOG" && test -f .codex/run/t.memory-reads; then check 0; else check 1; fi
 
   CHECK_NAME='a failed offer is a note and the dispatch is unchanged'
   run match read --phase review --key round9 --brief "$brief" --role leonardo --path src/A.php >/dev/null
   run stats-fails offer --phase review --key round9 --brief "$brief" --role leonardo
-  check grep -q 'memory stats --offer failed' "$AUDIT_TRAIL_FILE"
+  if grep -q 'memory stats --offer failed' "$AUDIT_TRAIL_FILE"; then check 0; else check 1; fi
+
+  CHECK_NAME='the report names each search with its role, paths, and offered slugs or none matched'
+  out="$("$script" report --brief "$brief")"
+  if grep -qx 'implementation/initial donatello: matched; paths 1 (src/A.php); offered run-path, adapter-pin' <<<"$out" \
+    && grep -qx 'review/round1 leonardo: none; paths 1 (src/A.php); none matched' <<<"$out" \
+    && grep -qx 'review/round1 splinter: no-terms; paths 0 (none); no lessons offered' <<<"$out" \
+    && grep -qx 'critical/r2 donatello: matched; paths 1 (src/A.php); symbols Foo::bar; matched run-path, adapter-pin, not offered' <<<"$out" \
+    && grep -qx 'review/round9 leonardo: matched; paths 1 (src/A.php); matched run-path, adapter-pin, not offered' <<<"$out"; then check 0; else check 1; fi
+
+  CHECK_NAME='the report of a run with no search says so'
+  if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi
 
   [[ "$fails" -eq 0 ]] || { printf '%s: %d check(s) failed\n' "$PROG" "$fails" >&2; return 4; }
 )
@@ -450,5 +494,6 @@ case "${1:-}" in
 read) shift; cmd_read "$@" ;;
 require) shift; cmd_require "$@" ;;
 offer) shift; cmd_offer "$@" ;;
+report) shift; cmd_report "$@" ;;
 *) usage; exit 1 ;;
 esac

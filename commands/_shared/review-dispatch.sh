@@ -2,9 +2,11 @@
 # Select the inline database lens and optional runtime acceptance for a single-reviewer round.
 set -euo pipefail
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
   printf '%s\n' 'Usage: review-dispatch.sh --files <path|-> [--interactive-testing-off]' >&2
-  printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested>' >&2
+  printf '%s\n' '       review-dispatch.sh --verify-heads <pinned> <live> <reviewed> <run|skip> <tested> <brief> <review-state>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-scenarios <round-plan.json> <round-report.json>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-scenarios-at-head <commit> <round-plan.json> <round-report.json>' >&2
   printf '%s\n' '       review-dispatch.sh --verify-rendered-scenarios <round-report.json> <review-record.md>' >&2
@@ -49,7 +51,7 @@ emit() {
 }
 
 verify_heads() {
-  local pinned="$1" live="$2" reviewed="$3" qa_mode="$4" tested="$5" reason
+  local pinned="$1" live="$2" reviewed="$3" qa_mode="$4" tested="$5" brief="$6" state="$7" reason
   if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
     reason='pinned head missing or invalid'
   elif [[ "$live" != "$pinned" ]]; then
@@ -61,11 +63,42 @@ verify_heads() {
   elif [[ "$qa_mode" != run && ( "$qa_mode" != skip || -n "$tested" ) ]]; then
     reason='invalid Raphael selection or unexpected result'
   else
+    verify_memory "$brief" "$state" "$pinned" "$qa_mode" || return $?
     printf 'verified-head=%s\n' "$pinned"
     return 0
   fi
   printf 'blocked=%s\n' "$reason" >&2
   return 1
+}
+
+# A round is accepted only when its code-review memory searches are on record (issue #940): the first-round search
+# of leonardo in every round, the search of raphael in the first round of the loop, and the search for the fix of a
+# Critical finding that the last recorded round left open once the head has moved past that round.
+verify_memory() {
+  local brief="$1" state="$2" pinned="$3" qa_mode="$4" summary iteration=0 revision='' critical=0 raphael=skip
+  if [[ -z "$state" ]]; then
+    printf 'blocked=%s\n' 'the review state path is missing' >&2
+    return 1
+  fi
+  if [[ -e "$state" ]]; then
+    summary="$(jq -er '[(.iteration // 0), (.revision // ""), ([.findings[]? | select(.severity == "critical"
+      and (.status == "new" or .status == "confirmed" or .status == "needs-verification"))] | length)] | @tsv' "$state" 2>/dev/null)" || {
+      printf 'blocked=%s\n' 'the review state is unreadable' >&2
+      return 1
+    }
+    IFS=$'\t' read -r iteration revision critical <<<"$summary"
+  fi
+  [[ "$iteration" != 0 ]] || raphael="$qa_mode"
+  require_memory "$brief" round1 "$raphael" >/dev/null || {
+    printf 'blocked=%s\n' 'no code-review memory search is recorded for the first review round' >&2
+    return 3
+  }
+  if [[ "$critical" -gt 0 && "$revision" != "$pinned" ]]; then
+    "$HERE/memory-read.sh" require --phase critical --key "r$iteration" --brief "$brief" --role donatello >/dev/null || {
+      printf 'blocked=%s\n' "no code-review memory search is recorded for the fix of the Critical findings of round $iteration" >&2
+      return 3
+    }
+  fi
 }
 
 # The first review round dispatches only after the code-review memory search of every recipient is recorded:
@@ -77,7 +110,7 @@ require_memory() {
   skip) ;;
   *) printf 'blocked=%s\n' 'the raphael selection must be run or skip' >&2; return 1 ;;
   esac
-  "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/memory-read.sh" require --phase review --key "$key" --brief "$brief" "${roles[@]}"
+  "$HERE/memory-read.sh" require --phase review --key "$key" --brief "$brief" "${roles[@]}"
 }
 
 verify_scenarios() {
@@ -340,15 +373,20 @@ self_test() (
   assert_row raphael-reason 'interactive testing switched off for this project'
   printf '%s\n' 'ok    unknown and incomplete inputs select both checks unless interactive testing is off'
 
-  local head=1111111111111111111111111111111111111111 stale=2222222222222222222222222222222222222222
-  output="$(bash "$script" --verify-heads "$head" "$head" "$head" run "$head")"
+  local head=1111111111111111111111111111111111111111 stale=2222222222222222222222222222222222222222 code
+  mkdir -p "$fixture/.claude/run"
+  cd "$fixture"
+  local brief=.claude/run/v.md state=.claude/run/v-state.json ledger=.claude/run/v.memory-reads
+  printf '%s\n' '{"event":"read","phase":"review","role":"leonardo","key":"round1","status":"none","slice":null}' \
+    '{"event":"read","phase":"review","role":"raphael","key":"round1","status":"none","slice":null}' >"$ledger"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" run "$head" "$brief" "$state")"
   [[ "$output" == "verified-head=$head" ]]
-  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '')"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
   [[ "$output" == "verified-head=$head" ]]
   assert_stale() {
     local reason="$1"
     shift
-    if output="$(bash "$script" --verify-heads "$head" "$@" 2>&1)"; then return 1; fi
+    if output="$(bash "$script" --verify-heads "$head" "$@" "$brief" "$state" 2>&1)"; then return 1; fi
     [[ "$output" == "blocked=$reason" ]]
   }
   assert_stale 'pull request head changed or unreadable' "$stale" "$head" run "$head"
@@ -357,9 +395,39 @@ self_test() (
   assert_stale 'Raphael result missing or stale' "$head" "$head" run ''
   assert_stale 'invalid Raphael selection or unexpected result' "$head" "$head" skip "$head"
   assert_stale 'invalid Raphael selection or unexpected result' "$head" "$head" off ''
-  if output="$(bash "$script" --verify-heads '' '' '' run '' 2>&1)"; then return 1; fi
+  if output="$(bash "$script" --verify-heads '' '' '' run '' "$brief" "$state" 2>&1)"; then return 1; fi
   [[ "$output" == 'blocked=pinned head missing or invalid' ]]
+  if output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' 2>&1)"; then return 1; fi
   printf '%s\n' 'ok    selected review evidence must match the pinned and live heads'
+
+  assert_memory_refused() {
+    local reason="$1"
+    shift
+    code=0
+    output="$(bash "$script" --verify-heads "$@" "$brief" "$state" 2>&1)" || code=$?
+    [[ "$code" == 3 && "$output" == *"blocked=$reason" ]]
+  }
+  : >"$ledger"
+  assert_memory_refused 'no code-review memory search is recorded for the first review round' "$head" "$head" "$head" skip ''
+  printf '%s\n' '{"event":"read","phase":"review","role":"leonardo","key":"round1","status":"none","slice":null}' >"$ledger"
+  assert_memory_refused 'no code-review memory search is recorded for the first review round' "$head" "$head" "$head" run "$head"
+  jq -n --arg revision "$stale" '{iteration: 1, revision: $revision, findings: [
+    {finding_id: "r-a", severity: "critical", status: "confirmed"}, {finding_id: "r-b", severity: "medium", status: "new"}]}' >"$state"
+  assert_memory_refused 'no code-review memory search is recorded for the fix of the Critical findings of round 1' \
+    "$head" "$head" "$head" run "$head"
+  printf '%s\n' '{"event":"read","phase":"critical","role":"donatello","key":"r1","status":"none","slice":null}' >>"$ledger"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" run "$head" "$brief" "$state")"
+  [[ "$output" == "verified-head=$head" ]]
+  jq -n --arg revision "$head" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "confirmed"}]}' >"$state"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
+  [[ "$output" == "verified-head=$head" ]]
+  jq -n --arg revision "$stale" '{iteration: 2, revision: $revision, findings: [{finding_id: "r-a", severity: "critical", status: "resolved"}]}' >"$state"
+  output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state")"
+  [[ "$output" == "verified-head=$head" ]]
+  printf '%s\n' 'not json' >"$state"
+  if output="$(bash "$script" --verify-heads "$head" "$head" "$head" skip '' "$brief" "$state" 2>&1)"; then return 1; fi
+  [[ "$output" == 'blocked=the review state is unreadable' ]]
+  printf '%s\n' 'ok    a round is accepted only with the memory searches of the first round and of the last Critical fix'
 
   jq -n --arg head "$head" '{head: $head, round: "round-1", scenarios: [
     {id: "upload-combined", scenario: "Upload one CSV with new and existing contacts.", channel: "browser", input: "CSV upload"},
@@ -556,7 +624,7 @@ PHRASES
 )
 
 if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
-if [[ $# == 6 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
+if [[ $# == 8 && "$1" == --verify-heads ]]; then shift; verify_heads "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-scenarios ]]; then shift; verify_scenarios "$@"; exit 0; fi
 if [[ $# == 4 && "$1" == --verify-scenarios-at-head ]]; then shift; verify_scenarios_at_head "$@"; exit 0; fi
 if [[ $# == 3 && "$1" == --verify-rendered-scenarios ]]; then shift; verify_rendered_scenarios "$@"; exit 0; fi

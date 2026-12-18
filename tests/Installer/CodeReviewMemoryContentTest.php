@@ -422,18 +422,28 @@ test('the memory search is one recorded command, and a dispatch that needs it is
         ->and($memory)->toContain('A dispatch that needs the search and has no record of it is refused.')
         ->and($memory)->toContain('Each check exits `3` until `read` has run.')
         ->and($memory)->toContain('An offer is recorded only for a lesson that reached a dispatch.')
-        ->and($memory)->toContain('It never creates, changes, or deletes the database.')
+        ->and($memory)->toContain(
+            'It never creates, resets, or deletes the database; its only write to it is the offer statistics that `offer` records.',
+        )
+        ->and($memory)->toContain('The mandatory `review-dispatch.sh --verify-heads` of every round checks the same record again')
+        ->and($memory)->toContain('5. **The maintainer sees every search of the run.**')
         ->and($preventive)->toContain('`<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
         ->and($preventive)->toContain('`<commands>/_shared/implementation-handoff.sh new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
         ->and($critical)->toContain('`<commands>/_shared/memory-read.sh require --phase critical --key r<n> --brief "$BRIEF"')
         ->and($critical)->toContain('never dispatch before the check passes')
         ->and($handoff)->toContain('first run the *Preventive memory read* for `donatello`')
         ->and($handoff)->toContain('`implementation-handoff.sh new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
-        ->and($krang)->toContain('`review-dispatch.sh --require-memory` refuse (exit `3`) a dispatch with no record of it.')
         ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
-        ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below;')
-        ->and($krang)->toContain('"${BRIEF%.md}.memory-reads"')
-        ->and($krang)->toContain('`rm -f "${BRIEF%.md}".memory-read-* "${BRIEF%.md}".view-*`');
+        ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below and their `report`;')
+        ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a memory search with no record')
+        ->and($krang)->toContain('it writes only `${BRIEF%.md}.memory-read*`, its audit line, and through `offer` the memory offer statistics)')
+        ->and($krang)->toContain(
+            '- **Memory searches:** the output of `<commands>/_shared/memory-read.sh report --brief "$BRIEF"`, read before *Run cleanup*',
+        )
+        ->and($krang)->toContain(
+            '`find "${BRIEF%/*}" -maxdepth 1 -type f \\( -path "${BRIEF%.md}.memory-read*" -o -path "${BRIEF%.md}.view-*" \\) -delete`',
+        )
+        ->and($krang)->not->toContain('`rm -f "${BRIEF%.md}".memory-read-*');
 });
 
 test('the memory search runs from the installed command on both platforms with the run directory of the brief (issue #940)', function (): void {
@@ -458,4 +468,17 @@ test('the memory read stays advisory: every failure is a recorded status, never 
 
     expect($helper)->toContain('status: matched | none | unavailable | usage | pack-failed | no-terms')
         ->and($helper)->toContain('match are each recorded as the `status` of the record and never stop the run. `read` exits 0 for all of them.');
+});
+
+test('the mandatory round check and the run report carry the memory searches, and their self-tests prove it (issue #940)', function (): void {
+    $dispatch = codeReviewMemoryFile('commands/_shared/review-dispatch.sh');
+    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
+
+    expect($dispatch)->toContain('verify_memory "$brief" "$state" "$pinned" "$qa_mode" || return $?')
+        ->and($dispatch)->toContain('if [[ $# == 8 && "$1" == --verify-heads ]]')
+        ->and($dispatch)->toContain('a round is accepted only with the memory searches of the first round and of the last Critical fix')
+        ->and($helper)->toContain('report) shift; cmd_report "$@" ;;')
+        ->and($helper)->toContain('the report names each search with its role, paths, and offered slugs or none matched')
+        ->and($helper)->toContain('the report of a run with no search says so')
+        ->and($helper)->toContain('if [[ "$1" -eq 0 ]]; then printf \'ok    %s\n\' "$CHECK_NAME"');
 });
