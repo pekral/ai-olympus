@@ -16,6 +16,15 @@ UI_RE='(^|/)(resources/|public/|routes/|app/(http|livewire|filament|console|jobs
 SAFE_RE='(^|/)(agents|commands|rules|skills|codex|docs|tests|\.github|assets)/|(^|/)(readme|changelog|license|contributing|code_of_conduct)(\.[a-z0-9]+)?$|(^|/)(composer|package)(\.lock|\.json)$|(^|/)phpunit\.xml$|(^|/)(pint|rector)\.php$'
 SAFE_NON_DB_RE="$SAFE_RE|(^|/)(resources/|public/)"
 SAFE_NON_UI_RE="$SAFE_RE|$DB_RE"
+# An absence claim about the application ("the UI has no path for X") is never an
+# environment limitation: it is a finding or an unfinished walkthrough.
+ABSENCE_RE='no (ui|user interface|frontend|front-end|browser) (path|control|route|way|option|button|entry|action)'
+ABSENCE_RE+='|(ui|user interface|frontend|front-end|application|app) (has|offers|provides|exposes) no '
+ABSENCE_RE+='|no (path|control|button|way|option|action) (in|on|through) the (ui|user interface|frontend|front-end|browser)'
+ABSENCE_RE+='|not (available|possible|exposed|reachable) (in|through) the (ui|user interface|frontend|front-end)'
+ABSENCE_RE+='|cannot be (done|performed|triggered|reached) (in|through|from) the (ui|user interface|frontend|front-end)'
+ABSENCE_RE+='|(ui|rozhraní|aplikace|frontend) nemá|v (ui|rozhraní|aplikaci) (není|neexistuje|chybí)'
+ABSENCE_RE+='|(neexistuje|chybí) (cesta|ovládací prvek|tlačítko|akce) v (ui|rozhraní|aplikaci)'
 
 emit() {
   local database="$1" database_reason="$2" raphael="$3" raphael_reason="$4"
@@ -54,7 +63,7 @@ verify_scenarios() {
     return 1
   fi
 
-  result="$(jq -r -n --slurpfile plan "$plan" --slurpfile report "$report" '
+  result="$(jq -r -n --arg absence "$ABSENCE_RE" --slurpfile plan "$plan" --slurpfile report "$report" '
     def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
     def head: type == "string" and test("^[0-9a-f]{40}$");
     def round: nonempty;
@@ -77,10 +86,11 @@ verify_scenarios() {
       and (if .verdict == "Not verified" then (.exception | type == "object") else .exception == null end)
       and (.exception == null or (
         (.exception | type == "object")
-        and (.exception | keys == ["reason", "scope", "unavailable_prerequisite"])
+        and (.exception | keys == ["evidence", "reason", "scope", "unavailable_prerequisite"])
         and (.exception.scope == "local")
         and (.exception.reason | nonempty)
         and (.exception.unavailable_prerequisite | nonempty)
+        and (.exception.evidence | type == "string" and (test("[\\r\\n]") | not))
       ));
     def plan_document:
       type == "object"
@@ -117,6 +127,13 @@ verify_scenarios() {
         or ([.observation, .exception.reason, .exception.unavailable_prerequisite] | join(" ")
           | test("automated tests|same code path|not done in this walkthrough|another input channel|missing sign-in|missing test data|missing local table"; "i")))) then
       "Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data"
+    elif any($report[0].scenarios[];
+      .verdict == "Not verified"
+      and ([.observation, .exception.reason, .exception.unavailable_prerequisite] | join(" ")
+        | test($absence; "i"))) then
+      "a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation"
+    elif any($report[0].scenarios[]; .verdict == "Not verified" and (.exception.evidence | nonempty | not)) then
+      "Not verified needs evidence: the command that shows the local prerequisite unavailable and its result"
     elif any($report[0].scenarios[]; .verdict != "Not verified" and .exception != null) then
       "only Not verified may carry a local limitation"
     else
@@ -177,7 +194,7 @@ verify_rendered_scenarios() {
   result="$(jq -r -n --rawfile report "$report" --rawfile record "$record" '
     def nonempty: type == "string" and length >= 1 and (test("[\\r\\n]") | not);
     def exception:
-      type == "object" and (keys == ["reason", "scope", "unavailable_prerequisite"])
+      type == "object" and (keys == ["evidence", "reason", "scope", "unavailable_prerequisite"])
       and .scope == "local" and (.reason | nonempty) and (.unavailable_prerequisite | nonempty);
     def report_row:
       type == "object" and (keys == ["channel", "exception", "id", "input", "observation", "scenario", "verdict"])
@@ -320,7 +337,7 @@ self_test() (
   ]}' >"$fixture/scenario-plan.json"
   jq '. + {scenarios: [
     (.scenarios[0] + {verdict: "Passed", observation: "The combined CSV import completed in the local browser.", exception: null}),
-    (.scenarios[1] + {verdict: "Not verified", observation: "The link remains visibly unverified.", exception: {scope: "local", reason: "The local environment cannot start the external provider callback.", unavailable_prerequisite: "provider callback service"}})
+    (.scenarios[1] + {verdict: "Not verified", observation: "The link remains visibly unverified.", exception: {scope: "local", reason: "The local environment cannot start the external provider callback.", unavailable_prerequisite: "provider callback service", evidence: "curl -sS http://localhost:9300/health exited 7: connection refused; docker compose config --services lists no callback service"}})
   ]}' "$fixture/scenario-plan.json" >"$fixture/scenario-report.json"
   output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-report.json")"
   [[ "$output" == $'status=verified\nscenarios=2' ]]
@@ -379,10 +396,26 @@ EOF
   jq '(.scenarios[1].exception.unavailable_prerequisite) = "missing test data"' "$fixture/scenario-report.json" >"$fixture/scenario-preparable.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-preparable.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=Not verified needs a verified local limitation, never automated coverage, another channel, or preparable local data' ]]
+  jq '(.scenarios[1].exception.evidence) = ""' "$fixture/scenario-report.json" >"$fixture/scenario-no-evidence.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-no-evidence.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=Not verified needs evidence: the command that shows the local prerequisite unavailable and its result' ]]
+  jq '.scenarios[1].exception |= del(.evidence)' "$fixture/scenario-report.json" >"$fixture/scenario-legacy-exception.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-legacy-exception.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=round scenario data is malformed' ]]
+  # The 2026-12-18 incident: the tester claimed a missing UI path for an action that a route serves.
+  jq '(.scenarios[1].observation) = "Re-adding the e-mail through Add contact did not resubscribe it; the resubscribe ran through the contact facade." | (.scenarios[1].exception.reason) = "There is no UI path to resubscribe an unsubscribed contact." | (.scenarios[1].exception.unavailable_prerequisite) = "resubscribe control"' "$fixture/scenario-report.json" >"$fixture/scenario-no-ui-path.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-no-ui-path.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation' ]]
+  jq '(.scenarios[1].exception.evidence) = ""' "$fixture/scenario-no-ui-path.json" >"$fixture/scenario-no-ui-path-unproven.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-no-ui-path-unproven.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation' ]]
+  jq '(.scenarios[1].exception.reason) = "Aplikace nemá ovládací prvek pro opětovné přihlášení kontaktu."' "$fixture/scenario-report.json" >"$fixture/scenario-no-ui-path-cs.json"
+  if output="$(bash "$script" --verify-scenarios "$fixture/scenario-plan.json" "$fixture/scenario-no-ui-path-cs.json" 2>&1)"; then return 1; fi
+  [[ "$output" == $'status=blocked\nreason=a missing UI path or control is a finding or an unfinished walkthrough, never a local limitation' ]]
   jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
   [[ "$output" == $'status=blocked\nreason=round scenario data is malformed' ]]
-  printf '%s\n' 'ok    every planned browser scenario keeps its exact input and needs observed evidence or a concrete local limitation; missing and Blocked rows name the same-head follow-up ids'
+  printf '%s\n' 'ok    every planned browser scenario keeps its exact input and needs observed evidence or a concrete local limitation with its check; a missing UI path is never a limitation; missing and Blocked rows name the same-head follow-up ids'
 
   printf '%s\n' '{"coverage":{"ci-check":"Changed lines"}}' >"$fixture/manifest.json"
   jq -nc --arg head "$head" --arg url 'https://github.com/acme/app/actions/runs/42/job/21' '
