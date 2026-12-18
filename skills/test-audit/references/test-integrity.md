@@ -130,7 +130,7 @@ A test can run every changed line and still check nothing important. The mutatio
 1. After the commits of the change, on a clean tree, run `<skills>/_shared/test-integrity.sh mutate --base <merge base with the default branch> --head <HEAD> --floor <tier of the assignment>`. Run it directly, never inside `<commands>/_shared/run-gate.sh`: it takes the `test-services` lock itself, like `prove`. It waits for the lock and takes minutes, so run it in the background or with the maximum tool timeout, as `prove` does.
 2. Read the `mutation-check=` line. Every verdict is a result to record, never a stop.
 3. Write the result into `## ✅ Testing` of the pull-request body, and into the `Mutation check:` field of the handoff:
-   - `Mutation check: observed — caught <n>, survived <n> of <total> mutants, <seconds> s — record <path>`
+   - `Mutation check: observed — caught <n>, survived <n>, not measured <n> of <total> mutants, <seconds> s — record <path>`
    - `Mutation check: not run — <reason>` or `Mutation check: incomplete — <reason>, <seconds> s`
    - one `Mutation survivor: <path>:<line> — <mutator> — <changed code>` line for each `survivor` line of the output, at most 10. For more, add `<n> more in <record path>`.
 4. A change below `CRITICAL` gets no line.

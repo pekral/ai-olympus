@@ -275,11 +275,17 @@ test('one reference owns the observe-only mutation check, and the implementer fi
         ->and($reference)->toContain('the mutation check above never blocks a review and never makes one not converge')
         ->and(packageSource('agents/donatello.md'))->toContain($pointer)
         ->and(packageSource('agents/donatello.md'))->toContain('- **Mutation check:** on a `CRITICAL` change')
+        ->and(packageSource('agents/donatello.md'))->toContain('with the caught, surviving, and not-measured counts')
+        ->and($reference)->toContain(
+            '`Mutation check: observed — caught <n>, survived <n>, not measured <n> of <total> mutants, <seconds> s — record <path>`',
+        )
         ->and(packageSource('skills/resolve-issue/SKILL.md'))->toContain($pointer)
         ->and(packageSource('skills/resolve-issue/references/pre-pr-self-check.md'))->toContain(
             '## Mutation check (a `CRITICAL` change only, observe-only)',
         )
         ->and(packageSource('skills/resolve-issue/references/pull-request.md'))->toContain('`Mutation survivor:` lines')
-        ->and(packageSource('skills/resolve-issue/templates/pull-request-body.md'))->toContain('Mutation check: observed')
+        ->and(packageSource('skills/resolve-issue/templates/pull-request-body.md'))->toContain(
+            'Mutation check: observed — caught <n>, survived <n>, not measured <n> of <total> mutants',
+        )
         ->and(packageSource('codex/agents/donatello.toml'))->toContain('`test-integrity.sh prove` and `test-integrity.sh mutate`');
 });
