@@ -89,7 +89,8 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         ->and($critical)->toContain('names a displayed source slug with concrete evidence')
         ->and($preventive)->toContain(
             'After the recipient accepts the non-empty slice, `krang` records exactly its displayed source slugs with '
-            . '`<commands>/_shared/memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>`; a failed metrics write is a `note` and never changes the dispatch.',
+            . '`<commands>/_shared/memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>`; '
+            . 'a failed metrics write is a `note` and never changes the dispatch.',
         )
         ->and($preventive)->toContain(
             'After a `donatello` handoff names a displayed source slug with concrete evidence, `krang` records that accepted slug with '
@@ -97,7 +98,8 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         )
         ->and($critical)->toContain(
             'After the recipient accepts the non-empty slice, record exactly its displayed source slugs with '
-            . '`<commands>/_shared/memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>`; a failed metrics write is a `note` and never changes remediation.',
+            . '`<commands>/_shared/memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>`; '
+            . 'a failed metrics write is a `note` and never changes remediation.',
         )
         ->and($critical)->toContain(
             'After the fixing handoff names a displayed source slug with concrete evidence, record that accepted slug with '
