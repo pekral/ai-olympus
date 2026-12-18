@@ -541,7 +541,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the companion pointer names *A finding discussed after the previous report is not reported again*.
         // #929 makes an immutable artifact the primary technical destination.
         // Re-baselined: only an environment limitation qualifies, with the tester's evidence and Krang's own check.
-        'rules/code-review/general.md' => 'd268d8ad00de9ea690550ebb23e050a3e7af6eebd95343db2379ca0b81f9f62e',
+        // Re-baselined: logging that no local or test environment shows is not reported.
+        'rules/code-review/general.md' => 'ca409c90b538a4341eac1f7b8371c6415238b11b3c8a383dce2db8794d3181d6',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file

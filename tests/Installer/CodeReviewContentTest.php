@@ -4902,3 +4902,24 @@ test('every carrier of the interactive-testing exception keeps it and points to 
         ->toContain(str_replace(['`', '*', ','], '', $exception))
         ->toContain(str_replace(['`', '*', ','], '', $pointer));
 })->with('interactive testing exception carriers');
+
+test('logging that no local or test environment shows is left out of every scenario report', function (): void {
+    $owner = 'Logging that no local or test environment shows is not reported';
+    $normalize = static fn (string $path): string => (string) preg_replace('/\s+/', ' ', str_replace(['`', '*', ','], '', crContractText($path)));
+
+    expect($normalize('rules/code-review/general.md'))
+        ->toContain($owner)
+        ->toContain('the assignment itself requires the report or the log entry')
+        ->toContain('Behavior that is not logging and that no local environment can run stays a Not verified point')
+        ->not->toContain('a production-only integration such as error reporting');
+
+    foreach ([
+        'commands/_shared/orchestration/review-scenario-contract.inc',
+        'skills/interactive-testing/SKILL.md',
+        'skills/pr-summary/SKILL.md',
+    ] as $carrier) {
+        expect($normalize($carrier))->toContain($owner);
+    }
+
+    expect($normalize('agents/raphael.md'))->toContain('Logging that no environment shows is not a scenario');
+});
