@@ -13,6 +13,8 @@
 #                           [--actor <name>]
 #   test-integrity.sh verify --record <absolute path> --base <commit id> --head <commit id>
 #   test-integrity.sh scan --base <commit id> --head <commit id> [--without-review]
+#   test-integrity.sh mutate --base <commit id> --head <commit id> [--floor <FAST|STANDARD|CRITICAL>]
+#                            [--command "vendor/bin/infection [<option>...]"]
 #   test-integrity.sh --self-test
 #
 # prove — the implementer runs it in its own worktree, after it committed the fix and the test
@@ -88,6 +90,35 @@
 #   its tests in its default setup, such as Gauge (`specs/*.md`), the Sphinx doctest builder, or `mdbook test`,
 #   is not covered: the classifier grades those files as documentation, and the scan lists none of them.
 #
+# mutate — the implementer runs it before the pull request, on a CRITICAL change only; it observes and never gates
+#   Measures how strong the tests of the change are: it runs Infection on the lines that the change adds or
+#   modifies (`--git-diff-lines` against the merge base of --base and --head) and reports how many mutants the
+#   tests caught and how many survived, with the location and the mutation of each survivor. The check
+#   only observes. No verdict of it is a reason to stop a pull request, and no exit status of it is a gate.
+#   1. Ends `not-run` (exit 4) before it starts the tool when: the risk tier is not CRITICAL (the script runs
+#      `classify-risk.sh --files -` over the changed paths, with --floor as the floor; the caller passes the
+#      tier of the assignment), --head is not HEAD, the working tree has a change to a tracked file, the change
+#      adds or modifies no production PHP file, the command is not `vendor/bin/infection` or is refused by
+#      `validate_command` (the executable is allowed only when the default-branch manifest lists it under
+#      `validation.executables`), the command sets an option the script sets itself, Infection is not
+#      installed, the project has no Infection configuration file (a run without one would create it), or the
+#      test-services lock timed out.
+#   2. Holds the test-services lock for the run, like `prove`, and runs the command with `--git-diff-lines`,
+#      `--git-diff-base=<merge base>`, `--logger-json=<evidence file>`, `--no-interaction`, and `--no-progress`.
+#      The working tree is never swapped.
+#   3. Ends `incomplete` (exit 7) when Infection wrote no readable result: it was stopped, it crashed, or it
+#      could not run the tests (for example the test framework is not one it supports). Ends `not-run`
+#      (exit 4) when it generated no mutant for the changed lines: nothing was measured, and zero survivors
+#      of zero mutants is never a good result.
+#   4. Ends `observed` (exit 0), with survivors or without, once the result is readable. A mutant that the tests
+#      killed, that timed out, or that made the code error counts as caught. A mutant that escaped, or that no
+#      test covers, survived.
+#   5. Writes `<gate-evidence>/mutation/<head>.json` (the tool result) and `<head>.log` (its output). The run
+#      time in seconds is printed in every verdict, `not-run` after a start and `incomplete` included, so the
+#      cost of the check is recorded.
+#   The record is the output of a tool that runs the code of the branch, so it proves nothing about its own
+#   authenticity (see TRUST MODEL).
+#
 # Test-side paths
 #   One definition: TEST_RE of `domain-vocabulary.sh`, matched on the lower-cased path, which `classify-risk.sh`
 #   reads for its `tests-only` signal. It covers a `test/`, `tests/`, or `spec/` directory at any depth, a
@@ -120,12 +151,19 @@
 #   scan    one `candidate TAB <kind> TAB <path> TAB <line or ->` line per place, where a removed line carries its
 #           base line number and an added line its head line number, then the last line `scan-verdict=complete` or
 #           `scan-verdict=incomplete reason=<reason>`. It never prints the text of a diff line.
+#   mutate  `mutation-check=<observed|not-run|incomplete>`, `reason=<text>` unless observed, `duration-seconds=<n>`
+#           once the tool started. `observed` adds `tier=`, `mutants-total=`, `mutants-caught=`,
+#           `mutants-survived=`, `mutants-not-measured=` (skipped, ignored, or syntax-error mutants),
+#           `mutants-detail=`, `runner-exit=`, `record=`, and one
+#           `survivor TAB <path> TAB <line> TAB <mutator> TAB <escaped|not-covered> TAB <the changed code>` line per
+#           survivor, at most 50, then `survivors-omitted=<n>` when there are more.
 #
 # Exit codes
 #   prove   0 proven, 3 refused, 4 unprovable or incomplete, 5 blocked (the tree did not return to HEAD),
 #           6 the machine lock timed out, 11 refuted, 129/130/143 stopped by a signal (the tree restored)
 #   verify  0 proven, 3 refused, 10 missing, 11 refuted or incomplete, 12 stale, 13 malformed
 #   scan    0 complete with no candidate, 5 complete with candidates, 7 incomplete
+#   mutate  0 observed (survivors or not), 4 not run, 7 incomplete; a caller never turns any of them into a stop
 #   --self-test  0 passed, 1 a check failed; every subcommand exits 1 on a usage error
 
 set -uo pipefail
@@ -160,6 +198,7 @@ ti_usage() {
 Usage: test-integrity.sh prove --command "<runner> [<option>...]" --test "<file>::<test name>" [--test ...] [--actor <name>]
        test-integrity.sh verify --record <absolute path> --base <commit id> --head <commit id>
        test-integrity.sh scan --base <commit id> --head <commit id> [--without-review]
+       test-integrity.sh mutate --base <commit id> --head <commit id> [--floor <FAST|STANDARD|CRITICAL>] [--command "vendor/bin/infection [<option>...]"]
        test-integrity.sh --self-test
 USAGE
   exit 1
@@ -979,6 +1018,157 @@ ti_scan() {
   exit 0
 }
 
+
+# --- mutate --------------------------------------------------------------------------------------------------
+
+TI_MUTATE_LISTED=50
+TI_MUTATE_DURATION=''
+
+# The verdict of a check that did not run or did not finish. The run time is printed once the tool started.
+ti_mutate_stop() {
+  printf 'mutation-check=%s\nreason=%s\n' "$2" "$(safe_display "$3")"
+  [[ -z "$TI_MUTATE_DURATION" ]] || printf 'duration-seconds=%s\n' "$TI_MUTATE_DURATION"
+  exit "$1"
+}
+
+# The survivors of an Infection result, one line each: the file, the line, the mutator, the kind, and the
+# changed code of the diff. A value is cleaned of control characters and cut, so no line can be split.
+ti_mutate_survivors() {
+  jq -r --arg top "$2/" --argjson limit "$TI_MUTATE_LISTED" '
+    def clean: gsub("[\\x00-\\x1f\\x7f]"; " ");
+    def change:
+      (.diff // "" | tostring | split("\n")
+        | map(select(test("^[-+]") and (test("^(---|\\+\\+\\+)") | not))
+          | .[0:1] + " " + (.[1:] | gsub("^\\s+|\\s+$"; "") | gsub("\\s+"; " ")))
+        | join(" "));
+    [(.escaped // [] | map(. + {kind: "escaped"})), (.uncovered // [] | map(. + {kind: "not-covered"}))]
+    | add | .[0:$limit][]
+    | ["survivor",
+       ((.mutator.originalFilePath // "?") | tostring | ltrimstr($top) | clean),
+       ((.mutator.originalStartLine // 0) | tostring | clean),
+       ((.mutator.mutatorName // "?") | tostring | clean),
+       .kind,
+       (change | clean | .[0:200])]
+    | join("\t")' "$1"
+}
+
+ti_mutate() {
+  local base='' head='' floor='' command='vendor/bin/infection' top reason tier runner config path
+  local status=0 started php_count=0 dir json log counts listed
+  local total killed timeout errored escaped uncovered skipped ignored syntax caught survived
+  local -a floor_args=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --base) [[ $# -ge 2 ]] || ti_usage; base="$2"; shift 2 ;;
+    --head) [[ $# -ge 2 ]] || ti_usage; head="$2"; shift 2 ;;
+    --floor) [[ $# -ge 2 ]] || ti_usage; floor="$2"; shift 2 ;;
+    --command) [[ $# -ge 2 ]] || ti_usage; command="$2"; shift 2 ;;
+    *) ti_usage ;;
+    esac
+  done
+  [[ "$base" =~ $TI_OID_RE && "$head" =~ $TI_OID_RE ]] || ti_usage
+  case "$floor" in
+  '' | FAST | STANDARD | CRITICAL) ;;
+  *) ti_usage ;;
+  esac
+
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || ti_mutate_stop 4 not-run 'not inside a git working tree'
+  cd -- "$top" || ti_mutate_stop 4 not-run 'the working tree is not readable'
+  command -v jq >/dev/null 2>&1 || ti_mutate_stop 4 not-run 'jq is not installed'
+  git cat-file -e "$base^{commit}" 2>/dev/null || ti_mutate_stop 4 not-run '--base is not a commit of this repository'
+  git cat-file -e "$head^{commit}" 2>/dev/null || ti_mutate_stop 4 not-run '--head is not a commit of this repository'
+  base="$(git merge-base "$base" "$head" 2>/dev/null)" || ti_mutate_stop 4 not-run '--base and --head have no merge base'
+  [[ "$(git rev-parse --verify --quiet 'HEAD^{commit}')" == "$head" ]] \
+    || ti_mutate_stop 4 not-run '--head is not HEAD: the tool mutates the working tree'
+  reason="$(git status --porcelain=v1 --untracked-files=no 2>/dev/null)" || ti_mutate_stop 4 not-run 'git status failed'
+  [[ -z "$reason" ]] || ti_mutate_stop 4 not-run 'the working tree has a change that is not committed'
+
+  ti_temp_dir || ti_mutate_stop 4 not-run 'no temporary directory'
+  trap ti_prove_exit EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+
+  git diff --name-only -z --no-renames --diff-filter=AM "$base" "$head" >"$TI_TMP/changed" 2>/dev/null \
+    || ti_mutate_stop 4 not-run 'git diff failed'
+  [[ -z "$floor" ]] || floor_args=(--floor "$floor")
+  reason="$(tr '\0' '\n' <"$TI_TMP/changed" | bash "$TI_CMD_DIR/classify-risk.sh" --files - ${floor_args[@]+"${floor_args[@]}"} 2>/dev/null)" \
+    || ti_mutate_stop 4 not-run 'the risk classifier did not run'
+  tier="$(awk -F= '$1 == "tier" { print $2; exit }' <<<"$reason")"
+  [[ "$tier" == CRITICAL ]] || ti_mutate_stop 4 not-run "the risk tier is ${tier:-unknown}: the check runs for CRITICAL only"
+
+  while IFS= read -r -d '' path; do
+    if [[ "$path" == *.php ]] && ! ti_is_test_side "$path"; then
+      php_count=$((php_count + 1))
+    fi
+  done <"$TI_TMP/changed"
+  [[ "$php_count" -gt 0 ]] || ti_mutate_stop 4 not-run 'the change adds or modifies no production PHP file'
+
+  load_project_manifest || ti_mutate_stop 4 not-run "$PROJECT_REFUSAL"
+  if ! reason="$(validate_command "$command" 2>&1 >/dev/null)"; then
+    ti_mutate_stop 4 not-run "refused command: $reason; the default-branch manifest lists vendor/bin/infection under validation.executables"
+  fi
+  case " $command" in
+  *' --logger-json'* | *' --git-diff'* | *' --no-progress'* | *' --no-interaction'*)
+    ti_mutate_stop 4 not-run 'the command sets an option that the check sets itself' ;;
+  esac
+  read -r runner _ <<<"$command"
+  runner="${runner#./}"
+  [[ "$runner" == vendor/bin/infection ]] || ti_mutate_stop 4 not-run 'the command must run vendor/bin/infection'
+  [[ -f "$runner" && -x "$runner" ]] || ti_mutate_stop 4 not-run 'vendor/bin/infection is not installed'
+  config=0
+  for path in infection.json infection.json5 infection.json.dist infection.json5.dist; do
+    [[ ! -f "$path" ]] || config=1
+  done
+  [[ "$config" -eq 1 ]] || ti_mutate_stop 4 not-run 'the project has no Infection configuration file, and a run without one creates it'
+
+  gate_evidence_dir write || ti_mutate_stop 4 not-run "$GATE_REASON"
+  dir="$GATE_EVIDENCE/mutation"
+  (umask 077 && mkdir -p -- "$dir") || ti_mutate_stop 4 not-run 'the evidence directory cannot be created'
+  gate_no_symlink "$dir" || ti_mutate_stop 4 not-run "$GATE_REASON"
+  json="$dir/$head.json"
+  log="$dir/$head.log"
+  for path in "$json" "$log"; do
+    gate_no_symlink "$path" || ti_mutate_stop 4 not-run "$GATE_REASON"
+    rm -f -- "$path"
+  done
+  : >"$log"
+
+  gate_lock_timeout || ti_mutate_stop 4 not-run "$GATE_REASON"
+  GATE_HOLDER_COMMAND='test-integrity.sh mutate'
+  gate_lock_acquire "$GATE_LOCK_TIMEOUT" test-services || status=$?
+  [[ "$status" -eq 0 ]] || ti_mutate_stop 4 not-run "$GATE_REASON"
+
+  started="$SECONDS"
+  status=0
+  run_command "$command" "$log" --git-diff-lines "--git-diff-base=$base" "--logger-json=$top/$json" --no-interaction --no-progress || status=$?
+  TI_MUTATE_DURATION=$((SECONDS - started))
+
+  if [[ ! -f "$json" || -L "$json" ]] || ! jq -e '(.stats | type) == "object"' "$json" >/dev/null 2>&1; then
+    ti_mutate_stop 7 incomplete "Infection ended with exit status $status and wrote no readable result; its output is in $log"
+  fi
+  counts="$(jq -r '.stats | [.totalMutantsCount, .killedCount, .timeOutCount, .errorCount, .escapedCount, .notCoveredCount,
+      .skippedCount, .ignoredCount, .syntaxErrorCount] | map((. // 0) | floor | tostring) | @tsv' "$json" 2>/dev/null)" \
+    || ti_mutate_stop 7 incomplete "the result of Infection holds a count that is not a number; its output is in $log"
+  IFS=$'\t' read -r total killed timeout errored escaped uncovered skipped ignored syntax <<<"$counts"
+  caught=$((killed + timeout + errored))
+  survived=$((escaped + uncovered))
+  [[ $((caught + survived)) -gt 0 ]] \
+    || ti_mutate_stop 4 not-run 'Infection generated no mutant for the changed lines, so nothing was measured'
+  reason="$(ti_mutate_survivors "$json" "$top")" \
+    || ti_mutate_stop 7 incomplete "the result of Infection holds a survivor that cannot be read; its output is in $log"
+  listed="$(jq -r '[(.escaped // []), (.uncovered // [])] | map(length) | add' "$json" 2>/dev/null)" || listed=0
+
+  printf 'mutation-check=observed\ntier=%s\nmutants-total=%s\nmutants-caught=%s\nmutants-survived=%s\n' "$tier" "$total" "$caught" "$survived"
+  printf 'mutants-not-measured=%s\nmutants-detail=killed:%s,timed-out:%s,errored:%s,escaped:%s,not-covered:%s\n' \
+    "$((skipped + ignored + syntax))" "$killed" "$timeout" "$errored" "$escaped" "$uncovered"
+  printf 'duration-seconds=%s\nrunner-exit=%s\nrecord=%s/%s\n' "$TI_MUTATE_DURATION" "$status" "$top" "$json"
+  [[ -z "$reason" ]] || printf '%s\n' "$reason"
+  if [[ "$listed" =~ ^[0-9]+$ && "$listed" -gt "$TI_MUTATE_LISTED" ]]; then
+    printf 'survivors-omitted=%s\n' "$((listed - TI_MUTATE_LISTED))"
+  fi
+  exit 0
+}
 
 # --- self-test -----------------------------------------------------------------------------------------------
 
@@ -1958,6 +2148,153 @@ ti_selftest_scan_stop() {
     ti_equals "$(tail -n 1 <<<"$TI_OUT")" 'scan-verdict=incomplete reason=internal-error'
 }
 
+# --- mutate self-test ----------------------------------------------------------------------------------------
+
+# A default branch with a production file and a test, a branch `feature` that changes both, and a stub
+# vendor/bin/infection that writes the result file its `--logger-json` option names, in the shape of the
+# Infection JSON logger. TI_STUB_MODE picks the result: ok (5 mutants, 3 caught, 2 survived), zero (no mutant),
+# many (52 survivors), crash (no result file, exit 1).
+ti_selftest_mutate_repo() {
+  TI_REPO="$1"
+  mkdir -p "$TI_REPO/vendor/bin" "$TI_REPO/src" "$TI_REPO/tests"
+  printf '/.claude/run/\n/vendor/\n/infection.json5\n' >"$TI_REPO/.gitignore"
+  printf '{"extra":{"ai-olympus":{"validation":{"executables":["vendor/bin/infection"]}}}}\n' >"$TI_REPO/composer.json"
+  printf '{}\n' >"$TI_REPO/infection.json5"
+  printf '<?php\nreturn 1;\n' >"$TI_REPO/src/Calc.php"
+  printf '<?php\n// base\n' >"$TI_REPO/tests/CalcTest.php"
+  git -C "$TI_REPO" init -q
+  ti_git add -A
+  ti_git commit -q -m base
+  ti_git update-ref refs/remotes/origin/master HEAD
+  ti_git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  ti_git checkout -q -b feature
+  printf '<?php\nreturn 2;\n' >"$TI_REPO/src/Calc.php"
+  printf '<?php\n// feature\n' >"$TI_REPO/tests/CalcTest.php"
+  ti_git add -A
+  ti_git commit -q -m feature
+
+  cat >"$TI_REPO/vendor/bin/infection" <<'STUB'
+#!/usr/bin/env bash
+json=''
+for arg in "$@"; do
+  case "$arg" in
+  --logger-json=*) json="${arg#--logger-json=}" ;;
+  esac
+done
+printf '%s\n' "$*" >>"$TI_STUB_CALLS"
+case "${TI_STUB_MODE:-ok}" in
+crash) exit 1 ;;
+zero) printf '{"stats":{"totalMutantsCount":0},"escaped":[],"uncovered":[]}' >"$json" ;;
+many)
+  jq -n --arg top "$PWD" '{stats: {totalMutantsCount: 52, killedCount: 0, escapedCount: 52},
+    escaped: [range(52) | {mutator: {mutatorName: "X", originalFilePath: ($top + "/src/Calc.php"), originalStartLine: .}, diff: "-a\n+b\n"}]}' >"$json" ;;
+*)
+  cat >"$json" <<JSON
+{"stats":{"totalMutantsCount":5,"killedCount":2,"timeOutCount":1,"errorCount":0,"escapedCount":1,"notCoveredCount":1,"skippedCount":0},
+"escaped":[{"mutator":{"mutatorName":"GreaterThan","originalFilePath":"$PWD/src/Calc.php","originalStartLine":7},
+"diff":"--- Original\n+++ New\n@@ @@\n-        return \$a > \$b;\n+        return \$a >= \$b;\u001b[31m\n"}],
+"uncovered":[{"mutator":{"mutatorName":"Plus","originalFilePath":"$PWD/src/Calc.php","originalStartLine":9},"diff":"-x\n+y\n"}]}
+JSON
+  ;;
+esac
+STUB
+  chmod +x "$TI_REPO/vendor/bin/infection"
+}
+
+ti_selftest_mutate() {
+  local base head calls evidence moved
+  ti_selftest_mutate_repo "$TI_ROOT/mutate"
+  base="$(ti_git rev-parse origin/master)"
+  head="$(ti_git rev-parse HEAD)"
+  evidence="$TI_REPO/.claude/run/gates/mutation/$head.json"
+  : >"$TI_STUB_CALLS"
+
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a CRITICAL change with a readable result is observed, with exit 0' ti_equals "$TI_RC" 0
+  ti_assert 'mutate: the verdict is observed' ti_equals "$(sed -n 1p <<<"$TI_OUT")" 'mutation-check=observed'
+  ti_assert 'mutate: it counts the mutants the tests caught' ti_contains "$TI_OUT" $'\nmutants-caught=3\n'
+  ti_assert 'mutate: it counts the mutants that survived' ti_contains "$TI_OUT" $'\nmutants-survived=2\n'
+  ti_assert 'mutate: it counts every mutant' ti_contains "$TI_OUT" $'\nmutants-total=5\n'
+  ti_assert 'mutate: it records the run time of the tool' ti_contains "$TI_OUT" $'\nduration-seconds='
+  ti_assert 'mutate: a survivor names the file, the line, the mutator, the kind, and the changed code' \
+    ti_contains "$TI_OUT" $'survivor\tsrc/Calc.php\t7\tGreaterThan\tescaped\t- return $a > $b; + return $a >= $b;'
+  ti_assert 'mutate: a mutant that no test covers is a survivor too' \
+    ti_contains "$TI_OUT" $'survivor\tsrc/Calc.php\t9\tPlus\tnot-covered\t- x + y'
+  ti_assert 'mutate: no control character reaches the output' ti_not ti_has_control "$(tr -d '\t\n' <<<"$TI_OUT")"
+  ti_assert 'mutate: the tool runs on the changed lines only, against the merge base' \
+    ti_contains "$(cat "$TI_STUB_CALLS")" "--git-diff-lines --git-diff-base=$base --logger-json="
+  ti_assert 'mutate: the tool runs without a question and without progress output' \
+    ti_contains "$(cat "$TI_STUB_CALLS")" '--no-interaction --no-progress'
+  ti_assert 'mutate: the result is kept under the evidence directory' test -f "$evidence"
+  ti_assert 'mutate: the tree equals HEAD afterwards' ti_clean_tree
+  ti_assert 'mutate: the lock is free once the check ends' ti_locks_free
+
+  calls="$(ti_stub_calls)"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor STANDARD
+  ti_assert 'mutate: a change below CRITICAL is not run, with exit 4' ti_equals "$TI_RC" 4
+  ti_assert 'mutate: a change below CRITICAL says why' ti_contains "$TI_OUT" 'the check runs for CRITICAL only'
+  ti_assert 'mutate: a change below CRITICAL starts no tool' ti_equals "$(ti_stub_calls)" "$calls"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head"
+  ti_assert 'mutate: a change with no floor and a plain classification is not run' ti_equals "$TI_RC" 4
+
+  TI_STUB_MODE=crash ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a tool that writes no result ends incomplete, with exit 7' ti_equals "$TI_RC" 7
+  ti_assert 'mutate: an incomplete check is named as such' ti_equals "$(sed -n 1p <<<"$TI_OUT")" 'mutation-check=incomplete'
+  ti_assert 'mutate: an incomplete check still records its run time' ti_contains "$TI_OUT" 'duration-seconds='
+  ti_assert 'mutate: an incomplete check is never an observed result' ti_not ti_contains "$TI_OUT" 'mutation-check=observed'
+  ti_assert 'mutate: the lock is free after an incomplete check' ti_locks_free
+
+  TI_STUB_MODE=zero ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: no mutant means nothing was measured, with exit 4' ti_equals "$TI_RC" 4
+  ti_assert 'mutate: no mutant is reported as not run' ti_contains "$TI_OUT" 'mutation-check=not-run'
+  ti_assert 'mutate: no mutant says nothing was measured' ti_contains "$TI_OUT" 'nothing was measured'
+
+  TI_STUB_MODE=many ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a long list of survivors is cut at 50 lines' ti_equals "$(grep -c $'^survivor\t' <<<"$TI_OUT")" 50
+  ti_assert 'mutate: the cut survivors are counted' ti_contains "$TI_OUT" $'\nsurvivors-omitted=2'
+  ti_assert 'mutate: every survivor is still counted' ti_contains "$TI_OUT" $'\nmutants-survived=52\n'
+
+  printf '// edit\n' >>"$TI_REPO/src/Calc.php"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a change that is not committed is not run' ti_contains "$TI_OUT" 'not committed'
+  ti_git checkout -q -- src/Calc.php
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$base" --floor CRITICAL
+  ti_assert 'mutate: a --head that is not HEAD is not run' ti_contains "$TI_OUT" '--head is not HEAD'
+  ti_run bash "$TI_SELF" mutate --base "$head" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a change with no production PHP file is not run, with exit 4' ti_equals "$TI_RC" 4
+  ti_assert 'mutate: a change with no production PHP file is reported as not run' ti_contains "$TI_OUT" 'mutation-check=not-run'
+
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL --command 'vendor/bin/infection; true'
+  ti_assert 'mutate: a command with ; is refused' ti_contains "$TI_OUT" 'refused command'
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL --command 'vendor/bin/infection --logger-json=x'
+  ti_assert 'mutate: a command that sets an option of the check is refused' ti_contains "$TI_OUT" 'sets an option that the check sets itself'
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL --command 'vendor/bin/pest'
+  ti_assert 'mutate: a runner other than Infection is not run' ti_contains "$TI_OUT" 'must run vendor/bin/infection'
+
+  mv "$TI_REPO/infection.json5" "$TI_REPO/infection.moved"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a project with no Infection configuration is not run' ti_contains "$TI_OUT" 'no Infection configuration'
+  mv "$TI_REPO/infection.moved" "$TI_REPO/infection.json5"
+  mv "$TI_REPO/vendor/bin/infection" "$TI_REPO/vendor/bin/infection.moved"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: a project without Infection is not run' ti_contains "$TI_OUT" 'vendor/bin/infection is not installed'
+  mv "$TI_REPO/vendor/bin/infection.moved" "$TI_REPO/vendor/bin/infection"
+
+  moved="$(printf '{}\n' | ti_git hash-object -w --stdin)"
+  moved="$(printf '100644 blob %s\tcomposer.json\n' "$moved" | ti_git mktree)"
+  moved="$(ti_git commit-tree -m manifest "$moved")"
+  ti_git update-ref refs/remotes/origin/master "$moved"
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor CRITICAL
+  ti_assert 'mutate: an executable that the default-branch manifest does not list is not run' ti_contains "$TI_OUT" 'not allow-listed'
+  ti_git update-ref refs/remotes/origin/master "$base"
+
+  ti_run bash "$TI_SELF" mutate --base "$base"
+  ti_assert 'mutate: a missing --head is a usage error' ti_equals "$TI_RC" 1
+  ti_run bash "$TI_SELF" mutate --base "$base" --head "$head" --floor LOW
+  ti_assert 'mutate: an unknown --floor is a usage error' ti_equals "$TI_RC" 1
+  ti_assert 'mutate: the lock is free at the end' ti_locks_free
+}
+
 TI_ROOT=''
 
 ti_selftest() {
@@ -1979,6 +2316,7 @@ ti_selftest() {
   ti_selftest_scan
   ti_selftest_shared_definition
   ti_selftest_scan_stop
+  ti_selftest_mutate
 
   if [[ "$TI_FAILED" -ne 0 ]]; then
     echo 'test-integrity.sh: self-test failed' >&2
@@ -1991,6 +2329,7 @@ case "${1:-}" in
 prove) shift; ti_prove "$@" ;;
 verify) shift; ti_verify "$@" ;;
 scan) shift; ti_scan "$@" ;;
+mutate) shift; ti_mutate "$@" ;;
 --self-test) ti_selftest ;;
 *) ti_usage ;;
 esac

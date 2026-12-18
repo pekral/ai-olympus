@@ -161,6 +161,8 @@ Record each result in the handoff. Carry the reuse, entry-point and criterion ev
 7. **Nothing obviously warrants escalation** — say so in the handoff when the change turned out to touch a security boundary, a migration, or a payment path.
 8. **Tests proven and intact** — `@skills/test-audit/references/test-integrity.md`.
 
+On a `CRITICAL` change, also observe the strength of the tests with the observe-only mutation check (`@skills/test-audit/references/test-integrity.md` *The mutation check — observe only*). It never blocks the pull request.
+
 **This is not a review, and it never substitutes for one.** It does **not** run `code-review` / `security-review` over its own diff, produces no severity-graded findings, and gates nothing on a finding count. Return unresolved judgment calls with their evidence.
 
 **Blocked, not shipped.** When an item cannot be satisfied — a criterion lacks implementation or a proving test with its stated data, the tests covering the change fail, static analysis is red — stop as **Blocked** and surface it rather than opening a pull request that knowingly carries it. The procedure, the boundary, and what the removed duplicate review cost live in `references/pre-pr-self-check.md`. Prevention proposal sources also need the `references/safeguard-implementation.md` proofs.

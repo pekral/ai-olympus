@@ -23,6 +23,13 @@ Use the actual diff from `references/diff-impact-check.md`, including pending ed
 - **Entry points** — use the reader and writer inventory and dispositions from step 5 of `references/diff-impact-check.md`.
 - **Criteria** — use the scenario table from context preparation when present. For each acceptance criterion name its proving test (`path::test`), the assignment’s input values and scenarios, and the expected outcome the test asserts. Include each stated boundary or variant. A passing test that uses different data or omits a required scenario leaves the criterion uncovered. Add the missing coverage and run it. If any criterion still lacks a passing test with the stated data, return `Blocked` before opening the PR.
 
+## Mutation check (a `CRITICAL` change only, observe-only)
+
+After item 8, a change that classifies `CRITICAL` also runs `<skills>/_shared/test-integrity.sh mutate`, as `@skills/test-audit/references/test-integrity.md` *The mutation check — observe only* states. Pass the tier of the dispatch as `--floor`. The script classifies the diff itself and ends `not-run` below `CRITICAL`.
+
+- **It is not an item of the self-check and gates nothing.** A surviving mutant, a `not-run` check, and an `incomplete` check never return `Blocked`, never change the code, and never delay the pull request beyond the run itself.
+- **Record the verdict once.** The `Mutation check:` and `Mutation survivor:` lines go into **Testing** in the PR, and the `Mutation check:` field of the handoff carries the verdict and the run time, so the later trial can weigh the cost.
+
 ## The boundary
 
 - **It is not a review.** It invokes no review skill, produces no severity-graded findings, and gates nothing on a finding count. List judgments requiring independent review separately.

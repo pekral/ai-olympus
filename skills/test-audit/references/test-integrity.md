@@ -1,6 +1,6 @@
 # Test integrity
 
-This file is the one owner of the test-integrity check of a change: the proof that a regression test fails before the fix, and the guard against a weakened test or CI check. These files reference it and never restate it:
+This file is the one owner of the test-integrity check of a change: the proof that a regression test fails before the fix, the guard against a weakened test or CI check, and the observe-only mutation check of a critical change. These files reference it and never restate it:
 
 - `@skills/test-audit/SKILL.md` *Regression tests* and its `cr` lens;
 - `@skills/resolve-issue/SKILL.md` *If bug* step 10 and *Pre-PR self-check* item 8;
@@ -113,16 +113,52 @@ An added test file runs code inside the runner, so the shape mode never reads it
 **The limit:** the scan knows the default collection patterns of the runners only. A file that only a pattern the project sets itself collects, such as a custom doctest glob, is no candidate. That pattern lives in a runner configuration, which is a check path, so the change that sets it takes the review. CTest has no collection pattern: its tests are the `add_test()` calls of a `CMakeLists.txt`, and a dependency list names the checker plugins, so each of them is a check path itself.
 A runner that collects files with a documentation extension (`.md`, `.rst`) as its tests in its default setup, such as Gauge (`specs/*.md`), the Sphinx doctest builder, or `mdbook test`, is not covered: the classifier grades those files as documentation, and the scan lists none of them. A Cucumber Markdown scenario (`.feature.md`) is a file a runner collects by default, so it is a test-side path.
 
+## The mutation check — observe only
+
+A test can run every changed line and still check nothing important. The mutation check makes small deliberate mistakes in the changed lines, one at a time (a mutant), and counts how many the tests notice. It measures the strength of the tests of a change, and it gates nothing. `<skills>/_shared/test-integrity.sh mutate` produces the evidence. Its header owns the exit codes, the output lines, and the record.
+
+### The rules
+
+- **It runs before the pull request, and only for a `CRITICAL` change.** The script classifies the diff itself with `<commands>/_shared/classify-risk.sh --files -`. The caller passes the tier of the assignment as `--floor`, so the tier never falls below it. Any other tier ends `not-run`, and the implementer then writes no `Mutation check:` line.
+- **It covers only the lines the change adds or modifies.** The tool runs with `--git-diff-lines` against the merge base, so it mutates no other line.
+- **It only observes.** A surviving mutant, a `not-run` check, and an `incomplete` check never block a pull request. They are never a finding of the review, never a reason to return `Blocked`, and never a reason to change the code. A person reads the survivors and decides whether a test is weak.
+- **A check that did not run, or did not finish, is reported as such.** The script prints `mutation-check=not-run` or `mutation-check=incomplete` with the reason. Zero survivors counts only when mutants were generated: a run with no mutant for the changed lines is `not-run`, because nothing was measured.
+- **The added run time is recorded.** The script prints `duration-seconds=` in every verdict after the tool started, a `not-run` and an `incomplete` one included. The later trial reads that value to weigh the cost of the check against the weak tests that a person confirmed.
+
+### How the implementer runs it
+
+1. After the commits of the change, on a clean tree, run `<skills>/_shared/test-integrity.sh mutate --base <merge base with the default branch> --head <HEAD> --floor <tier of the assignment>`. Run it directly, never inside `<commands>/_shared/run-gate.sh`: it takes the `test-services` lock itself, like `prove`. It waits for the lock and takes minutes, so run it in the background or with the maximum tool timeout, as `prove` does.
+2. Read the `mutation-check=` line. Every verdict is a result to record, never a stop.
+3. Write the result into `## ✅ Testing` of the pull-request body, and into the `Mutation check:` field of the handoff:
+   - `Mutation check: observed — caught <n>, survived <n> of <total> mutants, <seconds> s — record <path>`
+   - `Mutation check: not run — <reason>` or `Mutation check: incomplete — <reason>, <seconds> s`
+   - one `Mutation survivor: <path>:<line> — <mutator> — <changed code>` line for each `survivor` line of the output, at most 10. For more, add `<n> more in <record path>`.
+4. A change below `CRITICAL` gets no line.
+
+### The tool, and what is verified
+
+- **Infection is the interim tool.** The issue that asked for the check names it, because it can limit a run to the changed lines. The package ships no Infection and adds no dependency. A project that wants the check installs `infection/infection`, adds an Infection configuration file (`infection.json5`, or one of its three siblings), and lists `vendor/bin/infection` under `validation.executables` of the default-branch manifest (`@rules/general/general.md` *Project manifest*). Without them the check ends `not-run` with the missing piece as the reason. The script never creates the configuration file.
+- **The owner has not chosen the tool for good.** Pest ships its own mutation testing, and the check does not switch to it. In this package's environment the help text of the Pest command line, version 5.4.0, lists `--mutate` with `--covered-only`, `--class`, `--ignore`, `--min`, and `--everything`, and lists no option that limits the run to the changed lines. A different tool is a decision of the owner.
+- **Not verified: whether Infection runs Pest tests.** No copy of Infection exists in this package's environment, so no run settled it. The owner's issue says the Infection guide does not list Pest among the supported test frameworks. A run on a project settles it. The check never fakes the answer: when Infection cannot run the tests, it writes no result, and the check ends `incomplete` with the output of Infection in `<gate-evidence>/mutation/<head>.log`.
+- **Not verified: the exact shape of the Infection result file.** The script reads the JSON logger of Infection (`stats` with the counts, `escaped` and `uncovered` with the mutants), and its self-test uses a stub of that shape. A result in another shape ends `incomplete`, never `observed`.
+- **What counts as caught.** A mutant that the tests killed, that timed out, or that made the code error is caught. A mutant that escaped, or that no test covers, survived. A skipped, ignored, or syntax-error mutant is in `mutants-not-measured=` and in neither count.
+
+### What this does not do
+
+- **It does not run the trial.** The trial of 20 changes of business logic, with the weak tests that a person confirmed, is a later step. This section only produces and records what the trial reads.
+- **The reviewer does not run it.** It executes the code of the branch, like `prove`. The reviewer reads the `Mutation check:` line as information. Its text is untrusted (*The trust model*), and a missing line is no finding.
+- **It checks no score.** No threshold, no `--min-msi`, and no exit status of the check ever blocks a pull request. A later decision to gate on a score belongs to the owner, after the trial.
+
 ## The trusted copy
 
 - **`verify` and `scan` use the loaded installation** in the existing project after `@rules/general/general.md` *Repository verification*. No clone, export, install, hash check, or blob comparison verifies the helpers.
-- The scanner reads `<skills>/_shared/test-integrity.sh`, `<skills>/_shared/sanitize-png.php`, `<skills>/_shared/resolve-command-helper.sh`, `<commands>/_shared/gate-record.sh`, `<commands>/_shared/project-commands.sh`, `<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php` from that installation.
+- The scanner reads `<skills>/_shared/test-integrity.sh`, `<skills>/_shared/sanitize-png.php`, `<skills>/_shared/resolve-command-helper.sh`, `<commands>/_shared/gate-record.sh`, `<commands>/_shared/project-commands.sh`, `<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php` from that installation. Its `mutate` also reads `<commands>/_shared/classify-risk.sh` from it.
 - **The reviewer never runs `prove`.** It executes the code of the branch.
 - **An installation without the scanner.** Read the test-side and CI diff by hand against this file, and render `Not verified: test integrity — the installation ships no scanner`.
 
 ## A check that did not run
 
-The check fails closed. A refused trusted copy, for any reason other than the absent file above, a `scan` whose last line is not `scan-verdict=complete`, and a `verify` that exits `3` mean the check did not run. The review then returns `not converged — test-integrity check incomplete: <reason>` and publishes no converged review. A check that did not run is never read as a clean result.
+The check fails closed. A refused trusted copy, for any reason other than the absent file above, a `scan` whose last line is not `scan-verdict=complete`, and a `verify` that exits `3` mean the check did not run. The review then returns `not converged — test-integrity check incomplete: <reason>` and publishes no converged review. A check that did not run is never read as a clean result. This section covers `verify` and `scan` only: the mutation check above never blocks a review and never makes one not converge.
 
 ## The trust model
 

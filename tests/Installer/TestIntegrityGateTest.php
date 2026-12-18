@@ -229,3 +229,49 @@ test('a merge without a review takes the full path when the trusted scan lists a
         . '`<skills>/_shared/test-integrity.sh` in the same clone',
     ],
 ]);
+
+test('the mutation check observes only and its self-test covers every verdict', function (): void {
+    $script = packageSource('skills/_shared/test-integrity.sh');
+
+    foreach ([
+        'mutate: a CRITICAL change with a readable result is observed, with exit 0',
+        'mutate: a change below CRITICAL is not run, with exit 4',
+        'mutate: a change below CRITICAL starts no tool',
+        'mutate: a tool that writes no result ends incomplete, with exit 7',
+        'mutate: an incomplete check still records its run time',
+        'mutate: no mutant means nothing was measured, with exit 4',
+        'mutate: a long list of survivors is cut at 50 lines',
+        'mutate: a change that is not committed is not run',
+        'mutate: a --head that is not HEAD is not run',
+        'mutate: a command with ; is refused',
+        'mutate: a project with no Infection configuration is not run',
+        'mutate: a project without Infection is not run',
+        'mutate: an executable that the default-branch manifest does not list is not run',
+        'mutate: no control character reaches the output',
+        'mutate: the lock is free after an incomplete check',
+    ] as $label) {
+        expect($script)->toContain('\'' . $label . '\'');
+    }
+});
+
+test('one reference owns the observe-only mutation check, and the implementer files point at it', function (): void {
+    $reference = packageSource('skills/test-audit/references/test-integrity.md');
+    $pointer = '*The mutation check — observe only*';
+
+    expect($reference)->toContain('## The mutation check — observe only')
+        ->and($reference)->toContain('**It runs before the pull request, and only for a `CRITICAL` change.**')
+        ->and($reference)->toContain('**It only observes.** A surviving mutant, a `not-run` check, and an `incomplete` check never block a pull request.')
+        ->and($reference)->toContain('**A check that did not run, or did not finish, is reported as such.**')
+        ->and($reference)->toContain('**Not verified: whether Infection runs Pest tests.**')
+        ->and($reference)->toContain('the check does not switch to it')
+        ->and($reference)->toContain('the mutation check above never blocks a review and never makes one not converge')
+        ->and(packageSource('agents/donatello.md'))->toContain($pointer)
+        ->and(packageSource('agents/donatello.md'))->toContain('- **Mutation check:** on a `CRITICAL` change')
+        ->and(packageSource('skills/resolve-issue/SKILL.md'))->toContain($pointer)
+        ->and(packageSource('skills/resolve-issue/references/pre-pr-self-check.md'))->toContain(
+            '## Mutation check (a `CRITICAL` change only, observe-only)',
+        )
+        ->and(packageSource('skills/resolve-issue/references/pull-request.md'))->toContain('`Mutation survivor:` lines')
+        ->and(packageSource('skills/resolve-issue/templates/pull-request-body.md'))->toContain('Mutation check: observed')
+        ->and(packageSource('codex/agents/donatello.toml'))->toContain('`test-integrity.sh prove` and `test-integrity.sh mutate`');
+});
