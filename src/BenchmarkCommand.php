@@ -99,18 +99,37 @@ final class BenchmarkCommand
      */
     private static function validCaseValues(array $case): bool
     {
-        foreach (['id', 'base', 'solution', 'prompt', 'hidden_test'] as $field) {
-            if (!is_string($case[$field] ?? null)) {
-                return false;
-            }
+        $values = self::stringCaseValues($case);
+
+        return $values !== null && self::validStringCase(...$values);
+    }
+
+    /**
+     * @param array<string, mixed> $case
+     * @return array{string, string, string, string, string}|null
+     */
+    private static function stringCaseValues(array $case): ?array
+    {
+        $id = $case['id'] ?? null;
+        $base = $case['base'] ?? null;
+        $solution = $case['solution'] ?? null;
+        $prompt = $case['prompt'] ?? null;
+        $hiddenTest = $case['hidden_test'] ?? null;
+
+        if (!is_string($id) || !is_string($base) || !is_string($solution) || !is_string($prompt) || !is_string($hiddenTest)) {
+            return null;
         }
 
-        /** @var array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case */
-        return self::identifier($case['id'])
-            && self::revision($case['base'])
-            && self::revision($case['solution'])
-            && self::hiddenTestPath($case['hidden_test'])
-            && self::agentVisiblePrompt($case);
+        return [$id, $base, $solution, $prompt, $hiddenTest];
+    }
+
+    private static function validStringCase(string $id, string $base, string $solution, string $prompt, string $hiddenTest): bool
+    {
+        return self::identifier($id)
+            && self::revision($base)
+            && self::revision($solution)
+            && self::hiddenTestPath($hiddenTest)
+            && self::agentVisiblePrompt($prompt, $solution, $hiddenTest);
     }
 
     private static function identifier(string $id): bool
@@ -123,12 +142,9 @@ final class BenchmarkCommand
         return preg_match('/\A[0-9a-f]{40}\z/', $revision) === 1;
     }
 
-    /**
-     * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
-     */
-    private static function agentVisiblePrompt(array $case): bool
+    private static function agentVisiblePrompt(string $prompt, string $solution, string $hiddenTest): bool
     {
-        return stripos($case['prompt'], $case['solution']) === false && stripos($case['prompt'], $case['hidden_test']) === false;
+        return stripos($prompt, $solution) === false && stripos($prompt, $hiddenTest) === false;
     }
 
     private static function hiddenTestPath(string $path): bool
