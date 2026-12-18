@@ -91,17 +91,31 @@ final class BenchmarkCommand
 
     private static function validCase(mixed $case): bool
     {
-        return is_array($case)
-            && is_string($case['id'] ?? null)
-            && is_string($case['base'] ?? null)
-            && is_string($case['solution'] ?? null)
-            && is_string($case['prompt'] ?? null)
-            && is_string($case['hidden_test'] ?? null)
-            && preg_match('/\A[a-z0-9][a-z0-9-]{0,62}\z/', $case['id']) === 1
+        return is_array($case) && self::validCaseValues($case);
+    }
+
+    /**
+     * @param array<string, mixed> $case
+     */
+    private static function validCaseValues(array $case): bool
+    {
+        foreach (['id', 'base', 'solution', 'prompt', 'hidden_test'] as $field) {
+            if (!is_string($case[$field] ?? null)) {
+                return false;
+            }
+        }
+
+        /** @var array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case */
+        return self::identifier($case['id'])
             && self::revision($case['base'])
             && self::revision($case['solution'])
             && self::hiddenTestPath($case['hidden_test'])
             && self::agentVisiblePrompt($case);
+    }
+
+    private static function identifier(string $id): bool
+    {
+        return preg_match('/\A[a-z0-9][a-z0-9-]{0,62}\z/', $id) === 1;
     }
 
     private static function revision(string $revision): bool

@@ -141,6 +141,19 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
         '--private-output',
         '.claude/run/bench/results.json',
     );
+    $missingField = benchmarkCase($base, $solution);
+    unset($missingField['prompt']);
+    file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => [$missingField]], JSON_THROW_ON_ERROR));
+
+    [$missingFieldExit, , $missingFieldError] = benchmarkRun(
+        $root,
+        'validate',
+        $manifest,
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
     $secretCase = benchmarkCase($base, $solution);
     $secretCase['prompt'] = 'Apply revision ' . strtoupper($solution) . '.';
     file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => [$secretCase]], JSON_THROW_ON_ERROR));
@@ -170,6 +183,8 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
     expect($malformedError)->toContain('trusted version 1');
     expect($caseExit)->toBe(1);
     expect($caseError)->toContain('safe id');
+    expect($missingFieldExit)->toBe(1);
+    expect($missingFieldError)->toContain('safe id');
     expect($secretExit)->toBe(1);
     expect($secretError)->toContain('safe id');
     expect($missingExit)->toBe(0);
