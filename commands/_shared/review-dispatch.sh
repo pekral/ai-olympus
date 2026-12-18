@@ -23,7 +23,7 @@ SAFE_NON_UI_RE="$SAFE_RE|$DB_RE"
 UI_WORD='(ui|user interface)'
 # Logging, monitoring, or error reporting is never a local limitation: a part that no local or
 # test environment shows is left out of the scenario, and a required one is judged from code and tests.
-LOGGING_RE='\b(bugsnag|sentry)|\b(logging|logování|monitoring)\b|\berror report(s|ing|er)?\b|\blog (channel|entry|entries|file)s?\b|hlášení chyb|chybové hlášení'
+LOGGING_RE='\b(bugsnag(u|em)?|sentry)\b|\blogging\b(?! (in|into|on|out)\b)|\b(error|exception) report(ing|er|ers)\b|\b(error|application|performance) monitoring\b|\b(log channel|application logs?|log entr(y|ies))\b|\bmetrics? (go|goes|are sent|is sent)\b|\blogování\b|\blogy\b|hlášení chyb|chybové hlášení'
 CS_CONTROL='(ovládací prvek|tlačítko|cesta|cestu|akce|akci|odkaz|volba|volbu)([ ,;.]|$)'
 ABSENCE_RE="\\bno( [a-z-]+){0,3} (control|button)s?\\b"
 ABSENCE_RE+="|\\bno $UI_WORD\\b( [a-z]+)? (exists|for|to|path|control|way|route|button|option|action|entry)"
@@ -444,6 +444,9 @@ Bugsnag není lokálně dostupný pro akceptační kritérium.
 Sentry receives events only in production.
 The production log channel is not available locally.
 Chybové hlášení odchází jen z produkce.
+Metrics go to Datadog only in production.
+Logy odcházejí do Papertrailu jen z produkce.
+Application performance monitoring runs only in production.
 PHRASES
   while IFS= read -r phrase; do
     jq --arg phrase "$phrase" '(.scenarios[1].exception.reason) = $phrase' "$fixture/scenario-report.json" >"$fixture/scenario-phrase.json"
@@ -487,6 +490,11 @@ Dopravce není lokálně dostupný pro akceptační kritérium.
 Lokálně chybí SMTP server pro odkaz v e-mailu.
 No local mail catcher runs, so the reset link cannot be opened.
 The local environment has no SMS gateway.
+Logging in through the SSO provider needs the identity provider, which has no local runtime.
+The OAuth identity provider has no local runtime, so logging into the customer portal cannot finish.
+The uptime monitoring provider has no local sandbox for the status check webhook.
+The customer error report e-mail needs an SMTP server, which runs only in production.
+The import log file upload needs S3, which has no local runtime.
 PHRASES
   jq '.scenarios += [.scenarios[0]]' "$fixture/scenario-plan.json" >"$fixture/scenario-duplicate.json"
   if output="$(bash "$script" --verify-scenarios "$fixture/scenario-duplicate.json" "$fixture/scenario-report.json" 2>&1)"; then return 1; fi
