@@ -128,7 +128,8 @@ self_test() (
   scratch="$(mktemp -d)"
   trap 'rm -rf -- "$scratch"' EXIT
   script="$HERE/implementation-handoff.sh"
-  mkdir "$scratch/bin"
+  mkdir "$scratch/bin" "$scratch/.claude" "$scratch/.claude/run"
+  cd "$scratch"
   export IMPLEMENTATION_FIXTURE="$scratch"
   export AUDIT_TRAIL_ROLE=donatello AUDIT_TRAIL_FILE="$scratch/fixture.audit"
   touch "$AUDIT_TRAIL_FILE"
@@ -164,8 +165,15 @@ esac
 STUB
   chmod +x "$scratch/bin/gh"
   printf '%s\n' 'Body' >"$scratch/body"
-  dispatch="$("$script" new-dispatch)"
+  code=0
+  "$script" new-dispatch .claude/run/t.md >"$scratch/out" 2>"$scratch/error" || code=$?
+  [[ "$code" == 3 && ! -s "$scratch/out" ]]
+  grep -Fq 'no code-review memory search is recorded' "$scratch/error"
+  printf '%s\n' '{"event":"read","phase":"implementation","role":"donatello","key":"initial","status":"none","slice":null}' \
+    >.claude/run/t.memory-reads
+  dispatch="$("$script" new-dispatch .claude/run/t.md)"
   [[ "$dispatch" =~ ^[0-9a-f]{32}$ ]]
+  printf '%s\n' 'ok    a dispatch ID is issued only after the memory search is recorded'
   result="$("$script" recover-pr "$scratch/journal" acme/app)"
   jq -e '.status == "fresh"' <<<"$result" >/dev/null
   [[ ! -e "$scratch/lookup" ]]
@@ -187,7 +195,7 @@ STUB
   "$script" accept "$scratch/result" "$dispatch" "$scratch/journal" acme/app "$scratch/manifest" >"$scratch/out"
   jq -e '.status == "completed"' "$scratch/out" >/dev/null
   code=0
-  "$script" accept "$scratch/result" "$("$script" new-dispatch)" "$scratch/journal" acme/app "$scratch/manifest" \
+  "$script" accept "$scratch/result" "$("$script" new-dispatch .claude/run/t.md)" "$scratch/journal" acme/app "$scratch/manifest" \
     >"$scratch/out" 2>"$scratch/error" || code=$?
   [[ "$code" == 3 && ! -s "$scratch/out" ]]
   grep -Fq 'dispatch mismatch' "$scratch/error"
@@ -211,7 +219,9 @@ STUB
 case "${1:-}" in
   --self-test) self_test ;;
   new-dispatch)
-    [[ $# -eq 1 ]] || blocked 'new-dispatch takes no arguments'
+    [[ $# -eq 2 ]] || blocked 'expected new-dispatch BRIEF'
+    "$HERE/memory-read.sh" require --phase implementation --brief "$2" --role donatello >/dev/null ||
+      blocked 'no code-review memory search is recorded for the initial implementation; run memory-read.sh read first'
     od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]'
     printf '\n'
     ;;
