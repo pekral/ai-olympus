@@ -1058,6 +1058,10 @@ RECLAIMER
   # A lock left by a dead holder is reclaimed by the waiter, for each kind of lock.
   local kind kind_lock
   for kind in checkout test-services cpu; do
+    # A fresh dead PID: the system may have given the one from the start of the self-test to a new process.
+    true &
+    dead=$!
+    wait "$dead" || true
     kind_lock="$(lock_of "$plain" "$kind")"
     mkdir -p "$kind_lock"
     printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$dead" "$(gate_now)" "$(date +%s)" >"$kind_lock/holder"
