@@ -159,6 +159,16 @@ vendor/bin/ai-olympus stats --last=7d
 
 The summary answers the questions a single run cannot: how often `FAST` runs escalate (the tier is routing real work past the review), how often reviews find nothing (the tier is buying a pass that changes no outcome), and how often the expensive model tier is used. Token counts appear only where the runtime reports them — an absent number rather than an estimated one. The summary also prints one line for each of the ten context counters and the five graph counters that `record-metrics.sh` writes, and `not recorded` for a counter that no run in the window recorded. It also prints one line for each of the nine review-loop counters (loop iterations and the finding counts: new, confirmed, resolved, dismissed, reopened, deferred, unverified, and blocking remaining) and the share of review loops that converged and that escalated; those counters come from `record-metrics.sh --review-state`.
 
+## Validating AI-Olympus Bench tasks
+
+`bench validate` accepts an operator-curated JSON manifest for historical tasks. Each case names a prompt, the exact base and merged solution revisions, and one private PHP test asset. The manifest must set `trusted` to `true`: the command only executes locally selected revisions and tests. A Git worktree is isolation for repository state, not a sandbox for untrusted code.
+
+```bash
+vendor/bin/ai-olympus bench validate bench/tasks.json
+```
+
+For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The JSON result reports the agent-visible prompt, revisions, and an acceptance or rejection reason. Hidden test paths and output stay private.
+
 ## Querying the repository graph
 
 An agent can ask the repository a structural question instead of reading it. `graph build` indexes the PHP files under the Composer autoload directories and `config/` into `graph.json` in the run directory (`.claude/run/graph.json` by default): classes, interfaces, traits, methods, config files, and test files, with their `EXTENDS`, `IMPLEMENTS`, `USES`, `CALLS`, and `USES_CONFIG` relations. A rebuild re-parses only the files whose content hash changed and drops the files that no longer exist.
