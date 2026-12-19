@@ -21,7 +21,7 @@ final class Installer
                 return self::showHelp();
             }
 
-            $commandExit = self::runDataCommand($command, $normalizedArgv);
+            $commandExit = DataCommand::run($command, $command === 'bench' ? $argv : $normalizedArgv);
 
             if ($commandExit !== null) {
                 return $commandExit;
@@ -53,19 +53,6 @@ final class Installer
     /**
      * @param array<int, string> $argv
      */
-    private static function runDataCommand(string $command, array $argv): ?int
-    {
-        return match ($command) {
-            'stats' => MetricsCommand::run($argv),
-            'graph' => GraphCommand::run($argv),
-            'memory' => MemoryCommand::run($argv),
-            default => null,
-        };
-    }
-
-    /**
-     * @param array<int, string> $argv
-     */
     private static function hasEditorArgument(array $argv): bool
     {
         foreach ($argv as $arg) {
@@ -85,6 +72,7 @@ final class Installer
         echo "                                 [--disable-co-author-attribution]\n\n";
         echo "  vendor/bin/ai-olympus stats [--last=7d|30d|all]\n";
         echo "  vendor/bin/ai-olympus graph build | graph query <path|class|symbol>\n";
+        echo "  vendor/bin/ai-olympus bench validate <manifest.json> --agent-output <file.json> --private-output <file.json>\n";
         echo '  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> '
             . '| memory query --role <role> [--path <p> --symbol <s>] '
             . '[--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>] '
@@ -93,6 +81,7 @@ final class Installer
         echo "  install                 Install rules, skills, agents, and commands for Claude Code and Codex.\n";
         echo "  stats                   Summarise local orchestration metrics (tiers, dispatches, escalations).\n";
         echo "  graph                   Build the repository knowledge graph, or query one slice of it as JSON.\n";
+        echo "  bench                   Validate trusted historical task fixtures for AI-Olympus Bench.\n";
         echo "  memory                  Migrate, extend, or query the per-user code-review memory (SQLite with FTS5).\n\n";
         self::showInstallOptions();
 

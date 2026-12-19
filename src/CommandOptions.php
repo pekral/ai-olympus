@@ -17,7 +17,7 @@ final class CommandOptions
      * @param array<int, string> $arguments
      * @param list<string> $allowed
      * @param list<string> $repeatable
-     * @return array<string, list<string>>|null
+     * @return array<string, non-empty-list<string>>|null
      */
     public static function flags(array $arguments, array $allowed, array $repeatable = []): ?array
     {
