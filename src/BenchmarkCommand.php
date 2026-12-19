@@ -13,8 +13,6 @@ final class BenchmarkCommand
 
     private const TEST_TIMEOUT_SECONDS = 30;
 
-    private const ASSERTION_FAILURE_EXIT_CODE = 1;
-
     /**
      * @param array<int, string> $argv
      */
@@ -195,24 +193,41 @@ final class BenchmarkCommand
      */
     private static function validate(string $root, array $case, string $approvedRef): array
     {
+        $reason = self::validationFailure($root, $case, $approvedRef);
+
+        if ($reason !== null) {
+            return self::rejected($case, $reason);
+        }
+
+        return self::validateOutcomes($root, $case);
+    }
+
+    /**
+     * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
+     */
+    private static function validationFailure(string $root, array $case, string $approvedRef): ?string
+    {
         if (!is_file($root . '/' . $case['hidden_test'])
             || !self::isAncestor($root, $case['base'], $case['solution'])
             || !self::isAncestor($root, $case['solution'], $approvedRef)
         ) {
-            return self::rejected($case, 'untrusted revision or unavailable hidden test');
+            return 'untrusted revision or unavailable hidden test';
         }
 
-        if (self::revisionHasPath($root, $case['base'], $case['hidden_test'])) {
-            return self::rejected($case, 'agent base contains the private hidden test');
-        }
+        return self::revisionHasPath($root, $case['base'], $case['hidden_test'])
+            ? 'agent base contains the private hidden test'
+            : null;
+    }
 
-        $outcomes = [];
+    /**
+     * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
+     * @return array{agent: array{id: string, prompt: string, base: string}|null, private: array{id: string, status: string, solution: string, hidden_test: string, reason?: string}}
+     */
+    private static function validateOutcomes(string $root, array $case): array
+    {
+        $outcomes = self::outcomes($root, $case);
 
-        for ($attempt = 0; $attempt < 2; $attempt++) {
-            $outcomes[] = [self::runTest($root, $case['base'], $case['hidden_test']), self::runTest($root, $case['solution'], $case['hidden_test'])];
-        }
-
-        if (in_array(needle: null, haystack: $outcomes[0], strict: true) || in_array(needle: null, haystack: $outcomes[1], strict: true)) {
+        if (self::executionFailed($outcomes)) {
             return self::rejected($case, 'hidden test execution failed');
         }
 
@@ -220,11 +235,33 @@ final class BenchmarkCommand
             return self::rejected($case, 'unstable hidden test');
         }
 
-        if ($outcomes[0] !== [false, true]) {
-            return self::rejected($case, 'hidden test does not fail on base and pass on solution');
+        return $outcomes[0] === [false, true]
+            ? ['agent' => self::agentTask($case), 'private' => self::acceptedTask($case)]
+            : self::rejected($case, 'hidden test does not fail on base and pass on solution');
+    }
+
+    /**
+     * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
+     * @return list<array{?bool, ?bool}>
+     */
+    private static function outcomes(string $root, array $case): array
+    {
+        $outcomes = [];
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $outcomes[] = [self::runTest($root, $case['base'], $case['hidden_test']), self::runTest($root, $case['solution'], $case['hidden_test'])];
         }
 
-        return ['agent' => self::agentTask($case), 'private' => self::acceptedTask($case)];
+        return $outcomes;
+    }
+
+    /**
+     * @param list<array{?bool, ?bool}> $outcomes
+     */
+    private static function executionFailed(array $outcomes): bool
+    {
+        return in_array(needle: null, haystack: $outcomes[0], strict: true)
+            || in_array(needle: null, haystack: $outcomes[1], strict: true);
     }
 
     /**
@@ -311,12 +348,12 @@ final class BenchmarkCommand
 
     private static function isAncestor(string $root, string $ancestor, string $descendant): bool
     {
-        return self::process(['git', '-C', $root, 'merge-base', '--is-ancestor', $ancestor, $descendant], $root) === 0;
+        return BenchmarkProcess::run(['git', '-C', $root, 'merge-base', '--is-ancestor', $ancestor, $descendant], $root, self::TEST_TIMEOUT_SECONDS) === 0;
     }
 
     private static function revisionHasPath(string $root, string $revision, string $path): bool
     {
-        return self::process(['git', '-C', $root, 'cat-file', '-e', $revision . ':' . $path], $root) === 0;
+        return BenchmarkProcess::run(['git', '-C', $root, 'cat-file', '-e', $revision . ':' . $path], $root, self::TEST_TIMEOUT_SECONDS) === 0;
     }
 
     private static function runTest(string $root, string $revision, string $test): ?bool
@@ -326,107 +363,20 @@ final class BenchmarkCommand
         $removed = null;
 
         try {
-            if (self::process(['git', '-C', $root, 'worktree', 'add', '--detach', $directory, $revision], $root) === 0) {
-                $result = self::assertionResult(self::process([PHP_BINARY, $root . '/' . $test], $directory));
+            $created = BenchmarkProcess::run(
+                ['git', '-C', $root, 'worktree', 'add', '--detach', $directory, $revision],
+                $root,
+                self::TEST_TIMEOUT_SECONDS,
+            );
+
+            if ($created === 0) {
+                $result = BenchmarkProcess::testResult(BenchmarkProcess::run([PHP_BINARY, $root . '/' . $test], $directory, self::TEST_TIMEOUT_SECONDS));
             }
         } finally {
-            $removed = self::process(['git', '-C', $root, 'worktree', 'remove', '--force', $directory], $root);
+            $removed = BenchmarkProcess::run(['git', '-C', $root, 'worktree', 'remove', '--force', $directory], $root, self::TEST_TIMEOUT_SECONDS);
         }
 
         return $removed === 0 ? $result : null;
-    }
-
-    private static function assertionResult(?int $exitCode): ?bool
-    {
-        return match ($exitCode) {
-            0 => true,
-            self::ASSERTION_FAILURE_EXIT_CODE => false,
-            default => null,
-        };
-    }
-
-    /**
-     * @param list<string> $command
-     */
-    private static function process(array $command, string $directory): ?int
-    {
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $directory, [
-            'GIT_CONFIG_GLOBAL' => '/dev/null',
-            'GIT_CONFIG_NOSYSTEM' => '1',
-            'GIT_TERMINAL_PROMPT' => '0',
-            'HOME' => sys_get_temp_dir(),
-            'PATH' => '/usr/bin:/bin',
-        ]);
-
-        return is_resource($process) ? self::finish($process, $pipes) : null;
-    }
-
-    /**
-     * @param resource $process
-     * @param array<int, resource> $pipes
-     */
-    private static function finish($process, array $pipes): ?int
-    {
-        $exitCode = self::wait($process, $pipes);
-        self::close($pipes);
-        proc_close($process);
-
-        return $exitCode;
-    }
-
-    /**
-     * @param array<int, resource> $pipes
-     */
-    private static function nonBlocking(array $pipes): void
-    {
-        foreach ($pipes as $pipe) {
-            stream_set_blocking($pipe, enable: false);
-        }
-    }
-
-    /**
-     * @param resource $process
-     * @param array<int, resource> $pipes
-     */
-    private static function wait($process, array $pipes): ?int
-    {
-        self::nonBlocking($pipes);
-        $startedAt = microtime(as_float: true);
-
-        do {
-            foreach ($pipes as $pipe) {
-                stream_get_contents($pipe);
-            }
-
-            $status = proc_get_status($process);
-            $running = $status['running'] === true;
-            $timedOut = self::terminateTimedOut($process, $running, $startedAt);
-            $exitCode = $status['exitcode'];
-
-            if ($running && !$timedOut) {
-                usleep(10_000);
-            }
-        } while ($running && !$timedOut);
-
-        return $timedOut ? null : $exitCode;
-    }
-
-    /**
-     * @param resource $process
-     */
-    private static function terminateTimedOut($process, bool $running, float $startedAt): bool
-    {
-        return $running && microtime(as_float: true) - $startedAt > self::TEST_TIMEOUT_SECONDS && proc_terminate($process);
-    }
-
-    /**
-     * @param array<int, resource> $pipes
-     */
-    private static function close(array $pipes): void
-    {
-        foreach ($pipes as $pipe) {
-            fclose($pipe);
-        }
     }
 
 }
