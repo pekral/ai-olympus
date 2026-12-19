@@ -13,6 +13,8 @@ final class BenchmarkCommand
 
     private const TEST_TIMEOUT_SECONDS = 30;
 
+    private const ASSERTION_FAILURE_EXIT_CODE = 1;
+
     /**
      * @param array<int, string> $argv
      */
@@ -33,10 +35,11 @@ final class BenchmarkCommand
             $root = InstallerPath::resolveProjectRoot();
             $agentOutput = $flags['--agent-output'][0];
             $privateOutput = $flags['--private-output'][0];
-            self::assertOutput($root, $agentOutput, $privateOutput);
-            $results = array_map(static fn (array $case): array => self::validate($root, $case), $manifest['cases']);
-            self::write($root, $agentOutput, ['version' => 1, 'tasks' => array_values(array_filter(array_column($results, 'agent')))]);
-            self::write($root, $privateOutput, ['version' => 1, 'tasks' => array_column($results, 'private')]);
+
+            $outputs = self::assertOutput($root, $agentOutput, $privateOutput);
+            $results = array_map(static fn (array $case): array => self::validate($root, $case, $manifest['approved_ref']), $manifest['cases']);
+            self::write($outputs['agent'], $agentOutput, ['version' => 1, 'tasks' => array_values(array_filter(array_column($results, 'agent')))]);
+            self::write($outputs['private'], $privateOutput, ['version' => 1, 'tasks' => array_column($results, 'private')]);
         } catch (InstallerFailure $exception) {
             fwrite(STDERR, $exception->getMessage() . PHP_EOL);
 
@@ -49,27 +52,32 @@ final class BenchmarkCommand
     }
 
     /**
-     * @return array{cases: list<array{id: string, base: string, solution: string, prompt: string, hidden_test: string}>}
+     * @return array{approved_ref: string, cases: list<array{id: string, base: string, solution: string, prompt: string, hidden_test: string}>}
      */
     private static function manifest(string $location): array
     {
         $manifest = self::loadManifest($location);
 
-        if (!self::trustedManifest($manifest)) {
+        $approvedRef = self::approvedRef($manifest);
+        $sourceCases = self::trustedCases($manifest);
+
+        if ($approvedRef === null || $sourceCases === null) {
             throw new InstallerFailure('The benchmark manifest must be a trusted version 1 JSON object with cases.');
         }
 
         $cases = [];
 
-        foreach ($manifest['cases'] as $case) {
-            if (!self::validCase($case)) {
+        foreach ($sourceCases as $sourceCase) {
+            $case = self::case($sourceCase);
+
+            if ($case === null) {
                 throw new InstallerFailure('Each benchmark case needs a safe id, exact base and solution revisions, prompt, and hidden test path.');
             }
 
             $cases[] = $case;
         }
 
-        return ['cases' => $cases];
+        return ['approved_ref' => $approvedRef, 'cases' => $cases];
     }
 
     private static function loadManifest(string $location): mixed
@@ -81,31 +89,60 @@ final class BenchmarkCommand
         }
     }
 
-    private static function trustedManifest(mixed $manifest): bool
+    private static function approvedRef(mixed $manifest): ?string
     {
-        return is_array($manifest)
-            && ($manifest['version'] ?? null) === 1
-            && ($manifest['trusted'] ?? null) === true
-            && is_array($manifest['cases'] ?? null);
-    }
+        $approvedRef = is_array($manifest) ? $manifest['approved_ref'] ?? null : null;
 
-    private static function validCase(mixed $case): bool
-    {
-        return is_array($case) && self::validCaseValues($case);
+        return is_string($approvedRef) && self::revision($approvedRef) ? $approvedRef : null;
     }
 
     /**
-     * @param array<string, mixed> $case
+     * @return list<mixed>|null
      */
-    private static function validCaseValues(array $case): bool
+    private static function trustedCases(mixed $manifest): ?array
     {
+        $sourceCases = is_array($manifest) ? $manifest['cases'] ?? null : null;
+
+        if (!is_array($manifest)
+            || ($manifest['version'] ?? null) !== 1
+            || ($manifest['trusted'] ?? null) !== true
+            || !is_array($sourceCases)
+            || !array_is_list($sourceCases)
+        ) {
+            return null;
+        }
+
+        $cases = [];
+
+        foreach ($sourceCases as $case) {
+            $cases[] = $case;
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @return array{id: string, base: string, solution: string, prompt: string, hidden_test: string}|null
+     */
+    private static function case(mixed $case): ?array
+    {
+        if (!is_array($case)) {
+            return null;
+        }
+
         $values = self::stringCaseValues($case);
 
-        return $values !== null && self::validStringCase(...$values);
+        if ($values === null || !self::validStringCase(...$values)) {
+            return null;
+        }
+
+        [$id, $base, $solution, $prompt, $hiddenTest] = $values;
+
+        return ['id' => $id, 'base' => $base, 'solution' => $solution, 'prompt' => $prompt, 'hidden_test' => $hiddenTest];
     }
 
     /**
-     * @param array<string, mixed> $case
+     * @param array<mixed> $case
      * @return array{string, string, string, string, string}|null
      */
     private static function stringCaseValues(array $case): ?array
@@ -156,19 +193,27 @@ final class BenchmarkCommand
      * @param array{id: string, base: string, solution: string, prompt: string, hidden_test: string} $case
      * @return array{agent: array{id: string, prompt: string, base: string}|null, private: array{id: string, status: string, solution: string, hidden_test: string, reason?: string}}
      */
-    private static function validate(string $root, array $case): array
+    private static function validate(string $root, array $case, string $approvedRef): array
     {
         if (!is_file($root . '/' . $case['hidden_test'])
             || !self::isAncestor($root, $case['base'], $case['solution'])
-            || !self::isAncestor($root, $case['solution'], 'HEAD')
+            || !self::isAncestor($root, $case['solution'], $approvedRef)
         ) {
             return self::rejected($case, 'untrusted revision or unavailable hidden test');
+        }
+
+        if (self::revisionHasPath($root, $case['base'], $case['hidden_test'])) {
+            return self::rejected($case, 'agent base contains the private hidden test');
         }
 
         $outcomes = [];
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $outcomes[] = [self::runTest($root, $case['base'], $case['hidden_test']), self::runTest($root, $case['solution'], $case['hidden_test'])];
+        }
+
+        if (in_array(needle: null, haystack: $outcomes[0], strict: true) || in_array(needle: null, haystack: $outcomes[1], strict: true)) {
+            return self::rejected($case, 'hidden test execution failed');
         }
 
         if ($outcomes[0] !== $outcomes[1]) {
@@ -218,30 +263,46 @@ final class BenchmarkCommand
         return ['id' => $case['id'], 'status' => 'rejected', 'solution' => $case['solution'], 'hidden_test' => $case['hidden_test'], 'reason' => $reason];
     }
 
-    private static function assertOutput(string $root, string $agentOutput, string $privateOutput): void
+    /**
+     * @return array{agent: string, private: string}
+     */
+    private static function assertOutput(string $root, string $agentOutput, string $privateOutput): array
     {
-        foreach ([$agentOutput, $privateOutput] as $location) {
-            if (!preg_match('~\A\.(?:claude|codex)/run/bench/[A-Za-z0-9._/-]+\.json\z~', $location)
-                || str_contains($location, '..')
-                || CommandOptions::containsLink($root, $location)
-                || !CommandOptions::isIgnored($root, $location)
-            ) {
-                throw new InstallerFailure('Benchmark outputs must be distinct git-ignored JSON files below .claude/run/bench or .codex/run/bench.');
-            }
-        }
+        $agentTarget = self::outputTarget($root, $agentOutput);
+        $privateTarget = self::outputTarget($root, $privateOutput);
 
-        if ($agentOutput === $privateOutput) {
+        if ($agentTarget === $privateTarget) {
             throw new InstallerFailure('Benchmark agent and private outputs must be different files.');
         }
+
+        return ['agent' => $agentTarget, 'private' => $privateTarget];
+    }
+
+    private static function outputTarget(string $root, string $location): string
+    {
+        $segments = explode('/', $location);
+        $canonicalRoot = realpath($root);
+
+        if (preg_match('~\A\.(?:claude|codex)/run/bench/[A-Za-z0-9._/-]+\.json\z~', $location) !== 1
+            || in_array('', $segments, strict: true)
+            || in_array('.', $segments, strict: true)
+            || in_array('..', $segments, strict: true)
+            || CommandOptions::containsLink($root, $location)
+            || !CommandOptions::isIgnored($root, $location)
+            || $canonicalRoot === false
+        ) {
+            throw new InstallerFailure('Benchmark outputs must be distinct git-ignored JSON files below .claude/run/bench or .codex/run/bench.');
+        }
+
+        return $canonicalRoot . '/' . implode('/', $segments);
     }
 
     /**
      * @param array<string, mixed> $data
      */
-    private static function write(string $root, string $location, array $data): void
+    private static function write(string $target, string $location, array $data): void
     {
-        InstallerPath::ensureDirectory(dirname($root . '/' . $location));
-        $target = $root . '/' . $location;
+        InstallerPath::ensureDirectory(dirname($target));
 
         if (is_dir($target) || file_put_contents($target, json_encode($data, CommandOptions::JSON_FLAGS | JSON_PRETTY_PRINT) . PHP_EOL) === false) {
             throw new InstallerFailure('Cannot write benchmark output ' . $location . '.');
@@ -253,22 +314,41 @@ final class BenchmarkCommand
         return self::process(['git', '-C', $root, 'merge-base', '--is-ancestor', $ancestor, $descendant], $root) === 0;
     }
 
-    private static function runTest(string $root, string $revision, string $test): bool
+    private static function revisionHasPath(string $root, string $revision, string $path): bool
+    {
+        return self::process(['git', '-C', $root, 'cat-file', '-e', $revision . ':' . $path], $root) === 0;
+    }
+
+    private static function runTest(string $root, string $revision, string $test): ?bool
     {
         $directory = sys_get_temp_dir() . '/ai-olympus-bench-' . bin2hex(random_bytes(8));
+        $result = null;
+        $removed = null;
 
         try {
-            return self::process(['git', '-C', $root, 'worktree', 'add', '--detach', $directory, $revision], $root) === 0
-                && self::process([PHP_BINARY, $root . '/' . $test], $directory) === 0;
+            if (self::process(['git', '-C', $root, 'worktree', 'add', '--detach', $directory, $revision], $root) === 0) {
+                $result = self::assertionResult(self::process([PHP_BINARY, $root . '/' . $test], $directory));
+            }
         } finally {
-            self::process(['git', '-C', $root, 'worktree', 'remove', '--force', $directory], $root);
+            $removed = self::process(['git', '-C', $root, 'worktree', 'remove', '--force', $directory], $root);
         }
+
+        return $removed === 0 ? $result : null;
+    }
+
+    private static function assertionResult(?int $exitCode): ?bool
+    {
+        return match ($exitCode) {
+            0 => true,
+            self::ASSERTION_FAILURE_EXIT_CODE => false,
+            default => null,
+        };
     }
 
     /**
      * @param list<string> $command
      */
-    private static function process(array $command, string $directory): int
+    private static function process(array $command, string $directory): ?int
     {
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $directory, [
             'GIT_CONFIG_GLOBAL' => '/dev/null',
@@ -278,20 +358,20 @@ final class BenchmarkCommand
             'PATH' => '/usr/bin:/bin',
         ]);
 
-        return is_resource($process) ? self::finish($process, $pipes) : 1;
+        return is_resource($process) ? self::finish($process, $pipes) : null;
     }
 
     /**
      * @param resource $process
      * @param array<int, resource> $pipes
      */
-    private static function finish($process, array $pipes): int
+    private static function finish($process, array $pipes): ?int
     {
-        self::nonBlocking($pipes);
-        $timedOut = self::wait($process, $pipes);
+        $exitCode = self::wait($process, $pipes);
         self::close($pipes);
+        proc_close($process);
 
-        return $timedOut ? 1 : proc_close($process);
+        return $exitCode;
     }
 
     /**
@@ -308,8 +388,9 @@ final class BenchmarkCommand
      * @param resource $process
      * @param array<int, resource> $pipes
      */
-    private static function wait($process, array $pipes): bool
+    private static function wait($process, array $pipes): ?int
     {
+        self::nonBlocking($pipes);
         $startedAt = microtime(as_float: true);
 
         do {
@@ -318,15 +399,16 @@ final class BenchmarkCommand
             }
 
             $status = proc_get_status($process);
-            $running = $status['running'];
+            $running = $status['running'] === true;
             $timedOut = self::terminateTimedOut($process, $running, $startedAt);
+            $exitCode = $status['exitcode'];
 
             if ($running && !$timedOut) {
                 usleep(10_000);
             }
         } while ($running && !$timedOut);
 
-        return $timedOut;
+        return $timedOut ? null : $exitCode;
     }
 
     /**

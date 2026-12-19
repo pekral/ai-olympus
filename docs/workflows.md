@@ -175,6 +175,7 @@ Use this minimal manifest shape (replace each revision placeholder with its 40-c
 {
   "version": 1,
   "trusted": true,
+  "approved_ref": "<merged-integration-sha>",
   "cases": [{
     "id": "example-task",
     "base": "<base-sha>",
@@ -185,7 +186,7 @@ Use this minimal manifest shape (replace each revision placeholder with its 40-c
 }
 ```
 
-The private PHP test exits non-zero on the base revision and zero on the solution revision. It must do so twice from fresh worktrees.
+Set `approved_ref` to the exact merged integration revision that is allowed to contain each solution. The private PHP test exits exactly `1` for the expected failed assertion on the base revision and `0` on the solution revision; any other exit is an execution error. It must do so twice from fresh worktrees.
 
 For every case, the command confirms that the base precedes the solution and the solution is present in the current history. It runs the hidden test twice from new detached worktrees on each revision. A task is accepted only when the test fails on the base and passes on the solution on both attempts. The agent artifact contains only the task id, prompt, and base revision; a prompt that embeds its solution revision or hidden-test path is rejected. The private report identifies the exact hidden test, solution revision, and acceptance or rejection result. Both output paths must be different, ignored JSON files below a run directory.
 

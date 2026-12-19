@@ -21,7 +21,7 @@ final class Installer
                 return self::showHelp();
             }
 
-            $commandExit = DataCommand::run($command, $normalizedArgv);
+            $commandExit = DataCommand::run($command, $command === 'bench' ? $argv : $normalizedArgv);
 
             if ($commandExit !== null) {
                 return $commandExit;

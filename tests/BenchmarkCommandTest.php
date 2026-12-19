@@ -15,7 +15,13 @@ function benchmarkRun(string $root, string ...$arguments): array
 
     try {
         ob_start();
-        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'bench', ...$arguments]));
+        $argv = ['ai-olympus', 'bench'];
+
+        foreach ($arguments as $argument) {
+            $argv[] = $argument;
+        }
+
+        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run($argv));
         $stdout = (string) ob_get_clean();
     } finally {
         chdir($current);
@@ -27,7 +33,7 @@ function benchmarkRun(string $root, string ...$arguments): array
 /**
  * @return array<int, string>
  */
-function benchmarkRepository(?string $hiddenTest = null): array
+function benchmarkRepository(?string $hiddenTest = null, bool $trackHiddenTest = false): array
 {
     $root = installerCreateProjectRoot();
     mkdir($root . '/bench/tests', recursive: true);
@@ -40,6 +46,7 @@ function benchmarkRepository(?string $hiddenTest = null): array
         '',
     ]);
     file_put_contents($root . '/bench/tests/fixed.php', $hiddenTest);
+    file_put_contents($root . '/.gitignore', $trackHiddenTest ? '' : "bench/tests/\n");
     file_put_contents($root . '/prompt.md', 'Make fixed exist.');
     $git = static fn (string ...$arguments): string => manifestRepositoryGit($root, ...$arguments);
     $git('init');
@@ -54,12 +61,17 @@ function benchmarkRepository(?string $hiddenTest = null): array
 }
 
 /**
- * @param array<int, array<string, string>> $cases
+ * @param list<array{id: string, base: string, solution: string, prompt: string, hidden_test: string}> $cases
  */
-function benchmarkManifest(string $root, array $cases): string
+function benchmarkManifest(string $root, array $cases, ?string $approvedRef = null): string
 {
     $manifest = $root . '/bench.json';
-    file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => $cases], JSON_THROW_ON_ERROR));
+    file_put_contents($manifest, json_encode([
+        'approved_ref' => $approvedRef ?? $cases[0]['solution'],
+        'cases' => $cases,
+        'trusted' => true,
+        'version' => 1,
+    ], JSON_THROW_ON_ERROR));
 
     return $manifest;
 }
@@ -67,7 +79,21 @@ function benchmarkManifest(string $root, array $cases): string
 function benchmarkOutputs(string $root): void
 {
     mkdir($root . '/.claude/run/bench', recursive: true);
-    file_put_contents($root . '/.gitignore', ".claude/run/\n");
+    file_put_contents($root . '/.gitignore', ".claude/run/\n", FILE_APPEND);
+}
+
+/**
+ * @return list<mixed>
+ */
+function benchmarkTasks(string $root): array
+{
+    $result = json_decode((string) file_get_contents($root . '/.claude/run/bench/tasks.json'), associative: true);
+
+    if (!is_array($result) || !is_array($result['tasks'] ?? null)) {
+        throw new RuntimeException('Benchmark task output is invalid.');
+    }
+
+    return array_values($result['tasks']);
 }
 
 /**
@@ -130,7 +156,10 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
         '.claude/run/bench/results.json',
     );
     $invalidCase = benchmarkCase($base, $solution, 'bench/tests/../fixed.php');
-    file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => [$invalidCase]], JSON_THROW_ON_ERROR));
+    file_put_contents(
+        $manifest,
+        json_encode(['version' => 1, 'trusted' => true, 'approved_ref' => $solution, 'cases' => [$invalidCase]], JSON_THROW_ON_ERROR),
+    );
 
     [$caseExit, , $caseError] = benchmarkRun(
         $root,
@@ -143,7 +172,10 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
     );
     $missingField = benchmarkCase($base, $solution);
     unset($missingField['prompt']);
-    file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => [$missingField]], JSON_THROW_ON_ERROR));
+    file_put_contents(
+        $manifest,
+        json_encode(['version' => 1, 'trusted' => true, 'approved_ref' => $solution, 'cases' => [$missingField]], JSON_THROW_ON_ERROR),
+    );
 
     [$missingFieldExit, , $missingFieldError] = benchmarkRun(
         $root,
@@ -154,9 +186,26 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
         '--private-output',
         '.claude/run/bench/results.json',
     );
+    file_put_contents(
+        $manifest,
+        json_encode(['version' => 1, 'trusted' => true, 'approved_ref' => $solution, 'cases' => ['not-a-case']], JSON_THROW_ON_ERROR),
+    );
+
+    [$wrongTypeExit, , $wrongTypeError] = benchmarkRun(
+        $root,
+        'validate',
+        $manifest,
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
     $secretCase = benchmarkCase($base, $solution);
     $secretCase['prompt'] = 'Apply revision ' . strtoupper($solution) . '.';
-    file_put_contents($manifest, json_encode(['version' => 1, 'trusted' => true, 'cases' => [$secretCase]], JSON_THROW_ON_ERROR));
+    file_put_contents(
+        $manifest,
+        json_encode(['version' => 1, 'trusted' => true, 'approved_ref' => $solution, 'cases' => [$secretCase]], JSON_THROW_ON_ERROR),
+    );
 
     [$secretExit, , $secretError] = benchmarkRun(
         $root,
@@ -185,6 +234,8 @@ test('bench rejects malformed cases and unavailable hidden tests without exposin
     expect($caseError)->toContain('safe id');
     expect($missingFieldExit)->toBe(1);
     expect($missingFieldError)->toContain('safe id');
+    expect($wrongTypeExit)->toBe(1);
+    expect($wrongTypeError)->toContain('safe id');
     expect($secretExit)->toBe(1);
     expect($secretError)->toContain('safe id');
     expect($missingExit)->toBe(0);
@@ -276,6 +327,80 @@ test('bench requires separate ignored output files and reports an unwritable out
     expect($writeError)->toContain('Cannot write benchmark output');
 
     installerRemoveDirectory($root);
+});
+
+test('bench keeps execution errors, unmerged fixes, private bases, aliases, and quoted manifest paths out of accepted tasks', function (): void {
+    $crashingTest = "<?php\nif (is_file(getcwd() . '/fixed')) { exit(0); }\nthrow new RuntimeException('fixture failure');\n";
+    [$crashingRoot, $crashingBase, $crashingSolution] = benchmarkRepository($crashingTest);
+    benchmarkOutputs($crashingRoot);
+
+    [$crashingExit] = benchmarkRun(
+        $crashingRoot,
+        'validate',
+        benchmarkManifest($crashingRoot, [benchmarkCase($crashingBase, $crashingSolution)]),
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
+    [$unmergedRoot, $unmergedBase, $unmergedSolution] = benchmarkRepository();
+    benchmarkOutputs($unmergedRoot);
+
+    [$unmergedExit] = benchmarkRun(
+        $unmergedRoot,
+        'validate',
+        benchmarkManifest($unmergedRoot, [benchmarkCase($unmergedBase, $unmergedSolution)], $unmergedBase),
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
+    [$trackedRoot, $trackedBase, $trackedSolution] = benchmarkRepository(trackHiddenTest: true);
+    benchmarkOutputs($trackedRoot);
+
+    [$trackedExit] = benchmarkRun(
+        $trackedRoot,
+        'validate',
+        benchmarkManifest($trackedRoot, [benchmarkCase($trackedBase, $trackedSolution)]),
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/results.json',
+    );
+    [$aliasExit] = benchmarkRun(
+        $crashingRoot,
+        'validate',
+        benchmarkManifest($crashingRoot, [benchmarkCase($crashingBase, $crashingSolution)]),
+        '--agent-output',
+        '.claude/run/bench/tasks.json',
+        '--private-output',
+        '.claude/run/bench/./tasks.json',
+    );
+    $spacedManifest = $crashingRoot . '/my tasks.json';
+    rename($crashingRoot . '/bench.json', $spacedManifest);
+
+    [$spacedExit] = benchmarkRun(
+        $crashingRoot,
+        'validate',
+        'my tasks.json',
+        '--agent-output',
+        '.claude/run/bench/retry.json',
+        '--private-output',
+        '.claude/run/bench/retry-private.json',
+    );
+
+    expect($crashingExit)->toBe(0);
+    expect(benchmarkTasks($crashingRoot))->toBe([]);
+    expect($unmergedExit)->toBe(0);
+    expect(benchmarkTasks($unmergedRoot))->toBe([]);
+    expect($trackedExit)->toBe(0);
+    expect(benchmarkTasks($trackedRoot))->toBe([]);
+    expect($aliasExit)->toBe(1);
+    expect($spacedExit)->toBe(0);
+
+    installerRemoveDirectory($crashingRoot);
+    installerRemoveDirectory($unmergedRoot);
+    installerRemoveDirectory($trackedRoot);
 });
 
 test('bench rejects a manifest without an explicit trust declaration and explains command usage', function (): void {
