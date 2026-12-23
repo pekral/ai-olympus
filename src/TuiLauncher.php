@@ -40,7 +40,7 @@ final readonly class TuiLauncher
             default => [$binary, "Follow $contract" . ($arguments === '' ? '' : " with these arguments: $arguments")],
         };
 
-        return $this->start($terminal, $command);
+        return $this->start($terminal, $command, $category === 'Agents' ? $name : null);
     }
 
     public function quickAction(TuiTerminal $terminal, string $workflow): string
@@ -76,7 +76,7 @@ final readonly class TuiLauncher
             ? ['claude', '--agent', 'krang', "/$workflow $arguments"]
             : ['codex', "Hold the krang role in the root session. Follow $contract in full and dispatch the registered specialists. Arguments: $arguments"];
 
-        return $this->start($terminal, $command);
+        return $this->start($terminal, $command, 'krang');
     }
 
     private function arguments(TuiTerminal $terminal, string $category, string $name, string $hint): ?string
@@ -122,7 +122,7 @@ final readonly class TuiLauncher
     /**
      * @param non-empty-list<string> $command
      */
-    private function start(TuiTerminal $terminal, array $command): string
+    private function start(TuiTerminal $terminal, array $command, ?string $agent): string
     {
         $binary = $command[0];
         array_splice($command, 1, 0, $this->session->options());
@@ -147,7 +147,7 @@ final readonly class TuiLauncher
         }
 
         $status = $interactive
-            ? (new TuiChat($this->session, $terminal))->run($command)
+            ? (new TuiChat($this->session, $terminal, $agent))->run($command)
             : $this->runProvider($command);
         $result = $status === 127 ? "Cannot start $binary. Check your PATH." : "$binary finished with exit code $status";
 

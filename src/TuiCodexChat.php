@@ -60,11 +60,24 @@ final class TuiCodexChat extends TuiProviderChat
         while ($turn !== null && ($event = $this->receive()) !== null) {
             $params = self::fields($event['params'] ?? null);
 
-            if (($params['threadId'] ?? $thread) !== $thread) {
-                continue;
+            $method = $event['method'] ?? '';
+            $source = $params['threadId'] ?? $thread;
+
+            if ($method === 'thread/started') {
+                $child = self::fields($params['thread'] ?? null);
+
+                if (($child['parentThreadId'] ?? null) === $thread && is_string($child['id'] ?? null)) {
+                    $this->output->start($child['id'], $child['agentRole'] ?? $child['agentNickname'] ?? null);
+                }
             }
 
-            $method = $event['method'] ?? '';
+            if ($source !== $thread) {
+                if (is_string($source) && $this->output->active($source)) {
+                    $this->message($method, $params, $source);
+                }
+
+                continue;
+            }
 
             if ($method === 'turn/completed') {
                 $completed = self::fields($params['turn'] ?? null);
@@ -83,9 +96,50 @@ final class TuiCodexChat extends TuiProviderChat
     /**
      * @param array<mixed> $params
      */
-    private function message(mixed $method, array $params): void
+    private function message(mixed $method, array $params, string $source = ''): void
     {
-        $this->show($method === 'item/agentMessage/delta' ? ($params['delta'] ?? null) : null);
+        if ($method === 'item/agentMessage/delta') {
+            $this->output->write($params['delta'] ?? null, $source);
+        }
+
+        if ($method === 'turn/completed') {
+            $turn = self::fields($params['turn'] ?? null);
+            $this->output->finish($source, failed: ($turn['status'] ?? null) !== 'completed');
+        }
+
+        if ($method !== 'item/completed') {
+            return;
+        }
+
+        $item = self::fields($params['item'] ?? null);
+        $type = $item['type'] ?? null;
+
+        if ($type === 'agentMessage') {
+            $this->output->pause();
+        }
+
+        if ($type === 'subAgentActivity' && is_string($item['agentThreadId'] ?? null)) {
+            $this->activity($item['agentThreadId'], $item['kind'] ?? null, $item['agentPath'] ?? null);
+        }
+
+        if ($type !== 'collabAgentToolCall') {
+            return;
+        }
+
+        foreach (self::fields($item['agentsStates'] ?? null) as $id => $state) {
+            $this->activity((string) $id, self::fields($state)['status'] ?? null, name: null);
+        }
+    }
+
+    private function activity(string $id, mixed $status, mixed $name): void
+    {
+        if (in_array($status, ['started', 'pendingInit', 'running'], strict: true)) {
+            $this->output->start($id, $name);
+        }
+
+        if (in_array($status, ['completed', 'interrupted', 'errored', 'shutdown', 'notFound'], strict: true)) {
+            $this->output->finish($id, failed: $status !== 'completed');
+        }
     }
 
     /**
@@ -123,6 +177,7 @@ final class TuiCodexChat extends TuiProviderChat
             return;
         }
 
+        $this->output->pause();
         $method = $event['method'];
         $id = $event['id'];
 

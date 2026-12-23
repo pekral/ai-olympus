@@ -7,7 +7,7 @@ namespace Pekral\AiOlympus;
 final readonly class TuiChat
 {
 
-    public function __construct(private TuiSession $session, private TuiTerminal $terminal)
+    public function __construct(private TuiSession $session, private TuiTerminal $terminal, private ?string $agent = null)
     {
     }
 
@@ -16,9 +16,10 @@ final readonly class TuiChat
      */
     public function run(array $command): int
     {
+        $output = new TuiTranscript($this->agent ?? $this->session->provider->label(), $this->terminal);
         $chat = $this->session->provider === TuiProvider::Claude
-            ? new TuiClaudeChat($this->session, $this->terminal)
-            : new TuiCodexChat($this->session, $this->terminal);
+            ? new TuiClaudeChat($this->session, $this->terminal, $output)
+            : new TuiCodexChat($this->session, $this->terminal, $output);
 
         return $chat->run($command);
     }

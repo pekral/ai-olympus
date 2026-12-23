@@ -52,8 +52,16 @@ final class TuiClaudeChat extends TuiProviderChat
             $payload = self::fields($event['event'] ?? null);
             $delta = self::fields($payload['delta'] ?? null);
             $text = $delta['text'] ?? null;
-            $this->show($text);
-            $streamed = $streamed || is_string($text);
+            $this->activity($event);
+            $parent = $event['parent_tool_use_id'] ?? '';
+            $id = is_string($parent) ? $parent : '';
+
+            if (($payload['type'] ?? null) === 'content_block_stop') {
+                $this->output->pause();
+            }
+
+            $this->output->write($text, $id);
+            $streamed = $streamed || ($id === '' && is_string($text) && $text !== '');
         }
 
         return false;
@@ -62,9 +70,30 @@ final class TuiClaudeChat extends TuiProviderChat
     /**
      * @param array<mixed> $event
      */
+    private function activity(array $event): void
+    {
+        $message = self::fields($event['message'] ?? null);
+
+        foreach (self::fields($message['content'] ?? null) as $block) {
+            $block = self::fields($block);
+            $input = self::fields($block['input'] ?? null);
+
+            if (in_array($block['name'] ?? null, ['Task', 'Agent'], strict: true) && is_string($block['id'] ?? null)) {
+                $this->output->start($block['id'], $input['subagent_type'] ?? $input['name'] ?? null);
+            }
+
+            if (($block['type'] ?? null) === 'tool_result' && is_string($block['tool_use_id'] ?? null)) {
+                $this->output->finish($block['tool_use_id'], ($block['is_error'] ?? false) === true);
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed> $event
+     */
     private function result(array $event, bool $streamed): void
     {
-        $this->show(!$streamed || ($event['is_error'] ?? false) === true ? ($event['result'] ?? null) : null);
+        $this->output->write(!$streamed || ($event['is_error'] ?? false) === true ? ($event['result'] ?? null) : null);
     }
 
     /**
@@ -72,6 +101,7 @@ final class TuiClaudeChat extends TuiProviderChat
      */
     private function answer(array $event): void
     {
+        $this->output->pause();
         $request = self::fields($event['request'] ?? null);
         $input = self::fields($request['input'] ?? null);
         $tool = $request['tool_name'] ?? null;
