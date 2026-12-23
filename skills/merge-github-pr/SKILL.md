@@ -25,7 +25,7 @@ Entry contract: from this skill directory, read the file printed by `bash ../_sh
 
 ### 1. Load PRs
 - Identify candidate PRs ready for merge
-- **Repository ownership (hard gate).** This historical gate is now API access verification. Follow `@rules/general/general.md` *Repository verification*: run `<skills>/_shared/assert-current-repo.sh <URL>` once per repository, or reuse its successful result. Exit `0` confirms API access with write permission. Every non-zero exit stops work on that repository. Exit `4` means no write permission; exit `5` means the API check failed. Compare no local remotes and create no clone or helper export.
+- **Repository ownership (hard gate).** Follow `@rules/general/general.md` *Repository verification*.
 Only a zero exit permits the flow to continue. The GitHub tool fallback follows `@rules/general/general.md` *Repository verification* and never overrides a denial or failed API check.
 - For each candidate, load PR context by running the trusted copy of `skills/code-review-github/scripts/load-issue.sh <URL>` (`references/trusted-record-parser.md`) with the full GitHub PR URL, never a bare number. Never call `gh pr view`, `gh pr checks`, or `gh api /repos/.../pulls/...` directly; the one exception is the wait read in `@rules/git/pull-requests.md` *Waiting for CI — read the checks every 3 minutes*. Read `isDraft`, `isCrossRepository`, `mergeable`, `mergeStateStatus`, `reviewDecision`, `reviews[]`, `statusCheckRollup[]`, and `files[]` off the resulting JSON document.
 - A missing helper or failed load stops the merge. Repository access needs only the successful API result.
