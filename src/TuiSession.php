@@ -19,7 +19,7 @@ final readonly class TuiSession
     public static function choose(TuiTerminal $terminal, TuiProvider $provider): ?self
     {
         echo "\n  Loading models from ", $provider->label(), "…\n";
-        $models = TuiModels::discover($provider, $terminal->canStart);
+        $models = TuiModels::discover($provider, $terminal->canStart());
 
         if ($models === []) {
             return new self($provider, unavailable: true);

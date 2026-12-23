@@ -10,8 +10,6 @@ final class TuiTerminal
     // pekral.test primary, hsl(24 89% 57%).
     private const PRIMARY = "\e[38;2;243;126;48m";
 
-    public readonly bool $canStart;
-
     private readonly ?string $mode;
 
     private readonly bool $color;
@@ -20,12 +18,21 @@ final class TuiTerminal
      * @param resource $input
      * @param resource $device
      */
-    public function __construct(private $input, private $device = STDIN, public readonly bool $interactive = false, bool $allowProcesses = true)
+    public function __construct(
+        private $input,
+        private $device = STDIN,
+        public readonly bool $interactive = false,
+        private readonly bool $allowProcesses = true,
+    )
     {
-        $this->canStart = $allowProcesses && function_exists('proc_open');
         $interactive = $this->interactive && getenv('TERM') !== 'dumb';
         $this->color = $interactive && $this->supportsColor();
         $this->mode = $interactive && is_executable('/bin/stty') ? $this->stty('-g') : null;
+    }
+
+    public function canStart(): bool
+    {
+        return $this->allowProcesses && function_exists('proc_open');
     }
 
     public function accent(string $text): string
@@ -145,7 +152,7 @@ final class TuiTerminal
             $descriptors[0] = $this->device;
         }
 
-        $process = $this->canStart
+        $process = $this->canStart()
             ? proc_open(['/bin/stty', ...array_values($arguments)], $descriptors, $pipes)
             : false;
 
