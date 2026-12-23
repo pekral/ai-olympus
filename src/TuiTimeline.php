@@ -119,11 +119,24 @@ final class TuiTimeline
 
     private function clip(string $text, int $width): string
     {
-        $limit = $width - 1;
+        if ($this->cells($text) <= $width) {
+            return $text;
+        }
 
-        return function_exists('mb_strimwidth')
-            ? mb_strimwidth($text, 0, $width, '…')
-            : (string) preg_replace("/^(.{0,$limit}).{2,}$/us", '$1…', $text);
+        preg_match_all('/./us', $text, $characters);
+        $label = '';
+
+        foreach ($characters[0] as $char) {
+            $width -= $this->cells($char);
+
+            if ($width < 1) {
+                break;
+            }
+
+            $label .= $char;
+        }
+
+        return $label . '…';
     }
 
     private function cells(string $text): int
