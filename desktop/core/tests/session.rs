@@ -85,6 +85,10 @@ fn exercise(provider: &str) {
     let mut resumed = false;
     let mut ready = false;
     let mut reviews = 0;
+    let mut run = 0;
+    let mut finished = vec![];
+    let mut pending_approval = None;
+    let mut followup = false;
     let start = std::time::Instant::now();
     loop {
         assert!(start.elapsed() < Duration::from_secs(20), "session timeout");
@@ -154,14 +158,51 @@ fn exercise(provider: &str) {
                 resumed = true;
                 continue;
             }
+            "queue" => {
+                run = id;
+                assert_eq!(v["labels"], serde_json::json!(["First", "Second"]));
+                continue;
+            }
             "open" if ready => {
-                reviews += 1;
-                assert!(
-                    v["text"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with(&format!("Kontrola {reviews}/2"))
+                assert_eq!(v["slot"], reviews);
+                assert_eq!(finished.len(), reviews);
+                assert_eq!(
+                    v["text"],
+                    if reviews == 0 {
+                        "https://github.com/x/y/pull/42"
+                    } else {
+                        "https://github.com/x/y/issues/8"
+                    }
                 );
+                reviews += 1;
+                continue;
+            }
+            "review_end" => {
+                assert!(v["error"].is_null(), "{v}");
+                assert_eq!(v["resumable"], true);
+                if v["initial"] == true {
+                    finished.push(v["slot"].as_u64().unwrap());
+                    if finished.len() == 2 {
+                        tx.send_blocking((run, r#"[1,0,"/exit"]"#.into())).unwrap();
+                    }
+                } else {
+                    assert_eq!(v["slot"], 0);
+                    followup = true;
+                    let approval = pending_approval.take().unwrap();
+                    tx.send_blocking((run, format!(r#"[1,{approval},"n"]"#)))
+                        .unwrap();
+                }
+                continue;
+            }
+            "prompt" if reviews > 0 => {
+                if reviews == 1 {
+                    tx.send_blocking((run, format!(r#"[0,{id},"n"]"#))).unwrap();
+                } else {
+                    assert_eq!(v["slot"], 1);
+                    pending_approval = Some(id);
+                    tx.send_blocking((run, r#"[0,0,"Explain the first review"]"#.into()))
+                        .unwrap();
+                }
                 continue;
             }
             "text" if reviews > 0 => continue,
@@ -196,6 +237,8 @@ fn exercise(provider: &str) {
     let _ = handle.join().unwrap();
     assert!(resumed);
     assert_eq!(reviews, 2);
+    assert_eq!(finished, vec![0, 1]);
+    assert!(followup);
     assert_eq!(
         replies,
         [
@@ -227,8 +270,14 @@ fn exercise(provider: &str) {
                 "app-server --listen"
             })
             .count(),
-        3
+        4
     );
+    assert!(received.contains("Explain the first review"));
+    assert!(received.contains(if provider == "claude" {
+        "--resume fixture"
+    } else {
+        "thread/resume"
+    }));
     if provider == "claude" {
         assert!(
             received.contains("--agent krang")

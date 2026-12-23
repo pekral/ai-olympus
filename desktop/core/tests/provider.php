@@ -96,7 +96,7 @@ function cockpitCodexTurn(): string
 
         $result = match ($request['method']) {
             'initialize' => ['userAgent' => 'fixture'],
-            'thread/start' => ['thread' => ['id' => 'fixture']],
+            'thread/start', 'thread/resume' => ['thread' => ['id' => 'fixture']],
             'turn/start' => ['turn' => ['id' => 't1', 'status' => 'inProgress']],
             default => throw new RuntimeException('Unexpected method'),
         };

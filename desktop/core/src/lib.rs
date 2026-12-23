@@ -2,6 +2,7 @@ mod issues;
 pub mod mcp;
 mod project;
 mod provider;
+mod queue;
 mod redaction;
 mod tasks;
 pub use tasks::jira_project_url;
@@ -12,6 +13,7 @@ use project::{Entry, Job, Profile};
 use serde_json::{Value, json};
 use std::{env, fs, path::PathBuf};
 
+#[derive(Clone)]
 pub struct Backend {
     pub root: PathBuf,
     pub php: String,
@@ -57,6 +59,8 @@ impl Backend {
                 Ui {
                     backend: self,
                     sequence: 0,
+                    slot: None,
+                    session: None,
                     filter: Default::default(),
                 }
                 .run_workspace()
@@ -70,6 +74,8 @@ impl Backend {
 struct Ui {
     backend: Backend,
     sequence: u64,
+    slot: Option<usize>,
+    session: Option<String>,
     filter: redaction::Redaction,
 }
 
@@ -80,6 +86,9 @@ impl Ui {
     }
     async fn emit(&self, mut v: Value) -> ResultOf<()> {
         self.filter.event(&mut v);
+        if let Some(slot) = self.slot {
+            v["slot"] = json!(slot)
+        }
         self.backend
             .events
             .send(v)
@@ -178,9 +187,13 @@ impl Ui {
             if jobs.is_empty() {
                 continue;
             }
+            let labels = jobs
+                .iter()
+                .map(|j| j.label.clone().unwrap_or_else(|| j.text.clone()))
+                .collect::<Vec<_>>();
             let label = jobs[0].label.clone();
             let workflow = jobs[0].name.clone();
-            let mut plans = match jobs
+            let plans = match jobs
                 .into_iter()
                 .map(|j| j.prepare(&profile))
                 .collect::<ResultOf<Vec<_>>>()
@@ -220,20 +233,19 @@ impl Ui {
                 let cancel = self.backend.cancel.clone();
                 while cancel.try_recv().is_ok() {}
                 self.filter = redaction::Redaction::new(&servers);
-                let total = plans.len();
-                for (i, plan) in plans.drain(..).enumerate() {
-                    let outcome = tokio::select! {
-                        result = self.chat(&profile, plan,i+1,total,&servers) => result,
-                        _ = cancel.recv() => break,
-                    };
-                    if let Err(e) = outcome {
-                        if e == "closed" {
-                            return Err(e);
-                        }
-                        note = e;
-                        self.filter.mask(&mut note);
-                        break;
+                let outcome = tokio::select! {
+                    result=async {
+                        if plans[0].review {self.run_queue(profile,plans,servers,labels).await}
+                        else{self.chat(&profile,&plans[0],&servers,None).await}
+                    }=>result,
+                    _=cancel.recv()=>Ok(()),
+                };
+                if let Err(e) = outcome {
+                    if e == "closed" {
+                        return Err(e);
                     }
+                    note = e;
+                    self.filter.mask(&mut note);
                 }
                 self.filter = Default::default();
             }

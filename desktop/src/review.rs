@@ -265,3 +265,71 @@ impl Cockpit {
         )
     }
 }
+
+impl Cockpit {
+    pub(super) fn queue_panel(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let run = self.reviews.as_ref().unwrap();
+        let done = run
+            .items
+            .iter()
+            .filter(|item| item.state == reviews::State::Done)
+            .count();
+        column()
+            .flex_none()
+            .bg(rgb(PANEL))
+            .border_color(rgb(LINE))
+            .when(narrow, |d| d.h(px(190.)).border_b_1())
+            .when(!narrow, |d| d.w(px(288.)).border_r_1())
+            .p(px(14.))
+            .gap(px(12.))
+            .child(
+                row()
+                    .justify_between()
+                    .child(heading().child("Fronta kontrol"))
+                    .child(table::badge(format!("{done} / {}", run.items.len()))),
+            )
+            .child(
+                column()
+                    .flex_1()
+                    .id("live-queue")
+                    .track_scroll(&run.scroll)
+                    .overflow_y_scroll()
+                    .children(run.items.iter().enumerate().map(|(i, item)| {
+                        let (status, color) = item.status();
+                        let selected = i == run.selected;
+                        let active = item.started.is_some();
+                        column()
+                            .id(("review-session", i))
+                            .flex_none()
+                            .p(px(12.))
+                            .gap(px(6.))
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .when(selected, |d| d.bg(rgb(SELECTED)).rounded(px(9.)))
+                            .when(active, |d| {
+                                d.cursor_pointer().hover(|s| s.bg(rgb(SURFACE))).on_click(
+                                    cx.listener(move |s, _, w, cx| s.show_review(i, w, cx)),
+                                )
+                            })
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .child(small().child(format!("{}.", i + 1)))
+                                    .child(
+                                        small()
+                                            .text_color(rgb(color))
+                                            .font_weight(FontWeight::BOLD)
+                                            .child(status),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .line_height(px(20.))
+                                    .when(!active, |d| d.text_color(rgb(MUTED)))
+                                    .child(item.title.clone()),
+                            )
+                    })),
+            )
+    }
+}

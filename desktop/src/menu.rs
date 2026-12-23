@@ -631,11 +631,8 @@ impl Cockpit {
             cx.stop_propagation();
             cx.notify();
         } else if key.key == "escape" {
-            if self.timeline.request != 0 {
-                let _ = self
-                    .answers
-                    .try_send((self.timeline.request, "\u{1b}".into()));
-                self.timeline.clear_prompt();
+            if self.displayed().request != 0 && self.send_message("\u{1b}".into()) {
+                self.displayed_mut().clear_prompt();
             }
             let draft = self.draft.take().unwrap_or_default();
             self.input
