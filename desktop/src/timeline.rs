@@ -1,4 +1,4 @@
-use super::{GREEN, LINE, MUTED};
+use super::{ACCENT, LINE, MUTED, SURFACE};
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
@@ -128,7 +128,7 @@ pub fn agent(name: &str) -> (String, Div, &'static str) {
         .size(px(40.))
         .rounded_full()
         .overflow_hidden()
-        .bg(rgb(0x272a28))
+        .bg(rgb(SURFACE))
         .flex()
         .items_center()
         .justify_center();
@@ -154,7 +154,7 @@ impl Row {
         match self {
             Self::User(text) => div()
                 .rounded(px(12.))
-                .bg(rgb(0x191b1a))
+                .bg(rgb(SURFACE))
                 .p(px(17.))
                 .mb(px(24.))
                 .child(minor.child("Vy"))
@@ -191,7 +191,7 @@ impl Row {
                                     .child(
                                         div()
                                             .font_weight(FontWeight::BOLD)
-                                            .when(*lead, |d| d.text_color(rgb(GREEN)))
+                                            .when(*lead, |d| d.text_color(rgb(ACCENT)))
                                             .child(title),
                                     )
                                     .child(minor.child(time.clone())),

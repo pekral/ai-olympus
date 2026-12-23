@@ -18,9 +18,9 @@ impl Cockpit {
             .py(px(5.))
             .rounded(px(8.))
             .text_size(px(14.))
-            .bg(rgb(if selected { 0x233620 } else { 0x222424 }))
-            .when(selected, |d| d.text_color(rgb(GREEN)))
-            .hover(|d| d.bg(rgb(0x324331)))
+            .bg(rgb(if selected { SELECTED } else { SURFACE }))
+            .when(selected, |d| d.text_color(rgb(ACCENT)))
+            .hover(|d| d.bg(rgb(0x453123)))
             .child(label)
             .on_click(cx.listener(move |s, _, _, cx| {
                 if let Some(form) = &mut s.workspace.form {
@@ -143,7 +143,7 @@ impl Cockpit {
         };
         let group = if form.advanced { 9..FIELDS.len() } else { 0..9 };
         base.child(row().children(["Základní","Pokročilé"].into_iter().enumerate().map(|(i,name)|{
-            button(name,name).when(form.advanced==(i==1),|d|d.bg(rgb(0x1c291b)).text_color(rgb(GREEN)))
+            button(name,name).when(form.advanced==(i==1),|d|d.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
                 .on_click(cx.listener(move|s,_,_,cx|{if let Some(form)=&mut s.workspace.form{form.advanced=i==1;cx.notify();}}))
         })))
         .child(div().id(if form.advanced{"advanced-settings"}else{"general-settings"}).flex_1().min_h_0().overflow_y_scroll()

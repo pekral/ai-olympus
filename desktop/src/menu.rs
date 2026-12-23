@@ -34,7 +34,7 @@ pub fn logo(size: f32, progress: f32) -> Div {
             svg()
                 .path("mark.svg")
                 .size_full()
-                .text_color(rgb(0xe7eaea))
+                .text_color(rgb(TEXT))
                 .with_transformation(Transformation::rotate(radians((spin - 1.) * 4.4))),
         )
         .child(
@@ -43,7 +43,7 @@ pub fn logo(size: f32, progress: f32) -> Div {
                 .left(px(size * (0.37 + 0.58 * (1. - dot).powi(2))))
                 .size(px(size * 0.26))
                 .rounded_full()
-                .bg(rgb(GREEN))
+                .bg(rgb(ACCENT))
                 .opacity(dot),
         )
 }
@@ -59,7 +59,7 @@ impl Cockpit {
         }
         div()
             .size_full()
-            .bg(rgb(0x090909))
+            .bg(rgb(BACKGROUND))
             .flex()
             .items_center()
             .justify_center()
@@ -77,7 +77,7 @@ impl Cockpit {
                 div()
                     .text_size(crate::font_px(62.))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0xe7eaea))
+                    .text_color(rgb(TEXT))
                     .opacity(((p - 0.28) * 3.).clamp(0., 1.))
                     .child("Cockpit"),
             )
@@ -204,7 +204,7 @@ impl Cockpit {
                         .child(
                             div()
                                 .text_size(font_px(17.))
-                                .text_color(rgb(GREEN))
+                                .text_color(rgb(ACCENT))
                                 .font_weight(FontWeight::BOLD)
                                 .child("AI OLYMPUS"),
                         )
@@ -251,9 +251,9 @@ impl Cockpit {
                     div()
                         .flex_none()
                         .rounded(px(14.))
-                        .bg(rgb(0x151b16))
+                        .bg(rgb(PANEL))
                         .border_1()
-                        .border_color(rgb(0x36472d))
+                        .border_color(rgb(LINE))
                         .p(px(18.))
                         .child(
                             div()
@@ -274,8 +274,8 @@ impl Cockpit {
                                         .id("review-link")
                                         .cursor_pointer()
                                         .rounded(px(8.))
-                                        .bg(rgb(GREEN))
-                                        .text_color(rgb(0x142004))
+                                        .bg(rgb(ACCENT))
+                                        .text_color(rgb(BACKGROUND))
                                         .font_weight(FontWeight::BOLD)
                                         .px(px(18.))
                                         .py(px(8.))
@@ -330,10 +330,10 @@ impl Cockpit {
                         .gap(px(14.))
                         .px(px(16.))
                         .rounded(px(12.))
-                        .bg(rgb(0x121212))
+                        .bg(rgb(PANEL))
                         .border_1()
-                        .border_color(rgb(GREEN))
-                        .child(div().text_color(rgb(GREEN)).child(if input {
+                        .border_color(rgb(ACCENT))
+                        .child(div().text_color(rgb(ACCENT)).child(if input {
                             "›"
                         } else {
                             "⌕"
@@ -351,7 +351,7 @@ impl Cockpit {
                                 div()
                                     .id("continue")
                                     .cursor_pointer()
-                                    .text_color(rgb(0xbef46b))
+                                    .text_color(rgb(ACCENT))
                                     .child("Pokračovat  ↵")
                                     .on_click(cx.listener(|this, _, w, cx| this.submit(w, cx))),
                             )
@@ -383,11 +383,11 @@ impl Cockpit {
                                     .flex()
                                     .items_center()
                                     .justify_between()
-                                    .bg(rgb(if selected { 0x10291c } else { 0x121212 }))
-                                    .border_color(rgb(if selected { GREEN } else { 0x272727 }))
+                                    .bg(rgb(if selected { SELECTED } else { PANEL }))
+                                    .border_color(rgb(if selected { ACCENT } else { LINE }))
                                     .text_size(crate::font_px(18.))
-                                    .when(selected, |d| d.text_color(rgb(0xbef46b)))
-                                    .hover(|d| d.border_color(rgb(GREEN)))
+                                    .when(selected, |d| d.text_color(rgb(ACCENT)))
+                                    .hover(|d| d.border_color(rgb(ACCENT)))
                                     .child(div().min_w_0().flex_1().truncate().child(label))
                                     .child(if selected { "↵" } else { "›" })
                                     .on_click(cx.listener(move |this, _, window, cx| {
