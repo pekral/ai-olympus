@@ -1,5 +1,7 @@
 #[path = "confirmation.rs"]
 mod confirmation;
+#[path = "mcp_view.rs"]
+pub(crate) mod mcp_view;
 #[path = "review.rs"]
 mod review;
 use super::*;
@@ -141,6 +143,9 @@ impl Cockpit {
             });
         }
     }
+    pub fn settings_open(&self) -> bool {
+        self.workspace.panel == Panel::Settings
+    }
     pub fn workspace_key(
         &mut self,
         key: &Keystroke,
@@ -152,7 +157,7 @@ impl Cockpit {
                 self.change_panel(Panel::Feed, w, cx);
                 return true;
             }
-            return matches!(key.key.as_str(), "enter" | "up" | "down");
+            return false;
         }
         if (key.modifiers.platform || key.modifiers.control) && key.key == "k" {
             self.find(w, cx);
@@ -269,10 +274,6 @@ impl Cockpit {
                 names.push(name.clone())
             }
         }
-        let profile = self.workspace.project["profile"]
-            .as_str()
-            .unwrap_or("")
-            .split('·');
         let live = self.page.is_null();
         column()
             .w(px(272.))
@@ -339,8 +340,15 @@ impl Cockpit {
                     } else {
                         "Nastavení AI"
                     }))
-                    .children(["Provider", "Model", "Úsilí"].into_iter().zip(profile).map(
-                        |(k, v)| {
+                    .children(
+                        [
+                            ("Provider", "profile"),
+                            ("Model", "model"),
+                            ("Úsilí", "effort"),
+                        ]
+                        .into_iter()
+                        .filter_map(|(k, key)| self.workspace.project[key].as_str().map(|v| (k, v)))
+                        .map(|(k, v)| {
                             row().py(px(6.)).child(small().child(k)).child(
                                 div()
                                     .flex_1()
@@ -349,8 +357,8 @@ impl Cockpit {
                                     .text_size(px(14.))
                                     .child(v.trim().to_owned()),
                             )
-                        },
-                    ))
+                        }),
+                    )
                     .child(divider())
                     .when(!live, |d| {
                         d.child(
@@ -549,7 +557,10 @@ impl Cockpit {
             Panel::Settings => self.settings_view(cx),
             Panel::Stop(next) => body
                 .child(heading().child("Zastavit aktuální relaci?"))
-                .child(small().child("Práce agentů se přeruší a zprávy zmizí z okna."))
+                .child(toast::notice(
+                    Kind::Error,
+                    "Práce agentů i fronta kontrol se zastaví a zprávy zmizí z okna.",
+                ))
                 .child(
                     row()
                         .child(button("cancel", "Pokračovat v práci").on_click(

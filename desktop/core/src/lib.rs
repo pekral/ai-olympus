@@ -1,4 +1,5 @@
 mod issues;
+pub mod mcp;
 mod project;
 mod provider;
 mod tasks;
@@ -144,8 +145,8 @@ impl Ui {
             self.emit(json!({"type":"project","profile":profile.label()}))
                 .await?;
             use tasks::Action::*;
-            let job = match self.quick().await? {
-                Start(job) => Some(job),
+            let jobs = match self.quick().await? {
+                Start(job) => vec![job],
                 Navigate(12) => {
                     if self
                         .menu("Ukončit Cockpit?", "", &["Zůstat", "Ukončit"])
@@ -157,7 +158,7 @@ impl Ui {
                     continue;
                 }
                 Navigate(1) => self.review().await?,
-                Navigate(n @ 2..=5) => self.explore(&entries, n).await?,
+                Navigate(n @ 2..=5) => self.explore(&entries, n).await?.into_iter().collect(),
                 Navigate(6) => {
                     if let Some(next) = self.choose(true).await? {
                         profile = next
@@ -170,41 +171,62 @@ impl Ui {
                 }
                 Navigate(_) => continue,
             };
-            let Some(mut job) = job else { continue };
-            let label = job.label.take();
-            let workflow = job.name.clone();
-            match job.prepare(&profile) {
-                Err(e) => note = e,
-                Ok(plan) => {
-                    let branch = Process::new(vec!["git", "branch", "--show-current"])
-                        .timeout(3.seconds())
-                        .run()
-                        .await
-                        .ok()
-                        .filter(|r| r.successful())
-                        .map(|r| r.output().trim().to_owned())
-                        .filter(|s| !s.is_empty());
-                    self.sequence += 1;
-                    self.emit(json!({
+            if jobs.is_empty() {
+                continue;
+            }
+            let label = jobs[0].label.clone();
+            let workflow = jobs[0].name.clone();
+            let mut plans = match jobs
+                .into_iter()
+                .map(|j| j.prepare(&profile))
+                .collect::<ResultOf<Vec<_>>>()
+            {
+                Ok(plans) => plans,
+                Err(e) => {
+                    note = e;
+                    continue;
+                }
+            };
+            let servers = match mcp::load() {
+                Ok(v) => v,
+                Err(e) => {
+                    note = e.into();
+                    continue;
+                }
+            };
+            let plan = &plans[0];
+            let profile = profile.for_agent(plan.agent.as_deref());
+            let branch = Process::new(vec!["git", "branch", "--show-current"])
+                .timeout(3.seconds())
+                .run()
+                .await
+                .ok()
+                .filter(|r| r.successful())
+                .map(|r| r.output().trim().to_owned())
+                .filter(|s| !s.is_empty());
+            self.sequence += 1;
+            self.emit(json!({
                         "type":"page","id":self.sequence,"title":"Spustit v tomto projektu?",
-                        "workflow":workflow,"label":label,"branch":branch,"lead":plan.lead,
-                        "provider":if profile.claude{"Claude Code"}else{"Codex"},"model":profile.model,
-                        "notice":plan.notice,"detail":plan.prompt,"text":plan.text,"worktrees":plan.worktrees,
+                        "mcp":servers.iter().filter(|s|s.enabled).map(|s|s.name.as_str()).collect::<Vec<_>>().join(", "),"workflow":workflow,"label":label,"branch":branch,"lead":plan.lead,
+                        "provider":if profile.claude{"Claude Code"}else{"Codex"},"model":profile.model,"effort":profile.effort,
+                        "notice":plan.notice,"detail":plans.iter().map(|p|p.prompt.as_str()).collect::<Vec<_>>().join("\n\n"),"queue":plans.iter().map(|p|&p.text).collect::<Vec<_>>(),"text":plan.text,"worktrees":plan.worktrees,
                         "options":["Zrušit","Spustit"]
                     })).await?;
-                    if self.reply(self.sequence).await? == "1" {
-                        let cancel = self.backend.cancel.clone();
-                        while cancel.try_recv().is_ok() {}
-                        let outcome = tokio::select! {
-                            result = self.chat(&profile, plan) => result,
-                            _ = cancel.recv() => Ok(()),
-                        };
-                        if let Err(e) = outcome {
-                            if e == "closed" {
-                                return Err(e);
-                            }
-                            note = e;
+            if self.reply(self.sequence).await? == "1" {
+                let cancel = self.backend.cancel.clone();
+                while cancel.try_recv().is_ok() {}
+                let total = plans.len();
+                for (i, plan) in plans.drain(..).enumerate() {
+                    let outcome = tokio::select! {
+                        result = self.chat(&profile, plan,i+1,total,&servers) => result,
+                        _ = cancel.recv() => break,
+                    };
+                    if let Err(e) = outcome {
+                        if e == "closed" {
+                            return Err(e);
                         }
+                        note = e;
+                        break;
                     }
                 }
             }
@@ -219,7 +241,7 @@ impl Ui {
         loop {
             let labels = list
                 .iter()
-                .map(|e| format!("{}   ·   {}", e.name, e.group))
+                .map(|e| format!("{}\t{}\t{}", e.name, e.group, e.description))
                 .collect();
             let Some(index) = self
                 .page(group, "", labels, false)
@@ -245,66 +267,34 @@ impl Ui {
         }
     }
     async fn choose(&mut self, settings: bool) -> ResultOf<Option<Profile>> {
-        loop {
-            let mut labels = vec!["Claude Code", "Codex"];
-            if settings {
-                labels.push("Zapomenout výběr")
-            }
-            let Some(index) = self.menu("Výběr AI providera", "", &labels).await? else {
-                return Ok(None);
-            };
-            if index == 2 {
-                if let Err(e) = Profile::clear() {
-                    self.menu("Nastavení", &e, &["Zpět"]).await?;
-                } else {
-                    self.toast("info", "Uložený výběr byl smazán.").await?;
-                }
-                return Ok(None);
-            }
-            let claude = index == 0;
-            self.emit(json!({"type":"busy","text":"Načítám modely…"}))
-                .await?;
-            let models = project::models(claude).await;
-            let mut p = Profile {
-                claude,
-                model: None,
-                effort: None,
-            };
-            if models.is_empty() {
-                self.toast(
-                    "warning",
-                    "Modely se nepodařilo načíst. Použije se výchozí model CLI.",
-                )
-                .await?;
-                return Ok(Some(p));
-            }
-            let mut names = vec!["Výchozí model CLI"];
-            names.extend(models.iter().map(|(name, _)| name.as_str()));
-            let Some(i) = self.menu("Model", "", &names).await? else {
-                continue;
-            };
-            if i > 0 {
-                let (model, levels) = &models[i - 1];
-                p.model = Some(model.clone());
-                if !levels.is_empty() {
-                    let mut values = vec!["Výchozí úsilí"];
-                    values.extend(levels.iter().map(String::as_str));
-                    let Some(j) = self.menu("Úsilí", model, &values).await? else {
-                        continue;
-                    };
-                    if j > 0 {
-                        p.effort = Some(values[j].into())
-                    }
-                }
-            }
-            if let Err(e) = p.save() {
-                self.toast("error", "Výběr se nepodařilo uložit.").await?;
-                self.menu("Volbu nelze uložit", &e, &["Pokračovat"]).await?;
-            } else {
-                self.toast("success", "Nastavení AI bylo uloženo.").await?;
-            }
-            return Ok(Some(p));
+        let mut labels = vec!["Claude Code", "Codex"];
+        if settings {
+            labels.push("Zapomenout výběr")
         }
+        let Some(index) = self.menu("Výběr AI providera", "", &labels).await? else {
+            return Ok(None);
+        };
+        if index == 2 {
+            if let Err(e) = Profile::clear() {
+                self.menu("Nastavení", &e, &["Zpět"]).await?;
+            } else {
+                self.toast("info", "Uložený výběr byl smazán.").await?;
+            }
+            return Ok(None);
+        }
+        let claude = index == 0;
+        let p = Profile {
+            claude,
+            model: None,
+            effort: None,
+        };
+        if let Err(e) = p.save() {
+            self.toast("error", "Výběr se nepodařilo uložit.").await?;
+            self.menu("Volbu nelze uložit", &e, &["Pokračovat"]).await?;
+        } else {
+            self.toast("success", "Nastavení AI bylo uloženo.").await?;
+        }
+        Ok(Some(p))
     }
     async fn workspace(&mut self, n: usize) -> ResultOf<()> {
         let title = ["Statistiky", "Graf znalostí", "Paměť revizí", "Spojení"][n - 8];

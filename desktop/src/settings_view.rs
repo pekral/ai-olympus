@@ -139,7 +139,10 @@ impl Cockpit {
                 ),
         );
         let Ok(document) = &form.document else {
-            return base.child(small().child(*form.document.as_ref().err().unwrap()));
+            return base.child(toast::notice(
+                Kind::Error,
+                *form.document.as_ref().err().unwrap(),
+            ));
         };
         let mut sections = div()
             .id(("settings-tab", form.tab))
@@ -159,7 +162,7 @@ impl Cockpit {
                 sections = sections.child(self.setting_row(i, form, cx));
             }
         }
-        base.child(
+        let base = base.child(
             row()
                 .flex_wrap()
                 .children(settings::TABS.iter().enumerate().map(|(i, tab)| {
@@ -167,15 +170,21 @@ impl Cockpit {
                         .when(form.tab == i, |d| {
                             d.bg(rgb(SELECTED)).text_color(rgb(ACCENT))
                         })
-                        .on_click(cx.listener(move |s, _, _, cx| {
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            if tab.0 == "MCP" {
+                                s.load_mcp(w, cx)
+                            }
                             if let Some(form) = &mut s.workspace.form {
                                 form.tab = i;
                                 cx.notify();
                             }
                         }))
                 })),
-        )
-        .child(sections.when(form.tab == settings::TABS.len() - 1, |d| {
+        );
+        if settings::TABS[form.tab].0 == "MCP" {
+            return base.child(self.mcp_view(cx));
+        }
+        base.child(sections.when(form.tab == settings::TABS.len() - 1, |d| {
             d.child(heading().mt(px(24.)).child("Technická nastavení"))
                 .child(small().child(
                     "Při ukládání zůstanou tato pravidla zachována. Citlivé údaje jsou skryté.",
@@ -222,7 +231,7 @@ impl Cockpit {
                     small()
                         .flex_1()
                         .text_size(px(13.))
-                        .child("Uloží změny ze všech záložek do tohoto projektu."),
+                        .child("Uloží nastavení projektu. Servery MCP se ukládají samostatně."),
                 )
                 .child(
                     action("save-settings", "Uložit změny").on_click(cx.listener(|s, _, w, cx| {

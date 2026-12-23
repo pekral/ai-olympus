@@ -10,6 +10,40 @@ pub enum Kind {
     Error,
 }
 
+impl Kind {
+    fn palette(&self) -> (u32, u32, u32, &'static str) {
+        match self {
+            Kind::Success => (0x10251e, 0x205540, SUCCESS, "success.svg"),
+            Kind::Info => (0x142638, 0x275782, 0x80bfff, "info.svg"),
+            Kind::Warning => (0x2b2213, 0x735426, 0xeab308, "warning.svg"),
+            Kind::Error => (0x30181c, 0x71333e, 0xff8894, "error.svg"),
+        }
+    }
+}
+pub fn notice(kind: Kind, text: impl Into<SharedString>) -> Div {
+    let (bg, border, ink, icon) = kind.palette();
+    div()
+        .flex()
+        .gap(px(10.))
+        .items_center()
+        .p(px(12.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(rgb(border))
+        .bg(rgb(bg))
+        .text_color(rgb(ink))
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(17.))
+                .flex_none()
+                .text_color(rgb(ink)),
+        )
+        .child(div().min_w_0().flex_1().child(text.into()))
+}
+
 pub struct Toast {
     kind: Kind,
     text: SharedString,
@@ -55,12 +89,7 @@ impl Cockpit {
         if toast.running_since.is_some() {
             window.request_animation_frame();
         }
-        let (bg, border, ink, icon) = match toast.kind {
-            Kind::Success => (0x10251e, 0x205540, SUCCESS, "success.svg"),
-            Kind::Info => (SURFACE, LINE, TEXT, "info.svg"),
-            Kind::Warning => (0x2b2213, 0x735426, 0xeab308, "warning.svg"),
-            Kind::Error => (0x30181c, 0x71333e, 0xff8894, "error.svg"),
-        };
+        let (bg, border, ink, icon) = toast.kind.palette();
         let info = matches!(toast.kind, Kind::Info);
         let width = if self.page.is_null() && self.workspace.right_visible(window) {
             232.

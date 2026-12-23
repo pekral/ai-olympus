@@ -91,14 +91,30 @@ impl Cockpit {
                     )
                     .child(*step)
             }))
-            .child(
-                div()
-                    .rounded(px(9.))
-                    .bg(rgb(if issue { 0x10251e } else { SURFACE }))
-                    .px(px(14.))
-                    .py(px(11.))
-                    .text_color(rgb(if issue { SUCCESS } else { TEXT }))
-                    .child(field("notice").to_owned()),
+            .child(toast::notice(
+                if issue { Kind::Success } else { Kind::Info },
+                field("notice").to_owned(),
+            ))
+            .when(
+                self.page["queue"].as_array().is_some_and(|q| q.len() > 1),
+                |d| {
+                    d.child(heading().child("Pořadí kontrol")).children(
+                        self.page["queue"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .enumerate()
+                            .map(|(i, url)| {
+                                table::cells(
+                                    &[
+                                        (&(i + 1).to_string(), 26.),
+                                        (url.as_str().unwrap_or_default(), 0.),
+                                    ],
+                                    false,
+                                )
+                            }),
+                    )
+                },
             );
         let (lead, portrait, _) = agent(field("lead"));
         let narrow = w.viewport_size().width < px(860.);
@@ -123,10 +139,16 @@ impl Cockpit {
                         .child(small().child(field("provider").to_owned())),
                 ),
             )
-            .child(info(
-                "Model",
-                self.page["model"].as_str().unwrap_or("Výchozí"),
-            ))
+            .when_some(self.page["model"].as_str(), |d, v| {
+                d.child(info("Model", v))
+            })
+            .when_some(self.page["effort"].as_str(), |d, v| {
+                d.child(info("Úsilí", v))
+            })
+            .when_some(
+                self.page["mcp"].as_str().filter(|s| !s.is_empty()),
+                |d, v| d.child(info("MCP", v)),
+            )
             .child(
                 action("start-task", "Spustit úkol   →")
                     .py(px(14.))

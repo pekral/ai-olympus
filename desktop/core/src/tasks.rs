@@ -62,6 +62,16 @@ impl JiraProject {
     }
 }
 
+pub(super) fn local_jira_issue(raw: &str) -> bool {
+    let Some(project) = JiraProject::local() else {
+        return false;
+    };
+    raw.strip_prefix(&format!("{}/browse/{}-", project.site, project.key))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+pub(super) async fn review_tickets() -> Option<Tickets> {
+    assigned(Some(&JiraProject::local()?)).await
+}
 pub fn jira_project_url(raw: &str) -> Option<String> {
     let project = JiraProject::parse(raw)?;
     Some(format!("{}/browse/{}", project.site, project.key))

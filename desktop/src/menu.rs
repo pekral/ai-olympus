@@ -45,7 +45,7 @@ pub fn service(source: &str, label: &str) -> Div {
                 .text_color(rgb(0xffffff))
                 .into_any_element()
         })
-        .child(label.to_owned())
+        .child(div().min_w_0().truncate().child(label.to_owned()))
 }
 pub fn logo(size: f32, progress: f32) -> Div {
     let spin = 1. - (1. - (progress * 1.7).min(1.)).powi(3);
@@ -125,10 +125,23 @@ impl Cockpit {
             .collect()
     }
     pub fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(url) = self.page["links"][index].as_str() {
+            self.enqueue(
+                self.page["options"][index]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into(),
+                url.into(),
+                cx,
+            );
+            return;
+        }
         if let Some(id) = self.page["id"].as_u64() {
             let _ = self.answers.try_send((id, index.to_string()));
             self.page["id"] = Value::Null;
-            self.input.update(cx, |i, cx| i.set_value("", window, cx));
+            if self.page["title"] != "Kontrola PR" {
+                self.input.update(cx, |i, cx| i.set_value("", window, cx));
+            }
         }
     }
     pub(crate) fn submit_link(&mut self, cx: &mut Context<Self>) {
@@ -136,15 +149,12 @@ impl Cockpit {
         if !cockpit_core::valid_review_link(link.trim()) {
             self.flash(
                 Kind::Warning,
-                "Vložte platný odkaz na GitHub issue nebo pull request.",
+                "Vložte odkaz na GitHub PR, issue nebo úkol z nastaveného projektu Jira.",
                 cx,
             );
             return;
         }
-        if let Some(id) = self.page["id"].as_u64() {
-            let _ = self.answers.try_send((id, format!("url:{}", link.trim())));
-            self.page["id"] = Value::Null;
-        }
+        self.enqueue(link.trim().into(), link.trim().into(), cx);
     }
     fn task_list(
         &self,
@@ -166,11 +176,10 @@ impl Cockpit {
                         .font_weight(FontWeight::BOLD)
                         .child(service("jira", "Jira")),
                 )
-                .child(
-                    div()
-                        .text_color(rgb(MUTED))
-                        .child("V nastavení na záložce Projekt vložte odkaz na projekt v Jiře."),
-                )
+                .child(toast::notice(
+                    Kind::Info,
+                    "V nastavení na záložce Projekt vložte odkaz na projekt v Jiře.",
+                ))
                 .child(
                     div()
                         .id("configure-jira")
@@ -202,16 +211,33 @@ impl Cockpit {
             .gap(px(12.))
             .child(
                 div()
-                    .text_size(px(18.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_size(px(17.))
                     .font_weight(FontWeight::BOLD)
-                    .child(service(source, title)),
+                    .child(service(source, title).min_w_0())
+                    .when_some(labels, |d, l| {
+                        d.child(table::badge(if l.len() == 100 {
+                            "100+".to_owned()
+                        } else {
+                            l.len().to_string()
+                        }))
+                    }),
             )
-            .child(
-                div()
-                    .text_color(rgb(MUTED))
-                    .text_size(px(14.))
-                    .child(detail),
-            )
+            .when(labels.is_none_or(Vec::is_empty), |d| {
+                d.child(toast::notice(
+                    if tasks == Some(&Value::Null) {
+                        Kind::Error
+                    } else {
+                        Kind::Info
+                    },
+                    detail,
+                ))
+            })
+            .when(labels.is_some_and(|l| !l.is_empty()), |d| {
+                d.child(table::cells(&[("Číslo", 82.), ("Úkol", 0.)], true))
+            })
             .child(
                 div()
                     .id(source)
@@ -219,17 +245,10 @@ impl Cockpit {
                     .flex_1()
                     .overflow_y_scroll()
                     .children(labels.into_iter().flatten().enumerate().map(|(i, label)| {
-                        div()
+                        table::ticket(label.as_str().unwrap_or_default())
                             .id((source, i))
                             .cursor_pointer()
-                            .mb(px(8.))
-                            .rounded(px(9.))
-                            .p(px(14.))
-                            .bg(rgb(PANEL))
-                            .border_1()
-                            .border_color(rgb(LINE))
-                            .hover(|d| d.border_color(rgb(ACCENT)))
-                            .child(label.as_str().unwrap_or_default().to_owned())
+                            .hover(|d| d.bg(rgb(SURFACE)))
                             .on_click(cx.listener(move |this, _, _, _| {
                                 if let Some(id) = this.page["id"].as_u64() {
                                     let _ = this.answers.try_send((id, format!("{index}:{i}")));
@@ -274,6 +293,11 @@ impl Cockpit {
             .or(self.page["text"].as_str())
             .unwrap_or("Cockpit")
             .to_owned();
+        let catalog = matches!(title.as_str(), "Vše" | "Dovednosti" | "Agenti" | "Workflow");
+        let report = matches!(
+            title.as_str(),
+            "Statistiky" | "Spojení" | "Graf znalostí" | "Paměť revizí"
+        ) && self.page["input"] != true;
         let provider = title == "Výběr AI providera";
         let detail = self.page["detail"].as_str().unwrap_or("").to_owned();
         let input = self.page["input"] == true;
@@ -362,23 +386,29 @@ impl Cockpit {
                     .text_size(crate::font_px(33.))
                     .line_height(crate::font_px(42.))
                     .font_weight(FontWeight::BOLD)
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
                     .child(if provider {
                         "Výběr providera".to_owned()
                     } else {
                         title
-                    }),
+                    })
+                    .when(catalog, |d| d.child(table::badge(options.len()))),
             )
             .when(!detail.is_empty(), |d| {
                 d.child(
                     div()
                         .id("detail")
-                        .max_h(px(240.))
+                        .when(report, |d| d.flex_1().min_h_0())
+                        .when(!report, |d| d.max_h(px(240.)))
                         .overflow_y_scroll()
                         .text_color(rgb(MUTED))
                         .text_size(crate::font_px(18.))
                         .line_height(crate::font_px(27.))
                         .mb(px(18.))
-                        .child(detail),
+                        .when(report, |d| d.child(table::report(&detail)))
+                        .when(!report, |d| d.child(detail)),
                 )
             })
             .when(input || search, |d| {
@@ -446,11 +476,18 @@ impl Cockpit {
                         .child(self.task_list("github", 1, "GitHub issues · tento projekt", cx)),
                 )
             })
+            .when(catalog, |d| {
+                d.child(table::cells(
+                    &[("Název", 218.), ("Kategorie", 106.), ("Popis", 0.)],
+                    true,
+                ))
+            })
             .child(
                 div()
                     .when(self.page["title"] == "Vyřešit úkol", |d| d.hidden())
                     .id("list")
-                    .flex_1()
+                    .when(!report, |d| d.flex_1())
+                    .when(report, |d| d.h(px(52.)))
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
@@ -461,6 +498,28 @@ impl Cockpit {
                             .enumerate()
                             .map(|(row, (index, label))| {
                                 let selected = row == self.cursor;
+                                if catalog {
+                                    let mut parts = label.splitn(3, '\t');
+                                    let name = parts.next().unwrap_or_default();
+                                    let category = parts.next().unwrap_or_default();
+                                    let desc = parts.next().unwrap_or_default();
+                                    let desc = if desc.chars().count() > 116 {
+                                        format!("{}…", desc.chars().take(115).collect::<String>())
+                                    } else {
+                                        desc.to_string()
+                                    };
+                                    return table::cells(
+                                        &[(name, 218.), (category, 106.), (&desc, 0.)],
+                                        false,
+                                    )
+                                    .id(("choice", index))
+                                    .cursor_pointer()
+                                    .when(selected, |d| d.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
+                                    .hover(|d| d.bg(rgb(SURFACE)))
+                                    .on_click(
+                                        cx.listener(move |s, _, w, cx| s.select(index, w, cx)),
+                                    );
+                                }
                                 div()
                                     .id(("choice", index))
                                     .cursor_pointer()
@@ -527,6 +586,18 @@ impl Cockpit {
             cx.notify();
             return;
         }
+        if self.page["title"] == "Kontrola PR"
+            && key.key == "enter"
+            && self
+                .issue_search
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        {
+            self.search_issues(cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.page["workflow"].is_string() {
             match key.key.as_str() {
                 "escape" => self.back(),
@@ -541,6 +612,9 @@ impl Cockpit {
         if (self.task_page() || self.page.is_null()) && self.workspace_key(key, window, cx) {
             cx.stop_propagation();
             cx.notify();
+            return;
+        }
+        if self.settings_open() {
             return;
         }
         if !self.page.is_null() {

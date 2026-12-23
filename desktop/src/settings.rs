@@ -218,6 +218,7 @@ pub const TABS: &[Tab] = &[
             ),
         ],
     ),
+    Tab("MCP", &[]),
     Tab(
         "Systém",
         &[("Instalace a data", &["auto-install", "tenancy"])],
@@ -327,6 +328,7 @@ pub struct Form {
     pub document: Result<Document, &'static str>,
     pub draft: Vec<Value>,
     pub inputs: Vec<Option<Entity<InputState>>>,
+    pub mcp: Option<Result<Vec<workspace::mcp_view::Draft>, &'static str>>,
     pub tab: usize,
 }
 impl Form {
@@ -358,6 +360,7 @@ impl Form {
             draft,
             inputs,
             tab: 0,
+            mcp: None,
         }
     }
     pub fn save(&self, cx: &App) -> Result<bool, &'static str> {
