@@ -155,9 +155,12 @@ abstract class TuiProviderChat
     {
         $question = $this->terminal->question();
 
-        if ($question !== null) {
-            $this->show($this->followUp($question) ? "  Sent to provider.\n" : "  Could not send the question.\n");
+        if ($question === null) {
+            return;
         }
+
+        $this->show("\n  You  $question\n");
+        $this->show($this->followUp($question) ? "  Sent to provider.\n" : "  Could not send the question.\n");
     }
 
     private function line(?float $deadline): ?string

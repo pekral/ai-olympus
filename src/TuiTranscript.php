@@ -45,7 +45,8 @@ final class TuiTranscript
 
         $this->agents[$id] = $unique;
         $this->pause();
-        echo "\n", $this->avatar($label), '  Running · ', implode(' + ', $this->agents);
+        $this->terminal->timeline()?->activity(count($this->agents));
+        echo "\n  Running · ", implode(' + ', $this->agents);
     }
 
     public function finish(string $id, bool $failed): void
@@ -54,11 +55,13 @@ final class TuiTranscript
             $this->pause();
             echo "\n  ", $this->agents[$id], $failed ? ' · failed' : ' · finished';
             unset($this->agents[$id]);
+            $this->terminal->timeline()?->activity(count($this->agents));
         }
     }
 
     public function pause(): void
     {
+        $this->terminal->timeline()?->pad();
         $this->speaker = null;
     }
 
@@ -72,13 +75,37 @@ final class TuiTranscript
             $this->start($id, name: null);
         }
 
+        $timeline = $this->terminal->timeline();
+
         if ($this->speaker !== $id) {
             $name = TuiTerminal::plain($this->agents[$id] ?? $this->lead);
-            echo "\n\n", $this->avatar($name), '  ', $this->terminal->accent($name), "\n    ";
+            $this->heading($name, $id === '');
             $this->speaker = $id;
         }
 
-        echo str_replace("\n", "\n    ", TuiTerminal::plain($text));
+        $plain = TuiTerminal::plain($text);
+
+        if ($timeline instanceof TuiTimeline) {
+            $timeline->text($plain);
+
+            return;
+        }
+
+        echo str_replace("\n", "\n    ", $plain);
+    }
+
+    private function heading(string $name, bool $lead): void
+    {
+        $timeline = $this->terminal->timeline();
+        $avatar = $this->avatar($name);
+
+        if ($timeline instanceof TuiTimeline) {
+            $timeline->heading($name, $avatar, $lead);
+
+            return;
+        }
+
+        echo "\n\n", $avatar, '  ', $this->terminal->accent($name), "\n    ";
     }
 
     private function avatar(string $name): string

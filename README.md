@@ -143,11 +143,15 @@ Open **Console tools → Check connections** with **8** to check GitHub (`gh`) a
 
 Use **↑ ↓** to move, **Enter** to open an item and **Esc** to go back. In **Explore**, use **← →** to switch between categories and items. Narrow terminals show one panel at a time. Type `/text` and press Enter to search all categories from the dashboard or filter the current list. Use `/` to reset, `n` and `p` to change pages, and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected.
 
+Press **c** for **Project settings** to inspect the local `composer.json` section `extra.ai-olympus`. The viewer hides environment values and runs no commands. Use **n** and **p** to change pages.
+
 Open **Settings** to change the provider, model or effort across projects. Select **No preference** to keep the current session active and choose again on the next launch. The TUI stores these settings in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
 
 Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start work in the current project. Any other answer cancels.
 
-The interactive dashboard runs Claude Code with `claude -p` or Codex with `codex app-server` over standard input and output. Responses stream into the TUI. Answer a question or approve a specific action when prompted. After each response, type a follow-up to continue in the same session. Enter `/exit` to end the conversation and press Enter to return to the menu. Start sessions only in projects you trust.
+The interactive dashboard runs Claude Code with `claude -p` or Codex with `codex app-server` over standard input and output. The timeline shows each speaker, the message time and which agents are working together. Wide color terminals with PHP GD also show the bundled portraits. Answer a question or approve a specific action when prompted.
+
+Press **?** while work is running to send a question to the main session. The provider may finish a running tool before answering. **Ctrl+C** closes the TUI and prints a command to resume the session when the provider has supplied its ID. After each response, type a follow-up to continue in the same session. Enter `/exit` to end the conversation and press Enter to return to the menu. Start sessions only in projects you trust.
 
 Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.
 

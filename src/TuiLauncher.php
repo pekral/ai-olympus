@@ -32,7 +32,7 @@ final readonly class TuiLauncher
 
         $command = $this->command($category, $name, $arguments, $contract);
 
-        return $this->start($terminal, $command, $category === 'Agents' ? $name : null);
+        return $this->start($terminal, $command, $category === 'Agents' ? $name : null, $arguments);
     }
 
     public function quickAction(TuiTerminal $terminal, string $workflow): string
@@ -68,7 +68,7 @@ final readonly class TuiLauncher
             ? ['claude', '--agent', 'krang', "/$workflow $arguments"]
             : ['codex', "Hold the krang role in the root session. Follow $contract in full and dispatch the registered specialists. Arguments: $arguments"];
 
-        return $this->start($terminal, $command, 'krang');
+        return $this->start($terminal, $command, 'krang', $arguments);
     }
 
     /**
@@ -132,7 +132,7 @@ final readonly class TuiLauncher
     /**
      * @param non-empty-list<string> $command
      */
-    private function start(TuiTerminal $terminal, array $command, ?string $agent): string
+    private function start(TuiTerminal $terminal, array $command, ?string $agent, string $prompt): string
     {
         $binary = $command[0];
         array_splice($command, 1, 0, $this->session->options());
@@ -150,9 +150,7 @@ final readonly class TuiLauncher
         $interactive = $terminal->interactive;
 
         if ($interactive) {
-            $terminal->clear();
-            echo $terminal->accent('  ▲  AI OLYMPUS'), '   /   ', $this->session->label(), "\n";
-            echo "  ? Ask while working   ·   Ctrl+C Exit and show resume command\n\n";
+            $terminal->beginChat($this->session->label(), $prompt);
             flush();
         }
 
