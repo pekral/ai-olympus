@@ -154,8 +154,13 @@ fn selection<'a>(answer: &'a str, lists: &'a [Option<Tickets>; 2]) -> Option<&'a
     Some(&list.get(row.parse::<usize>().ok()?)?.1)
 }
 
+pub(super) enum Action {
+    Start(Job),
+    Navigate(usize),
+}
+
 impl Ui {
-    pub(super) async fn quick(&mut self) -> ResultOf<Option<Job>> {
+    pub(super) async fn quick(&mut self) -> ResultOf<Action> {
         self.sequence += 1;
         let id = self.sequence;
         let project = JiraProject::local();
@@ -171,10 +176,11 @@ impl Ui {
                 items=&mut github, if lists[1].is_none() => (1,items),
                 reply=self.reply(id)=>{
                     let answer=reply?;
-                    if answer=="\u{1b}" {return Ok(None)}
+                    if answer=="\u{1b}" {return Ok(Action::Navigate(12))}
+                    if let Ok(index)=answer.parse(){return Ok(Action::Navigate(index))}
                     let Some(text)=selection(&answer,&lists) else {continue};
                     match Job::quick(text,false) {
-                        Ok(job)=>return Ok(Some(job)),
+                        Ok(job)=>return Ok(Action::Start(job)),
                         Err(e)=>{self.toast("warning",&e).await?;continue}
                     }
                 }

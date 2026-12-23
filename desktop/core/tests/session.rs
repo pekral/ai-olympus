@@ -98,13 +98,10 @@ fn exercise(provider: &str) {
                     "1"
                 }
                 "Úsilí" => "1",
+                "Vyřešit úkol" if ready => break,
                 "Vyřešit úkol" => "input:ask.test questions.test github.com",
                 "Spustit v tomto projektu?" => "1",
-                _ if ready => break,
-                _ => {
-                    assert_eq!(v["options"][0], "Vyřešit úkol");
-                    "0"
-                }
+                _ => panic!("unexpected page {v}"),
             },
             "toast" => {
                 assert_eq!(

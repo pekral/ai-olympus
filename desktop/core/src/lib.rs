@@ -56,7 +56,7 @@ impl Backend {
                     backend: self,
                     sequence: 0,
                 }
-                .dashboard()
+                .run_workspace()
                 .await
             })
             .await
@@ -124,7 +124,7 @@ impl Ui {
             .and_then(|v| v.parse().ok())
             .filter(|i: &usize| *i < options.len()))
     }
-    async fn dashboard(&mut self) -> ResultOf<()> {
+    async fn run_workspace(&mut self) -> ResultOf<()> {
         let path = env::current_dir().map_err(|e| e.to_string())?;
         self.emit(json!({"type":"directory","text":path})).await?;
         let mut profile = match Profile::load() {
@@ -137,53 +137,16 @@ impl Ui {
         let entries = project::catalog(&self.backend.root);
         let mut note = String::new();
         loop {
-            let branch = fs::read_to_string(".git/HEAD").unwrap_or_default();
-            let project = path.file_name().unwrap_or_default().to_string_lossy();
-            let branch = branch.trim().trim_start_matches("ref: refs/heads/");
-            let title = if branch.is_empty() {
-                project.into_owned()
-            } else {
-                format!("{project}   ·   {branch}")
-            };
             if !note.is_empty() {
-                self.toast(
-                    "error",
-                    "Úkol se nepodařilo spustit. Podrobnosti najdete pod názvem projektu.",
-                )
-                .await?;
+                self.toast("error", &note).await?;
+                note.clear();
             }
-            let detail = format!(
-                "{}   {}\n{}",
-                profile.label(),
-                self.backend.browser.as_deref().unwrap_or(""),
-                note
-            );
             self.emit(json!({"type":"project","profile":profile.label()}))
                 .await?;
-            let choice = self
-                .menu(
-                    &title,
-                    detail.trim(),
-                    &[
-                        "Vyřešit úkol",
-                        "Zkontrolovat pull request",
-                        "Všechny dovednosti, agenti a workflow",
-                        "Dovednosti",
-                        "Agenti",
-                        "Workflow",
-                        "Provider, model a úsilí",
-                        "Nastavení projektu",
-                        "Statistiky",
-                        "Graf znalostí",
-                        "Paměť revizí",
-                        "Spojení s GitHub a Jira",
-                        "Ukončit",
-                    ],
-                )
-                .await?;
-            note.clear();
-            let job = match choice {
-                None | Some(12) => {
+            use tasks::Action::*;
+            let job = match self.quick().await? {
+                Start(job) => Some(job),
+                Navigate(12) => {
                     if self
                         .menu("Ukončit Cockpit?", "", &["Zůstat", "Ukončit"])
                         .await?
@@ -193,20 +156,19 @@ impl Ui {
                     }
                     continue;
                 }
-                Some(0) => self.quick().await?,
-                Some(1) => self.review().await?,
-                Some(n @ 2..=5) => self.explore(&entries, n).await?,
-                Some(6) => {
+                Navigate(1) => self.review().await?,
+                Navigate(n @ 2..=5) => self.explore(&entries, n).await?,
+                Navigate(6) => {
                     if let Some(next) = self.choose(true).await? {
                         profile = next
                     }
                     continue;
                 }
-                Some(7) => continue, // Project settings are edited in the native window.
-                Some(n) => {
+                Navigate(n @ 8..=11) => {
                     self.workspace(n).await?;
                     continue;
                 }
+                Navigate(_) => continue,
             };
             let Some(job) = job else { continue };
             match job.prepare(&profile) {

@@ -8,7 +8,6 @@ enum Panel {
     Feed,
     Results,
     Settings,
-    History(usize),
     Stop(Option<usize>),
 }
 
@@ -19,7 +18,6 @@ pub struct Workspace {
     cancel: async_channel::Sender<()>,
     form: Option<settings::Form>,
     panel: Panel,
-    history: Vec<Timeline>,
     search: Entity<InputState>,
     searching: bool,
     left: Option<bool>,
@@ -47,7 +45,6 @@ impl Workspace {
             cancel,
             form: None,
             panel: Panel::Feed,
-            history: vec![],
             search,
             searching: false,
             left: None,
@@ -56,11 +53,7 @@ impl Workspace {
             ticking: false,
         }
     }
-    pub fn reset(&mut self, t: &mut Timeline) {
-        if !t.rows.is_empty() {
-            self.history.insert(0, std::mem::take(t));
-            self.history.truncate(5);
-        }
+    pub fn reset(&mut self) {
         self.since = Instant::now();
         self.form = None;
         self.panel = Panel::Feed;
@@ -103,11 +96,14 @@ fn divider() -> Div {
     div().h(px(1.)).bg(rgb(LINE)).my(px(14.))
 }
 impl Cockpit {
-    pub fn dashboard(&self) -> bool {
-        self.page["options"][0] == "Vyřešit úkol"
+    pub fn task_page(&self) -> bool {
+        self.page["title"] == "Vyřešit úkol" && self.page["input"] == true
     }
-    pub fn open_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.change_panel(Panel::Settings, w, cx)
+    pub fn open_jira_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.change_panel(Panel::Settings, w, cx);
+        if let Some(form) = self.workspace.form.as_mut() {
+            form.tab = 1;
+        }
     }
     fn change_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         if panel == Panel::Settings {
@@ -128,6 +124,10 @@ impl Cockpit {
         cx.notify();
     }
     fn find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.task_page() {
+            self.select(2, w, cx);
+            return;
+        }
         self.change_panel(Panel::Feed, w, cx);
         if self.page.is_null() {
             self.workspace.searching = true;
@@ -169,7 +169,7 @@ impl Cockpit {
         false
     }
     fn navigate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        if self.dashboard() {
+        if self.task_page() {
             self.select(index, w, cx)
         } else {
             self.change_panel(Panel::Stop(Some(index)), w, cx)
@@ -189,26 +189,14 @@ impl Cockpit {
                 column()
                     .gap(px(6.))
                     .child(
-                        button("overview", "▦   Přehled")
-                            .when(!live, |d| d.text_color(rgb(ACCENT)))
-                            .on_click(cx.listener(|s, _, w, cx| {
-                                s.change_panel(
-                                    if s.dashboard() {
-                                        Panel::Feed
-                                    } else {
-                                        Panel::Stop(None)
-                                    },
-                                    w,
-                                    cx,
-                                )
-                            })),
-                    )
-                    .child(
                         button("solve", "✓   Vyřešit úkol")
+                            .when(!live && self.workspace.panel == Panel::Feed, |d| {
+                                d.text_color(rgb(ACCENT))
+                            })
                             .on_click(cx.listener(|s, _, w, cx| s.navigate(0, w, cx))),
                     )
                     .child(
-                        button("review", "⑂   Kontrola PR")
+                        button("review", menu::service("github", "Kontrola PR"))
                             .on_click(cx.listener(|s, _, w, cx| s.navigate(1, w, cx))),
                     )
                     .when(live, |d| {
@@ -224,30 +212,39 @@ impl Cockpit {
                             ),
                         )
                     })
-                    .child(small().mt(px(20.)).child("HISTORIE OKNA"))
-                    .when(self.workspace.history.is_empty(), |d| {
-                        d.child(small().child("Zatím žádné relace"))
-                    })
-                    .children(self.workspace.history.iter().enumerate().map(|(i, t)| {
-                        div()
-                            .id(("history", i))
-                            .truncate()
-                            .py(px(6.))
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(rgb(ACCENT)))
-                            .child(t.session.clone())
-                            .on_click(cx.listener(move |s, _, w, cx| {
-                                s.change_panel(Panel::History(i), w, cx)
-                            }))
-                    }))
                     .child(divider())
                     .child(
-                        button("catalog", "Agenti a dovednosti")
+                        button("catalog", "Všechny nástroje")
                             .on_click(cx.listener(|s, _, w, cx| s.navigate(2, w, cx))),
                     )
-                    .child(button("config", "Nastavení projektu").on_click(
-                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
-                    )),
+                    .when(!live, |d| {
+                        d.children(
+                            [
+                                (3, "Dovednosti"),
+                                (4, "Agenti"),
+                                (5, "Workflow"),
+                                (8, "Statistiky"),
+                                (9, "Graf znalostí"),
+                                (10, "Paměť revizí"),
+                                (11, "Spojení"),
+                            ]
+                            .into_iter()
+                            .map(|(index, name)| {
+                                button(name, name).on_click(
+                                    cx.listener(move |s, _, w, cx| s.navigate(index, w, cx)),
+                                )
+                            }),
+                        )
+                    })
+                    .child(
+                        button("config", "Nastavení projektu")
+                            .when(self.workspace.panel == Panel::Settings, |d| {
+                                d.text_color(rgb(ACCENT))
+                            })
+                            .on_click(
+                                cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
+                            ),
+                    ),
             ),
         )
     }
@@ -546,18 +543,9 @@ impl Cockpit {
         );
         match self.workspace.panel {
             Panel::Settings => self.settings_view(cx),
-            Panel::History(i) => body.child(heading().child("Historie relace")).child(
-                div()
-                    .id("archive")
-                    .overflow_y_scroll()
-                    .children(self.workspace.history[i].rows.iter().map(Row::render)),
-            ),
             Panel::Stop(next) => body
                 .child(heading().child("Zastavit aktuální relaci?"))
-                .child(
-                    small()
-                        .child("Práce agentů se přeruší. Zprávy zůstanou v historii tohoto okna."),
-                )
+                .child(small().child("Práce agentů se přeruší a zprávy zmizí z okna."))
                 .child(
                     row()
                         .child(button("cancel", "Pokračovat v práci").on_click(
@@ -570,7 +558,7 @@ impl Cockpit {
                             },
                         ))),
                 ),
-            _ if self.dashboard() => self.menu(cx),
+            _ if self.task_page() => self.menu(cx),
             _ => self.conversation(right, cx),
         }
     }
@@ -639,9 +627,18 @@ impl Cockpit {
                             cx.notify()
                         })),
                     )
-                    .child(button("settings", "Nastavení").on_click(
-                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
-                    )),
+                    .child(
+                        button(
+                            "settings",
+                            svg().path("gear.svg").size(px(21.)).text_color(rgb(TEXT)),
+                        )
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new("Nastavení projektu").build(w, cx)
+                        })
+                        .on_click(
+                            cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
+                        ),
+                    ),
             )
             .child(
                 div()
