@@ -276,7 +276,9 @@ foreach (['leo', 'don'] as $name) {
     $input = ['subagent_type' => $name, 'run_in_background' => true];
     $tool = ['type' => 'tool_use', 'id' => $name, 'name' => 'Agent', 'input' => $input];
     echo json_encode(['type' => 'assistant', 'message' => ['content' => [$tool]]]), PHP_EOL;
-    echo json_encode(['type' => 'system', 'subtype' => 'task_started', 'task_type' => 'local_agent', 'tool_use_id' => $name, 'is_backgrounded' => true]), PHP_EOL;
+    echo json_encode([
+        'type' => 'system', 'subtype' => 'task_started', 'task_type' => 'local_agent', 'tool_use_id' => $name, 'is_backgrounded' => true,
+    ]), PHP_EOL;
     $result = ['type' => 'tool_result', 'tool_use_id' => $name];
     echo json_encode(['type' => 'user', 'message' => ['content' => [$result]]]), PHP_EOL;
 }
