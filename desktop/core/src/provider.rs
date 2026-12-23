@@ -422,13 +422,23 @@ impl Ui {
     pub(super) async fn chat(
         &mut self,
         p: &Profile,
-        plan: Plan,
-        position: usize,
-        total: usize,
+        plan: &Plan,
         servers: &[mcp::Server],
+        followup: Option<&str>,
     ) -> ResultOf<()> {
-        let mut session = SessionProcess::spawn(command(p, &plan, &self.backend, servers))
-            .map_err(|e| format!("{}: {e}", p.binary()))?;
+        let mut cmd = command(p, plan, &self.backend, servers);
+        let previous = followup.and(self.session.clone());
+        if p.claude
+            && let Some(id) = &previous
+        {
+            cmd.args(["--resume", id]);
+        }
+        if let Some(text) = followup {
+            self.emit(json!({"type":"user","text":text})).await?;
+        } else {
+            self.emit(json!({"type":"open","project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"model":p.model,"effort":p.effort,"lead":plan.lead,"text":plan.text})).await?;
+        }
+        let mut session = SessionProcess::spawn(cmd).map_err(|e| format!("{}: {e}", p.binary()))?;
         let child = &mut session.0;
         let mut pipe = child.stdin().take().unwrap();
         let mut lines = BufReader::new(child.stdout().take().unwrap()).lines();
@@ -438,18 +448,24 @@ impl Ui {
         let mut turn = String::new();
         let mut suffix = String::new();
         let mut stream = Stream {
-            lead: plan.lead,
+            lead: plan.lead.clone(),
             ..Default::default()
         };
         let mut id = 3;
         let mut pending = Some(id);
         let mut saved = false;
         let c = p.claude;
-        self.emit(json!({"type":"open","position":position,"review":plan.review,"project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"model":p.model,"effort":p.effort,"lead":stream.lead,"text":if total>1{format!("Kontrola {position}/{total} · {}",plan.text)}else{plan.text}})).await?;
         if c {
             send(
                 &mut pipe,
-                message(true, &plan.prompt, "", "", &p.effort, id),
+                message(
+                    true,
+                    followup.unwrap_or(&plan.prompt),
+                    "",
+                    "",
+                    &p.effort,
+                    id,
+                ),
             )
             .await?;
             pending = None
@@ -466,7 +482,7 @@ impl Ui {
                 }
                 answer=self.reply(0),if pending.is_none()=>{
                     let text=answer?;
-                    if text=="/exit"{if position<total{return Err("Fronta kontrol byla zastavena.".into())}break}
+                    if text=="/exit"{break}
                     stream.speaker=None;
                     self.emit(json!({"type":"user","text":text})).await?;
                     id+=1;
@@ -498,22 +514,34 @@ impl Ui {
                         if p.model.is_some() {
                             params["model"] = json!(p.model)
                         }
-                        send(
-                            &mut pipe,
-                            json!({"id":2,"method":"thread/start","params":params}),
-                        )
-                        .await?;
+                        let method = if let Some(id) = &previous {
+                            params["threadId"] = json!(id);
+                            "thread/resume"
+                        } else {
+                            "thread/start"
+                        };
+                        send(&mut pipe, json!({"id":2,"method":method,"params":params})).await?;
                     }
                     Some(2) => {
                         thread = v["result"]["thread"]["id"]
                             .as_str()
                             .ok_or("Chybí ID relace")?
                             .into();
+                        if previous.as_ref().is_some_and(|id| id != &thread) {
+                            return Err("Provider vrátil jinou relaci.".into());
+                        }
                         // Keep any developer instructions configured by the project.
                         let prompt = format!("{}\n\n{}", instructions(plan.worktrees), plan.prompt);
                         send(
                             &mut pipe,
-                            message(false, &prompt, &thread, "", &p.effort, id),
+                            message(
+                                false,
+                                followup.unwrap_or(&prompt),
+                                &thread,
+                                "",
+                                &p.effort,
+                                id,
+                            ),
                         )
                         .await?;
                     }
@@ -532,11 +560,14 @@ impl Ui {
                 && v["parent_tool_use_id"].is_null()
                 && let Some(cmd) = resume(c, session)
             {
-                saved = true;
-                self.emit(json!({"type":"resume","text":cmd})).await?;
-                if total > 1 {
-                    self.emit(json!({"type":"queue_resume","text":cmd})).await?;
+                if previous.as_deref().is_some_and(|id| id != session) {
+                    return Err("Provider vrátil jinou relaci.".into());
                 }
+                saved = true;
+                if self.slot.is_some() {
+                    self.session = Some(session.to_owned());
+                }
+                self.emit(json!({"type":"resume","text":cmd})).await?;
             }
             if (c && v["type"] == "control_request")
                 || (!c && v["method"].is_string() && !v["id"].is_null())
@@ -577,16 +608,12 @@ impl Ui {
                 {
                     self.emit(json!({"type":"note","text":error})).await?
                 }
-                if position < total {
+                if self.slot.is_some() {
                     if (c && (v["is_error"] == true || v["subtype"] != "success"))
                         || (!c && v["params"]["turn"]["status"] != "completed")
                     {
-                        return Err(format!(
-                            "Kontrola {position}/{total} selhala. Fronta zastavena."
-                        ));
+                        return Err("Provider nedokončil odpověď.".into());
                     }
-                    self.toast("success", &format!("Relace {position}/{total} dokončena."))
-                        .await?;
                     break;
                 }
                 self.emit(json!({"type":"ready"})).await?;

@@ -184,6 +184,13 @@ impl Cockpit {
             self.change_panel(Panel::Stop(Some(index)), w, cx)
         }
     }
+    pub(crate) fn follow_queue(&self) -> bool {
+        self.workspace.panel == Panel::Feed && !self.workspace.searching
+    }
+    pub(crate) fn review_feed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.change_panel(Panel::Feed, w, cx);
+        self.scroll.scroll_to_bottom()
+    }
     fn navigation(&self, cx: &mut Context<Self>) -> Div {
         let live = self.page.is_null();
         let sidebar = column()
@@ -258,7 +265,7 @@ impl Cockpit {
         )
     }
     fn team(&self, cx: &mut Context<Self>) -> Div {
-        let t = &self.timeline;
+        let t = self.displayed();
         let mut names = vec![];
         for name in std::iter::once(&t.lead)
             .chain(t.agents.iter())
@@ -372,14 +379,24 @@ impl Cockpit {
             )
     }
     fn conversation(&self, right: bool, cx: &mut Context<Self>) -> Div {
-        let t = &self.timeline;
+        let t = self.displayed();
         let result = self.workspace.panel == Panel::Results;
         let q = if self.workspace.searching {
             self.workspace.search.read(cx).value().to_lowercase()
         } else {
             String::new()
         };
-        let elapsed = self.workspace.since.elapsed().as_secs();
+        let selected = self.reviews.as_ref().map(|r| &r.items[r.selected]);
+        let elapsed =
+            selected.map_or_else(|| self.workspace.since.elapsed().as_secs(), |i| i.elapsed());
+        let status = selected.map(|i| i.status()).unwrap_or((
+            if t.ready || t.request != 0 {
+                "Čeká"
+            } else {
+                "Probíhá"
+            },
+            SUCCESS,
+        ));
         let last = t.rows.iter().rposition(|r| {
             matches!(
                 r,
@@ -409,19 +426,22 @@ impl Cockpit {
                             .text_size(px(24.))
                             .child(t.session.clone()),
                     )
-                    .child(
-                        small()
-                            .text_color(rgb(SUCCESS))
-                            .child(if t.ready || t.request != 0 {
-                                "Čeká"
-                            } else {
-                                "Probíhá"
-                            }),
-                    )
+                    .child(small().text_color(rgb(status.1)).child(status.0))
                     .child(small().child(format!("{:02}:{:02}", elapsed / 60, elapsed % 60)))
-                    .child(button("stop", "□  Zastavit").bg(rgb(SURFACE)).on_click(
-                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Stop(None), w, cx)),
-                    )),
+                    .child(
+                        button(
+                            "stop",
+                            if self.reviews.is_some() {
+                                "Zavřít frontu"
+                            } else {
+                                "□  Zastavit"
+                            },
+                        )
+                        .bg(rgb(SURFACE))
+                        .on_click(
+                            cx.listener(|s, _, w, cx| s.change_panel(Panel::Stop(None), w, cx)),
+                        ),
+                    ),
             )
             .child(
                 row()
@@ -483,72 +503,85 @@ impl Cockpit {
                 )
             })
             .when(!right && self.toast.is_some(), |d| d.pb(px(96.)))
-            .child(
-                column()
-                    .flex_none()
-                    .mt(px(12.))
-                    .rounded(px(14.))
-                    .border_1()
-                    .border_color(rgb(ACCENT))
-                    .bg(rgb(PANEL))
-                    .p(px(12.))
-                    .gap(px(10.))
-                    .child(
-                        Input::new(&self.input)
-                            .appearance(false)
-                            .font_family(FONT)
-                            .text_size(font_px(21.)),
-                    )
-                    .child(
-                        row()
-                            .child(small().child("Komu"))
-                            .child(
-                                button(
-                                    "recipient",
-                                    div().truncate().child(
-                                        self.workspace
-                                            .recipient
-                                            .as_ref()
-                                            .map(|n| format!("@{n}  ×"))
-                                            .unwrap_or_else(|| "Celý tým".into()),
+            .when(selected.is_some_and(|i| !i.writable()), |d| {
+                d.child(toast::notice(
+                    Kind::Info,
+                    "Provider neposkytl ID pro pokračování v této relaci.",
+                ))
+            })
+            .when(selected.is_none_or(|i| i.writable()), |d| {
+                d.child(
+                    column()
+                        .flex_none()
+                        .mt(px(12.))
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(rgb(ACCENT))
+                        .bg(rgb(PANEL))
+                        .p(px(12.))
+                        .gap(px(10.))
+                        .child(
+                            Input::new(&self.input)
+                                .appearance(false)
+                                .font_family(FONT)
+                                .text_size(font_px(21.)),
+                        )
+                        .child(
+                            row()
+                                .child(small().child("Komu"))
+                                .child(
+                                    button(
+                                        "recipient",
+                                        div().truncate().child(
+                                            self.workspace
+                                                .recipient
+                                                .as_ref()
+                                                .map(|n| format!("@{n}  ×"))
+                                                .unwrap_or_else(|| "Celý tým".into()),
+                                        ),
+                                    )
+                                    .on_click(cx.listener(
+                                        |s, _, w, cx| {
+                                            if s.workspace.recipient.take().is_none() {
+                                                s.workspace.right = Some(true)
+                                            }
+                                            s.input.update(cx, |i, cx| i.focus(w, cx));
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    small().flex_1().truncate().child(
+                                        self.workspace.project["profile"]
+                                            .as_str()
+                                            .unwrap_or("")
+                                            .split('·')
+                                            .next()
+                                            .unwrap_or("")
+                                            .to_owned(),
                                     ),
                                 )
-                                .on_click(cx.listener(
-                                    |s, _, w, cx| {
-                                        if s.workspace.recipient.take().is_none() {
-                                            s.workspace.right = Some(true)
-                                        }
-                                        s.input.update(cx, |i, cx| i.focus(w, cx));
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                small().flex_1().truncate().child(
-                                    self.workspace.project["profile"]
-                                        .as_str()
-                                        .unwrap_or("")
-                                        .split('·')
-                                        .next()
-                                        .unwrap_or("")
-                                        .to_owned(),
+                                .child(
+                                    action(
+                                        "send",
+                                        if t.approval {
+                                            "y / n  ↑"
+                                        } else {
+                                            "Odeslat  ↑"
+                                        },
+                                    )
+                                    .on_click(cx.listener(|s, _, w, cx| s.submit(w, cx))),
                                 ),
-                            )
-                            .child(
-                                action(
-                                    "send",
-                                    if t.approval {
-                                        "y / n  ↑"
-                                    } else {
-                                        "Odeslat  ↑"
-                                    },
-                                )
-                                .on_click(cx.listener(|s, _, w, cx| s.submit(w, cx))),
-                            ),
-                    ),
-            )
+                        ),
+                )
+            })
     }
     fn center(&self, right: bool, cx: &mut Context<Self>) -> Div {
+        let completed = self.reviews.as_ref().is_some_and(|run| {
+            run.items.iter().all(|i| {
+                !i.chatting && !matches!(i.state, reviews::State::Running | reviews::State::Waiting)
+            })
+        });
         let body = column().flex_1().p(px(30.)).gap(px(18.)).child(
             button("return", "←  Zpět   Esc")
                 .on_click(cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx))),
@@ -556,22 +589,33 @@ impl Cockpit {
         match self.workspace.panel {
             Panel::Settings => self.settings_view(cx),
             Panel::Stop(next) => body
-                .child(heading().child("Zastavit aktuální relaci?"))
+                .child(heading().child(if completed {
+                    "Zavřít dokončenou frontu?"
+                } else if self.reviews.is_some() {
+                    "Zastavit frontu kontrol?"
+                } else {
+                    "Zastavit aktuální relaci?"
+                }))
                 .child(toast::notice(
-                    Kind::Error,
-                    "Práce agentů i fronta kontrol se zastaví a zprávy zmizí z okna.",
+                    if completed { Kind::Info } else { Kind::Error },
+                    if completed {
+                        "Zavřením se seznam kontrol a jejich zprávy odstraní z okna."
+                    } else {
+                        "Práce agentů se zastaví a zprávy zmizí z okna."
+                    },
                 ))
                 .child(
                     row()
                         .child(button("cancel", "Pokračovat v práci").on_click(
                             cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
                         ))
-                        .child(action("confirm", "Zastavit").on_click(cx.listener(
-                            move |s, _, _, _| {
-                                s.workspace.next = next;
-                                let _ = s.workspace.cancel.try_send(());
-                            },
-                        ))),
+                        .child(
+                            action("confirm", if completed { "Zavřít" } else { "Zastavit" })
+                                .on_click(cx.listener(move |s, _, _, _| {
+                                    s.workspace.next = next;
+                                    let _ = s.workspace.cancel.try_send(());
+                                })),
+                        ),
                 ),
             _ if self.task_page() => self.menu(cx),
             _ => self.conversation(right, cx),
@@ -579,7 +623,8 @@ impl Cockpit {
     }
     pub fn workspace_view(&mut self, w: &Window, cx: &mut Context<Self>) -> Div {
         let width = w.viewport_size().width;
-        let right = self.workspace.right_visible(w);
+        let queue = self.reviews.is_some();
+        let right = self.workspace.right_visible(w) && (!queue || width >= px(1110.));
         let left =
             self.workspace.left.unwrap_or(width >= px(860.)) && (!right || width >= px(1010.));
         if self.page.is_null() && !self.workspace.ticking {
@@ -612,15 +657,17 @@ impl Cockpit {
                     .child(menu::logo(30., 1.))
                     .child(heading().child("Cockpit"))
                     .child(small().flex_1().truncate().child(format!("/   {project}")))
-                    .child(
-                        button("left", "☰").on_click(cx.listener(move |s, _, _, cx| {
-                            s.workspace.left = Some(!left);
-                            if !left && width < px(1010.) {
-                                s.workspace.right = Some(false)
-                            }
-                            cx.notify()
-                        })),
-                    )
+                    .when(!queue, |d| {
+                        d.child(
+                            button("left", "☰").on_click(cx.listener(move |s, _, _, cx| {
+                                s.workspace.left = Some(!left);
+                                if !left && width < px(1010.) {
+                                    s.workspace.right = Some(false)
+                                }
+                                cx.notify()
+                            })),
+                        )
+                    })
                     .child(
                         button(
                             "find",
@@ -636,12 +683,14 @@ impl Cockpit {
                         )
                         .on_click(cx.listener(|s, _, w, cx| s.find(w, cx))),
                     )
-                    .child(
-                        button("right", "Tým").on_click(cx.listener(move |s, _, _, cx| {
-                            s.workspace.right = Some(!right);
-                            cx.notify()
-                        })),
-                    )
+                    .when(!queue || width >= px(1110.), |d| {
+                        d.child(
+                            button("right", "Tým").on_click(cx.listener(move |s, _, _, cx| {
+                                s.workspace.right = Some(!right);
+                                cx.notify()
+                            })),
+                        )
+                    })
                     .child(
                         button(
                             "settings",
@@ -660,7 +709,9 @@ impl Cockpit {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(left, |d| d.child(self.navigation(cx)))
+                    .when(queue && width < px(860.), |d| d.flex_col())
+                    .when(queue, |d| d.child(self.queue_panel(width < px(860.), cx)))
+                    .when(left && !queue, |d| d.child(self.navigation(cx)))
                     .child(self.center(right, cx))
                     .when(right, |d| d.child(self.team(cx))),
             )

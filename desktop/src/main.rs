@@ -8,6 +8,7 @@ use gpui_component::{
 };
 use serde_json::{Value, json};
 mod menu;
+mod reviews;
 mod settings;
 mod table;
 mod workspace;
@@ -23,6 +24,7 @@ struct Cockpit {
     focus: FocusHandle,
     timeline: Timeline,
     input: Entity<InputState>,
+    reviews: Option<reviews::Reviews>,
     queue: Vec<(String, String)>,
     issue_search: Entity<InputState>,
     scroll: ScrollHandle,
@@ -129,6 +131,49 @@ impl Cockpit {
                     for event in std::iter::once(event)
                         .chain(std::iter::from_fn(|| rx.try_recv().ok()).take(255))
                     {
+                        if let Some(slot) = event["slot"].as_u64().map(|n| n as usize) {
+                            let follow_queue = view.follow_queue();
+                            let Some(run) = view.reviews.as_mut() else {
+                                continue;
+                            };
+                            let advance = event["type"] == "open"
+                                && follow_queue
+                                && slot != run.current
+                                && run.selected == run.current
+                                && view.input.read(cx).value().is_empty()
+                                && !run.items[run.selected].chatting;
+                            let prompt = event["type"] == "prompt";
+                            let received_id = event["type"] == "resume";
+                            run.apply(slot, event);
+                            if received_id {
+                                *resume.borrow_mut() = run
+                                    .items
+                                    .iter()
+                                    .filter(|i| !i.resume.is_empty())
+                                    .map(|i| i.resume.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join("\n");
+                            }
+                            if advance {
+                                view.show_review(slot, window, cx)
+                            }
+                            if view.reviews.as_ref().unwrap().selected != slot {
+                                if prompt {
+                                    view.flash(
+                                        Kind::Info,
+                                        &format!("Kontrola č. {} čeká na vaši odpověď.", slot + 1),
+                                        cx,
+                                    )
+                                }
+                                continue;
+                            }
+                            if view.displayed().approval && view.draft.is_none() {
+                                view.draft = Some(view.input.read(cx).value());
+                                view.input
+                                    .update(cx, |field, cx| field.set_value("", window, cx));
+                            }
+                            continue;
+                        }
                         match event["type"].as_str() {
                             Some("project") => {
                                 view.workspace.project = event;
@@ -172,21 +217,16 @@ impl Cockpit {
                                     event["text"].as_str().unwrap_or_default().into();
                                 continue;
                             }
-                            Some("page" | "busy" | "open") => {
-                                let chat = event["type"] == "open";
+                            Some("page" | "busy" | "open" | "queue") => {
+                                let chat = event["type"] == "open" || event["type"] == "queue";
                                 resume.borrow_mut().clear();
                                 view.cursor = 0;
                                 view.draft = None;
                                 view.scroll = ScrollHandle::new();
                                 let directory = std::mem::take(&mut view.timeline.directory);
                                 view.workspace.reset();
-                                let rows = if event["position"].as_u64().unwrap_or_default() > 1 {
-                                    std::mem::take(&mut view.timeline.rows)
-                                } else {
-                                    vec![]
-                                };
+                                view.reviews = None;
                                 view.timeline = Timeline {
-                                    rows,
                                     directory,
                                     ..Default::default()
                                 };
@@ -235,10 +275,12 @@ impl Cockpit {
                                 }
                                 view.workspace.project["model"] = event["model"].clone();
                                 view.workspace.project["effort"] = event["effort"].clone();
-                                if event["review"] == true {
-                                    view.queue.clear();
-                                }
                                 view.page = Value::Null;
+                                if event["type"] == "queue" {
+                                    view.queue.clear();
+                                    view.reviews = Some(reviews::Reviews::new(&event));
+                                    continue;
+                                }
                             }
                             _ => {}
                         }
@@ -266,6 +308,7 @@ impl Cockpit {
             timeline: Timeline::default(),
             input,
             issue_search,
+            reviews: None,
             queue: vec![],
             scroll: ScrollHandle::new(),
             draft: None,
@@ -284,7 +327,14 @@ impl Cockpit {
         }
         let value = self.input.read(cx).value();
         let text = value.trim();
-        if self.timeline.approval && !matches!(text, "y" | "n") {
+        if self
+            .reviews
+            .as_ref()
+            .is_some_and(|r| !r.items[r.selected].writable())
+        {
+            return;
+        }
+        if self.displayed().approval && !matches!(text, "y" | "n") {
             self.flash(
                 Kind::Warning,
                 "Pro schválení napište y, pro zamítnutí n.",
@@ -295,23 +345,19 @@ impl Cockpit {
         if text.is_empty() {
             return;
         }
-        let message = if self.timeline.request == 0
+        let message = if self.displayed().request == 0
             && let Some(agent) = &self.workspace.recipient
         {
             format!("@{agent} {text}")
         } else {
             text.to_owned()
         };
-        if self
-            .answers
-            .try_send((self.timeline.request, message))
-            .is_err()
-        {
+        if !self.send_message(message) {
             self.flash(Kind::Error, "Zprávu se nepodařilo odeslat.", cx);
             return;
         }
-        self.timeline.ready = false;
-        self.timeline.clear_prompt();
+        self.displayed_mut().ready = false;
+        self.displayed_mut().clear_prompt();
         let draft = self.draft.take().unwrap_or_default();
         self.input
             .update(cx, |input, cx| input.set_value(draft, window, cx));
