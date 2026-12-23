@@ -9,10 +9,11 @@ final class TuiCommand
 
     /**
      * @param resource $input
+     * @param resource $device
      */
-    public static function run(string $root, $input): void
+    public static function run(string $root, $input, $device = STDIN): void
     {
-        $terminal = new TuiTerminal($input);
+        $terminal = new TuiTerminal($input, $device);
         $terminal->fullscreen(active: true);
 
         try {
@@ -238,9 +239,9 @@ final class TuiCommand
         }
 
         $suffix = $directory === 'skills' ? '/SKILL.md' : '';
-        $files = scandir($folder) ?: [];
+        $files = scandir($folder);
 
-        foreach ($files as $file) {
+        foreach (is_array($files) ? $files : [] as $file) {
             $path = $folder . '/' . $file . $suffix;
 
             if (str_starts_with($file, '.') || !str_ends_with($path, '.md') || !is_file($path)) {

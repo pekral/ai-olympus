@@ -16,12 +16,13 @@ final class TuiTerminal
 
     /**
      * @param resource $input
+     * @param resource $device
      */
-    public function __construct(private $input)
+    public function __construct(private $input, private $device = STDIN)
     {
         $interactive = stream_isatty($input) && stream_isatty(STDOUT) && getenv('TERM') !== 'dumb';
-        $this->color = $interactive && !getenv('NO_COLOR') && (PHP_OS_FAMILY !== 'Windows' || sapi_windows_vt100_support(STDOUT, enable: true));
-        $this->mode = $interactive && is_executable('/bin/stty') && function_exists('proc_open') ? $this->stty('-g') : null;
+        $this->color = $interactive && !(bool) getenv('NO_COLOR') && (PHP_OS_FAMILY !== 'Windows' || sapi_windows_vt100_support(STDOUT, enable: true));
+        $this->mode = $interactive && is_executable('/bin/stty') ? $this->stty('-g') : null;
     }
 
     public function accent(string $text): string
@@ -135,7 +136,15 @@ final class TuiTerminal
 
     private function stty(string ...$arguments): ?string
     {
-        $process = proc_open(['/bin/stty', ...$arguments], [1 => ['pipe', 'w']], $pipes);
+        $descriptors = [1 => ['pipe', 'w']];
+
+        if ($this->device !== STDIN) {
+            $descriptors[0] = $this->device;
+        }
+
+        $process = function_exists('proc_open')
+            ? proc_open(['/bin/stty', ...array_values($arguments)], $descriptors, $pipes)
+            : false;
 
         if (!is_resource($process)) {
             return null;

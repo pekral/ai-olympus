@@ -35,7 +35,7 @@ final readonly class TuiSession
                 return null;
             }
 
-            if ($cursor === 0) {
+            if (!isset($names[$cursor - 1])) {
                 return new self($provider);
             }
 

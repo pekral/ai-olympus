@@ -36,14 +36,14 @@ final class TuiModels
     private static function models(string $output, bool $claude): mixed
     {
         if (!$claude) {
-            return json_decode($output, associative: true)['models'] ?? [];
+            return self::field(json_decode($output, associative: true), 'models');
         }
 
         foreach (explode("\n", $output) as $line) {
             $response = json_decode($line, associative: true);
 
-            if (($response['type'] ?? '') === 'control_response') {
-                return $response['response']['response']['models'] ?? [];
+            if (self::field($response, 'type') === 'control_response') {
+                return self::field($response, 'response', 'response', 'models');
             }
         }
 
@@ -96,21 +96,17 @@ final class TuiModels
 
     private static function probe(bool $claude): string
     {
-        if (!function_exists('proc_open')) {
-            return '';
-        }
-
         $command = $claude
             ? [
                 'claude', '--print', '--verbose', '--input-format', 'stream-json',
                 '--output-format', 'stream-json', '--no-session-persistence', '--safe-mode',
             ]
             : ['codex', 'debug', 'models'];
-        $process = proc_open(
+        $process = function_exists('proc_open') ? proc_open(
             $command,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
             $pipes,
-        );
+        ) : false;
 
         if (!is_resource($process)) {
             return '';
@@ -161,6 +157,19 @@ final class TuiModels
     private static function level(mixed $level): mixed
     {
         return is_array($level) ? ($level['effort'] ?? null) : $level;
+    }
+
+    private static function field(mixed $value, string ...$keys): mixed
+    {
+        foreach ($keys as $key) {
+            if (!is_array($value)) {
+                return null;
+            }
+
+            $value = $value[$key] ?? null;
+        }
+
+        return $value;
     }
 
 }
