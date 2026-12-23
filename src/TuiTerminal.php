@@ -10,9 +10,9 @@ final class TuiTerminal
     // pekral.test primary, hsl(24 89% 57%).
     private const PRIMARY = "\e[38;2;243;126;48m";
 
-    private readonly ?string $mode;
+    public readonly bool $color;
 
-    private readonly bool $color;
+    private readonly ?string $mode;
 
     /**
      * @param resource $input

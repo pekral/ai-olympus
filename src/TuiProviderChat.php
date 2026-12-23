@@ -24,7 +24,7 @@ abstract class TuiProviderChat
      */
     abstract public function run(array $command): int;
 
-    public function __construct(protected readonly TuiSession $session, protected readonly TuiTerminal $terminal)
+    public function __construct(protected readonly TuiSession $session, protected readonly TuiTerminal $terminal, protected readonly TuiTranscript $output)
     {
     }
 
@@ -120,6 +120,7 @@ abstract class TuiProviderChat
 
     protected function reply(): ?string
     {
+        $this->output->pause();
         echo "\n  Message (/exit returns to Olympus)\n  > ";
         $reply = $this->terminal->read(text: true);
 
@@ -129,6 +130,7 @@ abstract class TuiProviderChat
     protected function show(mixed $message): void
     {
         if (is_string($message) && $message !== '') {
+            $this->output->pause();
             echo TuiTerminal::plain($message);
         }
     }

@@ -159,7 +159,7 @@ function tuiChatFailureProvider(string $path, array $event): void
 function tuiChatProvider(string $path, string $source): void
 {
     installerWriteFile($path . '.php', $source);
-    installerWriteFile($path, "#!/bin/sh\nexec " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($path . '.php') . PHP_EOL);
+    installerWriteFile($path, "#!/bin/sh\nexec " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($path . '.php') . ' "$@"' . PHP_EOL);
     chmod($path, 0755);
 }
 
@@ -186,3 +186,81 @@ function tuiChatRun(TuiProvider $provider, string $binary, string $inputValue = 
 
     return [$status, $output];
 }
+
+it('renders interleaved agents and separate messages identically across providers', function (TuiProvider $provider): void {
+    $root = installerCreateProjectRoot();
+    $binary = $root . '/' . $provider->value;
+    tuiChatProvider($binary, <<<'PHP'
+<?php
+function send(array $event): void { echo json_encode($event), PHP_EOL; }
+function item(array $item): void { send(['method' => 'item/completed', 'params' => ['threadId' => 'root', 'item' => $item]]); }
+$claude = in_array('-p', $argv, true);
+fgets(STDIN);
+if ($claude) {
+    send(['type' => 'assistant', 'message' => ['content' => [
+        ['type' => 'tool_use', 'name' => 'Agent', 'id' => 'a', 'input' => ['subagent_type' => "leo\e"]],
+        ['type' => 'tool_use', 'name' => 'Task', 'id' => 'b', 'input' => ['subagent_type' => 'don']],
+    ]]]);
+} else {
+    send(['id' => 1, 'result' => []]);
+    fgets(STDIN);
+    fgets(STDIN);
+    send(['id' => 2, 'result' => ['thread' => ['id' => 'root']]]);
+    fgets(STDIN);
+    send(['id' => 3, 'result' => []]);
+    send(['method' => 'thread/started', 'params' => ['thread' => ['parentThreadId' => 'root', 'id' => 'a', 'agentRole' => 'leo']]]);
+    item(['type' => 'subAgentActivity', 'kind' => 'started', 'agentThreadId' => 'b', 'agentPath' => 'don']);
+    item(['type' => 'collabAgentToolCall', 'agentsStates' => ['a' => ['status' => 'running']]]);
+}
+foreach ([['a', 'Che'], ['a', "ck.\nNext."], ['b', 'Tests.'], ['a', 'Review.'], ['', 'One.'], ['', 'Two.']] as [$id, $text]) {
+    if ($claude) {
+        send(['type' => 'stream_event', 'parent_tool_use_id' => $id, 'event' => ['delta' => ['text' => $text]]]);
+        if ($id === '') send(['type' => 'stream_event', 'event' => ['type' => 'content_block_stop']]);
+    } else {
+        send(['method' => 'item/agentMessage/delta', 'params' => ['threadId' => $id ?: 'root', 'delta' => $text]]);
+        if ($id === '') item(['type' => 'agentMessage']);
+    }
+}
+if ($claude) {
+    send(['type' => 'user', 'message' => ['content' => [
+        ['type' => 'tool_result', 'tool_use_id' => 'a'],
+        ['type' => 'tool_result', 'tool_use_id' => 'b', 'is_error' => true],
+    ]]]);
+    send(['type' => 'result', 'result' => 'Two.']);
+} else {
+    send(['method' => 'turn/completed', 'params' => ['threadId' => 'a', 'turn' => ['status' => 'completed']]]);
+    item(['type' => 'collabAgentToolCall', 'agentsStates' => ['a' => ['status' => 'completed'], 'b' => ['status' => 'errored']]]);
+    send(['method' => 'turn/completed', 'params' => ['threadId' => 'root']]);
+}
+fgets(STDIN);
+PHP);
+
+    try {
+        [, $output] = tuiChatRun($provider, $binary, "/exit\n");
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    $lead = $provider->label();
+    expect($output)->toContain("Running · leo + don\n\n  leo\n    Check.\n    Next.\n\n  don\n    Tests.\n\n  leo\n    Review.")
+        ->toContain("  $lead\n    One.\n\n  $lead\n    Two.\n  leo · finished\n  don · failed")
+        ->and(substr_count($output, 'Two.'))->toBe(1);
+})->with([TuiProvider::Claude, TuiProvider::Codex]);
+
+it('distinguishes anonymous Claude agents without hiding the final answer', function (): void {
+    $root = installerCreateProjectRoot();
+    $binary = $root . '/claude';
+    tuiChatProvider($binary, <<<'PHP'
+<?php
+fgets(STDIN);
+foreach (['a', 'b'] as $id) {
+    echo json_encode(['type' => 'stream_event', 'parent_tool_use_id' => $id, 'event' => ['delta' => ['text' => 'Work']]]), PHP_EOL;
+}
+echo json_encode(['type' => 'result', 'result' => 'Done']), PHP_EOL;
+fgets(STDIN);
+PHP);
+    [, $output] = tuiChatRun(TuiProvider::Claude, $binary, "/exit\n");
+    installerRemoveDirectory($root);
+
+    expect($output)->toContain('Running · Agent + Agent #2', "  Agent #2\n    Work", "  Claude Code\n    Done");
+});

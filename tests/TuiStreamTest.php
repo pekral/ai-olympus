@@ -2,6 +2,9 @@
 
 declare(strict_types = 1);
 
+use Pekral\AiOlympus\TuiAvatar;
+use Pekral\AiOlympus\TuiTerminal;
+use Pekral\AiOlympus\TuiTranscript;
 use Symfony\Component\Process\Process;
 use Tests\Support\TuiChatFixture;
 
@@ -63,7 +66,7 @@ it('streams progress and accepts a decision without leaving the Olympus screen',
         installerRemoveDirectory($root);
     }
 
-    expect($progress)->toContain('working')->and(str_contains($progress, "\e[?1049l"))->toBeFalse()
+    expect($progress)->toContain('working', 'krang')->and(str_contains($progress, "\e[?1049l"))->toBeFalse()
         ->and($result)->toContain('decision: no')
         ->and($followUp)->toContain('same session')
         ->and($dashboard)->toContain('QUICK ACTIONS');
@@ -83,4 +86,37 @@ it('reports a missing CLI without PHP warnings when launching an assignment', fu
     } finally {
         installerRemoveDirectory($root);
     }
+});
+
+it('renders a bundled portrait as six terminal rows only for known agents', function (): void {
+    $avatar = TuiAvatar::render('/root/krang');
+    expect(substr_count($avatar, "\e[0m\n"))->toBe(6)
+        ->and(substr_count($avatar, '▀'))->toBe(72)
+        ->and(TuiAvatar::render('unknown'))->toBe('')
+        ->and(TuiAvatar::render("krang\e"))->toBe('');
+})->skip(!extension_loaded('gd'));
+
+it('shows the lead portrait once even when the stream resumes after another speaker', function (): void {
+    $term = getenv('TERM');
+    $noColor = getenv('NO_COLOR');
+
+    try {
+        putenv('TERM=xterm-256color');
+        putenv('NO_COLOR');
+        $terminal = new TuiTerminal(STDIN, interactive: true);
+    } finally {
+        putenv($term === false ? 'TERM' : 'TERM=' . $term);
+        putenv($noColor === false ? 'NO_COLOR' : 'NO_COLOR=' . $noColor);
+    }
+
+    $output = new TuiTranscript('krang', $terminal);
+    ob_start();
+    $output->write('First');
+    $output->start('child', 'unknown');
+    $output->write('Other', 'child');
+    $output->write('Last');
+    $text = (string) ob_get_clean();
+
+    expect(substr_count($text, '▀'))->toBe($terminal->color && extension_loaded('gd') ? 72 : 0)
+        ->and(substr_count($text, 'krang'))->toBe(2);
 });
