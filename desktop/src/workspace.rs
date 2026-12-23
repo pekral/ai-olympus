@@ -1,3 +1,5 @@
+#[path = "confirmation.rs"]
+mod confirmation;
 use super::*;
 use std::time::Instant;
 use timeline::{Row, agent};

@@ -208,6 +208,7 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
     list
 }
 pub struct Job {
+    pub label: Option<String>,
     pub group: &'static str,
     pub name: String,
     pub text: String,
@@ -266,6 +267,7 @@ impl Job {
             text.into()
         };
         Ok(Self {
+            label: None,
             group: "Workflow",
             name: name.into(),
             text,
@@ -278,6 +280,7 @@ impl Job {
             name,
             text,
             quick,
+            ..
         } = self;
         let base = if p.claude { ".claude" } else { ".codex" };
         let contract = match group {

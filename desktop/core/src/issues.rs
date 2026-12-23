@@ -117,9 +117,12 @@ impl Ui {
             if !cursors.is_empty() && i == labels.len() - 1 {
                 cursors.pop();
             } else if let Some(page) = page {
-                if let Some((_, url)) = page.issues.get(i) {
+                if let Some((label, url)) = page.issues.get(i) {
                     match Job::quick(url, true) {
-                        Ok(job) => return Ok(Some(job)),
+                        Ok(mut job) => {
+                            job.label = Some(label.clone());
+                            return Ok(Some(job));
+                        }
                         Err(e) => self.toast("error", &e).await?,
                     }
                 } else if let Some(next) = page.next {
