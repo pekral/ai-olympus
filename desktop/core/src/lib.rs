@@ -12,6 +12,7 @@ pub struct Backend {
     pub php: String,
     pub browser: Option<String>,
     pub events: Sender<Value>,
+    pub cancel: Receiver<()>,
     pub answers: Receiver<(u64, String)>,
 }
 
@@ -66,6 +67,10 @@ struct Ui {
 }
 
 impl Ui {
+    async fn toast(&self, kind: &str, text: &str) -> ResultOf<()> {
+        self.emit(json!({"type":"toast","kind":kind,"text":text}))
+            .await
+    }
     async fn emit(&self, v: Value) -> ResultOf<()> {
         self.backend
             .events
@@ -137,12 +142,20 @@ impl Ui {
             } else {
                 format!("{project}   ·   {branch}")
             };
+            if !note.is_empty() {
+                self.toast(
+                    "error",
+                    "Úkol se nepodařilo spustit. Podrobnosti najdete pod názvem projektu.",
+                )
+                .await?;
+            }
             let detail = format!(
                 "{}   {}\n{}",
                 profile.label(),
                 self.backend.browser.as_deref().unwrap_or(""),
                 note
             );
+            self.emit(json!({"type":"project","profile":profile.label(),"settings":project::settings(&fs::read_to_string("composer.json").unwrap_or_default())})).await?;
             let choice = self
                 .menu(
                     &title,
@@ -199,7 +212,13 @@ impl Ui {
                         .await?
                         == Some(1)
                     {
-                        if let Err(e) = self.chat(&profile, plan).await {
+                        let cancel = self.backend.cancel.clone();
+                        while cancel.try_recv().is_ok() {}
+                        let outcome = tokio::select! {
+                            result = self.chat(&profile, plan) => result,
+                            _ = cancel.recv() => Ok(()),
+                        };
+                        if let Err(e) = outcome {
                             if e == "closed" {
                                 return Err(e);
                             }
@@ -279,6 +298,8 @@ impl Ui {
             if index == 2 {
                 if let Err(e) = Profile::clear() {
                     self.menu("Nastavení", &e, &["Zpět"]).await?;
+                } else {
+                    self.toast("info", "Uložený výběr byl smazán.").await?;
                 }
                 return Ok(None);
             }
@@ -292,6 +313,11 @@ impl Ui {
                 effort: None,
             };
             if models.is_empty() {
+                self.toast(
+                    "warning",
+                    "Modely se nepodařilo načíst. Použije se výchozí model CLI.",
+                )
+                .await?;
                 return Ok(Some(p));
             }
             let mut names = vec!["Výchozí model CLI"];
@@ -314,7 +340,10 @@ impl Ui {
                 }
             }
             if let Err(e) = p.save() {
+                self.toast("error", "Výběr se nepodařilo uložit.").await?;
                 self.menu("Volbu nelze uložit", &e, &["Pokračovat"]).await?;
+            } else {
+                self.toast("success", "Nastavení AI bylo uloženo.").await?;
             }
             return Ok(Some(p));
         }

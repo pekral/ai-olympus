@@ -358,7 +358,7 @@ impl Ui {
         let mut pending = Some(id);
         let mut saved = false;
         let c = p.claude;
-        self.emit(json!({"type":"open","project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"text":plan.text})).await?;
+        self.emit(json!({"type":"open","project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"lead":stream.lead,"text":plan.text})).await?;
         if c {
             send(
                 &mut pipe,
@@ -371,6 +371,7 @@ impl Ui {
         }
         loop {
             let line = tokio::select! {
+                _=self.backend.events.closed()=>return Err("closed".into()),
                 line=lines.next_line()=>line.map_err(err)?,
                 result=errors.next_line(),if stderr=>{
                     if let Some(text)=result.map_err(err)? {stream.speaker=None;self.emit(json!({"type":"note","text":text})).await?}else{stderr=false}

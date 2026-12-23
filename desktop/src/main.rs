@@ -6,11 +6,16 @@ use gpui_component::{
 };
 use serde_json::{Value, json};
 mod menu;
+mod workspace;
 
 mod timeline;
+mod toast;
 use timeline::Timeline;
+use toast::Kind;
 
 struct Cockpit {
+    workspace: workspace::Workspace,
+    toast: Option<toast::Toast>,
     focus: FocusHandle,
     timeline: Timeline,
     input: Entity<InputState>,
@@ -40,6 +45,7 @@ impl Cockpit {
         .detach();
 
         let (tx, rx) = async_channel::bounded::<Value>(256);
+        let (stop_chat, cancel) = async_channel::bounded(1);
         let (answers, rx_answers) = async_channel::bounded(32);
         let mut args = std::env::args().skip(1);
         let root = args
@@ -65,12 +71,14 @@ impl Cockpit {
         });
         let resume = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
         let on_exit = resume.clone();
+        let close = rx.clone();
         let stop = answers.clone();
         let (finished, done) = async_channel::bounded(1);
         gpui::App::on_app_quit(cx, move |_| {
             if !on_exit.borrow().is_empty() {
                 println!("\nPokračovat v relaci\n{}", on_exit.borrow());
             }
+            close.close();
             stop.close();
             let done = done.clone();
             async move {
@@ -80,6 +88,7 @@ impl Cockpit {
         .detach();
         std::thread::spawn(move || {
             let backend = Backend {
+                cancel,
                 root,
                 php,
                 browser,
@@ -102,6 +111,20 @@ impl Cockpit {
                         .chain(std::iter::from_fn(|| rx.try_recv().ok()).take(255))
                     {
                         match event["type"].as_str() {
+                            Some("project") => {
+                                view.workspace.project = event;
+                                continue;
+                            }
+                            Some("toast") => {
+                                let kind = match event["kind"].as_str() {
+                                    Some("success") => Kind::Success,
+                                    Some("warning") => Kind::Warning,
+                                    Some("error") => Kind::Error,
+                                    _ => Kind::Info,
+                                };
+                                view.flash(kind, event["text"].as_str().unwrap_or_default(), cx);
+                                continue;
+                            }
                             Some("quit") => {
                                 cx.quit();
                                 return;
@@ -123,6 +146,7 @@ impl Cockpit {
                                 view.draft = None;
                                 view.scroll = ScrollHandle::new();
                                 let directory = std::mem::take(&mut view.timeline.directory);
+                                view.workspace.reset(&mut view.timeline);
                                 view.timeline = Timeline {
                                     directory,
                                     ..Default::default()
@@ -149,6 +173,11 @@ impl Cockpit {
                                         view.focus.focus(window);
                                     }
                                     view.page = event;
+                                    if view.dashboard() {
+                                        if let Some(action) = view.workspace.next.take() {
+                                            view.select(action, window, cx);
+                                        }
+                                    }
                                     continue;
                                 }
                                 view.page = Value::Null;
@@ -173,6 +202,8 @@ impl Cockpit {
         })
         .detach();
         Self {
+            workspace: workspace::Workspace::new(stop_chat, window, cx),
+            toast: None,
             focus: cx.focus_handle(),
             timeline: Timeline::default(),
             input,
@@ -193,14 +224,30 @@ impl Cockpit {
         }
         let value = self.input.read(cx).value();
         let text = value.trim();
-        if text.is_empty() || (self.timeline.approval && !matches!(text, "y" | "n")) {
+        if self.timeline.approval && !matches!(text, "y" | "n") {
+            self.flash(
+                Kind::Warning,
+                "Pro schválení napište y, pro zamítnutí n.",
+                cx,
+            );
             return;
         }
+        if text.is_empty() {
+            return;
+        }
+        let message = if self.timeline.request == 0
+            && let Some(agent) = &self.workspace.recipient
+        {
+            format!("@{agent} {text}")
+        } else {
+            text.to_owned()
+        };
         if self
             .answers
-            .try_send((self.timeline.request, text.into()))
+            .try_send((self.timeline.request, message))
             .is_err()
         {
+            self.flash(Kind::Error, "Zprávu se nepodařilo odeslat.", cx);
             return;
         }
         self.timeline.ready = false;
@@ -216,21 +263,21 @@ fn font_px(base: f32) -> Pixels {
     px(base * 0.75)
 }
 
-const GREEN: u32 = 0x7ddf3c;
+const GREEN: u32 = 0xb4f553;
 const MUTED: u32 = 0xb6baba;
-const LINE: u32 = 0x333333;
+const LINE: u32 = 0x292c2b;
 const FONT: &str = "Instrument Sans";
 
 impl Render for Cockpit {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let compact = window.viewport_size().width < px(970.);
         if !self.skip && self.started.elapsed().as_secs_f32() < 1.5 {
             return self
                 .intro(cx)
                 .track_focus(&self.focus)
                 .capture_key_down(cx.listener(Self::keys));
         }
-        let t = &self.timeline;
+        let notification = self.notification(window, cx);
+
         let base = div()
             .track_focus(&self.focus)
             .size_full()
@@ -239,138 +286,15 @@ impl Render for Cockpit {
             .bg(rgb(0x090909))
             .text_color(rgb(0xe7eaea))
             .font_family(FONT)
-            .text_size(crate::font_px(if compact { 16. } else { 21. }))
+            .text_size(crate::font_px(21.))
             .line_height(crate::font_px(32.))
             .capture_key_down(cx.listener(Self::keys));
-        if !self.page.is_null() {
-            return base.child(self.menu(cx));
+        if self.page.is_null() || self.dashboard() {
+            base.child(self.workspace_view(window, cx))
+                .children(notification)
+        } else {
+            base.child(self.menu(cx)).children(notification)
         }
-        base.child(
-            div()
-                .h(px(54.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(rgb(0x121212))
-                .text_size(crate::font_px(17.))
-                .text_color(rgb(MUTED))
-                .truncate()
-                .child(format!("Cockpit   —   {}", t.directory)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .px(px(if compact { 20. } else { 44. }))
-                .child(
-                    div()
-                        .h(px(83.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(if compact { 20. } else { 40. }))
-                        .border_b_1()
-                        .border_color(rgb(LINE))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xe7eaea))
-                                .w(px(if compact { 110. } else { 181. }))
-                                .flex()
-                                .items_center()
-                                .gap(px(10.))
-                                .child(menu::logo(36., 1.))
-                                .child("Cockpit"),
-                        )
-                        .child(div().flex_1().min_w_0().truncate().child(t.session.clone()))
-                        .child(
-                            div()
-                                .text_color(rgb(GREEN))
-                                .font_weight(FontWeight::BOLD)
-                                .max_w(relative(0.55))
-                                .truncate()
-                                .mr(px(22.))
-                                .child(t.status()),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("timeline")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .children(t.rows.iter().map(|row| row.render(compact))),
-                )
-                .when(!t.prompt.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .id("question")
-                            .max_h(px(180.))
-                            .overflow_y_scroll()
-                            .text_color(rgb(GREEN))
-                            .child(t.prompt.clone()),
-                    )
-                })
-                .child(
-                    div()
-                        .flex_none()
-                        .mt(px(15.))
-                        .h(px(78.))
-                        .flex()
-                        .items_center()
-                        .px(px(20.))
-                        .gap(px(12.))
-                        .bg(rgb(0x10291c))
-                        .border_l(px(4.))
-                        .border_color(rgb(GREEN))
-                        .child(
-                            div()
-                                .text_color(rgb(GREEN))
-                                .font_weight(FontWeight::BOLD)
-                                .child("?"),
-                        )
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Input::new(&self.input)
-                                    .appearance(false)
-                                    .font_family(FONT)
-                                    .text_size(crate::font_px(21.)),
-                            ),
-                        )
-                        .child(
-                            div()
-                                .id("send")
-                                .cursor_pointer()
-                                .text_color(rgb(GREEN))
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(crate::font_px(18.))
-                                .child(if t.approval {
-                                    "y Ano   n Ne"
-                                } else {
-                                    "Enter  Odeslat"
-                                })
-                                .on_click(
-                                    cx.listener(|this, _, window, cx| this.submit(window, cx)),
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .h(px(78.))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .text_color(rgb(MUTED))
-                        .text_size(crate::font_px(if compact { 14. } else { 18. }))
-                        .child("Esc  Zrušit dotaz")
-                        .child("Ctrl+C  Ukončit a zobrazit příkaz pro návrat"),
-                ),
-        )
     }
 }
 
