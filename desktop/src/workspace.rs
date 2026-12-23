@@ -169,12 +169,7 @@ impl Cockpit {
                 column()
                     .gap(px(6.))
                     .child(
-                        action("new", "＋   Nový úkol")
-                            .on_click(cx.listener(|s, _, w, cx| s.navigate(0, w, cx))),
-                    )
-                    .child(
                         button("overview", "▦   Přehled")
-                            .mt(px(12.))
                             .when(!live, |d| d.text_color(rgb(GREEN)))
                             .on_click(cx.listener(|s, _, w, cx| {
                                 s.change_panel(

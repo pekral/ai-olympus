@@ -1,10 +1,36 @@
 use super::*;
+use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use project::Plan;
+
 use std::{collections::BTreeMap, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, Command},
 };
+
+// Dropping the chat future on Stop or window close must also stop the provider's tools.
+struct SessionProcess(Box<dyn ChildWrapper>);
+impl SessionProcess {
+    fn spawn(mut cmd: Command) -> std::io::Result<Self> {
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut group = CommandWrap::from(cmd);
+        group.wrap(KillOnDrop);
+        #[cfg(unix)]
+        group.wrap(process_wrap::tokio::ProcessGroup::leader());
+        #[cfg(windows)]
+        group.wrap(process_wrap::tokio::JobObject);
+        group.spawn().map(Self)
+    }
+}
+impl Drop for SessionProcess {
+    fn drop(&mut self) {
+        if self.0.id().is_some() {
+            let _ = self.0.start_kill();
+        }
+    }
+}
 
 fn err(e: std::io::Error) -> String {
     e.to_string()
@@ -337,16 +363,12 @@ impl Ui {
         Ok(json!({"id":id,"result":result}))
     }
     pub(super) async fn chat(&mut self, p: &Profile, plan: Plan) -> ResultOf<()> {
-        let mut child = command(p, &plan, &self.backend)
-            .kill_on_drop(true)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let mut session = SessionProcess::spawn(command(p, &plan, &self.backend))
             .map_err(|e| format!("{}: {e}", p.binary()))?;
-        let mut pipe = child.stdin.take().unwrap();
-        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        let mut errors = BufReader::new(child.stderr.take().unwrap()).lines();
+        let child = &mut session.0;
+        let mut pipe = child.stdin().take().unwrap();
+        let mut lines = BufReader::new(child.stdout().take().unwrap()).lines();
+        let mut errors = BufReader::new(child.stderr().take().unwrap()).lines();
         let mut stderr = true;
         let mut thread = String::new();
         let mut turn = String::new();
@@ -481,7 +503,7 @@ impl Ui {
             .await
             .is_err()
         {
-            let _ = child.kill().await;
+            let _ = child.start_kill();
         }
         Ok(())
     }
@@ -490,6 +512,21 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cancelling_a_provider_closes_its_worker_pipes() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 5 & echo ready; wait"]);
+        let mut child = SessionProcess::spawn(cmd).unwrap();
+        let mut lines = BufReader::new(child.0.stdout().take().unwrap()).lines();
+        assert_eq!(lines.next_line().await.unwrap().as_deref(), Some("ready"));
+        drop(child);
+        let eof = tokio::time::timeout(std::time::Duration::from_secs(2), lines.next_line()).await;
+        assert!(
+            matches!(eof, Ok(Ok(None))),
+            "worker still running after Stop"
+        );
+    }
     #[test]
     fn resume_only_uses_safe_identifiers() {
         for id in ["", "--help", "abc; echo", "bad\n"] {
