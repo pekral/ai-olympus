@@ -41,7 +41,7 @@ final class TuiTimeline
     {
         $this->terminal->clear();
         $project = TuiTerminal::plain(basename((string) getcwd()));
-        $title = mb_strimwidth(TuiTerminal::plain("  $project  /  $session"), 0, max(5, $this->width - 31), '…');
+        $title = $this->clip(TuiTerminal::plain("  $project  /  $session"), max(5, $this->width - 31));
         echo $this->terminal->accent('  ▲ AI OLYMPUS'), $title;
         echo "\n  ", str_repeat('─', $this->width - 2);
         $this->footer();
@@ -74,16 +74,18 @@ final class TuiTimeline
 
         $room = max(5, $this->width - strlen($this->indent) - 8);
         $role = self::ROLES[basename(strtolower($name))] ?? ($lead ? 'Lead' : 'Agent');
-        $label = mb_strimwidth("$name  ·  $role", 0, $room, '…');
-        $space = str_repeat(' ', max(1, $room - mb_strwidth($label) + 3));
+        $label = $this->clip("$name  ·  $role", $room);
+        $space = str_repeat(' ', max(1, $room - $this->cells($label) + 3));
         echo $this->indent, $this->terminal->speaker($label, $lead), $space, date('H:i');
         $this->newline();
     }
 
     public function text(string $text): void
     {
-        foreach (mb_str_split($text) as $char) {
-            $width = $char === "\t" ? 4 : mb_strwidth($char);
+        preg_match_all('/./us', $text, $matches);
+
+        foreach ($matches[0] as $char) {
+            $width = $char === "\t" ? 4 : $this->cells($char);
 
             if ($char === "\n" || $this->column + $width > $this->width) {
                 $this->newline();
@@ -113,6 +115,20 @@ final class TuiTimeline
         echo "\e8";
 
         return $question;
+    }
+
+    private function clip(string $text, int $width): string
+    {
+        $limit = $width - 1;
+
+        return function_exists('mb_strimwidth')
+            ? mb_strimwidth($text, 0, $width, '…')
+            : (string) preg_replace("/^(.{0,$limit}).{2,}$/us", '$1…', $text);
+    }
+
+    private function cells(string $text): int
+    {
+        return function_exists('mb_strwidth') ? mb_strwidth($text) : (int) preg_match_all('/./us', $text);
     }
 
     private function footer(): void

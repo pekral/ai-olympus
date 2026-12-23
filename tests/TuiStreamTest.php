@@ -152,3 +152,19 @@ it('opens project settings from the dashboard and returns with Enter', function 
         installerRemoveDirectory($root);
     }
 });
+
+it('renders unicode messages when the host PHP has no mbstring extension', function (): void {
+    $source = <<<'PHP'
+require 'src/TuiKeyboard.php';
+require 'src/TuiTerminal.php';
+require 'src/TuiTimeline.php';
+$view = new Pekral\AiOlympus\TuiTimeline(new Pekral\AiOlympus\TuiTerminal(STDIN));
+$view->open('Demo', 'Test');
+$view->heading(str_repeat('č', 120), '', false);
+$view->text('Příliš žluťoučký kůň');
+$view->close();
+PHP;
+    $process = new Process([PHP_BINARY, '-n', '-d', 'disable_functions=mb_strimwidth,mb_strwidth,mb_str_split', '-r', $source], dirname(__DIR__));
+    $process->mustRun();
+    expect($process->getOutput())->toContain('č…', 'Příliš žluťoučký kůň');
+});
