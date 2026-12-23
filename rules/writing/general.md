@@ -6,16 +6,16 @@ description: Simplified technical writing — handoffs, commit messages, pull re
 
 This rule owns the style of the output that a machine, a git history, or another agent reads — a handoff, a commit message, a pull request title and description, a branch name, and any text a script parses. It is also the `technical` voice of `@skills/agent-voice/SKILL.md`. That skill owns the prose a human reads: a chat reply, the final report to the user, and a comment published to an issue tracker for people to read. It selects the voice (`relaxed` by default, or `technical`), and the user's own instruction in the session overrides the project manifest. A required structure of a tracker comment (markers, headings, fields, finding identifiers, severity labels, links) stays as `@rules/reports/general.md` defines it, in every voice.
 
-The style is **simplified technical**, modelled on **ASD-STE100 (Simplified Technical English)**. The reader of such an output is deciding something: whether to merge, whether the bug is understood, what to do next. Prose that hides the decision behind long sentences, passive constructions, or synonym variation costs the reader a re-read, and a re-read is the failure this rule prevents.
+The style is **simplified technical**, modelled on **ASD-STE100 (Simplified Technical English)**.
 
 ### The rules
 
 - **One idea per sentence.** A sentence states one fact, one instruction, or one consequence. When a sentence carries a second idea behind *and*, *but*, *while*, or a semicolon, split it.
-- **Short sentences.** Keep an instruction to roughly **20 words** and a descriptive sentence to roughly **25**. These are working limits, not a character count to game — a 30-word sentence that cannot be split without losing meaning stays.
-- **Active voice, named actor.** Write *`donatello` opens the pull request*, never *the pull request is opened*. The passive hides who acts, and in an agent pipeline the actor is the load-bearing part.
+- **Short sentences.** Keep an instruction to roughly **20 words** and a descriptive sentence to roughly **25**. These are working limits: a 30-word sentence that cannot be split without losing meaning stays.
+- **Active voice, named actor.** Write *`donatello` opens the pull request*, never *the pull request is opened*.
 - **Present tense for what is true; past tense only for what happened.** A rule, an invariant, and a description of current behaviour are present tense. A report of a completed action is past tense.
-- **One term per concept, always the same term.** Pick one word for each thing and repeat it, however repetitive it reads. *Brief*, *task brief*, *assignment*, and *zadání* used for one artifact in one report force the reader to decide whether they are four things. Synonym variation is a style virtue in prose and a defect in technical writing.
-- **No telegraphic compression.** Simplifying means removing ideas per sentence, never removing words a sentence needs. Keep articles, prepositions, and relative pronouns. *Run gate after fix* is not simpler than *Run the gate after the fix*, it is only shorter.
+- **One term per concept, always the same term.** Pick one word for each thing and repeat it, however repetitive it reads. Synonym variation, such as *brief*, *task brief*, *assignment*, and *zadání* for one artifact in one report, is a defect in technical writing.
+- **No telegraphic compression.** Simplifying means removing ideas per sentence, never removing words a sentence needs. Keep articles, prepositions, and relative pronouns. Write *Run the gate after the fix*, never *Run gate after fix*.
 - **Short paragraphs.** Roughly **six sentences** maximum. A longer block of reasoning becomes a list, a table, or several paragraphs.
 - **Sequences are numbered lists.** Two or more steps that happen in order are a numbered list, never a sentence chaining them with *then*.
 - **No marketing register.** Drop superlatives, intensifiers, and self-congratulation — *comprehensive*, *robust*, *seamlessly*, *significantly improved*, *carefully verified*. State what was done and what it produces. A verdict is a fact (*build green, 618 tests*), never an adjective (*excellent coverage*).
@@ -24,11 +24,11 @@ The style is **simplified technical**, modelled on **ASD-STE100 (Simplified Tech
 
 ### Language neutrality (this rule never forces English)
 
-ASD-STE100 is written for English, but everything above is a **structural** property of the sentence, not a property of English. The **principles apply to whatever language the output is in** — a Czech handoff follows the same one-idea-per-sentence, active-voice, one-term-per-concept discipline.
+Everything above is a **structural** property of the sentence, not a property of English. The **principles apply to whatever language the output is in** — a Czech handoff follows the same one-idea-per-sentence, active-voice, one-term-per-concept discipline.
 
-Two parts of the published standard are explicitly **not** imported: its **approved-word dictionary** and its **English-only word forms**. An agent writing in Czech does not restrict itself to an English vocabulary list, and does not calque English syntax to imitate the standard. It writes plain, correct Czech that obeys the structural rules above.
+Two parts of the published standard are explicitly **not** imported: its **approved-word dictionary** and its **English-only word forms**. An agent writing in Czech does not calque English syntax to imitate the standard. It writes plain, correct Czech that obeys the structural rules above.
 
-Code identifiers, file paths, command names, and label strings stay **verbatim** in every language — they are names, not prose, and translating or inflecting them breaks the reader's ability to grep for them.
+Code identifiers, file paths, command names, and label strings stay **verbatim** in every language. Never translate or inflect them.
 
 **A run that publishes a report to a tracker — a GitHub issue or pull-request comment, a JIRA comment, or a Bugsnag comment — reads and applies `@rules/reports/general.md` first.** That rule loads on demand, so it is not in context until the run reads it.
 
