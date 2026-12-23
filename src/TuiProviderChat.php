@@ -78,7 +78,13 @@ abstract class TuiProviderChat
 
     protected function error(mixed $error): void
     {
-        $this->show(is_array($error) ? ($error['message'] ?? null) : $error);
+        $message = is_array($error) ? ($error['message'] ?? null) : $error;
+
+        if (is_string($message)) {
+            $this->terminal->desktop()?->send('note', ['text' => $message]);
+        }
+
+        $this->show($message);
     }
 
     /**
@@ -123,14 +129,18 @@ abstract class TuiProviderChat
     {
         $this->show("\n  $question [y/N]\n  > ");
 
-        return $this->terminal->read(text: true) === 'y';
+        return $this->terminal->chatReply($question, approval: true) === 'y';
     }
 
     protected function reply(): ?string
     {
         $this->output->pause();
-        echo "\n  Message (/exit returns to Olympus)\n  > ";
-        $reply = $this->terminal->read(text: true);
+        echo "\n  Message (/exit returns to Cockpit)\n  > ";
+        $reply = $this->terminal->chatReply('');
+
+        if (is_string($reply) && $reply !== '/exit') {
+            $this->terminal->desktop()?->send('user', ['text' => $reply]);
+        }
 
         return in_array($reply, [null, '', "\e", "\x03", '/exit'], strict: true) ? null : $reply;
     }
@@ -159,6 +169,7 @@ abstract class TuiProviderChat
             return;
         }
 
+        $this->terminal->desktop()?->send('user', ['text' => $question]);
         $this->show("\n  You  $question\n");
         $this->show($this->followUp($question) ? "  Sent to provider.\n" : "  Could not send the question.\n");
     }

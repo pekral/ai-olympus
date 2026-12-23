@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ **Added**: Cockpit opens the chat timeline in an optional Rust/GPUI window with `--desktop`. Use `--browser=http://localhost:8000` to give the selected provider a session-specific Chromium browser for local tests. Per direct request.
+
 - ✨ **Added**: Press `?` during a live TUI response to ask a follow-up. Ctrl+C exits and prints the command to resume the current session when its ID is available. Per direct request.
 
 - ✨ **Added**: Press `c` in the TUI to read the current project’s `extra.ai-olympus` settings from `composer.json`. Environment values are hidden. Per direct request.

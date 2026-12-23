@@ -168,3 +168,15 @@ PHP;
     $process->mustRun();
     expect($process->getOutput())->toContain('č…', 'Příliš žluťoučký kůň');
 });
+
+it('keeps plain speaker names and spacing without terminal color', function (): void {
+    $terminal = new TuiTerminal(STDIN);
+    $timeline = new TuiTimeline($terminal);
+    ob_start();
+    $timeline->heading('leonardo', $terminal->avatar('leonardo'), lead: false);
+    $timeline->text("A\tB");
+    $output = (string) ob_get_clean();
+
+    expect($output)->toContain('leonardo  ·  Review', 'A    B')
+        ->and(str_contains($output, "\e"))->toBeFalse();
+});

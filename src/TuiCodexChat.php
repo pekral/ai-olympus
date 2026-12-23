@@ -20,7 +20,7 @@ final class TuiCodexChat extends TuiProviderChat
      */
     public function run(array $command): int
     {
-        if (!$this->open([$command[0], 'app-server', '--listen', 'stdio://'])) {
+        if (!$this->open([$command[0], 'app-server', ...$this->terminal->browserOptions(TuiProvider::Codex), '--listen', 'stdio://'])) {
             return 127;
         }
 

@@ -42,7 +42,7 @@ final class TuiTimeline
         $this->terminal->clear();
         $project = TuiTerminal::plain(basename((string) getcwd()));
         $title = $this->clip(TuiTerminal::plain("  $project  /  $session"), max(5, $this->width - 31));
-        echo $this->terminal->accent('  ▲ AI OLYMPUS'), $title;
+        echo $this->terminal->accent('  ▲ COCKPIT'), $title;
         echo "\n  ", str_repeat('─', $this->width - 2);
         $this->footer();
         echo "\e[3;{$this->bottom}r\e[3;1H";
@@ -82,10 +82,10 @@ final class TuiTimeline
 
     public function text(string $text): void
     {
-        preg_match_all('/./us', $text, $matches);
+        preg_match_all('/./us', str_replace("\t", '    ', $text), $matches);
 
         foreach ($matches[0] as $char) {
-            $width = $char === "\t" ? 4 : $this->cells($char);
+            $width = $this->cells($char);
 
             if ($char === "\n" || $this->column + $width > $this->width) {
                 $this->newline();
@@ -95,7 +95,7 @@ final class TuiTimeline
                 continue;
             }
 
-            echo $char === "\t" ? '    ' : $char;
+            echo $char;
             $this->column += $width;
         }
     }

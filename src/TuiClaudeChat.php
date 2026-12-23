@@ -20,7 +20,9 @@ final class TuiClaudeChat extends TuiProviderChat
         $prompt = array_pop($command);
         $options = array_filter($command, static fn (string $argument): bool => $argument !== '--');
         $arguments = [
-            ...$options, '-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
+            ...$options,
+            ...$this->terminal->browserOptions(TuiProvider::Claude),
+            '-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
             '--include-partial-messages', '--permission-prompt-tool', 'stdio',
         ];
 

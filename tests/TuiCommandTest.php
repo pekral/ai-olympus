@@ -306,7 +306,7 @@ it('requires an explicit Yes to exit with Esc and keeps the current screen on No
 
     $output = $process->getOutput();
     expect(substr_count($output, 'QUICK ACTIONS'))->toBe(3)
-        ->and($output)->toContain('Exit AI Olympus?', '›  1   No', '›  2   Yes')
+        ->and($output)->toContain('Exit Cockpit?', '›  1   No', '›  2   Yes')
         ->and(str_contains($output, ' /   Default provider'))->toBeFalse();
 });
 
@@ -363,7 +363,7 @@ it('returns from a cancelled review and keeps the selected session in the catalo
     installerRemoveDirectory($root);
 
     expect($started)->toBeFalse()
-        ->and($output)->toContain('Invalid pull request URL', 'Cancelled', 'Claude Code: claude --agent krang', 'Exit AI Olympus?')
+        ->and($output)->toContain('Invalid pull request URL', 'Cancelled', 'Claude Code: claude --agent krang', 'Exit Cockpit?')
         ->and(substr_count($output, 'Codex · fixture · high'))->toBeGreaterThan(1);
 });
 
@@ -446,7 +446,7 @@ it('browses incomplete installations and backs out of missing entries safely', f
         installerRemoveDirectory($root);
     }
 
-    expect($output)->toContain('dashboard', 'Description unavailable', 'No matches', 'Exit AI Olympus?')
+    expect($output)->toContain('dashboard', 'Description unavailable', 'No matches', 'Exit Cockpit?')
         ->and($cancel)->toContain('Choose AI provider')
         ->and(str_contains($cancel, 'WORKSPACE'))->toBeFalse();
 });

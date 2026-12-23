@@ -123,7 +123,7 @@ final class TuiDashboard
             $context = $project . "\n  " . $session->label();
         }
 
-        echo $this->terminal->accent('  ▲  AI OLYMPUS'), strlen($project) + 21 > $width ? "\n  " : '     ', $context, "\n";
+        echo $this->terminal->accent('  ▲  COCKPIT'), strlen($project) + 21 > $width ? "\n  " : '     ', $context, "\n";
         $line = str_repeat('─', min(76, max(1, $width - 5)));
         echo "  $line\n  /  Search skills, agents and workflows…\n";
 
