@@ -1874,15 +1874,15 @@ test(
             . 'maintainability defect a fixer cannot catch, not an architectural violation).',
         );
 
-        // The general.md restatement stays in sync with core-standards.md: same exemptions, same escalation,
-        // same rescoped gating (PR #138 review — Moderate 1, Moderate 3, Moderate 4).
+        // The general.md restatement stays in sync with core-standards.md: same exemptions, same rescoped gating, and the
+        // escalation points at the owner section instead of restating it (PR #138 review — Moderate 1, Moderate 3, Moderate 4).
         expect($crRule)->toContain(
             'Exemptions (do **not** flag): memoization / lazy initialization of the returned value, read-through '
             . 'cache population',
         );
         expect($crRule)->toContain(
-            'Escalate to **Critical** when the misleading identifier is itself a security control — an authn/authz '
-            . 'predicate (`isAuthorized()`, `canAccess()`, `hasPermission()`)',
+            'Escalate to **Critical** when the misleading identifier is itself a security control, '
+            . 'as `@rules/php/core-standards.md` *CR Severity Rules* states.',
         );
         expect($crRule)->toContain('**Gating — a name that merely reads less clearly is not this finding:**');
         expect($crRule)->toContain('That boundary never suppresses a finding another walk raises on the same identifier');

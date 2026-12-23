@@ -542,7 +542,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // #929 makes an immutable artifact the primary technical destination.
         // Re-baselined: only an environment limitation qualifies, with the tester's evidence and Krang's own check.
         // Re-baselined: logging that no local or test environment shows is not reported.
-        'rules/code-review/general.md' => 'f0b075e00ed607cacdf77c2442cad04bdd63229fb316ab5b35479a25ae175707',
+        // Re-baselined: the machine-output note on a JIRA CR summary points at `@rules/compound-engineering/tracker.md` instead of repeating it (#947).
+        'rules/code-review/general.md' => 'ae98f6c652109d5ddbb9b78015d8d9abb14f955b47730a3abe9fa41e819eef14',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
