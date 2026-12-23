@@ -17,6 +17,7 @@ pub struct Workspace {
     pub next: Option<usize>,
     pub recipient: Option<String>,
     cancel: async_channel::Sender<()>,
+    form: Option<settings::Form>,
     panel: Panel,
     history: Vec<Timeline>,
     search: Entity<InputState>,
@@ -44,6 +45,7 @@ impl Workspace {
             next: None,
             recipient: None,
             cancel,
+            form: None,
             panel: Panel::Feed,
             history: vec![],
             search,
@@ -60,6 +62,7 @@ impl Workspace {
             self.history.truncate(5);
         }
         self.since = Instant::now();
+        self.form = None;
         self.panel = Panel::Feed;
         self.recipient = None;
         self.searching = false;
@@ -103,7 +106,17 @@ impl Cockpit {
     pub fn dashboard(&self) -> bool {
         self.page["options"][0] == "Vyřešit úkol"
     }
+    pub fn open_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.change_panel(Panel::Settings, w, cx)
+    }
     fn change_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        if panel == Panel::Settings {
+            if self.workspace.form.is_none() {
+                self.workspace.form = Some(settings::Form::open(window, cx));
+            }
+        } else {
+            self.workspace.form = None;
+        }
         self.workspace.panel = panel;
         self.workspace.searching = false;
         self.scroll = ScrollHandle::new();
@@ -130,6 +143,13 @@ impl Cockpit {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.workspace.panel == Panel::Settings {
+            if key.key == "escape" {
+                self.change_panel(Panel::Feed, w, cx);
+                return true;
+            }
+            return matches!(key.key.as_str(), "enter" | "up" | "down");
+        }
         if (key.modifiers.platform || key.modifiers.control) && key.key == "k" {
             self.find(w, cx);
             return true;
@@ -515,14 +535,7 @@ impl Cockpit {
                 .on_click(cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx))),
         );
         match self.workspace.panel {
-            Panel::Settings => body.child(heading().child("Nastavení projektu")).child(
-                div().id("settings").overflow_y_scroll().child(
-                    self.workspace.project["settings"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_owned(),
-                ),
-            ),
+            Panel::Settings => self.settings_view(cx),
             Panel::History(i) => body.child(heading().child("Historie relace")).child(
                 div()
                     .id("archive")
@@ -631,3 +644,6 @@ impl Cockpit {
             )
     }
 }
+
+#[path = "settings_view.rs"]
+mod settings_view;

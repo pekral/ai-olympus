@@ -156,7 +156,8 @@ impl Ui {
                 self.backend.browser.as_deref().unwrap_or(""),
                 note
             );
-            self.emit(json!({"type":"project","profile":profile.label(),"settings":project::settings(&fs::read_to_string("composer.json").unwrap_or_default())})).await?;
+            self.emit(json!({"type":"project","profile":profile.label()}))
+                .await?;
             let choice = self
                 .menu(
                     &title,
@@ -190,7 +191,7 @@ impl Ui {
                     }
                     continue;
                 }
-                Some(0) => self.quick(false).await?,
+                Some(0) => self.quick().await?,
                 Some(1) => self.review().await?,
                 Some(n @ 2..=5) => self.explore(&entries, n).await?,
                 Some(6) => {
@@ -199,6 +200,7 @@ impl Ui {
                     }
                     continue;
                 }
+                Some(7) => continue, // Project settings are edited in the native window.
                 Some(n) => {
                     self.workspace(n).await?;
                     continue;
@@ -231,25 +233,16 @@ impl Ui {
             }
         }
     }
-    async fn quick(&mut self, review: bool) -> ResultOf<Option<Job>> {
+    async fn quick(&mut self) -> ResultOf<Option<Job>> {
         let mut error = String::new();
         loop {
             let Some(text) = self
-                .page(
-                    if review {
-                        "URL pull requestu nebo issue na GitHubu"
-                    } else {
-                        "Zadání nebo odkaz na úkol"
-                    },
-                    &error,
-                    vec![],
-                    true,
-                )
+                .page("Zadání nebo odkaz na úkol", &error, vec![], true)
                 .await?
             else {
                 return Ok(None);
             };
-            match Job::quick(&text, review) {
+            match Job::quick(&text, false) {
                 Ok(job) => return Ok(Some(job)),
                 Err(e) => error = e,
             }
@@ -351,13 +344,7 @@ impl Ui {
         }
     }
     async fn workspace(&mut self, n: usize) -> ResultOf<()> {
-        let title = [
-            "Nastavení projektu",
-            "Statistiky",
-            "Graf znalostí",
-            "Paměť revizí",
-            "Spojení",
-        ][n - 7];
+        let title = ["Statistiky", "Graf znalostí", "Paměť revizí", "Spojení"][n - 8];
         let mut args = vec![
             self.backend.php.clone(),
             self.backend
@@ -381,7 +368,6 @@ impl Ui {
         }
         self.emit(json!({"type":"busy","text":"Načítám…"})).await?;
         let output = match n {
-            7 => project::settings(&fs::read_to_string("composer.json").unwrap_or_default()),
             11 => project::connections().await,
             _ => match Process::new(args).timeout(15.seconds()).run().await {
                 Ok(result) => {
@@ -397,4 +383,16 @@ impl Ui {
         self.menu(title, &output, &["Zpět"]).await?;
         Ok(())
     }
+}
+
+pub fn valid_review_link(text: &str) -> bool {
+    Job::quick(text, true).is_ok()
+}
+pub fn valid_docs(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|u| {
+        matches!(u.scheme(), "https" | "http")
+            && u.has_host()
+            && u.username().is_empty()
+            && u.password().is_none()
+    })
 }

@@ -135,8 +135,8 @@ Choose Claude Code or Codex, a model and a reasoning effort. Cockpit gets availa
 Use the mouse or arrow keys and Enter to open a task. Escape goes back. Search the catalog for skills, agents and workflows. Review the prompt and choose **Spustit** to start. Work only in projects you trust.
 
 - **Vyřešit úkol** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. Plain text and other links use `do-it`, which can create GitHub issues and prepare pull requests.
-- **Zkontrolovat pull request** takes a GitHub pull request URL. The workflow can rebase a stale branch and publish a review.
-- **Nastavení projektu** shows the local `extra.ai-olympus` section with environment and secret values masked. The dashboard also offers statistics, knowledge graph queries, review memory and connection checks for GitHub and Jira.
+- **Kontrola PR** accepts a GitHub issue or pull request link. You can also choose from five open issues per page when GitHub CLI is connected to the project. The workflow can rebase a stale branch and publish a review.
+- **Nastavení projektu** edits local project preferences in a form. Select **Uložit změny** to save. Cockpit preserves custom checks and hidden environment values. Workflows read the manifest from the default branch. After a change to Composer metadata, refresh the lock file as described in the [installation guide](docs/installation.md#project-manifest). The dashboard also offers statistics, knowledge graph queries, review memory and connection checks for GitHub and Jira.
 
 The timeline groups messages by speaker and shows parallel agents with their portraits. Type during a response to ask a question in the same session. Claude uses streaming input with `claude -p`. Codex uses `codex app-server` and `turn/steer`. A tool already running may finish before the provider answers. Approve an action with `y` or deny it with `n`. Use `/exit` to return to the dashboard. Ctrl+C closes Cockpit and prints a copyable resume command when the provider supplied a session ID.
 

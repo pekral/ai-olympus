@@ -340,41 +340,6 @@ impl Job {
         })
     }
 }
-pub fn settings(raw: &str) -> String {
-    let Ok(mut v) = serde_json::from_str::<Value>(raw) else {
-        return "Soubor composer.json chybí nebo je neplatný.".into();
-    };
-    let Some(settings) = v.pointer_mut("/extra/ai-olympus").filter(|s| s.is_object()) else {
-        return "Projekt nemá nastavení AI Olympus.".into();
-    };
-    fn redact(v: &mut Value, pattern: &Regex) {
-        match v {
-            Value::Object(map) => {
-                for (k, val) in map {
-                    if pattern.is_match(k) {
-                        *val = json!("[hidden]")
-                    } else {
-                        redact(val, pattern)
-                    }
-                }
-            }
-            Value::Array(items) => {
-                for val in items {
-                    redact(val, pattern)
-                }
-            }
-            _ => {}
-        }
-    }
-    redact(
-        settings,
-        &Regex::new("(?i)^env$|token|password|credential|secret|api[-_]?key").unwrap(),
-    );
-    format!(
-        "composer.json  /  extra.ai-olympus\n\n{}",
-        serde_json::to_string_pretty(settings).unwrap()
-    )
-}
 pub fn summary(raw: &str) -> String {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
         return raw.into();
@@ -430,14 +395,6 @@ pub async fn connections() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn settings_are_scoped_and_masked() {
-        let text = settings(
-            r#"{"untouched":"private","extra":{"ai-olympus":{"env":{"PATH":"private"},"nested":[{"apiKey":"private"}],"helper-agents":true}}}"#,
-        );
-        assert!(text.contains("helper-agents") && !text.contains("private"));
-        assert!(!settings("{}").is_empty());
-    }
     #[test]
     fn routing() {
         for (text, workflow) in [

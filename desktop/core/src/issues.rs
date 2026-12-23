@@ -67,7 +67,7 @@ impl Ui {
             self.emit(json!({"type":"busy","text":"Načítám GitHub issues…"}))
                 .await?;
             let page = Page::load(cursors.last()).await;
-            let mut labels = vec!["Zadat URL pull requestu nebo issue"];
+            let mut labels = Vec::new();
             let detail = match &page {
                 None => {
                     labels.push("Zkusit znovu");
@@ -82,7 +82,7 @@ impl Ui {
                         "Žádné otevřené GitHub issues.".into()
                     } else {
                         format!(
-                            "Otevřené GitHub issues  ·  {} celkem  ·  Strana {} z {}",
+                            "{} celkem  ·  Strana {} z {}",
                             page.total,
                             cursors.len() + 1,
                             page.total.div_ceil(5)
@@ -93,17 +93,31 @@ impl Ui {
             if !cursors.is_empty() {
                 labels.push("←  Předchozí stránka");
             }
-            let Some(i) = self.menu("Kontrola PR", &detail, &labels).await? else {
+            let Some(answer) = self
+                .page(
+                    "Kontrola PR",
+                    &detail,
+                    labels.iter().map(|s| s.to_string()).collect(),
+                    false,
+                )
+                .await?
+            else {
                 return Ok(None);
             };
-            if i == 0 {
-                if let Some(job) = self.quick(true).await? {
-                    return Ok(Some(job));
+            if let Some(url) = answer.strip_prefix("url:") {
+                match Job::quick(url, true) {
+                    Ok(job) => return Ok(Some(job)),
+                    Err(e) => self.toast("error", &e).await?,
                 }
-            } else if !cursors.is_empty() && i == labels.len() - 1 {
+                continue;
+            }
+            let Some(i) = answer.parse::<usize>().ok().filter(|i| *i < labels.len()) else {
+                continue;
+            };
+            if !cursors.is_empty() && i == labels.len() - 1 {
                 cursors.pop();
             } else if let Some(page) = page {
-                if let Some((_, url)) = page.issues.get(i - 1) {
+                if let Some((_, url)) = page.issues.get(i) {
                     match Job::quick(url, true) {
                         Ok(job) => return Ok(Some(job)),
                         Err(e) => self.toast("error", &e).await?,
