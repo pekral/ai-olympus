@@ -118,6 +118,12 @@ impl Cockpit {
                                 view.workspace.project = event;
                                 continue;
                             }
+                            Some("issues") => {
+                                if view.page["id"] == event["id"] {
+                                    view.page = event;
+                                }
+                                continue;
+                            }
                             Some("tasks") => {
                                 if view.page["id"] == event["id"]
                                     && let Some(source) = event["source"].as_str()
@@ -168,7 +174,7 @@ impl Cockpit {
                                         if chat {
                                             "Zeptat se agenta…"
                                         } else if event["title"] == "Kontrola PR" {
-                                            "Vložte odkaz na GitHub issue nebo pull request…"
+                                            "https://github.com/…"
                                         } else if event["input"] == true {
                                             "Napište zadání…"
                                         } else {
@@ -310,7 +316,10 @@ impl Render for Cockpit {
             .text_size(crate::font_px(21.))
             .line_height(crate::font_px(32.))
             .capture_key_down(cx.listener(Self::keys));
-        if self.page["workflow"].is_string() {
+        if self.page["title"] == "Kontrola PR" && self.page["input"] != true {
+            base.child(self.review_page(window, cx))
+                .children(notification)
+        } else if self.page["workflow"].is_string() {
             base.child(self.confirmation(window, cx))
                 .children(notification)
         } else if self.page.is_null() || self.task_page() {
