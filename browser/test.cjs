@@ -14,7 +14,14 @@ server.listen(0, '127.0.0.1', async () => {
     const url = 'http://127.0.0.1:' + server.address().port;
     const child = spawn(process.execPath, [path.join(__dirname, 'server.cjs'), url], {stdio: ['pipe', 'pipe', 'inherit']});
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
-    const timeout = setTimeout(() => child.kill(), 30000);
+    const timeout = setTimeout(() => {
+        process.exitCode = 1;
+        child.kill();
+    }, 30000);
+    child.once('exit', code => {
+        clearTimeout(timeout);
+        assert.equal(code, 0);
+    });
     let id = 0;
     async function request(method, params) {
         child.stdin.write(JSON.stringify({jsonrpc:'2.0', id: ++id, method, params}) + '\n');
@@ -36,6 +43,10 @@ server.listen(0, '127.0.0.1', async () => {
     try {
         await request('initialize', {protocolVersion:'2025-06-18', capabilities:{}, clientInfo:{name:'cockpit-test', version:'1'}});
         child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+        const { tools } = await request('tools/list', {});
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['browser_click','browser_close','browser_navigate','browser_snapshot','browser_type']);
+        await assert.rejects(request('tools/call', {name:'browser_file_upload', arguments:{}}), /outside Cockpit scope/);
+        await assert.rejects(request('tools/call', {name:'browser_navigate', arguments:{url:'http://localhost:1'}}), /outside Cockpit scope/);
         await tool('browser_navigate', {url});
         const snapshot = await tool('browser_snapshot', {});
         const ref = snapshot.match(/button "Calculate" \[ref=(\w+)\]/)?.[1];
@@ -47,6 +58,6 @@ server.listen(0, '127.0.0.1', async () => {
     } finally {
         child.stdin.end();
         server.close();
-        clearTimeout(timeout);
+
     }
 });

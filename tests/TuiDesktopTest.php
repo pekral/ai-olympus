@@ -18,8 +18,7 @@ it('routes desktop events and accepts only the answer for the current approval',
 
             if ($event['type'] === 'prompt') {
                 echo '{"id":0,"text":"y"}', PHP_EOL;
-                echo json_encode(['id' => $event['id'], 'text' => implode(',', $events)]), PHP_EOL;
-                echo '{"id":0,"text":"progress?"}', PHP_EOL;
+                echo json_encode(['id' => $event['id'], 'text' => implode(',', $events)]) . PHP_EOL . '{"id":0,"text":"progress?"}' . PHP_EOL;
                 break;
             }
         }
@@ -56,8 +55,11 @@ it('registers isolated browser tools for this session only', function (): void {
     $terminal->enableBrowser('http://localhost:8000');
     $claude = $terminal->browserOptions(TuiProvider::Claude);
     $codex = $terminal->browserOptions(TuiProvider::Codex);
+    $server = realpath(__DIR__ . '/../src') . '/../browser/server.cjs';
     expect($claude[0])->toBe('--mcp-config')
-        ->and(json_decode($claude[1], associative: true)['mcpServers']['cockpit']['args'][1])->toBe('http://localhost:8000')
+        ->and(json_decode($claude[1], associative: true))->toBe([
+            'mcpServers' => ['cockpit' => ['command' => 'node', 'args' => [$server, 'http://localhost:8000']]],
+        ])
         ->and($codex[1])->toBe('mcp_servers.cockpit.command="node"')
         ->and($codex[3])->toContain('/browser/server.cjs', 'http://localhost:8000');
 });
