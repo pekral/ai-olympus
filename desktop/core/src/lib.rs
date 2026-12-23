@@ -2,6 +2,7 @@ mod issues;
 pub mod mcp;
 mod project;
 mod provider;
+mod redaction;
 mod tasks;
 pub use tasks::jira_project_url;
 
@@ -56,6 +57,7 @@ impl Backend {
                 Ui {
                     backend: self,
                     sequence: 0,
+                    filter: Default::default(),
                 }
                 .run_workspace()
                 .await
@@ -68,6 +70,7 @@ impl Backend {
 struct Ui {
     backend: Backend,
     sequence: u64,
+    filter: redaction::Redaction,
 }
 
 impl Ui {
@@ -75,7 +78,8 @@ impl Ui {
         self.emit(json!({"type":"toast","kind":kind,"text":text}))
             .await
     }
-    async fn emit(&self, v: Value) -> ResultOf<()> {
+    async fn emit(&self, mut v: Value) -> ResultOf<()> {
+        self.filter.event(&mut v);
         self.backend
             .events
             .send(v)
@@ -215,6 +219,7 @@ impl Ui {
             if self.reply(self.sequence).await? == "1" {
                 let cancel = self.backend.cancel.clone();
                 while cancel.try_recv().is_ok() {}
+                self.filter = redaction::Redaction::new(&servers);
                 let total = plans.len();
                 for (i, plan) in plans.drain(..).enumerate() {
                     let outcome = tokio::select! {
@@ -226,9 +231,11 @@ impl Ui {
                             return Err(e);
                         }
                         note = e;
+                        self.filter.mask(&mut note);
                         break;
                     }
                 }
+                self.filter = Default::default();
             }
         }
     }
