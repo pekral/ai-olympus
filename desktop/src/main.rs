@@ -309,8 +309,23 @@ impl Render for Cockpit {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn dock_icon() {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("GPUI main thread"));
+    let data = NSData::with_bytes(include_bytes!("../assets/cockpit.png"));
+    if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+        // SAFETY: AppKit requires a non-null NSImage, set on the main thread.
+        unsafe { app.setApplicationIconImage(Some(&icon)) };
+    }
+}
+
 fn main() {
     Application::new().with_assets(menu::Assets).run(|cx| {
+        #[cfg(target_os = "macos")]
+        dock_icon();
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
                 "../assets/InstrumentSans.ttf"
@@ -329,6 +344,7 @@ fn main() {
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
         cx.open_window(
             WindowOptions {
+                app_id: Some("cz.pekral.Cockpit".to_owned()),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(680.), px(500.))),
                 titlebar: Some(TitlebarOptions {

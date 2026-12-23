@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Cockpit
+Icon=cz.pekral.Cockpit
+StartupWMClass=cz.pekral.Cockpit
+NoDisplay=true

@@ -130,6 +130,13 @@ Run `vendor/bin/cockpit` from the root of a project that has AI Olympus installe
 
 The first launch builds the application locally with Cargo and stores it in the installed package. Install Rust 1.99 or later and the [GPUI platform dependencies](https://github.com/zed-industries/zed/tree/main/crates/gpui) first. Building downloads crates and can take several minutes. Later launches reuse the compiled binary. Developers can build directly with `cargo build --locked --release --manifest-path desktop/Cargo.toml` and run `cargo test --locked --release --workspace --manifest-path desktop/Cargo.toml` with PHP on PATH.
 
+The macOS Dock and Windows executable use the Cockpit icon. For Linux desktops that match running windows by application ID, install the icon and desktop metadata once from the package directory. The launcher stays project-specific.
+
+```sh
+xdg-icon-resource install --mode user --novendor --size 512 desktop/assets/cockpit.png cz.pekral.Cockpit
+xdg-desktop-menu install --mode user --novendor desktop/assets/cz.pekral.Cockpit.desktop
+```
+
 Choose Claude Code or Codex, a model and a reasoning effort. Cockpit gets available options from the provider CLI and supports its defaults. The provider settings are stored in `~/.ai-olympus/tui-provider` or `$AI_OLYMPUS_HOME/tui-provider` for compatibility with existing preferences. Clear the saved choice in settings to select again on next launch.
 
 Use the mouse or arrow keys and Enter to open a task. Escape goes back. Search the catalog for skills, agents and workflows. Review the prompt and choose **Spustit** to start. Work only in projects you trust.
