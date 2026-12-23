@@ -124,14 +124,88 @@ impl Cockpit {
             self.page["id"] = Value::Null;
         }
     }
+    fn task_list(
+        &self,
+        source: &'static str,
+        index: usize,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let tasks = self.page.get(source);
+        let labels = tasks.and_then(Value::as_array);
+        let detail = match tasks {
+            None => "Načítám…".to_string(),
+            Some(Value::Null) => format!(
+                "Ověřte přihlášení a připojení přes {}.",
+                if index == 0 { "acli" } else { "gh" }
+            ),
+            _ => match labels.map_or(0, Vec::len) {
+                0 => "Žádné otevřené úkoly".into(),
+                100 => "Prvních 100 úkolů".into(),
+                n => n.to_string(),
+            },
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title.to_owned()),
+            )
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .text_size(px(14.))
+                    .child(detail),
+            )
+            .child(
+                div()
+                    .id(source)
+                    .min_h_0()
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .children(labels.into_iter().flatten().enumerate().map(|(i, label)| {
+                        div()
+                            .id((source, i))
+                            .cursor_pointer()
+                            .mb(px(8.))
+                            .rounded(px(9.))
+                            .p(px(14.))
+                            .bg(rgb(PANEL))
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .hover(|d| d.border_color(rgb(ACCENT)))
+                            .child(label.as_str().unwrap_or_default().to_owned())
+                            .on_click(cx.listener(move |this, _, _, _| {
+                                if let Some(id) = this.page["id"].as_u64() {
+                                    let _ = this.answers.try_send((id, format!("{index}:{i}")));
+                                    this.page["id"] = Value::Null;
+                                }
+                            }))
+                    })),
+            )
+    }
     pub fn page_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page["title"] == "Kontrola PR" && !self.input.read(cx).value().trim().is_empty() {
             self.submit_link(cx);
         } else if self.page["input"] == true {
             if let Some(id) = self.page["id"].as_u64() {
-                let _ = self
-                    .answers
-                    .try_send((id, self.input.read(cx).value().trim().to_owned()));
+                let value = self.input.read(cx).value();
+                let text = value.trim();
+                if self.page["title"] == "Vyřešit úkol" {
+                    if text.is_empty() || !cockpit_core::valid_task(text) {
+                        self.flash(Kind::Warning, "Zadejte úkol nebo platnou adresu.", cx);
+                        return;
+                    }
+                    let _ = self.answers.try_send((id, format!("input:{text}")));
+                } else {
+                    let _ = self.answers.try_send((id, text.to_owned()));
+                }
                 self.page["id"] = Value::Null;
             }
         } else if let Some((index, _)) = self.options(cx).get(self.cursor) {
@@ -358,8 +432,27 @@ impl Cockpit {
                         }),
                 )
             })
+            .when(self.page["title"] == "Vyřešit úkol", |d| {
+                d.child(
+                    div()
+                        .mt(px(12.))
+                        .mb(px(16.))
+                        .text_color(rgb(ACCENT))
+                        .child("Přiřazeno mně"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .gap(px(20.))
+                        .child(self.task_list("jira", 0, "Jira", cx))
+                        .child(self.task_list("github", 1, "GitHub issues · tento projekt", cx)),
+                )
+            })
             .child(
                 div()
+                    .when(self.page["title"] == "Vyřešit úkol", |d| d.hidden())
                     .id("list")
                     .flex_1()
                     .min_h_0()

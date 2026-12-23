@@ -141,30 +141,107 @@ impl Cockpit {
         let Ok(document) = &form.document else {
             return base.child(small().child(*form.document.as_ref().err().unwrap()));
         };
-        let group = if form.advanced { 9..FIELDS.len() } else { 0..9 };
-        base.child(row().children(["Základní","Pokročilé"].into_iter().enumerate().map(|(i,name)|{
-            button(name,name).when(form.advanced==(i==1),|d|d.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
-                .on_click(cx.listener(move|s,_,_,cx|{if let Some(form)=&mut s.workspace.form{form.advanced=i==1;cx.notify();}}))
-        })))
-        .child(div().id(if form.advanced{"advanced-settings"}else{"general-settings"}).flex_1().min_h_0().overflow_y_scroll()
-            .children(group.map(|i|self.setting_row(i,form,cx)))
-            .when(form.advanced,|d|d.child(heading().mt(px(24.)).child("Technická nastavení"))
-                .child(small().child("Při ukládání zůstanou tato pravidla zachována. Citlivé údaje jsou skryté."))
-                .children([
-                    ("pr-gate","Automatické opravy"),("fast-checks","Rychlé kontroly"),("gate","Úplné kontroly"),("gate-fresh","Vždy opakované kontroly"),("history-exposure.allow","Výjimky auditu historie"),("env","Chráněné proměnné"),("risk.critical-paths","Citlivá místa"),("risk.bulk-calls","Hromadné operace"),("validation.executables","Povolené nástroje"),("bug.labels","Štítky chyb"),("coverage.command","Měření pokrytí testy"),("gate-evidence","Ukládání výsledků")
-                ].into_iter().filter_map(|(key,label)|{
-                    let v=document.value(key);
-                    if v.is_null(){return None;}
-                    let count=match v {Value::Object(map)=>map.len().to_string(),Value::Array(items)=>items.len().to_string(),_=>"Nastaveno".into()};
-                    Some(row().py(px(9.)).justify_between().child(label).child(small().child(count)))
-                }))))
-        .child(row().child(small().flex_1().text_size(px(13.)).child("Uloží se v tomto projektu. Pravidla práce se projeví po přijetí změn do hlavní větve."))
-            .child(action("save-settings","Uložit změny").on_click(cx.listener(|s,_,w,cx|{
-                let Some(form)=&s.workspace.form else{return};
-                match form.save(cx){
-                    Ok(saved)=>{s.change_panel(Panel::Feed,w,cx);if saved{s.flash(Kind::Success,"Nastavení projektu bylo uloženo.",cx)}else{s.flash(Kind::Info,"Nastavení se nezměnilo.",cx)}}
-                    Err(e)=>s.flash(Kind::Error,e,cx)
-                }
-            }))))
+        let mut sections = div()
+            .id(("settings-tab", form.tab))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        for &(name, keys) in settings::TABS[form.tab].1 {
+            sections = sections.child(
+                heading()
+                    .mt(px(16.))
+                    .mb(px(8.))
+                    .text_size(px(17.))
+                    .child(name),
+            );
+            for &key in keys {
+                let i = FIELDS.iter().position(|f| f.0 == key).unwrap();
+                sections = sections.child(self.setting_row(i, form, cx));
+            }
+        }
+        base.child(
+            row()
+                .flex_wrap()
+                .children(settings::TABS.iter().enumerate().map(|(i, tab)| {
+                    button(tab.0, tab.0)
+                        .when(form.tab == i, |d| {
+                            d.bg(rgb(SELECTED)).text_color(rgb(ACCENT))
+                        })
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            if let Some(form) = &mut s.workspace.form {
+                                form.tab = i;
+                                cx.notify();
+                            }
+                        }))
+                })),
+        )
+        .child(sections.when(form.tab == settings::TABS.len() - 1, |d| {
+            d.child(heading().mt(px(24.)).child("Technická nastavení"))
+                .child(small().child(
+                    "Při ukládání zůstanou tato pravidla zachována. Citlivé údaje jsou skryté.",
+                ))
+                .children(
+                    [
+                        ("pr-gate", "Automatické opravy"),
+                        ("fast-checks", "Rychlé kontroly"),
+                        ("gate", "Úplné kontroly"),
+                        ("gate-fresh", "Vždy opakované kontroly"),
+                        ("history-exposure.allow", "Výjimky auditu historie"),
+                        ("env", "Chráněné proměnné"),
+                        ("risk.critical-paths", "Citlivá místa"),
+                        ("risk.bulk-calls", "Hromadné operace"),
+                        ("validation.executables", "Povolené nástroje"),
+                        ("bug.labels", "Štítky chyb"),
+                        ("coverage.command", "Měření pokrytí testy"),
+                        ("gate-evidence", "Ukládání výsledků"),
+                    ]
+                    .into_iter()
+                    .filter_map(|(key, label)| {
+                        let v = document.value(key);
+                        if v.is_null() {
+                            return None;
+                        }
+                        let count = match v {
+                            Value::Object(map) => map.len().to_string(),
+                            Value::Array(items) => items.len().to_string(),
+                            _ => "Nastaveno".into(),
+                        };
+                        Some(
+                            row()
+                                .py(px(9.))
+                                .justify_between()
+                                .child(label)
+                                .child(small().child(count)),
+                        )
+                    }),
+                )
+        }))
+        .child(
+            row()
+                .child(
+                    small()
+                        .flex_1()
+                        .text_size(px(13.))
+                        .child("Uloží změny ze všech záložek do tohoto projektu."),
+                )
+                .child(
+                    action("save-settings", "Uložit změny").on_click(cx.listener(|s, _, w, cx| {
+                        let Some(form) = &s.workspace.form else {
+                            return;
+                        };
+                        match form.save(cx) {
+                            Ok(saved) => {
+                                s.change_panel(Panel::Feed, w, cx);
+                                if saved {
+                                    s.flash(Kind::Success, "Nastavení projektu bylo uloženo.", cx)
+                                } else {
+                                    s.flash(Kind::Info, "Nastavení se nezměnilo.", cx)
+                                }
+                            }
+                            Err(e) => s.flash(Kind::Error, e, cx),
+                        }
+                    })),
+                ),
+        )
     }
 }

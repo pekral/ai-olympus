@@ -150,6 +150,74 @@ pub const FIELDS: &[Field] = &[
         "Název kontroly na GitHubu, která ověřuje pokrytí změn.",
         Text("Název kontroly"),
     ),
+    Field(
+        "git-worktrees",
+        "Oddělené pracovní složky (Git worktrees)",
+        "Agent je může použít na vyžádání. Změna platí od další relace.",
+        Switch(true),
+    ),
+];
+
+pub struct Tab(
+    pub &'static str,
+    pub &'static [(&'static str, &'static [&'static str])],
+);
+pub const TABS: &[Tab] = &[
+    Tab(
+        "Agenti",
+        &[
+            (
+                "Spolupráce",
+                &["helper-agents", "git-worktrees", "interactive-testing"],
+            ),
+            ("Výkon počítače", &["parallel.max-units", "lock.cpu-slots"]),
+        ],
+    ),
+    Tab(
+        "Projekt",
+        &[
+            ("Komunikace", &["voice", "language.github", "timezone"]),
+            (
+                "Kontakty a nápověda",
+                &["jira.product-owner", "product-docs"],
+            ),
+        ],
+    ),
+    Tab(
+        "Kontrola změn",
+        &[
+            (
+                "Kontrola kódu",
+                &[
+                    "review.max-iterations",
+                    "review.blocking-threshold",
+                    "coverage.ci-check",
+                ],
+            ),
+            ("Sloučení změn", &["merge.low-risk-path"]),
+        ],
+    ),
+    Tab(
+        "Učení",
+        &[
+            (
+                "Opakované chyby",
+                &["recurrence.threshold", "recurrence.window-days"],
+            ),
+            (
+                "Návrhy pravidel",
+                &[
+                    "promotion.min-occurrences",
+                    "promotion.min-distinct-tasks",
+                    "promotion.min-confidence",
+                ],
+            ),
+        ],
+    ),
+    Tab(
+        "Systém",
+        &[("Instalace a data", &["auto-install", "tenancy"])],
+    ),
 ];
 
 pub struct Document {
@@ -255,7 +323,7 @@ pub struct Form {
     pub document: Result<Document, &'static str>,
     pub draft: Vec<Value>,
     pub inputs: Vec<Option<Entity<InputState>>>,
-    pub advanced: bool,
+    pub tab: usize,
 }
 impl Form {
     pub fn open(window: &mut Window, cx: &mut Context<Cockpit>) -> Self {
@@ -285,7 +353,7 @@ impl Form {
             document,
             draft,
             inputs,
-            advanced: false,
+            tab: 0,
         }
     }
     pub fn save(&self, cx: &App) -> Result<bool, &'static str> {
@@ -337,6 +405,17 @@ impl Form {
 mod tests {
     use super::{CHANGED, Document, fs, json};
     #[test]
+    fn each_field_has_one_section() {
+        let keys: Vec<_> = super::TABS
+            .iter()
+            .flat_map(|tab| tab.1.iter().flat_map(|(_, keys)| keys.iter().copied()))
+            .collect();
+        assert_eq!(keys.len(), super::FIELDS.len());
+        for f in super::FIELDS {
+            assert!(keys.contains(&f.0));
+        }
+    }
+    #[test]
     fn only_selected_fields_change() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("composer.json");
@@ -347,12 +426,14 @@ mod tests {
             &path,
             &[
                 ("helper-agents", json!(false)),
+                ("git-worktrees", json!(false)),
                 ("parallel.max-units", json!(2)),
             ],
         )
         .unwrap();
         let saved = Document::load(&path).unwrap();
         assert_eq!(saved.value("helper-agents"), false);
+        assert_eq!(saved.value("git-worktrees"), false);
         assert_eq!(saved.value("parallel.max-units"), 2);
         assert_eq!(saved.value("env.TOKEN"), "private");
         assert!(saved.original.contains(r#""other": [1, 2]"#));
