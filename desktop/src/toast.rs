@@ -56,10 +56,10 @@ impl Cockpit {
             window.request_animation_frame();
         }
         let (bg, border, ink, icon) = match toast.kind {
-            Kind::Success => (0x152319, 0x3d5a39, 0xb4f553, "success.svg"),
-            Kind::Info => (0x17212b, 0x364c63, 0xc3e0ff, "info.svg"),
-            Kind::Warning => (0x2b2213, 0x735426, 0xffd489, "warning.svg"),
-            Kind::Error => (0x30181c, 0x71333e, 0xffabb2, "error.svg"),
+            Kind::Success => (0x10251e, 0x205540, SUCCESS, "success.svg"),
+            Kind::Info => (SURFACE, LINE, TEXT, "info.svg"),
+            Kind::Warning => (0x2b2213, 0x735426, 0xeab308, "warning.svg"),
+            Kind::Error => (0x30181c, 0x71333e, 0xff8894, "error.svg"),
         };
         let info = matches!(toast.kind, Kind::Info);
         let width = if self.page.is_null() && self.workspace.right_visible(window) {
@@ -103,7 +103,7 @@ impl Cockpit {
                                 .path(icon)
                                 .size(px(16.))
                                 .flex_none()
-                                .text_color(rgb(if info { 0x98caff } else { ink })),
+                                .text_color(rgb(if info { ACCENT } else { ink })),
                         )
                         .child(div().flex_1().min_w_0().child(toast.text.clone()))
                         .child(
@@ -113,7 +113,7 @@ impl Cockpit {
                                 .bottom_0()
                                 .h(px(2.))
                                 .w(relative(left.as_secs_f32() / LIFE.as_secs_f32()))
-                                .bg(rgb(if info { 0x98caff } else { ink }))
+                                .bg(rgb(if info { ACCENT } else { ink }))
                                 .opacity(0.45),
                         ),
                 )
@@ -124,22 +124,17 @@ impl Cockpit {
                         .right(px(-8.))
                         .size(px(24.))
                         .rounded_full()
-                        .bg(rgb(0x222625))
+                        .bg(rgb(SURFACE))
                         .border_1()
-                        .border_color(rgb(0x424845))
-                        .text_color(rgb(0xeff3f1))
+                        .border_color(rgb(0x444953))
+                        .text_color(rgb(TEXT))
                         .flex()
                         .justify_center()
                         .items_center()
                         .cursor_pointer()
                         .id("Zavřít upozornění")
-                        .hover(|s| s.bg(rgb(0x393e3b)))
-                        .child(
-                            svg()
-                                .path("close.svg")
-                                .size(px(16.))
-                                .text_color(rgb(0xeff3f1)),
-                        )
+                        .hover(|s| s.bg(rgb(0x383e47)))
+                        .child(svg().path("close.svg").size(px(16.)).text_color(rgb(TEXT)))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toast = None;
                             cx.notify();

@@ -88,16 +88,16 @@ fn button(id: &'static str, label: impl IntoElement) -> Stateful<Div> {
         .px(px(12.))
         .py(px(8.))
         .text_size(px(15.))
-        .hover(|s| s.bg(rgb(0x282e29)))
+        .hover(|s| s.bg(rgb(SURFACE)))
         .child(label)
 }
 fn action(id: &'static str, label: &'static str) -> Stateful<Div> {
     button(id, label)
-        .bg(rgb(GREEN))
-        .text_color(rgb(0x142004))
+        .bg(rgb(ACCENT))
+        .text_color(rgb(BACKGROUND))
         .font_weight(FontWeight::BOLD)
         .justify_center()
-        .hover(|s| s.bg(rgb(0xc5ff75)))
+        .hover(|s| s.bg(rgb(0xff9a55)))
 }
 fn divider() -> Div {
     div().h(px(1.)).bg(rgb(LINE)).my(px(14.))
@@ -180,7 +180,7 @@ impl Cockpit {
         let sidebar = column()
             .w(px(235.))
             .flex_none()
-            .bg(rgb(0x101111))
+            .bg(rgb(PANEL))
             .border_r_1()
             .border_color(rgb(LINE))
             .p(px(16.));
@@ -190,7 +190,7 @@ impl Cockpit {
                     .gap(px(6.))
                     .child(
                         button("overview", "▦   Přehled")
-                            .when(!live, |d| d.text_color(rgb(GREEN)))
+                            .when(!live, |d| d.text_color(rgb(ACCENT)))
                             .on_click(cx.listener(|s, _, w, cx| {
                                 s.change_panel(
                                     if s.dashboard() {
@@ -213,8 +213,8 @@ impl Cockpit {
                                 "current",
                                 div().truncate().child(self.timeline.session.clone()),
                             )
-                            .bg(rgb(0x1c291b))
-                            .text_color(rgb(GREEN))
+                            .bg(rgb(SELECTED))
+                            .text_color(rgb(ACCENT))
                             .on_click(
                                 cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
                             ),
@@ -230,7 +230,7 @@ impl Cockpit {
                             .truncate()
                             .py(px(6.))
                             .cursor_pointer()
-                            .hover(|s| s.text_color(rgb(GREEN)))
+                            .hover(|s| s.text_color(rgb(ACCENT)))
                             .child(t.session.clone())
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.change_panel(Panel::History(i), w, cx)
@@ -272,7 +272,7 @@ impl Cockpit {
         column()
             .w(px(272.))
             .flex_none()
-            .bg(rgb(0x101111))
+            .bg(rgb(PANEL))
             .border_l_1()
             .border_color(rgb(LINE))
             .px(px(18.))
@@ -301,7 +301,7 @@ impl Cockpit {
                                     .id(("agent", i))
                                     .py(px(12.))
                                     .cursor_pointer()
-                                    .hover(|d| d.bg(rgb(0x1c291b)))
+                                    .hover(|d| d.bg(rgb(SELECTED)))
                                     .child(avatar)
                                     .child(
                                         column()
@@ -318,7 +318,7 @@ impl Cockpit {
                                         small()
                                             .text_size(px(12.))
                                             .when(state != "Neaktivní", |d| {
-                                                d.text_color(rgb(GREEN))
+                                                d.text_color(rgb(SUCCESS))
                                             })
                                             .child(state),
                                     )
@@ -392,7 +392,7 @@ impl Cockpit {
                     )
                     .child(
                         small()
-                            .text_color(rgb(GREEN))
+                            .text_color(rgb(SUCCESS))
                             .child(if t.ready || t.request != 0 {
                                 "Čeká"
                             } else {
@@ -400,7 +400,7 @@ impl Cockpit {
                             }),
                     )
                     .child(small().child(format!("{:02}:{:02}", elapsed / 60, elapsed % 60)))
-                    .child(button("stop", "□  Zastavit").bg(rgb(0x1a1c1c)).on_click(
+                    .child(button("stop", "□  Zastavit").bg(rgb(SURFACE)).on_click(
                         cx.listener(|s, _, w, cx| s.change_panel(Panel::Stop(None), w, cx)),
                     )),
             )
@@ -412,14 +412,14 @@ impl Cockpit {
                     .border_color(rgb(LINE))
                     .child(
                         button("feed", "Časová osa")
-                            .when(!result, |d| d.text_color(rgb(GREEN)).border_b_2())
+                            .when(!result, |d| d.text_color(rgb(ACCENT)).border_b_2())
                             .on_click(
                                 cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
                             ),
                     )
                     .child(
                         button("result", "Výsledky")
-                            .when(result, |d| d.text_color(rgb(GREEN)).border_b_2())
+                            .when(result, |d| d.text_color(rgb(ACCENT)).border_b_2())
                             .on_click(
                                 cx.listener(|s, _, w, cx| s.change_panel(Panel::Results, w, cx)),
                             ),
@@ -459,7 +459,7 @@ impl Cockpit {
                         .id("question")
                         .max_h(px(120.))
                         .overflow_y_scroll()
-                        .text_color(rgb(GREEN))
+                        .text_color(rgb(ACCENT))
                         .child(t.prompt.clone()),
                 )
             })
@@ -470,8 +470,8 @@ impl Cockpit {
                     .mt(px(12.))
                     .rounded(px(14.))
                     .border_1()
-                    .border_color(rgb(0x536544))
-                    .bg(rgb(0x161916))
+                    .border_color(rgb(ACCENT))
+                    .bg(rgb(PANEL))
                     .p(px(12.))
                     .gap(px(10.))
                     .child(
@@ -591,7 +591,7 @@ impl Cockpit {
                 row()
                     .h(px(64.))
                     .flex_none()
-                    .bg(rgb(0x101111))
+                    .bg(rgb(PANEL))
                     .border_b_1()
                     .border_color(rgb(LINE))
                     .pl(px(if cfg!(target_os = "macos") { 102. } else { 20. }))

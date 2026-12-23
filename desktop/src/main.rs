@@ -267,9 +267,16 @@ fn font_px(base: f32) -> Pixels {
     px(base * 0.75)
 }
 
-const GREEN: u32 = 0xb4f553;
-const MUTED: u32 = 0xb6baba;
-const LINE: u32 = 0x292c2b;
+// pekral.cz uses orange for actions and green for active states.
+const BACKGROUND: u32 = 0x0b0c0f;
+const PANEL: u32 = 0x121417;
+const SURFACE: u32 = 0x202327;
+const TEXT: u32 = 0xe1e6ea;
+const ACCENT: u32 = 0xf37e30;
+const SUCCESS: u32 = 0x1cca79;
+const SELECTED: u32 = 0x302117;
+const MUTED: u32 = 0x929caa;
+const LINE: u32 = 0x272a30;
 const FONT: &str = "Instrument Sans";
 
 impl Render for Cockpit {
@@ -287,8 +294,8 @@ impl Render for Cockpit {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0x090909))
-            .text_color(rgb(0xe7eaea))
+            .bg(rgb(BACKGROUND))
+            .text_color(rgb(TEXT))
             .font_family(FONT)
             .text_size(crate::font_px(21.))
             .line_height(crate::font_px(32.))
@@ -311,6 +318,13 @@ fn main() {
             .expect("Instrument Sans");
         gpui_component::init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
+        let theme = Theme::global_mut(cx);
+        theme.colors.background = rgb(BACKGROUND).into();
+        theme.colors.foreground = rgb(TEXT).into();
+        theme.colors.muted_foreground = rgb(MUTED).into();
+        theme.colors.caret = rgb(ACCENT).into();
+        theme.colors.ring = rgb(ACCENT).into();
+        theme.colors.input = rgb(LINE).into();
         cx.on_window_closed(|cx| cx.quit()).detach();
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
         cx.open_window(
