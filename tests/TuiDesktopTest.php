@@ -65,5 +65,6 @@ it('registers isolated browser tools for this session only', function (): void {
 });
 
 it('reports a missing Cockpit executable before launching the provider', function (): void {
-    (new TuiDesktop([__DIR__ . '/missing-cockpit']))->open('demo', 'hello');
-})->throws(RuntimeException::class, 'Cannot start the Cockpit window.');
+    $desktop = new TuiDesktop([__DIR__ . '/missing-cockpit']);
+    expect(fn () => $desktop->open('demo', 'hello'))->toThrow(RuntimeException::class, 'Cannot start the Cockpit window.');
+});
