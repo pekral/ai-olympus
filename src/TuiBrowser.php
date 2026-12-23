@@ -177,28 +177,25 @@ final class TuiBrowser
         $lines = max($left ? count($groups) : 0, $right ? count($rows) : 0, 1);
 
         for ($i = 0; $i < $lines; $i++) {
-            echo $this->row($left, $right, $groups[$i] ?? '', $rows[$i] ?? null, $i, $cursor), "\n";
+            echo $this->row(new TuiBrowserRow($left, $right, $groups[$i] ?? '', $rows[$i] ?? null, $i, $cursor)), "\n";
         }
     }
 
-    /**
-     * @param array{string, string}|null $item
-     */
-    private function row(bool $left, bool $right, string $group, ?array $item, int $index, int $cursor): string
+    private function row(TuiBrowserRow $row): string
     {
-        $line = $left ? $this->group($group) : '';
+        $line = $row->left ? $this->group($row->group) : '';
 
-        if (!$right) {
+        if (!$row->right) {
             return $line;
         }
 
-        $line .= $left ? '│' : '';
+        $line .= $row->left ? '│' : '';
 
-        if ($item === null) {
-            return $line . ($index === 0 ? '  No matches. Type / to clear the filter.' : '');
+        if ($row->item === null) {
+            return $line . ($row->index === 0 ? '  No matches. Type / to clear the filter.' : '');
         }
 
-        return $line . $this->item($item, $index, $cursor);
+        return $line . $this->item($row->item, $row->index, $row->cursor);
     }
 
     /**

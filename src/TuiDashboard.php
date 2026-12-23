@@ -34,11 +34,10 @@ final class TuiDashboard
             $this->terminal->clear();
             $line = $this->header($project, $session, $width);
 
-            $space = $height >= 24 && $message === '';
+            $space = $height >= 30 && $message === '';
+            $section = new TuiDashboardSection($keys[$this->cursor], $width, $space);
 
-            foreach ($sections as $heading => $rows) {
-                $this->section($heading, $rows, $keys[$this->cursor], $width, $space);
-            }
+            $this->render($sections, $section, $session);
 
             echo $message === '' ? '' : "  $message\n", "  $line\n  ↑↓ Move   Enter Open   / Search   q Quit\n  > ";
             $key = $this->terminal->key();
@@ -48,6 +47,22 @@ final class TuiDashboard
             }
 
             $this->move($key, count($keys));
+        }
+    }
+
+    /**
+     * @param array<string, array<int|string, array{string, string}>> $sections
+     */
+    private function render(array $sections, TuiDashboardSection $section, TuiSession $session): void
+    {
+        foreach ($sections as $heading => $rows) {
+            if ($heading === 'WORKSPACE') {
+                $this->workspace($session, $rows, $section);
+
+                continue;
+            }
+
+            $this->section($heading, $rows, $section);
         }
     }
 
@@ -84,10 +99,15 @@ final class TuiDashboard
         }
 
         $sections['WORKSPACE'] = [
-            4 => ['Settings', 'Choose the default provider'],
+            4 => ['Settings', 'Provider, model and effort'],
+        ];
+        $sections['PROJECT'] = [
             5 => ['Statistics', 'Activity and usage'],
             6 => ['Knowledge Graph', 'Find a file, class or symbol'],
             7 => ['Memory', 'Code review statistics'],
+        ];
+        $sections['CONSOLE TOOLS'] = [
+            8 => ['Check connections', 'GitHub (gh) and Jira (acli)'],
         ];
 
         return $sections;
@@ -111,19 +131,42 @@ final class TuiDashboard
     /**
      * @param array<int|string, array{string, string}> $rows
      */
-    private function section(string $heading, array $rows, int|string $selected, int $width, bool $space): void
+    private function section(string $heading, array $rows, TuiDashboardSection $section): void
     {
         if ($rows === []) {
             return;
         }
 
-        echo str_repeat("\n", (int) $space), $this->terminal->accent('  ' . $heading), "\n";
+        echo str_repeat("\n", (int) $section->space), $this->terminal->accent('  ' . $heading), "\n";
 
+        $this->rows($rows, $section);
+    }
+
+    /**
+     * @param array<int|string, array{string, string}> $rows
+     */
+    private function workspace(TuiSession $session, array $rows, TuiDashboardSection $section): void
+    {
+        echo str_repeat("\n", (int) $section->space), $this->terminal->accent('  WORKSPACE'), "\n";
+        $model = $session->modelLabel();
+        $effort = $session->effortLabel();
+        $available = max(4, $section->width - 26 - strlen($effort));
+        $name = strlen($model) > $available ? substr($model, 0, $available - 1) . '…' : $model;
+        echo "    Model  $name   ·   Effort  $effort\n";
+
+        $this->rows($rows, $section);
+    }
+
+    /**
+     * @param array<int|string, array{string, string}> $rows
+     */
+    private function rows(array $rows, TuiDashboardSection $section): void
+    {
         foreach ($rows as $key => [$label, $description]) {
-            $active = $selected === $key;
+            $active = $section->selected === $key;
             $row = sprintf(' %s  %s   %-23s', $active ? '›' : ' ', $key, $label);
 
-            $row .= $width >= 67 ? '  ' . $description : '';
+            $row .= $section->width >= 67 ? '  ' . $description : '';
 
             echo $active ? $this->terminal->accent($row) : $row, "\n";
         }

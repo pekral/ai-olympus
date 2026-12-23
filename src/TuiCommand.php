@@ -20,9 +20,9 @@ final class TuiCommand
 
     private static function dashboard(string $root, TuiTerminal $terminal): void
     {
-        $default = TuiProvider::load();
-
-        $session = self::start($default, $terminal);
+        $preference = TuiProvider::preference();
+        $default = $preference?->provider ?? TuiProvider::Ask;
+        $session = TuiSession::restore($preference) ?? self::start($default, $terminal);
 
         if (!$session instanceof TuiSession) {
             return;
@@ -73,6 +73,8 @@ final class TuiCommand
             $session = TuiSession::choose($terminal, $provider);
         } while (!$session instanceof TuiSession);
 
+        $session->save();
+
         return $session;
     }
 
@@ -87,17 +89,23 @@ final class TuiCommand
             return [$default, $session, ''];
         }
 
-        $next = $selected === TuiProvider::Ask ? $session : TuiSession::choose($terminal, $selected);
+        if ($selected === TuiProvider::Ask) {
+            return TuiProvider::clear()
+                ? [TuiProvider::Ask, $session, 'Saved provider preference cleared.']
+                : [$default, $session, 'Could not clear the saved provider preference.'];
+        }
+
+        $next = TuiSession::choose($terminal, $selected);
 
         if (!$next instanceof TuiSession) {
             return [$default, $session, ''];
         }
 
-        if ($selected !== $default && !$selected->save()) {
-            return [$default, $session, 'Could not save the default provider. Check your AI Olympus home directory.'];
+        if (!$next->save()) {
+            return [$default, $next, 'Could not save provider, model and effort. Check your AI Olympus home directory.'];
         }
 
-        return [$selected, $next, 'Default provider: ' . $selected->label()];
+        return [$selected, $next, 'Saved provider, model and effort: ' . $next->label()];
     }
 
     /**
@@ -137,7 +145,9 @@ final class TuiCommand
             return $browser->browse('Search', trim(substr($choice, 1)));
         }
 
-        if (in_array($choice, ['5', '6', '7'], strict: true)) {
+        if ($choice === '8') {
+            TuiConsoleTools::show($terminal);
+        } elseif (in_array($choice, ['5', '6', '7'], strict: true)) {
             self::workspace($terminal, $choice);
         }
 

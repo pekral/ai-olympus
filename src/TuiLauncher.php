@@ -146,7 +146,9 @@ final readonly class TuiLauncher
             flush();
         }
 
-        $status = $this->runProvider($command, $interactive);
+        $status = $interactive
+            ? (new TuiChat($this->session, $terminal))->run($command)
+            : $this->runProvider($command);
         $result = $status === 127 ? "Cannot start $binary. Check your PATH." : "$binary finished with exit code $status";
 
         if ($interactive) {
@@ -160,28 +162,14 @@ final readonly class TuiLauncher
     /**
      * @param non-empty-list<string> $command
      */
-    private function runProvider(array $command, bool $interactive): int
+    private function runProvider(array $command): int
     {
-        $claude = $interactive && $command[0] === 'claude';
-
-        if ($interactive && !$claude) {
-            array_splice($command, 1, 0, ['--no-alt-screen']);
-        }
-
-        $setting = 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN';
-        $previous = getenv($setting);
-
-        if ($claude) {
-            putenv($setting . '=1');
-        }
+        set_error_handler(static fn (): bool => true);
 
         try {
-            // Inherit the foreground terminal so the CLI can render and read its own approval prompts.
             $process = proc_open($command, [], $pipes);
         } finally {
-            if ($claude) {
-                putenv($previous === false ? $setting : $setting . '=' . $previous);
-            }
+            restore_error_handler();
         }
 
         return is_resource($process) ? proc_close($process) : 127;

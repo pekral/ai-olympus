@@ -128,7 +128,7 @@ Before code review, the workflow checks whether the pull request contains the cu
 
 Run `vendor/bin/ai-olympus-tui` from the project root or `bin/ai-olympus-tui` in this checkout. The menu discovers bundled skills, agents and public workflows at startup.
 
-The TUI uses the full terminal screen on supported terminals. Choose **Claude Code** or **Codex**, then select a model and its reasoning effort with **↑ ↓** and **Enter**. The TUI reads the model list and supported effort levels from the selected CLI. Choose **CLI default** to keep your CLI settings. If discovery fails, the TUI uses those defaults. The model and effort apply only to this session.
+The TUI uses the full terminal screen on supported terminals. On first launch, choose **Claude Code** or **Codex**, then select a model and reasoning effort with **↑ ↓** and **Enter**. The selected CLI supplies the available models and effort levels. Choose **CLI default** to use your CLI settings. The TUI saves your choices and opens the dashboard directly on subsequent launches. If the CLI cannot list its models, the TUI uses the CLI defaults for that session.
 
 The dashboard shows your project, Git branch when available and current session. Select a quick action, enter the assignment and confirm the preview with `y` and Enter.
 
@@ -137,13 +137,17 @@ Both quick actions run with Krang in the main session. Claude Code uses `--agent
 - **Resolve an issue** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. For plain text and other links it uses `do-it`, which can create GitHub issues and prepare pull requests. Krang must read a linked assignment before starting work. Neither route requests a merge.
 - **Review a pull request** takes a GitHub pull request URL and runs `report-code-review`. The workflow can rebase a stale branch and publishes the review to GitHub and the linked tracker.
 
-**Workspace** gives you settings, local statistics, a query against an existing knowledge graph and code review memory statistics.
+**Workspace** shows the active model and reasoning effort on one line. If you leave either choice to the provider, the dashboard shows the corresponding default. Changes in **Settings** appear as soon as you confirm them. Under **Project**, you can view local statistics, query an existing knowledge graph and check code review memory usage.
+
+Open **Console tools → Check connections** with **8** to check GitHub (`gh`) and Jira (`acli`). Each check reports CLI availability, authentication status and a read-only API request. Only the results are shown. Press **Enter** or **Esc** to return.
 
 Use **↑ ↓** to move, **Enter** to open an item and **Esc** to go back. In **Explore**, use **← →** to switch between categories and items. Narrow terminals show one panel at a time. Type `/text` and press Enter to search all categories from the dashboard or filter the current list. Use `/` to reset, `n` and `p` to change pages, and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected.
 
-Open **Settings** to change the active provider and save it as the default across projects. The next session highlights this provider and waits for confirmation. **No preference** clears the default and keeps the current session active. The preference lives in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
+Open **Settings** to change the provider, model or effort across projects. Select **No preference** to keep the current session active and choose again on the next launch. The TUI stores these settings in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
 
-Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start the interactive CLI in the current project. Any other answer cancels. The provider streams its output in the same terminal. Answer questions and approval prompts directly with the provider’s controls. After the provider exits, press Enter to return to the menu.
+Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start work in the current project. Any other answer cancels.
+
+The interactive dashboard runs Claude Code with `claude -p` or Codex with `codex app-server` over standard input and output. Responses stream into the TUI. Answer a question or approve a specific action when prompted. After each response, type a follow-up to continue in the same session. Enter `/exit` to end the conversation and press Enter to return to the menu. Start sessions only in projects you trust.
 
 Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.
 

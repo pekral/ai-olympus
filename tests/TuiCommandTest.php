@@ -8,12 +8,21 @@ use Pekral\AiOlympus\TuiProvider;
 use Pekral\AiOlympus\TuiTerminal;
 use Symfony\Component\Process\Process;
 use Tests\Support\GraphFixture;
+use Tests\Support\TuiChatFixture;
 
 it('opens the bundled catalog outside the package directory and shows invocation hints', function (): void {
-    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], sys_get_temp_dir(), ['PATH' => '/nonexistent']);
+    $home = installerCreateProjectRoot();
+    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], sys_get_temp_dir(), [
+        'AI_OLYMPUS_HOME' => $home,
+        'PATH' => '/nonexistent',
+    ]);
     $process->setInput("1\n1\n/do-it\n1\nb\n2\n/krang\n1\nb\n3\n/redesign-page\n1\nq\n");
 
-    $process->run();
+    try {
+        $process->run();
+    } finally {
+        installerRemoveDirectory($home);
+    }
 
     expect($process->getOutput())->toContain(
         'Skills',
@@ -46,7 +55,7 @@ it('keeps new entries searchable across pages when one agent lacks metadata', fu
             $root,
         ],
         $root,
-        ['PATH' => $root],
+        ['AI_OLYMPUS_HOME' => $root, 'PATH' => $root],
     );
     $process->setInput("1\n9\n1\nn\np\n/missing\n99\n/EXAMPLE 22\n1\nb\n2\n1\n2\nb\n3\n1\nb\nq\n");
 
@@ -129,68 +138,46 @@ it('cancels a workflow with Esc before starting a provider', function (): void {
         ->and(str_contains($process->getOutput(), 'exit code'))->toBeFalse();
 });
 
-it('preselects the saved provider but requires a choice on every start', function (): void {
+it('shows the active model and effort in the workspace and refreshes them after settings', function (): void {
     $root = installerCreateProjectRoot();
-    installerWriteFile($root . '/.agents/skills/agent-voice/SKILL.md', 'fixture');
-    installerWriteFile($root . '/.claude/agents/april.md', 'fixture');
-    installerWriteFile($root . '/.codex/commands/do-it.md', 'fixture');
-    $run = static function (string $keys) use ($root): string {
-        $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], $root, [
-            'AI_OLYMPUS_HOME' => $root . '/preferences',
-            'PATH' => $root,
-        ]);
-        $process->setInput($keys);
-        $process->mustRun();
-
-        return $process->getOutput();
-    };
+    tuiReviewFixture($root);
 
     try {
-        $run("1\n4\n2\nq\n");
-        $cancelled = $run("9\n\e\n");
-        $skill = $run("\n1\n/agent-voice\n1\n\n\nn\nq\n");
-        $agent = $run("\e[A\n\n2\n/april\n1\n\nWrite report\nn\nq\n");
-        $workflow = $run("\n3\n/do-it\n1\n\nReview changes\nn\nq\n");
-        $run("\n4\n3\nq\n");
-        $reset = $run("1\n4\n\e\nq\n");
+        $output = tuiRun($root, "2\n2\n2\n4\n2\n1\nq\n");
     } finally {
         installerRemoveDirectory($root);
     }
 
-    expect($cancelled)->toContain('Choose AI provider', '›  2   Codex')
-        ->and(str_contains($cancelled, 'QUICK ACTIONS'))->toBeFalse()
-        ->and($skill)->toContain('codex $agent-voice', 'Run now?')
-        ->and(substr_count($skill, 'Choose AI provider'))->toBe(1)
-        ->and($workflow)->toContain('codex Follow .codex/commands/do-it.md with these arguments: Review changes')
-        ->and($agent)->toContain('claude --agent april -- Write report')
-        ->and($reset)->toContain('No preference', '›  1   Claude Code')
-        ->and(str_contains($reset, 'Run now?'))->toBeFalse();
+    preg_match_all('/WORKSPACE(?<workspace>.*?)↑↓ Move/s', $output, $matches);
+    [$initial, $changed] = $matches['workspace'];
+
+    expect($initial)->toContain('Model  fixture   ·   Effort  high')
+        ->and($changed)->toContain('Model  CLI default   ·   Effort  Model default')
+        ->and(str_contains($changed, 'Model  fixture'))->toBeFalse();
 });
 
-it('keeps the confirmed session provider when a preference is invalid or cannot be saved', function (): void {
-    $root = installerCreateProjectRoot();
-    installerWriteFile($root . '/preferences/tui-provider', 'unknown');
-    $command = [PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'];
-    $invalid = new Process($command, $root, ['AI_OLYMPUS_HOME' => $root . '/preferences', 'PATH' => $root]);
-    $invalid->setInput("2\n1\n1\nq\n");
-    $blocked = new Process($command, $root, ['AI_OLYMPUS_HOME' => $root . '/composer.json', 'PATH' => $root]);
-    $blocked->setInput("1\n4\n2\n1\n1\nq\n");
+it('falls back when a provider executable is unavailable without a PHP warning', function (): void {
+    $home = installerCreateProjectRoot();
+    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], env: [
+        'AI_OLYMPUS_HOME' => $home,
+        'PATH' => '/nonexistent',
+    ]);
+    $process->setInput("1\nq\n");
 
     try {
-        $invalid->mustRun();
-        $blocked->mustRun();
+        $process->mustRun();
     } finally {
-        installerRemoveDirectory($root);
+        installerRemoveDirectory($home);
     }
 
-    expect($invalid->getOutput())->toContain('Choose AI provider', 'Continue with Codex')
-        ->and($blocked->getOutput())->toContain('Could not save the default provider', 'Continue with Claude Code');
+    expect($process->getOutput())->toContain('model list unavailable', 'QUICK ACTIONS')
+        ->and($process->getErrorOutput())->toBe('');
 });
 
 it('opens a quick action and distinguishes a skill from a workflow in global search', function (): void {
     $root = installerCreateProjectRoot();
     installerWriteFile($root . '/.git/HEAD', "ref: refs/heads/dashboard\n");
-    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], $root, ['PATH' => $root]);
+    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], $root, ['AI_OLYMPUS_HOME' => $root, 'PATH' => $root]);
     $process->setInput("1\n\n\e\n/do-it\n1\n\e\n2\nq\n");
 
     try {
@@ -212,10 +199,18 @@ it('opens a quick action and distinguishes a skill from a workflow in global sea
 });
 
 it('switches categories with the side panel and opens the highlighted agent', function (): void {
-    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], env: ['PATH' => '/nonexistent']);
+    $home = installerCreateProjectRoot();
+    $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], env: [
+        'AI_OLYMPUS_HOME' => $home,
+        'PATH' => '/nonexistent',
+    ]);
     $process->setInput("1\n1\n\e[D\n\e[B\n\e[C\n\nq\n");
 
-    $process->mustRun();
+    try {
+        $process->mustRun();
+    } finally {
+        installerRemoveDirectory($home);
+    }
 
     expect($process->getOutput())->toContain('│', 'Claude Code: claude --agent april');
 });
@@ -236,25 +231,13 @@ it('shows workspace statistics, graph matches and the empty review memory withou
     expect($process->getOutput())->toContain('No runs recorded', 'src/UserService.php:7', 'No review memory entries');
 });
 
-function tuiInstallKrang(string $root, string $cli, string $workflow): void
-{
-    $base = $root . '/.' . $cli;
-    installerWriteFile($base . '/commands/' . $workflow . '.md', 'fixture');
-    $support = $cli === 'claude' ? 'command-support' : 'commands';
-    installerWriteFile($base . '/' . $support . '/_shared/krang-workflow.inc', 'fixture');
-
-    if ($cli === 'claude') {
-        installerWriteFile($base . '/agents/krang.md', 'fixture');
-    }
-}
-
 it(
     'launches a quick action with the selected model, effort and exact tracker URL',
     function (string $cli, string $url, string $expected, bool $review = false): void {
         $root = installerCreateProjectRoot();
         $claude = $cli === 'claude';
         $file = $root . '/' . $cli;
-        tuiInstallKrang($root, $cli, $review ? 'report-code-review' : 'prepare-issue-for-merge');
+        TuiChatFixture::krang($root, $cli, $review ? 'report-code-review' : 'prepare-issue-for-merge');
         installerWriteFile($file, <<<'SH'
 #!/bin/sh
 if [ "$1 $2" = "debug models" ]; then
@@ -328,7 +311,7 @@ it('requires an explicit Yes to exit with Esc and keeps the current screen on No
 
 it('routes text and assignment links through the Krang queue', function (string $cli, string $prefix): void {
     $root = installerCreateProjectRoot();
-    tuiInstallKrang($root, $cli, 'do-it');
+    TuiChatFixture::krang($root, $cli, 'do-it');
     installerWriteFile($root . '/' . $cli, <<<'SH'
 #!/bin/sh
 case "$1" in debug|--print) exit 0 ;; esac
@@ -371,74 +354,6 @@ it('does not bypass Krang when the installed workflow is incomplete', function (
         ->and(str_contains($process->getOutput(), '$code-review'))->toBeFalse();
 });
 
-it('streams progress and accepts a decision without leaving the Olympus screen', function (string $cli, string $choice): void {
-    $root = installerCreateProjectRoot();
-    tuiInstallKrang($root, $cli, 'prepare-issue-for-merge');
-    installerWriteFile($root . '/' . $cli, <<<'SH'
-#!/bin/sh
-case "$1" in debug|--print) exit 0 ;; esac
-test -t 0 && test -t 1 || exit 3
-if [ "$1" != --no-alt-screen ] && [ "$CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" != 1 ]; then exit 4; fi
-printf 'working\nApprove change? '
-read -r answer
-printf 'decision: %s\n' "$answer"
-SH);
-    chmod($root . '/' . $cli, 0755);
-    $process = proc_open(
-        [PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'],
-        [['pty'], ['pty'], ['pty']],
-        $pipes,
-        $root,
-        ['TERM' => 'xterm-256color', 'PATH' => $root, 'AI_OLYMPUS_HOME' => $root],
-    );
-    assert(is_resource($process));
-    $until = static function (string $marker) use ($pipes): string {
-        $output = '';
-
-        while (!str_contains($output, $marker)) {
-            $read = [$pipes[1]];
-            $write = $except = null;
-
-            if (stream_select($read, $write, $except, 3) !== 1) {
-                throw new RuntimeException("Timed out waiting for $marker after $output");
-            }
-
-            $chunk = fread($pipes[1], 8_192);
-
-            if ((string) $chunk === '') {
-                throw new RuntimeException("Terminal closed before $marker");
-            }
-
-            $output .= $chunk;
-        }
-
-        return $output;
-    };
-
-    try {
-        $until('Choose AI provider');
-        fwrite($pipes[0], "$choice\n");
-        $until('QUICK ACTIONS');
-        fwrite($pipes[0], "\nhttps://github.com/acme/demo/issues/42\n");
-        $until('Run now?');
-        fwrite($pipes[0], "y\n");
-        $progress = $until('Approve change?');
-        fwrite($pipes[0], "no\n");
-        $result = $until('Enter Back');
-        fwrite($pipes[0], "\n");
-        $dashboard = $until('QUICK ACTIONS');
-        fwrite($pipes[0], 'q');
-    } finally {
-        proc_terminate($process);
-        proc_close($process);
-        installerRemoveDirectory($root);
-    }
-
-    expect($progress)->toContain('working')->and(str_contains($progress, "\e[?1049l"))->toBeFalse()
-        ->and($result)->toContain('decision: no')
-        ->and($dashboard)->toContain('QUICK ACTIONS');
-})->with([['claude', '1'], ['codex', '2']])->skip(PHP_OS_FAMILY === 'Windows' || !is_executable('/bin/stty'));
-
 it('returns from a cancelled review and keeps the selected session in the catalog', function (): void {
     $root = installerCreateProjectRoot();
     tuiReviewFixture($root);
@@ -453,7 +368,7 @@ it('returns from a cancelled review and keeps the selected session in the catalo
 
 function tuiReviewFixture(string $root): void
 {
-    tuiInstallKrang($root, 'codex', 'report-code-review');
+    TuiChatFixture::krang($root, 'codex', 'report-code-review');
     installerWriteFile($root . '/codex', <<<'SH'
 #!/bin/sh
 if [ "$1" = debug ]; then
@@ -465,7 +380,15 @@ SH);
     chmod($root . '/codex', 0755);
 }
 
-function tuiRun(string $root, string $input, ?string $package = null, bool $interactive = false, bool $allowProcesses = true): string
+final readonly class TuiRunOptions
+{
+
+    public function __construct(public ?string $package = null, public bool $interactive = false, public bool $allowProcesses = true) {
+    }
+
+}
+
+function tuiRun(string $root, string $input, ?TuiRunOptions $options = null): string
 {
     if (!is_file($root . '/claude')) {
         installerWriteFile($root . '/claude', "#!/bin/sh\nread -r request\nexit 0\n");
@@ -478,9 +401,10 @@ function tuiRun(string $root, string $input, ?string $package = null, bool $inte
     rewind($keys);
 
     try {
-        $terminal = new TuiTerminal($keys, interactive: $interactive, allowProcesses: $allowProcesses);
+        $options ??= new TuiRunOptions();
+        $terminal = new TuiTerminal($keys, interactive: $options->interactive, allowProcesses: $options->allowProcesses);
 
-        return tuiForeground($root, $terminal, $package);
+        return tuiForeground($root, $terminal, $options->package);
     } finally {
         fclose($keys);
     }
@@ -515,7 +439,7 @@ it('browses incomplete installations and backs out of missing entries safely', f
     installerWriteFile($root . '/.git/HEAD', 'ref: refs/heads/dashboard');
 
     try {
-        $output = tuiRun($root, "\e\n\n1\nr\n2\n\n\n/foo\n\e\nq\n", $root);
+        $output = tuiRun($root, "\e\n\n1\nr\n2\n\n\n/foo\n\e\nq\n", new TuiRunOptions(package: $root));
         $cancel = tuiRun($root, "q\n");
     } finally {
         installerRemoveDirectory($root);
@@ -537,8 +461,13 @@ it('navigates between pages, panels and settings while keeping cancelled changes
         installerRemoveDirectory($root);
     }
 
-    expect($output)->toContain('Default provider: Codex', 'Page 2', 'Claude Code: claude --agent april', 'Missing .codex/agents/april.toml')
-        ->and($saved)->toContain('Codex   ·   Default', 'GitHub pull request URL');
+    expect($output)->toContain(
+        'Saved provider, model and effort: Codex · CLI default',
+        'Page 2',
+        'Claude Code: claude --agent april',
+        'Missing .codex/agents/april.toml',
+    )
+        ->and($saved)->toContain('Codex · CLI default', 'GitHub pull request URL');
 });
 
 it('opens local workspace queries and returns to the dashboard after an empty search', function (): void {
@@ -558,8 +487,8 @@ it('opens local workspace queries and returns to the dashboard after an empty se
 
 it('previews the tracker, URL and free-text routes before starting a task', function (): void {
     $root = installerCreateProjectRoot();
-    tuiInstallKrang($root, 'claude', 'prepare-issue-for-merge');
-    tuiInstallKrang($root, 'claude', 'do-it');
+    TuiChatFixture::krang($root, 'claude', 'prepare-issue-for-merge');
+    TuiChatFixture::krang($root, 'claude', 'do-it');
     installerWriteFile($root . '/claude', <<<'SH'
 #!/bin/sh
 if [ "$1" = --print ]; then
@@ -629,20 +558,21 @@ it('rejects a provider preference that would overwrite a directory or follow a l
         mkdir($root . '/linked');
         symlink($root . '/composer.json', $root . '/linked/tui-provider');
         expect(TuiProvider::Claude->save())->toBeFalse();
+        expect(TuiProvider::clear())->toBeFalse();
         mkdir($root . '/tui-provider');
         tuiReviewFixture($root);
-        $output = tuiRun($root, "1\n4\n2\n1\nq\n");
+        $output = tuiRun($root, "1\n4\n2\n1\n4\n3\nq\n");
     } finally {
         putenv($home === false ? 'AI_OLYMPUS_HOME' : 'AI_OLYMPUS_HOME=' . $home);
         installerRemoveDirectory($root);
     }
 
-    expect($output)->toContain('Could not save the default provider');
+    expect($output)->toContain('Could not save provider, model and effort.', 'Could not clear the saved provider preference.');
 });
 
 it('keeps the menu usable when process execution is disabled', function (): void {
     $root = installerCreateProjectRoot();
-    tuiInstallKrang($root, 'codex', 'do-it');
+    TuiChatFixture::krang($root, 'codex', 'do-it');
     installerWriteFile($root . '/composer/installed.php', <<<'PHP'
 <?php
 return ['versions' => ['pekral/ai-olympus' => ['pretty_version' => 'v1.2.3']]];
@@ -653,7 +583,7 @@ PHP);
     try {
         $loader->register(prepend: true);
         putenv('TERM=xterm');
-        $output = tuiRun($root, "x\n\e[A\n\e[B\n2\nr\nTest\ny\n1\n\e[D\n\nq\n", interactive: true, allowProcesses: false);
+        $output = tuiRun($root, "x\n\e[A\n\e[B\n2\nr\nTest\ny\n1\n\e[D\n\nq\n", new TuiRunOptions(interactive: true, allowProcesses: false));
     } finally {
         putenv($term === false ? 'TERM' : 'TERM=' . $term);
         $loader->unregister();
@@ -742,34 +672,118 @@ it('reads arrows and edited text in a narrow terminal and handles a bare escape 
     });
 });
 
-it('returns from a foreground provider into a narrow catalog and restores terminal state', function (string $cli, string $choice): void {
+it('returns from a streamed conversation into a narrow catalog and restores terminal state', function (string $cli, string $choice): void {
     $root = installerCreateProjectRoot();
-    tuiInstallKrang($root, $cli, 'do-it');
-    installerWriteFile($root . '/' . $cli, <<<'SH'
-#!/bin/sh
-case "$1" in
-    --print)
-        read -r request
-        echo '{"type":"control_response","response":{"response":{"models":[{"value":"demo","supportedEffortLevels":["high"]}]}}}'
-        exit 0 ;;
-    debug) exit 0 ;;
-esac
-printf '%s %s' "$CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" "$*" > received
-SH);
-    chmod($root . '/' . $cli, 0755);
+    TuiChatFixture::krang($root, $cli, 'do-it');
+    TuiChatFixture::install($root, $cli);
     $previous = getenv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN');
 
     try {
-        $keys = $choice . "r\nTest\ny\n\n1\n\e[Dq";
+        $keys = $choice . "r\nTest\ny\n/exit\n\n1\n\e[Dq";
         tuiWithTerminal($keys, static function ($input, $device) use ($root): void {
             $output = tuiForeground($root, new TuiTerminal($input, $device, interactive: true));
-            expect($output)->toContain("\e[?1049h", 'Answer prompts here', 'Enter Back', 'EXPLORE', 'Find', "\e[?1049l");
+            expect($output)->toContain("\e[?1049h", 'working', 'Enter Back', 'EXPLORE', 'Find', "\e[?1049l");
         });
         $received = (string) file_get_contents($root . '/received');
     } finally {
         installerRemoveDirectory($root);
     }
 
-    expect($received)->toContain($cli === 'claude' ? '1 --model demo --effort high' : '--no-alt-screen')
+    expect($received)->toContain($cli === 'claude' ? '-p' : 'app-server', 'Test')
+        ->and($received)->toContain($cli === 'claude' ? '--agent krang' : 'do-it.md')
+        ->and($received)->toContain($cli === 'claude' ? '--model demo --effort high' : 'turn/start')
         ->and(getenv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN'))->toBe($previous);
 })->with([['claude', "1\n2\n2\n"], ['codex', "2\n"]]);
+
+it('checks CLI auth and API connectivity only when Console tools opens and never prints credentials', function (): void {
+    $root = installerCreateProjectRoot();
+
+    try {
+        foreach (['gh', 'acli'] as $cli) {
+            installerWriteFile($root . '/' . $cli, <<<'SH'
+#!/bin/sh
+echo "$*" >> checks
+echo private-token
+echo private-error >&2
+case "$*" in
+  "--version"|"jira auth status"|"api user --silent") exit 0 ;;
+  *) exit 1 ;;
+esac
+SH);
+            chmod($root . '/' . $cli, 0755);
+        }
+
+        $dashboard = tuiRun($root, "1\nq\n");
+        expect($dashboard)->toContain('CONSOLE TOOLS', 'Check connections')->and(is_file($root . '/checks'))->toBeFalse();
+        expect($dashboard)->toMatch('/WORKSPACE\s+Model +[^\n]+ · +Effort +[^\n]+\s+4 +Settings[^\n]+\s+PROJECT/s');
+        $output = tuiRun($root, "1\n\e[A\n\n\e\nq\n");
+        $checks = (string) file_get_contents($root . '/checks');
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    expect($checks)->toContain('auth status --active --no-refresh', 'api user --silent', 'jira auth status', 'jira project list --limit 1 --json')
+        ->and($output)->toContain('gh (GitHub)', 'acli (Jira)', 'Auth: failed', 'API: connected', 'Auth: OK', 'API: failed')
+        ->and(str_contains($output, 'private-'))->toBeFalse();
+});
+
+it('reports unavailable console tools without starting authentication', function (bool $allowed): void {
+    $root = installerCreateProjectRoot();
+
+    try {
+        $output = tuiRun($root, "1\n8\n\nq\n", new TuiRunOptions(allowProcesses: $allowed));
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    expect($output)->toContain('gh (GitHub)   unavailable', 'acli (Jira)   unavailable')
+        ->and(str_contains($output, 'Auth:'))->toBeFalse();
+})->with([true, false]);
+
+it('stops a stalled CLI and continues to the other console tool', function (): void {
+    $root = installerCreateProjectRoot();
+
+    try {
+        installerWriteFile($root . '/gh', "#!/bin/sh\nexec /bin/sleep 60\n");
+        chmod($root . '/gh', 0755);
+        $output = tuiRun($root, "1\n8\n\nq\n");
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    expect($output)->toContain('gh (GitHub)   unavailable', 'acli (Jira)   unavailable');
+})->skip(!is_executable('/bin/sleep'));
+
+it('clears a legacy preference from Settings and asks again on restart', function (): void {
+    $root = installerCreateProjectRoot();
+
+    try {
+        installerWriteFile($root . '/tui-provider', 'codex');
+        $output = tuiRun($root, "\n4\n3\nq\n");
+        expect(is_file($root . '/tui-provider'))->toBeFalse();
+        $restarted = tuiRun($root, "q\n");
+        installerWriteFile($root . '/tui-provider', '{"provider":"codex","effort":"high"}');
+        $incomplete = tuiRun($root, "q\n");
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    expect($output)->toContain('Saved provider preference cleared.')
+        ->and($restarted)->toContain('Choose AI provider', '›  1   Claude Code')
+        ->and($incomplete)->toContain('Choose AI provider');
+});
+
+it('answers a structured question and continues in the same provider conversation', function (string $cli, string $choice): void {
+    $root = installerCreateProjectRoot();
+    TuiChatFixture::krang($root, $cli, 'prepare-issue-for-merge');
+    TuiChatFixture::install($root, $cli);
+
+    try {
+        $keys = $choice . "r\nhttps://github.com/acme/demo/issues/42?questions.test\ny\n2\nno\ncontinue\n/exit\n\nq\n";
+        $output = tuiRun($root, $keys, new TuiRunOptions(interactive: true));
+    } finally {
+        installerRemoveDirectory($root);
+    }
+
+    expect($output)->toContain('Which plan?', 'selected Second', 'decision: no', 'same session', 'Enter Back');
+})->with([['claude', "1\n1\n"], ['codex', "2\n"]]);
