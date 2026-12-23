@@ -73,7 +73,8 @@
     }
   },
   "bin": [
-    "bin/ai-olympus"
+    "bin/ai-olympus",
+    "bin/ai-olympus-tui"
   ],
   "archive": {
     "exclude": [

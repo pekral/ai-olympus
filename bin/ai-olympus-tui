@@ -1,0 +1,9 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types = 1);
+
+$local = dirname(__DIR__) . '/vendor/autoload.php';
+require $_composer_autoload_path ?? (is_file($local) ? $local : dirname(__DIR__, 3) . '/autoload.php');
+
+Pekral\AiOlympus\TuiCommand::run(dirname(__DIR__), STDIN);
