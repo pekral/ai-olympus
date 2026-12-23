@@ -189,6 +189,11 @@ impl Cockpit {
                                     if view.dashboard() {
                                         if let Some(action) = view.workspace.next.take() {
                                             view.select(action, window, cx);
+                                            if action == 7
+                                                && let Some(form) = view.workspace.form.as_mut()
+                                            {
+                                                form.tab = 1;
+                                            }
                                         }
                                     }
                                     continue;

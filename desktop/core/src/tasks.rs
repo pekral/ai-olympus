@@ -1,19 +1,72 @@
 use super::*;
 use url::Url;
 
-const JIRA: &[&str] = &[
-    "acli",
-    "jira",
-    "workitem",
-    "search",
-    "--jql",
-    "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
-    "--fields",
-    "key,summary",
-    "--limit",
-    "100",
-    "--json",
-];
+struct JiraProject {
+    site: String,
+    key: String,
+}
+
+impl JiraProject {
+    fn parse(raw: &str) -> Option<Self> {
+        let u = Url::parse(raw.trim()).ok()?;
+        if u.scheme() != "https"
+            || !u.has_host()
+            || !u.username().is_empty()
+            || u.password().is_some()
+        {
+            return None;
+        }
+        let parts: Vec<_> = u.path_segments()?.collect();
+        let key = match parts.as_slice() {
+            ["browse", issue, ..] => match issue.split_once('-') {
+                Some((key, n)) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => key,
+                _ => issue,
+            },
+            _ => parts.windows(2).find(|p| p[0] == "projects")?[1],
+        }
+        .to_ascii_uppercase();
+        if !key.starts_with(|c: char| c.is_ascii_uppercase())
+            || !key
+                .bytes()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+        {
+            return None;
+        }
+        Some(Self {
+            site: u.origin().ascii_serialization(),
+            key,
+        })
+    }
+    fn local() -> Option<Self> {
+        let doc: Value = serde_json::from_str(&fs::read_to_string("composer.json").ok()?).ok()?;
+        Self::parse(doc.pointer("/extra/ai-olympus/jira/project")?.as_str()?)
+    }
+    fn jql(&self) -> String {
+        format!(
+            "project = \"{}\" AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
+            self.key
+        )
+    }
+    fn accepts(&self, item: &Value) -> bool {
+        item["fields"]["project"]["key"] == self.key
+            && item["key"]
+                .as_str()
+                .and_then(|k| k.split_once('-'))
+                .is_some_and(|(key, n)| {
+                    key == self.key && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())
+                })
+            && item["self"]
+                .as_str()
+                .and_then(|s| Url::parse(s).ok())
+                .is_some_and(|u| u.origin().ascii_serialization() == self.site)
+    }
+}
+
+pub fn jira_project_url(raw: &str) -> Option<String> {
+    let project = JiraProject::parse(raw)?;
+    Some(format!("{}/browse/{}", project.site, project.key))
+}
+
 const GITHUB: &[&str] = &[
     "gh",
     "issue",
@@ -28,24 +81,16 @@ const GITHUB: &[&str] = &[
     "number,title,url",
 ];
 
-fn ticket(item: &Value, jira: bool) -> Option<(String, String)> {
-    let (key, title, link) = if jira {
-        let key = item["key"].as_str()?;
-        let mut u = Url::parse(item["self"].as_str()?).ok()?;
-        if u.scheme() != "https"
-            || !key
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-        {
+fn ticket(item: &Value, project: Option<&JiraProject>) -> Option<(String, String)> {
+    let (key, title, link) = if let Some(project) = project {
+        if !project.accepts(item) {
             return None;
         }
-        u.set_query(None);
-        u.set_fragment(None);
-        u.set_path(&format!("/browse/{key}"));
+        let key = item["key"].as_str()?;
         (
             key.to_owned(),
             item["fields"]["summary"].as_str()?,
-            u.to_string(),
+            format!("{}/browse/{key}", project.site),
         )
     } else {
         (
@@ -62,8 +107,26 @@ fn ticket(item: &Value, jira: bool) -> Option<(String, String)> {
     })
 }
 
-async fn assigned(jira: bool) -> Option<Vec<(String, String)>> {
-    let args = if jira { JIRA } else { GITHUB };
+async fn assigned(project: Option<&JiraProject>) -> Option<Tickets> {
+    let jql;
+    let args: &[&str] = if let Some(project) = project {
+        jql = project.jql();
+        &[
+            "acli",
+            "jira",
+            "workitem",
+            "search",
+            "--jql",
+            &jql,
+            "--fields",
+            "key,summary,project",
+            "--limit",
+            "100",
+            "--json",
+        ]
+    } else {
+        GITHUB
+    };
     let result = Process::new(args.to_vec())
         .timeout(12.seconds())
         .run()
@@ -73,7 +136,12 @@ async fn assigned(jira: bool) -> Option<Vec<(String, String)>> {
         return None;
     }
     let items: Vec<Value> = serde_json::from_str(&result.output()).ok()?;
-    items.iter().map(|item| ticket(item, jira)).collect()
+    Some(
+        items
+            .iter()
+            .filter_map(|item| ticket(item, project))
+            .collect(),
+    )
 }
 
 type Tickets = Vec<(String, String)>;
@@ -90,10 +158,11 @@ impl Ui {
     pub(super) async fn quick(&mut self) -> ResultOf<Option<Job>> {
         self.sequence += 1;
         let id = self.sequence;
-        self.emit(json!({"type":"page","id":id,"title":"Vyřešit úkol","input":true}))
+        let project = JiraProject::local();
+        self.emit(json!({"type":"page","id":id,"title":"Vyřešit úkol","input":true,"jiraProject":project.as_ref().map(|p|&p.key)}))
             .await?;
-        let jira = assigned(true);
-        let github = assigned(false);
+        let jira = async { assigned(Some(project.as_ref()?)).await };
+        let github = assigned(None);
         tokio::pin!(jira, github);
         let mut lists = [None, None];
         loop {
@@ -123,24 +192,54 @@ impl Ui {
 mod tests {
     use super::*;
     #[test]
+    fn jira_requires_an_explicit_site_and_project() {
+        for raw in [
+            "",
+            "APP",
+            "https://tracker.example.test/",
+            "https://tracker.example.test/browse/APP%22",
+            "https://tracker.example.test/projects/A%20OR%20B",
+        ] {
+            assert!(jira_project_url(raw).is_none());
+        }
+        assert_eq!(
+            jira_project_url("https://tracker.example.test/browse/APP-53?view=board").as_deref(),
+            Some("https://tracker.example.test/browse/APP")
+        );
+    }
+    #[test]
     fn only_assigned_open_tickets_are_requested_and_routed() {
-        assert!(JIRA.contains(
-            &"assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
-        ));
+        let project =
+            JiraProject::parse("https://tracker.example.test/jira/software/projects/APP/boards/22")
+                .unwrap();
+        assert_eq!(
+            project.jql(),
+            r#"project = "APP" AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"#
+        );
         assert!(
             GITHUB
                 .windows(4)
                 .any(|a| a == ["--assignee", "@me", "--state", "open"])
         );
-        let j = json!({"key":"APP-52","self":"https://tracker.example.test/rest/api/3/issue/123","fields":{"summary":"Bug"}});
+        let j = json!({"key":"APP-52","self":"https://tracker.example.test/rest/api/3/issue/123","fields":{"summary":"Bug","project":{"key":"APP"}}});
+        assert!(project.accepts(&j));
+        for (path, value) in [
+            ("/key", "APPX-52"),
+            ("/fields/project/key", "OTHER"),
+            ("/self", "https://other.example.test/rest/api/3/issue/123"),
+        ] {
+            let mut other = j.clone();
+            *other.pointer_mut(path).unwrap() = json!(value);
+            assert!(ticket(&other, Some(&project)).is_none());
+        }
         assert_eq!(
-            ticket(&j, true).unwrap().1,
+            ticket(&j, Some(&project)).unwrap().1,
             "https://tracker.example.test/browse/APP-52"
         );
         let g = json!({"number":42,"title":"Fix","url":"https://github.com/x/y/issues/42"});
-        assert_eq!(ticket(&g, false).unwrap().0, "#42    Fix");
-        assert!(ticket(&json!({}), false).is_none());
-        let lists = [None, Some(vec![ticket(&g, false).unwrap()])];
+        assert_eq!(ticket(&g, None).unwrap().0, "#42    Fix");
+        assert!(ticket(&json!({}), None).is_none());
+        let lists = [None, Some(vec![ticket(&g, None).unwrap()])];
         assert_eq!(selection("0:0", &lists), None);
         assert_eq!(
             selection("1:0", &lists),

@@ -131,6 +131,36 @@ impl Cockpit {
         title: &str,
         cx: &mut Context<Self>,
     ) -> Div {
+        if index == 0 && self.page["jiraProject"].is_null() {
+            return div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .text_size(px(18.))
+                        .font_weight(FontWeight::BOLD)
+                        .child("Jira"),
+                )
+                .child(
+                    div()
+                        .text_color(rgb(MUTED))
+                        .child("V nastavení na záložce Projekt vložte odkaz na projekt v Jiře."),
+                )
+                .child(
+                    div()
+                        .id("configure-jira")
+                        .cursor_pointer()
+                        .text_color(rgb(ACCENT))
+                        .child("Nastavit projekt v Jiře  →")
+                        .on_click(cx.listener(|s, _, _, _| {
+                            s.workspace.next = Some(7);
+                            s.back();
+                        })),
+                );
+        }
         let tasks = self.page.get(source);
         let labels = tasks.and_then(Value::as_array);
         let detail = match tasks {
@@ -446,7 +476,15 @@ impl Cockpit {
                         .flex_1()
                         .min_h_0()
                         .gap(px(20.))
-                        .child(self.task_list("jira", 0, "Jira", cx))
+                        .child(self.task_list(
+                            "jira",
+                            0,
+                            &format!(
+                                "Jira · {}",
+                                self.page["jiraProject"].as_str().unwrap_or_default()
+                            ),
+                            cx,
+                        ))
                         .child(self.task_list("github", 1, "GitHub issues · tento projekt", cx)),
                 )
             })
