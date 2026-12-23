@@ -2,6 +2,7 @@
 
 declare(strict_types = 1);
 
+use Pekral\AiOlympus\TuiCommand;
 use Symfony\Component\Process\Process;
 use Tests\Support\GraphFixture;
 
@@ -95,7 +96,10 @@ SH);
     'Claude skill' => ['claude', "1\n/agent-voice", '.claude/skills/agent-voice/SKILL.md', '1: </agent-voice '],
     'Claude workflow' => ['claude', "3\n/do-it", '.claude/commands/do-it.md', '1: </do-it '],
     'Codex agent' => ['codex', "2\n/april", '.codex/agents/april.toml', '1: <Use the april subagent for this task: '],
-    'Codex orchestrator' => ['codex', "2\n/krang", '.codex/agents/krang.toml', '1: <Hold the krang role in the root session. Follow .codex/agents/krang.toml for this task: '],
+    'Codex orchestrator' => ['codex', "2\n/krang", '.codex/agents/krang.toml',
+        '1: '
+            . '<Hold the krang role in the root session. Follow .codex/agents/krang.toml for this task: ',
+    ],
     'Codex skill' => ['codex', "1\n/agent-voice", '.agents/skills/agent-voice/SKILL.md', '1: <$agent-voice '],
     'Codex workflow' => ['codex', "3\n/do-it", '.codex/commands/do-it.md', '1: <Follow .codex/commands/do-it.md with these arguments: '],
 ]);
@@ -243,12 +247,13 @@ it(
         installerWriteFile($file, <<<'SH'
 #!/bin/sh
 if [ "$1 $2" = "debug models" ]; then
-	echo '{"models":[{"slug":"internal-only","visibility":"hide"},{"slug":"sample-codex","visibility":"list","supported_reasoning_levels":[{"effort":"light"},{"effort":"high"}]}]}'
+	printf '%s%s\n' '{"models":[{"slug":"internal-only","visibility":"hide"},{"slug":"sample-codex","visibility":"list",' \
+	'"supported_reasoning_levels":[{"effort":"light"},{"effort":"high"}]}]}'
 elif [ "$1" = "--print" ]; then
 	read -r message
 	case "$message" in *initialize*) ;; *) exit 2 ;; esac
 	echo '{"type":"system"}'
-	echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"sample-claude","supportedEffortLevels":["light","high"]}]}}}'
+	echo '{"type":"control_response","response":{"response":{"models":[{"value":"sample-claude","supportedEffortLevels":["light","high"]}]}}}'
 else
 	printf 'invoked:'
 	printf ' <%s>' "$@"
@@ -274,10 +279,23 @@ SH);
             ->not->toContain('internal-only');
     },
 )->with([
-    ['claude', 'https://github.com/acme/demo/issues/42#issuecomment-123', '<--model> <sample-claude> <--effort> <high> <--agent> <krang> </prepare-issue-for-merge '],
-    ['codex', 'https://acme.atlassian.net/jira/software/projects/DEV?selectedIssue=DEV-12&foo=1', '<--model> <sample-codex> <-c> <model_reasoning_effort="high"> <Hold the krang role in the root session. Follow .codex/commands/prepare-issue-for-merge.md in full and dispatch the registered specialists. Arguments: '],
+    ['claude',
+        'https://github.com/acme/demo/issues/42#issuecomment-123',
+        '<--model> <sample-claude> <--effort> <high> <--agent> <krang> </prepare-issue-for-merge ',
+    ],
+    ['codex',
+        'https://acme.atlassian.net/jira/software/projects/DEV?selectedIssue=DEV-12&foo=1',
+        '<--model> <sample-codex> <-c> <model_reasoning_effort="high"> '
+            . '<Hold the krang role in the root session. Follow .codex/commands/prepare-issue-for-merge.md '
+            . 'in full and dispatch the registered specialists. Arguments: ',
+    ],
     ['claude', 'https://github.com/acme/demo/pull/42', '<--model> <sample-claude> <--effort> <high> <--agent> <krang> </report-code-review ', true],
-    ['codex', 'https://github.com/acme/demo/pull/123/files?diff=split#diff-ab', '<--model> <sample-codex> <-c> <model_reasoning_effort="high"> <Hold the krang role in the root session. Follow .codex/commands/report-code-review.md in full and dispatch the registered specialists. Arguments: ', true],
+    ['codex',
+        'https://github.com/acme/demo/pull/123/files?diff=split#diff-ab',
+        '<--model> <sample-codex> <-c> <model_reasoning_effort="high"> '
+            . '<Hold the krang role in the root session. Follow .codex/commands/report-code-review.md '
+            . 'in full and dispatch the registered specialists. Arguments: ', true,
+    ],
 ]);
 
 it('requires an explicit Yes to exit with Esc and keeps the current screen on No', function (): void {
@@ -373,9 +391,9 @@ SH);
                 throw new RuntimeException("Timed out waiting for $marker after $output");
             }
 
-            $chunk = fread($pipes[1], 8192);
+            $chunk = fread($pipes[1], 8_192);
 
-            if ($chunk === false || $chunk === '') {
+            if ((string) $chunk === '') {
                 throw new RuntimeException("Terminal closed before $marker");
             }
 
@@ -408,3 +426,50 @@ SH);
         ->and($result)->toContain('decision: no')
         ->and($dashboard)->toContain('QUICK ACTIONS');
 })->with([['claude', '1'], ['codex', '2']])->skip(PHP_OS_FAMILY === 'Windows' || !is_executable('/bin/stty'));
+
+it('returns from a cancelled review and keeps the selected session in the catalog', function (): void {
+    $root = installerCreateProjectRoot();
+    $directory = getcwd();
+    $path = getenv('PATH');
+    $home = getenv('AI_OLYMPUS_HOME');
+    tuiReviewFixture($root);
+    $keys = fopen('php://memory', 'w+');
+    assert(is_resource($keys));
+    fwrite($keys, "2\n2\n2\nv\nbad\nhttps://github.com/acme/demo/pull/42\nn\n/krang\n1\n\e\n\e\n\e\n2\n");
+    rewind($keys);
+    chdir($root);
+    putenv('PATH=' . $root);
+    putenv('AI_OLYMPUS_HOME=' . $root);
+    ob_start();
+
+    try {
+        TuiCommand::run(dirname(__DIR__), $keys);
+        $output = (string) ob_get_contents();
+        $started = is_file($root . '/unexpected');
+    } finally {
+        ob_end_clean();
+        fclose($keys);
+        putenv($path === false ? 'PATH' : 'PATH=' . $path);
+        putenv($home === false ? 'AI_OLYMPUS_HOME' : 'AI_OLYMPUS_HOME=' . $home);
+        chdir((string) $directory);
+        installerRemoveDirectory($root);
+    }
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain('Invalid pull request URL', 'Cancelled', 'Claude Code: claude --agent krang', 'Exit AI Olympus?')
+        ->and(substr_count($output, 'Codex · fixture · high'))->toBeGreaterThan(1);
+});
+
+function tuiReviewFixture(string $root): void
+{
+    tuiInstallKrang($root, 'codex', 'report-code-review');
+    installerWriteFile($root . '/codex', <<<'SH'
+#!/bin/sh
+if [ "$1" = debug ]; then
+    echo '{"models":[{"slug":"fixture","supported_reasoning_levels":[{"effort":"high"}]}]}'
+else
+    echo started > unexpected
+fi
+SH);
+    chmod($root . '/codex', 0755);
+}

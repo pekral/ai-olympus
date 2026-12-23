@@ -31,22 +31,14 @@ final readonly class TuiSession
         while (true) {
             $cursor = $terminal->pick('Choose model   /   ' . $provider->label(), ['CLI default', ...$names], $cursor);
 
-            if ($cursor === null) {
-                return null;
-            }
-
-            if ($cursor === 0) {
-                return new self($provider);
+            if ($cursor === null || $cursor === 0) {
+                return $cursor === null ? null : new self($provider);
             }
 
             $model = $names[$cursor - 1];
             $levels = $models[$model];
 
-            if ($levels === []) {
-                return new self($provider, $model);
-            }
-
-            $level = $terminal->pick('Effort   /   ' . $model, ['Model default', ...$levels]);
+            $level = $levels === [] ? 0 : $terminal->pick('Effort   /   ' . $model, ['Model default', ...$levels]);
 
             if ($level !== null) {
                 return new self($provider, $model, $levels[$level - 1] ?? null);
