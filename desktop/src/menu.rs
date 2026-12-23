@@ -4,13 +4,23 @@ use std::borrow::Cow;
 pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        Ok((path == "mark.svg")
-            .then(|| Cow::Borrowed(include_bytes!("../assets/mark.svg").as_slice())))
+        Ok(ASSETS
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, data)| Cow::Borrowed(*data)))
     }
     fn list(&self, _: &str) -> gpui::Result<Vec<SharedString>> {
-        Ok(vec!["mark.svg".into()])
+        Ok(ASSETS.iter().map(|(name, _)| (*name).into()).collect())
     }
 }
+const ASSETS: &[(&str, &[u8])] = &[
+    ("mark.svg", include_bytes!("../assets/mark.svg")),
+    ("success.svg", include_bytes!("../assets/success.svg")),
+    ("info.svg", include_bytes!("../assets/info.svg")),
+    ("warning.svg", include_bytes!("../assets/warning.svg")),
+    ("error.svg", include_bytes!("../assets/error.svg")),
+    ("close.svg", include_bytes!("../assets/close.svg")),
+];
 pub fn logo(size: f32, progress: f32) -> Div {
     let spin = 1. - (1. - (progress * 1.7).min(1.)).powi(3);
     let dot = ((progress - 0.18) * 2.5).clamp(0., 1.);
@@ -72,7 +82,7 @@ impl Cockpit {
                     .child("Cockpit"),
             )
     }
-    fn options(&self, cx: &App) -> Vec<(usize, String)> {
+    pub fn options(&self, cx: &App) -> Vec<(usize, String)> {
         let query = self.input.read(cx).value().to_lowercase();
         self.page["options"]
             .as_array()
@@ -128,36 +138,38 @@ impl Cockpit {
             .min_h_0()
             .flex()
             .flex_col()
-            .px(px(56.))
+            .px(px(if self.dashboard() { 32. } else { 56. }))
             .pb(px(26.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(77.))
-                    .when(cfg!(target_os = "macos"), |d| d.pl(px(56.)))
-                    .flex_none()
-                    .gap(px(12.))
-                    .border_b_1()
-                    .border_color(rgb(LINE))
-                    .child(logo(36., 1.))
-                    .child(
-                        div()
-                            .text_size(crate::font_px(22.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("Cockpit"),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_right()
-                            .text_color(rgb(MUTED))
-                            .text_size(crate::font_px(16.))
-                            .child(self.timeline.directory.clone()),
-                    ),
-            )
+            .when(!self.dashboard(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(px(77.))
+                        .when(cfg!(target_os = "macos"), |d| d.pl(px(56.)))
+                        .flex_none()
+                        .gap(px(12.))
+                        .border_b_1()
+                        .border_color(rgb(LINE))
+                        .child(logo(36., 1.))
+                        .child(
+                            div()
+                                .text_size(crate::font_px(22.))
+                                .font_weight(FontWeight::BOLD)
+                                .child("Cockpit"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_right()
+                                .text_color(rgb(MUTED))
+                                .text_size(crate::font_px(16.))
+                                .child(self.timeline.directory.clone()),
+                        ),
+                )
+            })
             .when(provider, |d| {
                 d.child(
                     div()
@@ -329,6 +341,16 @@ impl Cockpit {
         }
         if !self.skip && self.started.elapsed().as_secs_f32() < 1.5 {
             self.skip = true;
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        if key.key == "escape" && self.toast.take().is_some() {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        if (self.dashboard() || self.page.is_null()) && self.workspace_key(key, window, cx) {
             cx.stop_propagation();
             cx.notify();
             return;

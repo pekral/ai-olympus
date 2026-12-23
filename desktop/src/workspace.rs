@@ -1,0 +1,638 @@
+use super::*;
+use std::time::Instant;
+use timeline::{Row, agent};
+
+#[derive(Default, PartialEq)]
+enum Panel {
+    #[default]
+    Feed,
+    Results,
+    Settings,
+    History(usize),
+    Stop(Option<usize>),
+}
+
+pub struct Workspace {
+    pub project: Value,
+    pub next: Option<usize>,
+    pub recipient: Option<String>,
+    cancel: async_channel::Sender<()>,
+    panel: Panel,
+    history: Vec<Timeline>,
+    search: Entity<InputState>,
+    searching: bool,
+    left: Option<bool>,
+    right: Option<bool>,
+    since: Instant,
+    ticking: bool,
+}
+
+impl Workspace {
+    pub fn right_visible(&self, w: &Window) -> bool {
+        self.right.unwrap_or(w.viewport_size().width >= px(1050.))
+    }
+    pub fn new(
+        cancel: async_channel::Sender<()>,
+        window: &mut Window,
+        cx: &mut Context<Cockpit>,
+    ) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Hledat ve zprávách…"));
+        cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
+        Self {
+            project: Value::Null,
+            next: None,
+            recipient: None,
+            cancel,
+            panel: Panel::Feed,
+            history: vec![],
+            search,
+            searching: false,
+            left: None,
+            right: None,
+            since: Instant::now(),
+            ticking: false,
+        }
+    }
+    pub fn reset(&mut self, t: &mut Timeline) {
+        if !t.rows.is_empty() {
+            self.history.insert(0, std::mem::take(t));
+            self.history.truncate(5);
+        }
+        self.since = Instant::now();
+        self.panel = Panel::Feed;
+        self.recipient = None;
+        self.searching = false;
+    }
+}
+fn row() -> Div {
+    div().flex().items_center().gap(px(12.))
+}
+fn column() -> Div {
+    div().flex().flex_col().min_h_0().min_w_0()
+}
+fn small() -> Div {
+    div().text_color(rgb(MUTED)).text_size(px(14.))
+}
+fn heading() -> Div {
+    div().font_weight(FontWeight::BOLD).text_size(px(20.))
+}
+fn button(id: &'static str, label: impl IntoElement) -> Stateful<Div> {
+    row()
+        .id(id)
+        .cursor_pointer()
+        .rounded(px(9.))
+        .px(px(12.))
+        .py(px(8.))
+        .text_size(px(15.))
+        .hover(|s| s.bg(rgb(0x282e29)))
+        .child(label)
+}
+fn action(id: &'static str, label: &'static str) -> Stateful<Div> {
+    button(id, label)
+        .bg(rgb(GREEN))
+        .text_color(rgb(0x142004))
+        .font_weight(FontWeight::BOLD)
+        .justify_center()
+        .hover(|s| s.bg(rgb(0xc5ff75)))
+}
+fn divider() -> Div {
+    div().h(px(1.)).bg(rgb(LINE)).my(px(14.))
+}
+impl Cockpit {
+    pub fn dashboard(&self) -> bool {
+        self.page["options"][0] == "Vyřešit úkol"
+    }
+    fn change_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        self.workspace.panel = panel;
+        self.workspace.searching = false;
+        self.scroll = ScrollHandle::new();
+        if self.workspace.panel == Panel::Feed {
+            self.input.update(cx, |i, cx| i.focus(window, cx));
+        } else {
+            self.focus.focus(window);
+        }
+        cx.notify();
+    }
+    fn find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.change_panel(Panel::Feed, w, cx);
+        if self.page.is_null() {
+            self.workspace.searching = true;
+            self.workspace.search.update(cx, |i, cx| {
+                i.set_value("", w, cx);
+                i.focus(w, cx)
+            });
+        }
+    }
+    pub fn workspace_key(
+        &mut self,
+        key: &Keystroke,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if (key.modifiers.platform || key.modifiers.control) && key.key == "k" {
+            self.find(w, cx);
+            return true;
+        }
+        if self.workspace.searching && key.key == "enter" {
+            self.change_panel(Panel::Feed, w, cx);
+            return true;
+        }
+        if self.workspace.searching || !matches!(self.workspace.panel, Panel::Feed | Panel::Results)
+        {
+            if key.key == "escape" {
+                self.change_panel(Panel::Feed, w, cx);
+                return true;
+            }
+            return !self.workspace.searching;
+        }
+        false
+    }
+    fn navigate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if self.dashboard() {
+            self.select(index, w, cx)
+        } else {
+            self.change_panel(Panel::Stop(Some(index)), w, cx)
+        }
+    }
+    fn navigation(&self, cx: &mut Context<Self>) -> Div {
+        let live = self.page.is_null();
+        let sidebar = column()
+            .w(px(235.))
+            .flex_none()
+            .bg(rgb(0x101111))
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .p(px(16.));
+        sidebar.child(
+            div().id("navigation").overflow_y_scroll().child(
+                column()
+                    .gap(px(6.))
+                    .child(
+                        action("new", "＋   Nový úkol")
+                            .on_click(cx.listener(|s, _, w, cx| s.navigate(0, w, cx))),
+                    )
+                    .child(
+                        button("overview", "▦   Přehled")
+                            .mt(px(12.))
+                            .when(!live, |d| d.text_color(rgb(GREEN)))
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.change_panel(
+                                    if s.dashboard() {
+                                        Panel::Feed
+                                    } else {
+                                        Panel::Stop(None)
+                                    },
+                                    w,
+                                    cx,
+                                )
+                            })),
+                    )
+                    .child(
+                        button("review", "⑂   Kontrola PR")
+                            .on_click(cx.listener(|s, _, w, cx| s.navigate(1, w, cx))),
+                    )
+                    .when(live, |d| {
+                        d.child(small().mt(px(20.)).child("AKTIVNÍ RELACE")).child(
+                            button(
+                                "current",
+                                div().truncate().child(self.timeline.session.clone()),
+                            )
+                            .bg(rgb(0x1c291b))
+                            .text_color(rgb(GREEN))
+                            .on_click(
+                                cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
+                            ),
+                        )
+                    })
+                    .child(small().mt(px(20.)).child("HISTORIE OKNA"))
+                    .when(self.workspace.history.is_empty(), |d| {
+                        d.child(small().child("Zatím žádné relace"))
+                    })
+                    .children(self.workspace.history.iter().enumerate().map(|(i, t)| {
+                        div()
+                            .id(("history", i))
+                            .truncate()
+                            .py(px(6.))
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(rgb(GREEN)))
+                            .child(t.session.clone())
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                s.change_panel(Panel::History(i), w, cx)
+                            }))
+                    }))
+                    .child(divider())
+                    .child(
+                        button("catalog", "Agenti a dovednosti")
+                            .on_click(cx.listener(|s, _, w, cx| s.navigate(2, w, cx))),
+                    )
+                    .child(button("config", "Nastavení projektu").on_click(
+                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
+                    )),
+            ),
+        )
+    }
+    fn team(&self, cx: &mut Context<Self>) -> Div {
+        let t = &self.timeline;
+        let mut names = vec![];
+        for name in std::iter::once(&t.lead)
+            .chain(t.agents.iter())
+            .chain(t.rows.iter().filter_map(|r| {
+                if let Row::Agent { name, .. } = r {
+                    Some(name)
+                } else {
+                    None
+                }
+            }))
+        {
+            if !name.is_empty() && !names.contains(name) {
+                names.push(name.clone())
+            }
+        }
+        let profile = self.workspace.project["profile"]
+            .as_str()
+            .unwrap_or("")
+            .split('·');
+        let live = self.page.is_null();
+        column()
+            .w(px(272.))
+            .flex_none()
+            .bg(rgb(0x101111))
+            .border_l_1()
+            .border_color(rgb(LINE))
+            .px(px(18.))
+            .py(px(24.))
+            .child(
+                div()
+                    .id("team")
+                    .overflow_y_scroll()
+                    .when(live, |d| {
+                        d.child(heading().child("Tým"))
+                            .child(small().child(t.status()))
+                            .children(names.into_iter().enumerate().map(|(i, name)| {
+                                let (title, avatar, role) = agent(&name);
+                                let state = if t.agents.contains(&name) {
+                                    "Pracuje"
+                                } else if name == t.lead {
+                                    if t.ready || t.request > 0 {
+                                        "Čeká"
+                                    } else {
+                                        "Řídí úkol"
+                                    }
+                                } else {
+                                    "Neaktivní"
+                                };
+                                row()
+                                    .id(("agent", i))
+                                    .py(px(12.))
+                                    .cursor_pointer()
+                                    .hover(|d| d.bg(rgb(0x1c291b)))
+                                    .child(avatar)
+                                    .child(
+                                        column()
+                                            .flex_1()
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .child(title),
+                                            )
+                                            .child(small().child(role)),
+                                    )
+                                    .child(
+                                        small()
+                                            .text_size(px(12.))
+                                            .when(state != "Neaktivní", |d| {
+                                                d.text_color(rgb(GREEN))
+                                            })
+                                            .child(state),
+                                    )
+                                    .on_click(cx.listener(move |s, _, w, cx| {
+                                        s.workspace.recipient = Some(name.clone());
+                                        s.change_panel(Panel::Feed, w, cx)
+                                    }))
+                            }))
+                            .child(divider())
+                    })
+                    .child(heading().mb(px(10.)).child(if live {
+                        "Relace"
+                    } else {
+                        "Nastavení AI"
+                    }))
+                    .children(["Provider", "Model", "Úsilí"].into_iter().zip(profile).map(
+                        |(k, v)| {
+                            row().py(px(6.)).child(small().child(k)).child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_right()
+                                    .text_size(px(14.))
+                                    .child(v.trim().to_owned()),
+                            )
+                        },
+                    ))
+                    .child(divider())
+                    .when(!live, |d| {
+                        d.child(
+                            button("provider", "Změnit AI")
+                                .on_click(cx.listener(|s, _, w, cx| s.select(6, w, cx))),
+                        )
+                    })
+                    .child(button("project", "Nastavení projektu").on_click(
+                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
+                    )),
+            )
+    }
+    fn conversation(&self, right: bool, cx: &mut Context<Self>) -> Div {
+        let t = &self.timeline;
+        let result = self.workspace.panel == Panel::Results;
+        let q = if self.workspace.searching {
+            self.workspace.search.read(cx).value().to_lowercase()
+        } else {
+            String::new()
+        };
+        let elapsed = self.workspace.since.elapsed().as_secs();
+        let last = t
+            .rows
+            .iter()
+            .rposition(|r| matches!(r, Row::Agent { lead: true, .. }));
+        let rows = t
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| (!result || (t.ready && last == Some(*i))) && r.matches(&q))
+            .map(|(_, r)| r.render())
+            .collect::<Vec<_>>();
+        column()
+            .flex_1()
+            .p(px(26.))
+            .child(
+                row()
+                    .child(
+                        heading()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(24.))
+                            .child(t.session.clone()),
+                    )
+                    .child(
+                        small()
+                            .text_color(rgb(GREEN))
+                            .child(if t.ready || t.request != 0 {
+                                "Čeká"
+                            } else {
+                                "Probíhá"
+                            }),
+                    )
+                    .child(small().child(format!("{:02}:{:02}", elapsed / 60, elapsed % 60)))
+                    .child(button("stop", "□  Zastavit").bg(rgb(0x1a1c1c)).on_click(
+                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Stop(None), w, cx)),
+                    )),
+            )
+            .child(
+                row()
+                    .mt(px(12.))
+                    .mb(px(20.))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(
+                        button("feed", "Časová osa")
+                            .when(!result, |d| d.text_color(rgb(GREEN)).border_b_2())
+                            .on_click(
+                                cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
+                            ),
+                    )
+                    .child(
+                        button("result", "Výsledky")
+                            .when(result, |d| d.text_color(rgb(GREEN)).border_b_2())
+                            .on_click(
+                                cx.listener(|s, _, w, cx| s.change_panel(Panel::Results, w, cx)),
+                            ),
+                    ),
+            )
+            .when(self.workspace.searching, |d| {
+                d.child(
+                    row()
+                        .mb(px(10.))
+                        .child(div().flex_1().child(Input::new(&self.workspace.search)))
+                        .child(button("end-search", "Esc").on_click(
+                            cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
+                        )),
+                )
+            })
+            .child(
+                div()
+                    .id("timeline")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .when(rows.is_empty(), |d| {
+                        d.child(small().child(if !q.is_empty() {
+                            "Žádné výsledky"
+                        } else if result {
+                            "Čekám na dokončení odpovědi…"
+                        } else {
+                            "Čekám na první zprávu…"
+                        }))
+                    })
+                    .children(rows),
+            )
+            .when(!t.prompt.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("question")
+                        .max_h(px(120.))
+                        .overflow_y_scroll()
+                        .text_color(rgb(GREEN))
+                        .child(t.prompt.clone()),
+                )
+            })
+            .when(!right && self.toast.is_some(), |d| d.pb(px(96.)))
+            .child(
+                column()
+                    .flex_none()
+                    .mt(px(12.))
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(rgb(0x536544))
+                    .bg(rgb(0x161916))
+                    .p(px(12.))
+                    .gap(px(10.))
+                    .child(
+                        Input::new(&self.input)
+                            .appearance(false)
+                            .font_family(FONT)
+                            .text_size(font_px(21.)),
+                    )
+                    .child(
+                        row()
+                            .child(small().child("Komu"))
+                            .child(
+                                button(
+                                    "recipient",
+                                    div().truncate().child(
+                                        self.workspace
+                                            .recipient
+                                            .as_ref()
+                                            .map(|n| format!("@{n}  ×"))
+                                            .unwrap_or_else(|| "Celý tým".into()),
+                                    ),
+                                )
+                                .on_click(cx.listener(
+                                    |s, _, w, cx| {
+                                        if s.workspace.recipient.take().is_none() {
+                                            s.workspace.right = Some(true)
+                                        }
+                                        s.input.update(cx, |i, cx| i.focus(w, cx));
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                            .child(
+                                small().flex_1().truncate().child(
+                                    self.workspace.project["profile"]
+                                        .as_str()
+                                        .unwrap_or("")
+                                        .split('·')
+                                        .next()
+                                        .unwrap_or("")
+                                        .to_owned(),
+                                ),
+                            )
+                            .child(
+                                action(
+                                    "send",
+                                    if t.approval {
+                                        "y / n  ↑"
+                                    } else {
+                                        "Odeslat  ↑"
+                                    },
+                                )
+                                .on_click(cx.listener(|s, _, w, cx| s.submit(w, cx))),
+                            ),
+                    ),
+            )
+    }
+    fn center(&self, right: bool, cx: &mut Context<Self>) -> Div {
+        let body = column().flex_1().p(px(30.)).gap(px(18.)).child(
+            button("return", "←  Zpět   Esc")
+                .on_click(cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx))),
+        );
+        match self.workspace.panel {
+            Panel::Settings => body.child(heading().child("Nastavení projektu")).child(
+                div().id("settings").overflow_y_scroll().child(
+                    self.workspace.project["settings"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned(),
+                ),
+            ),
+            Panel::History(i) => body.child(heading().child("Historie relace")).child(
+                div()
+                    .id("archive")
+                    .overflow_y_scroll()
+                    .children(self.workspace.history[i].rows.iter().map(Row::render)),
+            ),
+            Panel::Stop(next) => body
+                .child(heading().child("Zastavit aktuální relaci?"))
+                .child(
+                    small()
+                        .child("Práce agentů se přeruší. Zprávy zůstanou v historii tohoto okna."),
+                )
+                .child(
+                    row()
+                        .child(button("cancel", "Pokračovat v práci").on_click(
+                            cx.listener(|s, _, w, cx| s.change_panel(Panel::Feed, w, cx)),
+                        ))
+                        .child(action("confirm", "Zastavit").on_click(cx.listener(
+                            move |s, _, _, _| {
+                                s.workspace.next = next;
+                                let _ = s.workspace.cancel.try_send(());
+                            },
+                        ))),
+                ),
+            _ if self.dashboard() => self.menu(cx),
+            _ => self.conversation(right, cx),
+        }
+    }
+    pub fn workspace_view(&mut self, w: &Window, cx: &mut Context<Self>) -> Div {
+        let width = w.viewport_size().width;
+        let right = self.workspace.right_visible(w);
+        let left =
+            self.workspace.left.unwrap_or(width >= px(860.)) && (!right || width >= px(1010.));
+        if self.page.is_null() && !self.workspace.ticking {
+            self.workspace.ticking = true;
+            cx.spawn(async move |view, cx| {
+                Timer::after(std::time::Duration::from_secs(1)).await;
+                let _ = view.update(cx, |s, cx| {
+                    s.workspace.ticking = false;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        let project = std::path::Path::new(&self.timeline.directory)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        column()
+            .size_full()
+            .child(
+                row()
+                    .h(px(64.))
+                    .flex_none()
+                    .bg(rgb(0x101111))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .pl(px(if cfg!(target_os = "macos") { 102. } else { 20. }))
+                    .pr(px(16.))
+                    .child(menu::logo(30., 1.))
+                    .child(heading().child("Cockpit"))
+                    .child(small().flex_1().truncate().child(format!("/   {project}")))
+                    .child(
+                        button("left", "☰").on_click(cx.listener(move |s, _, _, cx| {
+                            s.workspace.left = Some(!left);
+                            if !left && width < px(1010.) {
+                                s.workspace.right = Some(false)
+                            }
+                            cx.notify()
+                        })),
+                    )
+                    .child(
+                        button(
+                            "find",
+                            if width > px(850.) {
+                                if cfg!(target_os = "macos") {
+                                    "Hledat   ⌘ K"
+                                } else {
+                                    "Hledat   Ctrl K"
+                                }
+                            } else {
+                                "Hledat"
+                            },
+                        )
+                        .on_click(cx.listener(|s, _, w, cx| s.find(w, cx))),
+                    )
+                    .child(
+                        button("right", "Tým").on_click(cx.listener(move |s, _, _, cx| {
+                            s.workspace.right = Some(!right);
+                            cx.notify()
+                        })),
+                    )
+                    .child(button("settings", "Nastavení").on_click(
+                        cx.listener(|s, _, w, cx| s.change_panel(Panel::Settings, w, cx)),
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .when(left, |d| d.child(self.navigation(cx)))
+                    .child(self.center(right, cx))
+                    .when(right, |d| d.child(self.team(cx))),
+            )
+    }
+}

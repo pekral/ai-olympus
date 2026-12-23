@@ -4,6 +4,7 @@ use serde_json::Value;
 
 #[derive(Default)]
 pub struct Timeline {
+    pub lead: String,
     pub session: String,
     pub directory: String,
     pub rows: Vec<Row>,
@@ -30,7 +31,22 @@ impl Timeline {
         let field = |key: &str| event[key].as_str().unwrap_or_default().to_owned();
         match event["type"].as_str().unwrap_or_default() {
             "open" => {
-                self.session = format!("{}  /  {}", field("project"), field("session"));
+                self.lead = field("lead");
+                self.session = event["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(24)
+                    .collect();
+                if field("text").chars().count() > 24 {
+                    self.session.push('…');
+                }
+                if self.session.trim().is_empty() {
+                    self.session = self.lead.clone();
+                }
                 self.rows.push(Row::User(field("text")));
             }
             "ready" => self.ready = true,
@@ -73,13 +89,13 @@ impl Timeline {
             0 if self.ready || self.request > 0 => "● Čekám na odpověď".into(),
             0 => "● Hlavní relace".into(),
             1 => format!("● Pracuje {}", self.agents[0]),
-            n @ 2..=4 => format!("●  {n} agenti pracují   ·   {}", self.agents.join(", ")),
-            n => format!("●  {n} agentů pracuje   ·   {}", self.agents.join(", ")),
+            n @ 2..=4 => format!("●  {n} agenti pracují"),
+            n => format!("●  {n} agentů pracuje"),
         }
     }
 }
 
-fn role(key: &str) -> Option<&'static str> {
+pub fn role(key: &str) -> Option<&'static str> {
     Some(match key {
         "krang" => "Koordinace",
         "leonardo" => "Kontrola kódu",
@@ -94,86 +110,93 @@ fn role(key: &str) -> Option<&'static str> {
     })
 }
 
+pub fn agent(name: &str) -> (String, Div, &'static str) {
+    let key = name
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .split(" #")
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let mut title = name.to_owned();
+    if let Some(first) = title.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    let portrait = div()
+        .flex_none()
+        .size(px(40.))
+        .rounded_full()
+        .overflow_hidden()
+        .bg(rgb(0x272a28))
+        .flex()
+        .items_center()
+        .justify_center();
+    let portrait = if role(&key).is_some() {
+        portrait.child(img(crate::avatar(&key)).size_full())
+    } else {
+        portrait.child(title.chars().next().unwrap_or('?').to_string())
+    };
+    (title, portrait, role(&key).unwrap_or("Agent"))
+}
 impl Row {
-    pub fn render(&self, compact: bool) -> Div {
-        let gutter = if compact { 72. } else { 95. };
-        let row = div().flex().px(px(4.)).pt(px(30.));
-        let label = div().w(px(gutter)).flex_none();
-        let minor = div()
-            .text_color(rgb(MUTED))
-            .text_size(crate::font_px(if compact { 14. } else { 18. }));
+    pub fn matches(&self, q: &str) -> bool {
+        q.is_empty()
+            || match self {
+                Self::User(t) | Self::Note(t) => t.to_lowercase().contains(q),
+                Self::Agent { name, text, .. } => {
+                    name.to_lowercase().contains(q) || text.to_lowercase().contains(q)
+                }
+            }
+    }
+    pub fn render(&self) -> Div {
+        let minor = div().text_color(rgb(MUTED)).text_size(px(14.));
         match self {
-            Self::User(text) => row
-                .pb(px(19.))
-                .border_b_1()
-                .border_color(rgb(LINE))
-                .child(
-                    label
-                        .text_color(rgb(MUTED))
-                        .font_weight(FontWeight::BOLD)
-                        .child("Vy"),
-                )
-                .child(div().min_w_0().flex_1().child(text.clone())),
-            Self::Note(text) => minor.ml(px(gutter + 4.)).mt(px(7.)).child(text.clone()),
+            Self::User(text) => div()
+                .rounded(px(12.))
+                .bg(rgb(0x191b1a))
+                .p(px(17.))
+                .mb(px(24.))
+                .child(minor.child("Vy"))
+                .child(div().mt(px(4.)).child(text.clone())),
+            Self::Note(text) => minor.mb(px(16.)).child(text.clone()),
             Self::Agent {
                 name,
                 lead,
                 time,
                 text,
             } => {
-                let key = name
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or_default()
-                    .split(" #")
-                    .next()
-                    .unwrap_or_default()
-                    .to_lowercase();
-                let color = if *lead || key == "donatello" {
-                    GREEN
-                } else {
-                    0xe7eaea
-                };
-                let role = role(&key);
-                let mut title = name.clone();
-                if let Some(first) = title.get_mut(0..1) {
-                    first.make_ascii_uppercase();
-                }
-                row.min_h(px(121.))
-                    .pr(px(11.))
-                    .child(label.when(role.is_some(), |d| {
-                        let path = crate::avatar(&key);
-                        d.child(img(path).size(px(if compact { 54. } else { 72. })))
-                    }))
+                let (title, portrait, _) = agent(name);
+                div()
+                    .flex()
+                    .gap(px(16.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .child(portrait)
+                            .child(div().flex_1().w(px(1.)).bg(rgb(LINE))),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
+                            .pb(px(28.))
                             .child(
                                 div()
                                     .flex()
+                                    .gap(px(12.))
                                     .items_center()
-                                    .gap(px(21.))
                                     .child(
                                         div()
-                                            .min_w(px(if compact { 120. } else { 173. }))
                                             .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(color))
+                                            .when(*lead, |d| d.text_color(rgb(GREEN)))
                                             .child(title),
                                     )
-                                    .child(minor.flex_1().child(role.unwrap_or(if *lead {
-                                        "Hlavní agent"
-                                    } else {
-                                        "Agent"
-                                    })))
-                                    .child(
-                                        div()
-                                            .text_size(crate::font_px(17.))
-                                            .text_color(rgb(MUTED))
-                                            .child(time.clone()),
-                                    ),
+                                    .child(minor.child(time.clone())),
                             )
-                            .child(div().mt(px(10.)).child(text.clone())),
+                            .child(div().mt(px(6.)).child(text.clone())),
                     )
             }
         }

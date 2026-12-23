@@ -48,7 +48,9 @@ fn provider_sessions() {
 fn exercise(provider: &str) {
     let (events, rx) = async_channel::bounded(256);
     let (tx, answers) = async_channel::bounded(16);
+    let (_stop, cancel) = async_channel::bounded(1);
     let backend = Backend {
+        cancel,
         root: concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into(),
         php: "php".into(),
         browser: Some("http://localhost:8000".into()),
@@ -57,6 +59,7 @@ fn exercise(provider: &str) {
     };
     let handle = std::thread::spawn(move || backend.run());
     let mut replies = vec![];
+    let mut notified = false;
     let mut resumed = false;
     let mut ready = false;
     let start = std::time::Instant::now();
@@ -93,7 +96,20 @@ fn exercise(provider: &str) {
                     "0"
                 }
             },
+            "toast" => {
+                assert_eq!(
+                    v["kind"],
+                    if provider == "claude" {
+                        "success"
+                    } else {
+                        "warning"
+                    }
+                );
+                notified = true;
+                continue;
+            }
             "resume" => {
+                assert!(notified);
                 assert_eq!(
                     v["text"],
                     if provider == "claude" {
