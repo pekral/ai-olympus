@@ -135,6 +135,11 @@ final class TuiTerminal
         }
     }
 
+    public static function plain(string $text): string
+    {
+        return (string) preg_replace('/[\x00-\x08\x0b-\x1f\x7f]|\xc2[\x80-\x9f]/', '', $text);
+    }
+
     private function selection(string $key, int $cursor, int $count): ?int
     {
         if ($key === 'enter') {

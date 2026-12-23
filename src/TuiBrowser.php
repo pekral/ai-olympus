@@ -132,7 +132,7 @@ final class TuiBrowser
         $title = $this->category . ($this->query === '' ? '' : '  /  ' . $this->query);
         $title .= $pages > 1 ? sprintf('   ·   Page %d/%d', $page + 1, $pages) : '';
         $this->terminal->clear();
-        echo $this->terminal->accent('  ▲  AI OLYMPUS'), "   /   $title\n\n";
+        echo $this->terminal->accent('  ▲  AI OLYMPUS'), TuiTerminal::plain("   /   $title\n\n");
         $this->panels($rows, $this->cursor % $size, $width >= 70);
         $help = $width < 70
             ? '↑↓ Move  ←→ Panels  Enter Open  / Find  Esc Back'
@@ -204,7 +204,7 @@ final class TuiBrowser
     private function item(array $item, int $index, int $cursor): string
     {
         $active = !$this->sidebar && $index === $cursor;
-        $label = sprintf(' %s %2d   %s', $active ? '›' : ' ', $index + 1, $item[1]);
+        $label = sprintf(' %s %2d   %s', $active ? '›' : ' ', $index + 1, TuiTerminal::plain($item[1]));
         $line = $active ? $this->terminal->accent($label) : $label;
 
         return $line . ($this->category === 'Search' ? '  ·  ' . $item[0] : '');
@@ -229,7 +229,7 @@ final class TuiBrowser
         while (true) {
             [$detail, $page] = $this->description($description, $usage, $status, $page);
             $this->terminal->clear();
-            echo $this->terminal->accent('  ▲  AI OLYMPUS'), "   /   $category   /   $name\n\n", $detail, "\n  ", $help, "\n  > ";
+            echo $this->terminal->accent('  ▲  AI OLYMPUS'), TuiTerminal::plain("   /   $category   /   $name\n\n" . $detail), "\n  ", $help, "\n  > ";
             $choice = $this->terminal->key();
 
             if (in_array($choice, ['n', 'p', 'up', 'down'], strict: true)) {

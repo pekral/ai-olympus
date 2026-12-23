@@ -89,7 +89,7 @@ final readonly class TuiLauncher
         $arguments = '';
 
         if ($label !== 'none') {
-            echo "\n", wordwrap($label, 76), "\nEsc cancels > ";
+            echo "\n", wordwrap(TuiTerminal::plain($label), 76), "\nEsc cancels > ";
             $arguments = $terminal->read(text: true);
 
             if (in_array($arguments, [null, "\e", "\x03"], strict: true) || ($arguments === '' && $category !== 'Skills')) {
@@ -127,7 +127,7 @@ final readonly class TuiLauncher
         $binary = $command[0];
         array_splice($command, 1, 0, $this->session->options());
         [$width] = $terminal->dimensions();
-        echo "\n", wordwrap(implode(' ', $command), max(20, min($width - 2, 76))), "\nRun now? [y/N] ";
+        echo "\n", wordwrap(TuiTerminal::plain(implode(' ', $command)), max(20, min($width - 2, 76))), "\nRun now? [y/N] ";
 
         if ($terminal->read(text: true) !== 'y') {
             return 'Cancelled';

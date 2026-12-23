@@ -472,17 +472,20 @@ it('navigates between pages, panels and settings while keeping cancelled changes
 
 it('opens local workspace queries and returns to the dashboard after an empty search', function (): void {
     $root = GraphFixture::repository();
+    installerWriteFile($root . "/src/\eRenderProbe\x07.php", '<?php class RenderProbe {}');
     symlink('/usr/bin/git', $root . '/git');
     $build = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus', 'graph', 'build'], $root);
 
     try {
         $build->mustRun();
-        $output = tuiRun($root, "1\n5\n\n6\n\n6\nUserService\n\n6\nDefinitelyMissingSymbol\n\n7\n\nq\n");
+        $output = tuiRun($root, "1\n5\n\n6\n\n6\nUserService\n\n6\nRenderProbe\n\n6\nDefinitelyMissingSymbol\n\n7\n\nq\n");
     } finally {
         installerRemoveDirectory($root);
     }
 
-    expect($output)->toContain('No runs recorded', 'src/UserService.php:7', 'No matches', 'No review memory entries');
+    expect($output)->toContain('No runs recorded', 'src/UserService.php:7', 'No matches', 'No review memory entries', 'RenderProbe')
+        ->and(str_contains($output, "\e"))->toBeFalse()
+        ->and(str_contains($output, "\x07"))->toBeFalse();
 });
 
 it('previews the tracker, URL and free-text routes before starting a task', function (): void {

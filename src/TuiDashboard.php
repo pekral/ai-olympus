@@ -39,6 +39,7 @@ final class TuiDashboard
 
             $this->render($sections, $section, $session);
 
+            $message = TuiTerminal::plain($message);
             echo $message === '' ? '' : "  $message\n", "  $line\n  ↑↓ Move   Enter Open   / Search   q Quit\n  > ";
             $key = $this->terminal->key();
 

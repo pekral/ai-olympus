@@ -13,7 +13,7 @@ enum TuiProvider: string
 
     public static function load(): self
     {
-        return self::preference()?->provider ?? self::Ask;
+        return self::preference()->provider ?? self::Ask;
     }
 
     public function label(): string

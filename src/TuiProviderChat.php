@@ -129,7 +129,7 @@ abstract class TuiProviderChat
     protected function show(mixed $message): void
     {
         if (is_string($message) && $message !== '') {
-            echo preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $message);
+            echo TuiTerminal::plain($message);
         }
     }
 
