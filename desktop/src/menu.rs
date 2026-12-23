@@ -91,21 +91,43 @@ impl Cockpit {
             .enumerate()
             .filter_map(|(i, v)| {
                 let s = v.as_str()?;
-                (self.page["options"].as_array()?.len() <= 5
+                (self.page["title"] == "Kontrola PR"
+                    || self.page["options"].as_array()?.len() <= 5
                     || s.to_lowercase().contains(query.trim()))
                 .then(|| (i, s.to_owned()))
             })
             .collect()
     }
     pub fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dashboard() && index == 7 {
+            self.open_settings(window, cx);
+            return;
+        }
         if let Some(id) = self.page["id"].as_u64() {
             let _ = self.answers.try_send((id, index.to_string()));
             self.page["id"] = Value::Null;
             self.input.update(cx, |i, cx| i.set_value("", window, cx));
         }
     }
+    fn submit_link(&mut self, cx: &mut Context<Self>) {
+        let link = self.input.read(cx).value();
+        if !cockpit_core::valid_review_link(link.trim()) {
+            self.flash(
+                Kind::Warning,
+                "Vložte platný odkaz na GitHub issue nebo pull request.",
+                cx,
+            );
+            return;
+        }
+        if let Some(id) = self.page["id"].as_u64() {
+            let _ = self.answers.try_send((id, format!("url:{}", link.trim())));
+            self.page["id"] = Value::Null;
+        }
+    }
     pub fn page_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page["input"] == true {
+        if self.page["title"] == "Kontrola PR" && !self.input.read(cx).value().trim().is_empty() {
+            self.submit_link(cx);
+        } else if self.page["input"] == true {
             if let Some(id) = self.page["id"].as_u64() {
                 let _ = self
                     .answers
@@ -129,6 +151,7 @@ impl Cockpit {
             .or(self.page["text"].as_str())
             .unwrap_or("Cockpit")
             .to_owned();
+        let review = title == "Kontrola PR";
         let provider = title == "Výběr AI providera";
         let detail = self.page["detail"].as_str().unwrap_or("").to_owned();
         let input = self.page["input"] == true;
@@ -223,7 +246,67 @@ impl Cockpit {
                         title
                     }),
             )
-            .when(!detail.is_empty(), |d| {
+            .when(review, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .rounded(px(14.))
+                        .bg(rgb(0x151b16))
+                        .border_1()
+                        .border_color(rgb(0x36472d))
+                        .p(px(18.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .child("Zadat přímo odkaz"),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .mt(px(12.))
+                                .gap(px(14.))
+                                .child(div().flex_1().min_w_0().child(
+                                    Input::new(&self.input).font_family(FONT).text_size(px(15.)),
+                                ))
+                                .child(
+                                    div()
+                                        .id("review-link")
+                                        .cursor_pointer()
+                                        .rounded(px(8.))
+                                        .bg(rgb(GREEN))
+                                        .text_color(rgb(0x142004))
+                                        .font_weight(FontWeight::BOLD)
+                                        .px(px(18.))
+                                        .py(px(8.))
+                                        .child("Pokračovat  →")
+                                        .on_click(cx.listener(|s, _, _, cx| s.submit_link(cx))),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .mt(px(24.))
+                        .mb(px(10.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(19.))
+                                .child("Otevřené GitHub issues"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .text_color(rgb(MUTED))
+                                .child(detail.clone()),
+                        ),
+                )
+            })
+            .when(!review && !detail.is_empty(), |d| {
                 d.child(
                     div()
                         .id("detail")

@@ -6,6 +6,7 @@ use gpui_component::{
 };
 use serde_json::{Value, json};
 mod menu;
+mod settings;
 mod workspace;
 
 mod timeline;
@@ -156,6 +157,8 @@ impl Cockpit {
                                     i.set_placeholder(
                                         if chat {
                                             "Zeptat se agenta…"
+                                        } else if event["title"] == "Kontrola PR" {
+                                            "Vložte odkaz na GitHub issue nebo pull request…"
                                         } else if event["input"] == true {
                                             "Napište zadání…"
                                         } else {
@@ -167,7 +170,8 @@ impl Cockpit {
                                     i.focus(window, cx)
                                 });
                                 if !chat {
-                                    if event["input"] != true
+                                    if event["title"] != "Kontrola PR"
+                                        && event["input"] != true
                                         && event["options"].as_array().is_none_or(|o| o.len() <= 5)
                                     {
                                         view.focus.focus(window);
