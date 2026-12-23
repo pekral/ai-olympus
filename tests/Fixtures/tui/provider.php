@@ -108,8 +108,10 @@ function tuiCodexTurn(): string
     }
 }
 
-if (in_array('--print', $argv, strict: true) || in_array('debug', $argv, strict: true)) {
-    if (in_array('--print', $argv, strict: true)) {
+$arguments = $argv ?? [];
+
+if (in_array('--print', $arguments, strict: true) || in_array('debug', $arguments, strict: true)) {
+    if (in_array('--print', $arguments, strict: true)) {
         fgets(STDIN);
         $models = [['value' => 'demo', 'supportedEffortLevels' => ['high']]];
         tuiEmit(['type' => 'control_response', 'response' => ['response' => ['models' => $models]]]);
@@ -118,8 +120,8 @@ if (in_array('--print', $argv, strict: true) || in_array('debug', $argv, strict:
     exit(0);
 }
 
-file_put_contents('received', implode(' ', $argv) . PHP_EOL);
-$claude = in_array('-p', $argv, strict: true);
+file_put_contents('received', implode(' ', $arguments) . PHP_EOL);
+$claude = in_array('-p', $arguments, strict: true);
 $prompt = $claude ? tuiReceive() : tuiCodexTurn();
 tuiDelta($claude, 'working');
 

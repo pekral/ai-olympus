@@ -63,6 +63,27 @@ it('uses a legacy provider preference only to preselect the first selection', fu
     expect($process->getOutput())->toContain('Choose AI provider', '›  2   Codex', 'model list unavailable');
 });
 
+it('validates stored model and effort before restoring a session', function (string $model, string $effort, bool $valid): void {
+    $root = installerCreateProjectRoot();
+    $home = getenv('AI_OLYMPUS_HOME');
+    $profile = ['provider' => 'codex', 'model' => $model, 'effort' => $effort];
+
+    try {
+        putenv('AI_OLYMPUS_HOME=' . $root);
+        installerWriteFile($root . '/tui-provider', json_encode($profile, JSON_THROW_ON_ERROR));
+        $preference = TuiProvider::preference();
+        expect($preference?->model)->toBe($valid ? $model : null)
+            ->and($preference?->effort)->toBe($valid ? $effort : null);
+    } finally {
+        putenv($home === false ? 'AI_OLYMPUS_HOME' : 'AI_OLYMPUS_HOME=' . $home);
+        installerRemoveDirectory($root);
+    }
+})->with([
+    ['gpt-5.4', 'high', true],
+    ['--invalid', 'high', false],
+    ['model', "high\ninvalid", false],
+]);
+
 it('rejects incomplete stored model configuration before starting a provider', function (): void {
     $root = installerCreateProjectRoot();
     installerWriteFile($root . '/preferences/tui-provider', '{"effort":"high","model":null,"provider":"codex"}' . PHP_EOL);
