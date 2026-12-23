@@ -16,7 +16,7 @@ final class TuiTerminal
 
     private ?string $resume = null;
 
-    private string $pending = '';
+    private readonly TuiKeyboard $keyboard;
 
     /**
      * @param resource $input
@@ -29,6 +29,7 @@ final class TuiTerminal
         private readonly bool $allowProcesses = true,
     )
     {
+        $this->keyboard = new TuiKeyboard($input);
         $interactive = $this->interactive && getenv('TERM') !== 'dumb';
         $this->color = $interactive && $this->supportsColor();
         $this->mode = $interactive && is_executable('/bin/stty') ? $this->stty('-g') : null;
@@ -152,11 +153,10 @@ final class TuiTerminal
 
     public function question(): ?string
     {
-        if (!str_starts_with($this->pending, '?')) {
+        if (!$this->keyboard->questionRequested()) {
             return null;
         }
 
-        $this->pending = substr($this->pending, 1);
         echo "\n  Ask during this turn   ·   Esc Cancel\n  > ";
         $question = $this->read(text: true);
 
@@ -169,18 +169,7 @@ final class TuiTerminal
             return;
         }
 
-        $read = [$this->input];
-        $write = $except = null;
-
-        if (stream_select($read, $write, $except, 0, 0) !== 1) {
-            return;
-        }
-
-        $this->pending .= (string) fread($this->input, 4096);
-
-        if (str_contains($this->pending, "\x03")) {
-            throw new TuiInterrupted($this->resume);
-        }
+        $this->keyboard->poll($this->resume);
     }
 
     public function read(bool $text = false): ?string
@@ -192,7 +181,7 @@ final class TuiTerminal
         }
 
         try {
-            return $this->readKeys($text);
+            return $this->keyboard->readKeys($text, $this->resume);
         } finally {
             if ($this->resume === null) {
                 $this->stty($this->mode);
@@ -236,108 +225,6 @@ final class TuiTerminal
         fclose($pipes[1]);
 
         return proc_close($process) === 0 ? $result : null;
-    }
-
-    private function readKeys(bool $text): ?string
-    {
-        $buffer = '';
-
-        while (($key = $this->nextKey()) !== false) {
-            $result = $this->control($key, $text, $buffer);
-
-            if ($result !== null) {
-                return $result;
-            }
-
-            $buffer = $this->append($key, $buffer);
-        }
-
-        return null;
-    }
-
-    private function nextKey(): string|false
-    {
-        if ($this->pending === '') {
-            return fgetc($this->input);
-        }
-
-        $key = $this->pending[0];
-        $this->pending = substr($this->pending, 1);
-
-        return $key;
-    }
-
-    private function control(string $key, bool $text, string $buffer): ?string
-    {
-        if ($key === "\n" || $key === "\r") {
-            return trim($buffer);
-        }
-
-        if ($key === "\x03" && $this->resume !== null) {
-            throw new TuiInterrupted($this->resume);
-        }
-
-        if ($key === "\x03") {
-            return $key;
-        }
-
-        if ($key === "\e") {
-            return $this->escape($text);
-        }
-
-        if (!$text && $buffer === '' && str_contains('qbnp', $key)) {
-            return $key;
-        }
-
-        return null;
-    }
-
-    private function escape(bool $text): ?string
-    {
-        $sequence = '';
-
-        for ($i = 0; $i < 2; $i++) {
-            if ($this->pending !== '') {
-                $sequence .= $this->nextKey();
-
-                continue;
-            }
-
-            $ready = [$this->input];
-            $write = $except = null;
-
-            if (stream_select($ready, $write, $except, 0, 60_000) !== 1) {
-                return "\e";
-            }
-
-            $sequence .= fgetc($this->input);
-        }
-
-        if (!$text && preg_match('/^[O\[][ABCD]$/', $sequence) === 1) {
-            return "\e[" . $sequence[1];
-        }
-
-        return null;
-    }
-
-    private function append(string $key, string $buffer): string
-    {
-        if ($key === "\x7f" || $key === "\x08") {
-            if ($buffer !== '') {
-                $buffer = (string) preg_replace('/.$/us', '', $buffer);
-                echo "\x08 \x08";
-            }
-
-            return $buffer;
-        }
-
-        if ($key < ' ') {
-            return $buffer;
-        }
-
-        echo $key;
-
-        return $buffer . $key;
     }
 
     /**
