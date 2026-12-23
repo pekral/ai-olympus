@@ -14,6 +14,9 @@ impl AssetSource for Assets {
     }
 }
 const ASSETS: &[(&str, &[u8])] = &[
+    ("gear.svg", include_bytes!("../assets/gear.svg")),
+    ("github.svg", include_bytes!("../assets/github.svg")),
+    ("jira.svg", include_bytes!("../assets/jira.svg")),
     ("mark.svg", include_bytes!("../assets/mark.svg")),
     ("success.svg", include_bytes!("../assets/success.svg")),
     ("info.svg", include_bytes!("../assets/info.svg")),
@@ -21,6 +24,29 @@ const ASSETS: &[(&str, &[u8])] = &[
     ("error.svg", include_bytes!("../assets/error.svg")),
     ("close.svg", include_bytes!("../assets/close.svg")),
 ];
+pub fn service(source: &str, label: &str) -> Div {
+    div()
+        .flex()
+        .gap(px(9.))
+        .items_center()
+        .child(if source == "jira" {
+            div()
+                .size(px(22.))
+                .flex_none()
+                .rounded(px(6.))
+                .bg(rgb(0xffffff))
+                .child(svg().path("jira.svg").size_full().text_color(rgb(0x1868db)))
+                .into_any_element()
+        } else {
+            svg()
+                .path("github.svg")
+                .flex_none()
+                .size(px(21.))
+                .text_color(rgb(0xffffff))
+                .into_any_element()
+        })
+        .child(label.to_owned())
+}
 pub fn logo(size: f32, progress: f32) -> Div {
     let spin = 1. - (1. - (progress * 1.7).min(1.)).powi(3);
     let dot = ((progress - 0.18) * 2.5).clamp(0., 1.);
@@ -99,10 +125,6 @@ impl Cockpit {
             .collect()
     }
     pub fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.dashboard() && index == 7 {
-            self.open_settings(window, cx);
-            return;
-        }
         if let Some(id) = self.page["id"].as_u64() {
             let _ = self.answers.try_send((id, index.to_string()));
             self.page["id"] = Value::Null;
@@ -142,7 +164,7 @@ impl Cockpit {
                     div()
                         .text_size(px(18.))
                         .font_weight(FontWeight::BOLD)
-                        .child("Jira"),
+                        .child(service("jira", "Jira")),
                 )
                 .child(
                     div()
@@ -155,10 +177,7 @@ impl Cockpit {
                         .cursor_pointer()
                         .text_color(rgb(ACCENT))
                         .child("Nastavit projekt v Jiře  →")
-                        .on_click(cx.listener(|s, _, _, _| {
-                            s.workspace.next = Some(7);
-                            s.back();
-                        })),
+                        .on_click(cx.listener(|s, _, w, cx| s.open_jira_settings(w, cx))),
                 );
         }
         let tasks = self.page.get(source);
@@ -185,7 +204,7 @@ impl Cockpit {
                 div()
                     .text_size(px(18.))
                     .font_weight(FontWeight::BOLD)
-                    .child(title.to_owned()),
+                    .child(service(source, title)),
             )
             .child(
                 div()
@@ -266,9 +285,9 @@ impl Cockpit {
             .min_h_0()
             .flex()
             .flex_col()
-            .px(px(if self.dashboard() { 32. } else { 56. }))
+            .px(px(if self.task_page() { 32. } else { 56. }))
             .pb(px(26.))
-            .when(!self.dashboard(), |d| {
+            .when(!self.task_page(), |d| {
                 d.child(
                     div()
                         .flex()
@@ -400,7 +419,7 @@ impl Cockpit {
                             div()
                                 .font_weight(FontWeight::BOLD)
                                 .text_size(px(19.))
-                                .child("Otevřené GitHub issues"),
+                                .child(service("github", "Otevřené GitHub issues")),
                         )
                         .child(
                             div()
@@ -538,7 +557,11 @@ impl Cockpit {
                         div()
                             .id("back")
                             .cursor_pointer()
-                            .child("←  Esc   Zpět")
+                            .child(if self.task_page() {
+                                "Esc   Ukončit"
+                            } else {
+                                "←  Esc   Zpět"
+                            })
                             .on_click(cx.listener(|this, _, _, _| this.back())),
                     )
                     .child(if input {
@@ -565,7 +588,7 @@ impl Cockpit {
             cx.notify();
             return;
         }
-        if (self.dashboard() || self.page.is_null()) && self.workspace_key(key, window, cx) {
+        if (self.task_page() || self.page.is_null()) && self.workspace_key(key, window, cx) {
             cx.stop_propagation();
             cx.notify();
             return;

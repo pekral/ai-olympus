@@ -156,7 +156,7 @@ impl Cockpit {
                                 view.draft = None;
                                 view.scroll = ScrollHandle::new();
                                 let directory = std::mem::take(&mut view.timeline.directory);
-                                view.workspace.reset(&mut view.timeline);
+                                view.workspace.reset();
                                 view.timeline = Timeline {
                                     directory,
                                     ..Default::default()
@@ -186,14 +186,9 @@ impl Cockpit {
                                         view.focus.focus(window);
                                     }
                                     view.page = event;
-                                    if view.dashboard() {
+                                    if view.task_page() {
                                         if let Some(action) = view.workspace.next.take() {
                                             view.select(action, window, cx);
-                                            if action == 7
-                                                && let Some(form) = view.workspace.form.as_mut()
-                                            {
-                                                form.tab = 1;
-                                            }
                                         }
                                     }
                                     continue;
@@ -314,7 +309,7 @@ impl Render for Cockpit {
             .text_size(crate::font_px(21.))
             .line_height(crate::font_px(32.))
             .capture_key_down(cx.listener(Self::keys));
-        if self.page.is_null() || self.dashboard() {
+        if self.page.is_null() || self.task_page() {
             base.child(self.workspace_view(window, cx))
                 .children(notification)
         } else {

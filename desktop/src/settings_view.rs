@@ -147,13 +147,13 @@ impl Cockpit {
             .min_h_0()
             .overflow_y_scroll();
         for &(name, keys) in settings::TABS[form.tab].1 {
-            sections = sections.child(
-                heading()
-                    .mt(px(16.))
-                    .mb(px(8.))
-                    .text_size(px(17.))
-                    .child(name),
-            );
+            sections = sections.child(heading().mt(px(16.)).mb(px(8.)).text_size(px(17.)).child(
+                if name == "Jira" {
+                    menu::service("jira", name).into_any_element()
+                } else {
+                    name.into_any_element()
+                },
+            ));
             for &key in keys {
                 let i = FIELDS.iter().position(|f| f.0 == key).unwrap();
                 sections = sections.child(self.setting_row(i, form, cx));
@@ -233,6 +233,9 @@ impl Cockpit {
                             Ok(saved) => {
                                 s.change_panel(Panel::Feed, w, cx);
                                 if saved {
+                                    if s.task_page() {
+                                        s.select(0, w, cx);
+                                    }
                                     s.flash(Kind::Success, "Nastavení projektu bylo uloženo.", cx)
                                 } else {
                                     s.flash(Kind::Info, "Nastavení se nezměnilo.", cx)
