@@ -230,7 +230,7 @@ final class TuiBrowser
         $help = $this->help($usage, $action);
 
         while (true) {
-            $detail = $this->description($description, $usage, $status, $page);
+            [$detail, $page] = $this->description($description, $usage, $status, $page);
             $this->terminal->clear();
             echo $this->terminal->accent('  ▲  AI OLYMPUS'), "   /   $category   /   $name\n\n", $detail, "\n  ", $help, "\n  > ";
             $choice = $this->terminal->key();
@@ -249,7 +249,10 @@ final class TuiBrowser
         }
     }
 
-    private function description(string $description, string $usage, string $status, int &$page): string
+    /**
+     * @return array{string, int}
+     */
+    private function description(string $description, string $usage, string $status, int $page): array
     {
         [$width, $height] = $this->terminal->dimensions();
         $wrap = max(20, min($width - 2, 76));
@@ -263,7 +266,7 @@ final class TuiBrowser
             $detail .= sprintf("\n  Description %d/%d   n/p Pages\n", $page + 1, count($pages));
         }
 
-        return $detail;
+        return [$detail, $page];
     }
 
     private function help(string $usage, string $action): string

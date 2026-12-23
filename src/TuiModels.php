@@ -102,7 +102,8 @@ final class TuiModels
 
         $command = $claude
             ? [
-                'claude', '--print', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json', '--no-session-persistence', '--safe-mode',
+                'claude', '--print', '--verbose', '--input-format', 'stream-json',
+                '--output-format', 'stream-json', '--no-session-persistence', '--safe-mode',
             ]
             : ['codex', 'debug', 'models'];
         $process = proc_open(

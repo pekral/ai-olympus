@@ -158,7 +158,7 @@ final class TuiTerminal
                 return $result;
             }
 
-            $this->append($key, $buffer);
+            $buffer = $this->append($key, $buffer);
         }
 
         return null;
@@ -207,7 +207,7 @@ final class TuiTerminal
         return null;
     }
 
-    private function append(string $key, string &$buffer): void
+    private function append(string $key, string $buffer): string
     {
         if ($key === "\x7f" || $key === "\x08") {
             if ($buffer !== '') {
@@ -215,15 +215,16 @@ final class TuiTerminal
                 echo "\x08 \x08";
             }
 
-            return;
+            return $buffer;
         }
 
         if ($key < ' ') {
-            return;
+            return $buffer;
         }
 
-        $buffer .= $key;
         echo $key;
+
+        return $buffer . $key;
     }
 
     /**

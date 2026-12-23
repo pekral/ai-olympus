@@ -28,22 +28,22 @@ final readonly class TuiSession
         $names = array_keys($models);
         $cursor = 0;
 
-        while (true) {
+        do {
             $cursor = $terminal->pick('Choose model   /   ' . $provider->label(), ['CLI default', ...$names], $cursor);
 
-            if ($cursor === null || $cursor === 0) {
-                return $cursor === null ? null : new self($provider);
+            if ($cursor === null) {
+                return null;
+            }
+
+            if ($cursor === 0) {
+                return new self($provider);
             }
 
             $model = $names[$cursor - 1];
-            $levels = $models[$model];
+            $session = self::effort($terminal, $provider, $model, $models[$model]);
+        } while (!$session instanceof self);
 
-            $level = $levels === [] ? 0 : $terminal->pick('Effort   /   ' . $model, ['Model default', ...$levels]);
-
-            if ($level !== null) {
-                return new self($provider, $model, $levels[$level - 1] ?? null);
-            }
-        }
+        return $session;
     }
 
     public function label(): string
@@ -73,6 +73,20 @@ final readonly class TuiSession
         return $this->provider === TuiProvider::Claude
             ? [...$options, '--effort', $this->effort]
             : [...$options, '-c', 'model_reasoning_effort="' . $this->effort . '"'];
+    }
+
+    /**
+     * @param list<string> $levels
+     */
+    private static function effort(TuiTerminal $terminal, TuiProvider $provider, string $model, array $levels): ?self
+    {
+        if ($levels === []) {
+            return new self($provider, $model);
+        }
+
+        $level = $terminal->pick('Effort   /   ' . $model, ['Model default', ...$levels]);
+
+        return $level === null ? null : new self($provider, $model, $levels[$level - 1] ?? null);
     }
 
 }
