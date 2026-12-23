@@ -10,6 +10,8 @@ final class TuiTerminal
     // pekral.test primary, hsl(24 89% 57%).
     private const PRIMARY = "\e[38;2;243;126;48m";
 
+    public readonly bool $canStart;
+
     private readonly ?string $mode;
 
     private readonly bool $color;
@@ -18,10 +20,11 @@ final class TuiTerminal
      * @param resource $input
      * @param resource $device
      */
-    public function __construct(private $input, private $device = STDIN)
+    public function __construct(private $input, private $device = STDIN, public readonly bool $interactive = false, bool $allowProcesses = true)
     {
-        $interactive = stream_isatty($input) && stream_isatty(STDOUT) && getenv('TERM') !== 'dumb';
-        $this->color = $interactive && !(bool) getenv('NO_COLOR') && (PHP_OS_FAMILY !== 'Windows' || sapi_windows_vt100_support(STDOUT, enable: true));
+        $this->canStart = $allowProcesses && function_exists('proc_open');
+        $interactive = $this->interactive && getenv('TERM') !== 'dumb';
+        $this->color = $interactive && $this->supportsColor();
         $this->mode = $interactive && is_executable('/bin/stty') ? $this->stty('-g') : null;
     }
 
@@ -142,7 +145,7 @@ final class TuiTerminal
             $descriptors[0] = $this->device;
         }
 
-        $process = function_exists('proc_open')
+        $process = $this->canStart
             ? proc_open(['/bin/stty', ...array_values($arguments)], $descriptors, $pipes)
             : false;
 
@@ -259,6 +262,11 @@ final class TuiTerminal
     private function stay(bool $first, string $key): bool
     {
         return $first && $key === 'esc' && !$this->confirmExit();
+    }
+
+    private function supportsColor(): bool
+    {
+        return !(bool) getenv('NO_COLOR') && (PHP_OS_FAMILY !== 'Windows' || sapi_windows_vt100_support(STDOUT, enable: true));
     }
 
 }

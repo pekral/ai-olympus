@@ -10,10 +10,10 @@ final class TuiModels
     /**
      * @return array<string, list<string>>
      */
-    public static function discover(TuiProvider $provider): array
+    public static function discover(TuiProvider $provider, bool $canStart): array
     {
         $claude = $provider === TuiProvider::Claude;
-        $models = self::models(self::probe($claude), $claude);
+        $models = self::models(self::probe($claude, $canStart), $claude);
         $catalog = [];
 
         $rows = is_array($models) ? $models : [];
@@ -94,7 +94,7 @@ final class TuiModels
         return $efforts;
     }
 
-    private static function probe(bool $claude): string
+    private static function probe(bool $claude, bool $canStart): string
     {
         $command = $claude
             ? [
@@ -102,7 +102,7 @@ final class TuiModels
                 '--output-format', 'stream-json', '--no-session-persistence', '--safe-mode',
             ]
             : ['codex', 'debug', 'models'];
-        $process = function_exists('proc_open') ? proc_open(
+        $process = $canStart ? proc_open(
             $command,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
             $pipes,

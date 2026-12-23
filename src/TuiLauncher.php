@@ -133,11 +133,11 @@ final readonly class TuiLauncher
             return 'Cancelled';
         }
 
-        if (!function_exists('proc_open')) {
+        if (!$terminal->canStart) {
             return 'PHP needs proc_open to start the selected CLI.';
         }
 
-        $interactive = stream_isatty(STDIN) && stream_isatty(STDOUT);
+        $interactive = $terminal->interactive;
 
         if ($interactive) {
             $terminal->clear();
