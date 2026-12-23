@@ -145,13 +145,17 @@ async fn assigned(project: Option<&JiraProject>) -> Option<Tickets> {
 }
 
 type Tickets = Vec<(String, String)>;
-fn selection<'a>(answer: &'a str, lists: &'a [Option<Tickets>; 2]) -> Option<&'a str> {
+fn selection<'a>(
+    answer: &'a str,
+    lists: &'a [Option<Tickets>; 2],
+) -> Option<(&'a str, Option<&'a str>)> {
     if let Some(text) = answer.strip_prefix("input:") {
-        return Some(text);
+        return Some((text, None));
     }
     let (source, row) = answer.split_once(':')?;
     let list = lists.get(source.parse::<usize>().ok()?)?.as_ref()?;
-    Some(&list.get(row.parse::<usize>().ok()?)?.1)
+    let (label, url) = list.get(row.parse::<usize>().ok()?)?;
+    Some((url, Some(label)))
 }
 
 pub(super) enum Action {
@@ -178,9 +182,9 @@ impl Ui {
                     let answer=reply?;
                     if answer=="\u{1b}" {return Ok(Action::Navigate(12))}
                     if let Ok(index)=answer.parse(){return Ok(Action::Navigate(index))}
-                    let Some(text)=selection(&answer,&lists) else {continue};
+                    let Some((text,label))=selection(&answer,&lists) else {continue};
                     match Job::quick(text,false) {
-                        Ok(job)=>return Ok(Action::Start(job)),
+                        Ok(mut job)=>{job.label=label.map(str::to_owned);return Ok(Action::Start(job))},
                         Err(e)=>{self.toast("warning",&e).await?;continue}
                     }
                 }
@@ -249,8 +253,8 @@ mod tests {
         assert_eq!(selection("0:0", &lists), None);
         assert_eq!(
             selection("1:0", &lists),
-            Some("https://github.com/x/y/issues/42")
+            Some(("https://github.com/x/y/issues/42", Some("#42    Fix")))
         );
-        assert_eq!(selection("input:1:0", &lists), Some("1:0"));
+        assert_eq!(selection("input:1:0", &lists), Some(("1:0", None)));
     }
 }

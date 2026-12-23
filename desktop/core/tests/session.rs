@@ -100,7 +100,18 @@ fn exercise(provider: &str) {
                 "Úsilí" => "1",
                 "Vyřešit úkol" if ready => break,
                 "Vyřešit úkol" => "input:ask.test questions.test github.com",
-                "Spustit v tomto projektu?" => "1",
+                "Spustit v tomto projektu?" => {
+                    assert_eq!(v["workflow"], "do-it");
+                    assert_eq!(v["lead"], "krang");
+                    assert_eq!(v["worktrees"], false);
+                    if provider == "claude" {
+                        assert_eq!(v["model"], "demo");
+                    } else {
+                        assert!(v["model"].is_null());
+                    }
+                    assert!(v["detail"].as_str().unwrap().contains("ask.test"));
+                    "1"
+                }
                 _ => panic!("unexpected page {v}"),
             },
             "toast" => {

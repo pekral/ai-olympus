@@ -588,6 +588,17 @@ impl Cockpit {
             cx.notify();
             return;
         }
+        if self.page["workflow"].is_string() {
+            match key.key.as_str() {
+                "escape" => self.back(),
+                "enter" if key.modifiers.platform || key.modifiers.control => {
+                    self.select(1, window, cx)
+                }
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
         if (self.task_page() || self.page.is_null()) && self.workspace_key(key, window, cx) {
             cx.stop_propagation();
             cx.notify();

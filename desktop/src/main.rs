@@ -310,7 +310,10 @@ impl Render for Cockpit {
             .text_size(crate::font_px(21.))
             .line_height(crate::font_px(32.))
             .capture_key_down(cx.listener(Self::keys));
-        if self.page.is_null() || self.task_page() {
+        if self.page["workflow"].is_string() {
+            base.child(self.confirmation(window, cx))
+                .children(notification)
+        } else if self.page.is_null() || self.task_page() {
             base.child(self.workspace_view(window, cx))
                 .children(notification)
         } else {

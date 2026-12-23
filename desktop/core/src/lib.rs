@@ -170,26 +170,29 @@ impl Ui {
                 }
                 Navigate(_) => continue,
             };
-            let Some(job) = job else { continue };
+            let Some(mut job) = job else { continue };
+            let label = job.label.take();
+            let workflow = job.name.clone();
             match job.prepare(&profile) {
                 Err(e) => note = e,
                 Ok(plan) => {
-                    let detail = format!(
-                        "{}\n{}{}\n\n{}",
-                        profile.label(),
-                        plan.notice,
-                        if plan.worktrees {
-                            ""
-                        } else {
-                            "\nGit worktrees jsou vypnuté."
-                        },
-                        plan.prompt
-                    );
-                    if self
-                        .menu("Spustit v tomto projektu?", &detail, &["Zrušit", "Spustit"])
-                        .await?
-                        == Some(1)
-                    {
+                    let branch = Process::new(vec!["git", "branch", "--show-current"])
+                        .timeout(3.seconds())
+                        .run()
+                        .await
+                        .ok()
+                        .filter(|r| r.successful())
+                        .map(|r| r.output().trim().to_owned())
+                        .filter(|s| !s.is_empty());
+                    self.sequence += 1;
+                    self.emit(json!({
+                        "type":"page","id":self.sequence,"title":"Spustit v tomto projektu?",
+                        "workflow":workflow,"label":label,"branch":branch,"lead":plan.lead,
+                        "provider":if profile.claude{"Claude Code"}else{"Codex"},"model":profile.model,
+                        "notice":plan.notice,"detail":plan.prompt,"text":plan.text,"worktrees":plan.worktrees,
+                        "options":["Zrušit","Spustit"]
+                    })).await?;
+                    if self.reply(self.sequence).await? == "1" {
                         let cancel = self.backend.cancel.clone();
                         while cancel.try_recv().is_ok() {}
                         let outcome = tokio::select! {
@@ -232,6 +235,7 @@ impl Ui {
                     continue;
                 }
                 return Ok(Some(Job {
+                    label: None,
                     group: e.group,
                     name: e.name.clone(),
                     text,
