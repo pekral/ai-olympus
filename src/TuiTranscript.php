@@ -45,7 +45,7 @@ final class TuiTranscript
 
         $this->agents[$id] = $unique;
         $this->pause();
-        $this->terminal->timeline()?->activity(count($this->agents));
+        $this->activity();
         echo "\n  Running · ", implode(' + ', $this->agents);
     }
 
@@ -55,7 +55,7 @@ final class TuiTranscript
             $this->pause();
             echo "\n  ", $this->agents[$id], $failed ? ' · failed' : ' · finished';
             unset($this->agents[$id]);
-            $this->terminal->timeline()?->activity(count($this->agents));
+            $this->activity();
         }
     }
 
@@ -84,6 +84,7 @@ final class TuiTranscript
         }
 
         $plain = TuiTerminal::plain($text);
+        $this->terminal->desktop()?->send('text', ['text' => $plain]);
 
         if ($timeline instanceof TuiTimeline) {
             $timeline->text($plain);
@@ -94,9 +95,16 @@ final class TuiTranscript
         echo str_replace("\n", "\n    ", $plain);
     }
 
+    private function activity(): void
+    {
+        $this->terminal->timeline()?->activity(count($this->agents));
+        $this->terminal->desktop()?->send('agents', ['names' => array_values($this->agents)]);
+    }
+
     private function heading(string $name, bool $lead): void
     {
         $timeline = $this->terminal->timeline();
+        $this->terminal->desktop()?->send('speaker', ['name' => $name, 'lead' => $lead]);
         $avatar = $this->avatar($name);
 
         if ($timeline instanceof TuiTimeline) {

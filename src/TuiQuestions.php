@@ -52,7 +52,13 @@ final readonly class TuiQuestions
         echo "\n  ", $this->clean($text), "\n";
         $labels = $this->options($question['options'] ?? []);
         echo '  Answer   ·   Esc Cancel > ';
-        $reply = $this->terminal->read(text: true);
+        $choices = [];
+
+        foreach ($labels as $number => $label) {
+            $choices[] = "$number  $label";
+        }
+
+        $reply = $this->terminal->chatReply(implode("\n", [$text, ...$choices]));
 
         if (in_array($reply, [null, '', "\e", "\x03", '/exit'], strict: true)) {
             return null;

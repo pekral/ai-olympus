@@ -1,0 +1,18 @@
+[package]
+name = "cockpit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
+gpui-component = "=0.5.1"
+serde_json = "1"
+async-channel = "2"
+chrono = "0.4"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

@@ -47,3 +47,6 @@ coverage.xml
 
 # CI-generated SARIF (skill-check)
 skill-check.sarif.json
+
+/desktop/target/
+/browser/node_modules/

@@ -14,6 +14,10 @@ final class TuiTerminal
 
     private readonly bool $color;
 
+    private ?string $browser = null;
+
+    private ?TuiDesktop $desktop = null;
+
     private ?TuiTimeline $timeline = null;
 
     private ?string $resume = null;
@@ -42,6 +46,45 @@ final class TuiTerminal
         return $this->allowProcesses && function_exists('proc_open');
     }
 
+    public function enableBrowser(string $origin): void
+    {
+        $this->browser = $origin;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function browserOptions(TuiProvider $provider): array
+    {
+        if ($this->browser === null) {
+            return [];
+        }
+
+        $args = [dirname(__DIR__) . '/browser/server.cjs', $this->browser];
+        $config = ['mcpServers' => ['cockpit' => ['command' => 'node', 'args' => $args]]];
+
+        $arguments = json_encode($args, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return $provider === TuiProvider::Claude
+            ? ['--mcp-config', json_encode($config, JSON_THROW_ON_ERROR)]
+            : ['-c', 'mcp_servers.cockpit.command="node"', '-c', 'mcp_servers.cockpit.args=' . $arguments];
+    }
+
+    public function attach(TuiDesktop $desktop): void
+    {
+        $this->desktop = $desktop;
+    }
+
+    public function desktop(): ?TuiDesktop
+    {
+        return $this->desktop;
+    }
+
+    public function chatReply(string $prompt, bool $approval = false): ?string
+    {
+        return $this->desktop?->answer($prompt, $approval, $this->resume) ?? $this->read(text: true);
+    }
+
     public function timeline(): ?TuiTimeline
     {
         return $this->timeline;
@@ -49,10 +92,14 @@ final class TuiTerminal
 
     public function beginChat(string $session, string $prompt): void
     {
-        if ($this->mode !== null) {
-            $this->timeline = new TuiTimeline($this);
-            $this->timeline->open($session, $prompt);
+        $this->desktop?->open($session, $prompt);
+
+        if ($this->mode === null) {
+            return;
         }
+
+        $this->timeline = new TuiTimeline($this);
+        $this->timeline->open($session, $prompt);
     }
 
     public function speaker(string $name, bool $lead): string
@@ -89,7 +136,7 @@ final class TuiTerminal
 
     public function confirmExit(): bool
     {
-        return $this->pick('Exit AI Olympus?', ['No', 'Yes']) === 1;
+        return $this->pick('Exit Cockpit?', ['No', 'Yes']) === 1;
     }
 
     /**
@@ -178,6 +225,7 @@ final class TuiTerminal
             $this->stty($this->mode);
         }
 
+        $this->desktop?->close();
         $this->timeline?->close();
         $this->timeline = null;
         $this->resume = null;
@@ -185,6 +233,10 @@ final class TuiTerminal
 
     public function question(): ?string
     {
+        if ($this->desktop instanceof TuiDesktop) {
+            return $this->desktop->receive($this->resume);
+        }
+
         if (!$this->keyboard->questionRequested()) {
             return null;
         }
@@ -267,7 +319,7 @@ final class TuiTerminal
         $size = max(1, $height - 7);
         $offset = intdiv($cursor, $size) * $size;
         $this->clear();
-        echo $this->accent('  ▲  AI OLYMPUS'), strlen($title) + 24 > $width ? "\n  " : '   /   ', $title, "\n\n";
+        echo $this->accent('  ▲  COCKPIT'), strlen($title) + 24 > $width ? "\n  " : '   /   ', $title, "\n\n";
 
         foreach (array_slice($options, $offset, $size, preserve_keys: true) as $index => $option) {
             $active = $index === $cursor;

@@ -1,0 +1,10 @@
+{
+  "name": "ai-olympus-browser",
+  "private": true,
+  "scripts": {
+    "install-browser": "playwright install chromium --no-shell"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.88"
+  }
+}
