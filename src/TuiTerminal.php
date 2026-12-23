@@ -60,7 +60,7 @@ final class TuiTerminal
             return [];
         }
 
-        $args = [dirname(__DIR__) . '/browser/server.cjs', $this->browser];
+        $args = [__DIR__ . '/../browser/server.cjs', $this->browser];
         $config = ['mcpServers' => ['cockpit' => ['command' => 'node', 'args' => $args]]];
 
         $arguments = json_encode($args, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
