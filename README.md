@@ -23,31 +23,6 @@ vendor/bin/ai-olympus install --force
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
-## Browse skills, agents and workflows
-
-Run `vendor/bin/ai-olympus-tui` from the project root or `bin/ai-olympus-tui` in this checkout. The menu discovers bundled skills, agents and public workflows at startup.
-
-The TUI uses the full terminal screen on supported terminals. Choose **Claude Code** or **Codex**, then select a model and its reasoning effort with **↑ ↓** and **Enter**. The TUI reads the model list and supported effort levels from the selected CLI. Choose **CLI default** to keep your CLI settings. If discovery fails, the TUI uses those defaults. The model and effort apply only to this session.
-
-The dashboard shows your project, Git branch when available and current session. Select a quick action, enter the assignment and confirm the preview with `y` and Enter.
-
-Both quick actions run with Krang in the main session. Claude Code uses `--agent krang`. Codex follows the installed command as Krang. Krang assigns each stage to the specialists selected by the workflow. If the project disables helper agents, Krang performs the stages in the main session.
-
-- **Resolve an issue** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. For plain text and other links it uses `do-it`, which can create GitHub issues and prepare pull requests. Krang must read a linked assignment before starting work. Neither route requests a merge.
-- **Review a pull request** takes a GitHub pull request URL and runs `report-code-review`. The workflow can rebase a stale branch and publishes the review to GitHub and the linked tracker.
-
-**Workspace** gives you settings, local statistics, a query against an existing knowledge graph and code review memory statistics.
-
-Use **↑ ↓** to move, **Enter** to open an item and **Esc** to go back. In **Explore**, use **← →** to switch between categories and items. Narrow terminals show one panel at a time. Type `/text` and press Enter to search all categories from the dashboard or filter the current list. Use `/` to reset, `n` and `p` to change pages, and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected.
-
-Open **Settings** to change the active provider and save it as the default across projects. The next session highlights this provider and waits for confirmation. **No preference** clears the default and keeps the current session active. The preference lives in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
-
-Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start the interactive CLI in the current project. Any other answer cancels. The provider streams its output in the same terminal. Answer questions and approval prompts directly with the provider’s controls. After the provider exits, press Enter to return to the menu.
-
-Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.
-
-The launcher needs the selected CLI on PATH and the project files installed by `vendor/bin/ai-olympus install`. PHP uses the system's `/bin/stty` for immediate key input on Unix. Without it, use numbers and Enter, `b` to go back and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected. Set `NO_COLOR=1` to disable the orange accent.
-
 ## Why AI Olympus
 
 The AI Olympus Composer plugin adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them.
@@ -148,6 +123,31 @@ When interactive testing is selected, `raphael` runs the walkthrough while `leon
 `krang` routes page redesign to `michelangelo`, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
 Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. A stacked pull request is checked and reviewed against the tip of its own base branch, and it is never retargeted. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
+
+## Browse skills, agents and workflows
+
+Run `vendor/bin/ai-olympus-tui` from the project root or `bin/ai-olympus-tui` in this checkout. The menu discovers bundled skills, agents and public workflows at startup.
+
+The TUI uses the full terminal screen on supported terminals. Choose **Claude Code** or **Codex**, then select a model and its reasoning effort with **↑ ↓** and **Enter**. The TUI reads the model list and supported effort levels from the selected CLI. Choose **CLI default** to keep your CLI settings. If discovery fails, the TUI uses those defaults. The model and effort apply only to this session.
+
+The dashboard shows your project, Git branch when available and current session. Select a quick action, enter the assignment and confirm the preview with `y` and Enter.
+
+Both quick actions run with Krang in the main session. Claude Code uses `--agent krang`. Codex follows the installed command as Krang. Krang assigns each stage to the specialists selected by the workflow. If the project disables helper agents, Krang performs the stages in the main session.
+
+- **Resolve an issue** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. For plain text and other links it uses `do-it`, which can create GitHub issues and prepare pull requests. Krang must read a linked assignment before starting work. Neither route requests a merge.
+- **Review a pull request** takes a GitHub pull request URL and runs `report-code-review`. The workflow can rebase a stale branch and publishes the review to GitHub and the linked tracker.
+
+**Workspace** gives you settings, local statistics, a query against an existing knowledge graph and code review memory statistics.
+
+Use **↑ ↓** to move, **Enter** to open an item and **Esc** to go back. In **Explore**, use **← →** to switch between categories and items. Narrow terminals show one panel at a time. Type `/text` and press Enter to search all categories from the dashboard or filter the current list. Use `/` to reset, `n` and `p` to change pages, and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected.
+
+Open **Settings** to change the active provider and save it as the default across projects. The next session highlights this provider and waits for confirmation. **No preference** clears the default and keeps the current session active. The preference lives in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
+
+Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start the interactive CLI in the current project. Any other answer cancels. The provider streams its output in the same terminal. Answer questions and approval prompts directly with the provider’s controls. After the provider exits, press Enter to return to the menu.
+
+Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.
+
+The launcher needs the selected CLI on PATH and the project files installed by `vendor/bin/ai-olympus install`. PHP uses the system's `/bin/stty` for immediate key input on Unix. Without it, use numbers and Enter, `b` to go back and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected. Set `NO_COLOR=1` to disable the orange accent.
 
 ## What it does
 

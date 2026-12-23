@@ -26,23 +26,13 @@ final class TuiCommand
     {
         $default = TuiProvider::load();
 
-        do {
-            $provider = $default->choose($terminal);
+        $session = self::start($default, $terminal);
 
-            if (!$provider instanceof TuiProvider) {
-                return;
-            }
-
-            $session = TuiSession::choose($terminal, $provider);
-        } while (!$session instanceof TuiSession);
-
-        $catalog = [];
-        $categories = ['Skills', 'Agents', 'Workflows'];
-
-        foreach ($categories as $category) {
-            $catalog[$category] = self::entries($root, $category === 'Workflows' ? 'commands' : strtolower($category));
+        if (!$session instanceof TuiSession) {
+            return;
         }
 
+        $catalog = self::catalog($root);
         $dashboard = new TuiDashboard($terminal);
         $message = '';
 
@@ -50,62 +40,112 @@ final class TuiCommand
             $choice = $dashboard->choose($catalog, $session, $message);
             $message = '';
 
-            if ($choice === 'esc' && !$terminal->confirmExit()) {
-                continue;
-            }
-
-            if (in_array($choice, ['q', 'b', 'esc'], strict: true)) {
-                return;
-            }
-
             if ($choice === '4') {
-                $selected = $default->choose($terminal, settings: true);
-
-                if (!$selected instanceof TuiProvider) {
-                    continue;
-                }
-
-                $next = $selected === TuiProvider::Ask ? $session : TuiSession::choose($terminal, $selected);
-
-                if (!$next instanceof TuiSession) {
-                    continue;
-                }
-
-                if ($selected !== $default && !$selected->save()) {
-                    $message = 'Could not save the default provider. Check your AI Olympus home directory.';
-
-                    continue;
-                }
-
-                $default = $selected;
-                $message = 'Default provider: ' . $default->label();
-
-                $session = $next;
-
-                continue;
-            }
-
-            $browser = new TuiBrowser($terminal, $catalog, $session);
-            $category = $categories[(int) $choice - 1] ?? null;
-
-            if (isset(TuiDashboard::ACTIONS[$choice])) {
-                [$workflow, $title] = TuiDashboard::ACTIONS[$choice];
-
-                if (isset($catalog['Workflows'][$workflow])) {
-                    $terminal->clear();
-                    echo $terminal->accent('  ▲  AI OLYMPUS   /   ' . $title), "\n  ", $session->label(), "\n";
-                    $message = (new TuiLauncher($session))->quickAction($terminal, $workflow);
-                }
-            } elseif (str_starts_with($choice, '/')) {
-                if (!$browser->browse('Search', trim(substr($choice, 1)))) {
-                    return;
-                }
-            } elseif (in_array($choice, ['5', '6', '7'], strict: true)) {
-                self::workspace($terminal, $choice);
-            } elseif ($category !== null && !$browser->browse($category)) {
+                $message = self::settings($terminal, $default, $session);
+            } elseif (isset(TuiDashboard::ACTIONS[$choice])) {
+                $message = self::quickAction($terminal, $session, $choice, $catalog['Workflows']);
+            } elseif (!self::navigate($terminal, $session, $choice, $catalog)) {
                 return;
             }
         }
+    }
+
+    /**
+     * @return array<string, array<string, array{string, string, string}>>
+     */
+    private static function catalog(string $root): array
+    {
+        $catalog = [];
+        $categories = ['Skills', 'Agents', 'Workflows'];
+
+        foreach ($categories as $category) {
+            $catalog[$category] = self::entries($root, $category === 'Workflows' ? 'commands' : strtolower($category));
+        }
+
+        return $catalog;
+    }
+
+    private static function start(TuiProvider $default, TuiTerminal $terminal): ?TuiSession
+    {
+        do {
+            $provider = $default->choose($terminal);
+
+            if (!$provider instanceof TuiProvider) {
+                return null;
+            }
+
+            $session = TuiSession::choose($terminal, $provider);
+        } while (!$session instanceof TuiSession);
+
+        return $session;
+    }
+
+    private static function settings(TuiTerminal $terminal, TuiProvider &$default, TuiSession &$session): string
+    {
+        $selected = $default->choose($terminal, settings: true);
+
+        if (!$selected instanceof TuiProvider) {
+            return '';
+        }
+
+        $next = $selected === TuiProvider::Ask ? $session : TuiSession::choose($terminal, $selected);
+
+        if (!$next instanceof TuiSession) {
+            return '';
+        }
+
+        if ($selected !== $default && !$selected->save()) {
+            return 'Could not save the default provider. Check your AI Olympus home directory.';
+        }
+
+        $default = $selected;
+        $session = $next;
+
+        return 'Default provider: ' . $default->label();
+    }
+
+    /**
+     * @param array<string, array{string, string, string}> $workflows
+     */
+    private static function quickAction(TuiTerminal $terminal, TuiSession $session, string $choice, array $workflows): string
+    {
+        [$workflow, $title] = TuiDashboard::ACTIONS[$choice];
+
+        if (isset($workflows[$workflow])) {
+            $terminal->clear();
+            echo $terminal->accent('  ▲  AI OLYMPUS   /   ' . $title), "\n  ", $session->label(), "\n";
+
+            return (new TuiLauncher($session))->quickAction($terminal, $workflow);
+        }
+
+        return '';
+    }
+
+    /**
+     * @param array<string, array<string, array{string, string, string}>> $catalog
+     */
+    private static function navigate(TuiTerminal $terminal, TuiSession $session, string $choice, array $catalog): bool
+    {
+        if ($choice === 'esc') {
+            return !$terminal->confirmExit();
+        }
+
+        if (in_array($choice, ['q', 'b'], strict: true)) {
+            return false;
+        }
+
+        $browser = new TuiBrowser($terminal, $catalog, $session);
+        $category = array_keys($catalog)[(int) $choice - 1] ?? null;
+
+        if (str_starts_with($choice, '/')) {
+            return $browser->browse('Search', trim(substr($choice, 1)));
+        }
+
+        if (in_array($choice, ['5', '6', '7'], strict: true)) {
+            self::workspace($terminal, $choice);
+        }
+
+        return $category === null || $browser->browse($category);
     }
 
     private static function workspace(TuiTerminal $terminal, string $choice): void
@@ -150,7 +190,13 @@ final class TuiCommand
 
     private static function summary(string $output): void
     {
-        /** @var array{items?: list<array{slug: string, offered: int, used: int}>, entities?: list<array{file: string, line: int, id: string}>, related?: list<array{role: string, file: string}>} $data */
+        /**
+         * @var array{
+         * items?: list<array{slug: string, offered: int, used: int}>,
+         * entities?: list<array{file: string, line: int, id: string}>,
+         * related?: list<array{role: string, file: string}>
+         * } $data
+         */
         $data = json_decode($output, associative: true);
 
         if (isset($data['items'])) {
@@ -163,15 +209,18 @@ final class TuiCommand
             return;
         }
 
-        foreach ($data['entities'] ?? [] as $entity) {
+        $entities = $data['entities'] ?? [];
+        $links = $data['related'] ?? [];
+
+        foreach ($entities as $entity) {
             printf("  %s   %s:%d\n", $entity['id'], $entity['file'], $entity['line']);
         }
 
-        foreach ($data['related'] ?? [] as $related) {
+        foreach ($links as $related) {
             printf("  %-10s %s\n", $related['role'], $related['file']);
         }
 
-        if (($data['entities'] ?? []) === [] && ($data['related'] ?? []) === []) {
+        if (count($entities) + count($links) === 0) {
             echo "No matches.\n";
         }
     }
@@ -184,38 +233,51 @@ final class TuiCommand
         $entries = [];
         $folder = $root . '/' . $directory;
 
-        foreach (is_dir($folder) ? (scandir($folder) ?: []) : [] as $file) {
-            $path = $folder . '/' . $file . ($directory === 'skills' ? '/SKILL.md' : '');
+        if (!is_dir($folder)) {
+            return [];
+        }
+
+        $suffix = $directory === 'skills' ? '/SKILL.md' : '';
+        $files = scandir($folder) ?: [];
+
+        foreach ($files as $file) {
+            $path = $folder . '/' . $file . $suffix;
 
             if (str_starts_with($file, '.') || !str_ends_with($path, '.md') || !is_file($path)) {
                 continue;
             }
 
-            $name = basename($file, '.md');
-
-            try {
-                [$metadata] = InstallerFrontMatter::split((string) file_get_contents($path), $path);
-                $description = InstallerFrontMatter::value($metadata, 'description', $path);
-
-                if ($directory !== 'commands') {
-                    $name = InstallerFrontMatter::value($metadata, 'name', $path);
-                }
-            } catch (InstallerFailure) {
-                $entries[$name] = ['Description unavailable', '', 'none'];
-
-                continue;
-            }
-
-            $hint = preg_match('/^argument-hint: (.+)$/m', $metadata, $matches) === 1 ? trim($matches[1]) : 'none';
-            $usage = match ($directory) {
-                'skills' => 'Codex: $' . $name . '    Claude Code: /' . $name,
-                'agents' => 'Claude Code: claude --agent ' . $name,
-                default => 'Claude Code: /' . $name . ($hint === 'none' ? '' : ' ' . $hint),
-            };
-            $entries[$name] = [$description, $usage, $hint];
+            [$name, $entry] = self::entry($directory, $path, basename($file, '.md'));
+            $entries[$name] = $entry;
         }
 
         return $entries;
+    }
+
+    /**
+     * @return array{string, array{string, string, string}}
+     */
+    private static function entry(string $directory, string $path, string $name): array
+    {
+        try {
+            [$metadata] = InstallerFrontMatter::split((string) file_get_contents($path), $path);
+            $description = InstallerFrontMatter::value($metadata, 'description', $path);
+
+            if ($directory !== 'commands') {
+                $name = InstallerFrontMatter::value($metadata, 'name', $path);
+            }
+        } catch (InstallerFailure) {
+            return [$name, ['Description unavailable', '', 'none']];
+        }
+
+        $hint = preg_match('/^argument-hint: (.+)$/m', $metadata, $matches) === 1 ? trim($matches[1]) : 'none';
+        $usage = match ($directory) {
+            'skills' => 'Codex: $' . $name . '    Claude Code: /' . $name,
+            'agents' => 'Claude Code: claude --agent ' . $name,
+            default => 'Claude Code: /' . $name . ($hint === 'none' ? '' : ' ' . $hint),
+        };
+
+        return [$name, [$description, $usage, $hint]];
     }
 
 }

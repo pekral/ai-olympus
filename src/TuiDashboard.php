@@ -25,6 +25,52 @@ final class TuiDashboard
      */
     public function choose(array $catalog, TuiSession $session, string $message): string
     {
+        $sections = $this->sections($catalog);
+        $keys = array_keys(array_replace(...array_values($sections)));
+        $project = $this->context();
+
+        while (true) {
+            [$width, $height] = $this->terminal->dimensions();
+            $this->terminal->clear();
+            $line = $this->header($project, $session, $width);
+
+            $space = $height >= 24 && $message === '';
+
+            foreach ($sections as $heading => $rows) {
+                $this->section($heading, $rows, $keys[$this->cursor], $width, $space);
+            }
+
+            echo $message === '' ? '' : "  $message\n", "  $line\n  ↑↓ Move   Enter Open   / Search   q Quit\n  > ";
+            $key = $this->terminal->key();
+
+            if ($key !== 'up' && $key !== 'down') {
+                return $this->shortcut($keys, $key);
+            }
+
+            $this->move($key, count($keys));
+        }
+    }
+
+    private function context(): string
+    {
+        $project = basename((string) getcwd());
+
+        if (is_file('.git/HEAD') && is_readable('.git/HEAD')) {
+            $head = trim((string) file_get_contents('.git/HEAD'));
+            $project .= '   ·   ' . (str_starts_with($head, 'ref: refs/heads/') ? substr($head, 16) : substr($head, 0, 8));
+        }
+
+        $project .= $this->version();
+
+        return (string) preg_replace('/[[:cntrl:]]/', '', $project);
+    }
+
+    /**
+     * @param array<string, array<string, array{string, string, string}>> $catalog
+     * @return array<string, array<int|string, array{string, string}>>
+     */
+    private function sections(array $catalog): array
+    {
         $sections = ['QUICK ACTIONS' => []];
 
         foreach (self::ACTIONS as $key => [$name, $label, $description]) {
@@ -43,80 +89,80 @@ final class TuiDashboard
             6 => ['Knowledge Graph', 'Find a file, class or symbol'],
             7 => ['Memory', 'Code review statistics'],
         ];
-        $keys = array_keys(array_replace(...array_values($sections)));
-        $project = $this->context();
 
-        while (true) {
-            [$width, $height] = $this->terminal->dimensions();
-            $this->terminal->clear();
-            $context = $project . '   ·   ' . $session->label();
+        return $sections;
+    }
 
-            if (strlen($context) + 21 > $width) {
-                $context = $project . "\n  " . $session->label();
-            }
+    private function header(string $project, TuiSession $session, int $width): string
+    {
+        $context = $project . '   ·   ' . $session->label();
 
-            echo $this->terminal->accent('  ▲  AI OLYMPUS'), strlen($project) + 21 > $width ? "\n  " : '     ', $context, "\n";
-            $line = str_repeat('─', min(76, max(1, $width - 5)));
-            echo "  $line\n  /  Search skills, agents and workflows…\n";
+        if (strlen($context) + 21 > $width) {
+            $context = $project . "\n  " . $session->label();
+        }
 
-            foreach ($sections as $heading => $rows) {
-                if ($rows === []) {
-                    continue;
-                }
+        echo $this->terminal->accent('  ▲  AI OLYMPUS'), strlen($project) + 21 > $width ? "\n  " : '     ', $context, "\n";
+        $line = str_repeat('─', min(76, max(1, $width - 5)));
+        echo "  $line\n  /  Search skills, agents and workflows…\n";
 
-                echo $height >= 24 && $message === '' ? "\n" : '', $this->terminal->accent('  ' . $heading), "\n";
+        return $line;
+    }
 
-                foreach ($rows as $key => [$label, $description]) {
-                    $active = $keys[$this->cursor] === $key;
-                    $row = sprintf(' %s  %s   %-23s', $active ? '›' : ' ', $key, $label);
+    /**
+     * @param array<int|string, array{string, string}> $rows
+     */
+    private function section(string $heading, array $rows, int|string $selected, int $width, bool $space): void
+    {
+        if ($rows === []) {
+            return;
+        }
 
-                    if ($width >= 67) {
-                        $row .= '  ' . $description;
-                    }
+        echo str_repeat("\n", (int) $space), $this->terminal->accent('  ' . $heading), "\n";
 
-                    echo $active ? $this->terminal->accent($row) : $row, "\n";
-                }
-            }
+        foreach ($rows as $key => [$label, $description]) {
+            $active = $selected === $key;
+            $row = sprintf(' %s  %s   %-23s', $active ? '›' : ' ', $key, $label);
 
-            echo $message === '' ? '' : "  $message\n", "  $line\n  ↑↓ Move   Enter Open   / Search   q Quit\n  > ";
-            $key = $this->terminal->key();
+            $row .= $width >= 67 ? '  ' . $description : '';
 
-            if ($key !== 'up' && $key !== 'down') {
-                if ($key === 'enter' || $key === 'right') {
-                    return (string) $keys[$this->cursor];
-                }
-
-                $position = array_search($key, array_map('strval', $keys), strict: true);
-
-                if ($position !== false) {
-                    $this->cursor = $position;
-                }
-
-                return $key;
-            }
-
-            $this->cursor = ($this->cursor + count($keys) + ($key === 'up' ? -1 : 1)) % count($keys);
+            echo $active ? $this->terminal->accent($row) : $row, "\n";
         }
     }
 
-    private function context(): string
+    /**
+     * @param list<int|string> $keys
+     */
+    private function shortcut(array $keys, string $key): string
     {
-        $project = basename((string) getcwd());
-
-        if (is_file('.git/HEAD') && is_readable('.git/HEAD')) {
-            $head = trim((string) file_get_contents('.git/HEAD'));
-            $project .= '   ·   ' . (str_starts_with($head, 'ref: refs/heads/') ? substr($head, 16) : substr($head, 0, 8));
+        if ($key === 'enter' || $key === 'right') {
+            return (string) $keys[$this->cursor];
         }
 
+        $position = array_search($key, array_map('strval', $keys), strict: true);
+
+        if ($position !== false) {
+            $this->cursor = $position;
+        }
+
+        return $key;
+    }
+
+    private function version(): string
+    {
         if (class_exists(InstalledVersions::class) && InstalledVersions::isInstalled('pekral/ai-olympus')) {
             $version = InstalledVersions::getPrettyVersion('pekral/ai-olympus');
 
             if (is_string($version) && preg_match('/^v?\d+\./', $version) === 1) {
-                $project .= '   ·   v' . ltrim($version, 'v');
+                return '   ·   v' . ltrim($version, 'v');
             }
         }
 
-        return (string) preg_replace('/[[:cntrl:]]/', '', $project);
+        return '';
+    }
+
+    private function move(string $key, int $count): void
+    {
+        $this->cursor = ($this->cursor + $count + ($key === 'up' ? -1 : 1)) % $count;
     }
 
 }
