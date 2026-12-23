@@ -2,6 +2,7 @@ mod issues;
 mod project;
 mod provider;
 mod tasks;
+pub use tasks::jira_project_url;
 
 use async_channel::{Receiver, Sender};
 use laravel::{Application, config::Env, process::Process, time::ToSpan};

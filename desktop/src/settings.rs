@@ -139,6 +139,12 @@ pub const FIELDS: &[Field] = &[
         Options(&[("database", "Samostatná databáze")]),
     ),
     Field(
+        "jira.project",
+        "Projekt v Jiře",
+        "Vložte odkaz na projekt nebo jeho úkol. Zobrazí se jen vaše úkoly z tohoto projektu.",
+        Text("https://…/browse/SHOP-123"),
+    ),
+    Field(
         "jira.product-owner",
         "Vlastník produktu v Jira",
         "Identifikátor uživatele odpovědného za produkt.",
@@ -177,10 +183,8 @@ pub const TABS: &[Tab] = &[
         "Projekt",
         &[
             ("Komunikace", &["voice", "language.github", "timezone"]),
-            (
-                "Kontakty a nápověda",
-                &["jira.product-owner", "product-docs"],
-            ),
+            ("Jira", &["jira.project", "jira.product-owner"]),
+            ("Nápověda", &["product-docs"]),
         ],
     ),
     Tab(
@@ -367,6 +371,11 @@ impl Form {
                 }
                 if s.trim().is_empty() {
                     Value::Null
+                } else if f.0 == "jira.project" {
+                    json!(
+                        cockpit_core::jira_project_url(s.as_ref())
+                            .ok_or("Vložte HTTPS odkaz na projekt v Jiře nebo na jeho úkol.")?
+                    )
                 } else {
                     json!(s.trim())
                 }
