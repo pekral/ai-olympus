@@ -88,13 +88,8 @@ fn block(node: &Node) -> Div {
             .border_b_1()
             .border_color(rgb(LINE))
             .children(children.iter().map(|cell| block(cell).flex_1().p(px(5.)))),
-        Node::Code(code) => base
-            .bg(rgb(super::BACKGROUND))
-            .rounded(px(7.))
-            .p(px(12.))
-            .font_family(".SystemUIFontMonospaced")
-            .text_size(px(14.))
-            .child(code.value.clone()),
+        Node::Code(code) => crate::code::render(&code.value, code.lang.as_deref()),
+        Node::Html(html) => crate::code::render(&html.value, None),
         Node::ThematicBreak(_) => base.h(px(1.)).bg(rgb(LINE)),
         _ => {
             let mut inline = Inline::default();
@@ -117,6 +112,9 @@ fn block(node: &Node) -> Div {
 }
 
 pub fn render(text: &str) -> Div {
+    if let Some(lang) = crate::code::detect(text) {
+        return crate::code::render(text, Some(lang));
+    }
     match to_mdast(text, &ParseOptions::gfm()) {
         Ok(root) => block(&root),
         Err(_) => div().child(text.to_owned()),
