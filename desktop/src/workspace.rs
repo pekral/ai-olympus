@@ -204,6 +204,10 @@ impl Cockpit {
                             })),
                     )
                     .child(
+                        button("solve", "✓   Vyřešit úkol")
+                            .on_click(cx.listener(|s, _, w, cx| s.navigate(0, w, cx))),
+                    )
+                    .child(
                         button("review", "⑂   Kontrola PR")
                             .on_click(cx.listener(|s, _, w, cx| s.navigate(1, w, cx))),
                     )
