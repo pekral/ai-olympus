@@ -1,0 +1,516 @@
+use super::*;
+use project::Plan;
+use std::{collections::BTreeMap, process::Stdio};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{ChildStdin, Command},
+};
+
+fn err(e: std::io::Error) -> String {
+    e.to_string()
+}
+async fn send(pipe: &mut ChildStdin, msg: Value) -> ResultOf<()> {
+    pipe.write_all(format!("{msg}\n").as_bytes())
+        .await
+        .map_err(err)
+}
+fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
+    let mut cmd = Command::new(p.binary());
+    if p.claude {
+        cmd.args([
+            "-p",
+            "--verbose",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--include-partial-messages",
+            "--permission-prompt-tool",
+            "stdio",
+        ]);
+        for (flag, value) in [
+            ("--agent", &plan.agent),
+            ("--model", &p.model),
+            ("--effort", &p.effort),
+        ] {
+            if let Some(v) = value {
+                cmd.args([flag, v]);
+            }
+        }
+    } else {
+        cmd.args(["app-server", "--listen", "stdio://"]);
+    }
+    if let Some(origin) = &backend.browser {
+        let args = json!([backend.root.join("browser/server.cjs"), origin]);
+        if p.claude {
+            cmd.arg("--mcp-config")
+                .arg(json!({"mcpServers":{"cockpit":{"command":"node","args":args}}}).to_string());
+        } else {
+            cmd.args([
+                "-c",
+                "mcp_servers.cockpit.command=\"node\"",
+                "-c",
+                &format!("mcp_servers.cockpit.args={args}"),
+            ]);
+        }
+    }
+    cmd
+}
+
+#[derive(Default)]
+struct Stream {
+    active: BTreeMap<String, String>,
+    background: Vec<String>,
+    speaker: Option<String>,
+    streamed: bool,
+    lead: String,
+}
+impl Stream {
+    fn activity(&mut self, id: &str, name: &str, running: bool, out: &mut Vec<Value>) {
+        if id.is_empty() {
+            return;
+        }
+        if running {
+            if self
+                .active
+                .get(id)
+                .is_some_and(|n| !n.starts_with("Agent") || name.is_empty())
+            {
+                return;
+            }
+            let base = if name.is_empty() { "Agent" } else { name };
+            let mut label = base.to_string();
+            let mut i = 2;
+            while self.active.values().any(|n| *n == label) {
+                label = format!("{base} #{i}");
+                i += 1;
+            }
+            self.active.insert(id.into(), label);
+        } else if self.active.remove(id).is_none() {
+            return;
+        }
+        self.speaker = None;
+        out.push(json!({"type":"agents","names":self.active.values().collect::<Vec<_>>()}));
+    }
+    fn text(&mut self, id: &str, text: &Value, out: &mut Vec<Value>) {
+        let Some(s) = text.as_str().filter(|s| !s.is_empty()) else {
+            return;
+        };
+        if !self.active.contains_key(id) && !id.is_empty() {
+            self.activity(id, "", true, out)
+        }
+        if self.speaker.as_deref() != Some(id) {
+            out.push(json!({"type":"speaker","name":self.active.get(id).unwrap_or(&self.lead),"lead":id.is_empty()}));
+            self.speaker = Some(id.into());
+        }
+        if id.is_empty() {
+            self.streamed = true
+        }
+        out.push(json!({"type":"text","text":s}));
+    }
+    fn claude(&mut self, v: &Value) -> Vec<Value> {
+        let mut out = vec![];
+        for block in v["message"]["content"].as_array().into_iter().flatten() {
+            if matches!(block["name"].as_str(), Some("Task" | "Agent")) {
+                let id = string(&block["id"]);
+                let name = block["input"]["subagent_type"]
+                    .as_str()
+                    .unwrap_or(string(&block["input"]["name"]));
+                self.activity(id, name, true, &mut out);
+                if block["input"]["run_in_background"] == true {
+                    self.background.push(id.into())
+                }
+            }
+            if block["type"] == "tool_result" {
+                let id = string(&block["tool_use_id"]);
+                if block["is_error"] == true || !self.background.iter().any(|x| x == id) {
+                    self.activity(id, "", false, &mut out)
+                }
+            }
+        }
+        let id = string(&v["tool_use_id"]);
+        if v["subtype"] == "task_started" && v["is_backgrounded"] == true {
+            self.background.push(id.into())
+        }
+        if v["subtype"] == "task_notification" {
+            self.background.retain(|x| x != id);
+            self.activity(id, "", false, &mut out)
+        }
+        if v["event"]["type"] == "content_block_stop" {
+            self.speaker = None
+        }
+        self.text(
+            string(&v["parent_tool_use_id"]),
+            &v["event"]["delta"]["text"],
+            &mut out,
+        );
+        if v["type"] == "result" && (!self.streamed || v["is_error"] == true) {
+            self.text("", &v["result"], &mut out)
+        }
+        out
+    }
+    fn codex(&mut self, v: &Value, root: &str) -> Vec<Value> {
+        let mut out = vec![];
+        let p = &v["params"];
+        let method = string(&v["method"]);
+        let t = &p["thread"];
+        if method == "thread/started" && t["parentThreadId"] == root {
+            self.activity(
+                string(&t["id"]),
+                t["agentRole"]
+                    .as_str()
+                    .unwrap_or(string(&t["agentNickname"])),
+                true,
+                &mut out,
+            );
+        }
+        let id = p["threadId"].as_str().filter(|s| *s != root).unwrap_or("");
+        if !id.is_empty() && !self.active.contains_key(id) {
+            return out;
+        }
+        match method {
+            "item/agentMessage/delta" => self.text(id, &p["delta"], &mut out),
+            "turn/completed" => self.activity(id, "", false, &mut out),
+            "item/completed" => {
+                let item = &p["item"];
+                match string(&item["type"]) {
+                    "agentMessage" => self.speaker = None,
+                    "subAgentActivity" => self.status(
+                        string(&item["agentThreadId"]),
+                        string(&item["kind"]),
+                        string(&item["agentPath"]),
+                        &mut out,
+                    ),
+                    "collabAgentToolCall" => {
+                        for (k, state) in item["agentsStates"].as_object().into_iter().flatten() {
+                            self.status(k, string(&state["status"]), "", &mut out)
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+    fn status(&mut self, id: &str, status: &str, name: &str, out: &mut Vec<Value>) {
+        match status {
+            "started" | "pendingInit" | "running" => self.activity(id, name, true, out),
+            "completed" | "interrupted" | "errored" | "shutdown" | "notFound" => {
+                self.activity(id, name, false, out)
+            }
+            _ => {}
+        }
+    }
+}
+fn string(v: &Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+fn resume(claude: bool, id: &str) -> Option<String> {
+    if !id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || id.len() > 128
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    {
+        return None;
+    }
+    Some(format!(
+        "{} {id}",
+        if claude {
+            "claude --resume"
+        } else {
+            "codex resume"
+        }
+    ))
+}
+fn message(
+    claude: bool,
+    text: &str,
+    thread: &str,
+    turn: &str,
+    effort: &Option<String>,
+    id: u64,
+) -> Value {
+    if claude {
+        return json!({"type":"user","message":{"role":"user","content":text}});
+    }
+    let mut params = json!({"threadId":thread,"input":[{"type":"text","text":text}]});
+    let method = if turn.is_empty() {
+        if effort.is_some() {
+            params["effort"] = json!(effort)
+        }
+        "turn/start"
+    } else {
+        params["expectedTurnId"] = json!(turn);
+        "turn/steer"
+    };
+    json!({"id":id,"method":method,"params":params})
+}
+
+impl Ui {
+    async fn ask(&mut self, text: &str, approval: bool) -> ResultOf<String> {
+        self.sequence += 1;
+        self.emit(json!({"type":"prompt","text":text,"approval":approval,"id":self.sequence}))
+            .await?;
+        self.reply(self.sequence).await
+    }
+    async fn questions(&mut self, questions: &Value, claude: bool) -> ResultOf<Value> {
+        let mut answers = json!({});
+        for q in questions.as_array().into_iter().flatten() {
+            let key = string(&q[if claude { "question" } else { "id" }]);
+            if key.is_empty() || q["isSecret"] == true || !q["question"].is_string() {
+                return Ok(Value::Null);
+            }
+            let mut text = string(&q["question"]).to_owned();
+            let labels: Vec<_> = q["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v["label"].as_str())
+                .collect();
+            for (i, label) in labels.iter().enumerate() {
+                text.push_str(&format!("\n{}  {label}", i + 1))
+            }
+            let answer = self.ask(&text, false).await?;
+            if answer == "\u{1b}" || answer.is_empty() {
+                return Ok(Value::Null);
+            }
+            let value = answer
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| labels.get(i))
+                .copied()
+                .unwrap_or(&answer);
+            answers[key] = if claude {
+                json!(value)
+            } else {
+                json!({"answers":[value]})
+            };
+        }
+        Ok(answers)
+    }
+    async fn request(&mut self, v: &Value, claude: bool) -> ResultOf<Value> {
+        if claude {
+            let r = &v["request"];
+            let mut input = r["input"].clone();
+            let mut decision = json!({"behavior":"deny","message":"Denied by user."});
+            if r["subtype"] == "can_use_tool" && r["tool_name"].is_string() && input.is_object() {
+                let allowed = if r["tool_name"] == "AskUserQuestion" {
+                    let a = self.questions(&input["questions"], true).await?;
+                    let ok = a.as_object().is_some_and(|o| !o.is_empty());
+                    input["answers"] = a;
+                    ok
+                } else {
+                    self.ask(&format!("Claude · {}\n{input}", r["tool_name"]), true)
+                        .await?
+                        == "y"
+                };
+                if allowed {
+                    decision = json!({"behavior":"allow","updatedInput":input})
+                }
+            }
+            return Ok(
+                json!({"type":"control_response","response":{"subtype":"success","request_id":v["request_id"],"response":decision}}),
+            );
+        }
+        let id = &v["id"];
+        let result = match string(&v["method"]) {
+            "item/tool/requestUserInput" => {
+                let a = self.questions(&v["params"]["questions"], false).await?;
+                json!({"answers":a.as_object().cloned().unwrap_or_default()})
+            }
+            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
+                let ok = self
+                    .ask(&format!("Codex · {}\n{}", v["method"], v["params"]), true)
+                    .await?
+                    == "y";
+                json!({"decision":if ok{"accept"}else{"decline"}})
+            }
+            _ => {
+                return Ok(
+                    json!({"id":id,"error":{"code":-32601,"message":"Unsupported interactive request"}}),
+                );
+            }
+        };
+        Ok(json!({"id":id,"result":result}))
+    }
+    pub(super) async fn chat(&mut self, p: &Profile, plan: Plan) -> ResultOf<()> {
+        let mut child = command(p, &plan, &self.backend)
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{}: {e}", p.binary()))?;
+        let mut pipe = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut errors = BufReader::new(child.stderr.take().unwrap()).lines();
+        let mut stderr = true;
+        let mut thread = String::new();
+        let mut turn = String::new();
+        let mut stream = Stream {
+            lead: plan.lead,
+            ..Default::default()
+        };
+        let mut id = 3;
+        let mut pending = Some(id);
+        let mut saved = false;
+        let c = p.claude;
+        self.emit(json!({"type":"open","project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"text":plan.text})).await?;
+        if c {
+            send(
+                &mut pipe,
+                message(true, &plan.prompt, "", "", &p.effort, id),
+            )
+            .await?;
+            pending = None
+        } else {
+            send(&mut pipe,json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"cockpit","version":"1.0"}}})).await?
+        }
+        loop {
+            let line = tokio::select! {
+                line=lines.next_line()=>line.map_err(err)?,
+                result=errors.next_line(),if stderr=>{
+                    if let Some(text)=result.map_err(err)? {stream.speaker=None;self.emit(json!({"type":"note","text":text})).await?}else{stderr=false}
+                    continue
+                }
+                answer=self.reply(0),if pending.is_none()=>{
+                    let text=answer?;
+                    if text=="/exit"{break}
+                    stream.speaker=None;
+                    self.emit(json!({"type":"user","text":text})).await?;
+                    id+=1;
+                    if !c&&turn.is_empty(){pending=Some(id)}
+                    send(&mut pipe,message(c,&text,&thread,&turn,&p.effort,id)).await?;
+                    continue
+                }
+                _=tokio::time::sleep(std::time::Duration::from_secs(30)),if pending.is_some()=>return Err("Codex neodpovídá.".into())
+            };
+            let Some(line) = line else {
+                return Err(format!("{} ukončil spojení.", p.binary()));
+            };
+            let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if !v["error"].is_null() {
+                let error = v["error"].to_string();
+                if pending.is_some() {
+                    return Err(error);
+                }
+                stream.speaker = None;
+                self.emit(json!({"type":"note","text":error})).await?;
+            }
+            if !c && v["method"].is_null() {
+                match v["id"].as_u64() {
+                    Some(1) => {
+                        send(&mut pipe, json!({"method":"initialized","params":{}})).await?;
+                        let mut params = json!({"cwd":env::current_dir().map_err(err)?});
+                        if p.model.is_some() {
+                            params["model"] = json!(p.model)
+                        }
+                        send(
+                            &mut pipe,
+                            json!({"id":2,"method":"thread/start","params":params}),
+                        )
+                        .await?;
+                    }
+                    Some(2) => {
+                        thread = v["result"]["thread"]["id"]
+                            .as_str()
+                            .ok_or("Chybí ID relace")?
+                            .into();
+                        send(
+                            &mut pipe,
+                            message(false, &plan.prompt, &thread, "", &p.effort, id),
+                        )
+                        .await?;
+                    }
+                    Some(n) if pending == Some(n) => {
+                        turn = v["result"]["turn"]["id"]
+                            .as_str()
+                            .ok_or("Chybí ID odpovědi")?
+                            .into();
+                        pending = None
+                    }
+                    _ => {}
+                }
+            }
+            let session = if c { string(&v["session_id"]) } else { &thread };
+            if !saved
+                && v["parent_tool_use_id"].is_null()
+                && let Some(cmd) = resume(c, session)
+            {
+                saved = true;
+                self.emit(json!({"type":"resume","text":cmd})).await?;
+            }
+            if (c && v["type"] == "control_request")
+                || (!c && v["method"].is_string() && !v["id"].is_null())
+            {
+                stream.speaker = None;
+                send(&mut pipe, self.request(&v, c).await?).await?;
+                continue;
+            }
+            let events = if c {
+                stream.claude(&v)
+            } else {
+                stream.codex(&v, &thread)
+            };
+            for event in events {
+                self.emit(event).await?
+            }
+            if (c && v["type"] == "result")
+                || (!c && v["method"] == "turn/completed" && v["params"]["threadId"] == thread)
+            {
+                turn.clear();
+                stream.speaker = None;
+                stream.streamed = false;
+                if let Some(error) = v
+                    .pointer("/params/turn/error/message")
+                    .and_then(Value::as_str)
+                {
+                    self.emit(json!({"type":"note","text":error})).await?
+                }
+                self.emit(json!({"type":"ready"})).await?;
+            }
+        }
+        drop(pipe);
+        if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
+            .await
+            .is_err()
+        {
+            let _ = child.kill().await;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn resume_only_uses_safe_identifiers() {
+        for id in ["", "--help", "abc; echo", "bad\n"] {
+            assert!(resume(false, id).is_none())
+        }
+        assert_eq!(resume(true, "good-1").unwrap(), "claude --resume good-1");
+    }
+    #[test]
+    fn providers_normalize_parallel_activity_and_split_text() {
+        let (mut a, mut b) = (Stream::default(), Stream::default());
+        for id in ["a", "b"] {
+            assert_eq!(a.claude(&json!({"message":{"content":[{"name":"Agent","id":id,"input":{"subagent_type":"leonardo","run_in_background":true}}]}})),
+                       b.codex(&json!({"method":"thread/started","params":{"thread":{"id":id,"parentThreadId":"root","agentRole":"leonardo"}}}),"root"));
+        }
+        assert_eq!(a.active["b"], "leonardo #2");
+        for (id, text) in [("a", "He"), ("a", "llo"), ("b", "Test"), ("a", "!")] {
+            assert_eq!(a.claude(&json!({"parent_tool_use_id":id,"event":{"delta":{"text":text}}})),b.codex(&json!({"method":"item/agentMessage/delta","params":{"threadId":id,"delta":text}}),"root"));
+        }
+        a.claude(&json!({"message":{"content":[{"type":"tool_result","tool_use_id":"a"}]}}));
+        assert_eq!(a.active.len(), 2);
+        a.claude(&json!({"subtype":"task_notification","tool_use_id":"a"}));
+        assert_eq!(a.active.len(), 1);
+        assert!(b.codex(&json!({"method":"item/agentMessage/delta","params":{"threadId":"unrelated","delta":"bad"}}),"root").is_empty());
+    }
+}

@@ -1,4 +1,4 @@
-use super::{GREEN, LINE, MUTED, ORANGE};
+use super::{GREEN, LINE, MUTED};
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
@@ -10,7 +10,8 @@ pub struct Timeline {
     pub request: u64,
     pub prompt: String,
     pub approval: bool,
-    agents: Vec<String>,
+    pub agents: Vec<String>,
+    pub ready: bool,
 }
 
 pub enum Row {
@@ -29,10 +30,10 @@ impl Timeline {
         let field = |key: &str| event[key].as_str().unwrap_or_default().to_owned();
         match event["type"].as_str().unwrap_or_default() {
             "open" => {
-                self.directory = field("directory");
                 self.session = format!("{}  /  {}", field("project"), field("session"));
                 self.rows.push(Row::User(field("text")));
             }
+            "ready" => self.ready = true,
             "agents" => {
                 self.agents = serde_json::from_value(event["names"].clone()).unwrap_or_default()
             }
@@ -69,11 +70,11 @@ impl Timeline {
 
     pub fn status(&self) -> String {
         match self.agents.len() {
-            0 if self.request > 0 => "● Čekám na odpověď".into(),
+            0 if self.ready || self.request > 0 => "● Čekám na odpověď".into(),
             0 => "● Hlavní relace".into(),
             1 => format!("● Pracuje {}", self.agents[0]),
-            n @ 2..=4 => format!("●  {n} agenti pracují"),
-            n => format!("●  {n} agentů pracuje"),
+            n @ 2..=4 => format!("●  {n} agenti pracují   ·   {}", self.agents.join(", ")),
+            n => format!("●  {n} agentů pracuje   ·   {}", self.agents.join(", ")),
         }
     }
 }
@@ -100,7 +101,7 @@ impl Row {
         let label = div().w(px(gutter)).flex_none();
         let minor = div()
             .text_color(rgb(MUTED))
-            .text_size(px(if compact { 14. } else { 18. }));
+            .text_size(crate::font_px(if compact { 14. } else { 18. }));
         match self {
             Self::User(text) => row
                 .pb(px(19.))
@@ -128,12 +129,10 @@ impl Row {
                     .next()
                     .unwrap_or_default()
                     .to_lowercase();
-                let color = if *lead {
-                    ORANGE
-                } else if key == "donatello" {
+                let color = if *lead || key == "donatello" {
                     GREEN
                 } else {
-                    0x8ec6ff
+                    0xe7eaea
                 };
                 let role = role(&key);
                 let mut title = name.clone();
@@ -143,13 +142,7 @@ impl Row {
                 row.min_h(px(121.))
                     .pr(px(11.))
                     .child(label.when(role.is_some(), |d| {
-                        let path = std::path::PathBuf::from(
-                            std::env::args_os().nth(1).unwrap_or_else(|| {
-                                concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/agents/thumbnails")
-                                    .into()
-                            }),
-                        )
-                        .join(format!("{key}.png"));
+                        let path = crate::avatar(&key);
                         d.child(img(path).size(px(if compact { 54. } else { 72. })))
                     }))
                     .child(
@@ -175,7 +168,7 @@ impl Row {
                                     })))
                                     .child(
                                         div()
-                                            .text_size(px(17.))
+                                            .text_size(crate::font_px(17.))
                                             .text_color(rgb(MUTED))
                                             .child(time.clone()),
                                     ),

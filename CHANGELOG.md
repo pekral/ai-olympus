@@ -4,13 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- ✨ **Added**: Cockpit opens the chat timeline in an optional Rust/GPUI window with `--desktop`. Use `--browser=http://localhost:8000` to give the selected provider a session-specific Chromium browser for local tests. Per direct request.
-
-- ✨ **Added**: Press `?` during a live TUI response to ask a follow-up. Ctrl+C exits and prints the command to resume the current session when its ID is available. Per direct request.
-
-- ✨ **Added**: Press `c` in the TUI to read the current project’s `extra.ai-olympus` settings from `composer.json`. Environment values are hidden. Per direct request.
-
-- 🔧 **Changed**: The TUI timeline groups streamed replies by speaker, shows message times and keeps live agent counts and keyboard hints visible. Color terminals with PHP GD also display each agent’s portrait once. Per direct request.
+- 🔧 **Changed**: `vendor/bin/cockpit` replaces the terminal menu with a Rust/GPUI desktop application. It retains existing provider preferences and adds a live timeline, follow-ups, session resume commands, project settings and optional local Chromium testing. Per direct request.
 
 - ✨ **Added**: The code-review memory search now runs as part of the run, not by hand. `memory-read.sh` does the whole read for each recipient in one command: it queries the memory, packs the result, writes the slice file, and records the search in a per-run ledger and in the audit trail. It works in every project that installs the package, with the run directory taken from the brief (`.claude/run`, or `.codex/run` under Codex). The initial implementation dispatch (`implementation-handoff.sh new-dispatch`) and the first review round (`review-dispatch.sh --require-memory`) are refused until the search has a record, and the fix of a Critical finding checks the same record. `review-dispatch.sh --verify-heads` now takes the brief and the loop state, so a round whose first-round search or Critical-fix search has no record is never accepted. The final report of `krang` lists every search of the run (`memory-read.sh report`): the role, the paths, and the lessons offered, or `none matched`. Memory stays advisory: an unavailable memory, a usage error, or no match is recorded and never stops the run. An offer is recorded only for a lesson that reached a dispatch. Changed files: `commands/_shared/memory-read.sh`, `commands/_shared/implementation-handoff.sh`, `commands/_shared/review-dispatch.sh`, `commands/_shared/orchestration/preventive-memory-read.inc`, `commands/_shared/orchestration/critical-memory-read.inc`, `commands/_shared/orchestration/implementation-handoff.inc`, `commands/_shared/krang-workflow.inc`, `rules/compound-engineering/memory.md`, `codex/agents/krang.toml`. (#940)
 
