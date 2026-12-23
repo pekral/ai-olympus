@@ -83,13 +83,13 @@ final class TuiTranscript
 
     private function avatar(string $name): string
     {
-        if (!$this->terminal->color || isset($this->shown[$name])) {
+        if (isset($this->shown[$name])) {
             return '';
         }
 
         $this->shown[$name] = true;
 
-        return TuiAvatar::render($name);
+        return $this->terminal->avatar($name);
     }
 
 }

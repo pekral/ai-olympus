@@ -13,7 +13,6 @@ final readonly class TuiLauncher
 
     public function launch(TuiTerminal $terminal, string $category, string $name, string $hint): string
     {
-        $binary = $this->session->provider->value;
         $claude = $this->session->provider === TuiProvider::Claude;
         $contract = match ($category) {
             'Skills' => ($claude ? '.claude' : '.agents') . "/skills/$name/SKILL.md",
@@ -31,14 +30,7 @@ final readonly class TuiLauncher
             return 'Cancelled';
         }
 
-        $command = match (true) {
-            $category === 'Skills' => [$binary, trim(($claude ? '/' : '$') . $name . ' ' . $arguments)],
-            $category === 'Agents' && $claude => [$binary, '--agent', $name, '--', $arguments],
-            $category === 'Agents' && $name === 'krang' => [$binary, "Hold the krang role in the root session. Follow $contract for this task: $arguments"],
-            $category === 'Agents' => [$binary, "Use the $name subagent for this task: $arguments"],
-            $claude => [$binary, trim("/$name $arguments")],
-            default => [$binary, "Follow $contract" . ($arguments === '' ? '' : " with these arguments: $arguments")],
-        };
+        $command = $this->command($category, $name, $arguments, $contract);
 
         return $this->start($terminal, $command, $category === 'Agents' ? $name : null);
     }
@@ -77,6 +69,24 @@ final readonly class TuiLauncher
             : ['codex', "Hold the krang role in the root session. Follow $contract in full and dispatch the registered specialists. Arguments: $arguments"];
 
         return $this->start($terminal, $command, 'krang');
+    }
+
+    /**
+     * @return non-empty-list<string>
+     */
+    private function command(string $category, string $name, string $arguments, string $contract): array
+    {
+        $binary = $this->session->provider->value;
+        $claude = $this->session->provider === TuiProvider::Claude;
+
+        return match (true) {
+            $category === 'Skills' => [$binary, trim(($claude ? '/' : '$') . $name . ' ' . $arguments)],
+            $category === 'Agents' && $claude => [$binary, '--agent', $name, '--', $arguments],
+            $category === 'Agents' && $name === 'krang' => [$binary, "Hold the krang role in the root session. Follow $contract for this task: $arguments"],
+            $category === 'Agents' => [$binary, "Use the $name subagent for this task: $arguments"],
+            $claude => [$binary, trim("/$name $arguments")],
+            default => [$binary, "Follow $contract" . ($arguments === '' ? '' : " with these arguments: $arguments")],
+        };
     }
 
     private function arguments(TuiTerminal $terminal, string $category, string $name, string $hint): ?string

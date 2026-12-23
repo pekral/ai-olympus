@@ -10,9 +10,9 @@ final class TuiTerminal
     // pekral.test primary, hsl(24 89% 57%).
     private const PRIMARY = "\e[38;2;243;126;48m";
 
-    public readonly bool $color;
-
     private readonly ?string $mode;
+
+    private readonly bool $color;
 
     /**
      * @param resource $input
@@ -33,6 +33,11 @@ final class TuiTerminal
     public function canStart(): bool
     {
         return $this->allowProcesses && function_exists('proc_open');
+    }
+
+    public function avatar(string $agent): string
+    {
+        return $this->color ? TuiAvatar::render($agent) : '';
     }
 
     public function accent(string $text): string

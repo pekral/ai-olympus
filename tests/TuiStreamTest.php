@@ -117,6 +117,6 @@ it('shows the lead portrait once even when the stream resumes after another spea
     $output->write('Last');
     $text = (string) ob_get_clean();
 
-    expect(substr_count($text, '▀'))->toBe($terminal->color && extension_loaded('gd') ? 72 : 0)
+    expect(substr_count($text, '▀'))->toBe(extension_loaded('gd') ? 72 : 0)
         ->and(substr_count($text, 'krang'))->toBe(2);
 });
