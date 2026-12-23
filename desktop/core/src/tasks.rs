@@ -132,10 +132,10 @@ mod tests {
                 .windows(4)
                 .any(|a| a == ["--assignee", "@me", "--state", "open"])
         );
-        let j = json!({"key":"APP-52","self":"https://shop.atlassian.net/rest/api/3/issue/123","fields":{"summary":"Bug"}});
+        let j = json!({"key":"APP-52","self":"https://tracker.example.test/rest/api/3/issue/123","fields":{"summary":"Bug"}});
         assert_eq!(
             ticket(&j, true).unwrap().1,
-            "https://shop.atlassian.net/browse/APP-52"
+            "https://tracker.example.test/browse/APP-52"
         );
         let g = json!({"number":42,"title":"Fix","url":"https://github.com/x/y/issues/42"});
         assert_eq!(ticket(&g, false).unwrap().0, "#42    Fix");
