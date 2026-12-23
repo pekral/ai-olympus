@@ -42,7 +42,8 @@ final class TuiProjectSettings
             return 'Cannot read project settings. Check the JSON in composer.json.';
         }
 
-        $settings = $project->extra->{'ai-olympus'} ?? null;
+        $extra = $project->extra ?? null;
+        $settings = $extra instanceof stdClass ? ($extra->{'ai-olympus'} ?? null) : null;
 
         if (!$settings instanceof stdClass || (array) $settings === []) {
             return 'No project settings configured.';
