@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types = 1);
+
+use Symfony\Component\Process\Process;
+use Tests\Support\TuiChatFixture;
+
+it('streams progress and accepts a decision without leaving the Olympus screen', function (string $cli, string $choice): void {
+    $root = installerCreateProjectRoot();
+    TuiChatFixture::krang($root, $cli, 'prepare-issue-for-merge');
+    TuiChatFixture::install($root, $cli);
+    $process = proc_open(
+        [PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'],
+        [['pty'], ['pty'], ['pty']],
+        $pipes,
+        $root,
+        ['TERM' => 'xterm-256color', 'PATH' => $root, 'AI_OLYMPUS_HOME' => $root],
+    );
+    assert(is_resource($process));
+    $until = static function (string $marker) use ($pipes): string {
+        $output = '';
+
+        while (!str_contains($output, $marker)) {
+            $read = [$pipes[1]];
+            $write = $except = null;
+
+            if (stream_select($read, $write, $except, 3) !== 1) {
+                throw new RuntimeException("Timed out waiting for $marker after $output");
+            }
+
+            $chunk = fread($pipes[1], 8_192);
+
+            if ((string) $chunk === '') {
+                throw new RuntimeException("Terminal closed before $marker");
+            }
+
+            $output .= $chunk;
+        }
+
+        return $output;
+    };
+
+    try {
+        $until('Choose AI provider');
+        fwrite($pipes[0], $choice . ($cli === 'claude' ? "\n1\n" : "\n"));
+        $until('QUICK ACTIONS');
+        fwrite($pipes[0], "\nhttps://github.com/acme/demo/issues/42\n");
+        $until('Run now?');
+        fwrite($pipes[0], "y\n");
+        $progress = $until('echo check');
+        fwrite($pipes[0], "no\n");
+        $result = $until('decision: no');
+        fwrite($pipes[0], "continue\n");
+        $followUp = $until('same session');
+        fwrite($pipes[0], "/exit\n");
+        $until('Enter Back');
+        fwrite($pipes[0], "\n");
+        $dashboard = $until('QUICK ACTIONS');
+        fwrite($pipes[0], 'q');
+    } finally {
+        proc_terminate($process);
+        proc_close($process);
+        installerRemoveDirectory($root);
+    }
+
+    expect($progress)->toContain('working')->and(str_contains($progress, "\e[?1049l"))->toBeFalse()
+        ->and($result)->toContain('decision: no')
+        ->and($followUp)->toContain('same session')
+        ->and($dashboard)->toContain('QUICK ACTIONS');
+})->with([['claude', '1'], ['codex', '2']])->skip(PHP_OS_FAMILY === 'Windows' || !is_executable('/bin/stty'));
+
+it('reports a missing CLI without PHP warnings when launching an assignment', function (): void {
+    $root = installerCreateProjectRoot();
+    TuiChatFixture::krang($root, 'codex', 'do-it');
+
+    try {
+        $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], $root, ['AI_OLYMPUS_HOME' => $root, 'PATH' => $root]);
+        $process->setInput("2\nr\nTest\ny\nq\n");
+        $process->run();
+        expect($process->getOutput())->toContain('Cannot start codex. Check your PATH.')
+            ->and(str_contains($process->getOutput(), 'Warning'))->toBeFalse()
+            ->and($process->getErrorOutput())->toBe('');
+    } finally {
+        installerRemoveDirectory($root);
+    }
+});

@@ -9,8 +9,8 @@ final readonly class TuiSession
 
     private function __construct(
         public TuiProvider $provider,
-        private ?string $model = null,
-        private ?string $effort = null,
+        public ?string $model = null,
+        public ?string $effort = null,
         private bool $unavailable = false,
     )
     {
@@ -46,13 +46,37 @@ final readonly class TuiSession
         return $session;
     }
 
+    public static function restore(?TuiPreference $preference): ?self
+    {
+        if (!$preference instanceof TuiPreference || !$preference->complete) {
+            return null;
+        }
+
+        return new self($preference->provider, $preference->model, $preference->effort);
+    }
+
     public function label(): string
     {
         if ($this->unavailable) {
             return $this->provider->label() . ' · CLI default (model list unavailable)';
         }
 
-        return $this->provider->label() . ' · ' . ($this->model ?? 'CLI default') . ($this->effort === null ? '' : ' · ' . $this->effort);
+        return $this->provider->label() . ' · ' . $this->modelLabel() . ($this->effort === null ? '' : ' · ' . $this->effort);
+    }
+
+    public function modelLabel(): string
+    {
+        return $this->model ?? 'CLI default';
+    }
+
+    public function effortLabel(): string
+    {
+        return $this->effort ?? 'Model default';
+    }
+
+    public function save(): bool
+    {
+        return !$this->unavailable && TuiProvider::savePreference(new TuiPreference($this->provider, $this->model, $this->effort, complete: true));
     }
 
     /**

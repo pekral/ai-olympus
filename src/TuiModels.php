@@ -102,11 +102,22 @@ final class TuiModels
                 '--output-format', 'stream-json', '--no-session-persistence', '--safe-mode',
             ]
             : ['codex', 'debug', 'models'];
-        $process = $canStart ? proc_open(
-            $command,
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
-            $pipes,
-        ) : false;
+        $process = false;
+        $pipes = [];
+
+        if ($canStart) {
+            set_error_handler(static fn (): bool => true);
+
+            try {
+                $process = proc_open(
+                    $command,
+                    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
+                    $pipes,
+                );
+            } finally {
+                restore_error_handler();
+            }
+        }
 
         if (!is_resource($process)) {
             return '';
