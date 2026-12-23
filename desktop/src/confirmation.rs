@@ -1,6 +1,6 @@
 use super::*;
 
-fn card() -> Div {
+pub(super) fn card() -> Div {
     column()
         .flex_none()
         .p(px(26.))
@@ -16,7 +16,7 @@ fn info(key: &'static str, value: &str) -> Div {
         .child(small().flex_none().child(key))
         .child(div().min_w_0().text_right().child(value.to_owned()))
 }
-fn title(value: &str) -> Div {
+pub(super) fn title(value: &str) -> Div {
     heading()
         .text_size(px(28.))
         .line_height(px(37.))
@@ -179,37 +179,40 @@ impl Cockpit {
                         .child(field("detail").to_owned()),
                 )
             });
-        column()
-            .size_full()
-            .child(
-                row()
-                    .flex_none()
-                    .h(px(64.))
-                    .bg(rgb(PANEL))
-                    .pl(px(if cfg!(target_os = "macos") { 102. } else { 22. }))
-                    .pr(px(28.))
-                    .border_b_1()
-                    .border_color(rgb(LINE))
-                    .child(menu::logo(30., 1.))
-                    .child(heading().child("Cockpit"))
-                    .child(small().flex_1().truncate().child(format!("/   {project}")))
-                    .child(small().child("Potvrzení úkolu")),
-            )
-            .child(
-                div()
-                    .id("confirm-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(
-                        div()
-                            .min_h_full()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .child(body),
-                    ),
-            )
+        frame(
+            &project,
+            small().child("Potvrzení úkolu"),
+            body,
+            "confirm-scroll",
+        )
     }
+}
+pub(super) fn frame(project: &str, context: Div, body: Div, id: &'static str) -> Div {
+    column()
+        .size_full()
+        .child(
+            row()
+                .flex_none()
+                .h(px(64.))
+                .bg(rgb(PANEL))
+                .pl(px(if cfg!(target_os = "macos") { 102. } else { 22. }))
+                .pr(px(28.))
+                .border_b_1()
+                .border_color(rgb(LINE))
+                .child(menu::logo(30., 1.))
+                .child(heading().child("Cockpit"))
+                .child(small().flex_1().truncate().child(format!("/   {project}")))
+                .child(context),
+        )
+        .child(
+            div().id(id).flex_1().min_h_0().overflow_y_scroll().child(
+                div()
+                    .min_h_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .child(body),
+            ),
+        )
 }

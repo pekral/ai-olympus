@@ -1,10 +1,11 @@
 use super::*;
 
-const QUERY: &str = "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){issues(first:5,after:$after,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{number title url} pageInfo{hasNextPage endCursor}}}}";
+const QUERY: &str = "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){nameWithOwner issues(first:5,after:$after,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{number title url} pageInfo{hasNextPage endCursor}}}}";
 const UNAVAILABLE: &str =
     "Issues se nepodařilo načíst. Ověřte přihlášení přes gh a GitHub repozitář projektu.";
 
 struct Page {
+    repository: String,
     issues: Vec<(String, String)>,
     total: u64,
     next: Option<String>,
@@ -28,6 +29,10 @@ impl Page {
             None
         };
         Some(Self {
+            repository: response["data"]["repository"]["nameWithOwner"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
             issues,
             total: data["totalCount"].as_u64()?,
             next,
@@ -60,50 +65,56 @@ impl Page {
     }
 }
 
+fn review_choices(page: Option<&Page>, number: usize, id: u64) -> Value {
+    let mut labels = Vec::new();
+    let mut data = json!({"type":"issues","title":"Kontrola PR","id":id,"detail":UNAVAILABLE});
+    if let Some(p) = page {
+        labels.extend(p.issues.iter().map(|(label, _)| label.clone()));
+        data["repository"] = json!(p.repository);
+        data["total"] = json!(p.total);
+        let detail = if p.total == 0 {
+            "Žádné otevřené GitHub issues.".to_string()
+        } else {
+            format!("{number} z {}", p.total.div_ceil(5))
+        };
+        data["detail"] = json!(detail);
+        if p.next.is_some() {
+            data["next"] = json!(labels.len());
+            labels.push("Další stránka  →".into());
+        }
+    } else {
+        labels.push("Zkusit znovu".into());
+    }
+    if number > 1 {
+        data["previous"] = json!(labels.len());
+        labels.push("←  Předchozí stránka".into());
+    }
+    data["options"] = json!(labels);
+    data
+}
+
 impl Ui {
     pub(super) async fn review(&mut self) -> ResultOf<Option<Job>> {
         let mut cursors = Vec::new();
         loop {
-            self.emit(json!({"type":"busy","text":"Načítám GitHub issues…"}))
-                .await?;
-            let page = Page::load(cursors.last()).await;
-            let mut labels = Vec::new();
-            let detail = match &page {
-                None => {
-                    labels.push("Zkusit znovu");
-                    UNAVAILABLE.to_owned()
-                }
-                Some(page) => {
-                    labels.extend(page.issues.iter().map(|(label, _)| label.as_str()));
-                    if page.next.is_some() {
-                        labels.push("Další stránka  →");
-                    }
-                    if page.total == 0 {
-                        "Žádné otevřené GitHub issues.".into()
-                    } else {
-                        format!(
-                            "{} celkem  ·  Strana {} z {}",
-                            page.total,
-                            cursors.len() + 1,
-                            page.total.div_ceil(5)
-                        )
-                    }
+            self.sequence += 1;
+            let id = self.sequence;
+            self.emit(json!({"type":"page","id":id,"title":"Kontrola PR","detail":"Načítám GitHub issues…","options":[]})).await?;
+            let mut page = None;
+            let mut count = 0;
+            let answer = tokio::select! {
+                reply=self.reply(id)=>reply?,
+                loaded=Page::load(cursors.last())=>{
+                    page=loaded;
+                    let data=review_choices(page.as_ref(),cursors.len()+1,id);
+                    count=data["options"].as_array().unwrap().len();
+                    self.emit(data).await?;
+                    self.reply(id).await?
                 }
             };
-            if !cursors.is_empty() {
-                labels.push("←  Předchozí stránka");
-            }
-            let Some(answer) = self
-                .page(
-                    "Kontrola PR",
-                    &detail,
-                    labels.iter().map(|s| s.to_string()).collect(),
-                    false,
-                )
-                .await?
-            else {
+            if answer == "\u{1b}" {
                 return Ok(None);
-            };
+            }
             if let Some(url) = answer.strip_prefix("url:") {
                 match Job::quick(url, true) {
                     Ok(job) => return Ok(Some(job)),
@@ -111,10 +122,10 @@ impl Ui {
                 }
                 continue;
             }
-            let Some(i) = answer.parse::<usize>().ok().filter(|i| *i < labels.len()) else {
+            let Some(i) = answer.parse::<usize>().ok().filter(|i| *i < count) else {
                 continue;
             };
-            if !cursors.is_empty() && i == labels.len() - 1 {
+            if !cursors.is_empty() && i + 1 == count {
                 cursors.pop();
             } else if let Some(page) = page {
                 if let Some((label, url)) = page.issues.get(i) {
@@ -140,6 +151,12 @@ mod tests {
     fn page_uses_issue_urls_and_only_offers_real_next_pages() {
         let mut data = json!({"data":{"repository":{"issues":{"totalCount":6,"nodes":[{"number":42,"title":"Fix cart","url":"https://github.com/x/y/issues/42"}],"pageInfo":{"hasNextPage":true,"endCursor":"cursor"}}}}});
         let first = Page::parse(&data.to_string()).unwrap();
+        let page = review_choices(Some(&first), 1, 7);
+        assert_eq!(page["next"], 1);
+        assert!(page["previous"].is_null());
+        let failed = review_choices(None, 2, 8);
+        assert_eq!(failed["options"][0], "Zkusit znovu");
+        assert_eq!(failed["previous"], 1);
         assert_eq!(first.next.as_deref(), Some("cursor"));
         assert_eq!(first.issues[0].0, "#42    Fix cart");
         let job = Job::quick(&first.issues[0].1, true).unwrap();
