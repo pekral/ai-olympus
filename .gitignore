@@ -50,3 +50,4 @@ skill-check.sarif.json
 
 /desktop/target/
 /browser/node_modules/
+/desktop/runtime/

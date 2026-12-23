@@ -126,51 +126,30 @@ Before code review, the workflow checks whether the pull request contains the cu
 
 ## Cockpit — browse skills, agents and workflows
 
-Run `vendor/bin/ai-olympus-tui` from the project root or `bin/ai-olympus-tui` in this checkout. The menu discovers bundled skills, agents and public workflows at startup.
+Run `vendor/bin/cockpit` from the root of a project that has AI Olympus installed. In this repository use `bin/cockpit`. The current directory determines the project. The PHP launcher opens the native GPUI window. The desktop application uses Laravel Rust for the project workspace and commands. It communicates directly with Claude Code and Codex.
 
-The TUI uses the full terminal screen on supported terminals. On first launch, choose **Claude Code** or **Codex**, then select a model and reasoning effort with **↑ ↓** and **Enter**. The selected CLI supplies the available models and effort levels. Choose **CLI default** to use your CLI settings. The TUI saves your choices and opens the dashboard directly on subsequent launches. If the CLI cannot list its models, the TUI uses the CLI defaults for that session.
+The first launch builds the application locally with Cargo and stores it in the installed package. Install Rust 1.99 or later and the [GPUI platform dependencies](https://github.com/zed-industries/zed/tree/main/crates/gpui) first. Building downloads crates and can take several minutes. Later launches reuse the compiled binary. Developers can build directly with `cargo build --locked --release --manifest-path desktop/Cargo.toml` and run `cargo test --locked --release --workspace --manifest-path desktop/Cargo.toml` with PHP on PATH.
 
-The dashboard shows your project, Git branch when available and current session. Select a quick action, enter the assignment and confirm the preview with `y` and Enter.
+Choose Claude Code or Codex, a model and a reasoning effort. Cockpit gets available options from the provider CLI and supports its defaults. The provider settings are stored in `~/.ai-olympus/tui-provider` or `$AI_OLYMPUS_HOME/tui-provider` for compatibility with existing preferences. Clear the saved choice in settings to select again on next launch.
 
-Both quick actions run with Krang in the main session. Claude Code uses `--agent krang`. Codex follows the installed command as Krang. Krang assigns each stage to the specialists selected by the workflow. If the project disables helper agents, Krang performs the stages in the main session.
+Use the mouse or arrow keys and Enter to open a task. Escape goes back. Search the catalog for skills, agents and workflows. Review the prompt and choose **Spustit** to start. Work only in projects you trust.
 
-- **Resolve an issue** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. For plain text and other links it uses `do-it`, which can create GitHub issues and prepare pull requests. Krang must read a linked assignment before starting work. Neither route requests a merge.
-- **Review a pull request** takes a GitHub pull request URL and runs `report-code-review`. The workflow can rebase a stale branch and publishes the review to GitHub and the linked tracker.
+- **Vyřešit úkol** routes GitHub issues and Jira tickets through `prepare-issue-for-merge`. Plain text and other links use `do-it`, which can create GitHub issues and prepare pull requests.
+- **Zkontrolovat pull request** takes a GitHub pull request URL. The workflow can rebase a stale branch and publish a review.
+- **Nastavení projektu** shows the local `extra.ai-olympus` section with environment and secret values masked. The dashboard also offers statistics, knowledge graph queries, review memory and connection checks for GitHub and Jira.
 
-**Workspace** shows the active model and reasoning effort on one line. If you leave either choice to the provider, the dashboard shows the corresponding default. Changes in **Settings** appear as soon as you confirm them. Under **Project**, you can view local statistics, query an existing knowledge graph and check code review memory usage.
+The timeline groups messages by speaker and shows parallel agents with their portraits. Type during a response to ask a question in the same session. Claude uses streaming input with `claude -p`. Codex uses `codex app-server` and `turn/steer`. A tool already running may finish before the provider answers. Approve an action with `y` or deny it with `n`. Use `/exit` to return to the dashboard. Ctrl+C closes Cockpit and prints a copyable resume command when the provider supplied a session ID.
 
-Open **Console tools → Check connections** with **8** to check GitHub (`gh`) and Jira (`acli`). Each check reports CLI availability, authentication status and a read-only API request. Only the results are shown. Press **Enter** or **Esc** to return.
+### Optional browser for local tests
 
-Use **↑ ↓** to move, **Enter** to open an item and **Esc** to go back. In **Explore**, use **← →** to switch between categories and items. Narrow terminals show one panel at a time. Type `/text` and press Enter to search all categories from the dashboard or filter the current list. Use `/` to reset, `n` and `p` to change pages, and `q` to quit. On the dashboard or the initial provider screen, **Esc** asks for confirmation. Choose **Yes** to exit. **No** is preselected.
-
-Press **c** for **Project settings** to inspect the local `composer.json` section `extra.ai-olympus`. The viewer hides environment values and runs no commands. Use **n** and **p** to change pages.
-
-Open **Settings** to change the provider, model or effort across projects. Select **No preference** to keep the current session active and choose again on the next launch. The TUI stores these settings in `~/.ai-olympus/tui-provider` (or `$AI_OLYMPUS_HOME/tui-provider`).
-
-Open **Skills**, **Agents** or **Workflows**, select an item and press **Enter** on its detail screen. Enter optional skill arguments, a task for the agent or the requested workflow arguments. Review the prompt. Type `y` and press Enter to start work in the current project. Any other answer cancels.
-
-The interactive dashboard runs Claude Code with `claude -p` or Codex with `codex app-server` over standard input and output. The timeline shows each speaker, the message time and which agents are working together. Wide color terminals with PHP GD also show the bundled portraits. Answer a question or approve a specific action when prompted.
-
-Press **?** while work is running to send a question to the main session. The provider may finish a running tool before answering. **Ctrl+C** closes the TUI and prints a command to resume the session when the provider has supplied its ID. After each response, type a follow-up to continue in the same session. Enter `/exit` to end the conversation and press Enter to return to the menu. Start sessions only in projects you trust.
-
-### Optional desktop timeline and local browser
-
-The default terminal needs neither Rust nor Chromium. Build the optional GPUI window once with a current Rust toolchain and the [GPUI platform dependencies](https://github.com/zed-industries/zed/tree/main/crates/gpui). In a Composer installation, run the setup commands inside `vendor/pekral/ai-olympus`. Run the launcher from your project root.
-
-```sh
-cargo build --locked --release --manifest-path desktop/Cargo.toml
-```
-
-Run `vendor/bin/ai-olympus-tui --desktop`. Choose a task in the terminal and confirm the launch. The window opens for the conversation and keeps up to 500 recent entries. Type questions directly and press Enter. For approvals enter `y` or `n`. Escape clears a draft or denies an approval. Closing the window prints the provider resume command in the terminal when available. The window uses Menlo on macOS, Consolas on Windows and DejaVu Sans Mono on Linux.
-
-To let Claude or Codex interact with a trusted local app, install the optional Playwright MCP package with Node.js 20 or later and its Chromium build once.
+To let Claude or Codex interact with a trusted local app, install the optional Playwright MCP package with Node.js 20 or later and its Chromium build once. Run these setup commands inside `vendor/pekral/ai-olympus`, then launch from the project root.
 
 ```sh
 npm ci --prefix browser
 npm run install-browser --prefix browser
 ```
 
-Launch `vendor/bin/ai-olympus-tui --desktop --browser=http://localhost:8000` and ask the agent to use the Cockpit browser to open that address, click a named button and check the result. The browser option also works without the desktop. Each provider process receives a temporary MCP configuration. Chromium opens on demand with an isolated profile. Its cookies are discarded on close and resuming the provider does not restore the browser. The origin filter limits requests to the configured local origin. It is not a security sandbox. Use test data and respect project browser policies.
+Launch `vendor/bin/cockpit --browser=http://localhost:8000` and ask the agent to use the Cockpit browser to open that address, click a named button and check the result. Each provider process receives a temporary MCP configuration. Chromium opens on demand with an isolated profile. Its cookies are discarded on close and resuming the provider does not restore the browser. The origin filter limits requests to the configured local origin. It is not a security sandbox. Use test data and respect project browser policies.
 
 
 Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.

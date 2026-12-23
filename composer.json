@@ -74,7 +74,7 @@
   },
   "bin": [
     "bin/ai-olympus",
-    "bin/ai-olympus-tui"
+    "bin/cockpit"
   ],
   "archive": {
     "exclude": [
@@ -89,6 +89,9 @@
       "/assets/logo.webp",
       "/assets/social-preview.png",
       "/assets/social-preview.svg",
+      "/browser/node_modules",
+      "/desktop/runtime",
+      "/desktop/target",
       "/docs",
       "/llms.txt",
       "/node_modules",
