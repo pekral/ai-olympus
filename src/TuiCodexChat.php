@@ -61,21 +61,8 @@ final class TuiCodexChat extends TuiProviderChat
             $params = self::fields($event['params'] ?? null);
 
             $method = $event['method'] ?? '';
-            $source = $params['threadId'] ?? $thread;
 
-            if ($method === 'thread/started') {
-                $child = self::fields($params['thread'] ?? null);
-
-                if (($child['parentThreadId'] ?? null) === $thread && is_string($child['id'] ?? null)) {
-                    $this->output->start($child['id'], $child['agentRole'] ?? $child['agentNickname'] ?? null);
-                }
-            }
-
-            if ($source !== $thread) {
-                if (is_string($source) && $this->output->active($source)) {
-                    $this->message($method, $params, $source);
-                }
-
+            if ($this->childEvent($thread, $method, $params)) {
                 continue;
             }
 
@@ -91,6 +78,32 @@ final class TuiCodexChat extends TuiProviderChat
         }
 
         return false;
+    }
+
+    /**
+     * @param array<mixed> $params
+     */
+    private function childEvent(string $thread, mixed $method, array $params): bool
+    {
+        $source = $params['threadId'] ?? $thread;
+
+        if ($method === 'thread/started') {
+            $child = self::fields($params['thread'] ?? null);
+
+            if (($child['parentThreadId'] ?? null) === $thread && is_string($child['id'] ?? null)) {
+                $this->output->start($child['id'], $child['agentRole'] ?? $child['agentNickname'] ?? null);
+            }
+        }
+
+        if ($source === $thread) {
+            return false;
+        }
+
+        if (is_string($source) && $this->output->active($source)) {
+            $this->message($method, $params, $source);
+        }
+
+        return true;
     }
 
     /**

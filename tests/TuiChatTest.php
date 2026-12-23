@@ -264,3 +264,28 @@ PHP);
 
     expect($output)->toContain('Running · Agent + Agent #2', "  Agent #2\n    Work", "  Claude Code\n    Done");
 });
+
+it('keeps background agents active after Claude acknowledges their launch', function (): void {
+    $root = installerCreateProjectRoot();
+    $binary = $root . '/claude';
+    tuiChatProvider($binary, <<<'PHP'
+<?php
+fgets(STDIN);
+foreach (['leo', 'don'] as $name) {
+    $input = ['subagent_type' => $name, 'run_in_background' => true];
+    $tool = ['type' => 'tool_use', 'id' => $name, 'name' => 'Agent', 'input' => $input];
+    echo json_encode(['type' => 'assistant', 'message' => ['content' => [$tool]]]), PHP_EOL;
+    echo json_encode(['type' => 'system', 'subtype' => 'task_started', 'task_type' => 'local_agent', 'tool_use_id' => $name, 'is_backgrounded' => true]), PHP_EOL;
+    $result = ['type' => 'tool_result', 'tool_use_id' => $name];
+    echo json_encode(['type' => 'user', 'message' => ['content' => [$result]]]), PHP_EOL;
+}
+echo json_encode(['type' => 'system', 'subtype' => 'task_notification', 'tool_use_id' => 'leo', 'status' => 'completed']), PHP_EOL;
+echo json_encode(['type' => 'result', 'result' => 'Done']), PHP_EOL;
+fgets(STDIN);
+PHP);
+    [, $output] = tuiChatRun(TuiProvider::Claude, $binary, "/exit\n");
+    installerRemoveDirectory($root);
+
+    expect($output)->toContain("Running · leo + don\n  leo · finished")
+        ->and(str_contains($output, 'don · finished'))->toBeFalse();
+});
