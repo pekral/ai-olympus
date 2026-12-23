@@ -1,3 +1,4 @@
+mod issues;
 mod project;
 mod provider;
 
@@ -189,7 +190,8 @@ impl Ui {
                     }
                     continue;
                 }
-                Some(n @ 0..=1) => self.quick(n == 1).await?,
+                Some(0) => self.quick(false).await?,
+                Some(1) => self.review().await?,
                 Some(n @ 2..=5) => self.explore(&entries, n).await?,
                 Some(6) => {
                     if let Some(next) = self.choose(true).await? {
@@ -235,7 +237,7 @@ impl Ui {
             let Some(text) = self
                 .page(
                     if review {
-                        "URL pull requestu na GitHubu"
+                        "URL pull requestu nebo issue na GitHubu"
                     } else {
                         "Zadání nebo odkaz na úkol"
                     },

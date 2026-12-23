@@ -132,7 +132,8 @@ impl Cockpit {
         let provider = title == "Výběr AI providera";
         let detail = self.page["detail"].as_str().unwrap_or("").to_owned();
         let input = self.page["input"] == true;
-        let search = self.page["options"].as_array().is_some_and(|o| o.len() > 5);
+        let search =
+            title != "Kontrola PR" && self.page["options"].as_array().is_some_and(|o| o.len() > 5);
         div()
             .flex_1()
             .min_h_0()
@@ -304,7 +305,7 @@ impl Cockpit {
                                     .text_size(crate::font_px(18.))
                                     .when(selected, |d| d.text_color(rgb(0xbef46b)))
                                     .hover(|d| d.border_color(rgb(GREEN)))
-                                    .child(label)
+                                    .child(div().min_w_0().flex_1().truncate().child(label))
                                     .child(if selected { "↵" } else { "›" })
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.select(index, window, cx)

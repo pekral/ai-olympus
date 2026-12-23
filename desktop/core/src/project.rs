@@ -236,8 +236,8 @@ impl Job {
                         .is_match(u.path())
             })
         };
-        if review && !github("pull") {
-            return Err("Zadejte platnou URL pull requestu na GitHubu.".into());
+        if review && !github("pull") && !github("issues") {
+            return Err("Zadejte platnou URL pull requestu nebo issue na GitHubu.".into());
         }
         if text.is_empty()
             || (text.contains("://") && !text.contains(char::is_whitespace) && url.is_none())
