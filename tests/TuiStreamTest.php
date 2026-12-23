@@ -42,7 +42,7 @@ it('streams progress and accepts a decision without leaving the Olympus screen',
 
     try {
         $until('Choose AI provider');
-        fwrite($pipes[0], $choice . ($cli === 'claude' ? "\n1\n" : "\n"));
+        fwrite($pipes[0], $choice);
         $until('QUICK ACTIONS');
         fwrite($pipes[0], "\nhttps://github.com/acme/demo/issues/42\n");
         $until('Run now?');
@@ -67,7 +67,7 @@ it('streams progress and accepts a decision without leaving the Olympus screen',
         ->and($result)->toContain('decision: no')
         ->and($followUp)->toContain('same session')
         ->and($dashboard)->toContain('QUICK ACTIONS');
-})->with([['claude', '1'], ['codex', '2']])->skip(PHP_OS_FAMILY === 'Windows' || !is_executable('/bin/stty'));
+})->with([['claude', "1\n1\n"], ['codex', "2\n"]])->skip(PHP_OS_FAMILY === 'Windows' || !is_executable('/bin/stty'));
 
 it('reports a missing CLI without PHP warnings when launching an assignment', function (): void {
     $root = installerCreateProjectRoot();

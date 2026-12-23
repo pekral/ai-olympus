@@ -40,7 +40,7 @@ it('returns after a Claude stream error instead of waiting for another prompt', 
 it('returns after a Codex initialization error instead of waiting for a thread', function (): void {
     $root = installerCreateProjectRoot();
     $binary = $root . '/codex';
-    tuiChatFailureProvider($binary, ['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32000, 'message' => 'Codex initialization failed']]);
+    tuiChatFailureProvider($binary, ['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32_000, 'message' => 'Codex initialization failed']]);
     [$status, $output] = tuiChatRun(TuiProvider::Codex, $binary);
     installerRemoveDirectory($root);
 
@@ -82,7 +82,7 @@ fgets(STDIN);
 $request = json_decode((string) fgets(STDIN), associative: true);
 send(['id' => $request['id'], 'result' => ['thread' => ['id' => 'fixture']]]);
 $request = json_decode((string) fgets(STDIN), associative: true);
-send(['id' => $request['id'], 'error' => ['code' => -32000, 'message' => 'Turn start failed']]);
+send(['id' => $request['id'], 'error' => ['code' => -32_000, 'message' => 'Turn start failed']]);
 PHP);
     [$status, $output] = tuiChatRun(TuiProvider::Codex, $binary);
     installerRemoveDirectory($root);

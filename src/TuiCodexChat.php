@@ -94,7 +94,8 @@ final class TuiCodexChat extends TuiProviderChat
      */
     private function request(string $method, array $params): ?array
     {
-        $id = ++$this->requestId;
+        $this->requestId++;
+        $id = $this->requestId;
         $params = array_filter($params, static fn (mixed $value): bool => $value !== null);
         $sent = $this->send(['id' => $id, 'method' => $method, 'params' => $params]);
         $deadline = microtime(as_float: true) + 30;
@@ -140,7 +141,7 @@ final class TuiCodexChat extends TuiProviderChat
             return;
         }
 
-        $this->send(['id' => $id, 'error' => ['code' => -32601, 'message' => 'Unsupported interactive request.']]);
+        $this->send(['id' => $id, 'error' => ['code' => -32_601, 'message' => 'Unsupported interactive request.']]);
     }
 
 }
