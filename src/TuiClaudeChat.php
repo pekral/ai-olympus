@@ -120,14 +120,16 @@ final class TuiClaudeChat extends TuiProviderChat
             $this->output->start($block['id'], $input['subagent_type'] ?? $input['name'] ?? null);
         }
 
-        if (!(($block['type'] ?? null) === 'tool_result') || !is_string($block['tool_use_id'] ?? null)) {
+        if (($block['type'] ?? null) !== 'tool_result' || !is_string($block['tool_use_id'] ?? null)) {
             return;
         }
 
         $id = $block['tool_use_id'];
         $failed = ($block['is_error'] ?? false) === true;
 
-        if (!$failed && $this->background[$id] ?? false) {
+        $background = $this->background[$id] ?? false;
+
+        if (!$failed && $background) {
             return;
         }
 

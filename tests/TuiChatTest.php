@@ -223,6 +223,7 @@ foreach ([['a', 'Che'], ['a', "ck.\nNext."], ['b', 'Tests.'], ['a', 'Review.'], 
 }
 if ($claude) {
     send(['type' => 'user', 'message' => ['content' => [
+        ['type' => 'tool_result', 'tool_use_id' => 'unrelated-shell'],
         ['type' => 'tool_result', 'tool_use_id' => 'a'],
         ['type' => 'tool_result', 'tool_use_id' => 'b', 'is_error' => true],
     ]]]);
