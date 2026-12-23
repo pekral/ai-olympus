@@ -38,7 +38,13 @@ it('keeps new entries searchable across pages when one agent lacks metadata', fu
     installerWriteFile($root . '/agents/guide.md', "---\nname: guide\ndescription: New agent\n---\n");
     installerWriteFile($root . '/agents/broken.md', 'Missing metadata');
     $process = new Process(
-        [PHP_BINARY, '-r', 'require $argv[1]; Pekral\AiOlympus\TuiCommand::run($argv[2], STDIN);', __DIR__ . '/../vendor/autoload.php', $root],
+        [
+            PHP_BINARY,
+            '-r',
+            'require $argv[1]; Pekral\AiOlympus\TuiCommand::run($argv[2], new Pekral\AiOlympus\TuiTerminal(STDIN));',
+            __DIR__ . '/../vendor/autoload.php',
+            $root,
+        ],
         $root,
         ['PATH' => $root],
     );
@@ -459,7 +465,7 @@ SH);
     chmod($root . '/codex', 0755);
 }
 
-function tuiRun(string $root, string $input, ?string $package = null): string
+function tuiRun(string $root, string $input, ?string $package = null, bool $interactive = false, bool $allowProcesses = true): string
 {
     if (!is_file($root . '/claude')) {
         installerWriteFile($root . '/claude', "#!/bin/sh\nread -r request\nexit 0\n");
@@ -472,17 +478,15 @@ function tuiRun(string $root, string $input, ?string $package = null): string
     rewind($keys);
 
     try {
-        return tuiForeground($root, $keys, $package);
+        $terminal = new TuiTerminal($keys, interactive: $interactive, allowProcesses: $allowProcesses);
+
+        return tuiForeground($root, $terminal, $package);
     } finally {
         fclose($keys);
     }
 }
 
-/**
- * @param resource $keys
- * @param resource $device
- */
-function tuiForeground(string $root, $keys, ?string $package = null, $device = STDIN): string
+function tuiForeground(string $root, TuiTerminal $terminal, ?string $package = null): string
 {
     $directory = getcwd();
     $path = getenv('PATH');
@@ -493,7 +497,7 @@ function tuiForeground(string $root, $keys, ?string $package = null, $device = S
     ob_start();
 
     try {
-        TuiCommand::run($package ?? dirname(__DIR__), $keys, $device);
+        TuiCommand::run($package ?? dirname(__DIR__), $terminal);
         $output = (string) ob_get_contents();
     } finally {
         ob_end_clean();
@@ -649,12 +653,8 @@ PHP);
     try {
         $loader->register(prepend: true);
         putenv('TERM=xterm');
-        putenv('OLYMPUS_TEST_TTY=1');
-        putenv('OLYMPUS_TEST_DISABLE_PROCESS=1');
-        $output = tuiRun($root, "x\n\e[A\n\e[B\n2\nr\nTest\ny\n1\n\e[D\n\nq\n");
+        $output = tuiRun($root, "x\n\e[A\n\e[B\n2\nr\nTest\ny\n1\n\e[D\n\nq\n", interactive: true, allowProcesses: false);
     } finally {
-        putenv('OLYMPUS_TEST_DISABLE_PROCESS');
-        putenv('OLYMPUS_TEST_TTY');
         putenv($term === false ? 'TERM' : 'TERM=' . $term);
         $loader->unregister();
         installerRemoveDirectory($root);
@@ -712,14 +712,12 @@ function tuiWithTerminal(string $keys, callable $scenario): void
 
     try {
         expect(fgetc($pipes[1]))->toBe('@');
-        putenv('OLYMPUS_TEST_TTY=1');
         putenv('TERM=xterm');
         stream_set_blocking($streams[1], enable: false);
         $scenario($streams[1], $pipes[1]);
     } finally {
         fclose($streams[0]);
         fclose($streams[1]);
-        putenv('OLYMPUS_TEST_TTY');
         putenv($term === false ? 'TERM' : 'TERM=' . $term);
         proc_terminate($process);
         proc_close($process);
@@ -728,7 +726,7 @@ function tuiWithTerminal(string $keys, callable $scenario): void
 
 it('reads arrows and edited text in a narrow terminal and handles a bare escape and EOF', function (): void {
     tuiWithTerminal("\e[AaX\x7fb\e[D\n\x03\e", static function ($input, $device): void {
-        $terminal = new TuiTerminal($input, $device);
+        $terminal = new TuiTerminal($input, $device, interactive: true);
         ob_start();
 
         try {
@@ -764,7 +762,7 @@ SH);
     try {
         $keys = $choice . "r\nTest\ny\n\n1\n\e[Dq";
         tuiWithTerminal($keys, static function ($input, $device) use ($root): void {
-            $output = tuiForeground($root, $input, device: $device);
+            $output = tuiForeground($root, new TuiTerminal($input, $device, interactive: true));
             expect($output)->toContain("\e[?1049h", 'Answer prompts here', 'Enter Back', 'EXPLORE', 'Find', "\e[?1049l");
         });
         $received = (string) file_get_contents($root . '/received');

@@ -7,13 +7,8 @@ namespace Pekral\AiOlympus;
 final class TuiCommand
 {
 
-    /**
-     * @param resource $input
-     * @param resource $device
-     */
-    public static function run(string $root, $input, $device = STDIN): void
+    public static function run(string $root, TuiTerminal $terminal): void
     {
-        $terminal = new TuiTerminal($input, $device);
         $terminal->fullscreen(active: true);
 
         try {
