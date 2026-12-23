@@ -43,7 +43,7 @@ final class TuiDashboard
             echo $message === '' ? '' : "  $message\n", "  $line\n  ↑↓ Move   Enter Open   / Search   q Quit\n  > ";
             $key = $this->terminal->key();
 
-            if ($key !== 'up' && $key !== 'down') {
+            if (!in_array($key, ['up', 'down'], strict: true)) {
                 return $this->shortcut($keys, $key);
             }
 

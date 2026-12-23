@@ -41,7 +41,7 @@ final class TuiCommand
             $message = '';
 
             if ($choice === '4') {
-                $message = self::settings($terminal, $default, $session);
+                [$default, $session, $message] = self::settings($terminal, $default, $session);
             } elseif (isset(TuiDashboard::ACTIONS[$choice])) {
                 $message = self::quickAction($terminal, $session, $choice, $catalog['Workflows']);
             } elseif (!self::navigate($terminal, $session, $choice, $catalog)) {
@@ -80,28 +80,28 @@ final class TuiCommand
         return $session;
     }
 
-    private static function settings(TuiTerminal $terminal, TuiProvider &$default, TuiSession &$session): string
+    /**
+     * @return array{\Pekral\AiOlympus\TuiProvider, \Pekral\AiOlympus\TuiSession, string}
+     */
+    private static function settings(TuiTerminal $terminal, TuiProvider $default, TuiSession $session): array
     {
         $selected = $default->choose($terminal, settings: true);
 
         if (!$selected instanceof TuiProvider) {
-            return '';
+            return [$default, $session, ''];
         }
 
         $next = $selected === TuiProvider::Ask ? $session : TuiSession::choose($terminal, $selected);
 
         if (!$next instanceof TuiSession) {
-            return '';
+            return [$default, $session, ''];
         }
 
         if ($selected !== $default && !$selected->save()) {
-            return 'Could not save the default provider. Check your AI Olympus home directory.';
+            return [$default, $session, 'Could not save the default provider. Check your AI Olympus home directory.'];
         }
 
-        $default = $selected;
-        $session = $next;
-
-        return 'Default provider: ' . $default->label();
+        return [$selected, $next, 'Default provider: ' . $selected->label()];
     }
 
     /**
