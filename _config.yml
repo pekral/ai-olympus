@@ -118,6 +118,8 @@
         "SECURITY.md",
         "agents",
         "bin",
+        "browser",
+        "desktop",
         "codex",
         "commands",
         "composer.json",
