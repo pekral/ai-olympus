@@ -21,7 +21,7 @@ final class TuiCommand
     private static function dashboard(string $root, TuiTerminal $terminal): void
     {
         $preference = TuiProvider::preference();
-        $default = $preference?->provider ?? TuiProvider::Ask;
+        $default = $preference->provider ?? TuiProvider::Ask;
         $session = TuiSession::restore($preference) ?? self::start($default, $terminal);
 
         if (!$session instanceof TuiSession) {
@@ -185,7 +185,7 @@ final class TuiCommand
         }
 
         if ($choice === '5' || $result !== 0) {
-            echo $output;
+            echo TuiTerminal::plain($output);
         } else {
             self::summary($output);
         }
@@ -209,7 +209,7 @@ final class TuiCommand
             echo $data['items'] === [] ? "No review memory entries.\n" : "Code review memory\n";
 
             foreach ($data['items'] as $item) {
-                printf("  %s   %d offered   %d used\n", $item['slug'], $item['offered'], $item['used']);
+                printf("  %s   %d offered   %d used\n", TuiTerminal::plain($item['slug']), $item['offered'], $item['used']);
             }
 
             return;
@@ -219,11 +219,11 @@ final class TuiCommand
         $links = $data['related'] ?? [];
 
         foreach ($entities as $entity) {
-            printf("  %s   %s:%d\n", $entity['id'], $entity['file'], $entity['line']);
+            printf("  %s   %s:%d\n", TuiTerminal::plain($entity['id']), TuiTerminal::plain($entity['file']), $entity['line']);
         }
 
         foreach ($links as $related) {
-            printf("  %-10s %s\n", $related['role'], $related['file']);
+            printf("  %-10s %s\n", TuiTerminal::plain($related['role']), TuiTerminal::plain($related['file']));
         }
 
         if (count($entities) + count($links) === 0) {
