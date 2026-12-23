@@ -21,6 +21,7 @@ pub enum Row {
     Agent {
         name: String,
         lead: bool,
+        progress: bool,
         time: String,
         text: String,
     },
@@ -56,6 +57,7 @@ impl Timeline {
             "speaker" => self.rows.push(Row::Agent {
                 name: field("name"),
                 lead: event["lead"] == true,
+                progress: event["progress"] == true,
                 time: chrono::Local::now().format("%H:%M").to_string(),
                 text: String::new(),
             }),
@@ -158,11 +160,12 @@ impl Row {
                 .p(px(17.))
                 .mb(px(24.))
                 .child(minor.child("Vy"))
-                .child(div().mt(px(4.)).child(text.clone())),
-            Self::Note(text) => minor.mb(px(16.)).child(text.clone()),
+                .child(div().mt(px(4.)).child(crate::rich_text::render(text))),
+            Self::Note(text) => minor.mb(px(16.)).child(crate::rich_text::render(text)),
             Self::Agent {
                 name,
                 lead,
+                progress,
                 time,
                 text,
             } => {
@@ -194,9 +197,25 @@ impl Row {
                                             .when(*lead, |d| d.text_color(rgb(ACCENT)))
                                             .child(title),
                                     )
-                                    .child(minor.child(time.clone())),
+                                    .child(minor.child(format!(
+                                        "{}   ·   {time}",
+                                        if *progress { "Postup" } else { "Odpověď" }
+                                    ))),
                             )
-                            .child(div().mt(px(6.)).child(text.clone())),
+                            .child(
+                                div()
+                                    .mt(px(6.))
+                                    .when(*progress, |d| {
+                                        d.text_color(rgb(MUTED))
+                                            .text_size(px(14.))
+                                            .bg(rgb(crate::PANEL))
+                                            .border_l_2()
+                                            .border_color(rgb(ACCENT))
+                                            .px(px(14.))
+                                            .py(px(10.))
+                                    })
+                                    .child(crate::rich_text::render(text)),
+                            ),
                     )
             }
         }

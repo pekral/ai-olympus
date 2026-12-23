@@ -1,6 +1,7 @@
 mod issues;
 mod project;
 mod provider;
+mod tasks;
 
 use async_channel::{Receiver, Sender};
 use laravel::{Application, config::Env, process::Process, time::ToSpan};
@@ -210,7 +211,17 @@ impl Ui {
             match job.prepare(&profile) {
                 Err(e) => note = e,
                 Ok(plan) => {
-                    let detail = format!("{}\n{}\n\n{}", profile.label(), plan.notice, plan.prompt);
+                    let detail = format!(
+                        "{}\n{}{}\n\n{}",
+                        profile.label(),
+                        plan.notice,
+                        if plan.worktrees {
+                            ""
+                        } else {
+                            "\nGit worktrees jsou vypnuté."
+                        },
+                        plan.prompt
+                    );
                     if self
                         .menu("Spustit v tomto projektu?", &detail, &["Zrušit", "Spustit"])
                         .await?
@@ -230,21 +241,6 @@ impl Ui {
                         }
                     }
                 }
-            }
-        }
-    }
-    async fn quick(&mut self) -> ResultOf<Option<Job>> {
-        let mut error = String::new();
-        loop {
-            let Some(text) = self
-                .page("Zadání nebo odkaz na úkol", &error, vec![], true)
-                .await?
-            else {
-                return Ok(None);
-            };
-            match Job::quick(&text, false) {
-                Ok(job) => return Ok(Some(job)),
-                Err(e) => error = e,
             }
         }
     }
@@ -395,4 +391,7 @@ pub fn valid_docs(value: &str) -> bool {
             && u.username().is_empty()
             && u.password().is_none()
     })
+}
+pub fn valid_task(text: &str) -> bool {
+    Job::quick(text, false).is_ok()
 }

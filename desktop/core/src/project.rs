@@ -214,6 +214,7 @@ pub struct Job {
     pub quick: bool,
 }
 pub struct Plan {
+    pub worktrees: bool,
     pub lead: String,
     pub agent: Option<String>,
     pub prompt: String,
@@ -331,7 +332,13 @@ impl Job {
             "prepare-issue-for-merge" => "Krang připraví pull request bez sloučení.",
             _ => "Zkontrolujte zadání před spuštěním.",
         };
+        let worktrees = fs::read_to_string("composer.json")
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .and_then(|v| v.pointer("/extra/ai-olympus/git-worktrees")?.as_bool())
+            .unwrap_or(true);
         Ok(Plan {
+            worktrees,
             lead: agent.clone().unwrap_or_else(|| p.binary().into()),
             agent,
             prompt: prompt.trim().into(),

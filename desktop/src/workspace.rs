@@ -371,10 +371,16 @@ impl Cockpit {
             String::new()
         };
         let elapsed = self.workspace.since.elapsed().as_secs();
-        let last = t
-            .rows
-            .iter()
-            .rposition(|r| matches!(r, Row::Agent { lead: true, .. }));
+        let last = t.rows.iter().rposition(|r| {
+            matches!(
+                r,
+                Row::Agent {
+                    lead: true,
+                    progress: false,
+                    ..
+                }
+            )
+        });
         let rows = t
             .rows
             .iter()

@@ -40,6 +40,13 @@ async fn send(pipe: &mut ChildStdin, msg: Value) -> ResultOf<()> {
         .await
         .map_err(err)
 }
+const NO_WORKTREES: &str = "Stay in the current checkout. Do not create, enter, modify or remove Git worktrees. Pass this instruction to every agent. If isolation is required, stop and explain.";
+fn uses_worktree(input: &Value) -> bool {
+    input["isolation"] == "worktree"
+        || string(&input["command"])
+            .split_whitespace()
+            .any(|token| token.trim_matches(['\'', '"', ';']) == "worktree")
+}
 fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
     let mut cmd = Command::new(p.binary());
     if p.claude {
@@ -54,6 +61,16 @@ fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
             "--permission-prompt-tool",
             "stdio",
         ]);
+        if !plan.worktrees {
+            cmd.args([
+                "--append-system-prompt",
+                NO_WORKTREES,
+                "--disallowedTools",
+                "EnterWorktree",
+                "ExitWorktree",
+                "Bash(git worktree *)",
+            ]);
+        }
         for (flag, value) in [
             ("--agent", &plan.agent),
             ("--model", &p.model),
@@ -89,6 +106,8 @@ struct Stream {
     background: Vec<String>,
     speaker: Option<String>,
     streamed: bool,
+    progress: bool,
+    commentary: std::collections::HashSet<String>,
     lead: String,
 }
 impl Stream {
@@ -118,18 +137,19 @@ impl Stream {
         self.speaker = None;
         out.push(json!({"type":"agents","names":self.active.values().collect::<Vec<_>>()}));
     }
-    fn text(&mut self, id: &str, text: &Value, out: &mut Vec<Value>) {
+    fn text(&mut self, id: &str, text: &Value, progress: bool, out: &mut Vec<Value>) {
         let Some(s) = text.as_str().filter(|s| !s.is_empty()) else {
             return;
         };
         if !self.active.contains_key(id) && !id.is_empty() {
             self.activity(id, "", true, out)
         }
-        if self.speaker.as_deref() != Some(id) {
-            out.push(json!({"type":"speaker","name":self.active.get(id).unwrap_or(&self.lead),"lead":id.is_empty()}));
+        if self.speaker.as_deref() != Some(id) || self.progress != progress {
+            self.progress = progress;
+            out.push(json!({"type":"speaker","progress":progress,"name":self.active.get(id).unwrap_or(&self.lead),"lead":id.is_empty()}));
             self.speaker = Some(id.into());
         }
-        if id.is_empty() {
+        if id.is_empty() && !progress {
             self.streamed = true
         }
         out.push(json!({"type":"text","text":s}));
@@ -165,13 +185,32 @@ impl Stream {
         if v["event"]["type"] == "content_block_stop" {
             self.speaker = None
         }
+        if v["subtype"] == "task_progress" {
+            let speaker = if self.active.contains_key(id) {
+                id
+            } else {
+                string(&v["parent_tool_use_id"])
+            };
+            self.text(
+                speaker,
+                if v["summary"].is_string() {
+                    &v["summary"]
+                } else {
+                    &v["description"]
+                },
+                true,
+                &mut out,
+            );
+            self.speaker = None;
+        }
         self.text(
             string(&v["parent_tool_use_id"]),
             &v["event"]["delta"]["text"],
+            false,
             &mut out,
         );
         if v["type"] == "result" && (!self.streamed || v["is_error"] == true) {
-            self.text("", &v["result"], &mut out)
+            self.text("", &v["result"], false, &mut out)
         }
         out
     }
@@ -195,12 +234,29 @@ impl Stream {
             return out;
         }
         match method {
-            "item/agentMessage/delta" => self.text(id, &p["delta"], &mut out),
+            "item/started"
+                if p["item"]["type"] == "agentMessage" && p["item"]["phase"] == "commentary" =>
+            {
+                if let Some(key) = p["item"]["id"].as_str() {
+                    self.commentary.insert(key.into());
+                }
+            }
+            "item/reasoning/summaryTextDelta" => self.text(id, &p["delta"], true, &mut out),
+            "item/agentMessage/delta" => self.text(
+                id,
+                &p["delta"],
+                p["phase"] == "commentary" || self.commentary.contains(string(&p["itemId"])),
+                &mut out,
+            ),
             "turn/completed" => self.activity(id, "", false, &mut out),
             "item/completed" => {
                 let item = &p["item"];
                 match string(&item["type"]) {
-                    "agentMessage" => self.speaker = None,
+                    "agentMessage" => {
+                        self.commentary.remove(string(&item["id"]));
+                        self.speaker = None
+                    }
+                    "reasoning" => self.speaker = None,
                     "subAgentActivity" => self.status(
                         string(&item["agentThreadId"]),
                         string(&item["kind"]),
@@ -317,13 +373,19 @@ impl Ui {
         }
         Ok(answers)
     }
-    async fn request(&mut self, v: &Value, claude: bool) -> ResultOf<Value> {
+    async fn request(&mut self, v: &Value, claude: bool, worktrees: bool) -> ResultOf<Value> {
         if claude {
             let r = &v["request"];
             let mut input = r["input"].clone();
             let mut decision = json!({"behavior":"deny","message":"Denied by user."});
             if r["subtype"] == "can_use_tool" && r["tool_name"].is_string() && input.is_object() {
-                let allowed = if r["tool_name"] == "AskUserQuestion" {
+                let allowed = if !worktrees
+                    && (matches!(string(&r["tool_name"]), "EnterWorktree" | "ExitWorktree")
+                        || uses_worktree(&input))
+                {
+                    decision["message"] = json!(NO_WORKTREES);
+                    false
+                } else if r["tool_name"] == "AskUserQuestion" {
                     let a = self.questions(&input["questions"], true).await?;
                     let ok = a.as_object().is_some_and(|o| !o.is_empty());
                     input["answers"] = a;
@@ -348,10 +410,11 @@ impl Ui {
                 json!({"answers":a.as_object().cloned().unwrap_or_default()})
             }
             "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
-                let ok = self
-                    .ask(&format!("Codex · {}\n{}", v["method"], v["params"]), true)
-                    .await?
-                    == "y";
+                let ok = (worktrees || !uses_worktree(&v["params"]))
+                    && self
+                        .ask(&format!("Codex · {}\n{}", v["method"], v["params"]), true)
+                        .await?
+                        == "y";
                 json!({"decision":if ok{"accept"}else{"decline"}})
             }
             _ => {
@@ -444,9 +507,17 @@ impl Ui {
                             .as_str()
                             .ok_or("Chybí ID relace")?
                             .into();
+                        // Keep any developer instructions configured by the project.
+                        let restricted;
+                        let prompt = if plan.worktrees {
+                            &plan.prompt
+                        } else {
+                            restricted = format!("{NO_WORKTREES}\n\n{}", plan.prompt);
+                            &restricted
+                        };
                         send(
                             &mut pipe,
-                            message(false, &plan.prompt, &thread, "", &p.effort, id),
+                            message(false, prompt, &thread, "", &p.effort, id),
                         )
                         .await?;
                     }
@@ -472,7 +543,7 @@ impl Ui {
                 || (!c && v["method"].is_string() && !v["id"].is_null())
             {
                 stream.speaker = None;
-                send(&mut pipe, self.request(&v, c).await?).await?;
+                send(&mut pipe, self.request(&v, c, plan.worktrees).await?).await?;
                 continue;
             }
             let events = if c {
@@ -533,6 +604,32 @@ mod tests {
             assert!(resume(false, id).is_none())
         }
         assert_eq!(resume(true, "good-1").unwrap(), "claude --resume good-1");
+    }
+    #[test]
+    fn progress_is_separate_from_answers() {
+        let mut stream = Stream::default();
+        stream.codex(&json!({"method":"item/started","params":{"item":{"id":"a","type":"agentMessage","phase":"commentary"}}}),"root");
+        let delta =
+            |id| json!({"method":"item/agentMessage/delta","params":{"itemId":id,"delta":"text"}});
+        assert_eq!(stream.codex(&delta("a"), "root")[0]["progress"], true);
+        assert_eq!(stream.codex(&delta("b"), "root")[0]["progress"], false);
+        assert!(
+            stream
+                .codex(
+                    &json!({"method":"item/reasoning/textDelta","params":{"delta":"private"}}),
+                    "root"
+                )
+                .is_empty()
+        );
+        assert_eq!(
+            stream.claude(&json!({"subtype":"task_progress","summary":"test"}))[0]["progress"],
+            true
+        );
+        assert!(uses_worktree(
+            &json!({"command":"git -C . worktree add example"})
+        ));
+        assert!(uses_worktree(&json!({"isolation":"worktree"})));
+        assert!(!uses_worktree(&json!({"command":"git status"})));
     }
     #[test]
     fn providers_normalize_parallel_activity_and_split_text() {

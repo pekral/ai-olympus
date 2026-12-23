@@ -1,3 +1,4 @@
+mod rich_text;
 use cockpit_core::Backend;
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -114,6 +115,14 @@ impl Cockpit {
                         match event["type"].as_str() {
                             Some("project") => {
                                 view.workspace.project = event;
+                                continue;
+                            }
+                            Some("tasks") => {
+                                if view.page["id"] == event["id"]
+                                    && let Some(source) = event["source"].as_str()
+                                {
+                                    view.page[source] = event["labels"].clone();
+                                }
                                 continue;
                             }
                             Some("toast") => {

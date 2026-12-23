@@ -12,6 +12,16 @@ fn provider_sessions() {
     for provider in ["claude", "codex"] {
         let project = tempfile::tempdir().unwrap();
         let root = project.path();
+        fs::write(
+            root.join("composer.json"),
+            r#"{"extra":{"ai-olympus":{"git-worktrees":false}}}"#,
+        )
+        .unwrap();
+        for tool in ["gh", "acli"] {
+            let path = root.join(tool);
+            fs::write(&path, "#!/bin/sh\necho '[]'").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let cli = root.join(provider);
         let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/provider.php");
         fs::write(&cli, format!("#!/bin/sh\nexec php \"{fixture}\" \"$@\"\n")).unwrap();
@@ -88,7 +98,7 @@ fn exercise(provider: &str) {
                     "1"
                 }
                 "Úsilí" => "1",
-                "Zadání nebo odkaz na úkol" => "ask.test questions.test github.com",
+                "Vyřešit úkol" => "input:ask.test questions.test github.com",
                 "Spustit v tomto projektu?" => "1",
                 _ if ready => break,
                 _ => {
@@ -162,5 +172,6 @@ fn exercise(provider: &str) {
         ]
     );
     let received = fs::read_to_string("received").unwrap();
+    assert!(received.contains("Stay in the current checkout"));
     assert!(received.contains("localhost:8000") && received.contains("server.cjs"));
 }
