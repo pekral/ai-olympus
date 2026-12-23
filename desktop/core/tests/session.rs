@@ -169,6 +169,7 @@ fn exercise(provider: &str) {
         ]
     );
     let received = fs::read_to_string("received").unwrap();
+    assert!(received.contains("Write replies in Markdown"));
     assert!(received.contains("Stay in the current checkout"));
     assert!(received.contains("localhost:8000") && received.contains("server.cjs"));
 }

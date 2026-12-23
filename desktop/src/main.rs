@@ -1,3 +1,4 @@
+mod code;
 mod rich_text;
 use cockpit_core::Backend;
 use gpui::{prelude::*, *};

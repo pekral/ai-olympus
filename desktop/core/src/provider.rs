@@ -47,6 +47,14 @@ fn uses_worktree(input: &Value) -> bool {
             .split_whitespace()
             .any(|token| token.trim_matches(['\'', '"', ';']) == "worktree")
 }
+const MARKDOWN: &str = "Write replies in Markdown. Always format source code with line breaks and indentation inside fenced blocks labelled with the language, including PHP, HTML and JSON.";
+fn instructions(worktrees: bool) -> String {
+    if worktrees {
+        MARKDOWN.into()
+    } else {
+        format!("{MARKDOWN}\n{NO_WORKTREES}")
+    }
+}
 fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
     let mut cmd = Command::new(p.binary());
     if p.claude {
@@ -61,10 +69,10 @@ fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
             "--permission-prompt-tool",
             "stdio",
         ]);
+        cmd.arg("--append-system-prompt")
+            .arg(instructions(plan.worktrees));
         if !plan.worktrees {
             cmd.args([
-                "--append-system-prompt",
-                NO_WORKTREES,
                 "--disallowedTools",
                 "EnterWorktree",
                 "ExitWorktree",
@@ -508,16 +516,10 @@ impl Ui {
                             .ok_or("Chybí ID relace")?
                             .into();
                         // Keep any developer instructions configured by the project.
-                        let restricted;
-                        let prompt = if plan.worktrees {
-                            &plan.prompt
-                        } else {
-                            restricted = format!("{NO_WORKTREES}\n\n{}", plan.prompt);
-                            &restricted
-                        };
+                        let prompt = format!("{}\n\n{}", instructions(plan.worktrees), plan.prompt);
                         send(
                             &mut pipe,
-                            message(false, prompt, &thread, "", &p.effort, id),
+                            message(false, &prompt, &thread, "", &p.effort, id),
                         )
                         .await?;
                     }
