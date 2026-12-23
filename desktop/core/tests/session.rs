@@ -33,14 +33,26 @@ fn provider_sessions() {
         };
         for file in [
             "commands/do-it.md",
+            "commands/report-code-review.md",
             "commands/_shared/krang-workflow.inc",
             "agents/krang.md",
             "command-support/_shared/krang-workflow.inc",
         ] {
             let path = root.join(folder).join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "").unwrap();
+            fs::write(path, "Execute fixture instructions for $ARGUMENTS").unwrap();
         }
+        fs::write(
+            root.join(folder).join("agents/krang.md"),
+            "---\nmodel: opus\neffort: high\n---\nAgent",
+        )
+        .unwrap();
+        fs::write(
+            root.join(folder).join("agents/krang.toml"),
+            r#"model="demo-codex"
+model_reasoning_effort="high""#,
+        )
+        .unwrap();
         let status = Command::new(env::current_exe().unwrap())
             .args(["--exact", "provider_sessions", "--nocapture"])
             .current_dir(root)
@@ -72,6 +84,7 @@ fn exercise(provider: &str) {
     let mut notified = false;
     let mut resumed = false;
     let mut ready = false;
+    let mut reviews = 0;
     let start = std::time::Instant::now();
     loop {
         assert!(start.elapsed() < Duration::from_secs(20), "session timeout");
@@ -93,36 +106,38 @@ fn exercise(provider: &str) {
                         "1"
                     }
                 }
-                "Model" => {
-                    assert_eq!(v["options"][1], "demo");
+                "Vyřešit úkol" if reviews == 2 => break,
+                "Vyřešit úkol" if ready => "1",
+                "Kontrola PR" => {
+                    r#"queue:[["First","https://github.com/x/y/pull/42"],["Second","https://github.com/x/y/issues/8"]]"#
+                }
+                "Spustit v tomto projektu?" if ready => {
+                    assert_eq!(v["workflow"], "report-code-review");
+                    assert_eq!(v["queue"][0], "https://github.com/x/y/pull/42");
+                    assert_eq!(v["queue"][1], "https://github.com/x/y/issues/8");
                     "1"
                 }
-                "Úsilí" => "1",
-                "Vyřešit úkol" if ready => break,
                 "Vyřešit úkol" => "input:ask.test questions.test github.com",
                 "Spustit v tomto projektu?" => {
                     assert_eq!(v["workflow"], "do-it");
                     assert_eq!(v["lead"], "krang");
                     assert_eq!(v["worktrees"], false);
-                    if provider == "claude" {
-                        assert_eq!(v["model"], "demo");
-                    } else {
-                        assert!(v["model"].is_null());
-                    }
+                    assert_eq!(
+                        v["model"],
+                        if provider == "claude" {
+                            "opus"
+                        } else {
+                            "demo-codex"
+                        }
+                    );
+                    assert_eq!(v["effort"], "high");
                     assert!(v["detail"].as_str().unwrap().contains("ask.test"));
                     "1"
                 }
                 _ => panic!("unexpected page {v}"),
             },
             "toast" => {
-                assert_eq!(
-                    v["kind"],
-                    if provider == "claude" {
-                        "success"
-                    } else {
-                        "warning"
-                    }
-                );
+                assert_eq!(v["kind"], "success");
                 notified = true;
                 continue;
             }
@@ -139,6 +154,17 @@ fn exercise(provider: &str) {
                 resumed = true;
                 continue;
             }
+            "open" if ready => {
+                reviews += 1;
+                assert!(
+                    v["text"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with(&format!("Kontrola {reviews}/2"))
+                );
+                continue;
+            }
+            "text" if reviews > 0 => continue,
             "text" => {
                 let text = v["text"].as_str().unwrap();
                 replies.push(text.to_string());
@@ -169,6 +195,7 @@ fn exercise(provider: &str) {
     drop(tx);
     let _ = handle.join().unwrap();
     assert!(resumed);
+    assert_eq!(reviews, 2);
     assert_eq!(
         replies,
         [
@@ -180,6 +207,37 @@ fn exercise(provider: &str) {
         ]
     );
     let received = fs::read_to_string("received").unwrap();
+    let lines = received
+        .lines()
+        .filter(|l| l.contains("Execute fixture instructions for"))
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 3);
+    assert!(lines[0].contains("ask.test"));
+    assert!(
+        lines[1].contains("for https://github.com/x/y/pull/42") && !lines[1].contains("issues/8")
+    );
+    assert!(
+        lines[2].contains("for https://github.com/x/y/issues/8") && !lines[2].contains("pull/42")
+    );
+    assert_eq!(
+        received
+            .matches(if provider == "claude" {
+                "--agent krang"
+            } else {
+                "app-server --listen"
+            })
+            .count(),
+        3
+    );
+    if provider == "claude" {
+        assert!(
+            received.contains("--agent krang")
+                && !received.contains("--model")
+                && !received.contains("--effort")
+        )
+    } else {
+        assert!(received.contains("demo-codex") && received.contains("high"))
+    }
     assert!(received.contains("Write replies in Markdown"));
     assert!(received.contains("Stay in the current checkout"));
     assert!(received.contains("localhost:8000") && received.contains("server.cjs"));

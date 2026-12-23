@@ -55,7 +55,7 @@ fn instructions(worktrees: bool) -> String {
         format!("{MARKDOWN}\n{NO_WORKTREES}")
     }
 }
-fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
+fn command(p: &Profile, plan: &Plan, backend: &Backend, servers: &[mcp::Server]) -> Command {
     let mut cmd = Command::new(p.binary());
     if p.claude {
         cmd.args([
@@ -79,32 +79,18 @@ fn command(p: &Profile, plan: &Plan, backend: &Backend) -> Command {
                 "Bash(git worktree *)",
             ]);
         }
-        for (flag, value) in [
-            ("--agent", &plan.agent),
-            ("--model", &p.model),
-            ("--effort", &p.effort),
-        ] {
-            if let Some(v) = value {
-                cmd.args([flag, v]);
-            }
+        if let Some(agent) = &plan.agent {
+            cmd.args(["--agent", agent]);
         }
     } else {
         cmd.args(["app-server", "--listen", "stdio://"]);
     }
+    let mut config = json!({});
     if let Some(origin) = &backend.browser {
-        let args = json!([backend.root.join("browser/server.cjs"), origin]);
-        if p.claude {
-            cmd.arg("--mcp-config")
-                .arg(json!({"mcpServers":{"cockpit":{"command":"node","args":args}}}).to_string());
-        } else {
-            cmd.args([
-                "-c",
-                "mcp_servers.cockpit.command=\"node\"",
-                "-c",
-                &format!("mcp_servers.cockpit.args={args}"),
-            ]);
-        }
+        config["cockpit"] =
+            json!({"command":"node","args":[backend.root.join("browser/server.cjs"),origin]});
     }
+    mcp::configure(&mut cmd, p.claude, servers, config);
     cmd
 }
 
@@ -433,8 +419,15 @@ impl Ui {
         };
         Ok(json!({"id":id,"result":result}))
     }
-    pub(super) async fn chat(&mut self, p: &Profile, plan: Plan) -> ResultOf<()> {
-        let mut session = SessionProcess::spawn(command(p, &plan, &self.backend))
+    pub(super) async fn chat(
+        &mut self,
+        p: &Profile,
+        plan: Plan,
+        position: usize,
+        total: usize,
+        servers: &[mcp::Server],
+    ) -> ResultOf<()> {
+        let mut session = SessionProcess::spawn(command(p, &plan, &self.backend, servers))
             .map_err(|e| format!("{}: {e}", p.binary()))?;
         let child = &mut session.0;
         let mut pipe = child.stdin().take().unwrap();
@@ -451,7 +444,7 @@ impl Ui {
         let mut pending = Some(id);
         let mut saved = false;
         let c = p.claude;
-        self.emit(json!({"type":"open","project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"lead":stream.lead,"text":plan.text})).await?;
+        self.emit(json!({"type":"open","position":position,"review":plan.review,"project":env::current_dir().unwrap_or_default().file_name().unwrap_or_default().to_string_lossy(),"session":p.label(),"model":p.model,"effort":p.effort,"lead":stream.lead,"text":if total>1{format!("Kontrola {position}/{total} · {}",plan.text)}else{plan.text}})).await?;
         if c {
             send(
                 &mut pipe,
@@ -467,12 +460,12 @@ impl Ui {
                 _=self.backend.events.closed()=>return Err("closed".into()),
                 line=lines.next_line()=>line.map_err(err)?,
                 result=errors.next_line(),if stderr=>{
-                    if let Some(text)=result.map_err(err)? {stream.speaker=None;self.emit(json!({"type":"note","text":text})).await?}else{stderr=false}
+                    if let Some(text)=result.map_err(err)? {if !servers.is_empty(){continue} stream.speaker=None;self.emit(json!({"type":"note","text":text})).await?}else{stderr=false}
                     continue
                 }
                 answer=self.reply(0),if pending.is_none()=>{
                     let text=answer?;
-                    if text=="/exit"{break}
+                    if text=="/exit"{if position<total{return Err("Fronta kontrol byla zastavena.".into())}break}
                     stream.speaker=None;
                     self.emit(json!({"type":"user","text":text})).await?;
                     id+=1;
@@ -485,6 +478,10 @@ impl Ui {
             let Some(line) = line else {
                 return Err(format!("{} ukončil spojení.", p.binary()));
             };
+            let mut line = line;
+            for server in servers.iter().filter(|s| s.enabled && !s.secret.is_empty()) {
+                line = line.replace(&server.secret, "[skryto]");
+            }
             let Ok(v) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
@@ -540,6 +537,9 @@ impl Ui {
             {
                 saved = true;
                 self.emit(json!({"type":"resume","text":cmd})).await?;
+                if total > 1 {
+                    self.emit(json!({"type":"queue_resume","text":cmd})).await?;
+                }
             }
             if (c && v["type"] == "control_request")
                 || (!c && v["method"].is_string() && !v["id"].is_null())
@@ -567,6 +567,18 @@ impl Ui {
                     .and_then(Value::as_str)
                 {
                     self.emit(json!({"type":"note","text":error})).await?
+                }
+                if position < total {
+                    if (c && (v["is_error"] == true || v["subtype"] != "success"))
+                        || (!c && v["params"]["turn"]["status"] != "completed")
+                    {
+                        return Err(format!(
+                            "Kontrola {position}/{total} selhala. Fronta zastavena."
+                        ));
+                    }
+                    self.toast("success", &format!("Relace {position}/{total} dokončena."))
+                        .await?;
+                    break;
                 }
                 self.emit(json!({"type":"ready"})).await?;
             }

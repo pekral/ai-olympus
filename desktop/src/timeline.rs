@@ -67,7 +67,7 @@ impl Timeline {
                 }
             }
             "user" => self.rows.push(Row::User(field("text"))),
-            "note" => self.rows.push(Row::Note(field("text"))),
+            "note" | "queue_resume" => self.rows.push(Row::Note(field("text"))),
             "prompt" => {
                 self.request = event["id"].as_u64().unwrap_or_default();
                 self.prompt = field("text");

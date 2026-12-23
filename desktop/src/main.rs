@@ -9,6 +9,7 @@ use gpui_component::{
 use serde_json::{Value, json};
 mod menu;
 mod settings;
+mod table;
 mod workspace;
 
 mod timeline;
@@ -22,6 +23,8 @@ struct Cockpit {
     focus: FocusHandle,
     timeline: Timeline,
     input: Entity<InputState>,
+    queue: Vec<(String, String)>,
+    issue_search: Entity<InputState>,
     scroll: ScrollHandle,
     draft: Option<SharedString>,
     page: Value,
@@ -33,6 +36,19 @@ struct Cockpit {
 
 impl Cockpit {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let issue_search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Hledat v názvu, popisu a komentářích…")
+        });
+        cx.subscribe_in(&issue_search, window, |s, _, event, _, cx| {
+            if s.page["title"] == "Kontrola PR"
+                && matches!(event, InputEvent::Change)
+                && s.issue_search.read(cx).value().is_empty()
+                && s.page["search"].as_str().is_some_and(|q| !q.is_empty())
+            {
+                s.search_issues(cx);
+            }
+        })
+        .detach();
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Zeptat se agenta…"));
         input.update(cx, |input, cx| input.focus(window, cx));
         cx.subscribe_in(&input, window, |view, _, event, window, cx| {
@@ -164,12 +180,27 @@ impl Cockpit {
                                 view.scroll = ScrollHandle::new();
                                 let directory = std::mem::take(&mut view.timeline.directory);
                                 view.workspace.reset();
+                                let rows = if event["position"].as_u64().unwrap_or_default() > 1 {
+                                    std::mem::take(&mut view.timeline.rows)
+                                } else {
+                                    vec![]
+                                };
                                 view.timeline = Timeline {
+                                    rows,
                                     directory,
                                     ..Default::default()
                                 };
+                                let review = event["title"] == "Kontrola PR";
+                                let paging = review && view.page["title"] == "Kontrola PR";
+                                if review && (!paging || event["source"] != view.page["source"]) {
+                                    view.page["search"] = Value::Null;
+                                    view.issue_search
+                                        .update(cx, |field, cx| field.set_value("", window, cx));
+                                }
                                 view.input.update(cx, |i, cx| {
-                                    i.set_value("", window, cx);
+                                    if !paging {
+                                        i.set_value("", window, cx);
+                                    }
                                     i.set_placeholder(
                                         if chat {
                                             "Zeptat se agenta…"
@@ -183,7 +214,9 @@ impl Cockpit {
                                         window,
                                         cx,
                                     );
-                                    i.focus(window, cx)
+                                    if !paging {
+                                        i.focus(window, cx)
+                                    }
                                 });
                                 if !chat {
                                     if event["title"] != "Kontrola PR"
@@ -199,6 +232,11 @@ impl Cockpit {
                                         }
                                     }
                                     continue;
+                                }
+                                view.workspace.project["model"] = event["model"].clone();
+                                view.workspace.project["effort"] = event["effort"].clone();
+                                if event["review"] == true {
+                                    view.queue.clear();
                                 }
                                 view.page = Value::Null;
                             }
@@ -227,6 +265,8 @@ impl Cockpit {
             focus: cx.focus_handle(),
             timeline: Timeline::default(),
             input,
+            issue_search,
+            queue: vec![],
             scroll: ScrollHandle::new(),
             draft: None,
             page: json!({"type":"busy"}),

@@ -110,17 +110,7 @@ function cockpitCodexTurn(): string
 
 $arguments = $argv ?? [];
 
-if (in_array('--print', $arguments, strict: true) || in_array('debug', $arguments, strict: true)) {
-    if (in_array('--print', $arguments, strict: true)) {
-        fgets(STDIN);
-        $models = [['value' => 'demo', 'supportedEffortLevels' => ['high']]];
-        cockpitEmit(['type' => 'control_response', 'response' => ['response' => ['models' => $models]]]);
-    }
-
-    exit(0);
-}
-
-file_put_contents('received', implode(' ', $arguments) . PHP_EOL);
+file_put_contents('received', implode(' ', $arguments) . PHP_EOL, FILE_APPEND);
 $claude = in_array('-p', $arguments, strict: true);
 $prompt = $claude ? cockpitReceive() : cockpitCodexTurn();
 cockpitDelta($claude, 'working');

@@ -3,6 +3,44 @@ use super::*;
 use gpui_component::input::Input;
 
 impl Cockpit {
+    pub(crate) fn enqueue(&mut self, label: String, url: String, cx: &mut Context<Self>) {
+        if self.queue.iter().any(|(_, v)| v == &url) {
+            self.flash(Kind::Info, "Položka už je ve frontě.", cx);
+            return;
+        }
+        self.queue.push((label, url));
+        cx.notify()
+    }
+    fn review_answer(&mut self, answer: String) {
+        if let Some(id) = self.page["id"].as_u64() {
+            let _ = self.answers.try_send((id, answer));
+            self.page["id"] = Value::Null;
+        }
+    }
+    fn review_queue(&self, cx: &mut Context<Self>) -> Div {
+        let count = self.queue.len();
+        card().gap(px(8.)).child(row().child(heading().child("Pořadí kontrol")).child(table::badge(count)))
+        .when(count==0,|d|d.child(toast::notice(Kind::Info,"Přidejte položky kliknutím do tabulky nebo vložte odkaz. Každá kontrola poběží ve vlastní relaci.")))
+        .when(count>0,|d|d.child(action("review-submit","Zkontrolovat zadání   →").on_click(cx.listener(|s,_,_,_|s.review_answer(format!("queue:{}",json!(s.queue)))))))
+        .children(self.queue.iter().enumerate().map(|(i,(label,url))|{
+            let title=if label==url{url.trim_start_matches("https://github.com/").to_string()}else{label.replace("    "," · ")};
+            column().id(("queue",i)).border_b_1().border_color(rgb(LINE)).py(px(6.))
+            .child(row().child(table::badge(i+1)).child(div().flex_1().min_w_0().child(title)))
+            .child(row().justify_end()
+             .when(i>0,|d|d.child(button("up","↑").on_click(cx.listener(move|s,_,_,cx|{s.queue.swap(i-1,i);cx.notify()}))))
+             .when(i+1<count,|d|d.child(button("down","↓").on_click(cx.listener(move|s,_,_,cx|{s.queue.swap(i,i+1);cx.notify()}))))
+             .child(button("remove","Odebrat").text_color(rgb(MUTED)).on_click(cx.listener(move|s,_,_,cx|{s.queue.remove(i);cx.notify()}))))
+        }))
+    }
+    pub(crate) fn search_issues(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.page["id"].as_u64() {
+            let query = self.issue_search.read(cx).value();
+            let _ = self
+                .answers
+                .try_send((id, format!("search:{}", query.trim())));
+            self.page["id"] = Value::Null;
+        }
+    }
     fn paste_review_link(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = cx
             .read_from_clipboard()
@@ -11,7 +49,7 @@ impl Cockpit {
         else {
             self.flash(
                 Kind::Warning,
-                "Ve schránce není platný odkaz na GitHub issue nebo pull request.",
+                "Zkopírujte odkaz na GitHub PR, issue nebo úkol nastaveného projektu Jira.",
                 cx,
             );
             return;
@@ -54,11 +92,33 @@ impl Cockpit {
                     .text_color(rgb(MUTED))
                     .on_click(cx.listener(|s, _, w, cx| s.paste_review_link(w, cx))),
             );
-        let direct=column().gap(px(22.)).when(!narrow,|d|d.w(px(372.)).flex_none())
-          .child(card().child(heading().child("Mám odkaz")).child(small().child("Vložte adresu pull requestu nebo issue na GitHubu."))
-            .child(input)
-            .child(action("continue-link","Pokračovat   →").py(px(12.)).on_click(cx.listener(|s,_,_,cx|s.submit_link(cx)))))
-          .child(column().px(px(12.)).gap(px(9.)).child(heading().child("Co bude následovat")).child(small().child("Nejdřív zkontrolujete zadání a projekt. Agent začne pracovat až po potvrzení.")));
+        let source = self.page["source"].as_str().unwrap_or("issues");
+        let (icon, label) = match source {
+            "jira" => ("jira", "Moje úkoly v Jiře"),
+            "pr" => ("github", "Otevřené pull requesty"),
+            _ => ("github", "Otevřené issues"),
+        };
+        let direct = column()
+            .gap(px(22.))
+            .when(!narrow, |d| d.w(px(372.)).flex_none())
+            .child(
+                card()
+                    .child(heading().child("Mám odkaz"))
+                    .child(small().child("Vložte odkaz na GitHub PR, issue nebo úkol z Jiry."))
+                    .child(input)
+                    .child(
+                        button("continue-link", "Přidat do fronty   +")
+                            .text_color(rgb(ACCENT))
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                let count = s.queue.len();
+                                s.submit_link(cx);
+                                if s.queue.len() > count {
+                                    s.input.update(cx, |field, cx| field.set_value("", w, cx))
+                                }
+                            })),
+                    ),
+            )
+            .child(self.review_queue(cx));
         let page_button = |id, label, index: Option<u64>, cx: &mut Context<Self>| {
             button(id, label)
                 .text_color(rgb(if index.is_some() { ACCENT } else { MUTED }))
@@ -72,15 +132,78 @@ impl Cockpit {
             .gap(px(9.))
             .when(!narrow, |d| d.flex_1().min_w_0())
             .child(
+                row().flex_wrap().children(
+                    [
+                        ("issues", "Issues"),
+                        ("pr", "Pull requesty"),
+                        ("jira", "Jira"),
+                    ]
+                    .into_iter()
+                    .map(|(id, name)| {
+                        button(id, name)
+                            .when(id == source, |d| {
+                                d.bg(rgb(SELECTED)).text_color(rgb(ACCENT))
+                            })
+                            .on_click(cx.listener(move |s, _, _, _| {
+                                s.review_answer(format!("source:{id}"))
+                            }))
+                    }),
+                ),
+            )
+            .child(
                 row()
-                    .mb(px(8.))
-                    .justify_between()
-                    .child(heading().child(menu::service("github", "Otevřené issues")))
-                    .when(total > 0, |d| {
-                        d.child(small().child(format!("{total} celkem")))
+                    .my(px(8.))
+                    .child(heading().min_w_0().child(menu::service(icon, label)))
+                    .when(self.page["total"].is_number(), |d| {
+                        d.child(table::badge(total))
                     }),
             )
-            .when(total == 0, |d| d.child(small().child(detail.clone())))
+            .child(
+                row()
+                    .rounded(px(9.))
+                    .bg(rgb(BACKGROUND))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .p(px(8.))
+                    .mb(px(6.))
+                    .child(
+                        div().min_w_0().flex_1().child(
+                            Input::new(&self.issue_search)
+                                .appearance(false)
+                                .font_family(FONT)
+                                .text_size(px(15.)),
+                        ),
+                    )
+                    .when(!self.issue_search.read(cx).value().is_empty(), |d| {
+                        d.child(
+                            button("clear-query", "×").on_click(cx.listener(|s, _, w, cx| {
+                                s.issue_search
+                                    .update(cx, |field, cx| field.set_value("", w, cx))
+                            })),
+                        )
+                    })
+                    .child(
+                        button("search-issues", "Hledat")
+                            .text_color(rgb(ACCENT))
+                            .on_click(cx.listener(|s, _, _, cx| s.search_issues(cx))),
+                    ),
+            )
+            .when(total == 0, |d| {
+                d.child(toast::notice(
+                    if self.page["type"] == "issues" && self.page["total"].is_null() {
+                        Kind::Error
+                    } else {
+                        Kind::Info
+                    },
+                    detail.clone(),
+                ))
+            })
+            .when(total > 0, |d| {
+                d.child(table::cells(
+                    &[("Číslo", 82.), ("Název", 0.), ("Fronta", 54.)],
+                    true,
+                ))
+            })
             .children(
                 self.options(cx)
                     .into_iter()
@@ -88,26 +211,17 @@ impl Cockpit {
                     .map(|(i, label)| {
                         let (number, text) =
                             label.split_once("    ").unwrap_or(("", label.as_str()));
-                        row()
+                        let position = self
+                            .queue
+                            .iter()
+                            .position(|(_, url)| self.page["links"][i] == *url)
+                            .map(|pos| format!("✓ {}", pos + 1))
+                            .unwrap_or_else(|| "+".into());
+                        table::cells(&[(number, 82.), (text, 0.), (&position, 54.)], false)
                             .id(("issue", i))
                             .cursor_pointer()
-                            .border_1()
-                            .border_color(rgb(
-                                if self.cursor == i && self.input.read(cx).value().is_empty() {
-                                    ACCENT
-                                } else {
-                                    LINE
-                                },
-                            ))
-                            .rounded(px(10.))
-                            .px(px(16.))
-                            .py(px(14.))
+                            .when(i == self.cursor, |d| d.bg(rgb(SELECTED)))
                             .hover(|d| d.bg(rgb(SURFACE)))
-                            .when(!number.is_empty(), |d| {
-                                d.child(small().child(number.to_owned()))
-                            })
-                            .child(div().min_w_0().flex_1().child(text.to_owned()))
-                            .child(small().child("›"))
                             .on_click(cx.listener(move |s, _, w, cx| s.select(i, w, cx)))
                     }),
             )
@@ -145,7 +259,7 @@ impl Cockpit {
             );
         frame(
             &project,
-            menu::service("github", repository),
+            menu::service(icon, repository),
             body,
             "review-scroll",
         )
