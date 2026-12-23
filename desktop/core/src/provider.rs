@@ -436,6 +436,7 @@ impl Ui {
         let mut stderr = true;
         let mut thread = String::new();
         let mut turn = String::new();
+        let mut suffix = String::new();
         let mut stream = Stream {
             lead: plan.lead,
             ..Default::default()
@@ -478,10 +479,6 @@ impl Ui {
             let Some(line) = line else {
                 return Err(format!("{} ukončil spojení.", p.binary()));
             };
-            let mut line = line;
-            for server in servers.iter().filter(|s| s.enabled && !s.secret.is_empty()) {
-                line = line.replace(&server.secret, "[skryto]");
-            }
             let Ok(v) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
@@ -553,12 +550,24 @@ impl Ui {
             } else {
                 stream.codex(&v, &thread)
             };
-            for event in events {
+            for mut event in events {
+                if event["type"] == "text" {
+                    if let Value::String(s) = &mut event["text"] {
+                        self.filter.chunk(&mut suffix, s)
+                    }
+                } else if !suffix.is_empty() {
+                    self.emit(json!({"type":"text","text":std::mem::take(&mut suffix)}))
+                        .await?;
+                }
                 self.emit(event).await?
             }
             if (c && v["type"] == "result")
                 || (!c && v["method"] == "turn/completed" && v["params"]["threadId"] == thread)
             {
+                if !suffix.is_empty() {
+                    self.emit(json!({"type":"text","text":std::mem::take(&mut suffix)}))
+                        .await?;
+                }
                 turn.clear();
                 stream.speaker = None;
                 stream.streamed = false;
