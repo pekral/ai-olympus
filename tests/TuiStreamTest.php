@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 use Pekral\AiOlympus\TuiAvatar;
 use Pekral\AiOlympus\TuiTerminal;
+use Pekral\AiOlympus\TuiTimeline;
 use Pekral\AiOlympus\TuiTranscript;
 use Symfony\Component\Process\Process;
 use Tests\Support\TuiChatFixture;
@@ -108,6 +109,22 @@ it('shows the lead portrait once even when the stream resumes after another spea
         putenv($term === false ? 'TERM' : 'TERM=' . $term);
         putenv($noColor === false ? 'NO_COLOR' : 'NO_COLOR=' . $noColor);
     }
+
+    $timeline = new TuiTimeline($terminal);
+    ob_start();
+    $timeline->open('Demo', 'Check the cart');
+    $timeline->activity(2);
+    $timeline->heading('leonardo', $terminal->avatar('leonardo'), lead: false);
+    $timeline->text("Checking.\nNext.");
+    $timeline->heading('donatello', '', lead: false);
+    $timeline->text(str_repeat('x', 64));
+    $timeline->heading('krang', '', lead: true);
+    $timeline->close();
+    $rendered = (string) ob_get_clean();
+    expect($rendered)->toContain('● 2 running', 'leonardo  ·  Review', 'donatello  ·  Implementation', 'krang  ·  Coordination')
+        ->toContain("Checking.\n                Next.", '?  Ask while working', 'Ctrl+C', "\e[r")
+        ->toMatch('/Review.*[0-9]{2}:[0-9]{2}/')
+        ->and(substr_count($rendered, '▀'))->toBe(extension_loaded('gd') ? 72 : 0);
 
     $output = new TuiTranscript('krang', $terminal);
     ob_start();

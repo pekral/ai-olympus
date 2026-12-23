@@ -14,6 +14,8 @@ final class TuiTerminal
 
     private readonly bool $color;
 
+    private ?TuiTimeline $timeline = null;
+
     private ?string $resume = null;
 
     private readonly TuiKeyboard $keyboard;
@@ -38,6 +40,34 @@ final class TuiTerminal
     public function canStart(): bool
     {
         return $this->allowProcesses && function_exists('proc_open');
+    }
+
+    public function timeline(): ?TuiTimeline
+    {
+        return $this->timeline;
+    }
+
+    public function beginChat(string $session, string $prompt): void
+    {
+        if ($this->mode !== null) {
+            $this->timeline = new TuiTimeline($this);
+            $this->timeline->open($session, $prompt);
+        }
+    }
+
+    public function speaker(string $name, bool $lead): string
+    {
+        if (!$this->color) {
+            return $name;
+        }
+
+        $color = match (true) {
+            $lead => '255;172;103',
+            str_contains($name, 'donatello') => '119;216;178',
+            default => '142;198;255',
+        };
+
+        return "\e[1;38;2;{$color}m$name\e[0m";
     }
 
     public function avatar(string $agent): string
@@ -148,6 +178,8 @@ final class TuiTerminal
             $this->stty($this->mode);
         }
 
+        $this->timeline?->close();
+        $this->timeline = null;
         $this->resume = null;
     }
 
@@ -157,8 +189,7 @@ final class TuiTerminal
             return null;
         }
 
-        echo "\n  Ask during this turn   ·   Esc Cancel\n  > ";
-        $question = $this->read(text: true);
+        $question = $this->timeline?->question();
 
         return in_array($question, ['', "\e"], strict: true) ? null : $question;
     }
