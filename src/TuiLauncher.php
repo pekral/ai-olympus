@@ -152,7 +152,7 @@ final readonly class TuiLauncher
         if ($interactive) {
             $terminal->clear();
             echo $terminal->accent('  ▲  AI OLYMPUS'), '   /   ', $this->session->label(), "\n";
-            echo "  Answer prompts here. Exit the provider to return to Olympus.\n\n";
+            echo "  ? Ask while working   ·   Ctrl+C Exit and show resume command\n\n";
             flush();
         }
 

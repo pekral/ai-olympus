@@ -7,4 +7,9 @@ $local = dirname(__DIR__) . '/vendor/autoload.php';
 require $_composer_autoload_path ?? (is_file($local) ? $local : dirname(__DIR__, 3) . '/autoload.php');
 
 $terminal = new Pekral\AiOlympus\TuiTerminal(STDIN, interactive: stream_isatty(STDIN) && stream_isatty(STDOUT));
-Pekral\AiOlympus\TuiCommand::run(dirname(__DIR__), $terminal);
+try {
+    Pekral\AiOlympus\TuiCommand::run(dirname(__DIR__), $terminal);
+} catch (Pekral\AiOlympus\TuiInterrupted $interrupt) {
+    echo "\nResume this session:\n", $interrupt->getMessage(), "\n";
+    exit(130);
+}

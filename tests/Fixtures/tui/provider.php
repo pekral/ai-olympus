@@ -29,7 +29,7 @@ function tuiDelta(bool $claude, string $text): void
 {
     if ($claude) {
         $delta = ['type' => 'text_delta', 'text' => $text];
-        tuiEmit(['type' => 'stream_event', 'event' => ['type' => 'content_block_delta', 'delta' => $delta]]);
+        tuiEmit(['type' => 'stream_event', 'session_id' => 'fixture', 'event' => ['type' => 'content_block_delta', 'delta' => $delta]]);
     } else {
         tuiEmit(['method' => 'item/agentMessage/delta', 'params' => ['threadId' => 'fixture', 'turnId' => 't1', 'delta' => $text]]);
     }
@@ -124,6 +124,14 @@ file_put_contents('received', implode(' ', $arguments) . PHP_EOL);
 $claude = in_array('-p', $arguments, strict: true);
 $prompt = $claude ? tuiReceive() : tuiCodexTurn();
 tuiDelta($claude, 'working');
+
+if (str_contains($prompt, 'ask.test')) {
+    $question = str_replace('\/', '/', tuiReceive());
+    $method = $claude ? '"type":"user"' : '"method":"turn/steer"';
+    $valid = str_contains($question, $method) && str_contains($question, 'Status?');
+    $target = $claude || (str_contains($question, '"threadId":"fixture"') && str_contains($question, '"expectedTurnId":"t1"'));
+    tuiDelta($claude, $valid && $target ? 'Still working' : 'Missing question');
+}
 
 if (str_contains($prompt, 'questions.test')) {
     tuiQuestion($claude);

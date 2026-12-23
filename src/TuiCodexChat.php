@@ -11,6 +11,10 @@ final class TuiCodexChat extends TuiProviderChat
 
     private int $requestId = 0;
 
+    private string $threadId = '';
+
+    private mixed $turnId = null;
+
     /**
      * @param non-empty-list<string> $command
      */
@@ -21,6 +25,7 @@ final class TuiCodexChat extends TuiProviderChat
         }
 
         $thread = $this->thread();
+        $this->terminal->remember(TuiProvider::Codex, $thread);
         $prompt = array_pop($command);
 
         while ($thread !== null && $this->turn($thread, $prompt)) {
@@ -32,6 +37,21 @@ final class TuiCodexChat extends TuiProviderChat
         }
 
         return $this->close();
+    }
+
+    protected function followUp(string $question): bool
+    {
+        $this->requestId++;
+
+        return is_string($this->turnId) && $this->send([
+            'id' => $this->requestId,
+            'method' => 'turn/steer',
+            'params' => [
+                'expectedTurnId' => $this->turnId,
+                'input' => [['type' => 'text', 'text' => $question]],
+                'threadId' => $this->threadId,
+            ],
+        ]);
     }
 
     private function thread(): ?string
@@ -57,7 +77,11 @@ final class TuiCodexChat extends TuiProviderChat
             'threadId' => $thread,
         ]);
 
+        $this->threadId = $thread;
+        $this->turnId = self::fields($turn['turn'] ?? null)['id'] ?? null;
+
         while ($turn !== null && ($event = $this->receive()) !== null) {
+            $this->error($event['error'] ?? null);
             $params = self::fields($event['params'] ?? null);
 
             $method = $event['method'] ?? '';

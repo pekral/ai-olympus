@@ -24,8 +24,16 @@ abstract class TuiProviderChat
      */
     abstract public function run(array $command): int;
 
+    abstract protected function followUp(string $question): bool;
+
     public function __construct(protected readonly TuiSession $session, protected readonly TuiTerminal $terminal, protected readonly TuiTranscript $output)
     {
+    }
+
+    public function stop(): void
+    {
+        proc_terminate($this->process);
+        $this->close();
     }
 
     /**
@@ -143,9 +151,24 @@ abstract class TuiProviderChat
         return is_array($value) ? $value : [];
     }
 
+    private function ask(): void
+    {
+        $question = $this->terminal->question();
+
+        if ($question !== null) {
+            $this->show($this->followUp($question) ? "  Sent to provider.\n" : "  Could not send the question.\n");
+        }
+    }
+
     private function line(?float $deadline): ?string
     {
         while ($deadline === null || microtime(as_float: true) < $deadline) {
+            $this->terminal->pollInput();
+
+            if ($deadline === null) {
+                $this->ask();
+            }
+
             $this->buffer .= (string) stream_get_contents($this->pipes[1]);
             $this->show((string) stream_get_contents($this->pipes[2]));
             $offset = strpos($this->buffer, "\n");
