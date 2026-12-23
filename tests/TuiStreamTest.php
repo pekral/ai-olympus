@@ -120,3 +120,18 @@ it('shows the lead portrait once even when the stream resumes after another spea
     expect(substr_count($text, '▀'))->toBe(extension_loaded('gd') ? 72 : 0)
         ->and(substr_count($text, 'krang'))->toBe(2);
 });
+
+it('opens project settings from the dashboard and returns with Enter', function (): void {
+    $root = installerCreateProjectRoot();
+    installerWriteFile($root . '/composer.json', '{"extra":{"ai-olympus":{"helper-agents":true}}}');
+
+    try {
+        $process = new Process([PHP_BINARY, __DIR__ . '/../bin/ai-olympus-tui'], $root, ['AI_OLYMPUS_HOME' => $root, 'PATH' => $root]);
+        $process->setInput("2\nc\n\nq\n");
+        $process->mustRun();
+        expect($process->getOutput())->toContain('c   Project settings', 'helper-agents')
+            ->and(substr_count($process->getOutput(), 'QUICK ACTIONS'))->toBe(2);
+    } finally {
+        installerRemoveDirectory($root);
+    }
+});

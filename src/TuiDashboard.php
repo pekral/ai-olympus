@@ -103,6 +103,7 @@ final class TuiDashboard
             4 => ['Settings', 'Provider, model and effort'],
         ];
         $sections['PROJECT'] = [
+            'c' => ['Project settings', 'AI Olympus in composer.json'],
             5 => ['Statistics', 'Activity and usage'],
             6 => ['Knowledge Graph', 'Find a file, class or symbol'],
             7 => ['Memory', 'Code review statistics'],

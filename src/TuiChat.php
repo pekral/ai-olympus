@@ -21,7 +21,15 @@ final readonly class TuiChat
             ? new TuiClaudeChat($this->session, $this->terminal, $output)
             : new TuiCodexChat($this->session, $this->terminal, $output);
 
-        return $chat->run($command);
+        try {
+            return $chat->run($command);
+        } catch (TuiInterrupted $interrupt) {
+            $chat->stop();
+
+            throw $interrupt;
+        } finally {
+            $this->terminal->endChat();
+        }
     }
 
 }

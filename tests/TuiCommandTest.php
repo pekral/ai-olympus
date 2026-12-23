@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 use Composer\Autoload\ClassLoader;
 use Pekral\AiOlympus\TuiCommand;
+use Pekral\AiOlympus\TuiInterrupted;
 use Pekral\AiOlympus\TuiProvider;
 use Pekral\AiOlympus\TuiTerminal;
 use Symfony\Component\Process\Process;
@@ -716,8 +717,10 @@ SH);
             chmod($root . '/' . $cli, 0755);
         }
 
-        $dashboard = tuiRun($root, "1\nq\n");
-        expect($dashboard)->toContain('CONSOLE TOOLS', 'Check connections')->and(is_file($root . '/checks'))->toBeFalse();
+        $dashboard = tuiRun($root, "1\nc\n\nq\n");
+        expect($dashboard)->toContain('No project settings configured', 'CONSOLE TOOLS', 'Check connections')->and(
+            is_file($root . '/checks'),
+        )->toBeFalse();
         expect($dashboard)->toMatch('/WORKSPACE\s+Model +[^\n]+ · +Effort +[^\n]+\s+4 +Settings[^\n]+\s+PROJECT/s');
         $output = tuiRun($root, "1\n\e[A\n\n\e\nq\n");
         $checks = (string) file_get_contents($root . '/checks');
@@ -789,4 +792,46 @@ it('answers a structured question and continues in the same provider conversatio
     }
 
     expect($output)->toContain('Which plan?', 'selected Second', 'decision: no', 'same session', 'Enter Back');
+})->with([['claude', "1\n1\n"], ['codex', "2\n"]]);
+
+it('interrupts a running provider with only its own safe resume command', function (string $cli, string $choice, string $resume): void {
+    $root = installerCreateProjectRoot();
+    TuiChatFixture::krang($root, $cli, 'do-it');
+    TuiChatFixture::install($root, $cli);
+
+    try {
+        tuiWithTerminal($choice . "r\nTest\ny\n\x03", static function ($input, $device) use ($root, $resume): void {
+            $terminal = new TuiTerminal($input, $device, interactive: true);
+            expect(static fn (): string => tuiForeground($root, $terminal))->toThrow(TuiInterrupted::class, $resume);
+        });
+    } finally {
+        installerRemoveDirectory($root);
+    }
+})->with([['claude', "1\n1\n", 'claude --resume fixture'], ['codex', "2\n", 'codex resume fixture']]);
+
+it('ignores unsafe session IDs and keeps the root session at a prompt', function (): void {
+    tuiWithTerminal("\x03", static function ($input, $device): void {
+        $terminal = new TuiTerminal($input, $device, interactive: true);
+        $terminal->remember(TuiProvider::Claude, 'a; whoami');
+        $terminal->remember(TuiProvider::Codex, 'main-id');
+        $terminal->remember(TuiProvider::Codex, 'child');
+        expect(static fn (): ?string => $terminal->read(text: true))->toThrow(TuiInterrupted::class, 'codex resume main-id');
+        $terminal->endChat();
+    });
+});
+
+it('asks the active agent before the provider finishes its turn', function (string $cli, string $choice): void {
+    $root = installerCreateProjectRoot();
+    TuiChatFixture::krang($root, $cli, 'do-it');
+    TuiChatFixture::install($root, $cli);
+
+    try {
+        $keys = $choice . "r\nask.test\ny\n?Status?\n/exit\n\nq";
+        tuiWithTerminal($keys, static function ($input, $device) use ($root): void {
+            $output = tuiForeground($root, new TuiTerminal($input, $device, interactive: true));
+            expect($output)->toContain('Ask during this turn', 'Sent to provider.', 'Still working', 'Enter Back');
+        });
+    } finally {
+        installerRemoveDirectory($root);
+    }
 })->with([['claude', "1\n1\n"], ['codex', "2\n"]]);

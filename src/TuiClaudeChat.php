@@ -29,11 +29,16 @@ final class TuiClaudeChat extends TuiProviderChat
         }
 
         do {
-            $sent = $this->send(['type' => 'user', 'message' => ['role' => 'user', 'content' => $prompt]]);
+            $sent = $this->followUp($prompt);
             $prompt = $sent && $this->stream() ? $this->reply() : null;
         } while ($prompt !== null);
 
         return $this->close();
+    }
+
+    protected function followUp(string $question): bool
+    {
+        return $this->send(['type' => 'user', 'message' => ['role' => 'user', 'content' => $question]]);
     }
 
     private function stream(): bool
@@ -41,6 +46,7 @@ final class TuiClaudeChat extends TuiProviderChat
         $streamed = false;
 
         while (($event = $this->receive()) !== null) {
+            $this->terminal->remember(TuiProvider::Claude, isset($event['parent_tool_use_id']) ? null : ($event['session_id'] ?? null));
             $type = $event['type'] ?? null;
             $this->error($event['error'] ?? null);
 

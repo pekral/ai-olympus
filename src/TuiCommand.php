@@ -145,13 +145,20 @@ final class TuiCommand
             return $browser->browse('Search', trim(substr($choice, 1)));
         }
 
-        if ($choice === '8') {
+        self::project($terminal, $choice);
+
+        return $category === null || $browser->browse($category);
+    }
+
+    private static function project(TuiTerminal $terminal, string $choice): void
+    {
+        if ($choice === 'c') {
+            TuiProjectSettings::show($terminal);
+        } elseif ($choice === '8') {
             TuiConsoleTools::show($terminal);
         } elseif (in_array($choice, ['5', '6', '7'], strict: true)) {
             self::workspace($terminal, $choice);
         }
-
-        return $category === null || $browser->browse($category);
     }
 
     private static function workspace(TuiTerminal $terminal, string $choice): void

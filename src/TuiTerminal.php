@@ -14,6 +14,10 @@ final class TuiTerminal
 
     private readonly bool $color;
 
+    private ?string $resume = null;
+
+    private string $pending = '';
+
     /**
      * @param resource $input
      * @param resource $device
@@ -124,6 +128,61 @@ final class TuiTerminal
         };
     }
 
+    public function remember(TuiProvider $provider, mixed $id): void
+    {
+        if ($this->resume !== null || !is_string($id) || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/D', $id) !== 1) {
+            return;
+        }
+
+        $this->resume = ($provider === TuiProvider::Claude ? 'claude --resume ' : 'codex resume ') . $id;
+
+        if ($this->mode !== null) {
+            $this->stty('-icanon', '-echo', '-isig', 'min', '1', 'time', '0');
+        }
+    }
+
+    public function endChat(): void
+    {
+        if ($this->resume !== null && $this->mode !== null) {
+            $this->stty($this->mode);
+        }
+
+        $this->resume = null;
+    }
+
+    public function question(): ?string
+    {
+        if (!str_starts_with($this->pending, '?')) {
+            return null;
+        }
+
+        $this->pending = substr($this->pending, 1);
+        echo "\n  Ask during this turn   ·   Esc Cancel\n  > ";
+        $question = $this->read(text: true);
+
+        return in_array($question, ['', "\e"], strict: true) ? null : $question;
+    }
+
+    public function pollInput(): void
+    {
+        if ($this->mode === null || $this->resume === null) {
+            return;
+        }
+
+        $read = [$this->input];
+        $write = $except = null;
+
+        if (stream_select($read, $write, $except, 0, 0) !== 1) {
+            return;
+        }
+
+        $this->pending .= (string) fread($this->input, 4096);
+
+        if (str_contains($this->pending, "\x03")) {
+            throw new TuiInterrupted($this->resume);
+        }
+    }
+
     public function read(bool $text = false): ?string
     {
         if ($this->mode === null || $this->stty('-icanon', '-echo', '-isig', 'min', '1', 'time', '0') === null) {
@@ -135,7 +194,10 @@ final class TuiTerminal
         try {
             return $this->readKeys($text);
         } finally {
-            $this->stty($this->mode);
+            if ($this->resume === null) {
+                $this->stty($this->mode);
+            }
+
             echo "\n";
         }
     }
@@ -180,7 +242,7 @@ final class TuiTerminal
     {
         $buffer = '';
 
-        while (($key = fgetc($this->input)) !== false) {
+        while (($key = $this->nextKey()) !== false) {
             $result = $this->control($key, $text, $buffer);
 
             if ($result !== null) {
@@ -193,10 +255,26 @@ final class TuiTerminal
         return null;
     }
 
+    private function nextKey(): string|false
+    {
+        if ($this->pending === '') {
+            return fgetc($this->input);
+        }
+
+        $key = $this->pending[0];
+        $this->pending = substr($this->pending, 1);
+
+        return $key;
+    }
+
     private function control(string $key, bool $text, string $buffer): ?string
     {
         if ($key === "\n" || $key === "\r") {
             return trim($buffer);
+        }
+
+        if ($key === "\x03" && $this->resume !== null) {
+            throw new TuiInterrupted($this->resume);
         }
 
         if ($key === "\x03") {
@@ -219,6 +297,12 @@ final class TuiTerminal
         $sequence = '';
 
         for ($i = 0; $i < 2; $i++) {
+            if ($this->pending !== '') {
+                $sequence .= $this->nextKey();
+
+                continue;
+            }
+
             $ready = [$this->input];
             $write = $except = null;
 
