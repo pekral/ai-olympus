@@ -113,6 +113,7 @@ $arguments = $argv ?? [];
 file_put_contents('received', implode(' ', $arguments) . PHP_EOL, FILE_APPEND);
 $claude = in_array('-p', $arguments, strict: true);
 $prompt = $claude ? cockpitReceive() : cockpitCodexTurn();
+
 if (is_file('mismatch')) {
     cockpitEmit(['type' => 'stream_event', 'session_id' => 'other', 'event' => ['delta' => ['text' => 'wrong thread']]]);
     exit(0);
