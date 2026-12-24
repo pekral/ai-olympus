@@ -19,7 +19,12 @@ fn provider_sessions() {
         .unwrap();
         for tool in ["gh", "acli"] {
             let path = root.join(tool);
-            fs::write(&path, "#!/bin/sh\necho '[]'").unwrap();
+            let output = if tool == "gh" {
+                r#"[{"number":42,"title":"Fix","url":"https://github.com/x/y/issues/42"}]"#
+            } else {
+                "[]"
+            };
+            fs::write(&path, format!("#!/bin/sh\necho '{output}'")).unwrap();
             fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
         }
         let cli = root.join(provider);
@@ -31,6 +36,10 @@ fn provider_sessions() {
         } else {
             ".codex"
         };
+        let skills = if provider == "claude" { ".claude" } else { ".agents" };
+        let skill = root.join(skills).join("skills/resolve-issue");
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(skill.join("SKILL.md"), "Resolve the selected issue").unwrap();
         for file in [
             "commands/do-it.md",
             "commands/report-code-review.md",
@@ -83,6 +92,7 @@ fn exercise(provider: &str) {
     let mut replies = vec![];
     let mut notified = false;
     let mut resumed = false;
+    let mut selected = false;
     let mut ready = false;
     let mut reviews = 0;
     let mut run = 0;
@@ -121,6 +131,18 @@ fn exercise(provider: &str) {
                     assert_eq!(v["queue"][1], "https://github.com/x/y/issues/8");
                     "1"
                 }
+                "Vyřešit úkol" if !selected => continue,
+                "Spustit v tomto projektu?" if !selected => {
+                    assert_eq!(v["workflow"], "resolve-issue");
+                    assert_eq!(v["text"], "https://github.com/x/y/issues/42");
+                    assert_eq!(v["label"], "#42    Fix");
+                    let detail = v["detail"].as_str().unwrap();
+                    assert!(detail.contains("skills/resolve-issue/SKILL.md"));
+                    assert!(detail.contains("https://github.com/x/y/issues/42"));
+                    assert!(!detail.contains("worktree"));
+                    selected = true;
+                    "0"
+                }
                 "Vyřešit úkol" => "input:ask.test questions.test github.com",
                 "Spustit v tomto projektu?" => {
                     assert_eq!(v["workflow"], "do-it");
@@ -140,8 +162,12 @@ fn exercise(provider: &str) {
                 }
                 _ => panic!("unexpected page {v}"),
             },
+            "tasks" if !selected && v["source"] == "github" => {
+                assert_eq!(v["labels"][0], "#42    Fix");
+                "1:0"
+            }
             "toast" => {
-                assert_eq!(v["kind"], "success");
+                assert_eq!(v["kind"], "success", "{v}");
                 notified = true;
                 continue;
             }

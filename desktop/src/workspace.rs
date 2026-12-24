@@ -5,6 +5,7 @@ pub(crate) mod mcp_view;
 #[path = "review.rs"]
 mod review;
 use super::*;
+use gpui_component::scroll::{Scrollbar, ScrollbarShow};
 use std::time::Instant;
 use timeline::{Row, agent};
 
@@ -28,7 +29,6 @@ pub struct Workspace {
     searching: bool,
     left: Option<bool>,
     right: Option<bool>,
-    since: Instant,
     ticking: bool,
 }
 
@@ -55,12 +55,10 @@ impl Workspace {
             searching: false,
             left: None,
             right: None,
-            since: Instant::now(),
             ticking: false,
         }
     }
     pub fn reset(&mut self) {
-        self.since = Instant::now();
         self.form = None;
         self.panel = Panel::Feed;
         self.recipient = None;
@@ -387,32 +385,19 @@ impl Cockpit {
             String::new()
         };
         let selected = self.reviews.as_ref().map(|r| &r.items[r.selected]);
-        let elapsed =
-            selected.map_or_else(|| self.workspace.since.elapsed().as_secs(), |i| i.elapsed());
-        let status = selected.map(|i| i.status()).unwrap_or((
-            if t.ready || t.request != 0 {
-                "Čeká"
-            } else {
-                "Probíhá"
-            },
-            SUCCESS,
-        ));
-        let last = t.rows.iter().rposition(|r| {
-            matches!(
-                r,
-                Row::Agent {
-                    lead: true,
-                    progress: false,
-                    ..
-                }
-            )
+        let now = Instant::now();
+        let elapsed = t.elapsed(now);
+        let status = selected.map(|i| i.status()).unwrap_or_else(|| {
+            t.waiting()
+                .map_or(("Probíhá", SUCCESS), |label| (label, ACCENT))
         });
+        let last = t.result_index();
         let rows = t
             .rows
             .iter()
             .enumerate()
             .filter(|(i, r)| (!result || (t.ready && last == Some(*i))) && r.matches(&q))
-            .map(|(_, r)| r.render())
+            .map(|(_, r)| r.render(t.running_since, now, &q))
             .collect::<Vec<_>>();
         column()
             .flex_1()
@@ -426,7 +411,12 @@ impl Cockpit {
                             .text_size(px(24.))
                             .child(t.session.clone()),
                     )
-                    .child(small().text_color(rgb(status.1)).child(status.0))
+                    .child(
+                        small()
+                            .text_color(rgb(status.1))
+                            .font_weight(FontWeight::BOLD)
+                            .child(status.0),
+                    )
                     .child(small().child(format!("{:02}:{:02}", elapsed / 60, elapsed % 60)))
                     .child(
                         button(
@@ -462,7 +452,22 @@ impl Cockpit {
                             .on_click(
                                 cx.listener(|s, _, w, cx| s.change_panel(Panel::Results, w, cx)),
                             ),
-                    ),
+                    )
+                    .child(
+                        button("timeline-bottom", "↓  Na konec")
+                            .text_color(rgb(MUTED))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.scroll.scroll_to_bottom();
+                                cx.notify();
+                            })),
+                    )
+                    .when_some(t.activity(now), |d, (label, color)| {
+                        d.child(div().flex_1()).child(
+                            small()
+                                .text_color(rgb(color))
+                                .child(format!("●  {label}")),
+                        )
+                    }),
             )
             .when(self.workspace.searching, |d| {
                 d.child(
@@ -476,21 +481,38 @@ impl Cockpit {
             })
             .child(
                 div()
-                    .id("timeline")
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .when(rows.is_empty(), |d| {
-                        d.child(small().child(if !q.is_empty() {
-                            "Žádné výsledky"
-                        } else if result {
-                            "Čekám na dokončení odpovědi…"
-                        } else {
-                            "Čekám na první zprávu…"
-                        }))
-                    })
-                    .children(rows),
+                    .child(
+                        div()
+                            .id("timeline")
+                            .size_full()
+                            .pr(px(16.))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .when(rows.is_empty(), |d| {
+                                d.child(small().child(if !q.is_empty() {
+                                    "Žádné výsledky"
+                                } else if result && t.ready {
+                                    "Bez finální odpovědi"
+                                } else if result {
+                                    "Čekám na dokončení odpovědi…"
+                                } else {
+                                    "Čekám na první zprávu…"
+                                }))
+                            })
+                            .children(rows),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .right_0()
+                            .h_full()
+                            .w(px(16.))
+                            .child(Scrollbar::vertical(&self.scroll).scrollbar_show(ScrollbarShow::Always)),
+                    ),
             )
             .when(!t.prompt.is_empty(), |d| {
                 d.child(
@@ -627,7 +649,7 @@ impl Cockpit {
         let right = self.workspace.right_visible(w) && (!queue || width >= px(1110.));
         let left =
             self.workspace.left.unwrap_or(width >= px(860.)) && (!right || width >= px(1010.));
-        if self.page.is_null() && !self.workspace.ticking {
+        if self.page.is_null() && self.displayed().running_since.is_some() && !self.workspace.ticking {
             self.workspace.ticking = true;
             cx.spawn(async move |view, cx| {
                 Timer::after(std::time::Duration::from_secs(1)).await;

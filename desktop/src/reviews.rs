@@ -1,5 +1,4 @@
 use super::*;
-use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
@@ -17,15 +16,13 @@ pub struct Item {
     pub resume: String,
     pub draft: SharedString,
     pub before_approval: Option<SharedString>,
-    pub started: Option<Instant>,
-    pub duration: Option<u64>,
     pub chatting: bool,
     pub resumable: bool,
 }
 impl Item {
     pub fn status(&self) -> (&'static str, u32) {
-        if self.timeline.request != 0 {
-            return ("Čeká na vás", ACCENT);
+        if !self.timeline.ready && let Some(label) = self.timeline.waiting() {
+            return (label, ACCENT);
         }
         if self.chatting {
             return ("Odpovídá", 0x80bfff);
@@ -41,9 +38,8 @@ impl Item {
     pub fn writable(&self) -> bool {
         self.state == State::Running || self.resumable
     }
-    pub fn elapsed(&self) -> u64 {
-        self.duration
-            .unwrap_or_else(|| self.started.map_or(0, |t| t.elapsed().as_secs()))
+    pub fn started(&self) -> bool {
+        !matches!(self.state, State::Waiting | State::Skipped)
     }
 }
 pub struct Reviews {
@@ -75,8 +71,6 @@ impl Reviews {
                     resume: String::new(),
                     draft: SharedString::default(),
                     before_approval: None,
-                    started: None,
-                    duration: None,
                     chatting: false,
                     resumable: false,
                 }
@@ -97,29 +91,27 @@ impl Reviews {
                 self.current = index;
                 self.scroll.scroll_to_item(index);
                 item.state = State::Running;
-                item.started = Some(Instant::now());
                 item.timeline.apply(event);
                 item.timeline.session = item.title.clone();
             }
             Some("resume") => item.resume = event["text"].as_str().unwrap_or_default().into(),
             Some("review_end") => {
-                item.timeline.ready = true;
-                item.timeline.agents.clear();
-                item.timeline.clear_prompt();
                 item.chatting = false;
                 item.resumable = event["resumable"] == true;
+                let initial = event["initial"] == true;
                 let failed = event["error"].as_str();
                 if let Some(error) = failed {
                     item.timeline.rows.push(timeline::Row::Note(error.into()))
                 }
-                if event["initial"] == true {
-                    item.duration = Some(item.elapsed());
-                    item.state = if failed.is_some() {
+                let failed = failed.is_some();
+                item.timeline.apply(event);
+                if initial {
+                    item.state = if failed {
                         State::Failed
                     } else {
                         State::Done
                     };
-                    if failed.is_some() {
+                    if failed {
                         for pending in &mut self.items[index + 1..] {
                             pending.state = State::Skipped
                         }
@@ -127,7 +119,6 @@ impl Reviews {
                 }
             }
             Some("user") => {
-                item.timeline.ready = false;
                 item.chatting = item.state != State::Running;
                 item.timeline.apply(event);
             }
@@ -162,7 +153,7 @@ impl Cockpit {
     }
     pub(crate) fn show_review(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
         let Some(run) = &mut self.reviews else { return };
-        if index >= run.items.len() || run.items[index].started.is_none() {
+        if index >= run.items.len() || !run.items[index].started() {
             return;
         }
         let old = &mut run.items[run.selected];

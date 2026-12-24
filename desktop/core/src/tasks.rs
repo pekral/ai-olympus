@@ -109,7 +109,7 @@ fn ticket(item: &Value, project: Option<&JiraProject>) -> Option<(String, String
             item["url"].as_str()?.to_owned(),
         )
     };
-    (Job::quick(&link, false).ok()?.name == "prepare-issue-for-merge").then(|| {
+    (Job::quick(&link, false).ok()?.name == "resolve-issue").then(|| {
         (
             format!("{key}    {}", title.replace(['\n', '\r'], " ")),
             link,
