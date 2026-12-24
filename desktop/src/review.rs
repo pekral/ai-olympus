@@ -297,7 +297,7 @@ impl Cockpit {
                     .children(run.items.iter().enumerate().map(|(i, item)| {
                         let (status, color) = item.status();
                         let selected = i == run.selected;
-                        let active = item.started.is_some();
+                        let active = item.started();
                         column()
                             .id(("review-session", i))
                             .flex_none()

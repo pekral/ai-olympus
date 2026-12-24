@@ -356,8 +356,7 @@ impl Cockpit {
             self.flash(Kind::Error, "Zprávu se nepodařilo odeslat.", cx);
             return;
         }
-        self.displayed_mut().ready = false;
-        self.displayed_mut().clear_prompt();
+        self.displayed_mut().answered(std::time::Instant::now());
         let draft = self.draft.take().unwrap_or_default();
         self.input
             .update(cx, |input, cx| input.set_value(draft, window, cx));

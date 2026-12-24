@@ -148,9 +148,16 @@ impl Stream {
         }
         out.push(json!({"type":"text","text":s}));
     }
+    fn tool(&mut self, id: &str, label: &str, out: &mut Vec<Value>) {
+        self.speaker = None;
+        out.push(json!({"type":"tool","name":self.active.get(id).unwrap_or(&self.lead),"text":label}));
+    }
     fn claude(&mut self, v: &Value) -> Vec<Value> {
         let mut out = vec![];
         for block in v["message"]["content"].as_array().into_iter().flatten() {
+            if block["type"] == "tool_use" && let Some(name) = block["name"].as_str() {
+                self.tool(string(&v["parent_tool_use_id"]), name, &mut out);
+            }
             if matches!(block["name"].as_str(), Some("Task" | "Agent")) {
                 let id = string(&block["id"]);
                 let name = block["input"]["subagent_type"]
@@ -185,16 +192,19 @@ impl Stream {
             } else {
                 string(&v["parent_tool_use_id"])
             };
-            self.text(
-                speaker,
-                if v["summary"].is_string() {
-                    &v["summary"]
-                } else {
-                    &v["description"]
-                },
-                true,
-                &mut out,
-            );
+            let summary = string(&v["summary"]);
+            let description = string(&v["description"]);
+            if summary.starts_with("Running ") {
+                self.tool(speaker, summary, &mut out);
+            } else if description.starts_with("Running ") || v["last_tool_name"].is_string() {
+                let label = if description.is_empty() { string(&v["last_tool_name"]) } else { description };
+                self.tool(speaker, label, &mut out);
+                self.text(speaker, &v["summary"], true, &mut out);
+            } else if summary.is_empty() {
+                self.text(speaker, &v["description"], true, &mut out);
+            } else {
+                self.text(speaker, &v["summary"], true, &mut out);
+            }
             self.speaker = None;
         }
         self.text(
@@ -205,6 +215,12 @@ impl Stream {
         );
         if v["type"] == "result" && (!self.streamed || v["is_error"] == true) {
             self.text("", &v["result"], false, &mut out)
+        }
+        if out.is_empty()
+            && (matches!(string(&v["type"]), "tool_progress" | "assistant" | "stream_event")
+                || v["subtype"] == "task_progress")
+        {
+            out.push(json!({"type":"activity"}));
         }
         out
     }
@@ -233,6 +249,19 @@ impl Stream {
             {
                 if let Some(key) = p["item"]["id"].as_str() {
                     self.commentary.insert(key.into());
+                }
+            }
+            "item/started" => {
+                let label = match string(&p["item"]["type"]) {
+                    "commandExecution" => "Příkaz",
+                    "fileChange" => "Úprava souborů",
+                    "webSearch" => "Vyhledávání na webu",
+                    "mcpToolCall" | "dynamicToolCall" => p["item"]["tool"].as_str().unwrap_or("MCP"),
+                    "collabAgentToolCall" => "Spolupráce agentů",
+                    _ => "",
+                };
+                if !label.is_empty() {
+                    self.tool(id, label, &mut out);
                 }
             }
             "item/reasoning/summaryTextDelta" => self.text(id, &p["delta"], true, &mut out),
@@ -266,6 +295,17 @@ impl Stream {
                 }
             }
             _ => {}
+        }
+        if out.is_empty()
+            && matches!(
+                method,
+                "item/started"
+                    | "item/completed"
+                    | "item/commandExecution/outputDelta"
+                    | "item/fileChange/outputDelta"
+            )
+        {
+            out.push(json!({"type":"activity"}));
         }
         out
     }
@@ -586,7 +626,7 @@ impl Ui {
                     if let Value::String(s) = &mut event["text"] {
                         self.filter.chunk(&mut suffix, s)
                     }
-                } else if !suffix.is_empty() {
+                } else if event["type"] != "activity" && !suffix.is_empty() {
                     self.emit(json!({"type":"text","text":std::mem::take(&mut suffix)}))
                         .await?;
                 }
@@ -655,6 +695,46 @@ mod tests {
         }
         assert_eq!(resume(true, "good-1").unwrap(), "claude --resume good-1");
     }
+    #[test]
+    fn tools_are_distinct_from_public_summaries_and_answers() {
+        let mut stream = Stream { lead: "Krang".into(), ..Default::default() };
+        let claude = stream.claude(&json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","name":"Bash","input":{"command":"private"}}
+        ]}}));
+        assert_eq!(claude, [json!({"type":"tool","name":"Krang","text":"Bash"})]);
+        let task = stream.claude(&json!({"subtype":"task_progress","description":"Running tests"}));
+        assert_eq!(task[0]["type"], "tool");
+        let task = stream.claude(&json!({"subtype":"task_progress","summary":"Running Read"}));
+        assert_eq!(task[0]["type"], "tool");
+        let summary = stream.codex(&json!({"method":"item/reasoning/summaryTextDelta","params":{"delta":"Checking"}}), "root");
+        assert_eq!(summary[0]["progress"], true);
+        let codex = stream.codex(&json!({"method":"item/started","params":{"threadId":"root","item":{"type":"commandExecution","command":"private"}}}), "root");
+        assert_eq!(codex, [json!({"type":"tool","name":"Krang","text":"Příkaz"})]);
+        let answer = stream.codex(&json!({"method":"item/agentMessage/delta","params":{"delta":"Done"}}), "root");
+        assert_eq!(answer[0]["progress"], false);
+    }
+
+    #[test]
+    fn tool_progress_signals_activity_without_forwarding_payloads() {
+        let mut stream = Stream::default();
+        let signal = vec![json!({"type":"activity"})];
+        assert_eq!(
+            stream.claude(&json!({"type":"tool_progress","tool_name":"private"})),
+            signal
+        );
+        assert_eq!(
+            stream.codex(
+                &json!({"method":"item/commandExecution/outputDelta","params":{"threadId":"root","delta":"private"}}),
+                "root"
+            ),
+            signal
+        );
+        assert!(stream.codex(
+            &json!({"method":"item/started","params":{"threadId":"other"}}),
+            "root"
+        ).is_empty());
+    }
+
     #[test]
     fn progress_is_separate_from_answers() {
         let mut stream = Stream::default();

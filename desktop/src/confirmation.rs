@@ -24,7 +24,7 @@ pub(super) fn title(value: &str) -> Div {
 }
 fn steps(workflow: &str) -> &'static [&'static str] {
     match workflow {
-        "prepare-issue-for-merge" => &[
+        "resolve-issue" | "prepare-issue-for-merge" => &[
             "Ověřit zadání a najít příčinu",
             "Upravit kód a spustit testy",
             "Připravit pull request ke kontrole",
@@ -49,7 +49,7 @@ impl Cockpit {
             .file_name()
             .unwrap_or_default()
             .to_string_lossy();
-        let issue = workflow == "prepare-issue-for-merge";
+        let issue = matches!(workflow, "resolve-issue" | "prepare-issue-for-merge");
         let expanded = self.page["expanded"] == true;
         let left = card()
             .flex_1()
@@ -126,7 +126,14 @@ impl Cockpit {
                 "Větev",
                 self.page["branch"].as_str().unwrap_or("Bez větve"),
             ))
-            .child(info("Pracovní složka", "Aktuální"))
+            .child(info(
+                "Pracovní složka",
+                if workflow == "resolve-issue" && self.page["worktrees"] == true {
+                    "Git worktree"
+                } else {
+                    "Aktuální"
+                },
+            ))
             .child(small().child(self.timeline.directory.clone()))
             .when(self.page["worktrees"] == false, |d| {
                 d.child(small().child("Git worktrees jsou vypnuté."))
@@ -150,9 +157,16 @@ impl Cockpit {
                 |d, v| d.child(info("MCP", v)),
             )
             .child(
-                action("start-task", "Spustit úkol   →")
-                    .py(px(14.))
-                    .on_click(cx.listener(|s, _, w, cx| s.select(1, w, cx))),
+                action(
+                    "start-task",
+                    if workflow == "resolve-issue" {
+                        "Vyřešit úkol   →"
+                    } else {
+                        "Spustit úkol   →"
+                    },
+                )
+                .py(px(14.))
+                .on_click(cx.listener(|s, _, w, cx| s.select(1, w, cx))),
             )
             .child(
                 button(

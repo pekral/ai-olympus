@@ -632,7 +632,7 @@ impl Cockpit {
             cx.notify();
         } else if key.key == "escape" {
             if self.displayed().request != 0 && self.send_message("\u{1b}".into()) {
-                self.displayed_mut().clear_prompt();
+                self.displayed_mut().answered(std::time::Instant::now());
             }
             let draft = self.draft.take().unwrap_or_default();
             self.input
