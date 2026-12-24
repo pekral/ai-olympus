@@ -29,7 +29,11 @@ fn provider_sessions() {
         }
         let cli = root.join(provider);
         let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/provider.php");
-        fs::write(&cli, format!("#!/bin/sh\nexec php \"{fixture}\" \"$@\"\n")).unwrap();
+        // Keep the first review process alive after it closes its input.
+        let script = format!(
+            "#!/bin/sh\nphp \"{fixture}\" \"$@\" || exit 1\nif test -f delay; then mv delay closing; sleep 1; fi\n"
+        );
+        fs::write(&cli, script).unwrap();
         fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
         let folder = if provider == "claude" {
             ".claude"
@@ -99,6 +103,7 @@ fn exercise(provider: &str) {
     let mut finished = vec![];
     let mut pending_approval = None;
     let mut followup = false;
+    let mut warned = false;
     let start = std::time::Instant::now();
     loop {
         assert!(start.elapsed() < Duration::from_secs(20), "session timeout");
@@ -166,6 +171,11 @@ fn exercise(provider: &str) {
                 assert_eq!(v["labels"][0], "#42    Fix");
                 "1:0"
             }
+            "toast" if v["kind"] == "warning" => {
+                assert!(v["text"].as_str().unwrap().contains("znovu"));
+                warned = true;
+                continue;
+            }
             "toast" => {
                 assert_eq!(v["kind"], "success", "{v}");
                 notified = true;
@@ -222,6 +232,7 @@ fn exercise(provider: &str) {
             }
             "prompt" if reviews > 0 => {
                 if reviews == 1 {
+                    fs::write("delay", "").unwrap();
                     tx.send_blocking((run, format!(r#"[0,{id},"n"]"#))).unwrap();
                 } else {
                     assert_eq!(v["slot"], 1);
@@ -229,6 +240,15 @@ fn exercise(provider: &str) {
                     tx.send_blocking((run, r#"[0,0,"Explain the first review"]"#.into()))
                         .unwrap();
                 }
+                continue;
+            }
+            "text" if reviews == 1 && v["text"] == "decision: no" => {
+                while !std::path::Path::new("closing").exists() {
+                    assert!(start.elapsed() < Duration::from_secs(15));
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                tx.send_blocking((run, r#"[0,0,"During shutdown"]"#.into()))
+                    .unwrap();
                 continue;
             }
             "text" if reviews > 0 => continue,
@@ -265,6 +285,7 @@ fn exercise(provider: &str) {
     assert_eq!(reviews, 2);
     assert_eq!(finished, vec![0, 1]);
     assert!(followup);
+    assert!(warned, "lost follow-up during shutdown");
     assert_eq!(
         replies,
         [

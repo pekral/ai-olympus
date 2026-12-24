@@ -649,6 +649,7 @@ impl Ui {
                     self.emit(json!({"type":"note","text":error})).await?
                 }
                 if self.slot.is_some() {
+                    self.backend.answers.close();
                     if (c && (v["is_error"] == true || v["subtype"] != "success"))
                         || (!c && v["params"]["turn"]["status"] != "completed")
                     {
