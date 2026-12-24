@@ -38,7 +38,7 @@ Focus on:
 
 Whenever the problem references an issue-tracker source (a GitHub issue / PR, a JIRA key, or a Bugsnag error — identifiable from a link, an ID, or the surrounding task context), you **must** load **all** available tracker information **before** starting the analysis. This is not optional: an analysis built on a partially-read issue is the most common source of a wrong root cause.
 
-- **Repository ownership (hard gate).** Follow `@rules/general/general.md` *Repository verification*.
+- **Repository ownership (hard gate).** This historical gate is now API access verification. Follow `@rules/general/general.md` *Repository verification*: run `<skills>/_shared/assert-current-repo.sh <URL>` once per repository, or reuse its successful result. Exit `0` confirms API access with write permission. Every non-zero exit stops work on that repository. Exit `4` means no write permission; exit `5` means the API check failed. Compare no local remotes and create no clone or helper export.
 - Run the deterministic context gatherer for the detected tracker — never call `gh`, `acli`, or REST endpoints directly. Each gatherer returns the issue / error, **all comments and replies**, **all linked / sub-issues loaded recursively**, the **attachments**, and an inventory of external URLs in one pass:
   - **GitHub:** `skills/code-review-github/scripts/gather-issue-context.sh <URL>` — always the full GitHub URL, never a bare number (the loader rejects it)
   - **JIRA:** `skills/code-review-jira/scripts/gather-issue-context.sh <KEY|URL>`

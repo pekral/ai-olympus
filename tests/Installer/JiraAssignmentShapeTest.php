@@ -19,25 +19,6 @@ function jiraShapeSection(): string
     );
 }
 
-/**
- * The reader line that `@rules/compound-engineering/assignment.md` *The shape in a JIRA description* owns, written in full.
- */
-function jiraReaderFullLine(): string
-{
-    return 'On JIRA the requirements come from `descriptionAssignmentText` and `descriptionSections`, never from `descriptionOriginalText` '
-        . '(except a security requirement that only the original states: it stays a requirement, and the report names it), '
-        . 'and the criteria come only from the *Acceptance criteria* section when the description has one';
-}
-
-/**
- * The reader line of a skill that points at the owner section instead of restating it.
- */
-function jiraReaderPointerLine(): string
-{
-    return 'On JIRA, read the requirements and the criteria as `@rules/compound-engineering/assignment.md` '
-        . '*The shape in a JIRA description* states (*Every reader leaves the original out*).';
-}
-
 test('the rule owns the JIRA shape once: a visible opening paragraph, then collapsed sections in a fixed order', function (): void {
     $rule = packageSource('rules/compound-engineering/assignment.md');
     $section = jiraShapeSection();
@@ -79,15 +60,16 @@ test('a rewrite takes its points only from the description and the trusted comme
         ->and(normalizedPackageSource('skills/prepare-issue-context/SKILL.md'))->toContain('the report quotes the written text in a fenced `text` block');
 });
 
-test(
-    'every reader of a JIRA assignment leaves the original out and takes the criteria from their own section',
-    function (string $reader, string $line): void {
-        expect(normalizedPackageSource($reader))->toContain($line);
-    },
-)->with([
-    'assignment-compliance-check' => ['skills/assignment-compliance-check/SKILL.md', jiraReaderPointerLine()],
-    'code-review issue context analysis' => ['skills/code-review/SKILL.md', jiraReaderFullLine()],
-    'prepare-issue-context' => ['skills/prepare-issue-context/SKILL.md', jiraReaderPointerLine()],
+test('every reader of a JIRA assignment leaves the original out and takes the criteria from their own section', function (string $reader): void {
+    expect(normalizedPackageSource($reader))->toContain(
+        'On JIRA the requirements come from `descriptionAssignmentText` and `descriptionSections`, never from `descriptionOriginalText` '
+        . '(except a security requirement that only the original states: it stays a requirement, and the report names it), '
+        . 'and the criteria come only from the *Acceptance criteria* section when the description has one',
+    );
+})->with([
+    'assignment-compliance-check' => 'skills/assignment-compliance-check/SKILL.md',
+    'code-review issue context analysis' => 'skills/code-review/SKILL.md',
+    'prepare-issue-context' => 'skills/prepare-issue-context/SKILL.md',
 ]);
 
 test('the rule reader line keeps the security exception of the original next to the ban', function (): void {
