@@ -6,17 +6,17 @@ paths:
 
 ## Compound Engineering
 
-Compound engineering is **not** "let the AI write the code". It is a system where AI agents plan, implement, and review the work, while the human directs the direction, decides on quality, and curates what was learned so the next task is easier. Every loop is supposed to compound: each feature, fix, and review should lower the cost of the next change, never raise it.
+Compound engineering is **not** "let the AI write the code". AI agents plan, implement, and review the work, while the human directs, decides on quality, and curates what was learned. Each feature, fix, and review should lower the cost of the next change.
 
-- **Every change must make future work easier, not harder.** A change that adds hidden coupling, ships an undocumented decision, or introduces a new abstraction where an existing part of the system already fit is a defect to correct — not something to ship and move on from.
-- **Every mistake, insight, or decision worth more than this one task gets written down** where the next agent *and* the next human will find it. Knowledge that lives only in someone's head, a chat thread, or a closed PR does not compound.
+- **Every change must make future work easier, not harder.** A change that adds hidden coupling, ships an undocumented decision, or introduces a new abstraction where an existing part of the system already fit is a defect to correct.
+- **Every mistake, insight, or decision worth more than this one task gets written down** where the next agent *and* the next human will find it.
 - The human stays in the loop on direction and quality; the agents do the planning, implementing, and reviewing against that direction.
 
 ## Compound Memory — the companion file
 
 Durable solutions of resolved Critical code-review findings live in a per-user, git-ignored SQLite database, `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex). The sections that govern it live in `@rules/compound-engineering/memory.md`, not in this file: *Compound Memory (per project)*, with *Where to store it*, *Entry fields*, *Read protocol* (with *Per-dispatch memory slice*), *Write protocol*, and the one-time migration of the legacy `docs/memory/PROJECT_MEMORY.md`.
 
-- **A run that reads, slices, or writes the code-review memory reads and applies `@rules/compound-engineering/memory.md` first.** Reading the memory file itself attaches the rule. Every skill and agent that reads or writes the memory names the file.
+- **A run that reads, slices, or writes the code-review memory reads and applies `@rules/compound-engineering/memory.md` first.** Every skill and agent that reads or writes the memory names the file.
 
 ## Tracker workflow — the companion file
 
@@ -46,15 +46,15 @@ The goal of every assignment is that every acceptance criterion is met. This sec
 
 ## A change needs a real problem, a minimal API, and a proving test
 
-This section is the one owner of the principle. It applies to every change in every language. It is the only place that states it, because this file is always loaded and language-independent. The PHP forms stay in `@rules/php/core-standards.md`, and the test rules stay in `@rules/code-testing/general.md`.
+This section is the one owner of the principle. It applies to every change in every language. The PHP forms stay in `@rules/php/core-standards.md`, and the test rules stay in `@rules/code-testing/general.md`.
 
 - **A real problem first.** A change states the concrete problem it solves: a failing case, a reported defect, or an acceptance criterion. The statement carries evidence observed in the run, such as a reproduction, a log line, or a failing test. A change justified only by "might be needed" is not made.
-- **No unnecessary commitment in the API.** The public surface grows only as far as the problem needs. Do not add a public method, parameter, option, return field, event, config key, route, or response field that no current caller uses. A public member is a promise that consumers start to depend on, and it is costly to withdraw. Keep a new member private or internal until a caller needs it. The PHP forms of this point are the speculative parameter and the speculative interface (`@rules/php/core-standards.md` *Design Principles*), the public parameter name (*Named Arguments*), and a method that only its own class calls, which is `private` (*Structure*).
+- **No unnecessary commitment in the API.** The public surface grows only as far as the problem needs. Do not add a public method, parameter, option, return field, event, config key, route, or response field that no current caller uses. Keep a new member private or internal until a caller needs it. The PHP forms of this point are the speculative parameter and the speculative interface (`@rules/php/core-standards.md` *Design Principles*), the public parameter name (*Named Arguments*), and a method that only its own class calls, which is `private` (*Structure*).
 - **Behaviour proven by a test.** A behaviour the change adds or fixes is proven by a test that fails without the change and passes with it. A change that keeps behaviour identical, such as a refactoring, is proven by the existing tests staying green (`@rules/refactoring/general.md`). `@rules/code-testing/general.md` *Acceptance-Criteria Test Contract* owns the mapping of criteria to tests, `@rules/code-testing/general.md` *Test Value* owns the value of each test, `@skills/test-driven-development/SKILL.md` owns the failing-first step, and `@rules/code-review/core-analysis.md` *Simplicity First* owns the complexity limit.
 
 ## No generated documentation in `docs/`
 
-An agent never generates documentation into `docs/` — no new file and no new subdirectory, unless the user explicitly asks for that file. Nothing checks generated documentation: no test, no fixer, no reviewer. The code moves and the document does not, so the next reader trusts a description of code that no longer exists. An agent writes nothing under `docs/` on its own initiative. The code-review memory is a git-ignored database, not a file under `docs/` (`@rules/compound-engineering/memory.md`).
+An agent never generates documentation into `docs/` — no new file and no new subdirectory, unless the user explicitly asks for that file. An agent writes nothing under `docs/` on its own initiative. The code-review memory is a git-ignored database, not a file under `docs/` (`@rules/compound-engineering/memory.md`).
 
 | Documentation | Where it belongs |
 |---|---|
@@ -72,7 +72,7 @@ An agent never generates documentation into `docs/` — no new file and no new s
 
 ## Blocked delegation is a hard stop
 
-When an orchestrator delegates a step (analysis, implementation, review) and the delegate returns a blocker it cannot resolve — most commonly a write-capable implementer (e.g. `donatello`) whose `Write` / `Edit` is refused by the harness sandbox / permission layer even though the agent declares those tools, but equally an unresolvable merge conflict or a non-converging review loop — the run **stops and reports the blocker with its remediation**, never a silent bypass. Do **not** silently complete the blocked agent's work in the main thread (or in another agent's context): that bypasses the delegated, reviewed pipeline (no implementer→reviewer loop, no quality gates), hides the failure from the human, and breaks the compounding loop.
+When an orchestrator delegates a step (analysis, implementation, review) and the delegate returns a blocker it cannot resolve — most commonly a write-capable implementer (e.g. `donatello`) whose `Write` / `Edit` is refused by the harness sandbox / permission layer, but equally an unresolvable merge conflict or a non-converging review loop — the run **stops and reports the blocker with its remediation**, never a silent bypass. Do **not** silently complete the blocked agent's work in the main thread (or in another agent's context).
 Surface *what was blocked*, *why* (the denied capability), and *how to unblock it* (the environment change the human must make), then halt.
 
 - **Helper agents forbidden is not a fallback.** While helper agents are allowed, every failed, denied, or unregistered dispatch stays this stop. The session runs a stage itself only when the project forbids helper agents (`commands/_shared/orchestration/helper-agents.inc`).
