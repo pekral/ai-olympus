@@ -118,6 +118,7 @@ pub struct Entry {
     pub name: String,
     pub description: String,
     pub hint: String,
+    pub body: String,
 }
 impl Entry {
     pub fn usage(&self) -> String {
@@ -158,8 +159,16 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
             let Ok(data) = fs::read_to_string(source) else {
                 continue;
             };
-            let header = data.split("---").nth(1).unwrap_or("");
+            let data = data.replace("\r\n", "\n");
+            let (header, body) = data
+                .strip_prefix("---\n")
+                .and_then(|v| v.split_once("\n---\n"))
+                .unwrap_or(("", &data));
+            let metadata = serde_yaml::from_str::<Value>(header).unwrap_or_default();
             let value = |key: &str| {
+                if let Some(text) = metadata[key.trim_end_matches(':')].as_str() {
+                    return text.trim().to_owned();
+                }
                 header
                     .lines()
                     .find_map(|s| s.strip_prefix(key))
@@ -173,6 +182,7 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
                 name: name.into(),
                 description: value("description:"),
                 hint: value("argument-hint:"),
+                body: body.trim().to_owned(),
             });
         }
     }
@@ -445,11 +455,10 @@ mod tests {
     fn catalog_has_all_groups() {
         let entries = catalog(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")));
         for name in ["krang", "do-it", "resolve-issue"] {
-            assert!(
-                entries
-                    .iter()
-                    .any(|e| e.name == name && !e.description.is_empty())
-            )
+            assert!(entries.iter().any(|e| e.name == name
+                && !e.description.is_empty()
+                && !e.body.is_empty()
+                && !e.body.starts_with("---\n")))
         }
     }
 }

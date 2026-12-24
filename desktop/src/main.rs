@@ -190,6 +190,8 @@ impl Cockpit {
                                     && let Some(source) = event["source"].as_str()
                                 {
                                     view.page[source] = event["labels"].clone();
+                                    view.page[format!("{source}Details")] =
+                                        event["details"].clone();
                                 }
                                 continue;
                             }

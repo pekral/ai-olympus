@@ -14,17 +14,26 @@ fn provider_sessions() {
         let root = project.path();
         fs::write(
             root.join("composer.json"),
-            r#"{"extra":{"ai-olympus":{"git-worktrees":false}}}"#,
+            r#"{"extra":{"ai-olympus":{"git-worktrees":false,"jira":{"project":"https://jira.example.test/browse/APP"}}}}"#,
         )
         .unwrap();
         for tool in ["gh", "acli"] {
             let path = root.join(tool);
-            let output = if tool == "gh" {
-                r#"[{"number":42,"title":"Fix","url":"https://github.com/x/y/issues/42"}]"#
+            let script = if tool == "gh" {
+                r#"#!/bin/sh
+case "$1 $2" in
+  "api user") echo '{"login":"fixture"}' ;;
+  "pr list") echo '[{"title":"APP-52 update","url":"https://github.com/x/y/pull/9","state":"CLOSED","labels":[{"name":"docs"}]}]' ;;
+  "api graphql")
+    case "$*" in *"login=fixture"*"states:OPEN, filterBy:{assignee:\$login}"*) ;; *) exit 1 ;; esac
+    echo '{"data":{"repository":{"issues":{"nodes":[{"number":42,"title":"Fix","url":"https://github.com/x/y/issues/42","labels":{"nodes":[{"name":"bug"},{"name":"ready"}]},"closedByPullRequestsReferences":{"nodes":[{"url":"https://github.com/x/y/pull/12","title":"Patch","labels":{"nodes":[{"name":"review"}]}}]}}]}}}}' ;;
+  *) echo '[]' ;;
+esac"#
             } else {
-                "[]"
+                r#"#!/bin/sh
+echo '[{"key":"APP-52","self":"https://jira.example.test/rest/api/3/issue/1","fields":{"project":{"key":"APP"},"summary":"Fix Jira","labels":["team"],"description":"https://github.com/x/y/pull/9"}}]'"#
             };
-            fs::write(&path, format!("#!/bin/sh\necho '{output}'")).unwrap();
+            fs::write(&path, script).unwrap();
             fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
         }
         let cli = root.join(provider);
@@ -96,6 +105,8 @@ fn exercise(provider: &str) {
     let mut replies = vec![];
     let mut notified = false;
     let mut resumed = false;
+    let mut github_loaded = false;
+    let mut jira_loaded = false;
     let mut selected = false;
     let mut ready = false;
     let mut reviews = 0;
@@ -167,8 +178,30 @@ fn exercise(provider: &str) {
                 }
                 _ => panic!("unexpected page {v}"),
             },
+            "tasks" if !selected && v["source"] == "jira" => {
+                assert_eq!(v["labels"][0], "APP-52    Fix Jira");
+                let row = &v["details"][0];
+                assert_eq!(row["labels"][0], "team");
+                assert_eq!(row["pulls"].as_array().unwrap().len(), 1);
+                assert_eq!(row["pulls"][0]["state"], "CLOSED");
+                assert_eq!(row["pulls"][0]["labels"][0], "docs");
+                jira_loaded = true;
+                if !github_loaded {
+                    continue;
+                }
+                "1:0"
+            }
             "tasks" if !selected && v["source"] == "github" => {
                 assert_eq!(v["labels"][0], "#42    Fix");
+                let row = &v["details"][0];
+                assert_eq!(row["labels"], serde_json::json!(["bug", "ready"]));
+                assert_eq!(row["pulls"][0]["url"], "https://github.com/x/y/pull/12");
+                assert_eq!(row["pulls"][0]["title"], "Patch");
+                assert_eq!(row["pulls"][0]["labels"][0], "review");
+                github_loaded = true;
+                if !jira_loaded {
+                    continue;
+                }
                 "1:0"
             }
             "toast" if v["kind"] == "warning" => {

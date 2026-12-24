@@ -5,7 +5,7 @@ mod provider;
 mod queue;
 mod redaction;
 mod tasks;
-pub use tasks::jira_project_url;
+pub use tasks::{github_link, jira_project_url};
 
 use async_channel::{Receiver, Sender};
 use laravel::{Application, config::Env, process::Process, time::ToSpan};
@@ -270,7 +270,13 @@ impl Ui {
                 return Ok(None);
             };
             let Some(e) = list.get(index) else { continue };
-            let detail = format!("{}\n\n{}\n{}", e.description, e.usage(), e.hint);
+            let detail = format!(
+                "{}\n\n`{}` {}\n\n---\n\n{}",
+                e.description,
+                e.usage(),
+                e.hint,
+                e.body
+            );
             if let Some(text) = self.page(&e.name, &detail, vec![], true).await? {
                 if e.group == "Agenti" && text.is_empty() {
                     continue;
