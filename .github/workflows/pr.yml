@@ -8,7 +8,8 @@ on:
 
 jobs:
   # Every check runs on every PHP version, split into parallel groups so the slowest group, not the
-  # sum of all checks, sets the wait. The shell self-tests run as two shards of one script list.
+  # sum of all checks, sets the wait. Start the longest shell tests first on separate runners.
+  # The first four entries in composer.json each lead one round-robin shard.
   quality-checks:
     name: "🔍 Quality Checks (PHP ${{ matrix.php }}, ${{ matrix.group }})"
     runs-on: ubuntu-latest
@@ -16,12 +17,16 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.4', '8.5', '8.6']
-        group: ['static analysis', 'ShellCheck and coverage', 'shell self-tests 1/2', 'shell self-tests 2/2']
+        group: ['static analysis', 'coverage', 'shell self-tests 1/4', 'shell self-tests 2/4', 'shell self-tests 3/4', 'shell self-tests 4/4']
         include:
-          - group: 'shell self-tests 1/2'
-            shard: '1/2'
-          - group: 'shell self-tests 2/2'
-            shard: '2/2'
+          - group: 'shell self-tests 1/4'
+            shard: '1/4'
+          - group: 'shell self-tests 2/4'
+            shard: '2/4'
+          - group: 'shell self-tests 3/4'
+            shard: '3/4'
+          - group: 'shell self-tests 4/4'
+            shard: '4/4'
 
     steps:
       - name: Checkout code
@@ -73,17 +78,17 @@ jobs:
         run: composer analyse
 
       - name: "🐚 ShellCheck"
-        if: matrix.group == 'ShellCheck and coverage'
+        if: matrix.group == 'static analysis'
         run: composer shellcheck
 
       - name: "🧪 Shell Self-Tests"
-        if: matrix.group == 'shell self-tests 1/2' || matrix.group == 'shell self-tests 2/2'
+        if: matrix.group == 'shell self-tests 1/4' || matrix.group == 'shell self-tests 2/4' || matrix.group == 'shell self-tests 3/4' || matrix.group == 'shell self-tests 4/4'
         env:
           SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}
         run: composer shell-self-tests
 
       - name: "📊 Coverage Tests"
-        if: matrix.group == 'ShellCheck and coverage'
+        if: matrix.group == 'coverage'
         run: composer test:coverage
 
   # The required status checks name one quality check per PHP version. Each of them passes only
