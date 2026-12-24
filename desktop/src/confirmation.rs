@@ -51,6 +51,7 @@ impl Cockpit {
             .to_string_lossy();
         let issue = matches!(workflow, "resolve-issue" | "prepare-issue-for-merge");
         let expanded = self.page["expanded"] == true;
+        let raw = self.page["raw"] == true;
         let left = card()
             .flex_1()
             .min_w_0()
@@ -211,8 +212,24 @@ impl Cockpit {
             .when(expanded, |d| {
                 d.child(
                     card()
-                        .child(heading().child("Pokyny pro agenta"))
-                        .child(field("detail").to_owned()),
+                        .child(
+                            row()
+                                .child(heading().flex_1().child("Pokyny pro agenta"))
+                                .child(
+                                    button(
+                                        "raw-instructions",
+                                        if raw { "Náhled" } else { "Zdrojový text" },
+                                    )
+                                    .on_click(cx.listener(
+                                        move |s, _, _, cx| {
+                                            s.page["raw"] = json!(!raw);
+                                            cx.notify()
+                                        },
+                                    )),
+                                ),
+                        )
+                        .when(raw, |d| d.child(field("detail").to_owned()))
+                        .when(!raw, |d| d.child(crate::rich_text::render(field("detail")))),
                 )
             });
         frame(

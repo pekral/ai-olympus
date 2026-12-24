@@ -245,16 +245,52 @@ impl Cockpit {
                     .flex_1()
                     .overflow_y_scroll()
                     .children(labels.into_iter().flatten().enumerate().map(|(i, label)| {
-                        table::ticket(label.as_str().unwrap_or_default())
+                        let detail = &self.page[format!("{source}Details")][i];
+                        let label = label.as_str().unwrap_or_default();
+                        let (key, title) = label.split_once("    ").unwrap_or(("", label));
+                        let select = div()
                             .id((source, i))
                             .cursor_pointer()
-                            .hover(|d| d.bg(rgb(SURFACE)))
+                            .flex_1()
+                            .min_w_0()
+                            .hover(|d| d.text_color(rgb(ACCENT)))
+                            .child(title.to_owned())
                             .on_click(cx.listener(move |this, _, _, _| {
                                 if let Some(id) = this.page["id"].as_u64() {
                                     let _ = this.answers.try_send((id, format!("{index}:{i}")));
                                     this.page["id"] = Value::Null;
                                 }
-                            }))
+                            }));
+                        let key = if let Some(url) = detail["url"].as_str() {
+                            table::github_link(format!("issue-{i}"), key.to_owned(), url)
+                        } else {
+                            div().child(key.to_owned())
+                        };
+                        div()
+                            .px(px(12.))
+                            .py(px(10.))
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .text_size(px(15.))
+                            .line_height(px(21.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(12.))
+                                    .child(key.w(px(82.)).flex_none())
+                                    .child(select),
+                            )
+                            .child(table::labels(detail))
+                            .children(
+                                detail["pulls"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .enumerate()
+                                    .map(|(n, pr)| {
+                                        table::pull_row(format!("{source}-{i}-pr-{n}"), pr)
+                                    }),
+                            )
                     })),
             )
     }
@@ -301,6 +337,7 @@ impl Cockpit {
         let provider = title == "Výběr AI providera";
         let detail = self.page["detail"].as_str().unwrap_or("").to_owned();
         let input = self.page["input"] == true;
+        let document = input && !detail.is_empty() && !self.task_page();
         let search =
             title != "Kontrola PR" && self.page["options"].as_array().is_some_and(|o| o.len() > 5);
         div()
@@ -400,15 +437,17 @@ impl Cockpit {
                 d.child(
                     div()
                         .id("detail")
-                        .when(report, |d| d.flex_1().min_h_0())
-                        .when(!report, |d| d.max_h(px(240.)))
+                        .when(report || document, |d| d.flex_1().min_h_0())
+                        .when(!report && !document, |d| d.max_h(px(240.)))
                         .overflow_y_scroll()
                         .text_color(rgb(MUTED))
                         .text_size(crate::font_px(18.))
                         .line_height(crate::font_px(27.))
                         .mb(px(18.))
                         .when(report, |d| d.child(table::report(&detail)))
-                        .when(!report, |d| d.child(detail)),
+                        .when(!report, |d| {
+                            d.text_color(rgb(TEXT)).child(rich_text::render(&detail))
+                        }),
                 )
             })
             .when(input || search, |d| {
@@ -484,7 +523,7 @@ impl Cockpit {
             })
             .child(
                 div()
-                    .when(self.page["title"] == "Vyřešit úkol", |d| d.hidden())
+                    .when(self.task_page() || document, |d| d.hidden())
                     .id("list")
                     .when(!report, |d| d.flex_1())
                     .when(report, |d| d.h(px(52.)))
@@ -508,17 +547,16 @@ impl Cockpit {
                                     } else {
                                         desc.to_string()
                                     };
-                                    return table::cells(
-                                        &[(name, 218.), (category, 106.), (&desc, 0.)],
-                                        false,
-                                    )
-                                    .id(("choice", index))
-                                    .cursor_pointer()
-                                    .when(selected, |d| d.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
-                                    .hover(|d| d.bg(rgb(SURFACE)))
-                                    .on_click(
-                                        cx.listener(move |s, _, w, cx| s.select(index, w, cx)),
-                                    );
+                                    return table::catalog_entry(name, category, &desc)
+                                        .id(("choice", index))
+                                        .cursor_pointer()
+                                        .when(selected, |d| {
+                                            d.bg(rgb(SELECTED)).text_color(rgb(ACCENT))
+                                        })
+                                        .hover(|d| d.bg(rgb(SURFACE)))
+                                        .on_click(
+                                            cx.listener(move |s, _, w, cx| s.select(index, w, cx)),
+                                        );
                                 }
                                 div()
                                     .id(("choice", index))

@@ -14,6 +14,18 @@ pub fn badge(count: impl ToString) -> Div {
         .child(count.to_string())
 }
 pub fn cells(fields: &[(&str, f32)], header: bool) -> Div {
+    row_cells(fields, header, false)
+}
+
+pub fn catalog_entry(name: &str, category: &str, description: &str) -> Div {
+    row_cells(
+        &[(name, 218.), (category, 106.), (description, 0.)],
+        false,
+        true,
+    )
+}
+
+fn row_cells(fields: &[(&str, f32)], header: bool, catalog: bool) -> Div {
     div()
         .flex()
         .items_center()
@@ -34,12 +46,12 @@ pub fn cells(fields: &[(&str, f32)], header: bool) -> Div {
                 .min_w_0()
                 .when(*width == 0., |d| d.flex_1())
                 .when(*width > 0., |d| d.w(px(*width)).flex_none())
-                .child(value.to_string())
+                .when_else(
+                    catalog && *width == 0.,
+                    |d| d.child(rich_text::render(value)),
+                    |d| d.child(value.to_string()),
+                )
         }))
-}
-pub fn ticket(label: &str) -> Div {
-    let (key, title) = label.split_once("    ").unwrap_or(("", label));
-    cells(&[(key, 82.), (title, 0.)], false)
 }
 pub fn report(detail: &str) -> Div {
     let mut rows = div()
@@ -86,4 +98,89 @@ pub fn report(detail: &str) -> Div {
         }
     }
     rows
+}
+
+pub fn labels(item: &Value) -> Div {
+    let labels = item["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(5.))
+        .when(
+            item["labels"].as_array().is_some_and(|l| !l.is_empty()),
+            |d| d.mt(px(6.)),
+        )
+        .children(labels.map(|label| badge(label).max_w_full().whitespace_normal()))
+}
+
+pub fn github_link(id: String, text: String, url: &str) -> Div {
+    let url = url.to_owned();
+    if !cockpit_core::github_link(&url) {
+        return div().child(text);
+    }
+    div().child(
+        div()
+            .id(SharedString::from(id))
+            .cursor_pointer()
+            .text_color(rgb(ACCENT))
+            .hover(|d| d.underline())
+            .child(text)
+            .on_click(move |_, _, cx| cx.open_url(&url)),
+    )
+}
+
+fn pull_status(pr: &Value) -> (&'static str, u32) {
+    match pr["state"].as_str() {
+        Some("MERGED") => ("✓ Sloučeno", 0xc49bff),
+        Some("CLOSED") => ("× Zavřeno", 0xff8585),
+        Some("OPEN") if pr["draft"] == true => ("Návrh", MUTED),
+        Some("OPEN") => ("Otevřeno", SUCCESS),
+        _ => ("Stav neznámý", MUTED),
+    }
+}
+
+pub fn pull_row(id: String, pr: &Value) -> Div {
+    let url = pr["url"].as_str().unwrap_or_default();
+    let number = url.rsplit('/').next().unwrap_or_default();
+    let title = pr["title"].as_str().unwrap_or("Otevřít na GitHubu");
+    let (state, color) = pull_status(pr);
+    div()
+        .ml(px(12.))
+        .mt(px(10.))
+        .pl(px(12.))
+        .border_l_2()
+        .border_color(rgb(color))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(7.))
+                .items_center()
+                .child(badge(state).bg(rgb(SURFACE)).text_color(rgb(color)))
+                .child(github_link(id, format!("PR #{number}  {title} ↗"), url).min_w_0()),
+        )
+        .child(labels(pr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pull_status;
+    use serde_json::json;
+    #[test]
+    fn closed_pulls_are_distinct_from_merged_and_open_pulls() {
+        assert_eq!(
+            pull_status(&json!({"state":"CLOSED","draft":true})).0,
+            "× Zavřeno"
+        );
+        assert_eq!(pull_status(&json!({"state":"MERGED"})).0, "✓ Sloučeno");
+        assert_eq!(
+            pull_status(&json!({"state":"OPEN","draft":true})).0,
+            "Návrh"
+        );
+        assert_eq!(pull_status(&json!({"state":"OPEN"})).0, "Otevřeno");
+    }
 }

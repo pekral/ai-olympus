@@ -1,3 +1,4 @@
+mod links;
 use super::*;
 use url::Url;
 
@@ -70,26 +71,19 @@ pub(super) fn local_jira_issue(raw: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
 }
 pub(super) async fn review_tickets() -> Option<Tickets> {
-    assigned(Some(&JiraProject::local()?)).await
+    let project = JiraProject::local()?;
+    Some(
+        jira_items(&project, "key,summary,project")
+            .await?
+            .iter()
+            .filter_map(|item| ticket(item, Some(&project)))
+            .collect(),
+    )
 }
 pub fn jira_project_url(raw: &str) -> Option<String> {
     let project = JiraProject::parse(raw)?;
     Some(format!("{}/browse/{}", project.site, project.key))
 }
-
-const GITHUB: &[&str] = &[
-    "gh",
-    "issue",
-    "list",
-    "--assignee",
-    "@me",
-    "--state",
-    "open",
-    "--limit",
-    "100",
-    "--json",
-    "number,title,url",
-];
 
 fn ticket(item: &Value, project: Option<&JiraProject>) -> Option<(String, String)> {
     let (key, title, link) = if let Some(project) = project {
@@ -117,26 +111,7 @@ fn ticket(item: &Value, project: Option<&JiraProject>) -> Option<(String, String
     })
 }
 
-async fn assigned(project: Option<&JiraProject>) -> Option<Tickets> {
-    let jql;
-    let args: &[&str] = if let Some(project) = project {
-        jql = project.jql();
-        &[
-            "acli",
-            "jira",
-            "workitem",
-            "search",
-            "--jql",
-            &jql,
-            "--fields",
-            "key,summary,project",
-            "--limit",
-            "100",
-            "--json",
-        ]
-    } else {
-        GITHUB
-    };
+async fn command(args: &[&str]) -> Option<Value> {
     let result = Process::new(args.to_vec())
         .timeout(12.seconds())
         .run()
@@ -145,13 +120,48 @@ async fn assigned(project: Option<&JiraProject>) -> Option<Tickets> {
     if !result.successful() {
         return None;
     }
-    let items: Vec<Value> = serde_json::from_str(&result.output()).ok()?;
-    Some(
-        items
-            .iter()
-            .filter_map(|item| ticket(item, project))
-            .collect(),
-    )
+    serde_json::from_str(&result.output()).ok()
+}
+
+async fn jira_items(project: &JiraProject, fields: &str) -> Option<Vec<Value>> {
+    let items = command(&[
+        "acli",
+        "jira",
+        "workitem",
+        "search",
+        "--jql",
+        &project.jql(),
+        "--fields",
+        fields,
+        "--limit",
+        "100",
+        "--json",
+    ])
+    .await?;
+    serde_json::from_value(items).ok()
+}
+
+async fn assigned(project: Option<&JiraProject>) -> Option<(Tickets, Vec<Value>)> {
+    let items = if let Some(project) = project {
+        jira_items(
+            project,
+            "key,summary,project,labels,description,comment,issuelinks",
+        )
+        .await?
+    } else {
+        links::issues().await?
+    };
+    let (tickets, items): (Tickets, Vec<_>) = items
+        .into_iter()
+        .filter_map(|item| Some((ticket(&item, project)?, item)))
+        .unzip();
+    let mut details = if project.is_some() && !items.is_empty() {
+        links::jira(&items).await
+    } else {
+        items.iter().map(links::github).collect()
+    };
+    links::complete_labels(&mut details).await;
+    Some((tickets, details))
 }
 
 type Tickets = Vec<(String, String)>;
@@ -199,13 +209,25 @@ impl Ui {
                     }
                 }
             };
+            let (items, details) = items.unzip();
             let labels = items
                 .as_ref()
                 .map(|list| list.iter().map(|(label, _)| label).collect::<Vec<_>>());
-            self.emit(json!({"type":"tasks","id":id,"source":if index==0{"jira"}else{"github"},"labels":labels})).await?;
+            self.emit(json!({"type":"tasks","id":id,"source":if index==0{"jira"}else{"github"},"labels":labels,"details":details})).await?;
             lists[index] = Some(items.unwrap_or_default());
         }
     }
+}
+
+pub fn github_link(url: &str) -> bool {
+    use std::sync::LazyLock;
+    static LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]*$",
+        )
+        .unwrap()
+    });
+    LINK.is_match(url) && !url.contains("/../") && !url.contains("/./")
 }
 
 #[cfg(test)]
@@ -235,11 +257,6 @@ mod tests {
         assert_eq!(
             project.jql(),
             r#"project = "APP" AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"#
-        );
-        assert!(
-            GITHUB
-                .windows(4)
-                .any(|a| a == ["--assignee", "@me", "--state", "open"])
         );
         let j = json!({"key":"APP-52","self":"https://tracker.example.test/rest/api/3/issue/123","fields":{"summary":"Bug","project":{"key":"APP"}}});
         assert!(project.accepts(&j));
