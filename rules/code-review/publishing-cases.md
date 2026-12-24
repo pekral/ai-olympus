@@ -10,7 +10,7 @@ Moved out of `@rules/code-review/general.md` so a review that does not need it d
 
 ## The owner's answers
 
-**A run that only processes the owner's answers and lands no change publishes nothing.** The owner already has the answer, because the owner wrote it, so a comment that confirms it adds no fact. The run publishes no pull-request review, no pull-request comment, and no tracker mirror (a JIRA comment, a comment on the linked GitHub issue, a Bugsnag comment) when all of these hold:
+**A run that only processes the owner's answers and lands no change publishes nothing.** The run publishes no pull-request review, no pull-request comment, and no tracker mirror (a JIRA comment, a comment on the linked GitHub issue, a Bugsnag comment) when all of these hold:
 
 1. the only input is answers that a trusted author (*Authorship trust* in `@rules/code-review/general.md`) already gave to open decisions (an *Open decisions* entry of the pull-request body, or a question of a `Decisions before merge` section);
 2. the run lands no commit;
@@ -26,7 +26,7 @@ The run may still edit text that already exists: the pull-request body (for exam
 **A line the operator added survives the rewrite.** The operator posts under the agents' account and sometimes adds a line to an agent comment, for example `Rozhodnuto: …`; every helper that rewrites a comment in place keeps it. A code-review report is never rewritten: it is published with `--create`, so it carries no line over from an earlier comment, and the operator's line stays in the earlier comment where the operator wrote it.
 
 1. Each published version records a fingerprint of the lines the agent wrote: a hidden `<!-- <namespace>:lines=… -->` line on GitHub, a ` lines=…` suffix inside the marker on JIRA.
-2. On a rewrite, a line of the previous version whose fingerprint is unknown was added by a person. The helper carries it into the new version verbatim, above the marker. On JIRA the unit is one top-level ADF node, or one child of a collapsed `expand` section, so a mention and its formatting survive too.
+2. On a rewrite, a line of the previous version whose fingerprint is unknown was added by a person. The helper carries it into the new version verbatim, above the marker. On JIRA the unit is one top-level ADF node, or one child of a collapsed `expand` section.
 3. The helper prints `carried_lines=<n>` and one `carried: <line>` per carried line on stderr.
 4. The run that called the helper states every carried line, verbatim, in its report and its handoff.
 
@@ -51,7 +51,7 @@ and the public-disclosure checks still apply.
 
 **Artifact reconciliation.** For artifact rounds use the exact round ID in the private snapshot, the artifact URL, head, publisher and matching audit receipt. A second round on the same SHA has a different ID. Never edit a report or post a conversation copy after an uncertain result. The following conversation checks apply only to legacy publication.
 
-**A review of the round head already on the pull request.** A handoff can be lost after the post landed, so `krang` checks, before it dispatches or retries `publish: now`, whether this round already has its review. It reads two pieces of evidence and never the brief:
+**A review of the round head already on the pull request.** `krang` checks, before it dispatches or retries `publish: now`, whether this round already has its review. It reads two pieces of evidence and never the brief:
 
 1. **GitHub.** `krang` loads the pull request with `skills/code-review-github/scripts/load-issue.sh` into `${BRIEF%.md}.pr.json` and reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`. The evidence holds when the command exits `0`, the actor marker `<!-- cr-comment:actor=<login> -->` of that report names the account `gh api user --jq .login` prints, and its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.
    For a carry, verify the original reviewed revision and the exact `Review scope:` naming the

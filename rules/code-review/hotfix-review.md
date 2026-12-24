@@ -10,7 +10,7 @@ Moved out of `@rules/code-review/general.md` so a review that does not need it d
 
 ## HOTFIX runs — what the review does differently
 
-`@rules/compound-engineering/orchestration.md` *HOTFIX — the declared emergency path* owns the mode: who may declare it, what it waives, and what it never waives. This section owns only what the **review** does differently, and it restates none of that rule.
+`@rules/compound-engineering/orchestration.md` *HOTFIX — the declared emergency path* owns the mode: who may declare it, what it waives, and what it never waives. This section owns only what the **review** does differently.
 
 - **The review reports against two questions and nothing else.** Is the assignment satisfied, and does the change actually close the reported failure path? Both keep their **Critical** severity. Every other finding the catalog in `@rules/code-review/core-analysis.md` would raise is not reported — not deferred, not filed, not carried forward.
 - **Security is not part of the narrowing.** Every security lens runs, every rule in `@rules/security/**` applies, and a finding meeting the **S1–S3** carve-out of the Exclusion Gate in `@rules/code-review/general.md` blocks at its own severity. The narrowing removes style, structure, and coverage findings; it never removes a security finding, and no phrasing of a caller's hotfix request widens it to one.

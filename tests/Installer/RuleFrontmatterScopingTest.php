@@ -543,7 +543,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: only an environment limitation qualifies, with the tester's evidence and Krang's own check.
         // Re-baselined: logging that no local or test environment shows is not reported.
         // Re-baselined: the machine-output note on a JIRA CR summary points at `@rules/compound-engineering/tracker.md` instead of repeating it (#947).
-        'rules/code-review/general.md' => 'ae98f6c652109d5ddbb9b78015d8d9abb14f955b47730a3abe9fa41e819eef14',
+        // Re-baselined: background and rationale without a requirement are gone from the rule (#949).
+        'rules/code-review/general.md' => 'a5465973b925c9f5043212654b7fbcba8fbd152f5501a07a909913f5c590b58e',
         // Re-baselined: `## Jobs` gained the preferred invocation for a job's own test —
         // `app()->call([$job, 'handle'])`, so the container resolves the `handle()` dependencies
         // and the test builds no double just to satisfy the signature. Nothing else in the file
