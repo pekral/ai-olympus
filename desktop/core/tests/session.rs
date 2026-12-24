@@ -213,13 +213,21 @@ fn exercise(provider: &str) {
                 reviews += 1;
                 continue;
             }
+            "review_end" if finished.len() == 2 => {
+                assert_eq!(v["slot"], 0);
+                assert_eq!(v["error"], "Provider vrátil jinou relaci.");
+                tx.send_blocking((run, r#"[1,0,"/exit"]"#.into())).unwrap();
+                continue;
+            }
             "review_end" => {
                 assert!(v["error"].is_null(), "{v}");
                 assert_eq!(v["resumable"], true);
                 if v["initial"] == true {
                     finished.push(v["slot"].as_u64().unwrap());
                     if finished.len() == 2 {
-                        tx.send_blocking((run, r#"[1,0,"/exit"]"#.into())).unwrap();
+                        fs::write("mismatch", "").unwrap();
+                        tx.send_blocking((run, r#"[0,0,"Check identity"]"#.into()))
+                            .unwrap();
                     }
                 } else {
                     assert_eq!(v["slot"], 0);
@@ -251,6 +259,7 @@ fn exercise(provider: &str) {
                     .unwrap();
                 continue;
             }
+            "text" if finished.len() == 2 => panic!("unexpected output from another thread: {v}"),
             "text" if reviews > 0 => continue,
             "text" => {
                 let text = v["text"].as_str().unwrap();
@@ -317,7 +326,7 @@ fn exercise(provider: &str) {
                 "app-server --listen"
             })
             .count(),
-        4
+        5
     );
     assert!(received.contains("Explain the first review"));
     assert!(received.contains(if provider == "claude" {
