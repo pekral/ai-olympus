@@ -3,6 +3,8 @@ use project::Plan;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 
+const RETRY: &str = "Relace se právě uzavírá. Odešlete zprávu znovu.";
+
 struct Review {
     plan: Arc<Plan>,
     session: Option<String>,
@@ -63,7 +65,10 @@ impl Ui {
                 _=self.backend.events.closed()=>return Err("closed".into()),
                 result=tasks.join_next(),if !tasks.is_empty()=>{
                     let (i,initial,session,result)=result.unwrap().map_err(|_|"Relace byla přerušena.")?;
-                    reviews[i].input=None;
+                    // The provider may have completed while a follow-up was in transit.
+                    if reviews[i].input.take().is_some_and(|input| !input.is_empty()) {
+                        self.toast("warning", RETRY).await?;
+                    }
                     reviews[i].session=session;
                     let mut error=result.err();
                     if let Some(e)=&mut error{self.filter.mask(e)}
@@ -76,7 +81,7 @@ impl Ui {
                     if request==0 && text=="/exit"{return Ok(())}
                     if let Some(input)=&review.input{
                         if input.try_send((request,text)).is_err(){
-                            self.toast("warning","Relace se právě uzavírá. Odešlete zprávu znovu.").await?;
+                            self.toast("warning", RETRY).await?;
                         }
                     }else if request==0 && review.session.is_some(){
                         start=Some((index,Some(text)));
