@@ -96,7 +96,7 @@ function cockpitCodexTurn(): string
 
         $result = match ($request['method']) {
             'initialize' => ['userAgent' => 'fixture'],
-            'thread/start', 'thread/resume' => ['thread' => ['id' => 'fixture']],
+            'thread/start', 'thread/resume' => ['thread' => ['id' => is_file('mismatch') ? 'other' : 'fixture']],
             'turn/start' => ['turn' => ['id' => 't1', 'status' => 'inProgress']],
             default => throw new RuntimeException('Unexpected method'),
         };
@@ -113,6 +113,11 @@ $arguments = $argv ?? [];
 file_put_contents('received', implode(' ', $arguments) . PHP_EOL, FILE_APPEND);
 $claude = in_array('-p', $arguments, strict: true);
 $prompt = $claude ? cockpitReceive() : cockpitCodexTurn();
+if (is_file('mismatch')) {
+    cockpitEmit(['type' => 'stream_event', 'session_id' => 'other', 'event' => ['delta' => ['text' => 'wrong thread']]]);
+    exit(0);
+}
+
 cockpitDelta($claude, 'working');
 
 if (str_contains($prompt, 'ask.test')) {
