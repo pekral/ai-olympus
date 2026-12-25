@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 final readonly class ShellSelfTestsRun
 {
 
-    public function __construct(public Process $process, public string $record,) {
+    public function __construct(public Process $process, public string $record) {
     }
 
 }
@@ -32,14 +32,7 @@ function runShellSelfTestsRunner(array $scripts, ?string $shard = null, array $d
 
     $durationsFile = $dir . '/durations.txt';
     $recordFile = $dir . '/record.txt';
-    file_put_contents($durationsFile, implode("\n", array_map(
-        static fn (string $line): string => str_replace(
-            array_map(static fn (string $name): string => ' ' . $name, array_keys($scripts)),
-            array_map(static fn (string $name): string => ' ' . $dir . '/' . $name, array_keys($scripts)),
-            $line,
-        ),
-        $durations,
-    )) . "\n");
+    file_put_contents($durationsFile, durationsFileText($dir, array_keys($scripts), $durations));
 
     $process = new Process(
         ['bash', $packageDir . '/scripts/run-shell-self-tests.sh', ...$paths],
@@ -61,6 +54,18 @@ function runShellSelfTestsRunner(array $scripts, ?string $shard = null, array $d
     }
 
     return new ShellSelfTestsRun($process, str_replace($dir . '/', '', $recorded));
+}
+
+/**
+ * @param list<string> $names
+ * @param list<string> $durations
+ */
+function durationsFileText(string $dir, array $names, array $durations): string
+{
+    $search = array_map(static fn (string $name): string => ' ' . $name, $names);
+    $replace = array_map(static fn (string $name): string => ' ' . $dir . '/' . $name, $names);
+
+    return implode("\n", str_replace($search, $replace, $durations)) . "\n";
 }
 
 function selfTestScriptWithParts(string ...$parts): string
@@ -235,7 +240,7 @@ test('the runner records the measured duration of each job that passed', functio
         'plain.sh' => "echo 'ok    plain'\n",
     ], record: true);
 
-    $lines = array_values(array_filter(explode("\n", $run->record)));
+    $lines = array_values(array_filter(explode("\n", $run->record), static fn (string $line): bool => $line !== ''));
 
     expect($run->process->getExitCode())->toBe(0)
         ->and($lines)->toHaveCount(3)
