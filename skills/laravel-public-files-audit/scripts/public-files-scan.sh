@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# The self-test parts are called by their name through skills/_shared/self-test-parts.sh, which ShellCheck cannot follow.
+# shellcheck disable=SC2329
 # public-files-scan.sh — the deterministic scan of the laravel-public-files-audit skill. It finds the
 # files of a Laravel project that a web server can serve and that must never be public: dumps,
 # archives, backups, environment and configuration copies, logs, scripts in the public disk, unsafe
@@ -20,7 +22,8 @@
 # Usage
 #   public-files-scan.sh static  --root <project> [--changed-from <base sha>] [--proof-scope]
 #   public-files-scan.sh runtime --root <project> --base-url <http(s)://local-host[:port]>
-#   public-files-scan.sh --self-test
+#   public-files-scan.sh --self-test [<part>]
+#   public-files-scan.sh --self-test-parts
 #
 # static (default mode of the skill)
 #   Scans public/, storage/app/public/, and every directory or file that config/filesystems.php serves,
@@ -316,7 +319,8 @@ usage() {
   cat >&2 <<'EOF'
 usage: public-files-scan.sh static  --root <project> [--changed-from <base sha>]
        public-files-scan.sh runtime --root <project> --base-url <http(s)://local-host[:port]>
-       public-files-scan.sh --self-test
+       public-files-scan.sh --self-test [<part>]
+       public-files-scan.sh --self-test-parts
 EOF
   exit 1
 }
@@ -1939,7 +1943,8 @@ main() {
   local mode="$1" root='' base='' url='' proof_scope=0 i
   shift
   case "$mode" in
-  --self-test) self_test "$@" ;;
+  --self-test) self_test "${1:-}"; exit ;;
+  --self-test-parts) self_test_list_parts; exit 0 ;;
   static | runtime) ;;
   *) usage ;;
   esac
@@ -4064,8 +4069,37 @@ st_runtime_cases() {
     test -z "$(grep -v -F '[--resolve] [localhost:80:127.0.0.1]' "$ST_TMP/curl.log")"
 }
 
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
+SELF_TEST_PARTS=(paths fail-closed config)
+
+# The scan roots and the paths: static and runtime mode, confinement, symlink chains, served directories,
+# submodules, and links.
+self_test_paths() {
+  st_static_cases
+  st_runtime_cases
+  st_confine_cases
+  st_chain_cases
+  st_served_cases
+  st_submodule_cases
+  st_links_cases
+}
+
+# The scan fails closed: an entry it cannot read or decide is reported, never passed.
+self_test_fail_closed() {
+  st_failclosed_cases
+}
+
+# What config/filesystems.php and the application paths serve.
+self_test_config() {
+  st_cfgkey_cases
+  st_cfgpath_cases
+  st_apppath_cases
+}
+
 self_test() {
-  local tmp
+  local tmp only="${1:-}"
+  self_test_check_part "$only" || return 2
   tmp="$(mktemp -d)" || exit 1
   ST_TMP="$(cd -P "$tmp" && pwd -P)"
   # shellcheck disable=SC2064  # expand the path now: the trap must remove this run's directory
@@ -4074,21 +4108,19 @@ self_test() {
   need_tools git find stat awk grep sed tr
   ST_MARKER="marker$RANDOM$RANDOM$RANDOM"
 
-  st_static_cases
-  st_runtime_cases
-  st_confine_cases
-  st_chain_cases
-  st_served_cases
-  st_submodule_cases
-  st_links_cases
-  st_failclosed_cases
-  st_cfgkey_cases
-  st_cfgpath_cases
-  st_apppath_cases
+  self_test_run_parts "$only"
 
   printf '%s: self-test %s passed, %s failed (%s checks)\n' "$PROG" "$ST_PASS" "$ST_FAIL" "$((ST_PASS + ST_FAIL))"
   [[ $ST_FAIL -eq 0 ]]
   exit
 }
+
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=../../_shared/self-test-parts.sh
+  source "$SCRIPT_DIR/../../_shared/self-test-parts.sh"
+  ;;
+esac
 
 main "$@"

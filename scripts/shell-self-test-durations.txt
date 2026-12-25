@@ -3,22 +3,17 @@
 # The numbers are the CI seconds per script on PHP 8.5 in run 51839956971, before the split. A script
 # with parts splits its seconds by the share each part took in a local run.
 # Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
-93 skills/_shared/check-cr-header.sh timing-ascii
-92 commands/_shared/run-gate.sh
-91 skills/_shared/check-cr-header.sh timing-multibyte
 85 skills/_shared/extract-findings.sh checks
-77 commands/_shared/classify-risk.sh
 72 commands/_shared/code-review-github/post-inline-review.sh screenshots
 64 commands/_shared/code-review-github/post-inline-review.sh posting
-61 commands/_shared/review-state.sh known-marked
 56 commands/_shared/code-review-github/post-inline-review.sh failures
 56 commands/_shared/review-carry-forward.sh body
 51 commands/_shared/gate-lock.sh
 50 commands/_shared/review-state.sh broad
-50 skills/laravel-public-files-audit/scripts/public-files-scan.sh
 48 commands/_shared/review-state.sh known-pair
 46 skills/_shared/extract-findings.sh timing
 46 skills/_shared/test-integrity.sh
+42 commands/_shared/review-state.sh known-cap
 42 commands/_shared/review-state.sh known-marking
 42 commands/_shared/review-state.sh known-surface
 41 skills/security-audit/scripts/audit-artifacts.sh
@@ -28,15 +23,28 @@
 35 commands/_shared/review-state.sh known-rows-1
 34 commands/_shared/promote-learning.sh
 31 commands/_shared/review-carry-forward.sh context
+29 commands/_shared/classify-risk.sh low-risk-rules
 29 commands/_shared/review-carry-forward.sh header
 28 skills/git-history-exposure-audit/scripts/history-scan.sh
 26 skills/code-review-jira/scripts/update-description.sh
+25 commands/_shared/run-gate.sh machine
 23 skills/_shared/check-pr-body.sh
+22 commands/_shared/classify-risk.sh low-risk-paths
+22 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed
+21 commands/_shared/classify-risk.sh merge-risk
+21 commands/_shared/run-gate.sh resources
+20 commands/_shared/run-gate.sh exclusive
+20 commands/_shared/run-gate.sh records
 20 commands/_shared/run-validation.sh
+20 skills/_shared/check-cr-header.sh timing-ascii
+20 skills/_shared/check-cr-header.sh timing-multibyte
+19 commands/_shared/review-state.sh known-marked
 16 commands/_shared/review-carry-forward.sh decide
+15 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 14 commands/_shared/verify-gate.sh
 14 skills/_shared/analyze-recurrence.sh
 13 commands/_shared/audit-trail.sh
+13 skills/laravel-public-files-audit/scripts/public-files-scan.sh config
 11 commands/_shared/propose-prevention.sh
 10 commands/_shared/browser-drive.sh
 10 commands/_shared/run-fast-checks.sh
@@ -44,7 +52,9 @@
 6 commands/_shared/collect-findings.sh
 6 commands/_shared/helper-agents-guard.sh
 6 commands/_shared/pack-context.sh
+6 commands/_shared/run-gate.sh manifest
 6 skills/_shared/screenshot-guard.sh
+5 commands/_shared/classify-risk.sh routing
 5 skills/_shared/quiet-run-check.sh
 4 commands/_shared/documentation-sync-guard.sh
 4 commands/_shared/feedback-loop.sh
