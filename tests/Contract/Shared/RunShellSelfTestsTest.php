@@ -7,10 +7,7 @@ use Symfony\Component\Process\Process;
 final readonly class ShellSelfTestsRun
 {
 
-    public function __construct(
-        public Process $process,
-        public string $record,
-    ) {
+    public function __construct(public Process $process, public string $record,) {
     }
 
 }
@@ -48,9 +45,9 @@ function runShellSelfTestsRunner(array $scripts, ?string $shard = null, array $d
         ['bash', $packageDir . '/scripts/run-shell-self-tests.sh', ...$paths],
         $packageDir,
         [
-            'SHELL_SELF_TESTS_SHARD' => $shard ?? false,
             'SHELL_SELF_TESTS_DURATIONS' => $durationsFile,
             'SHELL_SELF_TESTS_RECORD' => $record ? $recordFile : false,
+            'SHELL_SELF_TESTS_SHARD' => $shard ?? false,
         ],
     );
 
@@ -191,10 +188,10 @@ test('the runner refuses a script whose parts it cannot read', function (string 
         ->and($process->getOutput())->not->toContain('PASS')
         ->and($process->getErrorOutput())->toContain('lists no readable self-test parts');
 })->with([
-    'no part' => ["case \"\${1:-}\" in --self-test-parts) ;; esac # --self-test-parts\n"],
-    'a part name with a space' => ["case \"\${1:-}\" in --self-test-parts) echo 'two words' ;; esac\n"],
-    'a part name with a capital' => ["case \"\${1:-}\" in --self-test-parts) echo Alpha ;; esac\n"],
     'a listing that fails' => ["# --self-test-parts\nexit 3\n"],
+    'a part name with a capital' => ["case \"\${1:-}\" in --self-test-parts) echo Alpha ;; esac\n"],
+    'a part name with a space' => ["case \"\${1:-}\" in --self-test-parts) echo 'two words' ;; esac\n"],
+    'no part' => ["case \"\${1:-}\" in --self-test-parts) ;; esac # --self-test-parts\n"],
 ]);
 
 test('the shards split the jobs by their recorded duration and together run every job once', function (): void {
