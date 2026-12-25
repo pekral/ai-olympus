@@ -95,12 +95,14 @@ test('every script that lists its self-test parts uses the shared part contract 
         ->toContain('skills/_shared/check-cr-header.sh');
 
     foreach ($split as $path) {
-        expect(packageSource($path))
+        $source = packageSource($path);
+
+        expect($source)
             ->toContain('self-test-parts.sh"')
             ->toContain('self_test_list_parts')
             ->toContain('self_test_check_part "$only" || return 2')
             ->toContain('self_test_run_parts "$only"')
-            ->not->toContain('for part in "${SELF_TEST_PARTS[@]}"')
-            ->not->toContain('printf \'%s\n\' "${SELF_TEST_PARTS[@]}"');
+            ->and($source)->not->toContain('for part in "${SELF_TEST_PARTS[@]}"')
+            ->and($source)->not->toContain('printf \'%s\n\' "${SELF_TEST_PARTS[@]}"');
     }
 });
