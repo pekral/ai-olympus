@@ -101,7 +101,7 @@ A defect that ran in production wrote its result somewhere. When it did, resolvi
 
 ## Claim a tracker issue before working on it
 
-Any run that begins implementing a tracker issue **must claim it atomically before any code change**, after the open/active state gate passes and before the first file is written.
+Any run that begins implementing a tracker issue **must claim it atomically before any code change** — immediately after the open/active state gate passes and before the first file is written.
 
 - **Claim early and idempotently.** Re-read the issue (via the deterministic loader) first; if the claim signal is already present from a *different* run, **abort** — do not implement. If already claimed by *this* run (re-entry), treat it as a no-op and continue. Apply the claim, then verify it actually landed (external writes can be silently blocked in auto-mode); if it did not land, abort rather than proceed unclaimed.
 - **Abort-on-conflict is the real collision guard.** The window between the re-read and the apply is not perfectly atomic, but it collapses the race to the gap between two loader reads.
