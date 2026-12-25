@@ -977,15 +977,16 @@ cmd_answer() {
     '. + {repository_public: ($private | not), github_allowed: ((.restricted | not) or $private)}' <<<"$found"
 }
 
-# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
-# `--self-test` runs them all; scripts/run-shell-self-tests.sh lists them with `--self-test-parts`.
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(decide header body context)
 
 # The fixtures are Markdown and JSON that carry backticks and dollar signs; none of it is meant to expand.
 # The helpers that self_test defines are called by the part functions below, which run in its scope.
 # shellcheck disable=SC2016,SC2329
 self_test() {
-  local failures=0 checks=0 tmp out rc only="${1:-}" part ran=0
+  local failures=0 checks=0 tmp out rc only="${1:-}"
+  self_test_check_part "$only" || return 2
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
@@ -1171,16 +1172,7 @@ EOF
   local HI
   HI="$(round_with 'header invalid')"
 
-  for part in "${SELF_TEST_PARTS[@]}"; do
-    if [[ -z "$only" || "$only" == "$part" ]]; then
-      "self_test_${part//-/_}"
-      ran=1
-    fi
-  done
-  if [[ "$ran" -eq 0 ]]; then
-    echo "$PROG: unknown self-test part '$only'" >&2
-    return 2
-  fi
+  self_test_run_parts "$only"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "review-carry-forward self-test: $failures failure(s) of $checks" >&2
@@ -1884,7 +1876,7 @@ main() {
   case "${1:-}" in
     report-mode) shift; exec python3 -B "$HERE/review-report-mode.py" "$SKILL_ROOT/_shared" "$@" ;;
   --self-test) require_tools; self_test "${2:-}"; return $? ;;
-  --self-test-parts) printf '%s\n' "${SELF_TEST_PARTS[@]}"; return 0 ;;
+  --self-test-parts) self_test_list_parts; return 0 ;;
   decide) shift; require_tools; cmd_decide "$@" ;;
   assignment-fingerprint) shift; require_tools; cmd_assignment_fingerprint "$@" ;;
   comments) shift; require_tools; cmd_comments "$@" ;;
@@ -1893,5 +1885,13 @@ main() {
   *) die_usage "unknown mode: $(safe_display "${1:-}")" ;;
   esac
 }
+
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=../../skills/_shared/self-test-parts.sh
+  source "$SKILL_ROOT/_shared/self-test-parts.sh"
+  ;;
+esac
 
 main "$@"

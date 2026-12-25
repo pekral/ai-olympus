@@ -76,7 +76,8 @@ a security known point carries more than its link.
 EOF
 }
 
-# The independent parts of the self-test, in the order they run. The two timing parts are the slow ones.
+# The independent parts of the self-test, in the order they run (skills/_shared/self-test-parts.sh owns the contract).
+# The two timing parts are the slow ones.
 SELF_TEST_PARTS=(scenarios timing-ascii timing-multibyte)
 
 NOT_APPLICABLE='not applicable — the diff changes no code'
@@ -188,6 +189,8 @@ check_line() {
 # indented line that continues it, is refused, wherever it stands outside a fence.
 check_security_points() {
   local line after=0
+  # Every problem below starts on a line that holds `**Security point**`. A body without one skips the walk.
+  [[ "$1" == *'**Security point**'* ]] || return 0
   cr_header_fence_reset
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
@@ -214,6 +217,9 @@ check_security_points() {
 
 check_review_decisions() {
   local body="$1" line rows digest sections=0 section=0 index=0 counts=0 value total blocking
+  # Every problem below needs a `**Review decisions:**` line or a `## Tracked security gaps` section: without both, the
+  # digest is empty, no row is tracked, and no section opens. A body without either skips the walks.
+  [[ "$body" == *'**Review decisions:**'* || "$body" == *'## Tracked security gaps'* ]] || return 0
   if ! digest="$(known_record_read <(printf '%s\n' "$body"))"; then
     echo 'Review decisions: the decision digest is malformed or repeated'
     return
@@ -326,7 +332,8 @@ check() {
 # The helpers that self_test defines are called by the part functions below, which run in its scope.
 # shellcheck disable=SC2329
 self_test() {
-  local failures=0 script tmp only="${1:-}" part ran=0
+  local failures=0 script tmp only="${1:-}"
+  self_test_check_part "$only" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
@@ -360,16 +367,7 @@ self_test() {
     fi
   }
 
-  for part in "${SELF_TEST_PARTS[@]}"; do
-    if [[ -z "$only" || "$only" == "$part" ]]; then
-      "self_test_${part//-/_}"
-      ran=1
-    fi
-  done
-  if [[ "$ran" -eq 0 ]]; then
-    echo "$PROG: unknown self-test part '$only'" >&2
-    return 2
-  fi
+  self_test_run_parts "$only"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "check-cr-header self-test: $failures failure(s)" >&2
@@ -575,8 +573,16 @@ linear_time_check() {
 self_test_timing_ascii() { linear_time_check ascii; }
 self_test_timing_multibyte() { linear_time_check 'é'; }
 
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=self-test-parts.sh
+  source "$HERE/self-test-parts.sh"
+  ;;
+esac
+
 if [[ "${1:-}" == "--self-test-parts" ]]; then
-  printf '%s\n' "${SELF_TEST_PARTS[@]}"
+  self_test_list_parts
   exit 0
 fi
 

@@ -859,14 +859,15 @@ cmd_round() {
 }
 
 # The fixtures below are Markdown that carries backticks and dollar signs; none of it is meant to expand.
-# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
-# `--self-test` runs them all; scripts/run-shell-self-tests.sh lists them with `--self-test-parts`.
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(checks timing)
 
 # The helpers that self_test defines are called by the part functions below, which run in its scope.
 # shellcheck disable=SC2016,SC2329
 self_test() {
-  local failures=0 script tmp only="${1:-}" part ran=0
+  local failures=0 script tmp only="${1:-}"
+  self_test_check_part "$only" || return 2
   script="$HERE/$PROG"
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
@@ -924,16 +925,7 @@ self_test() {
 
   report "$tmp/r1.md" "$SHA1" 2026-10-01T10:00:00Z "$R1" "$LOC" "Each order loads its items with a separate query."
 
-  for part in "${SELF_TEST_PARTS[@]}"; do
-    if [[ -z "$only" || "$only" == "$part" ]]; then
-      "self_test_${part//-/_}"
-      ran=1
-    fi
-  done
-  if [[ "$ran" -eq 0 ]]; then
-    echo "$PROG: unknown self-test part '$only'" >&2
-    return 2
-  fi
+  self_test_run_parts "$only"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "extract-findings self-test: $failures failure(s)" >&2
@@ -1504,8 +1496,16 @@ self_test_timing() {
   fi
 }
 
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=self-test-parts.sh
+  source "$HERE/self-test-parts.sh"
+  ;;
+esac
+
 if [[ "${1:-}" == '--self-test-parts' ]]; then
-  printf '%s\n' "${SELF_TEST_PARTS[@]}"
+  self_test_list_parts
   exit 0
 fi
 
