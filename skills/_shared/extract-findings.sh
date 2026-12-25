@@ -16,8 +16,11 @@
 #   extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->]
 #   extract-findings.sh --header [--input <file|->]
 #   extract-findings.sh --validate <file>
-#   extract-findings.sh --self-test
+#   extract-findings.sh --self-test [<part>]
+#   extract-findings.sh --self-test-parts
 #
+#   --self-test runs the checks of every part, or of the one part that is named. The parts are independent, so
+#   scripts/run-shell-self-tests.sh runs them as separate jobs; --self-test-parts prints their names.
 #   --input    the review report (the technical `cr-comment` body, or the findings report a review
 #              round returns). Default: standard input. At most 1 MiB.
 #   --store    a JSON Lines file of records. The extracted records are merged into it by `id`, so one
@@ -79,7 +82,8 @@ Usage: extract-findings.sh --repo <owner/name> --pr <number> [--input <file|->] 
        extract-findings.sh --round --repo <owner/name> --pr <number> [--input <file|->]
        extract-findings.sh --header [--input <file|->]
        extract-findings.sh --validate <file>
-       extract-findings.sh --self-test
+       extract-findings.sh --self-test [<part>]
+       extract-findings.sh --self-test-parts
 
 Exit 3 when the review report or the record store is malformed or incomplete.
 EOF
@@ -855,9 +859,14 @@ cmd_round() {
 }
 
 # The fixtures below are Markdown that carries backticks and dollar signs; none of it is meant to expand.
-# shellcheck disable=SC2016
+# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
+# `--self-test` runs them all; scripts/run-shell-self-tests.sh lists them with `--self-test-parts`.
+SELF_TEST_PARTS=(checks timing)
+
+# The helpers that self_test defines are called by the part functions below, which run in its scope.
+# shellcheck disable=SC2016,SC2329
 self_test() {
-  local failures=0 script tmp
+  local failures=0 script tmp only="${1:-}" part ran=0
   script="$HERE/$PROG"
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
@@ -914,6 +923,30 @@ self_test() {
   local LOC="app/Actions/Order/ListOrders.php:42"
 
   report "$tmp/r1.md" "$SHA1" 2026-10-01T10:00:00Z "$R1" "$LOC" "Each order loads its items with a separate query."
+
+  for part in "${SELF_TEST_PARTS[@]}"; do
+    if [[ -z "$only" || "$only" == "$part" ]]; then
+      "self_test_${part//-/_}"
+      ran=1
+    fi
+  done
+  if [[ "$ran" -eq 0 ]]; then
+    echo "$PROG: unknown self-test part '$only'" >&2
+    return 2
+  fi
+
+  if [[ "$failures" -gt 0 ]]; then
+    echo "extract-findings self-test: $failures failure(s)" >&2
+    return 4
+  fi
+  echo 'extract-findings self-test: PASS'
+  return 0
+}
+
+# The extraction, the header selection, the round records, and the validation.
+# Reads the helpers and counters of self_test, which calls it.
+# shellcheck disable=SC2016
+self_test_checks() {
   "$script" --repo acme/shop --pr 7 --input "$tmp/r1.md" >"$tmp/r1.out"
   check 'a verified finding yields exactly one record' "$([[ "$(wc -l <"$tmp/r1.out" | tr -d ' ')" == 1 ]] && echo 0 || echo 1)"
   check 'the record carries the schema fields and a 16-hex fingerprint' "$(jq -e '
@@ -1194,29 +1227,6 @@ self_test() {
   check 'the fixture carries a non-ASCII space in a label' "$(LC_ALL=C grep -q $'revision\xe2\x80\x83:' "$tmp/spacelabel.md" && echo 0 || echo 1)"
   LC_ALL=C.UTF-8 "$script" --header --input "$tmp/spacelabel.md" >"$tmp/spacelabel.out" 2>/dev/null || true
   check 'a non-ASCII space at the end of a label is trimmed' "$([[ "$(jq -r .revision "$tmp/spacelabel.out" 2>/dev/null)" == "$SHA1" ]] && echo 0 || echo 1)"
-  # The time grows with the header block in a straight line. A block ten times longer may take at most sixteen times
-  # as long; a selection that reads its arrays by index takes about thirty times as long under bash 3.2. Each report
-  # is timed twice and the faster run counts, so one slow run on a busy machine does not fail the case.
-  many_header_lines() {
-    awk -v n="$1" '{ print } /^\*\*Status:\*\*/ { for (i = 0; i < n; i++) print "**a:** x" }' "$tmp/r1.md"
-  }
-  fastest() {
-    local first second TIMEFORMAT=%R
-    first="$({ time "$script" --header --input "$1" >/dev/null 2>&1; } 2>&1)"
-    second="$({ time "$script" --header --input "$1" >/dev/null 2>&1; } 2>&1)"
-    awk -v a="$first" -v b="$second" 'BEGIN { print (a < b ? a : b) }'
-  }
-  many_header_lines 4000 >"$tmp/short.md"
-  many_header_lines 40000 >"$tmp/long.md"
-  local short long
-  short="$(fastest "$tmp/short.md")"
-  long="$(fastest "$tmp/long.md")"
-  if awk -v s="$short" -v l="$long" 'BEGIN { exit !(l <= 16 * (s > 0.01 ? s : 0.01)) }'; then
-    printf 'ok    %s (%ss / %ss)\n' 'a ten times longer header block takes at most sixteen times as long' "$short" "$long"
-  else
-    printf 'FAIL  %s (%ss / %ss)\n' 'a ten times longer header block takes at most sixteen times as long' "$short" "$long" >&2
-    failures=$((failures + 1))
-  fi
   grep -v '^- \*\*Rule:\*\*' "$tmp/r1.md" >"$tmp/norule.md"
   run_case 'a finding without a Rule is rejected' 3 yes -- --repo acme/shop --pr 7 --input "$tmp/norule.md" --store "$tmp/bad.jsonl"
   check 'the rejection names the finding and the field' "$(grep -q 'finding 1 (critical, "Some title in some words"): missing required field(s): rule' "$tmp/case.err" && echo 0 || echo 1)"
@@ -1464,18 +1474,44 @@ self_test() {
   run_case 'a blocking status without evidence is rejected by --validate' 3 yes -- --validate "$tmp/noevidence.jsonl"
   { cat "$tmp/q1.out"; cat "$tmp/store.jsonl"; } >"$tmp/mixed.jsonl"
   run_case 'a file that mixes record schemas is rejected by --validate' 3 yes -- --validate "$tmp/mixed.jsonl"
-
-  if [[ "$failures" -gt 0 ]]; then
-    echo "extract-findings self-test: $failures failure(s)" >&2
-    return 4
-  fi
-  echo 'extract-findings self-test: PASS'
-  return 0
 }
+
+# The header selection takes time in proportion to the size of the header block.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_timing() {
+  # The time grows with the header block in a straight line. A block ten times longer may take at most sixteen times
+  # as long; a selection that reads its arrays by index takes about thirty times as long under bash 3.2. Each report
+  # is timed twice and the faster run counts, so one slow run on a busy machine does not fail the case.
+  many_header_lines() {
+    awk -v n="$1" '{ print } /^\*\*Status:\*\*/ { for (i = 0; i < n; i++) print "**a:** x" }' "$tmp/r1.md"
+  }
+  fastest() {
+    local first second TIMEFORMAT=%R
+    first="$({ time "$script" --header --input "$1" >/dev/null 2>&1; } 2>&1)"
+    second="$({ time "$script" --header --input "$1" >/dev/null 2>&1; } 2>&1)"
+    awk -v a="$first" -v b="$second" 'BEGIN { print (a < b ? a : b) }'
+  }
+  many_header_lines 4000 >"$tmp/short.md"
+  many_header_lines 40000 >"$tmp/long.md"
+  local short long
+  short="$(fastest "$tmp/short.md")"
+  long="$(fastest "$tmp/long.md")"
+  if awk -v s="$short" -v l="$long" 'BEGIN { exit !(l <= 16 * (s > 0.01 ? s : 0.01)) }'; then
+    printf 'ok    %s (%ss / %ss)\n' 'a ten times longer header block takes at most sixteen times as long' "$short" "$long"
+  else
+    printf 'FAIL  %s (%ss / %ss)\n' 'a ten times longer header block takes at most sixteen times as long' "$short" "$long" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+if [[ "${1:-}" == '--self-test-parts' ]]; then
+  printf '%s\n' "${SELF_TEST_PARTS[@]}"
+  exit 0
+fi
 
 if [[ "${1:-}" == '--self-test' ]]; then
   require_tools
-  self_test
+  self_test "${2:-}"
   exit $?
 fi
 

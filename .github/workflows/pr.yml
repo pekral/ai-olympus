@@ -8,8 +8,8 @@ on:
 
 jobs:
   # Every check runs on every PHP version, split into parallel groups so the slowest group, not the
-  # sum of all checks, sets the wait. Start the longest shell tests first on separate runners.
-  # The first four entries in composer.json each lead one round-robin shard.
+  # sum of all checks, sets the wait. The shell self-tests split into independent parts, and each shard
+  # holds the jobs that scripts/run-shell-self-tests.sh assigns to it by the recorded durations.
   quality-checks:
     name: "🔍 Quality Checks (PHP ${{ matrix.php }}, ${{ matrix.group }})"
     runs-on: ubuntu-latest

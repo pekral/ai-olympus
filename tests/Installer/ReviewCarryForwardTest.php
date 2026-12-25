@@ -17,7 +17,7 @@ test('the carry-forward script is shipped, executable, self-testing, and run by 
     expect(reviewCarryForwardSource('commands/_shared/review-carry-forward.sh'))
         ->toStartWith('#!/usr/bin/env bash')
         ->toContain('set -euo pipefail')
-        ->toContain('--self-test) require_tools; self_test; return $? ;;');
+        ->toContain('--self-test) require_tools; self_test "${2:-}"; return $? ;;');
 
     /** @var array{scripts: array<string, array<int, string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);

@@ -1,0 +1,85 @@
+# Seconds per shell self-test job, read by scripts/run-shell-self-tests.sh to fill the CI shards.
+# One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
+# The numbers come from the CI run of the pull request that last changed them. A script with parts
+# splits its seconds by the share each part took in a local run.
+# Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
+93 skills/_shared/check-cr-header.sh timing-ascii
+92 commands/_shared/run-gate.sh
+91 skills/_shared/check-cr-header.sh timing-multibyte
+85 skills/_shared/extract-findings.sh checks
+77 commands/_shared/classify-risk.sh
+72 commands/_shared/code-review-github/post-inline-review.sh screenshots
+64 commands/_shared/code-review-github/post-inline-review.sh posting
+61 commands/_shared/review-state.sh known-marked
+56 commands/_shared/code-review-github/post-inline-review.sh failures
+56 commands/_shared/review-carry-forward.sh body
+51 commands/_shared/gate-lock.sh
+50 commands/_shared/review-state.sh broad
+50 skills/laravel-public-files-audit/scripts/public-files-scan.sh
+48 commands/_shared/review-state.sh known-pair
+46 skills/_shared/extract-findings.sh timing
+46 skills/_shared/test-integrity.sh
+42 commands/_shared/review-state.sh known-marking
+42 commands/_shared/review-state.sh known-surface
+41 skills/security-audit/scripts/audit-artifacts.sh
+40 commands/_shared/review-state.sh known-owners
+40 commands/_shared/review-state.sh known-rows-2
+36 commands/_shared/review-state.sh state
+35 commands/_shared/review-state.sh known-rows-1
+34 commands/_shared/promote-learning.sh
+31 commands/_shared/review-carry-forward.sh context
+29 commands/_shared/review-carry-forward.sh header
+28 skills/git-history-exposure-audit/scripts/history-scan.sh
+26 skills/code-review-jira/scripts/update-description.sh
+23 skills/_shared/check-pr-body.sh
+20 commands/_shared/run-validation.sh
+16 commands/_shared/review-carry-forward.sh decide
+14 commands/_shared/verify-gate.sh
+14 skills/_shared/analyze-recurrence.sh
+13 commands/_shared/audit-trail.sh
+11 commands/_shared/propose-prevention.sh
+10 commands/_shared/browser-drive.sh
+10 commands/_shared/run-fast-checks.sh
+8 skills/code-review-github/scripts/upload-review-asset.sh
+6 commands/_shared/collect-findings.sh
+6 commands/_shared/helper-agents-guard.sh
+6 commands/_shared/pack-context.sh
+6 skills/_shared/screenshot-guard.sh
+5 skills/_shared/quiet-run-check.sh
+4 commands/_shared/documentation-sync-guard.sh
+4 commands/_shared/feedback-loop.sh
+4 commands/_shared/memory-read.sh
+4 skills/_shared/check-cr-header.sh scenarios
+4 skills/code-review-bugsnag/scripts/load-issue.sh
+4 skills/test-audit/scripts/network-proxy-scan.sh
+3 commands/_shared/discover-fixers.sh
+3 commands/_shared/plan-parallel.sh
+3 skills/_shared/branch-worktree.sh
+3 skills/code-review-jira/scripts/load-issue.sh
+3 skills/github-issue-triage/scripts/assign-priorities.sh
+3 skills/merge-github-pr/scripts/wide-merge-preflight.sh
+2 commands/_shared/check-handoff.sh
+2 commands/_shared/gate-context.sh
+2 commands/_shared/read-manifest.sh
+2 commands/_shared/review-dispatch.sh
+2 skills/_shared/order-work-queue.sh
+1 commands/_shared/check-install-current.sh
+1 commands/_shared/implementation-handoff.sh
+1 commands/_shared/observe-low-risk-merge.sh
+1 commands/_shared/record-metrics.sh
+1 commands/_shared/select-next-issue.sh
+1 skills/_shared/count-assignment.sh
+1 skills/_shared/cr-header.sh
+1 skills/_shared/resolve-project-switch.sh
+1 skills/github-issue-triage/scripts/derive-effort.sh
+1 skills/page-redesign/scripts/render-previews.sh
+0 commands/_shared/brief-snapshot.sh
+0 commands/_shared/plan-route.sh
+0 commands/_shared/render-report.sh
+0 commands/_shared/security-threat-preflight.sh
+0 skills/_shared/assert-current-repo.sh
+0 skills/_shared/contribution-policy.sh
+0 skills/_shared/json-string.sh
+0 skills/_shared/redact-url-params.sh
+0 skills/_shared/scan-attachments.sh
+0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh

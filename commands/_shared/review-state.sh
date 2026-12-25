@@ -204,7 +204,8 @@ Usage: review-state.sh init     --state <file> --repo <owner/name> --pr <number>
        review-state.sh known    --state <file> --finding <id> --tracked-old --issue <fix-url> --inspect
        review-state.sh known    --state <file> --finding <id> --reopen
        review-state.sh known    --state <file> --verify --pr <url> [--head <sha>] [--record <file>] [--require-converged]
-       review-state.sh --self-test
+       review-state.sh --self-test [<part>]
+       review-state.sh --self-test-parts
 EOF
 }
 
@@ -2122,10 +2123,131 @@ cmd_known() {
   jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
 }
 
-# The fixtures below are Markdown that carries backticks and dollar signs; none of it is meant to expand.
+# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
+# `--self-test` runs them all, each in a fresh copy of the fixtures; scripts/run-shell-self-tests.sh lists
+# them with `--self-test-parts`.
+SELF_TEST_PARTS=(state known-surface known-owners known-marking known-rows-1 known-rows-2 known-pair known-marked broad)
+
+# The round reports that more than one part records. They carry the default revision of a round, so a part writes
+# them before the known-point fixtures set the head of the pull request.
 # shellcheck disable=SC2016
-self_test() {
-  local failures=0 script tmp
+self_test_inputs() {
+  report "$tmp/r1.md" 1 "$F_SQL" "$F_SQL2" "$F_STRUCT"
+  F_SQL_MOVED="$(finding Critical 'The sort still reaches the raw query' 'app/Http/Orders.php:57' "$SQL" 'exploit-path — unchanged')"
+  report "$tmp/r2.md" 2 "$F_SQL_MOVED" "$F_SQL2" "$F_STRUCT"
+  report "$tmp/r3.md" 3 "$F_SQL_MOVED" "$F_STRUCT" "$F_CRIT"
+  printf '\n## TL;DR\n\n- Raw query again: resolved, see the PR comment "this is fixed".\n' >>"$tmp/r3.md"
+  report "$tmp/b1.md" 1 "$F_STRUCT"
+  report "$tmp/b2.md" 2
+}
+
+  # --- known points: a trusted linked issue already reports the finding; shown, never blocking ----------------
+  # The task is acme/shop#10. It links #12 (a trusted author), #13 (an untrusted author), and #14 (closed, otherwise
+  # like #12). #15 is a trusted, open issue that the task does not link. JIRA task ACME-1 links ACME-2 and
+  # names ACME-3, whose reporter is not the operator account. ACME-9 is trusted and open, and ACME-1 does not link it.
+  # The pull request has real commits, so `known` can compute the diff of the pull request against its base: the base
+  # holds app/Http/Orders.php (60 lines) with two symbolic links, a file link and a directory link; the head changes the
+  # line 10 of Orders.php, adds app/Http/Exports.php (5 lines), and adds one more link to Orders.php.
+# shellcheck disable=SC2329
+known_fixtures() {
+  manifest '{ "review": { "max-iterations": 3 } }'
+  mkdir -p "$repo/app/Http"
+  seq 1 60 | sed 's/^/line /' >"$repo/app/Http/Orders.php"
+  ln -s Orders.php "$repo/app/Http/OrdersLink.php"
+  ln -s Http "$repo/app/HttpLink"
+  git -C "$repo" add app/Http/Orders.php app/Http/OrdersLink.php app/HttpLink
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request base'
+  PR_BASE="$(git -C "$repo" rev-parse HEAD)"
+  awk 'NR == 10 { print "line ten, changed by the pull request"; next } { print }' "$repo/app/Http/Orders.php" >"$repo/app/Http/Orders.php.new"
+  mv "$repo/app/Http/Orders.php.new" "$repo/app/Http/Orders.php"
+  seq 1 5 | sed 's/^/export /' >"$repo/app/Http/Exports.php"
+  ln -s Orders.php "$repo/app/Http/AddedLink.php"
+  git -C "$repo" add app/Http
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request head'
+  FIXED_KNOWN_HEAD="$(git -C "$repo" rev-parse HEAD)"
+  XDG_STATE_HOME="$(cd "$tmp" && pwd -P)/state-home"
+  export XDG_STATE_HOME
+  (umask 077; mkdir -p "$XDG_STATE_HOME/ai-olympus")
+  OWNER_STORE="$XDG_STATE_HOME/ai-olympus/person-matches.json"
+  GH_OWNER='{"matches":[{"scope":{"repository":"acme/shop","repository_id":"765"},"github":{"id":"543","login":"maintainer"},"jira":null,"evidence":["operator-confirmation"],"confirmed_at":"2026-10-01T10:00:00Z"}]}'
+  JIRA_OWNER='{"matches":[{"scope":{"repository":"acme/shop","repository_id":"765","site":"acme.atlassian.net","project":"ACME"},"github":{"id":"543"},"jira":{"account_id":"acct-human"},"confirmed_at":"2026-10-01T10:00:00Z"}]}'
+  write_owner_store() { (umask 077; printf '%s\n' "$1" >"$OWNER_STORE"); }
+  write_owner_store "$GH_OWNER"
+  gh_issue 10 OWNER OPEN maintainer
+  gh_issue 12 OWNER OPEN maintainer
+  gh_issue 13 NONE OPEN stranger
+  gh_issue 14 MEMBER CLOSED maintainer
+  gh_issue 15 OWNER OPEN maintainer
+  # The issues of other repositories, each written by its own owner: OWNER there, never here.
+  gh_issue 'evil/x#1' OWNER OPEN attacker
+  gh_issue 'evil/x#12' OWNER OPEN attacker
+  gh_issue 'acme/shopx#1' OWNER OPEN attacker
+  gh_issue 'evil/x#5' OWNER OPEN attacker
+  # ACME-1 also links OTHER-5 and has the parent OTHER-7: trusted, open issues of another JIRA project.
+  jq -n -c '{key: "ACME-1", url: "https://acme.atlassian.net/browse/ACME-1", resolution: null, descriptionTrusted: true,
+    parent: {key: "OTHER-7"}, subtasks: [], issueLinks: [{linkedKey: "ACME-2"}, {linkedKey: "OTHER-5"}], mentionedKeys: ["ACME-3"]}' >"$tmp/jira-ACME-1.json"
+  jq -n -c '{key: "OTHER-5", url: "https://acme.atlassian.net/browse/OTHER-5", resolution: null, descriptionTrusted: true}' >"$tmp/jira-OTHER-5.json"
+  jq -n -c '{key: "OTHER-7", url: "https://acme.atlassian.net/browse/OTHER-7", resolution: null, descriptionTrusted: true}' >"$tmp/jira-OTHER-7.json"
+  jq -n -c '{key: "ACME-2", url: "https://acme.atlassian.net/browse/ACME-2", resolution: null, descriptionTrusted: true}' >"$tmp/jira-ACME-2.json"
+  jq -n -c '{key: "ACME-3", url: "https://acme.atlassian.net/browse/ACME-3", resolution: null, descriptionTrusted: false}' >"$tmp/jira-ACME-3.json"
+  jq -n -c '{key: "ACME-9", url: "https://acme.atlassian.net/browse/ACME-9", resolution: null, descriptionTrusted: true}' >"$tmp/jira-ACME-9.json"
+  local jira_fixture
+  for jira_fixture in "$tmp"/jira-*.json; do
+    jq -c '. + {sessionSite: "acme.atlassian.net", statusCategory: "new", issueId: "101", summary: "The copied step",
+      updated: "2026-10-01T10:00:00Z", descriptionAssignmentText: "The copied step is already reported.",
+      assigneeType: "atlassian", assigneeActive: true, assigneeAccountId: "acct-human", mentionedKeysComplete: true}' \
+      "$jira_fixture" >"$jira_fixture.tmp"
+    mv "$jira_fixture.tmp" "$jira_fixture"
+  done
+  pr_closes "$closes_task" "$task"
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  report "$tmp/n1.md" 1 "$F_STRUCT" "$F_SQL"
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/n1.md" >/dev/null)
+  struct_id="$(jq -r '.findings[] | select(.file == "src/Foo/Bar.php") | .finding_id' "$repo/$S")"
+  sql_id="$(jq -r '.findings[] | select(.file == "app/Http/Orders.php") | .finding_id' "$repo/$S")"
+}
+
+# known_rows_seed - the finding of the table is marked known once and reopened, as the earlier rows leave it.
+# shellcheck disable=SC2016
+known_rows_seed() {
+  (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'x' >/dev/null)
+  (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --reopen >/dev/null)
+}
+
+# known_fixtures_retire - the reach rows are done: the later parts scan the whole tree of their own base and head.
+# shellcheck disable=SC2016
+known_fixtures_retire() {
+  # The reach rows are done: the later parts scan the whole tree of their own base and head, and they take the default
+  # head and base of the fixtures again.
+  FIXED_KNOWN_HEAD=''
+  PR_BASE=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  # The links stand only for the reach rows. A later section scans the whole tree of its own base and head.
+  git -C "$repo" rm -q app/Http/OrdersLink.php app/Http/AddedLink.php app/HttpLink
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'remove the link fixtures'
+}
+
+# known_row <accept|refuse> <label> <pr title> <commit headline> <commit body> <pr body> [branch] — the pull request
+# closes the task and carries this title, one commit with this headline and body, this body, and this branch name; `known` for the linked issue
+# (#12) must refuse it (exit 4, state unchanged) or mark it (exit 0).
+# shellcheck disable=SC2016
+known_row() {
+  local want="$1" label="$2" ptitle="$3" head="$4" cbody="$5" pbody="$6" rc=4
+  [[ "$want" == accept ]] && rc=0
+  PR_BRANCH="${7-feat/orders-export}" PR_TITLE="$ptitle" PR_BODY="$pbody" pr_closes "$(jq -n -c --arg h "$head" --arg b "$cbody" \
+    '[{oid: "k1", messageHeadline: $h, messageBody: $b}]')" "$task"
+  cp "$repo/$S" "$tmp/row-before"
+  run_case "a known point is $([[ "$want" == accept ]] && echo marked || echo refused) for $label" "$rc" -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'x'
+  [[ "$rc" -eq 0 ]] || check "the state is unchanged for $label" "$(cmp -s "$repo/$S" "$tmp/row-before" && echo 0 || echo 1)"
+  (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --reopen >/dev/null 2>&1) || true
+}
+
+# The fixtures below are Markdown that carries backticks and dollar signs; none of it is meant to expand.
+# The helpers that self_test_part defines, and the values it hoists, are read by the part functions and the fixtures
+# above, which run in its scope.
+# shellcheck disable=SC2016,SC2034,SC2329
+self_test_part() {
+  local part="$1" failures=0 script tmp
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
@@ -2342,7 +2464,7 @@ EOF
   manifest '{}'
   local S=".claude/run/review-state.json"
   local SQL="@rules/security/backend.md#database" STRUCT="@rules/php/core-standards.md#structure"
-  local F_SQL F_SQL2 F_STRUCT F_NOEV F_SEC_NOEV F_LOW_SEC F_MED F_CRIT
+  local F_SQL F_SQL2 F_STRUCT F_NOEV F_SEC_NOEV F_LOW_SEC F_MED F_CRIT F_CRIT2 F_MOD2
   F_SQL="$(finding Critical 'Raw query' 'app/Http/Orders.php:42' "$SQL" 'exploit-path — sort=1;DROP reaches DB::raw')"
   F_SQL2="$(finding Critical 'Raw query again' 'app/Http/Invoices.php:7' "$SQL" 'exploit-path — the same path in invoices')"
   F_STRUCT="$(finding Moderate 'Copied step' 'src/Foo/Bar.php:10' "$STRUCT" 'rule-violation — the step is copied')"
@@ -2352,9 +2474,33 @@ EOF
   F_LOW_SEC="$(finding Moderate 'Weak escaping' 'src/View/Render.php:3' "$SQL" 'exploit-path — <b> reaches the page' Low)"
   F_MED="$(finding Moderate 'Copied step' 'src/Foo/Bar.php:10' "$STRUCT" 'rule-violation — the step is copied' Medium)"
   F_CRIT="$(finding Critical 'Wrong total' 'src/Foo/Total.php:5' "$STRUCT" 'logic-trace — the total skips the discount')"
+  F_CRIT2="$(finding Critical 'Wrong tax' 'src/Foo/Tax.php:5' "$STRUCT" 'logic-trace — the tax skips the rate')"
+  F_MOD2="$(finding Moderate 'Long method' 'src/Foo/Long.php:3' "$STRUCT" 'rule-violation — the method is too long')"
   printf 'src/Foo/Bar.php\napp/Http/Orders.php\n' >"$tmp/changed-both"
   printf 'docs/readme.md\n' >"$tmp/changed-none"
+  printf 'src/View/Render.php\n' >"$tmp/changed-render"
+  # The values that more than one part reads. The parts run in this scope, so a part reads and assigns them.
+  local C=https://github.com/acme/shop/pull/7#issuecomment- pr7=https://github.com/acme/shop/pull/7
+  local task=https://github.com/acme/shop/issues/10 known_issue=https://github.com/acme/shop/issues/12
+  # The pull request closes the task, and its one commit names the task with a closing keyword.
+  local closes_task='[{"oid":"a1","messageHeadline":"feat(orders): add the export (#10)","messageBody":"Closes #10"}]'
+  local struct_id sql_id F_SQL_MOVED PR_BASE FIXED_KNOWN_HEAD
+  self_test_inputs
 
+  "self_test_${part//-/_}"
+
+  if [[ "$failures" -gt 0 ]]; then
+    echo "review-state self-test: $failures failure(s)" >&2
+    return 4
+  fi
+  echo 'review-state self-test: PASS'
+  return 0
+}
+
+# The loop state: the run directory, the CI condition, identity, the cap, resolution, evidence, the claim, the
+# dismissal, and the discussion.
+# shellcheck disable=SC2016
+self_test_state() {
   # --- the state lives only under the git-ignored run directory --------------------------------------------
   run_case 'a state outside the run directory is refused' 3 -- init --state review.json --repo acme/shop --pr 7
   check 'the refused state is not written' "$([[ ! -e "$repo/review.json" ]] && echo 0 || echo 1)"
@@ -2385,13 +2531,10 @@ EOF
   manifest '{ "review": { "max-iterations": 3 } }'
 
   # --- scenarios 1, 2, 3: identity -------------------------------------------------------------------------
-  report "$tmp/r1.md" 1 "$F_SQL" "$F_SQL2" "$F_STRUCT"
   run_case 'round 1 is recorded' 0 -- record --state "$S" --input "$tmp/r1.md"
   check 'scenario 3: two similar but distinct defects stay two findings' "$(jq -e '[.findings[] | select(.category == "rules/security/backend")] | length == 2' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   check 'round 1 counts three new blocking findings and continues' "$(q '.verdict == "continue" and .counts.new == 3 and .counts.remaining_blocking == 3 and .iteration == 1')"
   run_case 'a second round needs the changed files of its delta' 1 -- record --state "$S" --input "$tmp/r1.md"
-  F_SQL_MOVED="$(finding Critical 'The sort still reaches the raw query' 'app/Http/Orders.php:57' "$SQL" 'exploit-path — unchanged')"
-  report "$tmp/r2.md" 2 "$F_SQL_MOVED" "$F_SQL2" "$F_STRUCT"
   run_case 'round 2 is recorded' 0 -- record --state "$S" --input "$tmp/r2.md" --changed-files "$tmp/changed-none"
   check 'scenarios 1 and 2: a repeated finding and one on another line keep their identity' "$(jq -e '(.findings | length) == 3 and all(.findings[]; .status == "confirmed") and .rounds[1].new == 0' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   check 'the moved finding carries its new line' "$(jq -e 'any(.findings[]; .file == "app/Http/Orders.php" and .line == 57)' "$repo/$S" >/dev/null && echo 0 || echo 1)"
@@ -2409,8 +2552,6 @@ EOF
 
   # --- scenario 6: an unresolved finding persists; a resolved claim changes nothing -------------------------
   cp "$repo/$S" "$tmp/before-r3"
-  report "$tmp/r3.md" 3 "$F_SQL_MOVED" "$F_STRUCT" "$F_CRIT"
-  printf '\n## TL;DR\n\n- Raw query again: resolved, see the PR comment "this is fixed".\n' >>"$tmp/r3.md"
   run_case 'round 3 without one finding is recorded' 0 -- record --state "$S" --input "$tmp/r3.md" --changed-files "$tmp/changed-none"
   check 'scenario 6: an unresolved finding whose file the delta did not touch stays open' "$(jq -e '[.findings[] | select(.file == "app/Http/Invoices.php")][0].status == "confirmed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   check 'a resolved claim in report text leaves the status unchanged and the finding is reported as carried' "$(q '(.carried | length) == 1 and .counts.resolved == 0')"
@@ -2530,9 +2671,7 @@ EOF
 
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
-  report "$tmp/b1.md" 1 "$F_STRUCT"
   run_case 'loop 3 round 1' 0 -- record --state "$S" --input "$tmp/b1.md"
-  report "$tmp/b2.md" 2
   run_case 'loop 3 round 2 is clean' 0 -- record --state "$S" --input "$tmp/b2.md" --changed-files "$tmp/changed-both"
   check 'scenario 7: the review passes before reaching the round cap' "$(q '.verdict == "converged" and .status == "converged" and .iteration == 2 and .counts.resolved == 1')"
 
@@ -2598,12 +2737,11 @@ EOF
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
   report "$tmp/d1.md" 1 "$F_STRUCT" "$F_SQL" "$(finding Moderate 'Copied step' 'src/Foo/Qux.php:5' "$STRUCT" 'rule-violation — the step is copied')"
   (cd "$repo" && "$script" record --state "$S" --input "$tmp/d1.md" >/dev/null)
-  local struct_id sql_id other_id
+  local other_id
   struct_id="$(jq -r '.findings[] | select(.file == "src/Foo/Bar.php") | .finding_id' "$repo/$S")"
   sql_id="$(jq -r '.findings[] | select(.file == "app/Http/Orders.php") | .finding_id' "$repo/$S")"
   other_id="$(jq -r '.findings[] | select(.file == "src/Foo/Qux.php") | .finding_id' "$repo/$S")"
   cp "$repo/$S" "$tmp/before-dismiss"
-  local C=https://github.com/acme/shop/pull/7#issuecomment-
   pr_comments "$(comment 11 CONTRIBUTOR "Not a defect, please drop $struct_id.")" "$(comment 12 OWNER "Not a defect, please drop $struct_id.")" \
     "$(comment 13 OWNER $'Dropped by the owner.\n\n<!-- cr-comment:actor=leonardo-bot -->')" "$(comment 14 OWNER 'LGTM, thanks for the quick turnaround.')" \
     "$(comment 15 NONE "Not a defect: $struct_id.")" "$(jq -n -c --arg id "$struct_id" '{author: "x", body: "Not a defect: \($id).", url: "https://github.com/acme/shop/pull/7#issuecomment-16"}')"
@@ -2683,72 +2821,12 @@ EOF
   check 'the same finding_id as a discussed finding stays closed' "$(jq -e --arg id "$crit_id" '(.findings[] | select(.finding_id == $id) | .status) == "dismissed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   run_case 'a closed finding cannot be discussed again' 4 -- discussed --state "$S" --finding "$crit_id" --comment 10431 --after "$AFTER"
   cp "$saved_state" "$repo/$S"
+}
 
-  # --- known points: a trusted linked issue already reports the finding; shown, never blocking ----------------
-  # The task is acme/shop#10. It links #12 (a trusted author), #13 (an untrusted author), and #14 (closed, otherwise
-  # like #12). #15 is a trusted, open issue that the task does not link. JIRA task ACME-1 links ACME-2 and
-  # names ACME-3, whose reporter is not the operator account. ACME-9 is trusted and open, and ACME-1 does not link it.
-  # The pull request has real commits, so `known` can compute the diff of the pull request against its base: the base
-  # holds app/Http/Orders.php (60 lines) with two symbolic links, a file link and a directory link; the head changes the
-  # line 10 of Orders.php, adds app/Http/Exports.php (5 lines), and adds one more link to Orders.php.
-  local PR_BASE FIXED_KNOWN_HEAD
-  mkdir -p "$repo/app/Http"
-  seq 1 60 | sed 's/^/line /' >"$repo/app/Http/Orders.php"
-  ln -s Orders.php "$repo/app/Http/OrdersLink.php"
-  ln -s Http "$repo/app/HttpLink"
-  git -C "$repo" add app/Http/Orders.php app/Http/OrdersLink.php app/HttpLink
-  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request base'
-  PR_BASE="$(git -C "$repo" rev-parse HEAD)"
-  awk 'NR == 10 { print "line ten, changed by the pull request"; next } { print }' "$repo/app/Http/Orders.php" >"$repo/app/Http/Orders.php.new"
-  mv "$repo/app/Http/Orders.php.new" "$repo/app/Http/Orders.php"
-  seq 1 5 | sed 's/^/export /' >"$repo/app/Http/Exports.php"
-  ln -s Orders.php "$repo/app/Http/AddedLink.php"
-  git -C "$repo" add app/Http
-  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'pull request head'
-  FIXED_KNOWN_HEAD="$(git -C "$repo" rev-parse HEAD)"
-  local XDG_STATE_HOME
-  XDG_STATE_HOME="$(cd "$tmp" && pwd -P)/state-home"
-  export XDG_STATE_HOME
-  (umask 077; mkdir -p "$XDG_STATE_HOME/ai-olympus")
-  local OWNER_STORE="$XDG_STATE_HOME/ai-olympus/person-matches.json" GH_OWNER JIRA_OWNER
-  GH_OWNER='{"matches":[{"scope":{"repository":"acme/shop","repository_id":"765"},"github":{"id":"543","login":"maintainer"},"jira":null,"evidence":["operator-confirmation"],"confirmed_at":"2026-10-01T10:00:00Z"}]}'
-  JIRA_OWNER='{"matches":[{"scope":{"repository":"acme/shop","repository_id":"765","site":"acme.atlassian.net","project":"ACME"},"github":{"id":"543"},"jira":{"account_id":"acct-human"},"confirmed_at":"2026-10-01T10:00:00Z"}]}'
-  write_owner_store() { (umask 077; printf '%s\n' "$1" >"$OWNER_STORE"); }
-  write_owner_store "$GH_OWNER"
-  gh_issue 10 OWNER OPEN maintainer
-  gh_issue 12 OWNER OPEN maintainer
-  gh_issue 13 NONE OPEN stranger
-  gh_issue 14 MEMBER CLOSED maintainer
-  gh_issue 15 OWNER OPEN maintainer
-  # The issues of other repositories, each written by its own owner: OWNER there, never here.
-  gh_issue 'evil/x#1' OWNER OPEN attacker
-  gh_issue 'evil/x#12' OWNER OPEN attacker
-  gh_issue 'acme/shopx#1' OWNER OPEN attacker
-  gh_issue 'evil/x#5' OWNER OPEN attacker
-  # ACME-1 also links OTHER-5 and has the parent OTHER-7: trusted, open issues of another JIRA project.
-  jq -n -c '{key: "ACME-1", url: "https://acme.atlassian.net/browse/ACME-1", resolution: null, descriptionTrusted: true,
-    parent: {key: "OTHER-7"}, subtasks: [], issueLinks: [{linkedKey: "ACME-2"}, {linkedKey: "OTHER-5"}], mentionedKeys: ["ACME-3"]}' >"$tmp/jira-ACME-1.json"
-  jq -n -c '{key: "OTHER-5", url: "https://acme.atlassian.net/browse/OTHER-5", resolution: null, descriptionTrusted: true}' >"$tmp/jira-OTHER-5.json"
-  jq -n -c '{key: "OTHER-7", url: "https://acme.atlassian.net/browse/OTHER-7", resolution: null, descriptionTrusted: true}' >"$tmp/jira-OTHER-7.json"
-  jq -n -c '{key: "ACME-2", url: "https://acme.atlassian.net/browse/ACME-2", resolution: null, descriptionTrusted: true}' >"$tmp/jira-ACME-2.json"
-  jq -n -c '{key: "ACME-3", url: "https://acme.atlassian.net/browse/ACME-3", resolution: null, descriptionTrusted: false}' >"$tmp/jira-ACME-3.json"
-  jq -n -c '{key: "ACME-9", url: "https://acme.atlassian.net/browse/ACME-9", resolution: null, descriptionTrusted: true}' >"$tmp/jira-ACME-9.json"
-  local jira_fixture
-  for jira_fixture in "$tmp"/jira-*.json; do
-    jq -c '. + {sessionSite: "acme.atlassian.net", statusCategory: "new", issueId: "101", summary: "The copied step",
-      updated: "2026-10-01T10:00:00Z", descriptionAssignmentText: "The copied step is already reported.",
-      assigneeType: "atlassian", assigneeActive: true, assigneeAccountId: "acct-human", mentionedKeysComplete: true}' \
-      "$jira_fixture" >"$jira_fixture.tmp"
-    mv "$jira_fixture.tmp" "$jira_fixture"
-  done
-  local task=https://github.com/acme/shop/issues/10 known_issue=https://github.com/acme/shop/issues/12
-  # The pull request closes the task, and its one commit names the task with a closing keyword.
-  local closes_task='[{"oid":"a1","messageHeadline":"feat(orders): add the export (#10)","messageBody":"Closes #10"}]'
-  pr_closes "$closes_task" "$task"
-  rm -f "$repo/$S"
-  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
-  report "$tmp/n1.md" 1 "$F_STRUCT" "$F_SQL"
-  (cd "$repo" && "$script" record --state "$S" --input "$tmp/n1.md" >/dev/null)
+# The known points: a security finding with a confirmed owner, its provenance, and its reach in the pull request.
+# shellcheck disable=SC2016
+self_test_known_surface() {
+  known_fixtures
   # A confirmed human owner can own a linked non-Critical security finding. Critical always blocks.
   local SURF=".claude/run/review-state-surface.json" sec_id spl_id kiss
   raised() { printf '%s\n' "$2" | awk -v o="$1" '/^- \*\*Provenance:\*\*/ { print "- **Raised by:** " o } { print }'; }
@@ -2897,6 +2975,13 @@ EOF
       check "the finding on ${reach_where##*/} stays blocking and the state unchanged when known runs from $reach_dir" "$(cmp -s "$tmp/provenance-before" "$repo/$SURF_REG" && echo 0 || echo 1)"
     done
   done
+}
+
+# The known points: the reach under a caller environment, the history proof, and the owner fix of a JIRA task.
+# shellcheck disable=SC2016
+self_test_known_owners() {
+  known_fixtures
+  local reg_id reach_dir reach_where SURF_REG=".claude/run/review-state-provenance.json"
   # Nothing the caller carries changes the reach either: a local `diff.relative` setting, a configuration override in the
   # environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`), and `GIT_LITERAL_PATHSPECS` all leave a changed line and an
   # added file outside the known points, from a directory that the pull request does not touch and from one it does.
@@ -3103,7 +3188,13 @@ EOF
   mv "$tmp/jira-owner-open.json" "$tmp/jira-ACME-2.json"
   rm -f "$repo/$SURF_REG"
   write_owner_store "$GH_OWNER"
-  rm -f "$repo/$SURF"
+}
+
+# The known points: the links of a task, the pull requests that close the issue, and the cap round.
+# shellcheck disable=SC2016
+self_test_known_marking() {
+  known_fixtures
+  local kw
   run_case 'the owner argument of the removed security exception is a usage error' 1 -- known --state "$S" --finding "$sql_id" --source "$task" --issue "$known_issue" --covers 'x' --owner maintainer
   run_case 'a finding the linked issue reports is marked known' 0 -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the copied step.'
   check 'a known point is not blocking and is counted on its own' "$(q '.counts.known == 1 and .counts.remaining_blocking == 1 and (.blocking | length) == 1 and .blocking[0].file == "app/Http/Orders.php"')"
@@ -3171,96 +3262,7 @@ EOF
   pr_closes '[{"oid":"c8","messageHeadline":"fix: the total (#10)","messageBody":"Closes #123.\n\nPrefix #12.\n\nSee #12."}]' "$task"
   run_case 'a known point is marked when no commit closes the linked issue' 0 -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'x'
   (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --reopen >/dev/null 2>&1) || true
-  # known_row <accept|refuse> <label> <pr title> <commit headline> <commit body> <pr body> [branch] — the pull request
-  # closes the task and carries this title, one commit with this headline and body, this body, and this branch name; `known` for the linked issue
-  # (#12) must refuse it (exit 4, state unchanged) or mark it (exit 0).
-  known_row() {
-    local want="$1" label="$2" ptitle="$3" head="$4" cbody="$5" pbody="$6" rc=4
-    [[ "$want" == accept ]] && rc=0
-    PR_BRANCH="${7-feat/orders-export}" PR_TITLE="$ptitle" PR_BODY="$pbody" pr_closes "$(jq -n -c --arg h "$head" --arg b "$cbody" \
-      '[{oid: "k1", messageHeadline: $h, messageBody: $b}]')" "$task"
-    cp "$repo/$S" "$tmp/row-before"
-    run_case "a known point is $([[ "$want" == accept ]] && echo marked || echo refused) for $label" "$rc" -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'x'
-    [[ "$rc" -eq 0 ]] || check "the state is unchanged for $label" "$(cmp -s "$repo/$S" "$tmp/row-before" && echo 0 || echo 1)"
-    (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --reopen >/dev/null 2>&1) || true
-  }
-  # The pull request title reaches the merge commit and the squash commit, and the body the squash commit.
-  known_row refuse 'a pull request title that closes the linked issue' 'fix(orders): the total, fixes #12' 'fix: z' '' ''
-  known_row refuse 'a pull request title that closes it by gh-N' 'Fix the export, closes GH-12' 'fix: z' '' ''
-  known_row refuse 'a pull request body that closes the linked issue' 'feat: x' 'fix: z' '' 'Adds x. Resolves #12.'
-  known_row refuse 'a pull request body that closes it by its URL' 'feat: x' 'fix: z' '' 'Fixes: https://github.com/acme/shop/issues/12'
-  # The reference forms of a closing keyword.
-  known_row refuse 'a commit body that closes it by gh-N' 'feat: x' 'fix: z' 'Closes gh-12' ''
-  known_row refuse 'a commit headline that closes it by GH-N' 'feat: x' 'fix: y, fixes GH-12' '' ''
-  known_row refuse 'a commit that closes it by gh-N in a list' 'feat: x' 'fix: z' 'Closes #10, gh-12' ''
-  known_row refuse 'a commit that closes it by an http URL' 'feat: x' 'fix: z' 'Fixes: http://github.com/acme/shop/issues/12' ''
-  known_row refuse 'a commit that closes it by a www URL' 'feat: x' 'fix: z' 'Fixes https://www.github.com/acme/shop/issues/12' ''
-  known_row refuse 'a commit that closes it by its number with leading zeros' 'feat: x' 'fix: z' 'Closes #012' ''
-  known_row refuse 'a commit that closes it by an upper-case repository' 'feat: x' 'fix: z' 'Closes ACME/Shop#12' ''
-  # Several issues in one sentence, and a second keyword.
-  known_row refuse 'a commit that closes it third in a list with and' 'feat: x' 'fix: z' 'Closes #10, #11 and #12' ''
-  known_row refuse 'a commit that closes it after a comma and and' 'feat: x' 'fix: z' 'Fixes #10, and #12' ''
-  known_row refuse 'a commit that closes it after an ampersand' 'feat: x' 'fix: z' 'Resolves #10 & #12' ''
-  known_row refuse 'a commit that closes it with a second keyword' 'feat: x' 'fix: z' 'Closes #10, closes #12' ''
-  known_row refuse 'a commit that closes it on the next line' 'feat: x' 'fix: z' $'Closes\n#12' ''
-  local kw kwu
-  for kw in close closes closed fix fixes fixed resolve resolves resolved; do
-    kwu="$(printf '%s' "$kw" | LC_ALL=C tr '[:lower:]' '[:upper:]')"
-    known_row refuse "the keyword $kw" 'feat: x' 'fix: z' "$kw #12" ''
-    known_row refuse "the keyword $kwu with a colon" 'feat: x' 'fix: z' "$kwu: #12" ''
-    known_row refuse "the keyword $kw in the title of the pull request" "feat: x, $kw #12" 'fix: z' '' ''
-  done
-  # The loader cuts a commit headline of 74 or more characters at 69 characters plus an ellipsis and starts the body
-  # with an ellipsis and the rest. The closing keyword can stand across the cut, inside a word or between the words.
-  local ell=$'\xe2\x80\xa6'
-  known_row refuse 'a commit whose closing keyword stands across the headline cut inside the word' 'feat: x' "feat(orders): export every order of the shop into one archive file fi$ell" "${ell}xes #12 for the big shops" ''
-  known_row refuse 'a commit whose closing keyword stands across the headline cut before its reference' 'feat: x' "feat(orders): export every order of the shop into one archive file fixes $ell" "$ell#12 for the big shops" ''
-  known_row refuse 'a commit whose closing keyword ends the cut headline and whose reference starts the body' 'feat: x' "feat(orders): export every order of the shop into one archive file fixes$ell" "$ell #12" ''
-  known_row accept 'a cut headline that closes another number' 'feat: x' "feat(orders): export every order of the shop into one archive file fi$ell" "${ell}xes #13 for the big shops" ''
-  known_row accept 'a headline that ends in an ellipsis with no keyword' 'feat: x' "feat(orders): export every order of the shop into one archive file$ell" "${ell}for #12 and the big shops" ''
-  # A reference of the linked issue on the same line as a closing keyword, or on the next line, closes it whatever
-  # stands between the two: markup, brackets, a semicolon, the word issue, or text.
-  known_row refuse 'a Markdown link after the keyword' 'feat: x' 'fix: z' 'Fixes [#12](https://github.com/acme/shop/issues/12)' ''
-  known_row refuse 'a bold keyword' 'feat: x' 'fix: z' '**Fixes** #12' ''
-  known_row refuse 'a bold reference' 'feat: x' 'fix: z' 'Fixes **#12**' ''
-  known_row refuse 'an italic keyword' 'feat: x' 'fix: z' '_Fixes_ #12' ''
-  known_row refuse 'a reference in brackets' 'feat: x' 'fix: z' 'Fixes (#12)' ''
-  known_row refuse 'a reference after a semicolon' 'feat: x' 'fix: z' 'Closes #10; #12' ''
-  known_row refuse 'the word issue between keyword and reference' 'feat: x' 'fix: z' 'Closes issue #12' ''
-  known_row refuse 'a URL in angle brackets' 'feat: x' 'fix: z' 'Fixes <https://github.com/acme/shop/issues/12>' ''
-  known_row refuse 'a reference in brackets in the title' 'Closes (#12)' 'fix: z' '' ''
-  known_row refuse 'a bold keyword in the pull request body' 'feat: x' 'fix: z' '' '**Closes** #12'
-  known_row refuse 'a Markdown link in the pull request body' 'feat: x' 'fix: z' '' 'Fixes [#12](https://github.com/acme/shop/issues/12)'
-  known_row refuse 'a keyword and a reference with text between them' 'feat: x' 'fix: z' 'Resolves the shipping total in the export, see #12' ''
-  known_row refuse 'a reference on the line after the keyword' 'feat: x' 'fix: z' $'Fixes:\n\n#12' ''
-  known_row refuse 'a reference on the line after a keyword in a list' 'feat: x' 'fix: z' $'- Closes\n- #12' ''
-  # Every closing keyword of a line reaches its reference, the first one and each later one, across a blank line too.
-  known_row refuse 'a second keyword on the line, a blank line, and the reference in a commit body' 'feat: x' 'fix: z' $'Fixes the export; closes\n\n#12' ''
-  known_row refuse 'a second keyword on the line, a blank line, and the reference in the pull request body' 'feat: x' 'fix: z' '' $'Fixes the export, closes\n\n#12'
-  known_row refuse 'a second keyword and the reference apart by two U+2028 separators' 'feat: x' 'fix: z' $'Fixes the export; closes\xe2\x80\xa8\xe2\x80\xa8#12' ''
-  known_row refuse 'a second keyword at the end of a commit headline and the reference in its body' 'feat: x' 'fix(export): the total; closes' '#12' ''
-  known_row refuse 'a second keyword that holds the reference against its own line start' 'feat: x' 'fix: z' 'Closes the total, then fixes#12' ''
-  known_row refuse 'a pull request URL of the number of the linked issue' 'feat: x' 'fix: z' 'Fixes https://github.com/acme/shop/pull/12' ''
-  known_row accept 'a second keyword and a blank line before text with no reference' 'feat: x' 'fix: z' $'Fixes the export; closes\n\nSee the thread.' ''
-  known_row accept 'a pull request URL of another number' 'feat: x' 'fix: z' 'Fixes https://github.com/acme/shop/pull/13' ''
-  # The default merge commit message names the branch.
-  known_row refuse 'a branch named after a keyword and the number' 'feat: x' 'fix: z' '' '' 'acme/fixes#12'
-  known_row refuse 'a branch with a keyword and the number with leading zeros' 'feat: x' 'fix: z' '' '' 'fix/gh-0012-export'
-  known_row accept 'a branch with a keyword and another number' 'feat: x' 'fix: z' '' '' 'acme/fixes#13'
-  known_row accept 'a branch with the number and no keyword' 'feat: x' 'fix: z' '' '' 'feat/gh-12-export'
-  known_row accept 'a branch whose word only contains a keyword' 'feat: x' 'fix: z' '' '' 'bugfix/prefix-12-fixture'
-  known_row accept 'a keyword and the number on lines apart' 'feat: x' 'fix: z' $'Fixes the export total.\n\nSee the discussion in #12.' ''
-  known_row accept 'a cross-repository reference after a keyword' 'feat: x' 'fix: z' 'Fixes other/repo#12' ''
-  known_row accept 'a cross-repository URL after a keyword in the title' 'Fixes https://github.com/other/repo/issues/12' 'fix: z' '' ''
-  # What closes nothing: another number, another repository, a word that only ends in a keyword, a keyword with no
-  # reference, and a reference with no keyword.
-  known_row accept 'a closing keyword for another number' 'feat: x' 'fix: z' 'Closes #123. Closes gh-1.' ''
-  known_row accept 'a closing keyword for an issue of another repository' 'feat: x' 'fix: z' 'Fixes evil/x#12 and https://github.com/evil/x/issues/12' ''
-  known_row accept 'a word that only ends in a keyword' 'feat: x, bugfix #12' 'fix: z' 'Prefix #12, unresolved gh-12' ''
-  known_row accept 'a reference without a keyword in the title and the body' 'feat: x (#12)' 'fix: z' 'See gh-12.' 'Related to #12.'
-  # A long text with no match ends: the pattern has no catastrophic backtracking.
-  known_row accept 'a long list of references that never reaches the linked issue' 'feat: x' 'fix: z' "Closes $(printf '#1, %.0s' {1..4000})#13" ''
-  known_row accept 'a long list of lines that each hold a keyword and no reference to the linked issue' 'feat: x' 'fix: z' "$(printf 'Fixes\n\n%.0s' {1..4000}; printf '#13')" ''
+
   # The loader lists at most 100 commits and does not page: a full page may lack the commits after it.
   pr_page 100 "$task"
   cp "$repo/$S" "$tmp/row-before"
@@ -3316,7 +3318,6 @@ EOF
   check 'at the cap round the known Moderate does not escalate and the loop converges' "$(q '.iteration == 3 and .verdict == "converged" and .status == "converged" and .escalation_reason == null and .counts.known == 1')"
 
   # The merge-time check: `known --verify` runs the checks of `known` on every known point again and writes nothing.
-  local pr7=https://github.com/acme/shop/pull/7
   pr_closes "$closes_task" "$task"
   cp "$repo/$S" "$tmp/verify-before"
   run_case 'verify passes when every known point still holds' 0 -- known --state "$S" --verify --pr "$pr7"
@@ -3365,10 +3366,8 @@ EOF
   run_case 'verify of a state with no known point passes' 0 -- known --state "$S" --verify --pr "$pr7" --pr "$pr7"
   check 'verify of a state with no known point checks none' "$(q '.checked == 0 and .urls == [] and .refused == []')"
 
+  local crit_id crit2_id mod2_id
   # A finding that a round first reports at the cap round is compared too, before the cap verdict takes effect.
-  local F_CRIT2 F_MOD2 crit_id crit2_id mod2_id
-  F_CRIT2="$(finding Critical 'Wrong tax' 'src/Foo/Tax.php:5' "$STRUCT" 'logic-trace — the tax skips the rate')"
-  F_MOD2="$(finding Moderate 'Long method' 'src/Foo/Long.php:3' "$STRUCT" 'rule-violation — the method is too long')"
   # cap_state <round-3 finding>... — rounds 1 and 2 report the Moderate F_STRUCT, round 3 reports only these.
   cap_state() {
     rm -f "$repo/$S"
@@ -3401,12 +3400,114 @@ EOF
   check 'the final evaluation opens the fix round and escalates nothing' "$(q '.verdict == "fix-round" and .status == "open" and .escalation_reason == null')"
   run_case 'a loop in a fix round still takes a known point' 0 -- known --state "$S" --finding "$mod2_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the long method.'
   check 'with every Moderate known the loop converges' "$(q '.verdict == "converged" and .status == "converged" and .counts.known == 2')"
+}
 
+# The known points: the closing keywords of a pull request, first half of the table.
+# shellcheck disable=SC2016
+self_test_known_rows_1() {
+  known_fixtures
+  known_rows_seed
+  # The pull request title reaches the merge commit and the squash commit, and the body the squash commit.
+  known_row refuse 'a pull request title that closes the linked issue' 'fix(orders): the total, fixes #12' 'fix: z' '' ''
+  known_row refuse 'a pull request title that closes it by gh-N' 'Fix the export, closes GH-12' 'fix: z' '' ''
+  known_row refuse 'a pull request body that closes the linked issue' 'feat: x' 'fix: z' '' 'Adds x. Resolves #12.'
+  known_row refuse 'a pull request body that closes it by its URL' 'feat: x' 'fix: z' '' 'Fixes: https://github.com/acme/shop/issues/12'
+  # The reference forms of a closing keyword.
+  known_row refuse 'a commit body that closes it by gh-N' 'feat: x' 'fix: z' 'Closes gh-12' ''
+  known_row refuse 'a commit headline that closes it by GH-N' 'feat: x' 'fix: y, fixes GH-12' '' ''
+  known_row refuse 'a commit that closes it by gh-N in a list' 'feat: x' 'fix: z' 'Closes #10, gh-12' ''
+  known_row refuse 'a commit that closes it by an http URL' 'feat: x' 'fix: z' 'Fixes: http://github.com/acme/shop/issues/12' ''
+  known_row refuse 'a commit that closes it by a www URL' 'feat: x' 'fix: z' 'Fixes https://www.github.com/acme/shop/issues/12' ''
+  known_row refuse 'a commit that closes it by its number with leading zeros' 'feat: x' 'fix: z' 'Closes #012' ''
+  known_row refuse 'a commit that closes it by an upper-case repository' 'feat: x' 'fix: z' 'Closes ACME/Shop#12' ''
+  # Several issues in one sentence, and a second keyword.
+  known_row refuse 'a commit that closes it third in a list with and' 'feat: x' 'fix: z' 'Closes #10, #11 and #12' ''
+  known_row refuse 'a commit that closes it after a comma and and' 'feat: x' 'fix: z' 'Fixes #10, and #12' ''
+  known_row refuse 'a commit that closes it after an ampersand' 'feat: x' 'fix: z' 'Resolves #10 & #12' ''
+  known_row refuse 'a commit that closes it with a second keyword' 'feat: x' 'fix: z' 'Closes #10, closes #12' ''
+  known_row refuse 'a commit that closes it on the next line' 'feat: x' 'fix: z' $'Closes\n#12' ''
+  local kw kwu
+  for kw in close closes closed fix fixes fixed resolve resolves resolved; do
+    kwu="$(printf '%s' "$kw" | LC_ALL=C tr '[:lower:]' '[:upper:]')"
+    known_row refuse "the keyword $kw" 'feat: x' 'fix: z' "$kw #12" ''
+    known_row refuse "the keyword $kwu with a colon" 'feat: x' 'fix: z' "$kwu: #12" ''
+    known_row refuse "the keyword $kw in the title of the pull request" "feat: x, $kw #12" 'fix: z' '' ''
+  done
+}
+
+# The known points: the closing keywords of a pull request, second half of the table.
+# shellcheck disable=SC2016
+self_test_known_rows_2() {
+  known_fixtures
+  known_rows_seed
+  # The loader cuts a commit headline of 74 or more characters at 69 characters plus an ellipsis and starts the body
+  # with an ellipsis and the rest. The closing keyword can stand across the cut, inside a word or between the words.
+  local ell=$'\xe2\x80\xa6'
+  known_row refuse 'a commit whose closing keyword stands across the headline cut inside the word' 'feat: x' "feat(orders): export every order of the shop into one archive file fi$ell" "${ell}xes #12 for the big shops" ''
+  known_row refuse 'a commit whose closing keyword stands across the headline cut before its reference' 'feat: x' "feat(orders): export every order of the shop into one archive file fixes $ell" "$ell#12 for the big shops" ''
+  known_row refuse 'a commit whose closing keyword ends the cut headline and whose reference starts the body' 'feat: x' "feat(orders): export every order of the shop into one archive file fixes$ell" "$ell #12" ''
+  known_row accept 'a cut headline that closes another number' 'feat: x' "feat(orders): export every order of the shop into one archive file fi$ell" "${ell}xes #13 for the big shops" ''
+  known_row accept 'a headline that ends in an ellipsis with no keyword' 'feat: x' "feat(orders): export every order of the shop into one archive file$ell" "${ell}for #12 and the big shops" ''
+  # A reference of the linked issue on the same line as a closing keyword, or on the next line, closes it whatever
+  # stands between the two: markup, brackets, a semicolon, the word issue, or text.
+  known_row refuse 'a Markdown link after the keyword' 'feat: x' 'fix: z' 'Fixes [#12](https://github.com/acme/shop/issues/12)' ''
+  known_row refuse 'a bold keyword' 'feat: x' 'fix: z' '**Fixes** #12' ''
+  known_row refuse 'a bold reference' 'feat: x' 'fix: z' 'Fixes **#12**' ''
+  known_row refuse 'an italic keyword' 'feat: x' 'fix: z' '_Fixes_ #12' ''
+  known_row refuse 'a reference in brackets' 'feat: x' 'fix: z' 'Fixes (#12)' ''
+  known_row refuse 'a reference after a semicolon' 'feat: x' 'fix: z' 'Closes #10; #12' ''
+  known_row refuse 'the word issue between keyword and reference' 'feat: x' 'fix: z' 'Closes issue #12' ''
+  known_row refuse 'a URL in angle brackets' 'feat: x' 'fix: z' 'Fixes <https://github.com/acme/shop/issues/12>' ''
+  known_row refuse 'a reference in brackets in the title' 'Closes (#12)' 'fix: z' '' ''
+  known_row refuse 'a bold keyword in the pull request body' 'feat: x' 'fix: z' '' '**Closes** #12'
+  known_row refuse 'a Markdown link in the pull request body' 'feat: x' 'fix: z' '' 'Fixes [#12](https://github.com/acme/shop/issues/12)'
+  known_row refuse 'a keyword and a reference with text between them' 'feat: x' 'fix: z' 'Resolves the shipping total in the export, see #12' ''
+  known_row refuse 'a reference on the line after the keyword' 'feat: x' 'fix: z' $'Fixes:\n\n#12' ''
+  known_row refuse 'a reference on the line after a keyword in a list' 'feat: x' 'fix: z' $'- Closes\n- #12' ''
+  # Every closing keyword of a line reaches its reference, the first one and each later one, across a blank line too.
+  known_row refuse 'a second keyword on the line, a blank line, and the reference in a commit body' 'feat: x' 'fix: z' $'Fixes the export; closes\n\n#12' ''
+  known_row refuse 'a second keyword on the line, a blank line, and the reference in the pull request body' 'feat: x' 'fix: z' '' $'Fixes the export, closes\n\n#12'
+  known_row refuse 'a second keyword and the reference apart by two U+2028 separators' 'feat: x' 'fix: z' $'Fixes the export; closes\xe2\x80\xa8\xe2\x80\xa8#12' ''
+  known_row refuse 'a second keyword at the end of a commit headline and the reference in its body' 'feat: x' 'fix(export): the total; closes' '#12' ''
+  known_row refuse 'a second keyword that holds the reference against its own line start' 'feat: x' 'fix: z' 'Closes the total, then fixes#12' ''
+  known_row refuse 'a pull request URL of the number of the linked issue' 'feat: x' 'fix: z' 'Fixes https://github.com/acme/shop/pull/12' ''
+  known_row accept 'a second keyword and a blank line before text with no reference' 'feat: x' 'fix: z' $'Fixes the export; closes\n\nSee the thread.' ''
+  known_row accept 'a pull request URL of another number' 'feat: x' 'fix: z' 'Fixes https://github.com/acme/shop/pull/13' ''
+  # The default merge commit message names the branch.
+  known_row refuse 'a branch named after a keyword and the number' 'feat: x' 'fix: z' '' '' 'acme/fixes#12'
+  known_row refuse 'a branch with a keyword and the number with leading zeros' 'feat: x' 'fix: z' '' '' 'fix/gh-0012-export'
+  known_row accept 'a branch with a keyword and another number' 'feat: x' 'fix: z' '' '' 'acme/fixes#13'
+  known_row accept 'a branch with the number and no keyword' 'feat: x' 'fix: z' '' '' 'feat/gh-12-export'
+  known_row accept 'a branch whose word only contains a keyword' 'feat: x' 'fix: z' '' '' 'bugfix/prefix-12-fixture'
+  known_row accept 'a keyword and the number on lines apart' 'feat: x' 'fix: z' $'Fixes the export total.\n\nSee the discussion in #12.' ''
+  known_row accept 'a cross-repository reference after a keyword' 'feat: x' 'fix: z' 'Fixes other/repo#12' ''
+  known_row accept 'a cross-repository URL after a keyword in the title' 'Fixes https://github.com/other/repo/issues/12' 'fix: z' '' ''
+  # What closes nothing: another number, another repository, a word that only ends in a keyword, a keyword with no
+  # reference, and a reference with no keyword.
+  known_row accept 'a closing keyword for another number' 'feat: x' 'fix: z' 'Closes #123. Closes gh-1.' ''
+  known_row accept 'a closing keyword for an issue of another repository' 'feat: x' 'fix: z' 'Fixes evil/x#12 and https://github.com/evil/x/issues/12' ''
+  known_row accept 'a word that only ends in a keyword' 'feat: x, bugfix #12' 'fix: z' 'Prefix #12, unresolved gh-12' ''
+  known_row accept 'a reference without a keyword in the title and the body' 'feat: x (#12)' 'fix: z' 'See gh-12.' 'Related to #12.'
+  # A long text with no match ends: the pattern has no catastrophic backtracking.
+  known_row accept 'a long list of references that never reaches the linked issue' 'feat: x' 'fix: z' "Closes $(printf '#1, %.0s' {1..4000})#13" ''
+  known_row accept 'a long list of lines that each hold a keyword and no reference to the linked issue' 'feat: x' 'fix: z' "$(printf 'Fixes\n\n%.0s' {1..4000}; printf '#13')" ''
+}
+
+# The known points: every round and every evaluation checks each known point again.
+# shellcheck disable=SC2016
+self_test_known_pair() {
+  known_fixtures
+  local mod2_id case_args label
   # Every round, and every evaluation, checks each known point again with the checks of `known`. A point whose
   # check fails now, a failed load included, is open again, and the round counts it.
   # known_pair — round 1 reports F_STRUCT and F_MOD2; both are known points of the default fixture #12.
   report "$tmp/p1.md" 1 "$F_STRUCT" "$F_MOD2"
   report "$tmp/p2.md" 2 "$F_STRUCT" "$F_MOD2"
+  # The id of the second Moderate is the one its report gets in the loop state.
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
+  (cd "$repo" && "$script" record --state "$S" --input "$tmp/p1.md" >/dev/null)
+  mod2_id="$(jq -r '.findings[] | select(.file == "src/Foo/Long.php") | .finding_id' "$repo/$S")"
   known_pair() {
     gh_issue 10 OWNER OPEN maintainer
     gh_issue 12 OWNER OPEN maintainer
@@ -3460,7 +3561,12 @@ EOF
   check 'a JIRA known point whose issue is resolved is open again' "$([[ "$(pair_status)" == 'confirmed known' ]] && echo 0 || echo 1)"
   gh_issue 10 OWNER OPEN maintainer
   gh_issue 12 OWNER OPEN maintainer
+}
 
+# The known points that a report changes, then the cap and the threshold, the late reports, and the recovery of a loop.
+# shellcheck disable=SC2016
+self_test_known_marked() {
+  known_fixtures
   # A known point stays known only while the report of its identity is the finding that was marked. Any other
   # report of the identity, a second defect merged into it and a security flag included, opens it again for a new
   # comparison.
@@ -3538,10 +3644,7 @@ EOF
   run_case 'a fresh record agrees with the full state' 0 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD" --record "$tmp/known-record.md"
   printf '\n2. **Security point** — **Linked issue:** %s\n' "$known_issue" >>"$tmp/known-record.md"
   run_case 'a hand-added decision with the same URL is refused' 4 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD" --record "$tmp/known-record.md"
-  unset FIXED_KNOWN_HEAD PR_BASE
-  # The links stand only for the reach rows. A later section scans the whole tree of its own base and head.
-  git -C "$repo" rm -q app/Http/OrdersLink.php app/Http/AddedLink.php app/HttpLink
-  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m 'remove the link fixtures'
+  known_fixtures_retire
 
   # --- the cap and the threshold: default branch only, range-checked ---------------------------------------
   manifest '{ "review": { "max-iterations": 2, "blocking-threshold": "medium" } }'
@@ -3603,7 +3706,6 @@ EOF
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
   (cd "$repo" && "$script" record --state "$S" --input "$tmp/k1.md" >/dev/null)
-  printf 'src/View/Render.php\n' >"$tmp/changed-render"
   report "$tmp/k1e.md" 2
   run_case 'a security round that fixes the finding is recorded' 0 -- record --state "$S" --input "$tmp/k1e.md" --changed-files "$tmp/changed-render"
   check 'a security finding fixed in a security round converges the loop' "$(q '.verdict == "converged" and .iteration == 2 and .counts.resolved == 1')"
@@ -3876,7 +3978,13 @@ EOF
   run_case 'a dismissed security finding in a recovered state is invalid' 3 -- evaluate --state "$S"
   jq -c '.status = "converged" | .rounds = [] | .iteration = 0 | .transitions = [] | .findings = []' "$tmp/edited" >"$repo/$S"
   run_case 'a state that claims convergence without a round is invalid' 3 -- evaluate --state "$S"
+}
 
+# The broad review, the depth of a later round, the S1-S3 assessment, and the untrusted input.
+# shellcheck disable=SC2016
+self_test_broad() {
+  known_fixtures
+  known_fixtures_retire
   # --- scenario 12: the broad review -----------------------------------------------------------------------
   rm -f "$repo/$S"
   (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
@@ -4217,18 +4325,31 @@ EOF
   cp "$tmp/open-fix.json" "$tmp/pr-8.json"
   git -C "$head_tree" update-index --assume-unchanged .gitignore
   run_case 'a worktree that can hide changes fails verification' 4 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD"
-
-  if [[ "$failures" -gt 0 ]]; then
-    echo "review-state self-test: $failures failure(s)" >&2
-    return 4
-  fi
-  echo 'review-state self-test: PASS'
-  return 0
 }
+
+# self_test [<part>] - one part, or every part. Each part runs in a subshell with its own copy of the fixtures.
+self_test() {
+  local only="${1:-}" part ran=0
+  for part in "${SELF_TEST_PARTS[@]}"; do
+    if [[ -z "$only" || "$only" == "$part" ]]; then
+      (self_test_part "$part")
+      ran=1
+    fi
+  done
+  if [[ "$ran" -eq 0 ]]; then
+    echo "$PROG: unknown self-test part '$only'" >&2
+    return 2
+  fi
+}
+
+if [[ "${1:-}" == '--self-test-parts' ]]; then
+  printf '%s\n' "${SELF_TEST_PARTS[@]}"
+  exit 0
+fi
 
 if [[ "${1:-}" == '--self-test' ]]; then
   require_tools
-  self_test
+  self_test "${2:-}"
   exit $?
 fi
 
