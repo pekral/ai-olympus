@@ -1476,14 +1476,15 @@ cmd_resolve() {
 
 # --- self-test ------------------------------------------------------------------------------------------
 
-# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
-# `--self-test` runs them all; scripts/run-shell-self-tests.sh lists them with `--self-test-parts`.
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(posting failures screenshots)
 
 # The helpers that self_test defines are called by the part functions below, which run in its scope.
 # shellcheck disable=SC2329
 self_test() {
-  local script tmp bin failures=0 checks=0 only="${1:-}" part ran=0
+  local script tmp bin failures=0 checks=0 only="${1:-}"
+  self_test_check_part "$only" || return 2
   script="$HERE/$(basename "${BASH_SOURCE[0]}")"
   tmp="$(mktemp -d)"
   TMP_ROOT="$tmp"
@@ -1710,16 +1711,7 @@ The value reaches the page unescaped.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.'
 
 
-  for part in "${SELF_TEST_PARTS[@]}"; do
-    if [[ -z "$only" || "$only" == "$part" ]]; then
-      "self_test_${part//-/_}"
-      ran=1
-    fi
-  done
-  if [[ "$ran" -eq 0 ]]; then
-    echo "$PROG: unknown self-test part '$only'" >&2
-    return 2
-  fi
+  self_test_run_parts "$only"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "self-test: $failures of $checks checks failed" >&2
@@ -3154,7 +3146,7 @@ main() {
       return 0
       ;;
     --self-test-parts)
-      printf '%s\n' "${SELF_TEST_PARTS[@]}"
+      self_test_list_parts
       return 0
       ;;
     check-mirror)
@@ -3191,5 +3183,13 @@ main() {
     cmd_resolve "$@"
   fi
 }
+
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=../../../skills/_shared/self-test-parts.sh
+  source "$SKILL_ROOT/_shared/self-test-parts.sh"
+  ;;
+esac
 
 main "$@"
