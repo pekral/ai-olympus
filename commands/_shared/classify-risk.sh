@@ -24,7 +24,8 @@
 #                    [--gate green|not-green] [--interactive met|gap|not-run]
 #                    [--assignment <path>] [--ignore-assignment]
 #                    [--floor <tier>] [--override <tier>]
-#   classify-risk.sh --self-test
+#   classify-risk.sh --self-test [<part>]
+#   classify-risk.sh --self-test-parts
 #
 #   --files       newline-separated list of changed paths (`-` reads stdin),
 #                 normally `git diff --name-only <base>..<head>`. When given,
@@ -316,7 +317,8 @@ Usage: classify-risk.sh [--files <path|->] [--assignment <path>]
                         [--gate green|not-green] [--interactive met|gap|not-run]
                         [--assignment <path>] [--ignore-assignment]
                         [--floor <tier>] [--override <tier>]
-       classify-risk.sh --self-test
+       classify-risk.sh --self-test [<part>]
+       classify-risk.sh --self-test-parts
 
 Prints key=value lines: tier, score, basis, files, override, forced, floor,
 and one signal= line per fired signal. --merge-risk prints merge-risk,
@@ -1845,10 +1847,16 @@ cleanup_self_test() {
   return 0
 }
 
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
+SELF_TEST_PARTS=(routing merge-risk low-risk-paths low-risk-rules)
+
 # The merge-risk fixtures are PHP source lines, so their `$` stays literal in single quotes.
-# shellcheck disable=SC2016
+# The helpers that self_test defines are called by the part functions below, which run in its scope.
+# shellcheck disable=SC2016,SC2329
 self_test() {
-  local failures=0 script
+  local failures=0 script only="${1:-}"
+  self_test_check_part "$only" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
   SELF_TEST_TMP="$(mktemp -d)"
   trap cleanup_self_test EXIT
@@ -1936,6 +1944,102 @@ self_test() {
     fi
   }
 
+  # `manifest_repo <dir> <json>` makes a repository whose default branch carries <json> as its composer.json.
+  manifest_repo() {
+    local dir="$1" json="$2"
+    mkdir -p "$dir"
+    git -C "$dir" init -q
+    printf '%s\n' "$json" >"$dir/composer.json"
+    git -C "$dir" add -A
+    git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m manifest
+    git -C "$dir" update-ref refs/remotes/origin/master HEAD
+    git -C "$dir" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+  }
+
+  # `newfile <path> <added line>...` prints the git diff that adds one new file.
+  newfile() {
+    local file="$1"
+    shift
+    printf 'diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%s @@\n' \
+      "$file" "$file" "$file" "$#"
+    printf '+%s\n' "$@"
+  }
+  writediff() {
+    local target
+    target="$(mktemp "$tmp/diff.XXXXXX")" || return 1
+    cat >"$target"
+    printf '%s' "$target"
+  }
+  write_large_lock() {
+    local target="$1" first_version="$2" index separator="" version
+    {
+      printf '{"packages":['
+      for ((index = 0; index < 20000; index++)); do
+        version='1.0.0'
+        [[ "$index" -ne 0 ]] || version="$first_version"
+        printf '%s{"name":"vendor/package-%05d","version":"%s"}' "$separator" "$index" "$version"
+        separator=','
+      done
+      printf '],"packages-dev":[]}'
+    } >"$target"
+  }
+  local verified=(--coverage ok --gate green --assignment "$tmp/clear.txt")
+  local fix migration_drop migration_empty migration_create
+  fix="$({
+    newfile 'src/Formatter.php' '<?php' "return trim(\$value);"
+    newfile 'tests/Unit/FormatterTest.php' 'Order::create(["id" => 1]);' "Mail::to(\$user)->send(new Welcome());"
+  } | writediff)"
+  migration_drop="$(newfile 'database/migrations/2026_01_01_drop_legacy.php' \
+    'public function up(): void' '{' "    Schema::table(\"orders\", function (Blueprint \$table) {" \
+    "        \$table->dropColumn(\"legacy\");" '    });' '}' | writediff)"
+  migration_empty="$(newfile 'database/migrations/2026_01_01_add_note.php' \
+    'public function up(): void' '{' "    Schema::table(\"orders\", fn (Blueprint \$table) => \$table->string(\"note\"));" '}' \
+    'public function down(): void' '{' '    // irreversible' '}' | writediff)"
+  migration_create="$(newfile 'database/migrations/2026_01_01_create_orders.php' \
+    'public function up(): void' '{' "    Schema::create(\"orders\", function (Blueprint \$table) {" "        \$table->id();" '    });' '}' \
+    'public function down(): void' '{' '    Schema::dropIfExists("orders");' '}' | writediff)"
+
+  # A header-only entry of a diff carries no `+++` line: a pure rename, a binary
+  # file, and a mode-only change still reach the impact tier and the rollback signals.
+  renamediff() {
+    printf 'diff --git a/%s b/%s\nsimilarity index 100%%\nrename from %s\nrename to %s\n' "$1" "$2" "$1" "$2"
+  }
+  # `fixat <path>` is the tested fix of `$fix`, with its production file at <path>.
+  fixat() {
+    {
+      newfile "$1" '<?php' "return trim(\$value);"
+      newfile 'tests/Unit/FormatterTest.php' "\$this->assertSame('a', trim(' a'));"
+    } | writediff
+  }
+  # The low-risk verdict needs a project that opted in through the default-branch manifest. The scratch
+  # repository holds the manifest, and a base tree with symlinks at instruction names.
+  local lr="$tmp/lowrisk" lr_base
+  mkdir -p "$lr/src" "$lr/resources/ai/guidelines"
+  printf 'guide\n' >"$lr/src/guide.md"
+  printf 'core\n' >"$lr/resources/ai/guidelines/core.md"
+  printf 'hop\n' >"$lr/resources/ai/hop.md"
+  ln -s src/guide.md "$lr/CLAUDE.md"
+  ln -s resources/ai "$lr/.ai"
+  ln -s src/hop "$lr/AGENTS.md"
+  ln -s ../resources/ai/hop.md "$lr/src/hop"
+  manifest_repo "$lr" '{ "extra": { "ai-olympus": { "merge": { "low-risk-path": true }, "risk": { "critical-paths": ["^src/Billing/", "(^|/)secrets/"] } } } }'
+  lr_base="$(git -C "$lr" rev-parse HEAD)"
+  local lowrisk=(--merge-risk --base "$lr_base" --ignore-assignment --coverage ok --gate green)
+
+  self_test_run_parts "$only"
+
+  if [[ "$failures" -gt 0 ]]; then
+    echo "classify-risk self-test: $failures failure(s)" >&2
+    return 4
+  fi
+  echo 'classify-risk self-test: PASS'
+  return 0
+}
+
+# The routing tier: the scenarios of the routing contract, the assignment, clarity, and the project critical paths.
+# Reads the helpers and counters of self_test, which calls it.
+# shellcheck disable=SC2016
+self_test_routing() {
   # --- The scenarios the routing contract is required to cover ---------------
 
   # 1. Documentation-only change: a README typo must not buy a review pass.
@@ -2175,16 +2279,6 @@ TEXT
       'skills/unslop/LICENSE' 'CHANGELOG.md')" --assignment "$tmp/clear.txt"
 
   # --- Project-declared critical paths ---------------------------------------
-  manifest_repo() {
-    local dir="$1" json="$2"
-    mkdir -p "$dir"
-    git -C "$dir" init -q
-    printf '%s\n' "$json" >"$dir/composer.json"
-    git -C "$dir" add -A
-    git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m manifest
-    git -C "$dir" update-ref refs/remotes/origin/master HEAD
-    git -C "$dir" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
-  }
 
   expect_tier 'without a manifest a deploy descriptor is STANDARD' STANDARD \
     --files "$(writefiles 'serverless-bref2.yml')" --assignment "$tmp/clear.txt"
@@ -2220,51 +2314,13 @@ TEXT
   expect_line 'the unparsable manifest names its own signal' 'project-critical-path|manifest-unreadable' \
     --files "$(writefiles 'serverless.yml')" --assignment "$tmp/clear.txt"
   cd "$tmp"
+}
 
+# The merge scope and the merge-risk grade: the rollback, impact, and verification signals.
+# Reads the helpers and counters of self_test, which calls it.
+# shellcheck disable=SC2016
+self_test_merge_risk() {
   # --- Merge-risk mode -------------------------------------------------------
-  # `newfile <path> <added line>...` prints the git diff that adds one new file.
-  newfile() {
-    local file="$1"
-    shift
-    printf 'diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%s @@\n' \
-      "$file" "$file" "$file" "$#"
-    printf '+%s\n' "$@"
-  }
-  writediff() {
-    local target
-    target="$(mktemp "$tmp/diff.XXXXXX")" || return 1
-    cat >"$target"
-    printf '%s' "$target"
-  }
-  write_large_lock() {
-    local target="$1" first_version="$2" index separator="" version
-    {
-      printf '{"packages":['
-      for ((index = 0; index < 20000; index++)); do
-        version='1.0.0'
-        [[ "$index" -ne 0 ]] || version="$first_version"
-        printf '%s{"name":"vendor/package-%05d","version":"%s"}' "$separator" "$index" "$version"
-        separator=','
-      done
-      printf '],"packages-dev":[]}'
-    } >"$target"
-  }
-  local verified=(--coverage ok --gate green --assignment "$tmp/clear.txt")
-  local fix migration_drop migration_empty migration_create
-  fix="$({
-    newfile 'src/Formatter.php' '<?php' "return trim(\$value);"
-    newfile 'tests/Unit/FormatterTest.php' 'Order::create(["id" => 1]);' "Mail::to(\$user)->send(new Welcome());"
-  } | writediff)"
-  migration_drop="$(newfile 'database/migrations/2026_01_01_drop_legacy.php' \
-    'public function up(): void' '{' "    Schema::table(\"orders\", function (Blueprint \$table) {" \
-    "        \$table->dropColumn(\"legacy\");" '    });' '}' | writediff)"
-  migration_empty="$(newfile 'database/migrations/2026_01_01_add_note.php' \
-    'public function up(): void' '{' "    Schema::table(\"orders\", fn (Blueprint \$table) => \$table->string(\"note\"));" '}' \
-    'public function down(): void' '{' '    // irreversible' '}' | writediff)"
-  migration_create="$(newfile 'database/migrations/2026_01_01_create_orders.php' \
-    'public function up(): void' '{' "    Schema::create(\"orders\", function (Blueprint \$table) {" "        \$table->id();" '    });' '}' \
-    'public function down(): void' '{' '    Schema::dropIfExists("orders");' '}' | writediff)"
-
   # A static-analysis baseline/configuration and a constrained dependency update
   # are not application code. The scope remains focused, and the merge grade can
   # be low only after the normal verification inputs are green.
@@ -2777,11 +2833,6 @@ TEXT
   expect_line 'without the manifest key no call is a bulk call' 'merge-risk=low' \
     --merge-risk --diff "$fan_out" "${verified[@]}"
 
-  # A header-only entry of a diff carries no `+++` line: a pure rename, a binary
-  # file, and a mode-only change still reach the impact tier and the rollback signals.
-  renamediff() {
-    printf 'diff --git a/%s b/%s\nsimilarity index 100%%\nrename from %s\nrename to %s\n' "$1" "$2" "$1" "$2"
-  }
   expect_line 'a pure-renamed migration forces CRITICAL like --files' 'forced=migrations-data-loss' \
     --merge-risk --diff "$(renamediff 'database/migrations/2026_01_01_old.php' 'database/migrations/2026_01_02_new.php' | writediff)" "${verified[@]}"
   expect_line 'a pure-renamed migration is graded CRITICAL' 'tier=CRITICAL' \
@@ -2839,31 +2890,15 @@ TEXT
     --merge-risk --diff "$(newfile 'app/Repositories/OrderRepository.php' "return DB::delete('delete from orders where id = 1');" | writediff)" "${verified[@]}"
 
   expect_line 'a diff on stdin is accepted' 'merge-risk=low' --merge-risk --diff - "${verified[@]}" <"$fix"
+}
 
+# The low-risk merge path, first part: the allowed paths and the paths outside the allowed set.
+# Reads the helpers and counters of self_test, which calls it.
+# shellcheck disable=SC2016
+self_test_low_risk_paths() {
   # The low-risk merge verdict is an allow-list: yes needs a FAST tier from the diff alone, ok
   # verification, a cheap rollback, and every path inside the allowed set.
-  # `fixat <path>` is the tested fix of `$fix`, with its production file at <path>.
-  fixat() {
-    {
-      newfile "$1" '<?php' "return trim(\$value);"
-      newfile 'tests/Unit/FormatterTest.php' "\$this->assertSame('a', trim(' a'));"
-    } | writediff
-  }
-  # The low-risk verdict needs a project that opted in through the default-branch manifest. The scratch
-  # repository holds the manifest, and a base tree with symlinks at instruction names.
-  local lr="$tmp/lowrisk" lr_base
-  mkdir -p "$lr/src" "$lr/resources/ai/guidelines"
-  printf 'guide\n' >"$lr/src/guide.md"
-  printf 'core\n' >"$lr/resources/ai/guidelines/core.md"
-  printf 'hop\n' >"$lr/resources/ai/hop.md"
-  ln -s src/guide.md "$lr/CLAUDE.md"
-  ln -s resources/ai "$lr/.ai"
-  ln -s src/hop "$lr/AGENTS.md"
-  ln -s ../resources/ai/hop.md "$lr/src/hop"
-  manifest_repo "$lr" '{ "extra": { "ai-olympus": { "merge": { "low-risk-path": true }, "risk": { "critical-paths": ["^src/Billing/", "(^|/)secrets/"] } } } }'
-  lr_base="$(git -C "$lr" rev-parse HEAD)"
   cd "$lr"
-  local lowrisk=(--merge-risk --base "$lr_base" --ignore-assignment --coverage ok --gate green)
   expect_line 'a tested fix inside the allowed set merges on the low-risk path' 'low-risk-merge=yes' \
     "${lowrisk[@]}" --diff "$fix"
   expect_line 'an eligible low-risk path is observed as a candidate' 'low-risk-observation=eligible' \
@@ -2891,6 +2926,14 @@ TEXT
       "${lowrisk[@]}" --diff "$(fixat "$blocked_path")"
     expect_line "the outside path $blocked_path is named" 'low-risk-excluded=' "${lowrisk[@]}" --diff "$(fixat "$blocked_path")"
   done
+}
+
+# The low-risk merge path, second part: the excluded paths, the entry shapes, verification, the opt-in, real git
+# diffs, and the input handling. Reads the helpers and counters of self_test, which calls it.
+# shellcheck disable=SC2016
+self_test_low_risk_rules() {
+  local blocked_path
+  cd "$lr"
   for blocked_path in 'src/InstallerProjectSettings.php' 'src/ComposerPlugin.php' 'src/InstallerFileCopier.php' 'tests/Pest.php' \
     'tests/phpunit.xml.dist' 'src/phpstan.neon' 'tests/x y/CLAUDE.md' 'src/.claude/a.php' 'tests/Fixtures/.github/x.php' 'app/Agents.md' \
     'resources/CLAUDE.md' 'src/composer.json' 'tests/bootstrap.php' 'src/gemini.md' 'resources/package.json' 'tests/rector.php' \
@@ -3098,17 +3141,26 @@ TEXT
   expect_line 'a needle at the top of an output larger than a pipe' 'tier=FAST' \
     --files "$(writefiles 'README.md')" --assignment "$tmp/clear.txt"
   script="$real_script"
-
-  if [[ "$failures" -gt 0 ]]; then
-    echo "classify-risk self-test: $failures failure(s)" >&2
-    return 4
-  fi
-  echo 'classify-risk self-test: PASS'
-  return 0
 }
 
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=skill-path.sh
+  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/skill-path.sh"
+  SKILL_ROOT="$(command_skill_root)" || exit 3
+  # shellcheck source=../../skills/_shared/self-test-parts.sh
+  . "$SKILL_ROOT/_shared/self-test-parts.sh"
+  ;;
+esac
+
+if [[ "${1:-}" == "--self-test-parts" ]]; then
+  self_test_list_parts
+  exit 0
+fi
+
 if [[ "${1:-}" == "--self-test" ]]; then
-  self_test
+  self_test "${2:-}"
   exit $?
 fi
 

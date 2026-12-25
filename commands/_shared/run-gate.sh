@@ -74,7 +74,8 @@
 # Usage
 #   run-gate.sh --tier full|pr [--actor <name>]
 #   run-gate.sh --exclusive [--resource <name>]... --command "<command>" [--command "<command>"]...
-#   run-gate.sh --self-test
+#   run-gate.sh --self-test [<part>]
+#   run-gate.sh --self-test-parts
 #
 # Output (stdout): one JSON document with status, tier, tree, record, log, reason.
 #
@@ -97,7 +98,8 @@ usage() {
   cat >&2 <<'EOF'
 Usage: run-gate.sh --tier full|pr [--actor <name>]
        run-gate.sh --exclusive [--resource <name>]... --command "<command>" [--command "<command>"]...
-       run-gate.sh --self-test
+       run-gate.sh --self-test [<part>]
+       run-gate.sh --self-test-parts
 
 Runs the manifest gate of the tier once per git tree, under the test-services lock of the
 project, and writes a record that verify-gate.sh accepts. Exit 0 passed, 4 failed, 5 not
@@ -347,6 +349,10 @@ run_gate() {
   emit passed 0
 }
 
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
+SELF_TEST_PARTS=(records exclusive machine resources manifest)
+
 SELF_TEST_TMP=""
 # Reached only through `trap cleanup_self_test EXIT`; ShellCheck does not credit a trap as an
 # invocation (SC2317, and SC2329 in 0.11), so both are suppressed.
@@ -356,8 +362,11 @@ cleanup_self_test() {
   return 0
 }
 
+# The helpers that self_test defines are called by the part functions below, which run in its scope.
+# shellcheck disable=SC2329
 self_test() {
-  local failures=0 script
+  local failures=0 script only="${1:-}"
+  self_test_check_part "$only" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
   SELF_TEST_TMP="$(mktemp -d)"
   trap cleanup_self_test EXIT
@@ -403,6 +412,101 @@ self_test() {
   tree="$(git -C "$project" rev-parse 'HEAD^{tree}')"
   record="$project/.claude/run/gates/$tree.full.json"
 
+  # The fixtures of the --exclusive and resource parts: a project with no gate, and a worktree of it.
+  local plain="$tmp/plain" plain_worktree="$tmp/plain-worktree"
+  gate_selftest_project "$plain" "{ \"extra\": { \"ai-olympus\": { $base } } }"
+  git -C "$plain" worktree add -q --detach "$plain_worktree"
+
+  # --- Helpers of the resource checks: a command waits only for a command that uses the same resource ---
+  # No check below depends on how long a run takes to start. A run that must overlap another waits for a
+  # file that only the other run writes, and a run that must wait is released only after it printed its wait
+  # message, so a slow machine changes how long the self-test takes and never what it proves.
+  #
+  # A background run of the gate-barrier stub in <dir> with the resource flags after the four arguments. The
+  # stub writes <signal> as it starts and waits up to 20 s for <wait_for>. `exec` makes the PID of the job
+  # the PID of the wrapper, which the holder files record. The stderr of the wrapper goes to <err>.
+  barrier_run() {
+    local err="$1" dir="$2" signal="$3" wait_for="$4"
+    shift 4
+    (cd "$dir" && GATE_SELFTEST_SIGNAL="$signal" GATE_SELFTEST_WAIT_FOR="$wait_for" exec "$script" --exclusive "$@" --command 'vendor/bin/gate-barrier' >/dev/null 2>"$err") &
+  }
+  # Wait up to ten seconds until a file exists, or holds a text.
+  wait_for_file() {
+    local file="$1" text="${2:-}" tries=0
+    until [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]] || [[ "$tries" -ge 100 ]]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+    [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]]
+  }
+  # The most stub runs that ran at the same time, from the start and end lines in the call log.
+  max_running() {
+    awk '/^span-start/ { n++; if (n > m) m = n } /^span-end/ { n-- } END { print m + 0 }' "$GATE_SELFTEST_CALLS"
+  }
+  # The lock directory a resource of the project in <dir> takes (a cpu lock takes its slot as the third argument).
+  lock_of() {
+    (cd "$1" && gate_resource_lock_path "$2" "${3:-1}")
+  }
+  # A lock directory that a live process holds: the self-test shell itself, or the process in the second argument.
+  live_lock() {
+    mkdir -p "$1"
+    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "${2:-$$}" "$(gate_now)" "$(date +%s)" >"$1/holder"
+  }
+  # Run A holds its locks and waits for a file that only run B writes. B starts after A holds, and finishes at
+  # once. The check passes when A saw the file, so B ran while A held its locks. A run that B had to wait for
+  # never writes it, and A ends after its 20 s wait without seeing it.
+  #   overlap_of <dir A> "<flags A>" <dir B> "<flags B>"
+  overlap_of() {
+    local -a flags_a flags_b
+    local pid_a pid_b
+    read -r -a flags_a <<<"$2"
+    read -r -a flags_b <<<"$4"
+    rm -f "$tmp/barrier.a" "$tmp/barrier.b"
+    : >"$GATE_SELFTEST_CALLS"
+    barrier_run "$tmp/overlap-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.b" ${flags_a[@]+"${flags_a[@]}"}
+    pid_a=$!
+    wait_for_file "$tmp/barrier.a" || true
+    barrier_run "$tmp/overlap-b.err" "$3" "$tmp/barrier.b" '' ${flags_b[@]+"${flags_b[@]}"}
+    pid_b=$!
+    wait "$pid_a" || true
+    wait "$pid_b" || true
+    [[ "$(gate_selftest_calls barrier-met)" -eq 1 && "$(gate_selftest_calls span-start)" -eq 2 && "$(sed -n '1,2p' "$GATE_SELFTEST_CALLS" | grep -c '^span-start')" -eq 2 ]]
+  }
+  # Run A holds its locks until the self-test releases it. B starts after A holds, and must wait: the self-test
+  # releases A only after B printed its wait message. The check passes when B ran after A ended.
+  #   serial_of <dir A> "<flags A>" <dir B> "<flags B>"
+  serial_of() {
+    local -a flags_a flags_b
+    local pid_a pid_b waited=0
+    read -r -a flags_a <<<"$2"
+    read -r -a flags_b <<<"$4"
+    rm -f "$tmp/barrier.a" "$tmp/barrier.release"
+    : >"$GATE_SELFTEST_CALLS"
+    barrier_run "$tmp/serial-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.release" ${flags_a[@]+"${flags_a[@]}"}
+    pid_a=$!
+    wait_for_file "$tmp/barrier.a" || true
+    barrier_run "$tmp/serial-b.err" "$3" '' '' ${flags_b[@]+"${flags_b[@]}"}
+    pid_b=$!
+    wait_for_file "$tmp/serial-b.err" 'waiting for the' && waited=1
+    : >"$tmp/barrier.release"
+    wait "$pid_a" || true
+    wait "$pid_b" || true
+    [[ "$waited" -eq 1 && "$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')" == 'span-start span-end span-start span-end ' ]]
+  }
+
+  self_test_run_parts "$only"
+
+  if [[ "$failures" -gt 0 ]]; then
+    echo "run-gate self-test: $failures failure(s)" >&2
+    return 4
+  fi
+  echo 'run-gate self-test: PASS'
+  return 0
+}
+
+# The gate record, its take-over, one gate run per tree, the machine lock, and the lock across worktrees.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_records() {
   # --- A passing run writes the record and the log ----------------------------
   code=0; run_in "$project" --tier full --actor donatello || code=$?
   check 'a passing gate writes a record and a log' \
@@ -565,11 +669,13 @@ SH
   code=0; run_in "$worktree" --tier full || code=$?
   check 'a lock left by a dead holder in another worktree is reclaimed' \
     "$([[ "$code" -eq 0 && "$(gate_selftest_calls span-start)" -eq 1 && ! -e "$MLOCK" ]] && echo pass)"
+}
 
+# --exclusive: a command the manifest does not name, the reclaim of a dead holder, and the usage errors.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_exclusive() {
+  local first second first_code=0 second_code=0 spans dead
   # --- --exclusive serialises a command the manifest does not name ---------------
-  local plain="$tmp/plain" plain_worktree="$tmp/plain-worktree"
-  gate_selftest_project "$plain" "{ \"extra\": { \"ai-olympus\": { $base } } }"
-  git -C "$plain" worktree add -q --detach "$plain_worktree"
   : >"$GATE_SELFTEST_CALLS"
   code=0; run_in "$plain" --tier full || code=$?
   check 'a manifest without a gate exits 5 and --exclusive is the route that still serialises' "$([[ "$code" -eq 5 ]] && echo pass)"
@@ -705,7 +811,12 @@ RECLAIMER
   check '--exclusive without a command is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
   code=0; run_in "$plain" --exclusive --tier full --command 'vendor/bin/gate-ok' || code=$?
   check '--exclusive together with --tier is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
+}
 
+# One lock for the whole machine across projects, the targeted checks, and the lock of each resource and the CPU
+# slots. Reads the helpers and counters of self_test, which calls it.
+self_test_machine() {
+  local first second first_code=0 second_code=0 spans
   # --- One lock for the whole machine: two projects, and the targeted checks ------------
   : >"$GATE_SELFTEST_CALLS"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
@@ -749,84 +860,7 @@ RECLAIMER
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls span-start)" -eq 0 && "$(jq -r .status "$tmp/targeted.out")" == locked ]] && echo pass)"
   rm -rf "$MLOCK"
 
-  # --- One lock per resource: a command waits only for a command that uses the same resource -------
-  # No check below depends on how long a run takes to start. A run that must overlap another waits for a
-  # file that only the other run writes, and a run that must wait is released only after it printed its wait
-  # message, so a slow machine changes how long the self-test takes and never what it proves.
-  #
-  # A background run of the gate-barrier stub in <dir> with the resource flags after the four arguments. The
-  # stub writes <signal> as it starts and waits up to 20 s for <wait_for>. `exec` makes the PID of the job
-  # the PID of the wrapper, which the holder files record. The stderr of the wrapper goes to <err>.
-  barrier_run() {
-    local err="$1" dir="$2" signal="$3" wait_for="$4"
-    shift 4
-    (cd "$dir" && GATE_SELFTEST_SIGNAL="$signal" GATE_SELFTEST_WAIT_FOR="$wait_for" exec "$script" --exclusive "$@" --command 'vendor/bin/gate-barrier' >/dev/null 2>"$err") &
-  }
-  # Wait up to ten seconds until a file exists, or holds a text.
-  wait_for_file() {
-    local file="$1" text="${2:-}" tries=0
-    until [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]] || [[ "$tries" -ge 100 ]]; do
-      sleep 0.1
-      tries=$((tries + 1))
-    done
-    [[ -f "$file" && ( -z "$text" || "$(cat "$file")" == *"$text"* ) ]]
-  }
-  # The most stub runs that ran at the same time, from the start and end lines in the call log.
-  max_running() {
-    awk '/^span-start/ { n++; if (n > m) m = n } /^span-end/ { n-- } END { print m + 0 }' "$GATE_SELFTEST_CALLS"
-  }
-  # The lock directory a resource of the project in <dir> takes (a cpu lock takes its slot as the third argument).
-  lock_of() {
-    (cd "$1" && gate_resource_lock_path "$2" "${3:-1}")
-  }
-  # A lock directory that a live process holds: the self-test shell itself, or the process in the second argument.
-  live_lock() {
-    mkdir -p "$1"
-    printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "${2:-$$}" "$(gate_now)" "$(date +%s)" >"$1/holder"
-  }
-  # Run A holds its locks and waits for a file that only run B writes. B starts after A holds, and finishes at
-  # once. The check passes when A saw the file, so B ran while A held its locks. A run that B had to wait for
-  # never writes it, and A ends after its 20 s wait without seeing it.
-  #   overlap_of <dir A> "<flags A>" <dir B> "<flags B>"
-  overlap_of() {
-    local -a flags_a flags_b
-    local pid_a pid_b
-    read -r -a flags_a <<<"$2"
-    read -r -a flags_b <<<"$4"
-    rm -f "$tmp/barrier.a" "$tmp/barrier.b"
-    : >"$GATE_SELFTEST_CALLS"
-    barrier_run "$tmp/overlap-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.b" ${flags_a[@]+"${flags_a[@]}"}
-    pid_a=$!
-    wait_for_file "$tmp/barrier.a" || true
-    barrier_run "$tmp/overlap-b.err" "$3" "$tmp/barrier.b" '' ${flags_b[@]+"${flags_b[@]}"}
-    pid_b=$!
-    wait "$pid_a" || true
-    wait "$pid_b" || true
-    [[ "$(gate_selftest_calls barrier-met)" -eq 1 && "$(gate_selftest_calls span-start)" -eq 2 && "$(sed -n '1,2p' "$GATE_SELFTEST_CALLS" | grep -c '^span-start')" -eq 2 ]]
-  }
-  # Run A holds its locks until the self-test releases it. B starts after A holds, and must wait: the self-test
-  # releases A only after B printed its wait message. The check passes when B ran after A ended.
-  #   serial_of <dir A> "<flags A>" <dir B> "<flags B>"
-  serial_of() {
-    local -a flags_a flags_b
-    local pid_a pid_b waited=0
-    read -r -a flags_a <<<"$2"
-    read -r -a flags_b <<<"$4"
-    rm -f "$tmp/barrier.a" "$tmp/barrier.release"
-    : >"$GATE_SELFTEST_CALLS"
-    barrier_run "$tmp/serial-a.err" "$1" "$tmp/barrier.a" "$tmp/barrier.release" ${flags_a[@]+"${flags_a[@]}"}
-    pid_a=$!
-    wait_for_file "$tmp/barrier.a" || true
-    barrier_run "$tmp/serial-b.err" "$3" '' '' ${flags_b[@]+"${flags_b[@]}"}
-    pid_b=$!
-    wait_for_file "$tmp/serial-b.err" 'waiting for the' && waited=1
-    : >"$tmp/barrier.release"
-    wait "$pid_a" || true
-    wait "$pid_b" || true
-    [[ "$waited" -eq 1 && "$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')" == 'span-start span-end span-start span-end ' ]]
-  }
-
-  local fresh="$tmp/fresh-clone" one_slot="$tmp/one-slot" holder_pid
+  local fresh="$tmp/fresh-clone" one_slot="$tmp/one-slot"
   git clone -q "$plain" "$fresh"
   gate_selftest_project "$one_slot" "{ \"extra\": { \"ai-olympus\": { $base, \"lock\": { \"cpu-slots\": 1 } } } }"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
@@ -874,7 +908,13 @@ RECLAIMER
   wait "$pid_c3" || true
   check 'at most two CPU-only tools run at once and the second slot is used' \
     "$([[ "$cpu_waited" -eq 1 && "$cpu_running_at_wait" -eq 2 && "$(max_running)" -eq 2 && "$(gate_selftest_calls span-end)" -eq 3 ]] && echo pass)"
+}
 
+# The fixed order of the resource locks, the locks a parent holds for its command, the test-services lock of a
+# project, and the reclaim of each kind of lock. Reads the helpers and counters of self_test, which calls it.
+self_test_resources() {
+  local holder_pid dead
+  export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
   # The fixed order: checkout, then test-services, then a CPU slot, whatever the order of the flags. Each case
   # waits for the wait message of the run before it reads the locks it holds.
   local svc chk cpu1
@@ -1076,7 +1116,11 @@ RECLAIMER
   code=0; run_in "$plain" --tier full --resource cpu || code=$?
   check '--resource without --exclusive is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=2
+}
 
+# A failing, dirty, or interrupted gate, what the manifest decides, the evidence directory, and the usage.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_manifest() {
   # --- Failures never record a pass -----------------------------------------------
   local failing="$tmp/failing"
   gate_selftest_project "$failing" "{ \"extra\": { \"ai-olympus\": { $base, $optin, \"gate\": [\"vendor/bin/gate-fail\", \"vendor/bin/gate-ok\"] } } }"
@@ -1177,13 +1221,6 @@ RECLAIMER
   # --- Usage ----------------------------------------------------------------------
   code=0; run_in "$project" --tier nightly || code=$?
   check 'an unknown tier is a usage error' "$([[ "$code" -eq 1 ]] && echo pass)"
-
-  if [[ "$failures" -gt 0 ]]; then
-    echo "run-gate self-test: $failures failure(s)" >&2
-    return 4
-  fi
-  echo 'run-gate self-test: PASS'
-  return 0
 }
 
 for tool in git jq; do
@@ -1193,8 +1230,24 @@ for tool in git jq; do
   fi
 done
 
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=skill-path.sh
+  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/skill-path.sh"
+  SKILL_ROOT="$(command_skill_root)" || exit 3
+  # shellcheck source=../../skills/_shared/self-test-parts.sh
+  . "$SKILL_ROOT/_shared/self-test-parts.sh"
+  ;;
+esac
+
+if [[ "${1:-}" == "--self-test-parts" ]]; then
+  self_test_list_parts
+  exit 0
+fi
+
 if [[ "${1:-}" == "--self-test" ]]; then
-  self_test
+  self_test "${2:-}"
   exit $?
 fi
 

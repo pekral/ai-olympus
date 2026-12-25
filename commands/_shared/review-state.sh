@@ -2123,10 +2123,10 @@ cmd_known() {
   jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
 }
 
-# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
-# `--self-test` runs them all, each in a fresh copy of the fixtures; scripts/run-shell-self-tests.sh lists
-# them with `--self-test-parts`.
-SELF_TEST_PARTS=(state known-surface known-owners known-marking known-rows-1 known-rows-2 known-pair known-marked broad)
+# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# `--self-test <part>` runs one part, `--self-test` runs them all, each in a fresh copy of the fixtures, and
+# `--self-test-parts` lists them.
+SELF_TEST_PARTS=(state known-surface known-owners known-marking known-rows-1 known-rows-2 known-pair known-marked known-cap broad)
 
 # The round reports that more than one part records. They carry the default revision of a round, so a part writes
 # them before the known-point fixtures set the head of the pull request.
@@ -3563,7 +3563,7 @@ self_test_known_pair() {
   gh_issue 12 OWNER OPEN maintainer
 }
 
-# The known points that a report changes, then the cap and the threshold, the late reports, and the recovery of a loop.
+# The known points that a report changes.
 # shellcheck disable=SC2016
 self_test_known_marked() {
   known_fixtures
@@ -3644,7 +3644,15 @@ self_test_known_marked() {
   run_case 'a fresh record agrees with the full state' 0 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD" --record "$tmp/known-record.md"
   printf '\n2. **Security point** — **Linked issue:** %s\n' "$known_issue" >>"$tmp/known-record.md"
   run_case 'a hand-added decision with the same URL is refused' 4 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD" --record "$tmp/known-record.md"
+}
+
+# The cap and the threshold, the late reports, and the recovery of a loop.
+# shellcheck disable=SC2016
+self_test_known_cap() {
+  known_fixtures
   known_fixtures_retire
+  rm -f "$repo/$S"
+  (cd "$repo" && "$script" init --state "$S" --repo acme/shop --pr 7 >/dev/null)
 
   # --- the cap and the threshold: default branch only, range-checked ---------------------------------------
   manifest '{ "review": { "max-iterations": 2, "blocking-threshold": "medium" } }'
@@ -4327,23 +4335,41 @@ self_test_broad() {
   run_case 'a worktree that can hide changes fails verification' 4 -- known --state "$S" --verify --pr "$pr7" --head "$FIXED_KNOWN_HEAD"
 }
 
-# self_test [<part>] - one part, or every part. Each part runs in a subshell with its own copy of the fixtures.
+# self_test_isolated <part> - run one part in a subshell with its own copy of the fixtures. The subshell keeps
+# `set -e`, and a part that fails counts once in the failures of self_test, so the next part still runs.
+self_test_isolated() {
+  local rc
+  set +e
+  (
+    set -e
+    self_test_part "$1"
+  )
+  rc=$?
+  set -e
+  [[ "$rc" -eq 0 ]] || failures=$((failures + 1))
+}
+
+# self_test [<part>] - one part, or every part, each in a subshell of its own.
 self_test() {
-  local only="${1:-}" part ran=0
-  for part in "${SELF_TEST_PARTS[@]}"; do
-    if [[ -z "$only" || "$only" == "$part" ]]; then
-      (self_test_part "$part")
-      ran=1
-    fi
-  done
-  if [[ "$ran" -eq 0 ]]; then
-    echo "$PROG: unknown self-test part '$only'" >&2
-    return 2
+  local only="${1:-}" failures=0
+  self_test_check_part "$only" || return 2
+  self_test_run_parts "$only" self_test_isolated
+  if [[ "$failures" -gt 0 ]]; then
+    echo "review-state self-test: $failures part(s) failed" >&2
+    return 4
   fi
 }
 
+# The part contract of the self-test is loaded for a self-test run only.
+case "${1:-}" in
+--self-test | --self-test-parts)
+  # shellcheck source=../../skills/_shared/self-test-parts.sh
+  source "$SKILL_ROOT/_shared/self-test-parts.sh"
+  ;;
+esac
+
 if [[ "${1:-}" == '--self-test-parts' ]]; then
-  printf '%s\n' "${SELF_TEST_PARTS[@]}"
+  self_test_list_parts
   exit 0
 fi
 
