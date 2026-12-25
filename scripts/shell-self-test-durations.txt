@@ -1,7 +1,7 @@
 # Seconds per shell self-test job, read by scripts/run-shell-self-tests.sh to fill the CI shards.
 # One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
-# The numbers come from the CI run of the pull request that last changed them. A script with parts
-# splits its seconds by the share each part took in a local run.
+# The numbers are the CI seconds per script on PHP 8.5 in run 51839956971, before the split. A script
+# with parts splits its seconds by the share each part took in a local run.
 # Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
 93 skills/_shared/check-cr-header.sh timing-ascii
 92 commands/_shared/run-gate.sh
