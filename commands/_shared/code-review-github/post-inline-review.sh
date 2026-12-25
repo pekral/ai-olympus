@@ -12,7 +12,8 @@
 #   post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --round-context <FILE> --meta-file <RECORD_FILE> --walkthrough-file <FILE> [--scenario-plan <FILE> --scenario-report <FILE>] [--decision-state <STATE_FILE>] [--screenshots <MANIFEST> --slug <SLUG> --qa-sha256 <SHA> [--language cs|en]] <FINDINGS_FILE|->
 #   post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
 #   post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
-#   post-inline-review.sh --self-test
+#   post-inline-review.sh --self-test [<part>]
+#   post-inline-review.sh --self-test-parts
 #
 # check-findings
 #   Runs the findings checks of `post` and nothing else: no network call and no write. The orchestrator runs it on the
@@ -249,7 +250,8 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --round-cont
        post-inline-review.sh check-mirror <SHA> <FINDINGS_FILE> <MIRROR_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh check-findings <SHA> <FINDINGS_FILE> [--reproducer-runs <FILE> <SHA256>]
        post-inline-review.sh resolve <NUMBER|URL> --fixed <FINDING_ID>[,<FINDING_ID>...]
-       post-inline-review.sh --self-test
+       post-inline-review.sh --self-test [<part>]
+       post-inline-review.sh --self-test-parts
 
   NUMBER|URL    bare pull request number (resolved against the git remote) or a github.com /pull/<N> URL
   FINDINGS_FILE JSON array of findings (`[]` for a round with no finding), or `-` for stdin
@@ -1474,8 +1476,14 @@ cmd_resolve() {
 
 # --- self-test ------------------------------------------------------------------------------------------
 
+# The independent parts of the self-test, in the order they run. `--self-test <part>` runs one part, and
+# `--self-test` runs them all; scripts/run-shell-self-tests.sh lists them with `--self-test-parts`.
+SELF_TEST_PARTS=(posting failures screenshots)
+
+# The helpers that self_test defines are called by the part functions below, which run in its scope.
+# shellcheck disable=SC2329
 self_test() {
-  local script tmp bin failures=0 checks=0
+  local script tmp bin failures=0 checks=0 only="${1:-}" part ran=0
   script="$HERE/$(basename "${BASH_SOURCE[0]}")"
   tmp="$(mktemp -d)"
   TMP_ROOT="$tmp"
@@ -1701,6 +1709,28 @@ The value reaches the page unescaped.
 **How to fix:** Escape the value before it is printed.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.'
 
+
+  for part in "${SELF_TEST_PARTS[@]}"; do
+    if [[ -z "$only" || "$only" == "$part" ]]; then
+      "self_test_${part//-/_}"
+      ran=1
+    fi
+  done
+  if [[ "$ran" -eq 0 ]]; then
+    echo "$PROG: unknown self-test part '$only'" >&2
+    return 2
+  fi
+
+  if [[ "$failures" -gt 0 ]]; then
+    echo "self-test: $failures of $checks checks failed" >&2
+    exit 1
+  fi
+  echo "self-test: $checks checks passed"
+}
+
+# The posting checks: an entry, the layout, the verdicts, the known points, visibility, and the walkthrough markup.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_posting() {
   # 1. a finding on a changed line is an Actionable comments entry of one review that carries no inline comment, and
   typed_origin_roundtrip() {
     local origin="$1" typed_id f_typed typed_disposition evidence_text
@@ -2353,7 +2383,11 @@ Outside the diff.
   WALK_FILE="$tmp/walk-dup.json" GH_PRIVATE_VALUE=false run_post "[$f_dup_plain,$f_dup_other]"
   check 'the title of a dropped duplicate of a withheld id is scanned too' \
     "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q "names the withheld finding(s) $id3" "$tmp/stderr" && echo yes || echo no)"
+}
 
+# A failed write, an invalid input, a forged marker, suggested code, and resolve.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_failures() {
   # 9. a failed write exits 3 and leaves a note line, never an external-write line
   run_post "[$f_in]" GH_POST_FAILS=1
   check 'a failed review request exits 3' "$([[ $rc -eq 3 ]] && echo yes || echo no)"
@@ -2748,7 +2782,11 @@ JSON
   rc=$?
   set -e
   check 'resolve refuses a malformed id list' "$([[ $rc -eq 1 ]] && echo yes || echo no)"
+}
 
+# Defect screenshots, the origin of a proof, and the relation of a deferred follow-up.
+# Reads the helpers and counters of self_test, which calls it.
+self_test_screenshots() {
   # 14. defect screenshots: the publisher writes the only image of the review, after every check, for a listed finding that
   # is no security finding, and every other `![` stays inert
   local shotrepo="$tmp/shotrepo" shot_png shot_manifest f_shot_a f_shot_sec f_shot_priv
@@ -3107,18 +3145,16 @@ STUB
   JIRA_SITE=wrong-tracker.example.invalid WALK_FILE="$tmp/jira-walk.json" run_post '[]'
   check 'a JIRA key on a different tracker site is refused' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   check 'JIRA requires Relates, reads the inverse direction, and creates the link once' "$([[ $(wc -l <"$JIRA_TEST_LINK") -eq 1 ]] && echo yes || echo no)"
-
-  if [[ "$failures" -gt 0 ]]; then
-    echo "self-test: $failures of $checks checks failed" >&2
-    exit 1
-  fi
-  echo "self-test: $checks checks passed"
 }
 
 main() {
   case "${1:-}" in
     --self-test)
-      self_test
+      self_test "${2:-}"
+      return 0
+      ;;
+    --self-test-parts)
+      printf '%s\n' "${SELF_TEST_PARTS[@]}"
       return 0
       ;;
     check-mirror)
