@@ -9,7 +9,8 @@ case "$#:${1-}" in
     *) fail 'Usage: sh install-skill-checker.sh [--replace]' ;;
 esac
 
-version=0.1.0-beta.10
+version=0.1.0
+tag=$version
 ext=tar.gz
 exe=skill-checker
 machine=$(uname -m)
@@ -32,12 +33,12 @@ esac
 
 # Release pins travel with the project. Never trust a checksum from the download itself.
 case "${os}_$arch" in
-    darwin_amd64) expected=19fe9426510b04c536dc364b8664d14ddca0de56e0ef5277e34a5c1702b9f173 ;;
-    darwin_arm64) expected=210b32b99218cfe84daea6a2fdc090eed9e46f0133b48493ff37c38763be4003 ;;
-    linux_amd64) expected=f5f300dc1b625dda0ca9f2bfdc9a23148c33d915992f7c0b65a7a623e3554a1b ;;
-    linux_arm64) expected=c4bfea7bdce51aed3f68a9ac1437d96a7fa0285e8e11aeb8db65c596938ddef8 ;;
-    windows_amd64) expected=6c6fbe29100ec5c60cdc641a7570f24402f9087d0137f3ae99b874acd6388fe8 ;;
-    windows_arm64) expected=e77e1234acc006163eebb5b39c79acd1e5ebe109172f5e5c6fa25ca186860b10 ;;
+    darwin_amd64) expected=266a3268c0f2667a7e1176c65efb2bbeefdc56006a641c98a881128865b6aee0 ;;
+    darwin_arm64) expected=87017e647a89b77edbb358f701889d5113350b4243cc85b8a873942c9cc6f002 ;;
+    linux_amd64) expected=d4dcfed5b5f293a7ddd8eb3cc7ba9c6daa36bb20b0c80194b11283d541de25ea ;;
+    linux_arm64) expected=7aee34222caa2c1a2cfd39406d665820581420bafabbc1eef8c77d17cac5b205 ;;
+    windows_amd64) expected=cbb583742cc2a22af8c757acbc14e14218366c2154d1c3dac471a9f258bc962c ;;
+    windows_arm64) expected=ca3950da731a32892ca0caa0e7d9db6ef43ea256a47f6f9919d1208ed7f3a751 ;;
 esac
 
 dest=./.tools/$exe
@@ -53,8 +54,8 @@ fi
 
 work=$(mktemp -d ./.tools/.install-XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
-file="skill-checker_v${version}_${os}_${arch}.$ext"
-url="https://github.com/agentic-vibes/skill-checker/releases/download/v$version/$file"
+file="skill-checker_${tag}_${os}_${arch}.$ext"
+url="https://github.com/agentic-vibes/skill-checker/releases/download/$tag/$file"
 (
     cd "$work"
     curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$file" "$url"
