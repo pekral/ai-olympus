@@ -11,7 +11,7 @@ declare(strict_types = 1);
  * This walk reads the pins of a content test file back out of its own source, counts each literal
  * in the corpus the pin is asserted against, and reports every pin that matches more than once.
  *
- * It resolves the three corpus loaders this package's content tests use — `file_get_contents()`
+ * It resolves the corpus loaders this package's content tests use — `file_get_contents()`, `skillContractSource()`, `packageSource()`
  * over a `$packageDir`-relative path, `crContractText()`, and `codeReviewRuleContents()` — each on
  * its own and concatenated with the others and with string literals. A pin whose corpus comes from
  * anywhere else (a `foreach` variable, a computed path, a nested call the pin head does not see) is
@@ -182,7 +182,7 @@ function contentPinFileCorpus(string $loader, string $path): ?array
         return null;
     }
 
-    if ($loader === 'file_get_contents' || $loader === 'packageSource') {
+    if (in_array($loader, ['file_get_contents', 'packageSource', 'skillContractSource'], strict: true)) {
         return ['name' => $relative, 'text' => packageSource($relative)];
     }
 
@@ -487,7 +487,7 @@ test('the duplicate content pin baseline carries no stale entry (issue #75)', fu
 test('the walk resolves a corpus concatenated from several loaders (issue #75)', function (): void {
     $corpora = array_column(contentPinOccurrences('tests/Installer/CodeReviewContentTest.php'), 'corpus');
 
-    // `$content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" .
+    // `$content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" .
     // codeReviewRuleContents();` is the dominant corpus shape of that file. A walk that stops at the
     // first top-level `.` resolves it to null and drops every pin asserted against it.
     expect(array_unique($corpora))->toContain('skills/code-review/SKILL.md . literal . codeReviewRuleContents()');
