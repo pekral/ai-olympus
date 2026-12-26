@@ -2,6 +2,14 @@
 
 Expanded procedure for `@skills/resolve-issue/SKILL.md` *Pull request*.
 
+## Contents
+
+- [Creating the pull request](#creating-the-pull-request)
+- [Bug preparation body](#bug-preparation-body)
+  - [Repair during merge preparation](#repair-during-merge-preparation)
+
+## Creating the pull request
+
 **Creating the pull request is the default, mandatory final step.** Once the Pre-PR self-check is clean, open the PR automatically — applying the valid git rules and PR definitions in this section — **without asking the user for confirmation**. The skill is not finished until the PR exists.
 
 **Opt-out — the user must explicitly ask to skip the PR.** Only when the user's request explicitly states that no pull request should be created (e.g. "don't open a PR", "no PR", "just implement locally", "leave it on the branch") do you skip PR creation. A silent or ambiguous request is **not** an opt-out — when in doubt, create the PR. When the user did opt out:
@@ -76,11 +84,6 @@ Once the Pre-PR self-check is clean and the user has **not** opted out:
 **Private evidence.** The run still records and verifies its audit ledger. Keep that evidence in the private handoff and run files; never render it, an `Audit` summary, or a placeholder in a pull request or tracker payload.
 
 - **Verify the link registered — the PR is not done until it did.** `gh pr create` exiting zero is not evidence; an external write can be silently blocked in auto-mode. Re-read the pull request through `skills/code-review-github/scripts/load-issue.sh <PR-URL>` and confirm `closingIssues[]` names the source issue on a GitHub-sourced task. On a JIRA- or Bugsnag-sourced task, confirm the key or the error URL is present in the created pull request; the tracker-side half of the link is written and verified by *Per-tracker follow-up* (`references/tracker-follow-up.md`). When the reference did not land, edit the pull request body to add it, re-read once more, and — if it still did not land — report the failed link write in the handoff. The pull request stays open either way.
-
-## Contents
-
-- [Bug preparation body](#bug-preparation-body)
-  - [Repair during merge preparation](#repair-during-merge-preparation)
 
 ## Bug preparation body
 
