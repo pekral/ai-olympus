@@ -1,5 +1,7 @@
 # Learning promotion — from a repeated learning to permanent knowledge, with a human in between
 
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+
 Apply the work contract in `@skills/code-review/references/learning-promotion.md` for its input, evidence and output requirements.
 
 This file is the one contract for the promotion lifecycle. A lesson that review finds again and again becomes a candidate for permanent knowledge: a rule, a skill, a checklist, documentation, an agent instruction, or an architecture guideline. A resolved Critical code-review finding becomes a memory candidate from its first occurrence; a resolved Moderate candidate needs the configured recurrence evidence. The lifecycle never changes that knowledge itself. It produces a proposal, and a human approves the exact text of the proposal before the ordinary pipeline implements it. A candidate of the `memory` target is the one exception: it needs no human approval, because `krang` decides on its own whether the lesson clears *The write bar* (operator decision of 2026-11-15).

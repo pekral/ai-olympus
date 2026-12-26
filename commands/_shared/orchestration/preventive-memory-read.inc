@@ -1,5 +1,7 @@
 # Preventive memory read (implementation and first review)
 
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+
 `@rules/compound-engineering/memory.md` *Preventive dispatch read* owns this contract. This procedure adds no lesson, changes no memory entry, and never changes an assignment, scope, workflow, or check. `<commands>/_shared/memory-read.sh` performs the whole read and records it (*Memory read helper* in `rules/compound-engineering/memory.md`).
 
 1. **Choose the recipients and paths once.** Before the initial implementation dispatch, the only recipient is `donatello` and the inputs are the relevant file paths that normal gather records in `## Gathered context` before any dispatch; its later Map refines them before edits. Before the first full `Parallel CR round`, the recipients are the review roles that the selector actually dispatches, plus `leonardo`, and the inputs are the actual PR diff paths. Do not run this procedure for Krang’s assignment review, a skipped role, scoped validation, reporting, or a later review round.
