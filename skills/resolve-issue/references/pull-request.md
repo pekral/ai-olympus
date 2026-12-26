@@ -77,6 +77,11 @@ Once the Pre-PR self-check is clean and the user has **not** opted out:
 
 - **Verify the link registered — the PR is not done until it did.** `gh pr create` exiting zero is not evidence; an external write can be silently blocked in auto-mode. Re-read the pull request through `skills/code-review-github/scripts/load-issue.sh <PR-URL>` and confirm `closingIssues[]` names the source issue on a GitHub-sourced task. On a JIRA- or Bugsnag-sourced task, confirm the key or the error URL is present in the created pull request; the tracker-side half of the link is written and verified by *Per-tracker follow-up* (`references/tracker-follow-up.md`). When the reference did not land, edit the pull request body to add it, re-read once more, and — if it still did not land — report the failed link write in the handoff. The pull request stays open either way.
 
+## Contents
+
+- [Bug preparation body](#bug-preparation-body)
+  - [Repair during merge preparation](#repair-during-merge-preparation)
+
 ## Bug preparation body
 
 For the preparation workflow's verified bug path, render

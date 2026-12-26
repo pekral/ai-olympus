@@ -2,6 +2,15 @@
 
 This file owns how a testing agent probes every input of the user interface for hostile and invalid data. `@skills/interactive-testing/SKILL.md` *Check security and repair confirmed threats* step 3 applies it. `@rules/security/frontend.md` and `@rules/security/backend.md` define what a protected application does. This file defines only how the agent finds the inputs, which data it sends, and how it reports the result.
 
+## Contents
+
+- [Boundaries](#boundaries)
+- [1. Build the input inventory](#1-build-the-input-inventory)
+- [2. Hostile payloads](#2-hostile-payloads)
+- [3. Invalid data](#3-invalid-data)
+- [4. Bypass the client-side validation](#4-bypass-the-client-side-validation)
+- [5. Result of each input](#5-result-of-each-input)
+
 ## Boundaries
 
 Every boundary of step 5 of the skill applies to every probe in this file:

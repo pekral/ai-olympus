@@ -511,3 +511,783 @@ suppress:
     line: 0
     fingerprint: 87f9df2509179fcd4971cdca7cf46fb2aad8d954c3ed1dbb5c393f7e973b2ba2
     reason: "Orchestration delegates PR preparation to a separate skill. Only bug preparation uses this body template."
+  - id: CLAUDE_EXTENSION
+    path: skills/merge-github-pr-fast/SKILL.md
+    line: 3
+    fingerprint: 297e888838272c6deecba85999769d8c6997a50ae50ec272bfb3e802f4a11819
+    reason: "agents/openai.yaml disables implicit use on Codex."
+  - id: CLAUDE_EXTENSION
+    path: skills/merge-review-comments/SKILL.md
+    line: 3
+    fingerprint: abab3e459c23e693d48c72137badf71f88970ada3415481f2722af4788a1adfd
+    reason: "agents/openai.yaml disables implicit use on Codex."
+  - id: CLAUDE_EXTENSION
+    path: skills/publish-github-release/SKILL.md
+    line: 3
+    fingerprint: c376a5958a9c9982f761ed130314d3d37c3eb663f9d86ec1d885331cb2997e23
+    reason: "agents/openai.yaml disables implicit use on Codex."
+  - id: QUALITY_NAVIGATION
+    path: rules/api/general.md
+    line: 1
+    fingerprint: a31dc598147116a832d1cca1b76accc9a9b60f59a04116bed4faa4d03b4c17c5
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/code-review/core-analysis.md
+    line: 1
+    fingerprint: 8480d85a32e361934b79cdbfea22f772a622924d0acd5ac0e08f82de5bc7a19a
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/code-review/general.md
+    line: 1
+    fingerprint: 1128c0d24eba018cd8b62098a6f3c1beadfffe93b8d60835da994986f7cf6b89
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/code-review/review-process.md
+    line: 1
+    fingerprint: f77ce9b7e4e37e209844f84c0099ee4913362d0550330b4ece2a96a8f9897cfd
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/code-review/review-rounds.md
+    line: 1
+    fingerprint: 35726dd7a58ab28b396280b2b519138212e34988ed6ab48ac9df9396d4857097
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/code-testing/general.md
+    line: 1
+    fingerprint: 2fd1de029c1fa6bf4794d52311a12bf85402b50441f9be2d0dc8f209b7f3c15a
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/compound-engineering/assignment.md
+    line: 1
+    fingerprint: 223c024a7619541ee5898ee1fdda03f4e82cf7c6f07b8066e6f3548bbae54a67
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/compound-engineering/concurrency.md
+    line: 1
+    fingerprint: 3578eb0d13869d93b74ccf7d54a28932b1ad3a8227c1f44b6bd3377f77dc7acb
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/compound-engineering/memory.md
+    line: 1
+    fingerprint: 0498b877458c3b6f333e9b92cc89f76f6e20fd0fed16bf3507f0f3202681d36d
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/compound-engineering/orchestration.md
+    line: 1
+    fingerprint: 6b5143544fb2bcf1ce7f0e372e03ea82f52bcd276158ceadc3abd8a98e908b6d
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/compound-engineering/tracker.md
+    line: 1
+    fingerprint: a859a908f80ca205d479a4076f14b13401e3f1fa067474323d433d283e47ebbf
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/general/general.md
+    line: 1
+    fingerprint: 2524bdf71ba141d82ba09bc1110b837c8423cb54a2ade4eaf5befa1b6ee97d9c
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/git/pull-requests.md
+    line: 1
+    fingerprint: 0bbddfe823e5c709600a1cb86bfbff01a37181309cbd161e541834cdc306f524
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/laravel/architecture.md
+    line: 1
+    fingerprint: b7b4cec1a4cf50488a71ededb86027e5930767ecafc28d18e5d3581192c45db6
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/laravel/laravel.md
+    line: 1
+    fingerprint: e68ce1db2576269678b4418c9de2b5f452a7b9fb14a9cbb42eed2fc9a606b7c4
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/laravel/queue-debouncing.md
+    line: 1
+    fingerprint: dc35040d21ecdb7d078590157ff695d3f34bd381a78efec69303f40e429a3d16
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/php/core-standards.md
+    line: 1
+    fingerprint: d3c6cc6d207847789c9de02f646b7b33a38553ff2490597c6644a04210362b60
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/refactoring/general.md
+    line: 1
+    fingerprint: 3513a563137da40427146ee2d4b1c2db4003efcc789ed41aa2aea67e0129d195
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/reports/general.md
+    line: 1
+    fingerprint: 6f959230bd9aae9a1d46ca7079ff606f0c40c97bc818d4a66a4330552199fd29
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/security/backend.md
+    line: 1
+    fingerprint: 622427e77325f19dc4b8690c4e5b38481bda0e2f69e7e3234b5817df8c4b8787
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/security/general.md
+    line: 1
+    fingerprint: ff84c6fc7123450dc4051229443e8809b73179974aee02b2263a0170c46ec47d
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: rules/sql/optimalize.md
+    line: 1
+    fingerprint: cb287245bc118c8004dbf27cd94f1cbf439e70e71c34b22bd36ac986dd72770d
+    reason: "Loaded whole; tests pin the rule body."
+  - id: QUALITY_NAVIGATION
+    path: skills/analyze-problem/templates/analysis-report.md
+    line: 1
+    fingerprint: 8e850b25f411b7c9b955ef0f040a43b7cae1f0471e23cb870d53940cd707a693
+    reason: "Output template; a contents list would leak."
+  - id: QUALITY_NAVIGATION
+    path: skills/code-review-github/templates/review-body.md
+    line: 1
+    fingerprint: aaabd65d35af721a35451b86ffdbdf1df048ffd0676cdd3e8c703b06de2404ae
+    reason: "Output template; a contents list would leak."
+  - id: QUALITY_NAVIGATION
+    path: skills/code-review/templates/review-output.md
+    line: 1
+    fingerprint: d06a8bc134dd5b81b4b58283e148384965a4a46aaa0f20a5ac9b0cef3d913824
+    reason: "Output template; a contents list would leak."
+  - id: QUALITY_NAVIGATION
+    path: skills/pr-summary/templates/pr-summary-github.md
+    line: 1
+    fingerprint: 04d8da75f0c1600d676fe31beb96c6d2225946c1c464e5d52fb71824b5135422
+    reason: "Output template; a contents list would leak."
+  - id: REF_DYNAMIC
+    path: rules/code-review/core-analysis.md
+    line: 247
+    fingerprint: 5aab9bb35406ef0ea427d01de359269347006e7c843f88a817a466a00ffca22b
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 25
+    fingerprint: 02eaf18b8affee9b22bab2664bc7f61918061ce28f0854feb702f68988c858c8
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 98
+    fingerprint: 8acae8c2b858bc2aeaa2453a53e44a9727c152b2f8acf62237611583bf496fcb
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 185
+    fingerprint: 4c4ccaa364d6117b3e755628996b0ffc411bb03eebecde0689550b15b610caa8
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 331
+    fingerprint: 7b83b6d708745c05f6abf87c05b4f94d30744ee2c22b55f84653c9dc0e1e5952
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 384
+    fingerprint: 33261a792df393695f43045afed8ad3478f3008eb59ae473de5688c96f516793
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 652
+    fingerprint: 055f91a439d1abfd34f5755066148a610904f23737215418a2e3c2a65323efca
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/general.md
+    line: 652
+    fingerprint: 46658a90041f8d4b139976cf8af64ce84b8060c7e394391a4386b48055d5ceae
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/hotfix-review.md
+    line: 16
+    fingerprint: 8a0d5209fac8857efc851d9da36ba24db0647b8ac449122987b786803204fbec
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/review-rounds.md
+    line: 40
+    fingerprint: 2f6087b8152803229309dc0341b6c5190db54022c7139f4d33b7957fcdb137ce
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/review-rounds.md
+    line: 59
+    fingerprint: 4a2fff14d25e29fc919ea123932f768ebbdaa2570ee8894cfcaaeb4c564ea7ab
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/review-rounds.md
+    line: 99
+    fingerprint: 3d2f41ee54841fbaab549187a7e95a64054225a2a633b53db2bb8ea2479892bd
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/code-review/review-rounds.md
+    line: 156
+    fingerprint: ad140ae6917eadbbb2f40561ae08e31882ee035e82d668b5d00ddc94ef119ce6
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/compound-engineering/general.md
+    line: 44
+    fingerprint: d339e396b31f6fca448e2b19aa1a818e2e16b3ed30863d28d56f0218eb0698fc
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/compound-engineering/orchestration.md
+    line: 472
+    fingerprint: 9bc8d390722c3cddc37221912f194642f88c0f5b99dd2ae46db8f131f1ebbe5d
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 103
+    fingerprint: 17ee4204c03b925ae7a56bebb7f510d0df95a926d6ce7405a623a619191c1d6f
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 103
+    fingerprint: 3e1d93a1f868d8fbc0d63abdb1f695413db8e2f3535c24b475cf133ca90bd4ec
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 103
+    fingerprint: 5f86e7986d43395c4b6e0cfe426a0255827e7ceb74533eae408c9f2a1da61a55
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 104
+    fingerprint: 4a7fb9dcd8302b0c8ba6b48914238af02e2fea73fffb6980267ba14964c3db35
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 104
+    fingerprint: 94bf4a6b302d193a2e92fa690dba6fbba0c923e9ef9cdf743ecbcd7787c3f153
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 104
+    fingerprint: bbcc432d0836361a4b420a27c059e0bae19e1c71f4d77ea5dbf5167a53b73352
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/general/general.md
+    line: 124
+    fingerprint: 1a7f3fee95593a5466f1d9d6ccc5b9e1c99924299aaa8acceaf56298bd14000c
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/git/pull-requests.md
+    line: 104
+    fingerprint: 707807e6f3446eb7c969c2e8130ce75d9f24e755014e23a92cd0989be3f716e0
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: rules/reports/general.md
+    line: 79
+    fingerprint: 91dcb8b2d4327f4932bc3817c0df424abeb14f3f7a4aab67785fba56e22db325
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review-github/references/cr-wrapper-contract.md
+    line: 119
+    fingerprint: 5e0ea09767134538a93c8dd5a0d1b84fc26c5e13b380d64e109af6bbf172299d
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review/SKILL.md
+    line: 43
+    fingerprint: c3ed6753d57e90914c1a898ca72ff2364e23205f2723ffb6b4e69ffb7dc3a0ca
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review/references/assignment-conformance-gate.md
+    line: 14
+    fingerprint: a5591d1b1292b50ea98455d5497f929bafce75cafcdda0fe5b573a1aee42bdcf
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review/references/learning-promotion.md
+    line: 82
+    fingerprint: cabe34a49bbf16e78fa7f24cdd738a78d3ab3a29808a6cef0da8273a55ab7b75
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review/templates/review-output.md
+    line: 79
+    fingerprint: 8a0b60116ba7eeec6ea7fade73daeb0e6caa037b591ac9c3c06bd98ddd059329
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/code-review/templates/review-output.md
+    line: 252
+    fingerprint: b688c69ca725e54d3484c0e10b1bb12c0168b35f89a15a3724f9aa0cc7b67c3c
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/merge-github-pr/references/carried-review.md
+    line: 18
+    fingerprint: 6603d4a09f4a08dd1bb86b74794d4b9791a6162903b8d3a116aedbea7b7dcf9d
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/pr-summary/references/jira-shape.md
+    line: 70
+    fingerprint: bc7843a91f887b700418f1737dcf71066d81d8ccaa6de8c98daef39edf50264c
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/pr-summary/references/jira-shape.md
+    line: 72
+    fingerprint: 01ce2337efb796d5f6f183bf95ed5420f0c2e97b3dfa0ba7c930bf7317a6a847
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/pr-summary/references/jira-shape.md
+    line: 74
+    fingerprint: dbd63d1e9625f7f45a13d9e708a137c33abcf317e54ebd44855a1f2819dfaf7e
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/pr-summary/templates/pr-summary-github.md
+    line: 30
+    fingerprint: 85ff5afe231fd2a56bf45983dfa668a3776c29c327053199be6de1a51e2abd95
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/pr-summary/templates/pr-summary-github.md
+    line: 30
+    fingerprint: d4918edb20a697858c278dd32c9ca9cfa4be5f58ed300ce61a2288456d2b4b6f
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 65
+    fingerprint: 10b49cc3c5e1c65221b0ceceb236c8ba4a7fff7a9893f0e46049cb3fea1d71ac
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 81
+    fingerprint: e802285762cd35baffdadbdeba8f1c1a7e3a6b792ace075ea5b000d796f292c4
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 82
+    fingerprint: 357ffc703f34844dfc30ad059271070f9d141aa1fd21e0072b58c61040eae193
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 82
+    fingerprint: ddb35da1c71a71ade1f4ae1c2726d9fa7930e0fa70471c152f3e4696d57b7c0a
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 83
+    fingerprint: 2c72625e2724bec18792cb8407704f92d3cea67ac27ec2044f98d0950bbb38ff
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 83
+    fingerprint: ece12de3024989edd6526929fd060bb56c661d20005a270fc72742beb82c3876
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 140
+    fingerprint: b60f265b2aa135904bc23e29baa201b9702112452882792c84f76ebf074fb3ad
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 141
+    fingerprint: 62d3d3e1e192593b8f4ae6e6eae84a0250aeea799117ca530b0f2a1d235af5ac
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 181
+    fingerprint: ee6cbaa3fb66cc27c7f5128c70ab449c9a3bd05db36feff1812d89b6bd722383
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 182
+    fingerprint: 693890adbcb559f899e49f06e2eed882c892e83091c838156d9fa347f8f67f6f
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 197
+    fingerprint: 8a9b29747c9ae5f27aaf2fdb07855c309eec0adac8147afaeb262a3c9bb288f9
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 197
+    fingerprint: aa4e57c7db9fdc6b38e6b4a29bd3bdce93ad0f01aded56fb84bd1cd7ab382967
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 203
+    fingerprint: 2afab281d46be7771d8500d0628f07f632f8cf5d75eb0fa2ae3127beefc991ba
+    reason: "Placeholder or glob, not one file."
+  - id: REF_DYNAMIC
+    path: skills/skill-creator/SKILL.md
+    line: 204
+    fingerprint: e8be3bb39e20ccef347eb9af399d1ecf0c2d31b1fee80f4245704a0b5b452c0f
+    reason: "Placeholder or glob, not one file."
+  - id: SEC_COMMAND_EXAMPLE
+    path: commands/_shared/browser-drive.sh
+    line: 62
+    fingerprint: ebfbc9bfca97ed6e21e5ebd349688b67bccf74d1fa755afad0467b7fa244713d
+    reason: "Install hint in a help message."
+  - id: SEC_COMMAND_EXAMPLE
+    path: rules/code-review/review-process.md
+    line: 282
+    fingerprint: 949ceb8430b814279ccb895ea5a96ed7f6e52cc6a90cd04df0ab4a0e017744d1
+    reason: "Named as a forbidden pattern."
+  - id: SEC_COMMAND_EXAMPLE
+    path: rules/security/backend.md
+    line: 139
+    fingerprint: 7cbb3d6d34631ca9f4d2a152a82b81fa393cc1f883fa3cb4e2bf289b15ec2412
+    reason: "Named as a forbidden pattern."
+  - id: SEC_COMMAND_EXAMPLE
+    path: rules/security/frontend.md
+    line: 44
+    fingerprint: 5fa7808a569bd74e07f3507768a313a721000b03ab0f2be93a301037efa4df36
+    reason: "Named as a forbidden pattern."
+  - id: SEC_COMMAND_EXAMPLE
+    path: skills/git-workflow/SKILL.md
+    line: 139
+    fingerprint: 3c42beb71c026826eba5d3b8d148f68f07ffe2d11441e6ba95ac568c41046b2c
+    reason: "Undo example labelled destructive."
+  - id: SEC_COMMAND_EXAMPLE
+    path: skills/resolve-issue/SKILL.md
+    line: 91
+    fingerprint: b25530060267690f2f78757ef14bf83c1f3339b70a4c281582458504a0843f87
+    reason: "Named as a forbidden pattern."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/audit-trail.sh
+    line: 782
+    fingerprint: f8b7ae70013e602eea794a612fc72e9fc6c587d6e1a1e703e22dfff56f37b1f4
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/browser-drive.sh
+    line: 89
+    fingerprint: 40aef781658fa9f5ac96c97a41e2070ba81cc2313e5cccb3ca714a3c495da945
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/check-handoff.sh
+    line: 271
+    fingerprint: ac529b1073e372d05f7ff19e3e8f672620fd292ea6e36c14f31478b9cf5030b5
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/classify-risk.sh
+    line: 1846
+    fingerprint: 6b054e9f8dadf2d9dc69efe8f84a117851b99bf6742afa70b1a44657bb86f550
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/collect-findings.sh
+    line: 123
+    fingerprint: 03fd9e6ed4f80229182077396873dfd1e7dad9c16620d61fc5048230a143e473
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/collect-findings.sh
+    line: 209
+    fingerprint: de622c00d32576b792274812697eaf7dcd8b40d50461e9f6ace5117da2a4669c
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/feedback-loop.sh
+    line: 224
+    fingerprint: b1c805e14c4a33b4164a7c89d17071007ec1cf3a325d655f8246fc2639b56514
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/feedback-loop.sh
+    line: 244
+    fingerprint: e18fcca47013a9786642ed728fc6e1bb0f78d00b5365e5163e465d5845951da0
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/gate-context.sh
+    line: 339
+    fingerprint: 398b14286b2358947f093f4b040dcf2af79d1a7d84c585dc38d58c769449ba09
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/gate-lock.sh
+    line: 503
+    fingerprint: b4ce7cd89886f3fb899b999daba360a134eee18359a40fb8999b7f7dfb2c9fa7
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/memory-read.sh
+    line: 386
+    fingerprint: f2cb66a6f08380b52100895f160aa1bffaa069acefd37717ab6a8859e07fbb05
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/pack-context.sh
+    line: 528
+    fingerprint: 8346bf8e61c4c603b4e96847a23e66a2b9d0b298db8417e35e2ef1ea2540b5db
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/plan-parallel.sh
+    line: 588
+    fingerprint: 88592bf5f41c0599917126a9cc8cbdd644f6fd85556b967acef58793b3c79571
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/promote-learning.sh
+    line: 247
+    fingerprint: fb55186d7232ecaebd6042c0c5004ffed386e5ee4ef8448b36cd02d91533a0ff
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/promote-learning.sh
+    line: 616
+    fingerprint: 76f56302b50a2276744191f520653e64f920431e668fedce8e7f0ddf372a5bc4
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/propose-prevention.sh
+    line: 388
+    fingerprint: 5dc81e189b30f75d5b66a6205e0006941366b3cfe9111783d5297dffaac93828
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/propose-prevention.sh
+    line: 522
+    fingerprint: ccd1cdf387861eeafee2c4f8e294e8787db9a16ecae3885792cd58306b34979f
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/read-manifest.sh
+    line: 235
+    fingerprint: 2efebd0387d760a0d88f994ec8dd2461f96aed42834cc7e00f8b4b9aad3cacdf
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/render-report.sh
+    line: 222
+    fingerprint: 9ce68e7a0d007e1dcf43543aafcb39284c489cc5c247066e7f74d5889801eabc
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/review-carry-forward.sh
+    line: 305
+    fingerprint: 57eef1f4767f739595f010ff6ebae3fad6c3260730e795f5cff5b3a8573fa70e
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/review-carry-forward.sh
+    line: 991
+    fingerprint: ca6d02cbb2946308f501e4049b9467f12468ba08d8d603bf62a4ef3af9aebfec
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/review-dispatch.sh
+    line: 351
+    fingerprint: 9f9c6091cbf0d667f75e654688d96f2fa1a3cb44a0b042932f4e758549357bdc
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/review-state.sh
+    line: 832
+    fingerprint: a27ce1685c879edf6228319d220a8b5c4e99f5d6475b83ed4ebaa8910797c1e0
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/review-state.sh
+    line: 2251
+    fingerprint: 718ae51f8558ad4745902c365be0d2916794bb37c2cfa023842e50d560fd35a0
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/run-fast-checks.sh
+    line: 329
+    fingerprint: e8339f89c56cb5bf1af6ea643c882f0cc171ed811f16e102d2bfd03569269422
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/run-gate.sh
+    line: 361
+    fingerprint: 9b04676b5da40823a320ec371fc42fdce83cbff0eb059e13a5906e93dbcac8e0
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/run-validation.sh
+    line: 345
+    fingerprint: fdd4011272cb6408699be1ddd169fc1e65a4a2a5c0616218a2cee6379af0bbca
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: commands/_shared/verify-gate.sh
+    line: 164
+    fingerprint: 5d9436ef662b8f9ad85b3b8edae1e065b6bd743570991887075d7370dd49119d
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/analyze-recurrence.sh
+    line: 351
+    fingerprint: c7f420fb31584a5502a217d7a54513d1b5121cded796aadb4510af72877ffdc8
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/analyze-recurrence.sh
+    line: 377
+    fingerprint: 37062ccf0e5e2aaf50ad64b74f6403a99efb1e9d6df6af8361dfe3f45071be76
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/assert-current-repo.sh
+    line: 43
+    fingerprint: 18ffc572378d52d19c87e7f6e60dd71d91ba4fd026ae80cc1752f4cfc25897f6
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/branch-worktree.sh
+    line: 277
+    fingerprint: 972c5b8b0efce6b34eedf18e2c185271dca21e456b85e54cb9b313cd500f2873
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/check-cr-header.sh
+    line: 353
+    fingerprint: 7be81f1f381f11cd1760ee3c5b3034dfa0d99b5ec01a4fbf2bf88667b2473230
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/check-pr-body.sh
+    line: 1469
+    fingerprint: 57803f15a9017258dece60dcc94619065270f470e25b8f52b756f870149c782f
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/contribution-policy.sh
+    line: 221
+    fingerprint: fd9c1bbea22fbf1a8375745590cfe6d2ebc9e245021d9f682dee88a2832f8651
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/cr-header.sh
+    line: 750
+    fingerprint: 095833e446d4181c0e0f34d024a9fe4115883934a01c3e80194e019d7075bee2
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/delete-owned-github-comment.sh
+    line: 242
+    fingerprint: 79b4688a97bc80977bc81e269515ce4b46cb6c3058d92e0bc9e186511e236946
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/extract-findings.sh
+    line: 694
+    fingerprint: c325b652b224352593240eff6bcd724e7f6525f6a2d98e476f744ee8ac8044cb
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/extract-findings.sh
+    line: 720
+    fingerprint: 1171af4ce8aab82070769602ef9fbebf2188747a9077ad1f78630981b000b894
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/extract-findings.sh
+    line: 810
+    fingerprint: 8ed0dbcfa48fd7a10f9bbba56970345ef24d6742f4bda3893c75575c9065e3c0
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/extract-findings.sh
+    line: 873
+    fingerprint: af20918c07994f5923f819b288e8d6293eed21f481cc09d7acbc27d244537ce3
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/quiet-run-check.sh
+    line: 381
+    fingerprint: dbfeb6af9998cd656413761ea6ca6ff5f624db793d2994f6c1734892297ef1ad
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/resolve-project-switch.sh
+    line: 120
+    fingerprint: aff6f58ac376e4d0cf806eb93c84134ec8cf7468b8b645216149fe516842dd04
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/scan-attachments.sh
+    line: 196
+    fingerprint: e91cf7ed19e00d4070ed065c07470ebd8e98df4d7025caa8efa35de5ac74d80f
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/_shared/test-integrity.sh
+    line: 2348
+    fingerprint: 4ea47539b41df2b6150a9a61cd3c1885db27624450aa5d28dbb6bcb37905837b
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-bugsnag/scripts/_lib.sh
+    line: 65
+    fingerprint: b23e1528eee893c5bef6a98c837c2f979c50d27bc52b8f1d44a4a86208836aa9
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-bugsnag/scripts/_lib.sh
+    line: 142
+    fingerprint: ebadd26c344f86d634f075368dcee62d6c4751d36c8a0d60c09a590c74429aa1
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-bugsnag/scripts/_lib.sh
+    line: 197
+    fingerprint: 3eb2ec64470268985a7bbe2c34de26f5da408b9c2943f4d9a40caa43ec1fb623
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-bugsnag/scripts/load-issue.sh
+    line: 122
+    fingerprint: 5e7fc324d16d4950abc760a81f9e35ee6823654f16f7668eb0400b1459c420e1
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-bugsnag/scripts/load-issue.sh
+    line: 671
+    fingerprint: fd082d8b55416ffb41fd132b44bc9102a274a040b87295bd768c8f68509ab86f
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-jira/scripts/delete-owned-comment.sh
+    line: 279
+    fingerprint: a3f73e735844ea6cd589fdcfa73a02f51ddd8e2636397fd938d1decf0ce1fc67
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-jira/scripts/update-description.sh
+    line: 204
+    fingerprint: 4c0404e2b370e03af81b2924423e8d169c56c96362b21ab5cee736a17137466b
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/code-review-jira/scripts/update-description.sh
+    line: 310
+    fingerprint: 9273f2520881ac85d878d4aa721d4b2b9c65491d6d57f5bc5b69fe2fe99ed388
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/github-issue-triage/scripts/assign-priorities.sh
+    line: 264
+    fingerprint: c969eef3692d2b54126b39023a767f50d48c9cea26e4fedd7828dc7e5e2152f2
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/github-issue-triage/scripts/collect-sweep-evidence.sh
+    line: 179
+    fingerprint: 6bdffe08f0dedfd2fc9ea6c53ef3a68b7a875288edb9afa219ed47cb1b60c59f
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
+    line: 4102
+    fingerprint: a773bf86f57fcedac81abfd0d6ccaf1b677f99ead3ac58b7a745b3f639609a11
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/merge-github-pr/scripts/wide-merge-preflight-fixture.sh
+    line: 9
+    fingerprint: 4d1acc0a4a0640a917916a1e4f4a4902d33045ce8aa9b0f894f14d73f34ca2db
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/merge-github-pr/scripts/wide-merge-preflight.sh
+    line: 86
+    fingerprint: 431d06ec85ac1e13484d631ec08283c3bda76fc85784c4c6364cd12d805cb11e
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/merge-github-pr/scripts/wide-merge-preflight.sh
+    line: 200
+    fingerprint: 6c93426a638cd9fef25bf1aace6e8465d3f2b7fc31c6acac0b7f538ee9267e43
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/merge-review-comments/scripts/plan-merge.sh
+    line: 74
+    fingerprint: ee16e4f2d58b8a9da376d416927f4f20d2bf33c0aa3befcfce63997fa883d98a
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/page-redesign/scripts/render-previews.sh
+    line: 220
+    fingerprint: 732356c409b9629a5a5cb62ef74fbb84628fa18b1bdff0535be66db742a22f47
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEMP_CLEANUP
+    path: skills/security-audit/scripts/audit-artifacts.sh
+    line: 1032
+    fingerprint: 6e02df9ebc58b3db96e11f6aace02b121784a347c9a5216800daf6862d47d319
+    reason: "Removes only its own mktemp -d directory."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/collect-findings.sh
+    line: 280
+    fingerprint: dc2eedcbd1af70f9f9ef808117ee43b14372e91137fae867639f8c7d7ef7bf1b
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/feedback-loop.sh
+    line: 324
+    fingerprint: 21111cf98e8cd5cd623d9603c09995333f22fec2ea0797b1abd0ba837f10df4a
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/propose-prevention.sh
+    line: 829
+    fingerprint: a8a4e63ba378393862ab2b8175d9e60fcc213834022716ac16822723b1af77b4
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/review-state.sh
+    line: 4310
+    fingerprint: b41c9dcbfc538d94be857bc2f241fbf41006b7834e9e4e4065bc844b4fd69e86
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/run-validation.sh
+    line: 498
+    fingerprint: d9698865a78a883ee3f6bf7083c8593e4ce00c70a6b52f85fd44973d46628a09
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: commands/_shared/run-validation.sh
+    line: 513
+    fingerprint: 0fa0089e66ace720bb8dc7a6d0385910dbccb735e6d25d087fcdecf8c1e1036d
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: skills/_shared/analyze-recurrence.sh
+    line: 759
+    fingerprint: 96abed967254d8354cc834eb5cb742ca453d1b8cf260a01eec1d6d1bedf34394
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: skills/_shared/extract-findings.sh
+    line: 1075
+    fingerprint: 3f8dcd30bb6d927e288ab05c029fa7bf80fb548487af6e7be445ad779b8ad2ec
+    reason: "Self-test payload, kept as data."
+  - id: SEC_TEST_DATA
+    path: skills/_shared/extract-findings.sh
+    line: 1444
+    fingerprint: 847a8f1d15cfe14129a4a2c0f3f8d476225c8eb3ccdfbabfcdac2e34242d4300
+    reason: "Self-test payload, kept as data."

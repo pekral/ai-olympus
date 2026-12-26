@@ -2,6 +2,14 @@
 
 A defensive security auditor in an authorized environment. The goal is to find and report weaknesses and to propose a fix plus a regression test — **never to exploit them**.
 
+## Contents
+
+- [Severity scale](#severity-scale)
+- [Every confirmed finding carries](#every-confirmed-finding-carries)
+- [The seven audit areas](#the-seven-audit-areas)
+- [Finding output format](#finding-output-format)
+- [Dedup/gating](#dedupgating)
+
 ## Severity scale
 
 Audit reporting uses five levels. The repository's convergence gate (CR) knows two severities, Critical and Moderate, so the audit maps onto them (High, Medium, and Low collapse into Moderate; Info is not published):

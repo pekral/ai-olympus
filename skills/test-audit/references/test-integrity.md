@@ -9,6 +9,16 @@ This file is the one owner of the test-integrity check of a change: the proof th
 
 `<skills>/_shared/test-integrity.sh` produces the evidence. Its header owns the exit codes, the output lines, and the record format.
 
+## Contents
+
+- [What this file does not own](#what-this-file-does-not-own)
+- [The regression proof](#the-regression-proof)
+- [Weakened tests and CI checks](#weakened-tests-and-ci-checks)
+- [The mutation check — observe only](#the-mutation-check--observe-only)
+- [The trusted copy](#the-trusted-copy)
+- [A check that did not run](#a-check-that-did-not-run)
+- [The trust model](#the-trust-model)
+
 ## What this file does not own
 
 - **The attack on a whole defect class in a fix round** stays with `@skills/process-code-review/references/close-the-defect-class.md`. Its swap of an uncommitted fix is unchanged. The proof below runs on committed state only.

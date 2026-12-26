@@ -17,6 +17,14 @@ When neither works, **stop and report it** — state what the checker flags, wha
 
 If the manifest sets no `gate` and both fixers and checkers fail or are not found, stop and inform the user.
 
+## Contents
+
+- [A flaky test outside the diff and the assignment is left alone](#a-flaky-test-outside-the-diff-and-the-assignment-is-left-alone)
+- [HOTFIX — what the mode relaxes here](#hotfix--what-the-mode-relaxes-here)
+- [Gate placement — deferred to the merge boundary](#gate-placement--deferred-to-the-merge-boundary)
+- [Machine gate record — one run per tree](#machine-gate-record--one-run-per-tree)
+- [Rebase that moves the head — analyse the incoming changes first](#rebase-that-moves-the-head--analyse-the-incoming-changes-first)
+
 ## A flaky test outside the diff and the assignment is left alone
 
 A flaky test fails on one run and passes on the next, on the same commit, with no change in between. When such a test has nothing to do with the task, fixing it widens the pull request and delays the finish for a problem the task did not create.

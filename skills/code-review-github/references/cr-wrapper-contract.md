@@ -6,6 +6,12 @@ Referenced from `@skills/code-review-github/SKILL.md`, `@skills/code-review-jira
 
 ---
 
+## Contents
+
+- [Constraints](#constraints)
+- [Execution](#execution)
+- [Output Rules — GitHub PR comment (technical report, only here)](#output-rules--github-pr-comment-technical-report-only-here)
+
 ## Constraints
 
 **Technical report transport for every wrapper.** Follow *Review artifact* in `commands/_shared/verification.inc` before every CR. Read every artifact version alongside the complete Jira description and comment timeline. Use legacy PR input only where there is no artifact history. The primary destination is one new versioned artifact per published round, even for an unchanged SHA. All references below to submitting a PR review, its hidden record and its conversation URL describe only the unavailable-service fallback. Reuse the same private draft, evidence checks and tracker workflows.

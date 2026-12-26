@@ -2,6 +2,13 @@
 
 This file is the one owner of the plain-language reading of an `EXPLAIN` result: the MySQL / MariaDB table and the PostgreSQL plan. `skills/mysql-problem-solver/SKILL.md` `MODE=cr-report` says when the `TL;DR` carries a reading, and `skills/mysql-problem-solver/templates/cr-report.md` says where it goes. Neither restates the readings below.
 
+## Contents
+
+- [Rules](#rules)
+- [MySQL and MariaDB](#mysql-and-mariadb)
+- [PostgreSQL](#postgresql)
+- [Basis](#basis)
+
 ## Rules
 
 - **One sentence, one value.** Each sentence of a reading states what one named column, node, or field of the output shows. A sentence that no column, node, or field of the output supports is not written (`@rules/general/general.md` *Verified statements only*).

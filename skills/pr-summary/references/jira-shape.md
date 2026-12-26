@@ -1,5 +1,11 @@
 # The JIRA shape
 
+## Contents
+
+- [Published code-review comment](#published-code-review-comment)
+- [Publication context for screenshots and explicit edits](#publication-context-for-screenshots-and-explicit-edits)
+  - [Answers since the last review](#answers-since-the-last-review)
+
 ## Published code-review comment
 
 The numbered rules below describe the validated Wiki source. Both Jira publication paths turn that source into the following ADF layout. The merge-preparation variant in item 15 publishes its own shape.

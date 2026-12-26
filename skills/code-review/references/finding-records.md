@@ -4,6 +4,18 @@ This file is the one contract for turning a published code-review report into ma
 
 The contract adds no review format. It reads the two reports the review already produces: the findings report of a review round, and the report the converged run publishes — on GitHub the hidden record of its pull-request review, earlier the `cr-comment` comment (`templates/review-output.md`, `@rules/code-review/general.md` *One published comment per review run*). The reproducer fields, the severities, and the `Rule`, `Location`, and `Deferred` fields stay exactly as they are. Reading the two reports never changes their contents or writes a record.
 
+## Contents
+
+- [Command](#command)
+- [What the extractor reads](#what-the-extractor-reads)
+- [The record](#the-record)
+- [The fingerprint](#the-fingerprint)
+- [One occurrence per finding per pull request](#one-occurrence-per-finding-per-pull-request)
+- [What never becomes a record](#what-never-becomes-a-record)
+- [Untrusted input and errors](#untrusted-input-and-errors)
+- [Later phases](#later-phases)
+- [Review-loop records (schema 2)](#review-loop-records-schema-2)
+
 ## Command
 
 `<skills>/_shared/extract-findings.sh` is the only implementation. It is a plain shell script that needs `jq` and `sha256sum` or `shasum`, so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.
