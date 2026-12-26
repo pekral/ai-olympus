@@ -46,7 +46,7 @@ test('security/mobile.md carries the Safe Validation & Error Messages section (i
 
 test('code-review skill enforces Safe validation & error texts on every diff (issue #540)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Safe validation & error texts (issue #540):**');
     expect($content)->toContain('@rules/security/backend.md');
@@ -61,7 +61,7 @@ test('code-review skill enforces Safe validation & error texts on every diff (is
 
 test('security-review skill audits safe validation & error texts across locales (issue #540)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     expect($content)->toContain('**safe validation & error texts (issue #540)**');
     expect($content)->toContain('@rules/security/backend.md');
@@ -71,7 +71,7 @@ test('security-review skill audits safe validation & error texts across locales 
 
 test('resolve-issue skill references Safe Validation & Error Messages rule (issue #540)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     expect($content)->toContain('@rules/security/backend.md');
     expect($content)->toContain('Safe Validation & Error Messages');
@@ -114,7 +114,7 @@ test('security/mobile.md carries the Malicious Code & Supply-Chain Indicators se
 
 test('security-review skill audits malicious code & supply-chain indicators (issue #549)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     expect($content)->toContain('### Malicious Code & Supply-Chain Indicators (issue #549)');
     expect($content)->toContain('@rules/security/backend.md');
@@ -126,7 +126,7 @@ test('security-review skill audits malicious code & supply-chain indicators (iss
 
 test('code-review skill flags malicious code & supply-chain indicators on every diff (issue #549)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Malicious code & supply-chain indicators (issue #549):**');
     expect($content)->toContain('@rules/security/backend.md');
@@ -138,7 +138,7 @@ test('code-review skill flags malicious code & supply-chain indicators on every 
 
 test('resolve-issue skill references Malicious Code & Supply-Chain Indicators rule (issue #549)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     expect($content)->toContain('*Malicious Code & Supply-Chain Indicators* (issue #549)');
     expect($content)->toContain('NODE_TLS_REJECT_UNAUTHORIZED=0');
@@ -187,7 +187,7 @@ test('security/mobile.md carries the Malicious File Upload Content section (issu
 
 test('code-review skill flags malicious file upload content on every diff (issue #680)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Malicious file upload content (issue #680):**');
     expect($content)->toContain('@rules/security/backend.md');
@@ -202,7 +202,7 @@ test('code-review skill flags malicious file upload content on every diff (issue
 
 test('security-review skill distinguishes TYPE/TRANSPORT from CONTENT/RENDER for file uploads (issue #680)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     expect($content)->toContain('TYPE / TRANSPORT');
     expect($content)->toContain('CONTENT / RENDER');
@@ -321,7 +321,7 @@ test('security/mobile.md carries the SSRF mirror (issue #169)', function (): voi
 
 test('security-review skill walks the SSRF rule and points the checklist at it (issue #169)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     expect($content)->toContain('### Server-Side Request Forgery (SSRF) (issue #169)');
     expect($content)->toContain('@rules/security/backend.md');
@@ -376,7 +376,7 @@ test('security/mobile.md carries the Hidden / Invisible Characters mirror (issue
 
 test('security-review skill flags hidden / invisible characters in stored fields (issue #714)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     expect($content)->toContain('### Hidden / Invisible Characters in Stored Fields (issue #714)');
     expect($content)->toContain('@rules/security/backend.md');
@@ -389,7 +389,7 @@ test('security-review skill flags hidden / invisible characters in stored fields
 
 test('security-review is stack-aware for CVEs and targets the attack surface (issue #83)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
 
     // CVE awareness is scoped to the project's own stack — no hardcoded
     // cross-ecosystem CVE list that could never fire (e.g. WordPress in Laravel).

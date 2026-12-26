@@ -52,6 +52,8 @@ Infer routine choices from the current task. Ask only for missing information th
 
 Read and apply `references/backend-api-changes.md` when the change affects a backend API.
 
+Before local readiness or creating a test account, inspect the diff for account restrictions as `references/restricted-paths.md` directs.
+
 ## Local readiness
 
 Read and apply `references/local-readiness.md` before starting the local environment.
@@ -70,7 +72,7 @@ Read and apply `references/missing-test-data.md` when required test data is miss
 
 ## Account-restricted changes
 
-Read and apply `references/restricted-paths.md` when access is restricted or a UI path appears missing.
+Read and apply `references/restricted-paths.md` for every diff and when a UI path appears missing.
 
 ## Logging that no local or test environment shows is not a scenario
 

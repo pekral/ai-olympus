@@ -420,7 +420,7 @@ test('a linked issue that the pull request closes makes no known point, in every
         ->toContain('echo \'refused:the pull request cannot be loaded\'')
         ->toContain('then "refused:the pull request does not close the task"')
         ->toContain('then "refused:the pull request closes the linked issue"')
-        ->toContain('"a linked issue that a commit body closes by its URL|pr_closes');
+        ->toContain('check_marking_refusal \'a linked issue that a commit body closes by its URL\'');
     expect(packageSource('skills/_shared/known-tracker.jq'))
         ->toContain('refused:a commit of the pull request closes the linked issue')
         ->toContain('refused:the title of the pull request closes the linked issue')

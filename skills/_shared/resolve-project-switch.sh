@@ -116,8 +116,9 @@ CASES
   # The manifest of a bare repository, as the trusted export keeps the tip: the switch is read from the default branch there,
   # with the repository as the working directory and the helpers addressed by their own path.
   local tmp
-  tmp="$(mktemp -d)"
-  trap 'rm -rf -- "$tmp"' RETURN
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
   git init -q "$tmp/source"
   printf '{"extra":{"ai-olympus":{"helper-agents":false,"interactive-testing":true}}}\n' >"$tmp/source/composer.json"
   git -C "$tmp/source" add composer.json

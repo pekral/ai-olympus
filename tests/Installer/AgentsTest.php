@@ -480,7 +480,7 @@ test('the CR itself runs the broken-object-level-authorization lens leonardo use
     expect($specialized)->toContain('@skills/laravel-authorization-review/SKILL.md` with `MODE=cr`');
     expect($specialized)->toContain('broken object-level authorization (IDOR / BOLA)');
 
-    $lens = (string) file_get_contents($packageDir . '/skills/laravel-authorization-review/SKILL.md');
+    $lens = skillContractSource($packageDir . '/skills/laravel-authorization-review/SKILL.md');
     expect($lens)->toContain('## Modes');
     expect($lens)->toContain('`cr` (read-only lens');
 });
@@ -1134,7 +1134,7 @@ test('raphael runs the project interactive-testing skill for its sandbox rules',
     expect($raphael)->toContain('never treat its absence as a reason to skip the pass');
     expect($raphael)->toContain('state that the project provides none, so the sandbox rules in force were this file\'s own defaults');
     expect($raphael)->toContain('This package ships a generic `interactive-testing` skill');
-    $interactiveTesting = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $interactiveTesting = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     expect($interactiveTesting)->toContain('The testing agent MUST use its own interactive browser session.');
 
     // Every interactive-testing run of a change that reaches a page drives the web browser available to the session; headless
@@ -1164,7 +1164,7 @@ test('raphael runs the project interactive-testing skill for its sandbox rules',
 
 test('a missing login never ends the UI check of a user-visible change', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
@@ -1238,7 +1238,7 @@ test('a missing login never ends the UI check of a user-visible change', functio
 
 test('the local environment is prepared before the walkthrough inside fixed limits', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
     $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
@@ -1274,7 +1274,7 @@ test('the local environment is prepared before the walkthrough inside fixed limi
 
 test('stale local log entries are cleared before the first scenario by one owner section', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
     $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
 
@@ -3149,7 +3149,7 @@ test(
     'krang plans parallel batches with the deterministic planner and the gate locks keep a heavy job off every resource another one uses',
     function (): void {
         $packageDir = dirname(__DIR__, 2);
-        $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+        $read = static fn (string $path): string => skillContractSource($packageDir . '/' . $path);
     
         $krang = krangContractText();
         expect($krang)->toContain('*Plan parallel batches*');
@@ -3185,7 +3185,7 @@ test(
 
 test('the gate lock wait survives the harness call timeout without a hard stop or an endless loop', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+    $read = static fn (string $path): string => skillContractSource($packageDir . '/' . $path);
 
     $owner = $read('skills/resolve-issue/references/quality-gates.md');
     expect($owner)->toContain('### Waiting for the gate lock — the harness call timeout');
@@ -3254,7 +3254,7 @@ test('the startup sweep names the implementation worktrees of a parallel unit as
 
 test('the interactive-testing skill closes its own browser tabs and cleans up test data through a script', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
     $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
     $assignment = (string) file_get_contents($packageDir . '/skills/test-assignment/SKILL.md');

@@ -191,7 +191,7 @@ test('body derivation is anchored to the issue-form headings and reports an ambi
     // Matching both forms is a conflict for a human, not a first-match win.
     expect($content)->toContain('the body matches both the bug and the feature form');
 
-    $skill = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
     expect($skill)->toContain('| `### Expected behavior` / `### Actual behavior` | `bug` |');
     expect($skill)->toContain('an ambiguous body is a conflict for a human');
 });
@@ -212,7 +212,7 @@ test('every triage script names its target repository before the first gh call',
         expect($content)->toContain('failed to resolve the target repository');
     }
 
-    $skill = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
     expect($skill)->toContain('target repository: <owner>/<repo>');
 });
 
@@ -281,7 +281,7 @@ test('triage skill documents the taxonomy, the derivation rules, and both script
 
 test('triage skill documents how to sort work by priority and why labels beat Projects v2', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
 
     expect($content)->toContain('gh issue list --state open --label "priority: critical"');
 
@@ -292,7 +292,7 @@ test('triage skill documents how to sort work by priority and why labels beat Pr
 
 test('intake check searches for an existing implementation, reproduces a bug, and asks for missing detail', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
 
     expect($skill)->toContain('State where you searched (the paths and the grep patterns) and what you found');
     expect($skill)->toContain('Report the issue as already implemented, with the `path:line` evidence. Do not triage it as new work by hand');
@@ -345,7 +345,7 @@ test('intake check searches for an existing implementation, reproduces a bug, an
 
 test('triage skill references only skills that exist', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
 
     expect(preg_match_all('#@skills/([a-z0-9-]+)/SKILL\.md#', $content, $matches))->toBeGreaterThan(0);
 
@@ -459,7 +459,7 @@ test('backlog sweep reference keeps epics, bodies and workflow labels out of rea
     $backlog = (string) file_get_contents($packageDir . '/rules/compound-engineering/backlog.md');
     expect($backlog)->toContain('The one comment a backlog run writes is the backlog sweep\'s `agent-note` that records why an issue was closed or moved');
 
-    $skill = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
     expect($skill)->toContain('`references/backlog-sweep.md`');
     expect($skill)->toContain('`scripts/collect-sweep-evidence.sh`');
 });
@@ -502,7 +502,7 @@ test('pending-analysis reference runs analyze-problem read-only and publishes a 
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
     expect($orchestration)->toContain('| top-level session | Publish an analysis as an `agent-note` comment on an issue labelled `analyze`');
 
-    $skill = (string) file_get_contents($packageDir . '/skills/github-issue-triage/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
     expect($skill)->toContain('`references/pending-analysis.md`');
 
     $backlog = (string) file_get_contents($packageDir . '/rules/compound-engineering/backlog.md');

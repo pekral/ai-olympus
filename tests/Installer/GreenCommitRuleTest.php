@@ -165,7 +165,7 @@ test('a rebase that only moved the base carries the gate verdict forward after a
     $citation = '*Rebase that moves the head — analyse the incoming changes first*';
 
     foreach ($mustCite as $relativePath) {
-        if (!str_contains((string) file_get_contents($packageDir . '/' . $relativePath), $citation)) {
+        if (!str_contains(skillContractSource($packageDir . '/' . $relativePath), $citation)) {
             $missing[] = $relativePath;
         }
     }
@@ -188,6 +188,6 @@ test('a flaky test outside the diff and the assignment is left unchanged and doe
 
     expect((string) file_get_contents($packageDir . '/rules/code-testing/general.md'))->toContain($citation);
     expect((string) file_get_contents($packageDir . '/skills/e2e-testing/SKILL.md'))->toContain($citation);
-    expect((string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md'))->toContain($citation);
+    expect(skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md'))->toContain($citation);
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc'))->toContain($citation);
 });

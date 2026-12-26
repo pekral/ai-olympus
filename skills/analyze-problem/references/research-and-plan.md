@@ -1,5 +1,7 @@
 ## Pre-Implementation Research & Plan
 
+Use the applicable output template from the skill root: `templates/analysis-report.md`.
+
 Before proposing or implementing anything, do the research that grounds the analysis in what already exists — then leave a reusable plan behind. The trusted project-history research runs in phase 2 before evidence is evaluated; after the Analysis Framework settles the root cause, complete any remaining research and the phase-4 plan artifact that feeds the **Recommended Solution** (step 7) and **Implementation Outline** (step 8).
 
 ### Research (do all three before planning)

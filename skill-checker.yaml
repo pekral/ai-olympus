@@ -469,7 +469,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/resolve-issue/SKILL.md
     line: 0
-    fingerprint: 88cdb01b45c277405c73f4318435c96ba48b911f9b0b2d5a9a97e32b9fad110a
+    fingerprint: 6ab45b9d7b2a917f0b5edd18a4b4d6d766f31296295a5ebbf8f8512a4859ff91
     reason: "Review prevention links to recurrence analysis for repeated findings only. The tracker entry does not require loading that optional procedure."
   - id: SEC_RISKY_COMMAND
     path: skills/security-audit/scripts/audit-artifacts.sh

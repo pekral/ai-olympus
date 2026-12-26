@@ -35,7 +35,8 @@ test('the principle is stated in the owner only and every other file references 
         'skills/create-missing-tests-in-pr/SKILL.md' => 1,
         'skills/create-test/SKILL.md' => 1,
         'skills/process-code-review/SKILL.md' => 1,
-        'skills/resolve-issue/SKILL.md' => 2,
+        'skills/resolve-issue/SKILL.md' => 1,
+        'skills/resolve-issue/references/analysis-and-mapping.md' => 1,
         'skills/resolve-issue/references/pre-existing-issue-handling.md' => 2,
         'skills/resolve-issue/references/pull-request.md' => 1,
         'skills/verify-merge-readiness/SKILL.md' => 1,
@@ -210,7 +211,7 @@ test('no skill restates what happens to a non-security observation, and no outpu
 });
 
 test('a future feature is deferred only when the assignment itself marks it as later work', function (): void {
-    $resolveIssue = packageTextFiles()['skills/resolve-issue/SKILL.md'];
+    $resolveIssue = packageSource('skills/resolve-issue/SKILL.md');
 
     expect(substr_count($resolveIssue, 'refactors, and a future feature the assignment itself marks as later work)'))->toBe(1)
         ->and(substr_count($resolveIssue, 'future features the assignment names'))->toBe(0);

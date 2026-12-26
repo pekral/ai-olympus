@@ -186,7 +186,7 @@ test('the merge-readiness TL;DR obeys the JIRA banned list on a JIRA source (iss
 test('every remaining JIRA publish path renders the JIRA shape rather than another target\'s (issue #118)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $jiraWrapper = (string) file_get_contents($packageDir . '/skills/code-review-jira/SKILL.md');
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $trackerFollowUp = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/tracker-follow-up.md');
 
     // The linked-GitHub-issue mirror was documented as identical to the JIRA comment. The two
@@ -207,7 +207,7 @@ test('every remaining JIRA publish path renders the JIRA shape rather than anoth
 test('every restatement of the JIRA shape names what changed and what it affects with no TL;DR label (#709)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $reports = (string) file_get_contents($packageDir . '/rules/reports/general.md');
-    $summary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $summary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($reports)->toContain(
         '*Nálezy z kontroly kódu*, *Co interaktivně otestovat před sloučením* when there is pending work, and *Co se změnilo a co to ovlivní*',

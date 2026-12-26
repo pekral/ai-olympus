@@ -36,6 +36,9 @@
     "skills/analyze-problem/SKILL.md": [
         "skills/analyze-problem/templates/analysis-report.md"
     ],
+    "skills/analyze-problem/references/research-and-plan.md": [
+        "skills/analyze-problem/templates/analysis-report.md"
+    ],
     "skills/analyze-support-issue/SKILL.md": [
         "skills/analyze-support-issue/templates/support-comment-jira.md"
     ],
@@ -82,7 +85,7 @@
         "skills/create-issues-from-text/templates/issue-structure.md",
         "skills/create-issues-from-text/templates/issue-structure-jira.md"
     ],
-    "skills/github-issue-triage/SKILL.md": [
+    "skills/github-issue-triage/references/needs-info-comment.md": [
         "skills/github-issue-triage/templates/needs-info-comment.md"
     ],
     "skills/github-issue-triage/references/backlog-sweep.md": [
@@ -107,6 +110,11 @@
         "skills/pr-summary/templates/pr-summary-jira.md",
         "skills/pr-summary/templates/pr-summary-bugsnag.md"
     ],
+    "skills/pr-summary/references/publishing.md": [
+        "skills/pr-summary/templates/pr-summary-github.md",
+        "skills/pr-summary/templates/pr-summary-jira.md",
+        "skills/pr-summary/templates/pr-summary-bugsnag.md"
+    ],
     "commands/_shared/orchestration/process-code-review.inc": [
         "skills/code-review-github/templates/pr-comment-output.md",
         "skills/resolve-issue/templates/pull-request-body.md"
@@ -115,6 +123,9 @@
         "skills/_shared/templates/follow-up-issue.md"
     ],
     "skills/resolve-issue/SKILL.md": [
+        "skills/resolve-issue/templates/technical-report-comment.md"
+    ],
+    "skills/resolve-issue/references/final-report.md": [
         "skills/resolve-issue/templates/technical-report-comment.md"
     ],
     "skills/resolve-issue/references/deferred-follow-up.md": [

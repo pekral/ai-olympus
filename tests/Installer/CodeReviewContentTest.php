@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('CR run produces one consolidated linked-tracker comment per linked issue (issue #498)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $github = crContractText('skills/code-review-github/SKILL.md');
     $jira = crContractText('skills/code-review-jira/SKILL.md');
     $githubTemplate = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-github.md');
@@ -31,7 +31,7 @@ test('CR run produces one consolidated linked-tracker comment per linked issue (
 
 test('pr-summary renders no assignment verdict of its own — the embedded block is the verdict', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $templates = [
         (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-github.md'),
         (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-bugsnag.md'),
@@ -212,7 +212,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
 
     $github = crContractText('skills/code-review-github/SKILL.md');
     $jira = crContractText('skills/code-review-jira/SKILL.md');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     foreach ([$github, $jira, $prSummary] as $skill) {
         expect($skill)->toContain('skills/code-review-github/scripts/upsert-comment.sh');
@@ -331,7 +331,7 @@ test('JIRA non-technical CR summary delegates to the pr-summary ADF publishing f
 
     // JIRA now renders the same two sections as every other target — there is no reduced shape
     // left, because the report carries no Authors / Available behind line for JIRA to drop.
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)->not->toContain('output **only `How to test`**');
     expect($prSummary)->toContain('no target gets a reduced shape');
     expect($prSummary)->toContain('No leaked markup on JIRA');
@@ -406,7 +406,7 @@ test('review applies settled criteria before it asks an owner or suggests a fix'
 
 test('pr-summary output style is terse — caveman-style prose compression (issue #51)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $githubTemplate = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-github.md');
     $jiraTemplate = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
     $bugsnagTemplate = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-bugsnag.md');
@@ -460,7 +460,7 @@ test('GitHub PR comment templates use a compact AI-parseable header with severit
 
 test('the strict rule compliance walk is retired while architecture conformance still runs', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     // The blanket rule walk does not run, and the review states so in the present tense.
     expect($content)->not->toContain('Strict rule compliance');
@@ -486,7 +486,7 @@ test('code review skills delegate the non-technical issue-tracker summary to pr-
     $packageDir = dirname(__DIR__, 2);
     $github = crContractText('skills/code-review-github/SKILL.md');
     $jira = crContractText('skills/code-review-jira/SKILL.md');
-    $canonical = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $canonical = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     expect($github)->toContain('every linked issue');
     expect($github)->toContain('closingIssues[]');
@@ -764,7 +764,7 @@ test('code-review rule references Test Organization gate (issue #528)', function
 
 test('code-review skill enforces Test Organization gate on every diff (issue #528)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Test organization (issue #528)**');
     expect($content)->toContain('Placement mirrors the SUT namespace');
@@ -826,7 +826,7 @@ test('core-standards Testing bullet short-circuits coverage reporting when 100% 
 
 test('code-review skill short-circuits coverage section in Output Rules + Coverage gate (issue #528 follow-up)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     // Coverage gate text mandates short-by-default reporting.
     expect($content)->toContain('**Coverage reporting is short by default.**');
@@ -941,13 +941,13 @@ test('code review rule flags extensive PHPDoc / inline commentary as a readabili
     expect($standards)->toContain('A fact the code cannot carry goes into the PR description, never into a comment.');
 
     // The lens has to be registered in the walk-through the skill actually executes.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('**extensive PHPDoc / inline commentary standing in for readable code (issue #179)**');
 });
 
 test('code-review skill mandates a standalone Laravel architecture walk on every CR run (issue #530)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Architecture conformance (Laravel)** — mandatory standalone walk-through (issue #530)');
     expect($content)->toContain('section-by-section deep-dive for `@rules/laravel/architecture.md`');
@@ -967,7 +967,7 @@ test('code-review skill mandates a standalone Laravel architecture walk on every
 
 test('code-review Output Rules carry the Architecture section conditional rendering rule (issue #530)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('`## Architecture` section (issue #530)');
     expect($content)->toContain('the `## Architecture` heading is rendered **only when the walk produces at least one finding**');
@@ -1048,7 +1048,7 @@ test('code-review-jira Output Rules and GitHub template carry the Architecture c
 
 test('code-review skill adds Shared Concerns (Traits) to the mandatory architecture walk (issue #531)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Shared Concerns (Traits)** (globally shared, domain-agnostic, reusable-as-is logic only');
     expect($content)->toContain('flag domain-specific code parked under `app/Concerns/`');
@@ -1057,7 +1057,7 @@ test('code-review skill adds Shared Concerns (Traits) to the mandatory architect
 
 test('code-review skill verifies every Critical finding via analyze-problem before publishing (issue #537)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('### Critical Findings Verification (issue #537)');
     expect($content)->toContain('Walk every **Critical** finding aggregated within this skill\'s run through `@skills/analyze-problem/SKILL.md`');
@@ -1072,7 +1072,7 @@ test('code-review skill verifies every Critical finding via analyze-problem befo
 
 test('code review verifies every Moderate finding by a real check before publishing', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     $rule = codeReviewRuleContents();
 
     expect($rule)->toContain('5. **Every Moderate finding is verified too, by a real check.**');
@@ -1105,7 +1105,7 @@ test('code review verifies every Moderate finding by a real check before publish
 
 test('code review enforces translatable UI, console, and API strings (issue #553)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('Translation completeness (mandatory when the project ships translations)');
     expect($content)->toContain('@rules/laravel/laravel.md` **Localization and Translatable Strings**');
@@ -1145,7 +1145,7 @@ test('code review flags comments and docs that only restate the code (issue #53)
     expect($rule)->toContain('a second, lying source of truth');
 
     // Enumerated in the CR skill so every wrapper inherits it.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('explanatory comments / docs that restate the code (issue #53)');
 });
 
@@ -1164,13 +1164,13 @@ test('code review output must state only verified facts, never assumptions (issu
     expect($rule)->toContain('No fabricated specifics');
 
     // The CR skill points at the canonical contract.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('Truthful reporting (issue #74)');
 });
 
 test('code review enforces test isolation against real HTTP and system processes (issue #553)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('Test isolation — no real HTTP, no real system processes');
     expect($content)->toContain('**Real outbound HTTP**');
@@ -1191,7 +1191,7 @@ test('code review enforces test isolation against real HTTP and system processes
 
 test('code review raises a real DNS lookup or network socket reachable from a test as critical', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
     $testingRule = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
     $laravelRule = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
 
@@ -1210,7 +1210,7 @@ test('code review raises a real DNS lookup or network socket reachable from a te
 
 test('the DNS seam allows one seam per capability and exempts its delegation line from coverage', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
     $testingRule = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
     $laravelRule = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
 
@@ -1228,7 +1228,7 @@ test('the DNS seam allows one seam per capability and exempts its delegation lin
 
 test('code-review wires the API rule and api-review skill into every CR run (issue #552)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('- Apply @rules/api/general.md');
     expect($content)->toContain('@skills/api-review/SKILL.md');
@@ -1240,7 +1240,7 @@ test('code-review wires the API rule and api-review skill into every CR run (iss
 
 test('code-review skill flags request->DTO transformation called directly in the controller body (issue #698)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('**Request → DTO transformation belongs in the FormRequest, not the controller**');
     expect($content)->toContain('`$request->toDto()`');
@@ -1252,7 +1252,7 @@ test(
     'code-review skill enforces acceptance-criteria use-case coverage and test business logic in Assignment Conformance Gate (issue #708)',
     function (): void {
         $packageDir = dirname(__DIR__, 2);
-        $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md')
+        $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md')
             . "\n" . (string) file_get_contents($packageDir . '/skills/code-review/references/assignment-conformance-gate.md')
             . "\n" . codeReviewRuleContents();
     
@@ -1311,7 +1311,7 @@ test(
     'code-review skill wires the Exclusion Gate after Critical Findings Verification and before the Assignment Conformance verdict (issue #17)',
     function (): void {
         $packageDir = dirname(__DIR__, 2);
-        $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+        $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
         $conformanceGate = (string) file_get_contents($packageDir . '/skills/code-review/references/assignment-conformance-gate.md');
     
         expect($skill)->toContain('### Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)');
@@ -1339,8 +1339,8 @@ test('code-review canonical template renders the Excluded per assignment section
 
 test('security-review and laravel-authorization-review declare the never-excludable security carve-out (issue #17)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $securityReview = (string) file_get_contents($packageDir . '/skills/security-review/SKILL.md');
-    $authorizationReview = (string) file_get_contents($packageDir . '/skills/laravel-authorization-review/SKILL.md');
+    $securityReview = skillContractSource($packageDir . '/skills/security-review/SKILL.md');
+    $authorizationReview = skillContractSource($packageDir . '/skills/laravel-authorization-review/SKILL.md');
 
     expect($securityReview)->toContain('### Assignment-declared "test-only" carve-out (issue #17)');
     expect($securityReview)->toContain('never** eligible for the Assignment-Declared Test-Only Conditions — Exclusion Gate');
@@ -1414,7 +1414,7 @@ test('full-tree grep finds no orphaned or duplicated Excluded per assignment / E
 
 test('code-review skill flags enum-mode match() in Data Validator bullet and New storage reuse analysis (issue #708)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     // enum-mode match() added to the inline validation guards bullet
     expect($content)->toContain('enum-mode `match()` belong in a Data Validator');
@@ -1498,7 +1498,7 @@ test('rewrite-tests-pest skill requires mandatory AAA flow, not merely preferred
 test('code-review rule and skill enforce backward-compatible data/storage changes (issue #38)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     // The canonical Core Analysis walk-through bullet defines the concern, the assignment waiver, and the gating.
     // Anchored on the bullet's own opening clause: the bold heading alone also appears in the two
@@ -1519,7 +1519,7 @@ test('code-review rule and skill enforce backward-compatible data/storage change
 test('code-review rule and skill enforce storage relocation / migration completeness (issue #55)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     // The canonical Core Analysis walk-through bullet defines the concern, the assignment waiver, and the 3-way gating.
     // Anchored on the bullet's own opening clause: the bold heading alone also appears in the
@@ -1544,7 +1544,7 @@ test('suppression rule pair flags @-prefixed PHPCS annotations as Critical (issu
     $packageDir = dirname(__DIR__, 2);
     $phpRule = (string) file_get_contents($packageDir . '/rules/php/core-standards.md');
     $crRule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     // Both canonical rule locations enumerate the @-prefixed spelling verbatim and stay byte-in-sync.
     $fragment = '; each `phpcs:` annotation also matches in its `@`-prefixed spelling — `// @phpcs:ignore`, '
@@ -1797,7 +1797,7 @@ test(
         $packageDir = dirname(__DIR__, 2);
         $phpRule = (string) file_get_contents($packageDir . '/rules/php/core-standards.md');
         $crRule = codeReviewRuleContents();
-        $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+        $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
         // The Naming section defines the binding misleading-name rule with concrete triggers, for both methods and variables.
         expect($phpRule)->toContain(
@@ -1965,7 +1965,7 @@ test(
     'the third-party contract walk resolves documentation through an ordered source list and cites what it resolved (issue #151)',
     function (): void {
         $packageDir = dirname(__DIR__, 2);
-        $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md')
+        $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md')
         . "\n" . (string) file_get_contents($packageDir . '/skills/code-review/references/third-party-api-analysis.md');
         $template = (string) file_get_contents($packageDir . '/skills/code-review/templates/review-output.md');
 
@@ -2009,7 +2009,7 @@ test(
 
 test('an unresolved third-party contract produces an answerable blocking documentation request, not a bare Moderate (issue #151)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md')
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md')
         . "\n" . (string) file_get_contents($packageDir . '/skills/code-review/references/third-party-api-analysis.md');
     $template = (string) file_get_contents($packageDir . '/skills/code-review/templates/review-output.md');
 
@@ -2148,7 +2148,7 @@ test('the Minor bucket is retired everywhere, security-lens findings included', 
 test('no CR skill or template carries the retired late-iteration narrowing', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    $canonical = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $canonical = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($canonical)->not->toContain('Late-Iteration Report Scope');
     expect($canonical)->toContain('- **Minor findings are not detected.**');
 
@@ -2213,7 +2213,7 @@ test('process-code-review passes no iteration number, because nothing consumes i
 
 test('pr-summary skill reads TL;DR — a scannable contract, not a wall of prose (issue #254)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     // The reader learns both output shapes before reading a single constraint.
     expect($prSummary)->toContain('## TL;DR');
@@ -2256,7 +2256,7 @@ test('pr-summary skill reads TL;DR — a scannable contract, not a wall of prose
 
 test('the pr-summary Length section names JIRA as its one capped target (issue #118)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $jiraTemplate = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
 
     // The per-target table states a cap for JIRA. The canonical Length section used to state the
@@ -2318,11 +2318,11 @@ test('the comment rules mandate deleting unnecessary comments and name what surv
     expect($preExisting)->not->toContain('- **Unnecessary comments** —');
     expect($preExisting)->not->toContain('author no test for it');
 
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     expect($resolveIssue)->not->toContain('security vulnerabilities, or unnecessary comments');
 
     // Refactoring is what turns an accurate comment into a redundant one.
-    $refactoring = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $refactoring = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
     expect($refactoring)->toContain('A refactor removes every PHP comment that is not an `@` annotation.');
     expect($refactoring)->not->toContain('three allowed categories');
     expect($refactoring)->toContain('Delete it in the same commit.');
@@ -2364,7 +2364,7 @@ test('no suppression annotation may enter a diff, with no scoping or documentati
 test('the quality gate forbids reaching for a suppression to go green (issue #258)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $gates = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/quality-gates.md');
-    $refactoring = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $refactoring = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
 
     // A rule that only fires in review is reactive; the gate is where the suppression would
     // otherwise get written, so that is where the prohibition has to be stated too.
@@ -2470,8 +2470,8 @@ test('the three CR tracker wrappers share one contract instead of three drifting
 test('code review flags an Action that only forwards to another Action (issue #20)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
-    $refactoring = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
+    $refactoring = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
 
     // The pre-existing Pass-through Action bullet detects only a Service / Facade / Model Service
     // target, so an Action forwarding to another Action was never reachable by the walk.
@@ -2513,7 +2513,7 @@ test('code review flags an Action that only forwards to another Action (issue #2
 test('every CR run loads the project CLAUDE.md from the default branch and applies its code guidance', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     // Without this gate a review never sees the conventions the consuming project treats as binding.
     expect($rule)->toContain('## Project `CLAUDE.md` as an additional review input (mandatory gate)');
@@ -2581,7 +2581,7 @@ test('every CR run loads the project CLAUDE.md from the default branch and appli
 test('the project instruction sources of a review are read through a default-branch ref that git alone resolves', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     $gate = substr(
         $rule,
         (int) strpos($rule, '### Which version is trusted'),
@@ -2690,12 +2690,12 @@ test('code review rule scopes a later round to the diff since the last reviewed 
 test('content-identical history rewrites preserve the converged code review verdict', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = codeReviewRuleContents();
-    $canonical = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $canonical = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     $wrapper = crContractText('skills/code-review-github/references/cr-wrapper-contract.md');
     $loopScope = (string) file_get_contents(
         $packageDir . '/commands/_shared/orchestration/review-review-loop-scope.inc',
     );
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     $gitRule = gitRuleContents();
     $leonardo = packageSource('agents/leonardo.md');
     $krang = krangContractText();
@@ -2731,7 +2731,7 @@ test('content-identical history rewrites preserve the converged code review verd
 test('every CR skill and template carries the incremental review scope', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    $canonical = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $canonical = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($canonical)->toContain('### Incremental review scope gate (mandatory, after the Branch checkout gate)');
     expect($canonical)->toContain('Resolve the baseline and its `Reviewed diff fingerprint`');
     expect($canonical)->toContain('new findings come from `git diff <baseline>..<head SHA>`');
@@ -2910,7 +2910,7 @@ test('the Database Analysis contract is one section whichever engine lens filled
 test('every CR wrapper and template renders the Database Analysis section for either engine lens (issue #62)', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain(
         'the engine-resolved DB lens — `postgres-patterns` with `MODE=cr` on PostgreSQL, '
         . 'while on MySQL / MariaDB query analysis runs inline as an advisory report',
@@ -3078,7 +3078,7 @@ test('frontend-lens findings use the existing severity buckets and add no output
 
     // The skill's own conditional-lens list has to name the trio, or the trigger is unreachable
     // from the one file that says which conditional lenses to run.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain(
         'the three frontend lenses — `frontend-patterns`, `frontend-a11y`, and `design-system`, '
         . 'each with `MODE=cr`, always all three together',
@@ -3221,7 +3221,7 @@ test('every cache-trigger outcome lands in exactly one branch and adds no output
 
     // The skill's own conditional-lens list has to name the lens, or the trigger is unreachable
     // from the one file that says which conditional lenses to run.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('the cache lens `redis-patterns` with `MODE=cr`');
 });
 
@@ -3449,7 +3449,7 @@ test('every Database Analysis producer list names the schema-pattern lens (issue
 
     // The skill's own conditional-lens list, or the trigger is unreachable from the one file that
     // says which conditional lenses to run.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('the schema-pattern lens `mysql-patterns` with `MODE=cr` on MySQL / MariaDB');
 
     // Every wrapper that publishes the section, with the lens scope the command workflow supplies to it.
@@ -3572,7 +3572,7 @@ test('every container-trigger outcome lands in exactly one branch and adds no ou
 
     // The skill's own conditional-lens list has to name the lens, or the trigger is unreachable
     // from the one file that says which conditional lenses to run.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('the container lens `docker-patterns` with `MODE=cr`');
 });
 
@@ -3665,7 +3665,7 @@ test('the build lens resolves Vite itself and skips silently without it (issue #
         expect($body)->not->toContain('vite-patterns');
     }
 
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('the asset-build lens `vite-patterns` with `MODE=cr`');
 });
 
@@ -3987,7 +3987,7 @@ test('the SEO lens narrows on published surface and adds no output surface (issu
 
     // The skill's own conditional-lens list has to name the lens, or the trigger is unreachable
     // from the one file that says which conditional lenses to run.
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     expect($skill)->toContain('the latency lens `latency-critical-systems` with `MODE=cr`');
     expect($skill)->toContain('the SEO lens `seo` with `MODE=cr`');
     expect($skill)->toContain('the payment lens `machine-payments-protocol` with `MODE=cr`');
@@ -4519,7 +4519,7 @@ test('a Jira source keeps technical findings on its pull request and a non-techn
 
 test('issue context analysis uses the canonical tracker decision rule in both assignment gates', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
 
     expect($skill)
         ->toContain('2a. Apply `@rules/code-review/review-process.md` *Resolve tracker decisions before evaluating the assignment*')
@@ -4604,7 +4604,7 @@ test('code review walks every per-item relation read for N+1 queries and reports
 test('an unmet acceptance criterion states why and mentions the author of the changes', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $general = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
-    $summary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $summary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($general)->toContain('- **First exception: an unmet acceptance criterion on GitHub and Bugsnag.**');
     expect($summary)->toContain('### An unmet criterion addresses the author');
@@ -4728,7 +4728,7 @@ test('the branch checkout gate opens the head in a detached worktree and has one
 test('every code-review report is published as a new comment on each destination and carries nothing over (issue #331)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $contract = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $severalPullRequests = (string) file_get_contents($packageDir . '/skills/pr-summary/references/several-pull-requests.md');
     $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
     $leonardo = packageSource('agents/leonardo.md');
@@ -4769,7 +4769,7 @@ test('no other JIRA publish and no merge-preparation cleanup rewrites or deletes
     $deleteHelper = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/delete-owned-comment.sh');
     $testerCookbook = (string) file_get_contents($packageDir . '/skills/tester-cookbook/SKILL.md');
     $followUp = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/tracker-follow-up.md');
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $jiraRule = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
@@ -4806,7 +4806,7 @@ test('no other JIRA publish and no merge-preparation cleanup rewrites or deletes
     $references = [
         $jiraRule,
         (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'),
-        (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md'),
+        skillContractSource($packageDir . '/skills/pr-summary/SKILL.md'),
         $april,
         $mergeReadiness,
         $testerCookbook,

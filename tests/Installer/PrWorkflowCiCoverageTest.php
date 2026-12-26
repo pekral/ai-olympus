@@ -27,6 +27,7 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     $job = prWorkflowJobBlock((string) file_get_contents($packageDir . '/.github/workflows/pr.yml'), 'skill-checker');
     $version = '0.1.0-beta.10';
 
+    expect($composer['scripts']['skill-check'][1])->toStartWith('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '" ||');
     expect($installer)->toContain('version=' . $version);
     expect($job)->toContain('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '"');
 
@@ -140,14 +141,24 @@ test('long test scripts disable the Composer process timeout before starting tes
 })->with(['coverage', 'shell-self-tests', 'test:coverage', 'test-redundancy', 'test-redundancy:check', 'test-redundancy:map', 'test-redundancy:verify']);
 
 test('skill entry points fit the checker budget and link to matching procedure headings', function (): void {
-    $paths = glob(dirname(__DIR__, 2) . '/skills/*/SKILL.md');
+    $paths = glob(dirname(__DIR__, 2) . '/skills/*/SKILL.md') ?: [];
     expect($paths)->not->toBeEmpty();
 
-    foreach ((array) $paths as $path) {
+    foreach ($paths as $path) {
         $raw = (string) file_get_contents($path);
         $body = explode('---', $raw, 3)[2];
 
         expect((int) ceil(mb_strlen($body) / 4))->toBeLessThan(5_000, $path);
         expect(skillContractSource($path))->not->toContain('Read and apply `references/');
     }
+});
+
+test('required skill procedures apply before account setup and to all merge paths', function (): void {
+    $skills = dirname(__DIR__, 2) . '/skills/';
+    $testing = (string) file_get_contents($skills . 'interactive-testing/SKILL.md');
+
+    expect(explode('## Local readiness', $testing)[0])->toContain('inspect the diff for account restrictions as `references/restricted-paths.md` directs');
+    expect((string) file_get_contents($skills . 'merge-github-pr/SKILL.md'))->toContain(
+        'Read and apply `references/observe-only-candidates.md` for every pull request before promotion',
+    );
 });

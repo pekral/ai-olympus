@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('the GitHub issue loaders point to the download script and its scan gate for attachment content', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $gatherer = (string) file_get_contents($packageDir . '/skills/code-review-github/scripts/gather-issue-context.sh');
 
     expect($resolveIssue)->toContain('Fetch attachments only through `skills/code-review-github/scripts/download-attachments.sh`')

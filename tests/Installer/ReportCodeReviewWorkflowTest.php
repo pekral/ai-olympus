@@ -56,7 +56,7 @@ extend those steps in the dispatch prompt');
     expect($leonardo)->toContain('The security checks run inline once over the current PR.');
     expect($krang)->toContain('Raphael\'s actual completed walkthrough', 'with `review phase: consolidate`');
     expect(packageSource('agents/april.md'))->toContain('Pass `pr-summary` `review-only` and the findings of the published review');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     expect($prSummary)
         ->toContain('### Review-only run — `Review findings` in place of `How to test`')
         ->toContain('**Tracker publication follows the bound review-only decision.**');
@@ -95,7 +95,7 @@ test('report-code-review adds the interactive-testing result to the review repor
         ->toContain('`--scenario-plan <file> --scenario-report <file>`');
     expect((string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md'))
         ->toContain('Render `## Interactive testing` from the interactive testing report the caller passes');
-    expect((string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md'))
+    expect(skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md'))
         ->toContain('A review-only caller (`/report-code-review`) fixes nothing: it requests no repair')
         ->toContain('5. Repair nothing on your own initiative.');
 });

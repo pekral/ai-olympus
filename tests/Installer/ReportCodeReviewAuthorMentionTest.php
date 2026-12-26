@@ -7,7 +7,7 @@ test('a review-only run mentions the author of the changes on each finding to fi
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $template = (string) file_get_contents($packageDir . '/skills/code-review-github/templates/pr-comment-output.md');
     $wrapper = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
 
     expect($rule)
