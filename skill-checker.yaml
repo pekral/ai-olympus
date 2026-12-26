@@ -319,12 +319,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/concurrency.md
     line: 30
-    fingerprint: 8cac6de475b3884806b928e69a148a313000405588dfad7751797ff6973b4205
+    fingerprint: fdcf4d62394f04d902faef76d12124092c506075810dcafa2547fe9d4ab03869
     reason: "The documented cleanup releases the checkout-specific write lock only for a run that acquired it."
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 9b196dcc3d2b04683921bdd6a8643f20a040650f4ec51aaedf3a742cd449020d
+    fingerprint: 11b12768940f13e1423a9fbf3bd3ac2db194b5c1eea876d78a576e6cd817325f
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -544,12 +544,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
     line: 1
-    fingerprint: f77ce9b7e4e37e209844f84c0099ee4913362d0550330b4ece2a96a8f9897cfd
+    fingerprint: 081ca21af6db33075b690555bb2a56cc9d2d087a852049034cd75c916fdbe722
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-rounds.md
     line: 1
-    fingerprint: 35726dd7a58ab28b396280b2b519138212e34988ed6ab48ac9df9396d4857097
+    fingerprint: b135030b9f38d35eda3c118107f3f5e22d064906a10e8421e7fe5dfec33acfa9
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-testing/general.md
@@ -559,27 +559,27 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/assignment.md
     line: 1
-    fingerprint: 223c024a7619541ee5898ee1fdda03f4e82cf7c6f07b8066e6f3548bbae54a67
+    fingerprint: 35fcd8d32b183b5db191d0a3b706b9768ce18b022891d5dc32841ea7b79b2c08
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/concurrency.md
     line: 1
-    fingerprint: 3578eb0d13869d93b74ccf7d54a28932b1ad3a8227c1f44b6bd3377f77dc7acb
+    fingerprint: bb06f54c86a7e10eafb9f8d81c418e1aa1085be39ee36d80b46768cc9a838d99
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
     line: 1
-    fingerprint: 0498b877458c3b6f333e9b92cc89f76f6e20fd0fed16bf3507f0f3202681d36d
+    fingerprint: 38cc997aeec1746afd8153ce61f2f3c3821bde787f86e1dae690bacf6ac4c03c
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 6b5143544fb2bcf1ce7f0e372e03ea82f52bcd276158ceadc3abd8a98e908b6d
+    fingerprint: 68e39fe5f31b917c3f0ccdcac0c249d65bb6f0b17c9a778e2d6b4bd52a2da444
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: a859a908f80ca205d479a4076f14b13401e3f1fa067474323d433d283e47ebbf
+    fingerprint: 06fa4e9c0c505618a9ff1123909929734152979d3b632ee030576b54503d52a0
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -589,7 +589,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: 0bbddfe823e5c709600a1cb86bfbff01a37181309cbd161e541834cdc306f524
+    fingerprint: 473b035dcc8efe1e534570b4c157ec6ddbc3444d62cd76be8006c399555a651d
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -699,27 +699,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/hotfix-review.md
     line: 16
-    fingerprint: 8a0d5209fac8857efc851d9da36ba24db0647b8ac449122987b786803204fbec
+    fingerprint: fff3bcbf72280de0571d6062d90a025bb9be5d6646b2d89180e4ba494f98919b
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 40
-    fingerprint: 2f6087b8152803229309dc0341b6c5190db54022c7139f4d33b7957fcdb137ce
+    fingerprint: 726c02b7b6ac2cf502e0f47f2e411865e37384700749d781c68d3b49e76ab4eb
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 59
-    fingerprint: 4a2fff14d25e29fc919ea123932f768ebbdaa2570ee8894cfcaaeb4c564ea7ab
+    fingerprint: 85094f9f7243611909b0b80574266bc8212efb9ca73dd8e4351d5d20ed3e5416
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 99
-    fingerprint: 3d2f41ee54841fbaab549187a7e95a64054225a2a633b53db2bb8ea2479892bd
+    fingerprint: aa288a878264394fda15eec164b2c3fe98aed728b0f8840033f6008288e66153
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 156
-    fingerprint: ad140ae6917eadbbb2f40561ae08e31882ee035e82d668b5d00ddc94ef119ce6
+    fingerprint: 165dae50a650c0b44df8071df2e39c146b1c98255711fa9a5df6049ec0b5a811
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/compound-engineering/general.md
@@ -729,7 +729,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 472
-    fingerprint: 9bc8d390722c3cddc37221912f194642f88c0f5b99dd2ae46db8f131f1ebbe5d
+    fingerprint: 38b9be0373dc21181ad1b29a15d36381c3103644e8536951ba9889dd813fdd0e
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -769,7 +769,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: 707807e6f3446eb7c969c2e8130ce75d9f24e755014e23a92cd0989be3f716e0
+    fingerprint: 1115bbc828224f7465fde9bed34db847e7a1f1ad55b7c9d1c3e4dfe1750da845
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
@@ -914,7 +914,7 @@ suppress:
   - id: SEC_COMMAND_EXAMPLE
     path: rules/code-review/review-process.md
     line: 282
-    fingerprint: 949ceb8430b814279ccb895ea5a96ed7f6e52cc6a90cd04df0ab4a0e017744d1
+    fingerprint: 54c3b29af127a3bef4b3203bf7f239b4f097928e9837db9a8255904de5de3603
     reason: "Named as a forbidden pattern."
   - id: SEC_COMMAND_EXAMPLE
     path: rules/security/backend.md
