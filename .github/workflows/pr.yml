@@ -162,6 +162,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Test installer rejection paths offline
+        run: sh tests/Installer/instruction-checker.sh
       - name: Install project-local AI Instruction Checker
         run: sh install-instruction-checker.sh
       - name: Verify installed AI Instruction Checker
