@@ -13,7 +13,7 @@ Apply `@rules/code-review/general.md` *Executed reproducer for a behavioural def
 
 ## Constraints
 - Apply the shared CR tracker-wrapper contract in `references/cr-wrapper-contract.md` — Constraints, Load Context gates, Run Reviews, Publish Results, and Output Rules all live there and are not restated here. This file carries only what a GitHub-sourced review decides for itself.
-- Publishing is limited to linked-issue comments via `gh` and to a fresh technical artifact per round. Only when Artifacts is unavailable fall back to one pull-request review through `scripts/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.
+- Publishing is limited to linked-issue comments via `gh` and to a fresh technical artifact per round. Only when Artifacts is unavailable fall back to one pull-request review through `<commands>/_shared/code-review-github/post-inline-review.sh`, which carries every finding in the Actionable comments block and the hidden review record in its body. The review carries no inline comment, and no `cr-comment` pull-request comment is posted.
 
 ---
 

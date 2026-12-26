@@ -1,3 +1,4 @@
+/.tools export-ignore
 /.x-brand-writing export-ignore
 /_config.yml export-ignore
 /_layouts export-ignore
@@ -11,5 +12,5 @@
 /assets/social-preview.svg export-ignore
 /docs export-ignore
 /llms.txt export-ignore
-/package-lock.json export-ignore
-/package.json export-ignore
+/install-skill-checker.sh export-ignore
+/skill-checker.yaml export-ignore

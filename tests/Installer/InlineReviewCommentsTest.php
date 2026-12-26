@@ -399,7 +399,7 @@ test('the merge gate keeps reading the cr-comment and ignores the inline finding
 test('the github review skill delegates the review to the contract and posts no inline comment', function (): void {
     $skill = inlineReviewSource('skills/code-review-github/SKILL.md');
 
-    expect($skill)->toContain('one pull-request review through `scripts/post-inline-review.sh`')
+    expect($skill)->toContain('one pull-request review through `<commands>/_shared/code-review-github/post-inline-review.sh`')
         ->and($skill)->toContain('The review carries no inline comment')
         ->and($skill)->toContain('#### Pull-request review (the one publication on the pull request)')
         ->and($skill)->toContain('`references/cr-wrapper-contract.md` *GitHub pull-request review* and *Findings in the review body*')

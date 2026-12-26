@@ -135,30 +135,20 @@ jobs:
       - name: "🔎 Lint the PHP files"
         run: git ls-files -z -- '*.php' 'bin/*' | xargs -0 -n 1 php -d display_errors=stderr -l > /dev/null
 
-  skill-check:
-    name: "📋 Skill Check"
+  skill-checker:
+    name: Skill Checker
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@2.37.1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          php-version: '8.4'
-          coverage: none
-          tools: composer:v2
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: "📋 Skill Check"
-        run: composer skill-check
+          persist-credentials: false
+      - name: Install project-local Skill Checker
+        run: sh install-skill-checker.sh
+      - name: Check skills
+        run: ./.tools/skill-checker check --config skill-checker.yaml --format github skills/
 
   installer-compatibility:
     name: "Installer (PHP ${{ matrix.php }})"

@@ -78,6 +78,7 @@
   ],
   "archive": {
     "exclude": [
+      "/.tools",
       "/.x-brand-writing",
       "/_config.yml",
       "/_layouts",
@@ -93,10 +94,10 @@
       "/desktop/runtime",
       "/desktop/target",
       "/docs",
+      "/install-skill-checker.sh",
       "/llms.txt",
       "/node_modules",
-      "/package-lock.json",
-      "/package.json",
+      "/skill-checker.yaml",
       "/tests"
     ]
   },
@@ -195,7 +196,6 @@
     ],
     "fix": [
       "echo \"🔧 Running all fixes...\"",
-      "@skill-check-fix",
       "@composer-normalize-fix",
       "@rector-fix",
       "@pint-fix",
@@ -240,16 +240,9 @@
       "if ! command -v shellcheck > /dev/null 2>&1; then echo '⏭️  shellcheck is not installed locally — skipped here; the CI step enforces it.'; exit 0; fi; git ls-files -z '*.sh' | xargs -0 -P 4 -n 8 shellcheck -x -P SCRIPTDIR"
     ],
     "skill-check": [
-      "echo \"📋 Running skill-check (SKILL.md linter)...\"",
-      "@skill-check-install",
-      "node_modules/.bin/skill-check check skills --no-security-scan --format github"
+      "test -x ./.tools/skill-checker || sh install-skill-checker.sh",
+      "./.tools/skill-checker check --config skill-checker.yaml --format github skills/"
     ],
-    "skill-check-fix": [
-      "echo \"📋 Running skill-check auto-fix...\"",
-      "@skill-check-install",
-      "node_modules/.bin/skill-check check skills --fix --no-security-scan --format github"
-    ],
-    "skill-check-install": "npm ci --ignore-scripts",
     "test-redundancy": [
       "Composer\\Config::disableProcessTimeout",
       "vendor/bin/test-redundancy"
