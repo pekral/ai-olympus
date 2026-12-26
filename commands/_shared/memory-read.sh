@@ -12,9 +12,9 @@
 # Usage (run in the project root)
 #   memory-read.sh read    --phase <implementation|review|critical> --brief <brief> --role <role> [--role <role>]...
 #                          [--key <key>] [--path <p>]... [--symbol <s>]... [--category <c> --cause-key <k>]
-#                          [--limit <n>] [--binary <path>]
+#                          [--limit <n>] [--binary <path> | --agent-memory-run <id>]
 #   memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
-#   memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
+#   memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path> | --agent-memory-run <id>]
 #   memory-read.sh report  --brief <brief>
 #   memory-read.sh dispatched --phase <phase> --brief <brief> [--key <key>]
 #   memory-read.sh --self-test
@@ -76,9 +76,9 @@ usage() {
   cat >&2 <<'EOF'
 Usage: memory-read.sh read    --phase <implementation|review|critical> --brief <brief> --role <role> [--role <role>]...
                               [--key <key>] [--path <p>]... [--symbol <s>]... [--category <c> --cause-key <k>]
-                              [--limit <n>] [--binary <path>]
+                              [--limit <n>] [--binary <path> | --agent-memory-run <id>]
        memory-read.sh require --phase <phase> --brief <brief> --role <role> [--role <role>]... [--key <key>]
-       memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path>]
+       memory-read.sh offer   --phase <phase> --brief <brief> --role <role> [--key <key>] [--binary <path> | --agent-memory-run <id>]
        memory-read.sh report  --brief <brief>
        memory-read.sh dispatched --phase <phase> --brief <brief> [--key <key>]
        memory-read.sh --self-test
@@ -93,6 +93,7 @@ die() {
 now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 PHASE='' BRIEF='' KEY='' CATEGORY='' CAUSE_KEY='' LIMIT='' BINARY=''
+AGENT_RUN=''
 ROLES=() PATHS=() SYMBOLS=()
 RUN_DIR='' STEM='' LEDGER=''
 
@@ -110,6 +111,10 @@ parse() {
     --cause-key) CAUSE_KEY="$2" ;;
     --limit) LIMIT="$2" ;;
     --binary) BINARY="$2" ;;
+    --agent-memory-run)
+      [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]] || die "invalid agent memory run ID"
+      AGENT_RUN="$2"
+      ;;
     *) usage; exit 1 ;;
     esac
     shift 2
@@ -125,6 +130,7 @@ validate_brief() {
 }
 
 validate() {
+  [[ -z "$AGENT_RUN" || -z "$BINARY" ]] || die "choose one memory backend"
   local role
   case "$PHASE" in
   implementation) KEY="${KEY:-initial}" ;;
@@ -156,6 +162,11 @@ validate() {
 }
 
 resolve_binary() {
+  if [[ -n "$AGENT_RUN" ]]; then
+    BINARY="$(type -P ai-agent-memory)" || return 1
+    [[ "$BINARY" == /* && -x "$BINARY" ]] || return 1
+    return 0
+  fi
   if [[ -n "$BINARY" ]]; then
     [[ -f "$BINARY" && -x "$BINARY" ]] || { BINARY=''; return 1; }
   elif [[ -x vendor/bin/ai-olympus ]]; then
@@ -200,18 +211,20 @@ is_late() {
 # record_read <role> <status> <slugs csv> <slice or empty> — appends the record and prints it.
 record_read() {
   local role="$1" status="$2" slugs="$3" slice="$4" line slug_list=() late=false
+  local store="$RUN_DIR/code-review-memory.sqlite"
+  [[ -z "$AGENT_RUN" ]] || store="ai-agent-memory"
   [[ -z "$slugs" ]] || IFS=',' read -r -a slug_list <<<"$slugs"
   ! is_late || late=true
   line="$(jq -cn --arg phase "$PHASE" --arg role "$role" --arg key "$KEY" --arg status "$status" --arg slice "$slice" \
-    --argjson late "$late" --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
+    --arg agent_run "$AGENT_RUN" --argjson late "$late" --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
     --argjson symbols "$(json_list "${SYMBOLS[@]+"${SYMBOLS[@]}"}")" --argjson slugs "$(json_list "${slug_list[@]+"${slug_list[@]}"}")" \
     '{event: "read", phase: $phase, role: $role, key: $key, status: $status, paths: $paths, symbols: $symbols,
-      slugs: $slugs, slice: (if $slice == "" then null else $slice end), late: $late, at: $at}')"
+      slugs: $slugs, slice: (if $slice == "" then null else $slice end), late: $late, at: $at} + (if $agent_run == "" then {} else {agent_run: $agent_run} end)')"
   printf '%s\n' "$line" >>"$LEDGER"
   printf '%s\n' "$line"
   [[ "$late" == false ]] || audit note "code-review memory read for $role ($PHASE, $KEY)" "late: searched after its dispatch; no lesson reached it"
   case "$status" in
-  matched | none) audit memory-read "$RUN_DIR/code-review-memory.sqlite ($PHASE read for $role)" "${slugs:-none matched}" ;;
+  matched | none) audit memory-read "$store ($PHASE read for $role)" "${slugs:-none matched}" ;;
   *) audit note "code-review memory read for $role ($PHASE)" "no lessons offered: $status; the dispatch continues without memory" ;;
   esac
 }
@@ -329,10 +342,18 @@ cmd_offer() {
   [[ ${#ROLES[@]} -eq 1 ]] || die 'offer takes one role'
   record="$(latest "${ROLES[0]}" read)"
   [[ -n "$record" && "$(jq -r '.status + " " + (.late // false | tostring)' <<<"$record")" == 'matched false' ]] || return 0
+  if [[ "$(jq -r '.agent_run // ""' <<<"$record")" != "$AGENT_RUN" ]]; then
+    audit note "code-review memory offer" "memory run differs from the read"
+    return 0
+  fi
   [[ -z "$(latest "${ROLES[0]}" offer)" ]] || return 0
   while IFS= read -r slug; do offer+=(--offer "$slug"); done < <(jq -r '.slugs[]' <<<"$record")
   if resolve_binary; then
-    "$BINARY" memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
+    if [[ -n "$AGENT_RUN" ]]; then
+      AI_AGENT_MEMORY_RUN="$AGENT_RUN" "$BINARY" memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
+    else
+      "$BINARY" memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
+    fi
   else
     code=2
   fi
@@ -393,6 +414,7 @@ self_test() (
   cat >fake-binary <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG"
+if [[ "$2" == stats && -n "${AI_AGENT_MEMORY_RUN:-}" ]]; then printf "receipt %s\n" "$AI_AGENT_MEMORY_RUN" >>"$FAKE_LOG"; fi
 case "$2" in
 query)
   case "$FAKE_MODE" in
@@ -568,6 +590,17 @@ FAKE
     && grep -qx 'review/round9 leonardo: matched; paths 1 (src/A.php); offered run-path, adapter-pin (offer statistics not recorded)' <<<"$out" \
     && grep -qx 'critical/r4 donatello: matched; paths 1 (src/A.php); matched run-path, adapter-pin, not offered; late: searched after its dispatch' <<<"$out" \
     && grep -qx 'review/round1 raphael: none; paths 1 (src/A.php); none matched; late: searched after its dispatch' <<<"$out"; then check 0; else check 1; fi
+
+  # Agent memory adapter
+  CHECK_NAME='the beta sends receipts only to the same agent memory run'
+  cp fake-binary ai-agent-memory
+  : >"$FAKE_LOG"
+  local beta=(--phase critical --key r5 --role donatello --brief .codex/run/beta.md)
+  out="$(PATH="$scratch:$PATH" FAKE_MODE=match "$script" read "${beta[@]}" --path src/A.php --agent-memory-run trial-1)"
+  PATH="$scratch:$PATH" "$script" offer "${beta[@]}" --agent-memory-run trial-2
+  PATH="$scratch:$PATH" "$script" offer "${beta[@]}" --agent-memory-run trial-1
+  if jq -e '.status == "matched" and .agent_run == "trial-1"' <<<"$out" >/dev/null \
+    && grep -qx 'receipt trial-1' "$FAKE_LOG" && test "$(grep -c 'memory stats' "$FAKE_LOG")" -eq 1; then check 0; else check 1; fi
 
   CHECK_NAME='the report of a run with no search says so'
   if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi
