@@ -221,9 +221,10 @@ check_security_points() {
 # the problems are reported after it, in the order of the checks.
 check_review_decisions() {
   local body="$1" line digest sections=0 section=0 index=0 counts=0 value total blocking tracked=0 owned=0 bad_gap=0
-  # Every problem below needs a `**Review decisions:**` line or a `## Tracked security gaps` section: without both, the
-  # digest is empty, no row is tracked, and no section opens. A body without either skips the walk.
-  [[ "$body" == *'**Review decisions:**'* || "$body" == *'## Tracked security gaps'* ]] || return 0
+  # Every problem below needs a `**Review decisions:**` line, a `## Tracked security gaps` section, or a row that holds
+  # `tracked-old:`, because a Known points row whose URL holds it counts as tracked too. A body with none of the three
+  # has an empty digest, no tracked row, and no section, so it skips the walk.
+  [[ "$body" == *'**Review decisions:**'* || "$body" == *'## Tracked security gaps'* || "$body" == *'tracked-old:'* ]] || return 0
   cr_header_fence_reset
   known_record_reset
   while IFS= read -r line || [[ -n "$line" ]]; do
