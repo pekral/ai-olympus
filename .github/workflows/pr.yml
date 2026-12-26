@@ -147,8 +147,10 @@ jobs:
           persist-credentials: false
       - name: Install project-local Skill Checker
         run: sh install-skill-checker.sh
+      - name: Verify installed Skill Checker
+        run: test "$(./.tools/skill-checker --version)" = "skill-checker 0.1.0-beta.10"
       - name: Check skills
-        run: ./.tools/skill-checker check --config skill-checker.yaml --format github skills/
+        run: ./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/
 
   installer-compatibility:
     name: "Installer (PHP ${{ matrix.php }})"

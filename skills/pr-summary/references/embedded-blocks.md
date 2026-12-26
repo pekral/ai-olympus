@@ -1,0 +1,11 @@
+### Embedded blocks (consolidation contract — issue #498)
+
+On GitHub and Bugsnag, when the caller provides extra markdown blocks, append them **verbatim** after `How to test` and before the closing links line. This applies to `Assignment Compliance` and to `Clarifying questions` outside review-only mode. In review-only mode follow *Tracker report publication* for questions.
+
+- **On JIRA there is no slot.** The `Assignment Compliance` result contributes every explicit requirement to the `Acceptance criteria` section, and each `Clarifying questions` entry becomes the closing sentence of the criterion or finding bullet it belongs to (*The JIRA shape* above). The caller passes each question together with the criterion or the finding it concerns. A merge-preparation run passes its JIRA questions the same way (`@skills/verify-merge-readiness/SKILL.md` step 4). Its requirements render into the `Acceptance criteria` section instead of travelling through the slot, per *The JIRA shape* above: a prose verdict, and a bullet for each one that still needs action.
+- Each embedded block must already use the target tracker's source format (GitHub Markdown for GitHub, the supported intermediate Wiki Markup subset for JIRA, plain text for Bugsnag), and carries only the part above its `=== END OF COMMENT BODY` line.
+- The resulting comment is published once per linked tracker target — that single consolidated comment is the only non-technical artifact a CR run posts on each linked issue, JIRA ticket, or Bugsnag error.
+- When no embedded blocks are passed, the template renders without that slot. This is the shape of a non-CR invocation, never of a clean CR result. For a post-convergence report, include the supplied `Assignment Compliance` block.
+- On GitHub and Bugsnag this slot is how the assignment verdict reaches the reader, and on a CR run it carries that verdict on **every** run with a linked tracker — the affirmative one included; the JIRA source carries the assignment verdict for verification. The published review carries actionable gaps with their findings and keeps historical questions. This skill authors no verdict, no banner, and no "satisfies the assignment" sentence of its own — it renders the passed block, filtered for the target as *The JIRA shape* defines.
+
+---

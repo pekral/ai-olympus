@@ -9,7 +9,7 @@ case "$#:${1-}" in
     *) fail 'Usage: sh install-skill-checker.sh [--replace]' ;;
 esac
 
-version=0.1.0-beta.9
+version=0.1.0-beta.10
 ext=tar.gz
 exe=skill-checker
 machine=$(uname -m)
@@ -32,12 +32,12 @@ esac
 
 # Release pins travel with the project. Never trust a checksum from the download itself.
 case "${os}_$arch" in
-    darwin_amd64) expected=d8eb3fca595386b4b069052e98d408c87d86d1c7295116185f5bd13f59792e72 ;;
-    darwin_arm64) expected=4b5ae06d0c7d3bf26fc5ffdf1ff085887eb4094cc3f8b1a81eb08331b49e6172 ;;
-    linux_amd64) expected=f34f86edb67c44a1404e173652b07f40f2d7078782028f2ee38e698ab779bc54 ;;
-    linux_arm64) expected=61e2c3bd19c56f79a272838b8af39d250f150d33e3587aca3ac4c7588546a6d3 ;;
-    windows_amd64) expected=c3e2bdb9733bb230fceb9fd0f06c0c8120edd11f15a650ab71c9bb6668fc3997 ;;
-    windows_arm64) expected=a472856ed7a6a7fbf03e96695576d04f35febf5a01f4c4c72fb5dfa1e5594be6 ;;
+    darwin_amd64) expected=19fe9426510b04c536dc364b8664d14ddca0de56e0ef5277e34a5c1702b9f173 ;;
+    darwin_arm64) expected=210b32b99218cfe84daea6a2fdc090eed9e46f0133b48493ff37c38763be4003 ;;
+    linux_amd64) expected=f5f300dc1b625dda0ca9f2bfdc9a23148c33d915992f7c0b65a7a623e3554a1b ;;
+    linux_arm64) expected=c4bfea7bdce51aed3f68a9ac1437d96a7fa0285e8e11aeb8db65c596938ddef8 ;;
+    windows_amd64) expected=6c6fbe29100ec5c60cdc641a7570f24402f9087d0137f3ae99b874acd6388fe8 ;;
+    windows_arm64) expected=e77e1234acc006163eebb5b39c79acd1e5ebe109172f5e5c6fa25ca186860b10 ;;
 esac
 
 dest=./.tools/$exe

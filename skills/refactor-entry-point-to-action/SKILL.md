@@ -30,17 +30,8 @@ the entry-point `Class::method`, the orchestration that should move out, the tar
 - The entry-point logic is simple and does not repeat: one collaborator call, one persist, or one mapping, with no branching orchestration and no transaction, needed in no other place. Leave it in the entry point and report that no Action is needed (`@rules/php/core-standards.md` Design Principles → *Do not create a class for simple logic that does not repeat*). In `MODE=cr` such an entry point gets no proposal.
 
 ## Manual invocation
-Always include:
-- Entry-point file path
-- Target method (`Class::method`)
-- Expected Action class name and domain folder (optional — the skill proposes a default name and domain when not provided, instead of asking the user)
-- Any response/signature compatibility constraints
 
-Example input:
-- `Refactor entry point <Class::method> in <path> to Action pattern.`
-- `Keep behavior and response contract unchanged.`
-- `Create or reuse Action in app/Actions/<Domain>/<ActionName>.php and delegate from the entry point.`
-- `Respect @rules/laravel/architecture.md.`
+Read and apply `references/manual-invocation.md` for a manual invocation.
 
 ## Required architecture
 - Entry point must become thin and delegate directly to an Action via `$action(...)`.

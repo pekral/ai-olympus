@@ -829,8 +829,7 @@ read_paths() {
 
 new_tmp() {
   TMP="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$TMP'" EXIT
+  trap 'rm -rf -- "$TMP"' EXIT
 }
 
 cmd_init() {
@@ -2248,9 +2247,13 @@ known_row() {
 # shellcheck disable=SC2016,SC2034,SC2329
 self_test_part() {
   local part="$1" failures=0 script tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
+  # Missing PR and issue fixtures must also work in paths with spaces and apostrophes.
+  if [[ "$part" == known-marking || "$part" == known-pair ]]; then
+    tmp="$tmp/reviewer's fixtures"
+  fi
 
   # The scripts are copied into a temporary tree, so the GitHub loader is a fixture and not the network.
   mkdir -p "$tmp/pkg/skills/_shared" "$tmp/pkg/skills/code-review-github/scripts" "$tmp/pkg/skills/code-review-jira/scripts" \
@@ -3240,23 +3243,29 @@ self_test_known_marking() {
   check 'the refused finding stays open' "$(jq -e --arg id "$struct_id" '(.findings[] | select(.finding_id == $id) | .status) == "confirmed"' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   # An issue that the pull request closes makes no known point: the merge closes it. The pull request is read from the
   # state, through the loader, and a pull request that cannot be read, or that does not close the task, is a refusal.
-  local pr_case pr_mut
-  for pr_case in \
-    "a linked issue in the closing issues of the pull request|pr_closes '$closes_task' '$task' '$known_issue'" \
-    "a linked issue that a commit headline closes|pr_closes '[{\"oid\":\"c3\",\"messageHeadline\":\"fix(orders): the total, fixes #12\",\"messageBody\":\"\"}]' '$task'" \
-    "a linked issue that a commit body resolves by its repository and number|pr_closes '[{\"oid\":\"c4\",\"messageHeadline\":\"fix: z\",\"messageBody\":\"Some text.\\n\\nResolved: acme/shop#12\"}]' '$task'" \
-    "a linked issue that a commit body closes by its URL|pr_closes '[{\"oid\":\"c5\",\"messageHeadline\":\"fix: z\",\"messageBody\":\"CLOSES https://github.com/acme/shop/issues/12\"}]' '$task'" \
-    "a linked issue that a commit closes second in a list|pr_closes '[{\"oid\":\"c6\",\"messageHeadline\":\"fix: z\",\"messageBody\":\"Closes #10, #12\"}]' '$task'" \
-    "a commit without its message body|pr_closes '[{\"oid\":\"c7\",\"messageHeadline\":\"fix: z\"}]' '$task'" \
-    "a pull request that does not close the task|pr_closes '$closes_task' 'https://github.com/acme/shop/issues/15'" \
-    "a pull request that cannot be loaded|rm -f '$tmp/pr.json'"; do
-    IFS='|' read -r label pr_mut <<<"$pr_case"
-    eval "$pr_mut"
+  check_marking_refusal() {
+    local label="$1"
     cp "$repo/$S" "$tmp/pr-before"
     run_case "a known point is refused for $label" 4 -- known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'x'
     check "the state is unchanged for $label" "$(cmp -s "$repo/$S" "$tmp/pr-before" && echo 0 || echo 1)"
     (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --reopen >/dev/null 2>&1) || true
-  done
+  }
+  pr_closes "$closes_task" "$task" "$known_issue"
+  check_marking_refusal 'a linked issue in the closing issues of the pull request'
+  pr_closes '[{"oid":"c3","messageHeadline":"fix(orders): the total, fixes #12","messageBody":""}]' "$task"
+  check_marking_refusal 'a linked issue that a commit headline closes'
+  pr_closes '[{"oid":"c4","messageHeadline":"fix: z","messageBody":"Some text.\n\nResolved: acme/shop#12"}]' "$task"
+  check_marking_refusal 'a linked issue that a commit body resolves by its repository and number'
+  pr_closes '[{"oid":"c5","messageHeadline":"fix: z","messageBody":"CLOSES https://github.com/acme/shop/issues/12"}]' "$task"
+  check_marking_refusal 'a linked issue that a commit body closes by its URL'
+  pr_closes '[{"oid":"c6","messageHeadline":"fix: z","messageBody":"Closes #10, #12"}]' "$task"
+  check_marking_refusal 'a linked issue that a commit closes second in a list'
+  pr_closes '[{"oid":"c7","messageHeadline":"fix: z"}]' "$task"
+  check_marking_refusal 'a commit without its message body'
+  pr_closes "$closes_task" 'https://github.com/acme/shop/issues/15'
+  check_marking_refusal 'a pull request that does not close the task'
+  rm -f "$tmp/pr.json"
+  check_marking_refusal 'a pull request that cannot be loaded'
   # A closing keyword for another number, a word that only ends in a keyword, and a reference without a keyword close
   # nothing, so the link is a known point.
   pr_closes '[{"oid":"c8","messageHeadline":"fix: the total (#10)","messageBody":"Closes #123.\n\nPrefix #12.\n\nSee #12."}]' "$task"
@@ -3497,7 +3506,7 @@ self_test_known_rows_2() {
 # shellcheck disable=SC2016
 self_test_known_pair() {
   known_fixtures
-  local mod2_id case_args label
+  local mod2_id
   # Every round, and every evaluation, checks each known point again with the checks of `known`. A point whose
   # check fails now, a failed load included, is open again, and the round counts it.
   # known_pair — round 1 reports F_STRUCT and F_MOD2; both are known points of the default fixture #12.
@@ -3518,33 +3527,58 @@ self_test_known_pair() {
     (cd "$repo" && known_action known --state "$S" --finding "$struct_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the copied step.' >/dev/null)
     (cd "$repo" && known_action known --state "$S" --finding "$mod2_id" --source "$task" --issue "$known_issue" --covers 'The issue describes the long method.' >/dev/null)
   }
-  # shellcheck disable=SC2329  # invoked through the eval of the table below
   unlink_task() { jq -c '.linkedIssues = []' "$tmp/gh-issue-acme-shop-10.json" >"$tmp/unlinked" && mv "$tmp/unlinked" "$tmp/gh-issue-acme-shop-10.json"; }
   # pair_status — the statuses of F_STRUCT and F_MOD2 in the state, in that order.
   pair_status() { jq -r --arg a "$struct_id" --arg b "$mod2_id" '[(.findings[] | select(.finding_id == $a) | .status), (.findings[] | select(.finding_id == $b) | .status)] | join(" ")' "$repo/$S"; }
-  local mut want
-  for case_args in \
-    "the linked issue is closed|gh_issue 12 OWNER CLOSED maintainer|confirmed confirmed" \
-    "its author lost write access|gh_issue 12 NONE OPEN maintainer|confirmed confirmed" \
-    "the task no longer links the issue|unlink_task|confirmed confirmed" \
-    "the linked issue cannot be loaded|rm -f '$tmp/gh-issue-acme-shop-12.json'|confirmed confirmed" \
-    "the task cannot be loaded|rm -f '$tmp/gh-issue-acme-shop-10.json'|confirmed confirmed" \
-    "the pull request now closes the linked issue|pr_closes '$closes_task' '$task' '$known_issue'|confirmed confirmed" \
-    "a new commit closes the linked issue|pr_closes '[{\"oid\":\"b2\",\"messageHeadline\":\"fix: y\",\"messageBody\":\"Fixes #12\"}]' '$task'|confirmed confirmed" \
-    "a new commit closes the linked issue by gh-N|pr_closes '[{\"oid\":\"b3\",\"messageHeadline\":\"fix: y\",\"messageBody\":\"Closes gh-12\"}]' '$task'|confirmed confirmed" \
-    "a new commit closes the linked issue across the cut of its headline|pr_closes '[{\"oid\":\"b4\",\"messageHeadline\":\"feat(orders): export every order of the shop into one archive file fi\u2026\",\"messageBody\":\"\u2026xes #12 for the big shops\"}]' '$task'|confirmed confirmed" \
-    "a new commit closes the linked issue with markup around the keyword|pr_closes '[{\"oid\":\"b5\",\"messageHeadline\":\"fix: y\",\"messageBody\":\"**Fixes** #12\"}]' '$task'|confirmed confirmed" \
-    "the branch of the pull request is renamed after a keyword and the number|PR_BRANCH='acme/fixes#12' pr_closes '$closes_task' '$task'|confirmed confirmed" \
-    "the title of the pull request now closes the linked issue|PR_TITLE='feat: x, fixes #12' pr_closes '$closes_task' '$task'|confirmed confirmed" \
-    "the commit list reaches the page size of the loader|pr_page 100 '$task'|confirmed confirmed" \
-    "the pull request cannot be loaded|rm -f '$tmp/pr.json'|confirmed confirmed" \
-    "nothing changed|true|known known"; do
-    IFS='|' read -r label mut want <<<"$case_args"
-    known_pair
-    eval "$mut"
+  check_known_pair() {
+    local label="$1" want="$2"
     run_case "round 2 checks the known points again when $label" 0 -- record --state "$S" --input "$tmp/p2.md" --changed-files "$tmp/changed-both"
     check "when $label, the statuses after round 2 are: $want" "$([[ "$(pair_status)" == "$want" ]] && echo 0 || echo 1)"
-  done
+  }
+  known_pair
+  gh_issue 12 OWNER CLOSED maintainer
+  check_known_pair 'the linked issue is closed' 'confirmed confirmed'
+  known_pair
+  gh_issue 12 NONE OPEN maintainer
+  check_known_pair 'its author lost write access' 'confirmed confirmed'
+  known_pair
+  unlink_task
+  check_known_pair 'the task no longer links the issue' 'confirmed confirmed'
+  known_pair
+  rm -f "$tmp/gh-issue-acme-shop-12.json"
+  check_known_pair 'the linked issue cannot be loaded' 'confirmed confirmed'
+  known_pair
+  rm -f "$tmp/gh-issue-acme-shop-10.json"
+  check_known_pair 'the task cannot be loaded' 'confirmed confirmed'
+  known_pair
+  pr_closes "$closes_task" "$task" "$known_issue"
+  check_known_pair 'the pull request now closes the linked issue' 'confirmed confirmed'
+  known_pair
+  pr_closes '[{"oid":"b2","messageHeadline":"fix: y","messageBody":"Fixes #12"}]' "$task"
+  check_known_pair 'a new commit closes the linked issue' 'confirmed confirmed'
+  known_pair
+  pr_closes '[{"oid":"b3","messageHeadline":"fix: y","messageBody":"Closes gh-12"}]' "$task"
+  check_known_pair 'a new commit closes the linked issue by gh-N' 'confirmed confirmed'
+  known_pair
+  pr_closes '[{"oid":"b4","messageHeadline":"feat(orders): export every order of the shop into one archive file fi\u2026","messageBody":"\u2026xes #12 for the big shops"}]' "$task"
+  check_known_pair 'a new commit closes the linked issue across the cut of its headline' 'confirmed confirmed'
+  known_pair
+  pr_closes '[{"oid":"b5","messageHeadline":"fix: y","messageBody":"**Fixes** #12"}]' "$task"
+  check_known_pair 'a new commit closes the linked issue with markup around the keyword' 'confirmed confirmed'
+  known_pair
+  PR_BRANCH='acme/fixes#12' pr_closes "$closes_task" "$task"
+  check_known_pair 'the branch of the pull request is renamed after a keyword and the number' 'confirmed confirmed'
+  known_pair
+  PR_TITLE='feat: x, fixes #12' pr_closes "$closes_task" "$task"
+  check_known_pair 'the title of the pull request now closes the linked issue' 'confirmed confirmed'
+  known_pair
+  pr_page 100 "$task"
+  check_known_pair 'the commit list reaches the page size of the loader' 'confirmed confirmed'
+  known_pair
+  rm -f "$tmp/pr.json"
+  check_known_pair 'the pull request cannot be loaded' 'confirmed confirmed'
+  known_pair
+  check_known_pair 'nothing changed' 'known known'
   known_pair
   gh_issue 12 OWNER CLOSED maintainer
   run_case 'an evaluation checks the known points again' 0 -- evaluate --state "$S"

@@ -347,9 +347,9 @@ cmd_analyze() {
   fi
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   jq -n -c '[inputs]' "$store" >"$tmp/records.json"
   jq -c --argjson n "$threshold" --argjson w "$window" --argjson state "$state_json" "$JQ_SIG"$'\n'"$JQ_CLASS"$'\n'"$JQ_REPORT" "$tmp/records.json" >"$tmp/report.json"
@@ -373,9 +373,9 @@ cmd_analyze() {
 self_test() {
   local failures=0 script tmp
   script="$HERE/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   check() {
     local label="$1" ok="$2"

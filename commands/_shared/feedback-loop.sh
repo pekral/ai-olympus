@@ -181,9 +181,9 @@ cmd_analyze() {
   require_tools jq
 
   local tmp
-  tmp="$(mktemp -d "$dir/.analyze.XXXXXX")"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d "$dir/.analyze.XXXXXX")"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   # The store of each pull request holds its own records, so the merged store has no repeated id.
   : >"$tmp/merged.jsonl"
@@ -220,9 +220,9 @@ cmd_lookup() {
   require_tools jq gh
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   # Every page is read, so the number of proposals in the repository never blocks the lookup. A search that GitHub
   # cuts at 1000 results, or that changes while it is read, leaves the total above the items, and the lookup
@@ -240,9 +240,9 @@ cmd_lookup() {
 # shellcheck disable=SC2016
 self_test() {
   local failures=0 script tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   check() {
     local label="$1" ok="$2"
@@ -386,6 +386,11 @@ EOF
   mkdir -p "$tmp/empty"
   run_case 'an empty directory is analysed' 0 "$script" analyze --dir "$tmp/empty"
   check 'an empty directory gives an empty valid report' "$(jq -e '.valid == true and .records == 0 and (.recurrences | length) == 0' "$tmp/out" >/dev/null && echo 0 || echo 1)"
+
+  local quoted_dir="$tmp/owner's records"
+  mkdir "$quoted_dir"
+  run_case 'an apostrophe in the directory survives the exit trap' 0 "$script" analyze --dir "$quoted_dir"
+  check 'analysis removes its scratch directory after returning' "$(compgen -G "$quoted_dir/.analyze.*" >/dev/null && echo 1 || echo 0)"
 
   # Lookup: every page of the search is read, and the proposal of the class is found on any of them.
   local key='Acme/Shop:rules/code-review/core-analysis:n-plus-one-queries'

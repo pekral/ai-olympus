@@ -250,7 +250,7 @@ composer analyse             # PHPStan
 composer security-audit      # dependency audit
 ```
 
-`composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. For the standalone skill check, run `sh install-skill-checker.sh` once from the repository root, then `./.tools/skill-checker check --config skill-checker.yaml skills/`. The `composer skill-check` shortcut and the Skill Checker job in GitHub Actions use the same project-local tool.
+`composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. For the standalone skill check, run `sh install-skill-checker.sh` once from the repository root (use `sh install-skill-checker.sh --replace` to upgrade an existing installation), then `./.tools/skill-checker check --config skill-checker.yaml skills/`. The `composer skill-check` shortcut and the Skill Checker job in GitHub Actions use the same project-local tool.
 
 ## Upgrading
 

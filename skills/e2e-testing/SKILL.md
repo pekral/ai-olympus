@@ -184,10 +184,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm ci
-      - run: npx playwright install --with-deps
+      - run: ./node_modules/.bin/playwright install --with-deps
       - run: npm run build
       - run: php artisan migrate --seed --env=testing
-      - run: npx playwright test
+      - run: ./node_modules/.bin/playwright test
         env:
           APP_URL: http://127.0.0.1:8000
       - uses: actions/upload-artifact@v4
@@ -202,7 +202,7 @@ Per `@rules/code-testing/general.md`, tests must be deterministic.
 - Replace `await page.waitForTimeout(...)` with `waitForResponse`, `waitForURL`, or `expect(locator).toBeVisible()`.
 - Wait for the element state before acting on animated UI: `await locator.waitFor({ state: 'visible' })`.
 - Never quarantine a flaky test with `test.fixme` or a skip: `@rules/git/general.md` forbids a skipped test left to be enabled later. Fix its cause — a missing wait, shared state — and keep the test. When the cause cannot be established, report it instead of parking the test. A flaky test outside the diff and unrelated to the assignment is left unchanged, per `@skills/resolve-issue/references/quality-gates.md` *A flaky test outside the diff and the assignment is left alone*.
-- Reproduce flakiness with `npx playwright test path.spec.ts --repeat-each=10`.
+- Reproduce flakiness with `./node_modules/.bin/playwright test path.spec.ts --repeat-each=10`.
 
 ## Done when
 - Preconditions confirmed Playwright is present (otherwise deferred to manual/Pest/Dusk).

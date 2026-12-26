@@ -159,7 +159,7 @@ The step is done when the summary lists every sentence the step deleted or rewro
 ## Quality Gates
 Run before declaring the skill done:
 - Run `sh install-skill-checker.sh` from the repository root if `./.tools/skill-checker` is missing.
-- Run `./.tools/skill-checker check --config skill-checker.yaml --format github skills/` or `composer skill-check`. Fix errors and review all warnings on the new file manually. Repeat the check after edits.
+- Run `./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/` or `composer skill-check`. Fix errors and review all warnings on the new file manually. Repeat the check after edits.
 - The full build is **not** run here — the project's gate runs once at the end of the work (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary*), and `composer skill-check` above is a catalog check, not that gate
 
 Do not silence checks; fix the SKILL.md content until the report is clean.

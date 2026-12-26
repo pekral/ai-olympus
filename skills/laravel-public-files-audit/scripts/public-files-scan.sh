@@ -4097,13 +4097,17 @@ self_test_config() {
   st_apppath_cases
 }
 
+cleanup_test_directory() {
+  chmod -R u+rwx "$OLYMPUS_EXIT_DIR" 2>/dev/null || true
+  rm -rf -- "$OLYMPUS_EXIT_DIR"
+}
+
 self_test() {
-  local tmp only="${1:-}"
+  local only="${1:-}"
   self_test_check_part "$only" || return 2
-  tmp="$(mktemp -d)" || exit 1
-  ST_TMP="$(cd -P "$tmp" && pwd -P)"
-  # shellcheck disable=SC2064  # expand the path now: the trap must remove this run's directory
-  trap "chmod -R u+rwx '$ST_TMP' 2>/dev/null; rm -rf '$ST_TMP'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)" || exit 1
+  trap cleanup_test_directory EXIT
+  ST_TMP="$(cd -P "$OLYMPUS_EXIT_DIR" && pwd -P)"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   need_tools git find stat awk grep sed tr
   ST_MARKER="marker$RANDOM$RANDOM$RANDOM"

@@ -1063,11 +1063,32 @@ function krangContractText(): string
     return implode("\n", $protocols);
 }
 
+/**
+ * Read the instructions in execution order for content assertions. Only expand
+ * the mandatory section links. Size and layout tests read the entry file itself.
+ */
+function skillContractSource(string $path): string
+{
+    $source = (string) file_get_contents($path);
+
+    return (string) preg_replace_callback(
+        '/^(#{2,4} .+)\R\RRead and apply `(references\/[a-z0-9-]+\.md)` [^\r\n]+$/m',
+        static function (array $match) use ($path): string {
+            $section = rtrim((string) file_get_contents(dirname($path) . '/' . $match[2]));
+
+            expect(strtok($section, "\n"))->toBe($match[1]);
+
+            return $section;
+        },
+        $source,
+    );
+}
+
 function crContractText(string $path): string
 {
     $packageDir = dirname(__DIR__);
     $relativePath = ltrim(str_replace($packageDir, '', $path), '/');
-    $content = (string) file_get_contents($packageDir . '/' . $relativePath);
+    $content = packageSource($relativePath);
     $sharedReferenceFiles = [
         'skills/code-review-bugsnag/SKILL.md' => 'skills/code-review-github/references/cr-wrapper-contract.md',
         'skills/code-review-bugsnag/templates/github-output.md' => 'skills/code-review-github/templates/pr-comment-output.md',
@@ -1163,6 +1184,10 @@ function specializedReviewsText(): string
  */
 function packageSource(string $relativePath): string
 {
+    if (str_ends_with($relativePath, '/SKILL.md')) {
+        return skillContractSource(__DIR__ . '/../' . $relativePath);
+    }
+
     $source = (string) file_get_contents(__DIR__ . '/../' . $relativePath);
 
     // Issue #763 moved text out of two files without changing a rule: the lenses of `specialized-reviews.inc` into one

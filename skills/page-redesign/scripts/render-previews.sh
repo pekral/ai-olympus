@@ -216,9 +216,9 @@ self_test() {
     }
 
     local workspace
-    workspace="$(mktemp -d -t page-redesign-self-test.XXXXXX)"
-    # shellcheck disable=SC2064 # expand the path now: the trap must survive the local going out of scope.
-    trap "rm -rf '$workspace'" EXIT
+    OLYMPUS_EXIT_DIR="$(mktemp -d -t page-redesign-self-test.XXXXXX)"
+    trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+    workspace="$OLYMPUS_EXIT_DIR"
     mkdir -p "$workspace/empty" "$workspace/out"
 
     expect_exit 'no argument is a usage error' 2

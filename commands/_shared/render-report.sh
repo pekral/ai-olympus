@@ -218,9 +218,9 @@ render() {
 self_test() {
   local failures=0 script tmp
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   local FULL='{ "status": "completed", "summary": "Rejects an empty import payload.", "changed_files": 3, "validation": "passed", "review": "passed", "tier": "STANDARD", "pr_url": "https://example.test/pr/42", "source_url": "https://example.test/issue/7", "how_to_test": ["Post an empty payload", "Expect 422"] }'
   local BATCHED='{ "status": "completed", "summary": "Batched a repeated change.", "batch_steps": ["Edited 3 files in one pass", "Ran 2 whole test batches"] }'

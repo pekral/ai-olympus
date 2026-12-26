@@ -1,0 +1,27 @@
+## Missing test data
+
+This section owns how a testing agent gets the data a scenario needs. Other skills and agents reference it and do not restate it.
+
+A missing record, relation, or record state never ends the walkthrough, and it never makes you wait for the user. Create the data yourself, or temporarily change it, and finish the scenario.
+
+Reuse suitable test data first. For missing data, choose the fastest setup that produces the exact precondition and preserves the application’s invariants. Prefer a database fixture over manual browser setup. Use the same browser to check that the resulting precondition is visible before executing the scenario.
+
+1. **Existing test data.** Use a record that already meets the scenario's prerequisites and that the project documents as test data or that this run created.
+2. **A database fixture.** Use parameterized SQL with the project's local database client or application database connection when the schema, constraints, and required related records are understood. For a state that depends on application services, events, or derived values, prefer a documented seeder, console command, or factory that produces them. Read back the committed fixture before the browser uses it.
+3. **The application's UI.** Use the browser for setup when a scripted fixture cannot produce the correct precondition as quickly or reliably. Any action the scenario evaluates still runs through the browser.
+4. **A temporary change of an existing test record.** Use this when it is faster or more precise than creating another record. Change only a record this run owns or the project documents as disposable test data. Follow the same database and cleanup limits.
+
+Creating, changing, or restoring test data is allowed only inside these limits:
+
+- **Local target only.** The same rule as *Sign-in and test accounts*: never create or change data on a production, staging, or other shared remote environment.
+- **The database is shown to be a development or test database.** Before any data write, show that the database is the one the browser application uses and that it is local and safe to write, as `@rules/security/general.md` *Production is never touched* requires: take the evidence from the dispatch, the project's documented development setup, or a database this run started. A local URL alone is not that evidence. Never read a `.env*` file or an environment value to get it (`@rules/security/general.md` *Environment values are never read*). When the database cannot be shown, make no data write and mark the scenario that needs it `Blocked`.
+- **Database writes are scoped to test fixtures.** Use a transaction for related SQL writes and bind all data values. Insert only marked test rows, or update the specific disposable test record allowed above by primary key. Check that the affected rows match the planned changes before committing. Use project setup defaults or the existing application connection without reading or printing credentials.
+- **A state the application can produce.** For direct SQL, account for the foreign keys, tenant scope, and derived values of the prerequisite. Use an application mechanism when SQL alone cannot create a faithful fixture. Never set a status, a flag, or a computed value directly to force a pass. A change prepares a precondition that the criterion reads. It never sets the result that the criterion checks.
+- **Access stays untouched.** Never change the credentials, role, permissions, membership, owner, tenant, verification, two-factor, session, or token state of an existing record. Accounts stay as *Sign-in and test accounts* states. Never delete or re-assign an existing record.
+- **Restore every change.** Before the change, record the original value of each changed attribute. Restore it when the scenario that needed it ends, and at the latest at the end of the run. Restore only an attribute that still holds the value this run set; otherwise leave it and list it as remaining. Read the restored value back through the application's code, and in the UI when the value is visible there.
+- **A change prepares the state only.** The scenario still runs as *Constraints* states, in the application and repository under test. A data change never replaces the walkthrough, and it never moves the test to another application, another repository, or an external service.
+- **Identifiable.** Mark every created record so it is recognisable as test data, for example a `QA` prefix in its name and a reserved test domain (RFC 2606) in any e-mail address.
+- **No unauthorized side effects.** The *Constraints* above still apply: creating, changing, or restoring data never sends e-mails, calls external services, or starts imports or jobs that the scenario does not authorize. Use a factory or a console flag that suppresses such effects when the project provides one.
+- **Traceable.** Report every record you created or changed under **Cleanup**: its type, its identifier, and the mechanism. For a changed record, also report the attribute names and the restore result. Never report the value of a personal-data or secret attribute. Keep the record that *Scripted cleanup* requires as you work. Delete the created records at the end of the run through *Scripted cleanup*, unless the user needs them to reproduce a failure; then list them as remaining.
+
+When no source can produce the data inside these limits, the scenario is `Blocked`. State the reason and the exact step that unblocks it. Continue the other scenarios.

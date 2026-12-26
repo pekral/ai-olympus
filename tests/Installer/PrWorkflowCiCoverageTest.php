@@ -8,7 +8,7 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
     $job = prWorkflowJobBlock($workflow, 'skill-checker');
     /** @var array{scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
-    $command = './.tools/skill-checker check --config skill-checker.yaml --format github skills/';
+    $command = './.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/';
 
     expect($workflow)->toContain('composer composer-normalize-check', 'composer shell-self-tests');
     expect($job)->toContain('run: sh install-skill-checker.sh', 'run: ' . $command);
@@ -24,7 +24,18 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
     $installer = (string) file_get_contents($packageDir . '/install-skill-checker.sh');
 
-    expect($installer)->toContain('version=0.1.0-beta.9')->toMatch('/linux_amd64\) expected=[a-f0-9]{64} /');
+    $job = prWorkflowJobBlock((string) file_get_contents($packageDir . '/.github/workflows/pr.yml'), 'skill-checker');
+    $version = '0.1.0-beta.10';
+
+    expect($installer)->toContain('version=' . $version);
+    expect($job)->toContain('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '"');
+
+    foreach (['darwin', 'linux', 'windows'] as $platform) {
+        foreach (['amd64', 'arm64'] as $architecture) {
+            expect($installer)->toMatch('/' . $platform . '_' . $architecture . '\) expected=[a-f0-9]{64} ;;/');
+        }
+    }
+
     expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/skill-checker', '/skill-checker.exe');
 
     foreach (['/.tools', '/install-skill-checker.sh', '/skill-checker.yaml'] as $path) {
@@ -127,3 +138,16 @@ test('long test scripts disable the Composer process timeout before starting tes
 
     expect($composer['scripts'][$script][0])->toBe('Composer\\Config::disableProcessTimeout');
 })->with(['coverage', 'shell-self-tests', 'test:coverage', 'test-redundancy', 'test-redundancy:check', 'test-redundancy:map', 'test-redundancy:verify']);
+
+test('skill entry points fit the checker budget and link to matching procedure headings', function (): void {
+    $paths = glob(dirname(__DIR__, 2) . '/skills/*/SKILL.md');
+    expect($paths)->not->toBeEmpty();
+
+    foreach ((array) $paths as $path) {
+        $raw = (string) file_get_contents($path);
+        $body = explode('---', $raw, 3)[2];
+
+        expect((int) ceil(mb_strlen($body) / 4))->toBeLessThan(5_000, $path);
+        expect(skillContractSource($path))->not->toContain('Read and apply `references/');
+    }
+});

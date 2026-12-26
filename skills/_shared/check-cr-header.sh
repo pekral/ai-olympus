@@ -349,9 +349,9 @@ self_test() {
   local failures=0 script tmp only="${1:-}"
   self_test_check_part "$only" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   local verdict_ok='**Merge verdict:** yes — assignment met: yes · open Critical: 0'
   local assessment_ok='**Security assessment:** untrusted data: none · public exposure: none · regression test: not required · automatic rule: not applicable'
