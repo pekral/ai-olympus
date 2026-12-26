@@ -45,7 +45,7 @@ test('dry review rule is referenced by process-code-review skill', function (): 
 
 test('unified resolve-issue skill runs a lightweight self-check before PR creation (issue #62)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     // The two full LLM review passes this skill used to run over its own diff are gone: `leonardo`
     // reviewed the same diff again straight afterwards, so they were a complete duplicate review on
@@ -120,7 +120,7 @@ test('draft-PR-until-review-converges policy is wired through the rule and the P
     expect($git)->toContain('Only an explicit default-branch merge skill activates the PR.');
 
     // resolve-issue opens the PR as a Draft.
-    $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolve = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     expect($resolve)->toContain('Open the pull request as a Draft');
     expect($resolve)->toContain('gh pr create --draft');
 
@@ -130,15 +130,15 @@ test('draft-PR-until-review-converges policy is wired through the rule and the P
     expect($process)->toContain('only an explicit merge skill may activate it');
 
     // merge-github-pr owns explicit Draft activation and reads isDraft from the loader.
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     expect($merge)->toContain('Activate the candidate, then qualify the promoted PR');
     expect($merge)->toContain('isDraft == false');
 });
 
 test('the CR staleness gate matches reviewed SHA or effective diff fingerprint', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
-    $codeReview = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $codeReview = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     $krang = krangContractText();
 
     expect($merge)->toContain('Every CR run **posts a new pull-request review** on the PR and leaves the earlier reports unchanged');
@@ -169,7 +169,7 @@ test('the CR staleness gate matches reviewed SHA or effective diff fingerprint',
 
 test('merge-github-pr post-merge step includes conditional worktree cleanup with opt-in and used-tree guards (issue #699)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     // The cleanup step must be conditional on the worktree having been explicitly created.
     expect($merge)->toContain('opt-in');
@@ -186,7 +186,7 @@ test('merge-github-pr post-merge step includes conditional worktree cleanup with
 test('the merge gate reads zero Critical with no undeferred Moderate, coherently everywhere', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $git = gitRuleContents();
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     $process = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
 
     // One definition, stated the same way on every surface that gates a merge.
@@ -244,7 +244,7 @@ test('no shipped surface restates the withdrawn convergence wording', function (
 
 test('merge-github-pr substitutes for billing only after checking every blocking job', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     expect($merge)->toContain('Read the GitHub Actions annotations for every blocking check on the current head');
     expect($merge)->toContain('If a job ran, an annotation is missing, or the reason is ambiguous, keep the merge blocked.');
@@ -267,7 +267,7 @@ test('dependency-only pull requests are exempt from the code-review merge gate',
     expect($git)->toContain('**CI is green.**');
 
     // merge-github-pr implements the exemption.
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     expect($merge)->toContain('- **Dependency-only PR exemption (code review not required)**');
     expect($merge)->toContain('Read `references/merge-exemptions.md` whenever one of these cases may apply.');
     $exemptions = (string) file_get_contents($packageDir . '/skills/merge-github-pr/references/merge-exemptions.md');
@@ -291,7 +291,7 @@ test('resolve-random skills are not shipped in source skills directory', functio
 
 test('query scopes rule is present in class refactoring skill', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
     expect($content)->toContain('query scopes');
 });
 
@@ -379,7 +379,7 @@ test('assignment-compliance-check states the tracker verdict in all three cases'
 test('all tracker summaries carry the decision and JIRA lists every explicit criterion', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($rule)->toContain('### The tracker comment carries the same verdict — in all three cases');
     expect($rule)->toContain('**Every consolidated tracker comment a CR run publishes carries an `Assignment Compliance` block');
@@ -403,8 +403,8 @@ test('all tracker summaries carry the decision and JIRA lists every explicit cri
 test('refactoring requires pre-refactor 100% coverage and unchanged tests in the refactor commit (issue #493)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/refactoring/general.md');
-    $classRefactoring = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
-    $codeReview = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $classRefactoring = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
+    $codeReview = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($rule)->toContain('## Test Coverage Contract (mandatory)');
     expect($rule)->toContain('Before the refactor commit — verify 100% coverage of the target lines.');
@@ -469,7 +469,7 @@ test('the rules overview lists every rule file exactly once with no phantom rows
 
 test('class-refactoring skill surfaces the speculative-interface refactoring', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
 
     expect($content)->toContain('**Speculative interfaces:**');
     expect($content)->toContain('@rules/php/core-standards.md');
@@ -477,7 +477,7 @@ test('class-refactoring skill surfaces the speculative-interface refactoring', f
 
 test('class-refactoring skill holds runtime-efficiency non-regression for high-load refactors (issue #39)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
 
     expect($content)->toContain('- efficiency under load');
     expect($content)->toContain('**Runtime efficiency is part of the behavior-preservation contract.**');
@@ -490,7 +490,7 @@ test('class-refactoring skill holds runtime-efficiency non-regression for high-l
 
 test('class-refactoring skill enforces the seven business logic layers including Eloquent models', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
 
     expect($content)->toContain('Business Logic Layers');
     expect($content)->toContain('seven allowed class types');
@@ -514,7 +514,7 @@ test('core standards forbid speculative project-owned interfaces', function (): 
 
 test('code-review skill flags speculative interfaces in Core Analysis', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
+    $content = skillContractSource($packageDir . '/skills/code-review/SKILL.md') . "\n" . codeReviewRuleContents();
 
     expect($content)->toContain('Speculative interfaces');
     expect($content)->toContain('neither at least two non-test consumers nor at least two non-test implementations');
@@ -587,7 +587,7 @@ test('github-consuming skills route context loading through load-issue.sh', func
     ];
 
     foreach ($skills as $skillFile) {
-        $content = (string) file_get_contents($skillFile);
+        $content = skillContractSource($skillFile);
         expect($content)->toContain('skills/code-review-github/scripts/load-issue.sh');
     }
 });
@@ -661,7 +661,7 @@ test('transition-to-in-progress claims the current acli user and catches false p
 
 test('resolve-issue claims the GitHub issue before implementation and releases on Blocked (issue #704)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/claim-issue.md');
 
     // The skill keeps the decision and its place in step 1; the listed reference keeps the procedure.
@@ -696,7 +696,7 @@ test('resolve-issue claims the GitHub issue before implementation and releases o
 
 test('resolve-issue analyzes comments and continues work on reopened tasks', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     // The comment analysis moved into its own reference; the deep pass travelled with it.
     $commentAnalysis = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/comment-analysis.md');
     $content = $skill . "\n" . $commentAnalysis;
@@ -752,7 +752,7 @@ test('JIRA context-consuming skills offer gather-issue-context.sh', function ():
     ];
 
     foreach ($skills as $skillFile) {
-        $content = (string) file_get_contents($skillFile);
+        $content = skillContractSource($skillFile);
         expect($content)->toContain('skills/code-review-jira/scripts/gather-issue-context.sh');
     }
 });
@@ -773,7 +773,7 @@ test('jira rule permits four sanctioned transitions and names every helper', fun
 
 test('resolve-issue moves the issue to code review via the transition helper after the PR is open', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     expect($content)->toContain('skills/code-review-jira/scripts/transition-to-code-review.sh');
 });
@@ -835,7 +835,7 @@ test('GitHub context-consuming skills offer gather-issue-context.sh', function (
     ];
 
     foreach ($skills as $skillFile) {
-        $content = (string) file_get_contents($skillFile);
+        $content = skillContractSource($skillFile);
         expect($content)->toContain('skills/code-review-github/scripts/gather-issue-context.sh');
     }
 });
@@ -848,7 +848,7 @@ test('Bugsnag context-consuming skills offer gather-issue-context.sh', function 
     ];
 
     foreach ($skills as $skillFile) {
-        $content = (string) file_get_contents($skillFile);
+        $content = skillContractSource($skillFile);
         expect($content)->toContain('skills/code-review-bugsnag/scripts/gather-issue-context.sh');
     }
 });
@@ -915,7 +915,7 @@ test('code-generation skills enforce a Read, Map & Verify pre-flight before impl
     ];
 
     foreach ($skills as $skill) {
-        $content = (string) file_get_contents($packageDir . '/skills/' . $skill . '/SKILL.md');
+        $content = skillContractSource($packageDir . '/skills/' . $skill . '/SKILL.md');
 
         // The shared blocking pre-flight heading: "Read, Map & Verify before <something>".
         expect($content)->toContain('Read, Map & Verify before');
@@ -933,7 +933,7 @@ test('code-generation skills enforce a Read, Map & Verify pre-flight before impl
 
 test('resolve-issue Map step mandates a full-tree completeness sweep before implementing (issue #25)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     // PROJECT_MEMORY.md records this repo's single most repeated defect class: a grep that stopped
     // at the files the assignment named, leaving a stale reference in a file nobody opened. The
@@ -1053,7 +1053,7 @@ test('the two refactoring pre-flights mandate a full-tree completeness sweep (is
 
 test('analyze-problem runs the four finding-to-proposal phases in order without duplicating proposals (issue #84)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     $phases = [
         '1. **Identify a potential problem or opportunity.**',
@@ -1090,7 +1090,7 @@ test('analyze-problem runs the four finding-to-proposal phases in order without 
 
 test('analyze-problem skill carries the UI Redesign Lens with one-click default and wizard fallback', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     expect($content)->toContain('## UI Redesign Lens');
     expect($content)->toContain('only when the analyzed problem is a UI / UX redesign or a new user-facing flow');
@@ -1111,7 +1111,7 @@ test('analyze-problem skill carries the UI Redesign Lens with one-click default 
 
 test('analyze-problem skill mandates loading all issue-tracker context before analysis (issue #719)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     // Mandatory pre-flight that always loads the full tracker context.
     expect($content)->toContain('### Issue-tracker context (mandatory pre-flight)');
@@ -1158,7 +1158,7 @@ test('analyze-problem renders the same tracker assignments as the issue writer',
 
 test('analyze-problem classifies and surfaces the task type up front (issue #42)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
     $template = (string) file_get_contents($packageDir . '/skills/analyze-problem/templates/analysis-report.md');
 
     // The framework step classifies the task type from the context, distinguishing feature from bug.
@@ -1500,7 +1500,7 @@ test('scan-attachments self-test passes (benign PNG promoted, malicious SVG/HTML
 
 test('analyze-problem enforces inventory -> download -> security gate -> safe-only order', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     expect($content)->toContain('inventory → download → security gate → analyse only `safe/`');
     expect($content)->toContain('skills/code-review-github/scripts/download-attachments.sh');
@@ -1579,7 +1579,7 @@ test('the quality gate runs once at the merge boundary, not during the branch (i
     expect($gates)->toContain('**Re-run the gate after the fix commit.**');
 
     // The old per-phase / per-iteration gates must be gone from the skills that ran them.
-    $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolve = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $loop = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
     expect($resolve)->toContain('## Quality gates — deferred to the merge boundary');
     expect($resolve)->toContain('**Do not run fixers, checkers, or the full build in this skill.**');
@@ -1591,7 +1591,7 @@ test('the quality gate runs once at the merge boundary, not during the branch (i
     expect($loop)->toContain('land it as one final commit');
 
     // The merge accepts the recorded Finalization run instead of re-proving the same bytes.
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     expect($merge)->toContain('**A gate run already performed on this exact head commit counts.**');
 
     // All four acceptance conditions — dropping any one reopens the bypass this predicate closed.
@@ -1611,7 +1611,7 @@ test('the quality gate runs once at the merge boundary, not during the branch (i
 
 test('a gate fix commit re-opens the code review unless it is pure tool output (issue #65, revised)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     // The fix commit moves the head SHA, which would otherwise silently stale the converged review.
     // Exactly one narrow case may carry the review forward, and it must be recorded.
@@ -1639,7 +1639,7 @@ test('a gate fix commit re-opens the code review unless it is pure tool output (
 
 test('billing fallback requires verified full local evidence in both entry points (issue #839)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     expect($merge)->toContain('Run step 4 when that record is missing, stale, or failed.');
     expect($merge)->toContain('A failed build or a fast-check result cannot substitute for CI.');
@@ -1669,7 +1669,7 @@ test('a security remediation plan is a machine-checkable checklist that blocks P
 
     // resolve-issue verifies the plan's checklist before the PR exists, and blocks on
     // any unticked Critical/Moderate item — the same 0/0 convention the self-checks use.
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $checklist = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/security-remediation-checklist.md');
     $pullRequest = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/pull-request.md');
     expect($resolveIssue)->toContain('## Security remediation checklist (when a pre-implementation security plan exists)');
@@ -1736,7 +1736,7 @@ test(
 
 test('analyze-problem applies the Laravel architecture rules and never designs a new Facade (issue #254)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     // Without loading the rules, the design steps are free to propose a forbidden home.
     expect($content)->toContain('Apply `@rules/laravel/laravel.md` and `@rules/laravel/architecture.md`');
@@ -2069,7 +2069,7 @@ test('resolve-issue always signals the GitHub review-waiting phase once the PR i
     $packageDir = dirname(__DIR__, 2);
     // The per-tracker follow-up moved into its own reference to keep the skill body under the
     // skill-check token limit; the skill keeps the pointer, the reference keeps the procedure.
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md')
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md')
         . "\n" . (string) file_get_contents($packageDir . '/skills/resolve-issue/references/tracker-follow-up.md');
 
     // The step is phase 2 of the tracker-status invariant, so it cites the rule that owns it.
@@ -2138,7 +2138,7 @@ test('the JIRA and Bugsnag PR link-backs have a mechanism and a named limitation
 
 test('the resolve-issue skill body names the link-back obligation it delegates', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     // The skill body keeps the decision (which mechanism per tracker, and that every write is
     // verified); the reference keeps the procedure — the split its other sections already use.
@@ -2152,7 +2152,7 @@ test('the resolve-issue skill body names the link-back obligation it delegates',
 
 test('resolve-issue ties every tracker call site to the phase invariant, Bugsnag included', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md')
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md')
         . "\n" . (string) file_get_contents($packageDir . '/skills/resolve-issue/references/claim-issue.md')
         . "\n" . (string) file_get_contents($packageDir . '/skills/resolve-issue/references/tracker-follow-up.md');
 
@@ -2213,7 +2213,8 @@ test('process-code-review links the PR to its tracker issue when it opens the PR
 
 test('the resolve-issue per-tracker follow-up lives in a listed reference', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $rawSkill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $referencePath = $packageDir . '/skills/resolve-issue/references/tracker-follow-up.md';
 
     expect(is_file($referencePath))->toBeTrue();
@@ -2232,7 +2233,7 @@ test('the resolve-issue per-tracker follow-up lives in a listed reference', func
 
     // The extraction exists to hold the body under the skill-check limit, so the body must stay
     // below it — measured on the same whitespace-token proxy the limit was recorded against.
-    $body = (string) preg_replace('/\A---\R.*?\R---\R/s', '', $skill);
+    $body = (string) preg_replace('/\A---\R.*?\R---\R/s', '', $rawSkill);
     expect(count((array) preg_split('/\s+/', trim($body))))->toBeLessThan(5_000);
 });
 
@@ -2245,7 +2246,7 @@ test('a run that produced no post-convergence report says so in its handoff (iss
     // (and the next agent) greps for, so both skills carry the same one verbatim.
     $marker = 'report: not-published (no-orchestrator)';
 
-    $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolve = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     expect($resolve)->toContain('**A missing post-convergence report is stated, never left silent.**');
     expect($resolve)->toContain($marker);
     expect($resolve)->toContain('a machine token, identical in every handoff language');
@@ -2365,7 +2366,7 @@ test('front-matter is readable for every shipped skill (issue #104)', function (
 
 test('the resolve-issue skill checks the places the actual diff affects before the pull request', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $reference = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/diff-impact-check.md');
 
     expect($skill)->toContain('17. Check the places the actual diff affects, per `references/diff-impact-check.md`.');

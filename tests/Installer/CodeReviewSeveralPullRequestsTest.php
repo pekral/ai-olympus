@@ -30,7 +30,7 @@ test('an issue with several pull requests gets its remarks and findings split pe
     expect((string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md'))
         ->toContain('For multiple pull requests follow references/several-pull-requests.md.');
 
-    expect((string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md'))
+    expect(skillContractSource($packageDir . '/skills/pr-summary/SKILL.md'))
         ->toContain('### An issue with several pull requests')
         ->toContain('per `references/several-pull-requests.md`');
 
@@ -98,7 +98,7 @@ test('a JIRA task delivered as a stack gets one comment for the whole run (issue
         ->toContain('**When those pull requests form a stack, this is the stack\'s one comment**')
         ->toContain('a pull request that failed the repository ownership gate, or that comes from a fork, is no part and is never named')
         ->toContain($section);
-    expect((string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md'))
+    expect(skillContractSource($packageDir . '/skills/pr-summary/SKILL.md'))
         ->toContain('a stack of pull requests is the exception: one comment carries every part the run reviewed');
     expect((string) file_get_contents($packageDir . '/commands/_shared/orchestration/batch-preparation.inc'))
         ->toContain('Units whose pull requests form a stack of one JIRA task publish their JIRA report once');

@@ -49,7 +49,7 @@ test('the skills that load a JIRA issue point to the attachment rule', function 
     $packageDir = dirname(__DIR__, 2);
 
     foreach (['resolve-issue', 'code-review-jira', 'prepare-issue-context', 'analyze-problem', 'analyze-support-issue'] as $skill) {
-        expect((string) file_get_contents($packageDir . '/skills/' . $skill . '/SKILL.md'))
+        expect(skillContractSource($packageDir . '/skills/' . $skill . '/SKILL.md'))
             ->toContain('`@rules/jira/general.md` *Attachments*');
     }
 
@@ -160,7 +160,7 @@ test('every skill that reads the comments of a JIRA issue names the fetch trigge
     foreach ($files as $file) {
         $source = $file === 'verify-merge-readiness/SKILL.md'
             ? workflowWithWorkContract('verify-merge-readiness', 'skills/verify-merge-readiness/SKILL.md')
-            : (string) file_get_contents($packageDir . '/skills/' . $file);
+            : skillContractSource($packageDir . '/skills/' . $file);
         $content = (string) preg_replace('/\s+/', ' ', $source);
 
         expect($content)->toContain($pointer)

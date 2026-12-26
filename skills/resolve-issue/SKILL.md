@@ -129,7 +129,7 @@ Every item the run knowingly deferred — the *Out of scope (deferred)* group fr
 
 ## Final report
 
-Read and apply `references/final-report.md` when preparing the final report for each tracker.
+Read and apply `references/final-report.md` when preparing the final report for each tracker with `templates/technical-report-comment.md`.
 
 ## References
 

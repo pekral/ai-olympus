@@ -85,8 +85,9 @@ MSG
 
 self_test() {
     local tmp failures=0 out status
-    tmp="$(mktemp -d)"
-    trap 'rm -rf -- "$tmp"' RETURN
+    OLYMPUS_EXIT_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+    tmp="$OLYMPUS_EXIT_DIR"
 
     check() {
         local label="$1" expected="$2" actual="$3"

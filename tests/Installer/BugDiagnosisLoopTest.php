@@ -56,7 +56,7 @@ test('the feedback loop lists its options in order and blocks the analysis until
 test('the cleanup step checks the added lines and the untracked files for the debug tag and the self-check runs both commands', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $reference = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/bug-diagnosis.md');
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     expect($reference)->toContain('DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD | sed \'s@^origin/@@\')"');
     expect($reference)->toContain('git diff --merge-base "origin/$DEFAULT_BRANCH" -U0 -- . \':!.claude\' \':!.codex\' \':!.agents\' > "$DEBUG_DIFF"');
@@ -75,9 +75,9 @@ test('the cleanup step checks the added lines and the untracked files for the de
 
 test('the bug path, the TDD skill and the read-only analysis point to the one owner', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $tdd = (string) file_get_contents($packageDir . '/skills/test-driven-development/SKILL.md');
-    $analysis = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $analysis = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     expect($skill)->toContain('**Mandatory: diagnose first** per `references/bug-diagnosis.md`');
     expect($skill)->toContain('- references/bug-diagnosis.md');

@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('pr-summary owns the TL;DR of the solution that every review finding bullet carries (issue #371)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($skill)
         ->toContain(
@@ -26,7 +26,7 @@ test('pr-summary owns the TL;DR of the solution that every review finding bullet
 
 test('a finding with no evidence is never listed in the review findings (issue #455)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($skill)
         ->toContain('3. **The caller passes the evidence, and this skill never derives it.**')
@@ -41,7 +41,7 @@ test('a finding with no evidence is never listed in the review findings (issue #
 
 test('the TL;DR keeps every limit of the non-technical comment and the clean review stays one sentence (issue #371)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($skill)
         ->toContain('5. **The caps stay.** The bullets add no file path, code name, severity label, count, or test name.')
@@ -103,7 +103,7 @@ test('the wrappers point at the pr-summary owner and pass the evidence (issue #3
 
 test('an open decision keeps the caller shape and the TL;DR rule covers code-review findings only (issue #371)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     $jiraShape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
 
@@ -117,7 +117,7 @@ test('an open decision keeps the caller shape and the TL;DR rule covers code-rev
 
 test('a JIRA body that overflows the cap shortens each finding to two sentences and keeps every listed point (issue #455)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
     $jira = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
 
     expect($skill)
@@ -131,7 +131,7 @@ test('a JIRA body that overflows the cap shortens each finding to two sentences 
 
 test('review findings list only what must be resolved and every such point (issue #455)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($skill)
         ->toContain('- **List only what must be resolved before the merge.** This skill is the one owner of the rule;')

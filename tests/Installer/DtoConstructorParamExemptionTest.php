@@ -89,6 +89,6 @@ test('the exemption has exactly one home and the code-review bullet stays a pure
 
     // `skills/class-refactoring/SKILL.md` delegates identically and is unedited for the same
     // reason; this pins that its delegation is still the reference the inheritance rests on.
-    $refactoringSkill = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $refactoringSkill = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
     expect($refactoringSkill)->toContain('exemption list, and required fix are defined there');
 });

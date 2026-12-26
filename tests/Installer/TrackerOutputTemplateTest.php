@@ -218,7 +218,7 @@ test('no template publishes a line above its end-of-body marker that hides guida
 
 test('the end-of-body convention is stated in the rule and in every path that embeds or files such a template', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
+    $read = static fn (string $path): string => skillContractSource($packageDir . '/' . $path);
 
     expect($read('rules/reports/general.md'))->toContain('No `<!--` line stands above the marker.');
 

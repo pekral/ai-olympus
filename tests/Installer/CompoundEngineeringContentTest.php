@@ -27,7 +27,7 @@ test('compound-engineering rule codifies easier-future-work and per-project comp
 
 test('analyze-problem skill requires pre-implementation research and a plan artifact (issue #564)', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
 
     expect($content)->toContain('@rules/compound-engineering/general.md');
     expect($content)->toContain('## Pre-Implementation Research & Plan');
@@ -230,7 +230,7 @@ test(
 test('commit granularity is the author\'s judgment, and the package says what that costs', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = gitRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     // The package used to mandate one commit per phase and per enumerated assignment point,
     // ordered for cherry-pickability, with no commit shipping a symbol its own tree did not call.
@@ -258,7 +258,7 @@ test('commit granularity is the author\'s judgment, and the package says what th
 test('the two commit constraints that are not about granularity survive', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = gitRuleContents();
-    $skill = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     // A committed failing test encodes a lie in the history; the gate on the merged head is what
     // makes the branch deployable. Neither depends on how the work was divided.
@@ -289,7 +289,7 @@ test('the PR change list survives the removal of the commit plan it was rendered
 
 test('resolve-issue skill refuses to resolve a closed / inactive task', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
     expect($content)->toContain('The issue must be open / active.');
     expect($content)->toContain('do not resolve it');
@@ -309,7 +309,7 @@ test('compound-engineering rule provides the Blocked delegation hard-stop sectio
 test('compound memory is read only when a Critical finding is open, never in the context phases (issue #343)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $krang = krangContractText();
-    $analyze = (string) file_get_contents($packageDir . '/skills/analyze-problem/SKILL.md');
+    $analyze = skillContractSource($packageDir . '/skills/analyze-problem/SKILL.md');
     $prepare = (string) file_get_contents($packageDir . '/skills/prepare-issue-context/SKILL.md');
 
     expect($krang)->toContain('## Project memory');
@@ -340,7 +340,7 @@ test('compound memory write mechanism is removed (issue #77)', function (): void
     // No former write hook still references the removed skill.
     $rule = compoundEngineeringRuleContents();
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $processCr = (string) file_get_contents($packageDir . '/skills/process-code-review/SKILL.md');
     $krang = krangContractText();
 
@@ -467,7 +467,7 @@ test('deferred points must be filed as follow-up tracker issues so they are not 
 
     // resolve-issue keeps the section heading and the no-URL-no-done guarantee;
     // the per-tracker mechanics were extracted to a reference (issue #59).
-    $resolveIssue = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     expect($resolveIssue)->toContain('### Deferred-item follow-up issues');
     expect($resolveIssue)->toContain('Never report a deferral as handled without a live issue URL');
     $deferredRef = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/deferred-follow-up.md');
@@ -1658,7 +1658,7 @@ test('every comment-reading consumer cross-references the canonical rule instead
     expect($rule)->not->toContain('applies no trust gate today');
 
     // Each consumer points back at the one canonical section, by name.
-    $codeReview = (string) file_get_contents($packageDir . '/skills/code-review/SKILL.md');
+    $codeReview = skillContractSource($packageDir . '/skills/code-review/SKILL.md');
     $pointer = '*Analyze every comment before you act on a tracker assignment*';
 
     foreach ([$krang, $commentAnalysis, $prepare, $docs] as $consumer) {
@@ -1730,7 +1730,7 @@ test('one canonical contract batches whole change sets without moving gates or p
     $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
     $helpers = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/helper-agents.inc');
     $krang = krangContractText();
-    $resolve = (string) file_get_contents($packageDir . '/skills/resolve-issue/SKILL.md');
+    $resolve = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $review = (string) file_get_contents($packageDir . '/rules/code-review/general.md');
     $testing = (string) file_get_contents($packageDir . '/rules/code-testing/general.md');
 
@@ -1773,7 +1773,7 @@ test('every comment an agent publishes on GitHub or JIRA carries a marker, and n
     $packageDir = dirname(__DIR__, 2);
     $tracker = (string) file_get_contents($packageDir . '/rules/compound-engineering/tracker.md');
     $jira = (string) file_get_contents($packageDir . '/rules/jira/general.md');
-    $prSummary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($tracker)->toContain('**Every comment an agent publishes on GitHub or JIRA carries a marker.**')
         ->and($tracker)->toContain('`@rules/code-review/general.md` *Authorship trust* defines the agent-marker family once')
@@ -1878,7 +1878,7 @@ test('the two remaining MCP fallbacks name the agent marker they append (issue #
     $cr = (string) file_get_contents($packageDir . '/skills/code-review-github/references/cr-wrapper-contract.md');
     $cookbook = (string) file_get_contents($packageDir . '/skills/tester-cookbook/SKILL.md');
 
-    $summary = (string) file_get_contents($packageDir . '/skills/pr-summary/SKILL.md');
+    $summary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     expect($cr)->toContain('never fall back to a `cr-comment` pull-request comment')
         ->and($cr)->not->toContain('`addIssueComment`, never `updateIssueComment`')

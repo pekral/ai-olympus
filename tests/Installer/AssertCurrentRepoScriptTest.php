@@ -85,7 +85,7 @@ test('a skipped security pass has somewhere to be declared on the summary line',
 
 test('the merge gate verifies a delegated security review actually arrived', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     // `security: owned by leonardo` records a delegation, not a delivery. A
     // security pass that dies mid-run (API error, session limit, cancelled
@@ -111,7 +111,7 @@ test('the merge gate verifies a delegated security review actually arrived', fun
 
 test('the billing exception substitutes local evidence instead of waiving it', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
 
     // A billing failure means the jobs never ran, so it says nothing about the
     // code — but "we could not measure" must not become "it is fine". The

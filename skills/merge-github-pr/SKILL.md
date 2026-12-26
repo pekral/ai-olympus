@@ -40,7 +40,7 @@ The low-risk path is opt-in: the project sets `merge.low-risk-path` and `risk.cr
 
 #### Observe-only low-risk candidates
 
-Read and apply `references/observe-only-candidates.md` when evaluating low-risk candidates.
+Read and apply `references/observe-only-candidates.md` for every pull request before promotion, including the full review path.
 
 #### Open merge decisions (hard gate, no exemption)
 

@@ -16,7 +16,7 @@ function assignmentDataGateRule(): string
 
 function assignmentDataGateSkill(): string
 {
-    return (string) file_get_contents(dirname(__DIR__, 2) . '/skills/code-review/SKILL.md');
+    return skillContractSource(dirname(__DIR__, 2) . '/skills/code-review/SKILL.md');
 }
 
 function assignmentDataGateFixSkill(): string

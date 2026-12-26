@@ -17,7 +17,7 @@ test('controllers must construct explicit HTTP responses instead of returning ra
     $packageDir = dirname(__DIR__, 2);
     $laravel = (string) file_get_contents($packageDir . '/rules/laravel/laravel.md');
     $review = (string) file_get_contents($packageDir . '/rules/code-review/core-analysis.md');
-    $refactor = (string) file_get_contents($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
+    $refactor = skillContractSource($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
 
     expect($laravel)->toContain('**Return an explicit HTTP response from every controller action.**');
     expect($laravel)->toContain('Never return a raw `array`, scalar, Eloquent model, DTO, `Collection`, or arbitrary object from a controller.');
@@ -474,7 +474,7 @@ test('the Action-pattern CR walk and refactor skill both carry the one-DTO signa
     expect($walk)->toContain('merges into one carrier named after the use case');
 
     // The skill that designs the extracted signature applies it at that decision point.
-    $skill = (string) file_get_contents($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
     expect($skill)->toContain('needs a DTO to carry its input, give it **exactly one**');
     expect($skill)->toContain('*One DTO per `__invoke()`*');
 });
@@ -515,7 +515,7 @@ test('the CR walk and refactoring skill carry the fluent collection pipeline rul
     // Owns the pipeline's shape only; volume, per-row queries and query shape keep their owners.
     expect($walk)->toContain('this bullet owns the *shape* of the pipeline and nothing else');
 
-    $skill = (string) file_get_contents($packageDir . '/skills/class-refactoring/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/class-refactoring/SKILL.md');
     expect($skill)->toContain('**Chain collection operations into one fluent pipeline.**');
     expect($skill)->toContain('In `MODE=cr`, emit the chained rewrite as a written proposal rather than applying it.');
 });
@@ -560,7 +560,7 @@ test('the CR walk and refactor skill keep the request out of the extracted Actio
     // Gated against the one-DTO rule that owns the other half of the same signature.
     expect($walk)->toContain('the request is this finding, the second DTO is that one');
 
-    $skill = (string) file_get_contents($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
     expect($skill)->toContain('- **Never pass the HTTP request into the Action.**');
     expect($skill)->toContain('the entry point keeps both ends of client↔server communication');
 });
@@ -592,7 +592,7 @@ test('data validators return bool or throw and never return data', function (): 
     $packageDir = dirname(__DIR__, 2);
     $architecture = (string) file_get_contents($packageDir . '/rules/laravel/architecture.md');
     $review = (string) file_get_contents($packageDir . '/rules/code-review/core-analysis.md');
-    $refactor = (string) file_get_contents($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
+    $refactor = skillContractSource($packageDir . '/skills/refactor-entry-point-to-action/SKILL.md');
 
     expect($architecture)->toContain('**A Data Validator returns `bool` or throws an exception — nothing else.**');
     expect($architecture)->toContain('a public Data Validator method whose return type is anything other than `bool` or `void`');

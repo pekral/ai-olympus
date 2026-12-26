@@ -3,7 +3,7 @@
 declare(strict_types = 1);
 
 test('the interactive-testing skill exercises a backend API change through a safe HTTP client', function (): void {
-    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource(dirname(__DIR__, 2) . '/skills/interactive-testing/SKILL.md');
 
     expect($skill)->toContain('## Backend API changes')
         ->toContain(

@@ -264,7 +264,7 @@ test('the trust model is stated where the record is written, read, and documente
 
 test('the merge and the readiness check keep CI and never merge on a non-zero verdict', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $merge = (string) file_get_contents($packageDir . '/skills/merge-github-pr/SKILL.md');
+    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
     $readiness = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
 
     expect($merge)->toContain(
@@ -702,7 +702,7 @@ test('no rule, skill, or agent line tells the reader to run a dependency install
 
     expect($violations)->toBe([]);
 
-    $read = static fn (string $file): string => (string) file_get_contents($packageDir . '/' . $file);
+    $read = static fn (string $file): string => skillContractSource($packageDir . '/' . $file);
 
     // The four sites that ran a bare install now name the wrapper, and `raphael` may run it.
     foreach ([

@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 test('the interactive testing skill sends the agent to the input probing reference and reports a row for each input', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
 
     expect($packageDir . '/skills/interactive-testing/references/input-probing.md')->toBeFile()
         ->and($skill)->toContain('3. Probe every input the exercised pages expose, as `@skills/interactive-testing/references/input-probing.md` states')
@@ -241,7 +241,7 @@ test('the input probing reference restates no boundary of the skill and sets the
 
 test('a vulnerable input is a pointer in the input probing row and its proof stays in the security row', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/interactive-testing/SKILL.md');
+    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
     $reference = (string) file_get_contents($packageDir . '/skills/interactive-testing/references/input-probing.md');
 
     expect($skill)->toContain('with the fields that `@skills/interactive-testing/references/input-probing.md` section 5 states')

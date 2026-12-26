@@ -1,5 +1,7 @@
 ## Publishing
 
+Use the applicable output template from the skill root: `templates/pr-summary-github.md`, `templates/pr-summary-jira.md`, `templates/pr-summary-bugsnag.md`.
+
 **A GitHub target in a foreign repository can restrict AI text.** Before the first publish to a GitHub pull request or issue, run `<skills>/_shared/contribution-policy.sh --base <owner/repo of the target> [--head <owner/repo of the branch> | --fork]`. On `repository=own`, or on `ai-policy=none`, publish as below. On every other result, apply `@rules/git/pull-requests.md` *Foreign repository with a contribution policy — a human writes the description*: publish nothing in that repository and return the rendered body to the caller with the policy source, so it reaches the user in the final report. A JIRA or Bugsnag target is unchanged.
 
 For each public review summary and linked-issue mirror, use the original findings packet from the private round handoff. Treat unknown visibility as public.
