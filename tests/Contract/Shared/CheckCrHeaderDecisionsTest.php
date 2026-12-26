@@ -32,7 +32,8 @@ test('the header check still refuses a broken decision record', function (string
 
 dataset('review bodies with tracked-old: outside a decision record', [
     'a blocking count above the total beside the row' => [
-        "**Security findings:** 0 total · 1 blocking\n\n## Known points\n\n1. A known finding\n   **Linked issue:** https://github.com/o/r/issues/tracked-old:1\n",
+        "**Security findings:** 0 total · 1 blocking\n\n## Known points\n\n"
+            . "1. A known finding\n   **Linked issue:** https://github.com/o/r/issues/tracked-old:1\n",
         ['Security findings: the blocking count exceeds the total'],
     ],
     'a Known points row indented with a tab' => [
@@ -72,7 +73,8 @@ dataset('review bodies with tracked-old: outside a decision record', [
     ],
     'tracked-old: in prose only' => ["\n## TL;DR\n- the prose names tracked-old: only\n", []],
     'well-formed security counts beside the row' => [
-        "**Security findings:** 1 total · 0 blocking\n\n## Known points\n\n1. A known finding\n   **Linked issue:** https://github.com/o/r/issues/tracked-old:1\n",
+        "**Security findings:** 1 total · 0 blocking\n\n## Known points\n\n"
+            . "1. A known finding\n   **Linked issue:** https://github.com/o/r/issues/tracked-old:1\n",
         [],
     ],
 ]);
@@ -89,5 +91,6 @@ test('a Known points row that holds tracked-old: needs the security counts as be
     $process->run();
 
     expect($process->getExitCode())->toBe($problems === [] ? 0 : 3)
-        ->and(json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR)['problems'])->toBe($problems);
+        ->and(json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR))
+        ->toBe(['valid' => $problems === [], 'problems' => $problems]);
 })->with('review bodies with tracked-old: outside a decision record');
