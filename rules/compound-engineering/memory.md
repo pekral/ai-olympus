@@ -1,5 +1,5 @@
 ---
-description: Compound engineering — the per-user code-review memory: a git-ignored SQLite database with FTS5, what it stores, when it is read, the per-dispatch slice, and how it is written.
+description: "Compound engineering — the per-user code-review memory: a git-ignored SQLite database with FTS5, what it stores, when it is read, the per-dispatch slice, and how it is written."
 paths:
   - ".claude/run/**"
   - "docs/memory/**"

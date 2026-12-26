@@ -45,6 +45,38 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     }
 });
 
+test('Composer and CI check the source instructions with the same pinned beta', function (): void {
+    $packageDir = dirname(__DIR__, 2);
+    /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
+    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
+    $workflow = (string) file_get_contents($packageDir . '/.github/workflows/pr.yml');
+    $installer = (string) file_get_contents($packageDir . '/install-instruction-checker.sh');
+    $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
+    $command = './.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github';
+    $versionCheck = 'test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0-beta.5"';
+
+    $job = prWorkflowJobBlock($workflow, 'instruction-checker');
+
+    expect($composer['scripts']['check'])->toContain('@instruction-check');
+    expect($composer['scripts']['instruction-check'])->toContain($command);
+    expect($composer['scripts']['instruction-check'][1])->toStartWith($versionCheck . ' ||');
+    expect($job)->toContain('run: sh install-instruction-checker.sh', 'run: ' . $versionCheck, 'run: ' . $command);
+    expect($job)->not->toContain('continue-on-error', 'cargo ');
+    expect($installer)->toContain('version=0.1.0-beta.5');
+    expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/ai-instruction-checker', '/ai-instruction-checker.exe');
+
+    foreach (['macos', 'linux', 'windows'] as $platform) {
+        foreach (['x86_64', 'aarch64'] as $architecture) {
+            expect($installer)->toMatch('/' . $platform . '-' . $architecture . '\) expected=[a-f0-9]{64} ;;/');
+        }
+    }
+
+    foreach (['/install-instruction-checker.sh', '/instruction-checker.toml'] as $path) {
+        expect($exportIgnored)->toContain($path . ' export-ignore');
+        expect($composer['archive']['exclude'])->toContain($path);
+    }
+});
+
 test('every composer check step runs in a quality job group on every PHP version of the matrix', function (): void {
     $packageDir = dirname(__DIR__, 2);
     /** @var array{scripts: array<string, list<string>>} $composer */
@@ -77,8 +109,8 @@ test('every composer check step runs in a quality job group on every PHP version
         array_filter($composer['scripts']['check'], static fn (string $command): bool => str_starts_with($command, '@')),
     );
 
-    // skill-check runs in its own job; every other step of composer check runs in the quality jobs.
-    expect(array_values(array_diff($checks, ['skill-check'])))->toEqualCanonicalizing($steps);
+    // Both project-local checkers run once outside the PHP matrix.
+    expect(array_values(array_diff($checks, ['skill-check', 'instruction-check'])))->toEqualCanonicalizing($steps);
 });
 
 test('the shell self-test shards cover the whole script list on every PHP version', function (): void {

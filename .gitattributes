@@ -12,5 +12,7 @@
 /assets/social-preview.svg export-ignore
 /docs export-ignore
 /llms.txt export-ignore
+/install-instruction-checker.sh export-ignore
+/instruction-checker.toml export-ignore
 /install-skill-checker.sh export-ignore
 /skill-checker.yaml export-ignore

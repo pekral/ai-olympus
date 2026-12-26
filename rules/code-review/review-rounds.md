@@ -1,5 +1,5 @@
 ---
-description: Code Review — a round after the first: what the delta scopes, the light round, later rounds that raise only new Critical findings, how a finding is settled, whether another round runs at all, and how a rebase decides it. Companion to code-review/general.md, read on demand.
+description: "Code Review — a round after the first: what the delta scopes, the light round, later rounds that raise only new Critical findings, how a finding is settled, whether another round runs at all, and how a rebase decides it. Companion to code-review/general.md, read on demand."
 paths:
   - ".claude/rules/code-review/review-rounds.md"
 ---

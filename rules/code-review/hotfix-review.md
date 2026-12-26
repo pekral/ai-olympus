@@ -1,5 +1,5 @@
 ---
-description: Code Review — what a HOTFIX review does differently: the two questions it reports against, the security lenses it keeps, the waived coverage gate, and the mode line on the comment. Companion to code-review/general.md, read on demand.
+description: "Code Review — what a HOTFIX review does differently: the two questions it reports against, the security lenses it keeps, the waived coverage gate, and the mode line on the comment. Companion to code-review/general.md, read on demand."
 paths:
   - ".claude/rules/code-review/hotfix-review.md"
 ---

@@ -1,5 +1,5 @@
 ---
-description: Code Review — the passes the review runs and how it reports: the coverage gate, findings verification, and the output rules. Companion to code-review/general.md; apply both.
+description: "Code Review — the passes the review runs and how it reports: the coverage gate, findings verification, and the output rules. Companion to code-review/general.md; apply both."
 paths:
   - ".claude/rules/code-review/**"
 ---

@@ -1,5 +1,5 @@
 ---
-description: Code Review — an issue with several pull requests: every remark and finding split per pull request, on the pull request and in the tracker comment, and the one JIRA comment of a stack. Companion to code-review/general.md, read on demand.
+description: "Code Review — an issue with several pull requests: every remark and finding split per pull request, on the pull request and in the tracker comment, and the one JIRA comment of a stack. Companion to code-review/general.md, read on demand."
 paths:
   - ".claude/rules/code-review/several-pull-requests.md"
 ---

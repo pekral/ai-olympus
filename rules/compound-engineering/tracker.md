@@ -1,5 +1,5 @@
 ---
-description: Compound engineering — the tracker workflow a tracker-sourced run follows: every comment analysed before acting, the cause fixed before the data it wrote is repaired, the claim, the phase status, the ready-to-deploy write on the operator's word, the person match the operator confirms, the pull request linked back to its issue, deferred points filed as follow-ups, labels kept true, and every issue an agent creates triaged right away.
+description: "Compound engineering — the tracker workflow a tracker-sourced run follows: every comment analysed before acting, the cause fixed before the data it wrote is repaired, the claim, the phase status, the ready-to-deploy write on the operator's word, the person match the operator confirms, the pull request linked back to its issue, deferred points filed as follow-ups, labels kept true, and every issue an agent creates triaged right away."
 paths:
   - ".claude/run/**"
   - ".claude/rules/compound-engineering/tracker.md"

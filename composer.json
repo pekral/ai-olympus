@@ -94,6 +94,8 @@
       "/desktop/runtime",
       "/desktop/target",
       "/docs",
+      "/install-instruction-checker.sh",
+      "/instruction-checker.toml",
       "/install-skill-checker.sh",
       "/llms.txt",
       "/node_modules",
@@ -171,6 +173,7 @@
     "check": [
       "echo \"🚀 Running full quality check...\"",
       "@skill-check",
+      "@instruction-check",
       "@composer-normalize-check",
       "@phpcs-check",
       "@pint-check",
@@ -201,6 +204,11 @@
       "@pint-fix",
       "@phpcs-fix",
       "echo \"✅ All fixes completed!\""
+    ],
+    "instruction-check": [
+      "test -x ./.tools/ai-instruction-checker || sh install-instruction-checker.sh",
+      "test \"$(./.tools/ai-instruction-checker --version)\" = \"ai-instruction-checker 0.1.0-beta.5\" || { echo \"Run sh install-instruction-checker.sh --replace to upgrade AI Instruction Checker.\" >&2; exit 1; }",
+      "./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github"
     ],
     "phpcs-check": [
       "echo \"✅ Running PHP CodeSniffer check...\"",
