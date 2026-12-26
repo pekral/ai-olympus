@@ -45,7 +45,7 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     }
 });
 
-test('Composer and CI check the source instructions with the same pinned beta', function (): void {
+test('Composer and CI check the source instructions with the same pinned release', function (): void {
     $packageDir = dirname(__DIR__, 2);
     /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
@@ -53,7 +53,7 @@ test('Composer and CI check the source instructions with the same pinned beta', 
     $installer = (string) file_get_contents($packageDir . '/install-instruction-checker.sh');
     $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
     $command = './.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github';
-    $versionCheck = 'test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0-beta.5"';
+    $versionCheck = 'test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0"';
 
     $job = prWorkflowJobBlock($workflow, 'instruction-checker');
 
@@ -62,7 +62,7 @@ test('Composer and CI check the source instructions with the same pinned beta', 
     expect($composer['scripts']['instruction-check'][1])->toStartWith($versionCheck . ' ||');
     expect($job)->toContain('run: sh install-instruction-checker.sh', 'run: ' . $versionCheck, 'run: ' . $command);
     expect($job)->not->toContain('continue-on-error', 'cargo ');
-    expect($installer)->toContain('version=0.1.0-beta.5');
+    expect($installer)->toContain("\nversion=0.1.0\n");
     expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/ai-instruction-checker', '/ai-instruction-checker.exe');
 
     foreach (['macos', 'linux', 'windows'] as $platform) {

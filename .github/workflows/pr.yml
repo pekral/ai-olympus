@@ -167,7 +167,7 @@ jobs:
       - name: Install project-local AI Instruction Checker
         run: sh install-instruction-checker.sh
       - name: Verify installed AI Instruction Checker
-        run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0-beta.5"
+        run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0"
       - name: Check instructions and agents
         run: ./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github
 
