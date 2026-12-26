@@ -569,7 +569,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
     line: 1
-    fingerprint: 38cc997aeec1746afd8153ce61f2f3c3821bde787f86e1dae690bacf6ac4c03c
+    fingerprint: 93a73354e87296afb2cc01562ce7cf3e866185492c71de51b9f6be80612d1f55
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
