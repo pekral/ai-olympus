@@ -746,9 +746,9 @@ cr_review_meta_report() {
 cr_header_self_test() {
   local failures=0 fence tmp
   fence=$'\x60\x60\x60'
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   # expect <label> <expected> <body> — the arrays, flattened to `label|bold|block|value` lines, must equal <expected>.
   expect() {

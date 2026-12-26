@@ -192,9 +192,9 @@ scan_manifest() {
 
 self_test() {
   local dir
-  dir="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$dir'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  dir="$OLYMPUS_EXIT_DIR"
   local q="${dir}/_quarantine"
   mkdir -p "$q"
 

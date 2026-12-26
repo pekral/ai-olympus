@@ -244,8 +244,7 @@ patterns() {
 
 new_tmp() {
   TMP="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$TMP'" EXIT
+  trap 'rm -rf -- "$TMP"' EXIT
 }
 
 cmd_status() {
@@ -613,9 +612,9 @@ cmd_promote() {
 # shellcheck disable=SC2016
 self_test() {
   local failures=0 tmp script proj
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   check() {
     if [[ "$2" == 0 ]]; then

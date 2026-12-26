@@ -82,96 +82,16 @@ The per-route statements go into the report under `### Route Access` of `templat
 - insecure randomness for security values — `rand()` / `mt_rand()` / `uniqid()` instead of `random_bytes()` / `Str::random()`
 
 ### Data Exposure
-- sensitive data leaks (API, logs, errors)
-- unsafe error messages (stack traces, paths, DB details)
-- **safe validation & error texts (issue #540)** — walk every user-facing string the diff adds or modifies (FormRequest `messages()` / `attributes()`, exception messages reaching JSON / Inertia / Blade responses, Notification subject and body, Mailable bodies, API error envelopes, flash messages, `__()` / `trans()` / `Lang::get()` / `@lang` / `t()` / `i18next.t()` calls **across every locale shipped by the project** — every key under `lang/`, `resources/lang/`, `translations/`, and locale `*.json` / `*.po` / `*.mo` files) against `@rules/security/backend.md` *Safe Validation & Error Messages* (and `@rules/security/frontend.md` / `@rules/security/mobile.md` for the equivalent client surfaces).
-Flag — and rewrite in the **Suggested Fix** — any wording that (a) distinguishes which auth factor failed (email vs password vs lock vs 2FA vs verification), (b) confirms a resource exists to an unauthorized caller (replace with the project's generic `404` envelope), (c) interpolates the rejected user input verbatim into the message, (d) reveals stack traces / file paths / framework versions / fully-qualified class names / DB table or column names / SQL fragments / queue or cache driver identifiers, or (e) leaks proximity to the password / token policy rule beyond the rule the user can read.
-Translation drift — a translated locale reintroducing identity-revealing wording the source removed — is the same finding evaluated per locale. Severity: **Critical** on auth / password-reset / sign-up / authorization surfaces (directly exploitable for enumeration); **Medium** elsewhere. Schema-level validation that does not leak existence ("The age must be at least 18.") is not a finding.
 
-### Security Logging & Monitoring
-- security-relevant events not logged (failed logins, authorization denials, privilege changes, password / email changes) where the project already has an audit-log facility to use
-- sensitive data written to logs — passwords, tokens, full card / PII — instead of being redacted
-- log injection — unsanitized user input written to logs enabling forged or CRLF-split entries
-- detection gaps the diff introduces by removing or bypassing an existing audit-trail hook
-
-### External Interaction (APIs & SSRF)
-
-> **Scope boundary.** The first five bullets below are the SSRF surface and are owned by the dedicated walk — **Server-Side Request Forgery (issue #169)**, which carries the sinks, the controls, and the severity split. They stay here as orientation only: **never raise a finding from this list and from that walk for the same line** — the walk owns the verdict. The last two bullets are this checklist's own and the walk does not cover them: rate limiting / abuse protection, and the third-party API contract.
-
-- outbound requests with user-controlled input
-- missing domain allowlists
-- access to internal/private IPs
-- dangerous protocols (`file://`, `gopher://`, etc.)
-- missing validation after redirects
-- missing rate limiting or abuse protection
-- third-party API contract — when the diff integrates with a third-party API or service, verify the security-critical aspects of the implementation against the public API documentation: authentication and scope handling, signature/webhook verification, idempotency and retry semantics, error envelopes, and rate-limit handling. Functional alignment with the issue assignment is owned by `@skills/code-review/SKILL.md` — do not duplicate it here.
+Read and apply `references/data-and-external-calls.md` when checking data exposure, logging and external calls.
 
 ### Server-Side Request Forgery (SSRF) (issue #169)
-Walk every code path the diff adds or modifies that issues an outbound request whose destination is influenced by user input — a request parameter, a webhook payload field, a header, an uploaded file's contents, or a column originally populated from any of those — against `@rules/security/backend.md` *Server-Side Request Forgery (SSRF)* (and the frontend / mobile mirrors for client surfaces).
 
-**Grep for the sinks first, then trace the URL back to its source:**
-- **Laravel HTTP client** — `Http::get(`, `Http::post(`, `Http::put(`, `Http::patch(`, `Http::delete(`, `Http::head(`, `Http::send(`, `->baseUrl(`, `Http::pool(`
-- **Guzzle** — `->request(`, `->sendAsync(`, `new Client(`, `'base_uri' =>`
-- **cURL** — `curl_init(`, `CURLOPT_URL`
-- **Stream wrappers that are outbound requests in disguise** — `file_get_contents(`, `fopen(`, `copy(`, `readfile(`, `getimagesize(`, `simplexml_load_file(`, `DOMDocument::load`
-- **Feature shapes** — webhook-callback registration, avatar / favicon / OG-preview fetchers, "import from URL", any SDK endpoint configurable from input
-
-Raise a finding when the traced path reaches the sink without **all** of: a scheme allow-list rejecting `file://` / `gopher://` / `dict://` / `php://` / `data://`; a host **allow**-list (never a deny-list); rejection of loopback / link-local (`169.254.169.254`) / RFC-1918 / ULA / internal suffixes **after resolution**, not on the string; redirects disabled or **every hop** re-validated (both Laravel and Guzzle follow redirects by default, so a validated first hop proves nothing); and an explicit timeout plus response-size cap.
-
-State the **reachable entry point** in the finding, per the attack-surface rule above — an unauthenticated endpoint that returns the fetched body is a different finding from a queued job whose output nobody sees. Severity: **Critical** when the sink is reachable unauthenticated or by a low-privilege caller, when the response is observable, or when cloud metadata / an internal admin surface is reachable; **High** otherwise, including blind SSRF. The **Suggested Fix** routes the URL through one central validator (a validation rule, a Data Validator, or a `SafeUrl` value object) rather than repeating the checks per call site, and pairs it with `withoutRedirecting()` and a timeout.
-
-A DNS-rebinding gap left open (host validated, then re-resolved by the client) is a finding. An author who accepts the trade-off states it, with the reason, in the PR description — never in a code comment. That statement is context for the reviewer, not a waiver: there is no "note" tier, so the gap stays a finding at its severity until the sink closes it. Scope boundary — disabled TLS on the same request belongs to *Malicious Code & Supply-Chain Indicators (issue #549)* below, and a user-supplied browser redirect target is an open redirect; raise one finding per violation, never two for the same line.
-
-### Malicious Code & Supply-Chain Indicators (issue #549)
-Walk every line the diff adds or modifies in application code, shell / deploy / CI scripts, `composer.json` / `package.json` script hooks, and installer hooks against `@rules/security/backend.md` *Malicious Code & Supply-Chain Indicators* (and the frontend / mobile mirrors for client surfaces). Raise a finding on each indicator:
-- **Silent remote fetch** — `curl -s` / `wget -q` fetching a payload, especially piped to an interpreter (`| sh`, `| bash`, `| php`).
-- **Disabled TLS validation** — `curl -k` / `--insecure`, `CURLOPT_SSL_VERIFYPEER => false`, Guzzle `'verify' => false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, trust-all certificate managers.
-- **Suppressed error output** — `2>/dev/null` / `&>/dev/null` on a security-relevant command, `@`-suppressed calls, `error_reporting(0)`, empty `catch {}`.
-- **Hidden file + detached background process** — writes to `/tmp` / hidden dot-files combined with `&` / `nohup` / `setsid` / `disown` / detached `proc_open`.
-
-Severity: **Critical** when the indicator maps to active RCE / MITM / persistence (silent fetch piped to a shell, TLS off on a credential request, both halves of the dropper pattern); **High** otherwise. Provide the four reproducer fields per the Critical / High requirement.
-
-### File Handling
-
-**TYPE / TRANSPORT layer** (this section owns the accept decision):
-- unsafe uploads (extension, MIME, signature) — extension allow-list, declared-vs-actual MIME mismatch, magic-byte / signature check, double extension (`evil.php.jpg`), path traversal in filename, executability in webroot
-- path traversal
-- execution risk (files in webroot)
-
-> **Scope boundary:** This section owns the TYPE / TRANSPORT surface (accept decision). The file CONTENT / RENDER surface (active content executed when the file's bytes, name, or metadata are later rendered or served) is owned by `@rules/security/backend.md` *Malicious File Upload Content (issue #680)* — **raise one finding per violation, never both**. A single upload sink that fails both surfaces produces the type/transport finding for the accept decision and the content/render finding for the output decision, on distinct lines; never two findings for the same line.
-
-**CONTENT / RENDER layer** (cross-check `@rules/security/backend.md` *Malicious File Upload Content (issue #680)*):
-- stored XSS from file content rendered as HTML
-- SVG with `<script>` / `on*` handlers served inline
-- CSV / Excel formula injection (leading `=`, `+`, `-`, `@`, `\t`, `\r`)
-- HTML / JS in filenames or metadata rendered into DOM without escaping
-- polyglot files served from application origin without `nosniff` / CSP
-- missing `Content-Disposition: attachment` or `X-Content-Type-Options: nosniff` on upload-serving endpoints
+Read and apply `references/requests-supply-chain-files.md` when checking SSRF, the supply chain and file handling.
 
 ### Hidden / Invisible Characters in Stored Fields (issue #714)
-Walk every code path the diff adds or modifies that persists a user-controlled string to the database — Eloquent `create()` / `update()` / `fill()` / `save()` / mass assignment, query-builder `insert()` / `update()`, raw column writes, and the FormRequest / Data Validator feeding them — against `@rules/security/backend.md` *Hidden / Invisible Characters in Stored Fields* (and the frontend / mobile mirrors). Raise a finding when a user-controlled string is written to a column without NFC normalization and invisible-character handling:
-- **Zero-width / invisible** — `U+200B`–`U+200D`, `U+2060`, `U+FEFF`, `U+00AD`, `U+180E` (uniqueness / search / length-check bypass, data smuggling past moderation).
-- **Bidirectional control (persisted Trojan Source)** — `U+202A`–`U+202E`, `U+2066`–`U+2069` (spoofed render of a stored name / comment / filename; the persisted analogue of CVE-2021-42574).
-- **C0 / C1 control** — `U+0000`–`U+0008`, `U+000B`, `U+000C`, `U+000E`–`U+001F`, `U+007F`–`U+009F` (`NUL` truncation; log / terminal / CRLF injection when the value is later emitted).
-- **Homoglyph / confusable / non-NFC on identity fields** — username, email local-part, slug, domain, or any uniqueness / allow-deny key (impersonation, constraint bypass).
 
-The **Suggested Fix** normalizes to **NFC** and strips / rejects the disallowed ranges at the input boundary (a reusable validation rule, a Data Validator, or a central attribute cast — never ad-hoc per call site), so the stored bytes are clean for every later consumer; identity-sensitive fields add a single-script / confusable check before the uniqueness lookup. Severity: **Critical** when the field drives a security decision (authentication identifier, authorization key, allow / deny list, identity uniqueness, financial reference); **Medium** for general user-content fields. Scope boundary — this owns the stored byte content (INPUT / STORAGE); output encoding (XSS) and file-content render (issue #680) stay with their own rules, one finding per surface.
-
-### Network Exposure of New Services and Ports (issue #236)
-Walk every line the diff adds or modifies that starts a listener or opens a path to one, and decide who can reach it:
-- **Container and orchestration** — a compose `ports:` entry, a `Dockerfile` `EXPOSE`, a Kubernetes `Service` of type `LoadBalancer` or `NodePort`, an `Ingress`, a Helm value that sets any of them.
-- **Network policy** — a cloud security group, firewall, `ufw`, or `iptables` rule that opens an inbound port or accepts a `0.0.0.0/0` source.
-- **Application binding** — a bind to `0.0.0.0` or `::`, `php artisan serve --host=0.0.0.0`, a dev server (Vite, Octane, Reverb, Horizon, Telescope, Xdebug) started on all interfaces, and a new queue, cache, database, search, metrics, or admin service (Redis, MySQL, Elasticsearch, Prometheus, phpMyAdmin, Adminer, Mailpit) added to a configuration that ships.
-
-Raise a finding when a new service or port is reachable beyond what the assignment needs: published on all interfaces instead of loopback or the internal network, open to `0.0.0.0/0`, a data store, queue, cache, metrics, debug, or admin surface reachable from outside the private network, or a listener with no authentication or with a default credential. The application's own HTTP(S) entry point behind the project's proxy is not a finding when the assignment asks for it; name it as the reachable entry point.
-
-The **Suggested Fix** binds the port to loopback (`127.0.0.1:3306:3306`) or drops the `ports:` entry and reaches the service by its Compose service name, narrows the source range, and requires authentication. Severity: **Critical** when a data store, queue, admin, or debug surface is reachable from a public interface or with no authentication; **High** otherwise, including a local-development file that publishes a data store on all interfaces. Scope boundary — `@skills/docker-patterns/SKILL.md` owns the shape of the image and its services, and this walk owns who can reach the port; a hardcoded credential stays with *General Secure Coding Practices*. Raise one finding per violation, never two for the same line.
-
-### Dependencies & Configuration
-- vulnerable packages (`composer.lock`, `composer audit`)
-- unsafe configuration (uploads, execution, credentials)
-- **Known-CVE awareness for the project's own stack.** When the diff adds or bumps a dependency, or introduces a code pattern in a component with published vulnerabilities, check it against known CVEs **relevant to this project's stack** — never a hardcoded CVE list from another ecosystem. Determine the stack from `composer.json` / `package.json` (framework, CMS, major libraries) and match only advisories for what the project actually runs: a Laravel/PHP project is checked against PHP / Laravel / its Composer packages, not against WordPress or npm-only advisories that can never execute here. Sources in priority order: `composer audit` (already above) for locked-package CVEs;
-the GitHub Advisory Database / NVD for a named component or version the diff touches; and `@skills/security-threat-analysis/SKILL.md` when a specific CVE / GHSA reference needs a full remediation walk. A hardcoded cross-ecosystem CVE check that can never fire on this stack is **not** a finding to add — it is dead weight; the awareness must be scoped to the stack the project runs. Flag a diff that introduces or retains a version in the vulnerable range of a stack-relevant advisory; cite the CVE / GHSA id verbatim.
+Read and apply `references/stored-fields-network-dependencies.md` when checking stored fields, exposed services and dependency changes.
 
 ### Queues & Background Jobs
 - retry abuse

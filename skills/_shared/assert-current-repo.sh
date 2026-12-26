@@ -39,9 +39,9 @@ reference_nwo() {
 self_test() {
   local tmp script failures=0
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/${0##*/}"
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$SELF_TEST_TMP"' EXIT
-  SELF_TEST_TMP="$tmp"
+  SELF_TEST_TMP="$(mktemp -d)"
+  trap 'rm -rf -- "$SELF_TEST_TMP"' EXIT
+  tmp="$SELF_TEST_TMP"
   mkdir "$tmp/bin" "$tmp/no-checkout"
   cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash

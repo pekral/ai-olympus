@@ -690,9 +690,9 @@ cmd_header() {
   done
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   read_report "$input" "$tmp"
   jq -c '{revision, time}' "$tmp/parsed.json"
@@ -716,9 +716,9 @@ cmd_extract() {
   [[ "$pr" =~ ^[1-9][0-9]{0,8}$ ]] || die_usage "--pr must be a positive integer, got: $(safe_display "$pr")"
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   read_report "$input" "$tmp"
 
@@ -806,9 +806,9 @@ cmd_round() {
   [[ "$pr" =~ ^[1-9][0-9]{0,8}$ ]] || die_usage "--pr must be a positive integer, got: $(safe_display "$pr")"
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   read_report "$input" "$tmp"
 
@@ -869,9 +869,9 @@ self_test() {
   local failures=0 script tmp only="${1:-}"
   self_test_check_part "$only" || return 2
   script="$HERE/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   # report <file> <revision> <time> <rule> <location> <impact> [severity-heading]
   # Writes a review report in the shape of skills/code-review/templates/review-output.md.

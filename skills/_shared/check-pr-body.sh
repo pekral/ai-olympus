@@ -1465,9 +1465,9 @@ refold() {
 self_test() {
   local failures=0 script tmp
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   local risk_ok='## Merge risk 🟡 medium
 

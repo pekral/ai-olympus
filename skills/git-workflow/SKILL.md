@@ -48,6 +48,8 @@ git merge feature/user-auth   # creates a merge commit
 Use when preserving exact history matters or several people worked on the branch.
 
 ### Rebase (linear history)
+Before publishing rewritten history, require explicit approval for that branch. Use any approval already granted for this operation. A local rebase alone does not authorise a push.
+
 ```bash
 git checkout feature/user-auth
 git fetch origin

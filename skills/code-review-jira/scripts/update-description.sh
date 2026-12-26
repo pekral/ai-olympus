@@ -200,9 +200,9 @@ cmd_write() {
     exec <"$source"
   fi
 
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   php "$NORMALIZER" --prepare-wiki >"$tmp/new.wiki" || exit $?
   new="$(php "$CONVERTER" <"$tmp/new.wiki")" || die 3 "failed to convert the new text to ADF; nothing was written"
@@ -306,9 +306,9 @@ cmd_write() {
 # shellcheck disable=SC2016,SC2034,SC2329
 self_test() {
   local tmp stubbin failures=0 script out sout rc fp extra_bin=""
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
   stubbin="$tmp/bin"
   mkdir -p "$stubbin"
   script="$SCRIPT_DIR/$PROG"

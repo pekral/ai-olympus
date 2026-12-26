@@ -86,8 +86,7 @@ MSG
 self_test() {
     local tmp failures=0 out status
     tmp="$(mktemp -d)"
-    # shellcheck disable=SC2064
-    trap "rm -rf '$tmp'" RETURN
+    trap 'rm -rf -- "$tmp"' RETURN
 
     check() {
         local label="$1" expected="$2" actual="$3"

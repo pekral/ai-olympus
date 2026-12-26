@@ -4,7 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
-- 🔧 **Changed**: The standalone Skill Checker job and `composer skill-check` now run the same project-local Skill Checker beta.9. The old npm linter and its automatic fixer have been removed.
+- 🔧 **Changed**: The standalone Skill Checker job and `composer skill-check` now run the same project-local Skill Checker beta.10. Run `sh install-skill-checker.sh --replace` to upgrade an existing checkout. The old npm linter and its automatic fixer have been removed.
 
 - ⚡ **Performance**: The slowest shell self-tests (`review-state.sh`, `post-inline-review.sh`, `review-carry-forward.sh`, `extract-findings.sh`, `check-cr-header.sh`, `classify-risk.sh`, `run-gate.sh`, `public-files-scan.sh`) split into independent parts that run as separate jobs: `--self-test-parts` lists them and `--self-test <part>` runs one. `skills/_shared/self-test-parts.sh` holds the one contract of a split self-test, and `check-cr-header.sh` reads the decision digest, the decision rows, and the tracked security gaps in one walk of the body instead of three (`known-record.sh` shares one line step between its two readers) and skips its security-point and decision walks on a body that carries neither. Its linear-time check still times both walks over every line of its bodies. `scripts/run-shell-self-tests.sh` schedules every part longest first and fills the four CI shards by the seconds recorded in `scripts/shell-self-test-durations.txt`, so the slowest shard no longer waits for one script. Every check still runs exactly once, and `composer shell-self-tests` without a shard still runs everything.
 

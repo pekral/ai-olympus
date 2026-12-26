@@ -104,14 +104,17 @@ release_lock() {
   fi
 }
 
-# The per-file append lock of `commands/_shared/krang-workflow.inc` *Shared task brief*: mkdir, bounded wait, stale reclaim.
+# A timeout cannot prove ownership. Only the writer that acquired the lock removes it.
 append_line() {
   local file="$1" role="$2" class="$3" target="$4" result="$5" line tries=0
   line="${role}|$(now_utc)|${class}|${target}|${result}"
   until mkdir "${file}.lock" 2>/dev/null; do
     sleep 0.2
     tries=$((tries + 1))
-    [[ "$tries" -gt 50 ]] && rm -rf "${file}.lock"
+    if [[ "$tries" -ge 50 ]]; then
+      echo "$PROG: timed out waiting for the audit lock" >&2
+      return 1
+    fi
   done
   HELD_LOCK="${file}.lock"
   trap release_lock EXIT
@@ -775,9 +778,9 @@ cmd_verify() {
 self_test() {
   local failures=0 script tmp
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
   local ledger="$tmp/run.audit"
   : >"$ledger"
 
@@ -808,6 +811,20 @@ self_test() {
   "$script" append --class git-push --target t --result r 2>/dev/null || rc=$?
   expect_eq 'an unknown class is a usage error' "$rc" 1
   expect_eq 'an unknown class writes no line' "$(line_count)" 2
+
+  # Skip the sleep in this child only. A timeout must leave another writer's lock intact.
+  mkdir "$tmp/held.audit.lock" "$tmp/no-wait"
+  : >"$tmp/held.audit.lock/owner"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/no-wait/sleep"
+  chmod +x "$tmp/no-wait/sleep"
+  rc=0
+  PATH="$tmp/no-wait:$PATH" "$script" append --file "$tmp/held.audit" --class note --target t --result r 2>/dev/null || rc=$?
+  expect_eq 'a lock timeout fails the append' "$rc" 1
+  if [[ -f "$tmp/held.audit.lock/owner" && ! -e "$tmp/held.audit" ]]; then
+    ok 'a lock timeout preserves the holder and writes nothing'
+  else
+    bad 'a lock timeout preserves the holder and writes nothing'
+  fi
 
   # --- record: the real exit status ---------------------------------------------------------
   "$script" record --target 'gh pr update-branch 7' --status 0

@@ -2344,10 +2344,9 @@ TI_ROOT=''
 ti_selftest() {
   ti_selftest_classifier
 
-  TI_ROOT="$(mktemp -d)" || return 1
-  TI_ROOT="$(cd "$TI_ROOT" && pwd -P)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$TI_ROOT'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  TI_ROOT="$(cd "$OLYMPUS_EXIT_DIR" && pwd -P)"
   export AI_OLYMPUS_LOCK_DIR="$TI_ROOT/lock" TI_LIB_DIR="$TI_CMD_DIR" TI_STUB_CALLS="$TI_ROOT/calls" TI_STUB_PROBE="$TI_ROOT/probe"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=60 AI_OLYMPUS_GATE_HEARTBEAT_INTERVAL=30
   unset AI_OLYMPUS_LOCK_HELD_BY

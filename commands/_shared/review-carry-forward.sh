@@ -987,9 +987,9 @@ SELF_TEST_PARTS=(decide header body context)
 self_test() {
   local failures=0 checks=0 tmp out rc only="${1:-}"
   self_test_check_part "$only" || return 2
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
   local work="$tmp/work" origin="$tmp/origin.git" fx="$tmp/fx"
   mkdir -p "$fx"
 

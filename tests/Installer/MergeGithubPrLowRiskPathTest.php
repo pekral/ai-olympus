@@ -434,14 +434,11 @@ test('the low-risk path reads the newest trusted review report with the shared r
 });
 
 test('the skill body stays within the configured size limit and the moved gates keep a pointer', function (): void {
-    $skill = lowRiskSource('skills/merge-github-pr/SKILL.md');
+    $skill = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/merge-github-pr/SKILL.md');
     preg_match('/QUALITY_BODY_TOKENS: \{max:\s*(\d+)/', lowRiskSource('skill-checker.yaml'), $limitMatch);
     $limit = (int) ($limitMatch[1] ?? 0);
     $body = explode('---', $skill, 3)[2];
-    $tokens = preg_split('/\s+/', trim($body));
-
-    expect($tokens)->not->toBeFalse()
-        ->and(count((array) $tokens))->toBeLessThanOrEqual($limit)
+    expect((int) ceil(mb_strlen($body) / 4))->toBeLessThan($limit)
         ->and($skill)->toContain('#### Open merge decisions (hard gate, no exemption)')
         ->and($skill)->toContain('Read `references/open-merge-decisions.md` and apply it before every merge.')
         ->and(lowRiskSource('skills/merge-github-pr/references/open-merge-decisions.md'))->toContain(

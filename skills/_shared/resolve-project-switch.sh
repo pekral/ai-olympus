@@ -117,8 +117,7 @@ CASES
   # with the repository as the working directory and the helpers addressed by their own path.
   local tmp
   tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" RETURN
+  trap 'rm -rf -- "$tmp"' RETURN
   git init -q "$tmp/source"
   printf '{"extra":{"ai-olympus":{"helper-agents":false,"interactive-testing":true}}}\n' >"$tmp/source/composer.json"
   git -C "$tmp/source" add composer.json

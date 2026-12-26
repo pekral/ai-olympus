@@ -241,7 +241,7 @@
     ],
     "skill-check": [
       "test -x ./.tools/skill-checker || sh install-skill-checker.sh",
-      "./.tools/skill-checker check --config skill-checker.yaml --format github skills/"
+      "./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/"
     ],
     "test-redundancy": [
       "Composer\\Config::disableProcessTimeout",

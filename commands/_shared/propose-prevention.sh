@@ -384,9 +384,9 @@ cmd_propose() {
   [[ -d "$(dirname "$out")" && -w "$(dirname "$out")" ]] || { echo "$PROG: output directory is not writable: $(safe_display "$(dirname "$out")")" >&2; exit 3; }
 
   local tmp
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   # The store check is the extractor's own, so the record schema is written once.
   local problems rc=0
@@ -518,9 +518,9 @@ cmd_find() {
 self_test() {
   local failures=0 script tmp
   script="$HERE/$PROG"
-  tmp="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" EXIT
+  OLYMPUS_EXIT_DIR="$(mktemp -d)"
+  trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
+  tmp="$OLYMPUS_EXIT_DIR"
 
   check() {
     local label="$1" ok="$2"
