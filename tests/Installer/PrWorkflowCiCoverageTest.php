@@ -11,8 +11,8 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
     $command = './.tools/skill-checker check --config skill-checker.yaml --format github skills/';
 
     expect($workflow)->toContain('composer composer-normalize-check', 'composer shell-self-tests');
-    expect($job)->toContain('run: sh install-skill-checker.sh', 'run: ' . $command)
-        ->not->toContain('setup-node', 'setup-php', 'npm', 'continue-on-error');
+    expect($job)->toContain('run: sh install-skill-checker.sh', 'run: ' . $command);
+    expect($job)->not->toContain('setup-node', 'setup-php', 'npm', 'continue-on-error');
     expect($composer['scripts']['skill-check'])->toContain($command);
     expect($composer['scripts']['fix'])->not->toContain('@skill-check-fix');
 });
