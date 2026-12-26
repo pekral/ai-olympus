@@ -1,5 +1,5 @@
 ---
-description: Code Review — three publishing cases: a run that only processes the owner's answers, a line the operator added that survives a rewrite, and the last review round that publishes in its own run. Companion to code-review/general.md, read on demand.
+description: "Code Review — three publishing cases: a run that only processes the owner's answers, a line the operator added that survives a rewrite, and the last review round that publishes in its own run. Companion to code-review/general.md, read on demand."
 paths:
   - ".claude/rules/code-review/publishing-cases.md"
 ---

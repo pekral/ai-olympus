@@ -1,5 +1,5 @@
 ---
-description: Code Review — published product documentation as a requirement the assignment need not restate: when to consult it, how to cite it, and how a mismatch is reported. Companion to code-review/general.md, read on demand.
+description: "Code Review — published product documentation as a requirement the assignment need not restate: when to consult it, how to cite it, and how a mismatch is reported. Companion to code-review/general.md, read on demand."
 paths:
   - ".claude/rules/code-review/product-documentation.md"
 ---

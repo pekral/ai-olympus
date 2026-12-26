@@ -124,6 +124,8 @@
         "commands",
         "composer.json",
         ".tools",
+        "install-instruction-checker.sh",
+        "instruction-checker.toml",
         "install-skill-checker.sh",
         "phpstan",
         "phpstan.neon",

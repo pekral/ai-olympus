@@ -1,5 +1,5 @@
 ---
-description: Compound engineering — dispatch-time orchestration mechanics: adaptive routing and model escalation, context-efficient orchestration, scoped run artifacts, consent levels, Bash capability boundary, audit trail, temporary-file hygiene, and orchestrator turn discipline.
+description: "Compound engineering — dispatch-time orchestration mechanics: adaptive routing and model escalation, context-efficient orchestration, scoped run artifacts, consent levels, Bash capability boundary, audit trail, temporary-file hygiene, and orchestrator turn discipline."
 paths:
   - ".claude/run/**"
 ---

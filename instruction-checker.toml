@@ -1,0 +1,73 @@
+# Check the source distribution without relying on an installed client.
+codex_agents = "codex/agents"
+claude_agents = "agents"
+rules = "rules"
+skill_catalog = "skills"
+exclude = [".codex", ".claude", ".agents", ".cursor", ".tools", "build", "coverage", "tests", "docs/memory"]
+
+# Consumer paths from tests/Pest.php and the mobile scope in RuleFrontmatterScopingTest.php.
+filter_examples = [
+    "app/Http/Controllers/OrderController.php",
+    "app/Filament/Resources/OrderResource.php",
+    "app/Livewire/Order/OrderList.php",
+    "database/schema/mysql-schema.sql",
+    "resources/views/order/show.blade.php",
+    "mobile/App.swift",
+    ".claude/run/gh-123.md",
+]
+
+
+[aliases]
+".claude/rules" = "rules"
+".codex/agent-instructions" = "agents"
+".codex/rules" = "rules"
+"@skills" = "skills"
+"@rules" = "rules"
+
+# Expected project models from tests/Installer/CodexSupportTest.php.
+[codex_models]
+april = "gpt-6-luna"
+baxter = "gpt-6-luna"
+casey = "gpt-6-luna"
+donatello = "gpt-5.6-terra"
+krang = "gpt-6.1-sol"
+leonardo = "gpt-6.1-sol"
+michelangelo = "gpt-6-astra"
+raphael = "gpt-6-luna"
+splinter = "gpt-6.1-sol"
+
+# Explicit MCP names for the two adapters. Availability depends on the client.
+[claude_tools]
+april = [
+    "mcp__atlassian__listJiraIssueComments",
+    "mcp__atlassian__getJiraIssue",
+    "mcp__atlassian__addOrEditJiraIssueComment",
+    "mcp__atlassian__executeRead",
+    "mcp__atlassian__discover",
+]
+raphael = [
+    "mcp__claude-in-chrome__tabs_context_mcp",
+    "mcp__claude-in-chrome__tabs_create_mcp",
+    "mcp__claude-in-chrome__tabs_close_mcp",
+    "mcp__claude-in-chrome__navigate",
+    "mcp__claude-in-chrome__computer",
+    "mcp__claude-in-chrome__read_page",
+    "mcp__claude-in-chrome__find",
+    "mcp__claude-in-chrome__form_input",
+    "mcp__claude-in-chrome__get_page_text",
+    "mcp__claude-in-chrome__resize_window",
+    "mcp__claude-in-chrome__read_console_messages",
+    "mcp__claude-in-chrome__read_network_requests",
+    "mcp__Claude_Browser__tabs_context",
+    "mcp__Claude_Browser__tabs_create",
+    "mcp__Claude_Browser__tabs_close",
+    "mcp__Claude_Browser__navigate",
+    "mcp__Claude_Browser__computer",
+    "mcp__Claude_Browser__read_page",
+    "mcp__Claude_Browser__find",
+    "mcp__Claude_Browser__form_input",
+    "mcp__Claude_Browser__get_page_text",
+    "mcp__Claude_Browser__resize_window",
+    "mcp__Claude_Browser__read_console_messages",
+    "mcp__Claude_Browser__read_network_requests",
+]

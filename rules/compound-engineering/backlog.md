@@ -1,5 +1,5 @@
 ---
-description: Compound engineering — the backlog tier the orchestrator runs inline: triage mode, decomposition mode, their consent levels, and the boundary a backlog run never crosses.
+description: "Compound engineering — the backlog tier the orchestrator runs inline: triage mode, decomposition mode, their consent levels, and the boundary a backlog run never crosses."
 paths:
   - ".claude/run/**"
 ---

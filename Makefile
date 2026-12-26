@@ -7,6 +7,7 @@ help:
 	@echo ""
 	@echo "Available commands:"
 	@echo "  install        Install dependencies"
+	@echo "  instruction-check  Check project instructions and agents"
 	@echo "  test          Run all tests"
 	@echo "  test-all      Run all tests (alias for test)"
 	@echo "  test-coverage Run tests with coverage report"
@@ -89,3 +90,7 @@ setup-and-test: install test
 
 # Install and run tests with coverage
 setup-and-coverage: install test-coverage
+
+.PHONY: instruction-check
+instruction-check:
+	composer instruction-check

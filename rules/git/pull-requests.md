@@ -1,5 +1,5 @@
 ---
-description: Git — pull request and merge rules: issue linking, PR title, body and Draft state, PR lifecycle, the code-review merge gate, and its HOTFIX, FAST-tier, dependency-only and low-risk-path cases.
+description: "Git — pull request and merge rules: issue linking, PR title, body and Draft state, PR lifecycle, the code-review merge gate, and its HOTFIX, FAST-tier, dependency-only and low-risk-path cases."
 paths:
   - ".claude/run/**"
   - ".claude/rules/git/pull-requests.md"

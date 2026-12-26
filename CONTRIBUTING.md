@@ -22,6 +22,7 @@ This is the authoritative gate — see the `scripts` section of `composer.json` 
 2. `@fix` — auto-fixes: `composer-normalize-fix`, `rector-fix`, `pint-fix`, `phpcs-fix`.
 3. `@check` — the full check suite, which must pass with **zero errors**:
    - `skill-check` — the read-only Skill Checker for the full catalog; required whenever a change touches a `skills/**/SKILL.md` file.
+   - `instruction-check` — AI Instruction Checker checks source rules and agent definitions against `instruction-checker.toml`.
    - `composer-normalize-check` — `composer.json` normalization (dry-run).
    - `phpcs-check` — PHP CodeSniffer.
    - `pint-check` — Laravel Pint.
@@ -31,6 +32,8 @@ This is the authoritative gate — see the `scripts` section of `composer.json` 
    - `shell-self-tests` — self-tests for the shared shell scripts under `skills/_shared/`.
    - `shellcheck` — shell script analysis (enforced in CI; skipped locally when ShellCheck is unavailable).
    - `test:coverage` — the Pest test suite with **100% code coverage required** (`--min=100`, via PCOV).
+
+Run `composer instruction-check` to install AI Instruction Checker 0.1.0-beta.5 when missing and check the source tree. The installer verifies the downloaded binary against a pinned SHA-256 digest. Use `sh install-instruction-checker.sh --replace` to upgrade. The standalone GitHub Actions job uses the same warning threshold. For the full report, run `./.tools/ai-instruction-checker check . --config instruction-checker.toml --format json`.
 
 The individual commands are defined in `composer.json` (`composer check`, `composer fix`, `composer phpcs-check`, …). Run `sh install-skill-checker.sh` at the repository root (Git Bash on Windows), then `./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/`. The installer verifies the pinned archive before installing into `.tools/`. Use `--replace` after updating the installer. The shortcut `composer skill-check` installs it if missing. Errors and warnings fail the check. Verify each finding against its source before editing. For an intentional operation, document the evidence with the exact path, line and fingerprint in `skill-checker.yaml`. Recheck it when the source changes.
 

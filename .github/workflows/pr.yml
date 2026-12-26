@@ -152,6 +152,23 @@ jobs:
       - name: Check skills
         run: ./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/
 
+  instruction-checker:
+    name: AI Instruction Checker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install project-local AI Instruction Checker
+        run: sh install-instruction-checker.sh
+      - name: Verify installed AI Instruction Checker
+        run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0-beta.5"
+      - name: Check instructions and agents
+        run: ./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github
+
   installer-compatibility:
     name: "Installer (PHP ${{ matrix.php }})"
     runs-on: ubuntu-latest

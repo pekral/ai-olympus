@@ -1,5 +1,5 @@
 ---
-description: Compound engineering — the business-only assignment: the one shape of every task an agent writes in a tracker, what it never contains, where the technical context lives instead, and how the native links between issues are checked.
+description: "Compound engineering — the business-only assignment: the one shape of every task an agent writes in a tracker, what it never contains, where the technical context lives instead, and how the native links between issues are checked."
 paths:
   - ".claude/run/**"
   - ".claude/rules/compound-engineering/assignment.md"

@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Added AI Instruction Checker 0.1.0-beta.5 to Composer and GitHub Actions. Quoted 13 YAML descriptions so their colons parse correctly.
+
 - 🔧 **Changed**: Skill Checker reports no info notice on the skill catalog. Long skill references open with a contents list, and `process-code-review` links its four references with a loading condition. Two links that broke in installed projects now name `<commands>/_shared/verification.inc` and the published social preview. Each remaining notice was checked and is recorded in `skill-checker.yaml` with its reason. Rule files keep no contents list: the client loads them whole and tests pin their bodies.
 
 - 🐛 **Fixed**: Shell self-tests preserve caller files during cleanup. Large skills load procedures from linked references. Skill Checker blocks new warnings and records reviewed exceptions by fingerprint.
