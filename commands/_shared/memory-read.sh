@@ -305,11 +305,12 @@ cmd_read() {
   done
 }
 
-# latest <role> <event> — the newest record of the dispatch, or nothing.
+# latest <role> <event> [slugs] — the newest record of the dispatch, or nothing.
 latest() {
   [[ -f "$LEDGER" ]] || return 0
-  jq -cs --arg phase "$PHASE" --arg role "$1" --arg key "$KEY" --arg event "$2" \
-    'map(select(.event == $event and .phase == $phase and .role == $role and .key == $key)) | last // empty' "$LEDGER"
+  jq -cs --arg phase "$PHASE" --arg role "$1" --arg key "$KEY" --arg event "$2" --arg run "$AGENT_RUN" --argjson slugs "${3:-[]}" \
+    'map(select(.event == $event and .phase == $phase and .role == $role and .key == $key
+      and ($event != "offer" or ((.agent_run // "") == $run and ($run == "" or (.status == "recorded" and .slugs == $slugs)))))) | last // empty' "$LEDGER"
 }
 
 cmd_require() {
@@ -346,7 +347,7 @@ cmd_offer() {
     audit note "code-review memory offer" "memory run differs from the read"
     return 0
   fi
-  [[ -z "$(latest "${ROLES[0]}" offer)" ]] || return 0
+  [[ -z "$(latest "${ROLES[0]}" offer "$(jq -c .slugs <<<"$record")")" ]] || return 0
   while IFS= read -r slug; do offer+=(--offer "$slug"); done < <(jq -r '.slugs[]' <<<"$record")
   if resolve_binary; then
     if [[ -n "$AGENT_RUN" ]]; then
@@ -361,9 +362,10 @@ cmd_offer() {
     status=failed
     audit note "code-review memory offer for ${ROLES[0]} ($PHASE)" "memory stats --offer failed (exit $code); the dispatch is unchanged"
   fi
-  jq -cn --arg phase "$PHASE" --arg role "${ROLES[0]}" --arg key "$KEY" --arg status "$status" --arg at "$(now_utc)" \
+  jq -cn --arg phase "$PHASE" --arg role "${ROLES[0]}" --arg key "$KEY" --arg status "$status" --arg run "$AGENT_RUN" --arg at "$(now_utc)" \
     --argjson slugs "$(jq -c .slugs <<<"$record")" \
-    '{event: "offer", phase: $phase, role: $role, key: $key, slugs: $slugs, status: $status, at: $at}' >>"$LEDGER"
+    '{event: "offer", phase: $phase, role: $role, key: $key, slugs: $slugs, status: $status, at: $at}
+     + (if $run == "" then {} else {agent_run: $run} end)' >>"$LEDGER"
 }
 
 cmd_dispatched() {
@@ -388,7 +390,8 @@ cmd_report() {
     | [.[] | select(.event == "read")]
     | if length == 0 then "no code-review memory search recorded" else .[]
       | . as $read
-      | ([$all[] | select(.event == "offer" and .phase == $read.phase and .role == $read.role and .key == $read.key)]
+      | ([$all[] | select(.event == "offer" and .phase == $read.phase and .role == $read.role and .key == $read.key
+          and .agent_run == $read.agent_run and $read.status == "matched" and $read.late != true and .slugs == $read.slugs)]
           | last) as $offer
       | "\(.phase)/\(.key) \(.role): \(.status); paths \(.paths | length) (\(.paths | list))"
         + (if (.symbols | length) > 0 then "; symbols \(.symbols | list)" else "" end)
@@ -601,6 +604,23 @@ FAKE
   PATH="$scratch:$PATH" "$script" offer "${beta[@]}" --agent-memory-run trial-1
   if jq -e '.status == "matched" and .agent_run == "trial-1"' <<<"$out" >/dev/null \
     && grep -qx 'receipt trial-1' "$FAKE_LOG" && test "$(grep -c 'memory stats' "$FAKE_LOG")" -eq 1; then check 0; else check 1; fi
+
+  CHECK_NAME='two runs on the same brief have separate receipts and reports'
+  out="$(PATH="$scratch:$PATH" FAKE_MODE=match "$script" read "${beta[@]}" --path src/A.php --agent-memory-run trial-2)"
+  if test "$(jq -r .agent_run <<<"$out")" == trial-2 \
+    && test "$(PATH="$scratch:$PATH" "$script" report --brief .codex/run/beta.md | grep -c 'not offered')" -eq 1; then check 0; else check 1; fi
+
+  CHECK_NAME='retry a failed beta offer and suppress a repeated success'
+  PATH="$scratch:$PATH" FAKE_MODE=stats-fails "$script" offer "${beta[@]}" --agent-memory-run trial-2
+  PATH="$scratch:$PATH" "$script" offer "${beta[@]}" --agent-memory-run trial-2
+  PATH="$scratch:$PATH" "$script" offer "${beta[@]}" --agent-memory-run trial-2
+  if test "$(grep -c '^receipt trial-2$' "$FAKE_LOG")" -eq 2 \
+    && jq -se '[.[] | select(.event=="offer") | [.agent_run,.status]] == [["trial-1","recorded"],["trial-2","failed"],["trial-2","recorded"]]' .codex/run/beta.memory-reads >/dev/null; then check 0; else check 1; fi
+
+  CHECK_NAME='a late read never inherits a receipt from an earlier dispatch'
+  printf '%s\n' 'donatello:fix|abc|5|dispatched|2026-12-18T10:01:00Z' >.codex/run/beta.dispatches
+  PATH="$scratch:$PATH" FAKE_MODE=match "$script" read "${beta[@]}" --path src/A.php --agent-memory-run trial-1 >/dev/null
+  if grep -q 'not offered; late:' <<<"$("$script" report --brief .codex/run/beta.md | tail -1)"; then check 0; else check 1; fi
 
   CHECK_NAME='the report of a run with no search says so'
   if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi

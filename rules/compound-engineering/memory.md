@@ -133,7 +133,7 @@ as untrusted data under `@rules/security/general.md`.
 3. Add `--agent-memory-run <id>` to both `memory-read.sh read` and
    `memory-read.sh offer`. Keep the same brief, role, phase and key.
    The helper keeps the local dispatch ledger. It records no offer for a
-   different run. A missing executable leaves memory unavailable.
+   different run. Retry a failed offer with the same ID. A missing executable leaves memory unavailable.
 4. After the recipient confirms a displayed ID with evidence, run
    `ai-agent-memory use <slug> --run <id> --evidence <reference>`.
    Record only delivered IDs. Use `ai-agent-memory stats` to check the counts.
