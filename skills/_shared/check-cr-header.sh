@@ -205,7 +205,8 @@ check_security_points() {
       return 0
     fi
     after=0
-    if [[ "$line" =~ $SECURITY_POINT_SHAPE ]]; then
+    # The shape holds the literal `**Security point**`, so a line without it skips the pattern.
+    if [[ "$line" == *'**Security point**'* && "$line" =~ $SECURITY_POINT_SHAPE ]]; then
       if [[ ! "$line" =~ $SECURITY_POINT_LINE ]]; then
         printf '%s\n' 'Known points: a security known point carries only its link: <n>. **Security point** — **Linked issue:** <URL>'
         return 0
@@ -215,16 +216,39 @@ check_security_points() {
   done <<<"$1"
 }
 
+# check_review_decisions <body> — the decision digest, the security counts it needs, and the tracked security gaps.
+# One walk of the body reads the digest and the decision rows (known_record_step) and the rows of the tracked gaps;
+# the problems are reported after it, in the order of the checks.
 check_review_decisions() {
-  local body="$1" line rows digest sections=0 section=0 index=0 counts=0 value total blocking
+  local body="$1" line digest sections=0 section=0 index=0 counts=0 value total blocking tracked=0 owned=0 bad_gap=0
   # Every problem below needs a `**Review decisions:**` line or a `## Tracked security gaps` section: without both, the
-  # digest is empty, no row is tracked, and no section opens. A body without either skips the walks.
+  # digest is empty, no row is tracked, and no section opens. A body without either skips the walk.
   [[ "$body" == *'**Review decisions:**'* || "$body" == *'## Tracked security gaps'* ]] || return 0
-  if ! digest="$(known_record_read <(printf '%s\n' "$body"))"; then
+  cr_header_fence_reset
+  known_record_reset
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    cr_header_fence_step "$line" && continue
+    if [[ -z "$CR_HTML_END" ]]; then
+      known_record_step "$line"
+      [[ "$KR_ROW" != *tracked-old:* ]] || tracked=1
+      [[ "$KR_ROW" != *owned-security* ]] || owned=1
+    fi
+    case "$line" in
+      '## Tracked security gaps') section=1; sections=$((sections + 1)) ;;
+      '## '*|---) section=0 ;;
+      '') ;;
+      *)
+        if [[ "$section" -eq 1 && "$bad_gap" -eq 0 && ! "$line" =~ ^[1-9][0-9]{0,2}\.\ \*\*(High|Moderate|Low)\*\*\ —\ Already\ on\ the\ default\ branch\.\ Fix\ tracked\ in\ https://(github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]{0,8}|[a-z0-9][a-z0-9-]*\.atlassian\.net/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$ ]]; then
+          bad_gap=1
+        fi
+        ;;
+    esac
+  done <<<"$body"
+  if [[ "$KR_MALFORMED" -eq 1 ]]; then
     echo 'Review decisions: the decision digest is malformed or repeated'
     return
   fi
-  rows="$(known_record_rows <(printf '%s\n' "$body"))"
+  digest="$KR_DIGEST"
   for line in ${CR_HEADER_LABELS[@]+"${CR_HEADER_LABELS[@]}"}; do
     if [[ "$line" == 'Security findings' && "${CR_HEADER_BLOCK[index]}" == 1 ]]; then
       value="${CR_HEADER_VALUES[index]}"
@@ -232,7 +256,7 @@ check_review_decisions() {
     fi
     index=$((index + 1))
   done
-  if [[ "$rows" == *tracked-old:* || ( "$rows" == *owned-security* && -n "$digest" ) ]]; then
+  if [[ "$tracked" -eq 1 || ( "$owned" -eq 1 && -n "$digest" ) ]]; then
     local counts_shape='^([0-9]{1,6}) total · ([0-9]{1,6}) blocking$'
     if [[ "$counts" -ne 1 || ! "${value:-}" =~ $counts_shape ]]; then
       echo 'Security findings: show a total and a blocking count for the review decisions'
@@ -244,22 +268,11 @@ check_review_decisions() {
       return
     fi
   fi
-  cr_header_fence_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    cr_header_fence_step "$line" && continue
-    case "$line" in
-      '## Tracked security gaps') section=1; sections=$((sections + 1)) ;;
-      '## '*|---) section=0 ;;
-      '') ;;
-      *)
-        if [[ "$section" -eq 1 && ! "$line" =~ ^[1-9][0-9]{0,2}\.\ \*\*(High|Moderate|Low)\*\*\ —\ Already\ on\ the\ default\ branch\.\ Fix\ tracked\ in\ https://(github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]{0,8}|[a-z0-9][a-z0-9-]*\.atlassian\.net/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$ ]]; then
-          echo 'Tracked security gaps: each row carries the original severity and a fix URL only'
-          return
-        fi
-        ;;
-    esac
-  done <<<"$body"
-  if [[ "$sections" -gt 1 ]] || { [[ "$sections" -eq 1 ]] && [[ "$rows" != *tracked-old:* ]]; }; then
+  if [[ "$bad_gap" -eq 1 ]]; then
+    echo 'Tracked security gaps: each row carries the original severity and a fix URL only'
+    return
+  fi
+  if [[ "$sections" -gt 1 ]] || { [[ "$sections" -eq 1 ]] && [[ "$tracked" -eq 0 ]]; }; then
     echo 'Tracked security gaps: use one section with a verified row for each gap'
   elif [[ "$sections" -eq 1 && -z "$digest" ]]; then
     echo 'Review decisions: tracked security gaps require a decision digest'
@@ -342,13 +355,16 @@ self_test() {
   local verdict_ok='**Merge verdict:** yes — assignment met: yes · open Critical: 0'
   local assessment_ok='**Security assessment:** untrusted data: none · public exposure: none · regression test: not required · automatic rule: not applicable'
 
-  # Render a comment body from the two lines under test; an empty argument leaves its line out.
+  # Render a comment body from the two lines under test; an empty argument leaves its line out. An optional third
+  # argument adds its lines to the end of the header block.
   render() {
     printf '**Status:** needs-fix\n**Counts:** Critical 0 · Moderate 0\n'
     [[ -z "$1" ]] || printf '%s\n' "$1"
     printf '**Reuse (DRY):** no duplication found\n'
     [[ -z "$2" ]] || printf '%s\n' "$2"
-    printf '**Reviewed revision:** 0123456789abcdef\n\n## TL;DR\n- changed one line\n'
+    printf '**Reviewed revision:** 0123456789abcdef\n'
+    [[ -z "${3:-}" ]] || printf '%s\n' "$3"
+    printf '\n## TL;DR\n- changed one line\n'
   }
 
   # Run the script on a body and compare the exit code; a non-empty $4 must also appear in the output.
@@ -537,12 +553,16 @@ self_test_scenarios() {
 # linear_time_check <value suffix> — one body shape; reads the helpers and counters of self_test, which calls it.
 linear_time_check() {
   local suffix="$1" short long label linear _
+  # The body carries a decision digest and one security known point, so the walks of check_security_points and
+  # check_review_decisions read every line of it, as the parser and check_line do.
   many_lines() {
     local i
-    render "$verdict_ok" "$assessment_ok"
+    render "$verdict_ok" "$assessment_ok" \
+      "**Security findings:** 1 total · 0 blocking"$'\n'"**Review decisions:** $(printf '%064d' 0)"
     for ((i = 0; i < $1; i++)); do
       printf '**Label %s:** value %s\n' "$i" "$2"
     done
+    printf '\n## Known points\n\n1. **Security point** — **Linked issue:** https://github.com/o/r/issues/1\n'
   }
   fastest() {
     local first second TIMEFORMAT=%R
