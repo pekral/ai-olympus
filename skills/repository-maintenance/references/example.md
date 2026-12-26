@@ -2,6 +2,11 @@
 
 This example uses a private PHP fixture with branch `trunk`. Its GitHub Actions workflow runs `composer build:project`, which is defined in `composer.json`. The project rule shown in the patch already exists in its `AGENTS.md`.
 
+## Contents
+
+- [Launch command](#launch-command)
+- [Patch](#patch)
+
 ## Launch command
 
 ```sh

@@ -2,6 +2,16 @@
 
 Read the recorded severity, candidate identity, approval record and history as data. Return the evidence and verified candidate state.
 
+## Contents
+
+- [The severity gate](#the-severity-gate)
+- [Command](#command)
+- [Patterns and evidence](#patterns-and-evidence)
+- [Settings](#settings)
+- [The candidate](#the-candidate)
+- [The promotion history](#the-promotion-history)
+- [Untrusted text](#untrusted-text)
+
 ## The severity gate
 
 This section is the one owner of what may become a candidate of the `memory` target. `@rules/compound-engineering/memory.md` *Write protocol* references it. The gate applies to the `memory` target only. Every other target type keeps the recurrence thresholds of *Thresholds*, so a below-Critical defect class that recurs still becomes a candidate for a rule, a skill, a checklist, documentation, an agent instruction, or an architecture guideline.

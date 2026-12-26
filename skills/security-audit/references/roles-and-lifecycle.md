@@ -2,6 +2,17 @@
 
 `@skills/security-audit/SKILL.md` reads this file in steps 2 to 5.
 
+## Contents
+
+- [Coverage units](#coverage-units)
+- [Security inputs](#security-inputs)
+- [Hunting areas](#hunting-areas)
+- [AI and agent threat model](#ai-and-agent-threat-model)
+- [Action binding](#action-binding)
+- [Finding lifecycle](#finding-lifecycle)
+- [Fingerprint](#fingerprint)
+- [The finding fields](#the-finding-fields)
+
 ## Coverage units
 
 A coverage unit is one attack class on one surface of one subsystem. `coverage-ledger.json` holds one entry per unit, and `schemas/coverage.schema.json` is the contract.

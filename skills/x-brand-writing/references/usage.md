@@ -94,7 +94,7 @@ Variant A
 
 Suggested asset: `assets/social-preview.png`
 
-Preview when the host UI supports it (shared by both variants): ![AI Olympus social preview](../../../assets/social-preview.png)
+Preview when the host UI supports it (shared by both variants): ![AI Olympus social preview](https://raw.githubusercontent.com/pekral/ai-olympus/master/assets/social-preview.png)
 
 Weighted count: not verified — no suitable validator was available.
 
@@ -128,7 +128,7 @@ Variant A
 
 Suggested asset: `assets/social-preview.png`
 
-Preview when the host UI supports it (shared by both variants): ![AI Olympus social preview](../../../assets/social-preview.png)
+Preview when the host UI supports it (shared by both variants): ![AI Olympus social preview](https://raw.githubusercontent.com/pekral/ai-olympus/master/assets/social-preview.png)
 
 Weighted count: not verified — no suitable validator was available.
 

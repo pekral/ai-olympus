@@ -19,6 +19,8 @@ Entry contract: from this skill directory, read the file printed by `bash ../_sh
 
 Read the supplied reviewer threads and finding dispositions. Identify each change requested, link it to the task, and record the file and behaviour that prove the fix.
 
+When the CR carries a `## Delegated to another person` section, follow `references/delegated-entries.md`.
+
 #### Reproducer extraction (per finding)
 
 For every Critical and Moderate finding, extract the reproducer fields published by the CR skills (`@skills/code-review/SKILL.md`, `@skills/code-review-github/SKILL.md`, `@skills/code-review-jira/SKILL.md`, `@skills/security-review/SKILL.md`):
@@ -82,3 +84,7 @@ In the single CR comment posted during the final report, list every pre-existing
 ## Output
 
 Return the affected finding IDs, the fix and test evidence, the revision, the state of each addressed thread and any blocker. For a finding rejected or deferred, preserve its reason and supporting evidence.
+
+- When the run is a review-loop round, report its scope as `references/review-loop-scope.md` states.
+- When the run addressed GitHub review threads, report each one as `references/resolve-reviewer-threads.md` states.
+- When the review converged, report the pull-request readiness state as `references/ready-to-merge-signal.md` states.
