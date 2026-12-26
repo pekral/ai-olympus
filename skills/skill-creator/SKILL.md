@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: "Use when creating a new Agent skill in this repository. Generates a SKILL.md that follows project conventions, passes skill-check validation, and updates the changelog and readme."
+description: "Use when creating a new Agent skill in this repository. Generates a SKILL.md that follows project conventions, passes Skill Checker validation, and updates the changelog and readme."
 license: MIT
 metadata:
   author: "Petr Král (pekral.cz)"
@@ -26,7 +26,7 @@ Author a new Agent skill that fits this repository's conventions and ships ready
 
 Focus on:
 - consistent frontmatter and section layout
-- behavior aligned with `skill-check.config.json` limits
+- behavior aligned with `skill-checker.yaml` limits
 - clear Use when, Execution, and Done when sections
 - no duplication with existing skills
 
@@ -76,7 +76,7 @@ If running interactively, confirm the inputs with the user. If running autonomou
 
 The rules that make the split work, each one load-bearing:
 
-- **Progressive disclosure.** Keep the `SKILL.md` body under 500 lines (this repo's `skill-check.config.json` enforces the same limit) and move detail into a sibling file rather than growing the body. A referenced file costs nothing until it is read.
+- **Progressive disclosure.** Keep the `SKILL.md` body under 500 lines (this repo's `skill-checker.yaml` enforces the same limit) and move detail into a sibling file rather than growing the body. A referenced file costs nothing until it is read.
 - **References stay one level deep.** Every supporting file links directly from `SKILL.md`. A file that is only reachable through another file gets partially read (`head -100`) instead of read whole.
 - **Say whether a script is executed or read.** *"Run `skills/<slug>/scripts/validate.sh`"* and *"see `skills/<slug>/scripts/validate.sh` for the algorithm"* are different instructions; execution is the default because it is cheaper and more reliable than regenerating the logic.
 - **Ship the scripts the workflow needs.** For each shell step collected above, reuse a `skills/_shared/*.sh` helper or a script of another skill first. Write `skills/<slug>/scripts/<name>.sh` only for a step that is deterministic and is multi-command, parsed by the agent, or repeated. A single short command stays inline in `SKILL.md`. The script is executable (git mode `100755`) and starts with `#!/usr/bin/env bash`, a header comment that states its purpose and usage, and `set -euo pipefail`, as in `<skills>/_shared/assert-current-repo.sh`. Add a test that runs it under `tests/Contract/**` or `tests/Installer/**`, as `tests/Contract/Shared/ReadManifestUnreadableTest.php` does for `<commands>/_shared/read-manifest.sh`.
@@ -99,12 +99,12 @@ metadata:
 ---
 ```
 
-Rules from `skill-check.config.json`:
+Project conventions and limits from `skill-checker.yaml`:
 - `description`: 50–1024 chars; should start with "Use when"
 - `name`: ≤ 64 chars
 - Body: ≤ 500 lines and ≤ 5000 tokens
 
-Portability rules from the Agent Skills spec — a skill that breaks one of these stops loading on another host even though `skill-check` passes:
+Portability rules from the Agent Skills spec — a skill that breaks one of these stops loading on another host even though Skill Checker passes:
 - `name`: lowercase letters, numbers, and hyphens only; no XML tags; never the reserved words `anthropic` or `claude`. It must match the directory name, which is what the `/<slug>` invocation resolves from.
 - `description`: non-empty, ≤ 1024 chars, no XML tags, written in the **third person** ("Resolves…", never "I can help you…"). It is injected into the system prompt and is the only thing a host sees before deciding to load the skill, so it states both *what the skill does* and *when to use it*. The repo's "Use when …" opening satisfies the *when* half — keep the *what* in the same sentence.
 
@@ -158,9 +158,9 @@ The step is done when the summary lists every sentence the step deleted or rewro
 
 ## Quality Gates
 Run before declaring the skill done:
-- `composer skill-check` — must report `PASS` with no warnings on the new file
-- If `skill-check` flags an auto-fixable warning, run `npx skill-check check skills/<slug> --fix --no-security-scan` (path-scoped) instead of `composer skill-check-fix`, which rewrites every skill in the tree and can pollute the diff with unrelated formatting changes
-- The full build is **not** run here — the project's gate runs once at the end of the work (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary*), and `composer skill-check` above is a diff-scoped check, not that gate
+- Run `sh install-skill-checker.sh` from the repository root if `./.tools/skill-checker` is missing.
+- Run `./.tools/skill-checker check --config skill-checker.yaml --format github skills/` or `composer skill-check`. Fix errors and review all warnings on the new file manually. Repeat the check after edits.
+- The full build is **not** run here — the project's gate runs once at the end of the work (`@skills/resolve-issue/references/quality-gates.md` *Gate placement — deferred to the merge boundary*), and `composer skill-check` above is a catalog check, not that gate
 
 Do not silence checks; fix the SKILL.md content until the report is clean.
 
@@ -184,7 +184,7 @@ Skip the README update only when the skill is intentionally internal and not par
 - Short summary covering:
   - chosen slug and scope
   - rules and skills referenced
-  - skill-check result
+  - Skill Checker result
   - follow-up tasks (e.g. tests for code that the skill orchestrates) if any
 
 ---
@@ -195,7 +195,7 @@ Skip the README update only when the skill is intentionally internal and not par
 - Keep each skill narrow and composable
 - Prefer explicit steps over vague guidance
 - Verify every `@rules/*` and `@skills/*` reference exists
-- Let `skill-check` be the source of truth for SKILL.md quality
+- Let Skill Checker be the source of truth for SKILL.md quality
 
 ---
 

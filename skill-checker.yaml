@@ -1,0 +1,21 @@
+version: 1
+profile: claude-code
+reference-aliases:
+  '@rules/': rules/
+  '@skills/': skills/
+  '<skills>/': skills/
+  '<commands>/': commands/
+  'skills/': skills/
+exclude: ['**/.git/**', '**/node_modules/**', '**/vendor/**', '**/fixtures/**']
+rules:
+  QUALITY_BODY_LINES: {max: 500}
+  QUALITY_BODY_TOKENS: {max: 5000}
+  RESOURCE_ORPHAN: {severity: info}
+limits: {depth: 128}
+follow-skills: false
+suppress:
+  - id: REF_MISSING
+    path: skills/repository-maintenance/templates/maintenance-agent.md
+    line: 3
+    fingerprint: 677addfacd657f16b37ebb8fc78c33ac422ad2914322947983bb9cfc65688904
+    reason: scripts/package.py generates maintenance.json beside the guide.

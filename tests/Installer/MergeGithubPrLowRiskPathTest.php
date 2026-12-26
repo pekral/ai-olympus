@@ -435,7 +435,7 @@ test('the low-risk path reads the newest trusted review report with the shared r
 
 test('the skill body stays within the configured size limit and the moved gates keep a pointer', function (): void {
     $skill = lowRiskSource('skills/merge-github-pr/SKILL.md');
-    preg_match('/"maxBodyTokens":\s*(\d+)/', lowRiskSource('skill-check.config.json'), $limitMatch);
+    preg_match('/QUALITY_BODY_TOKENS: \{max:\s*(\d+)/', lowRiskSource('skill-checker.yaml'), $limitMatch);
     $limit = (int) ($limitMatch[1] ?? 0);
     $body = explode('---', $skill, 3)[2];
     $tokens = preg_split('/\s+/', trim($body));

@@ -116,7 +116,7 @@ test('no skill uses the legacy layout B body (issue #278)', function (): void {
 });
 
 test('every skill carries the packaged license and metadata.author values (issue #278)', function (): void {
-    // `skill-check` validates `name` and `description` but not these two, so a skill authored
+    // Beyond the standard name and description checks, a skill authored
     // without them stays green forever — `skills/code-review/SKILL.md` shipped without either
     // until issue #278. This guard makes the omission fail the build instead.
     //
