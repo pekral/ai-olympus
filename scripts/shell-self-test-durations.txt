@@ -1,10 +1,13 @@
 # Seconds per shell self-test job, read by scripts/run-shell-self-tests.sh to fill the CI shards.
 # One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
-# The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6.
+# The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6; the two
+# check-cr-header.sh timing parts come from run 51914342016, after their bodies reach both walks again.
 # Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
+79 skills/_shared/check-cr-header.sh timing-ascii
 77 commands/_shared/review-state.sh known-pair
 75 commands/_shared/review-state.sh known-rows-2
 70 commands/_shared/review-state.sh known-cap
+68 skills/_shared/check-cr-header.sh timing-multibyte
 67 commands/_shared/code-review-github/post-inline-review.sh screenshots
 66 skills/_shared/extract-findings.sh checks
 64 commands/_shared/review-state.sh known-marking
@@ -28,9 +31,7 @@
 32 commands/_shared/classify-risk.sh low-risk-paths
 31 commands/_shared/promote-learning.sh
 29 commands/_shared/review-state.sh known-marked
-29 skills/_shared/check-cr-header.sh timing-multibyte
 28 commands/_shared/review-carry-forward.sh context
-28 skills/_shared/check-cr-header.sh timing-ascii
 25 commands/_shared/run-gate.sh resources
 23 commands/_shared/run-gate.sh records
 23 skills/git-history-exposure-audit/scripts/history-scan.sh
