@@ -241,7 +241,7 @@
     ],
     "skill-check": [
       "test -x ./.tools/skill-checker || sh install-skill-checker.sh",
-      "test \"$(./.tools/skill-checker --version)\" = \"skill-checker 0.1.0-beta.10\" || { echo \"Run sh install-skill-checker.sh --replace to upgrade Skill Checker.\" >&2; exit 1; }",
+      "test \"$(./.tools/skill-checker --version)\" = \"skill-checker 0.1.0\" || { echo \"Run sh install-skill-checker.sh --replace to upgrade Skill Checker.\" >&2; exit 1; }",
       "./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/"
     ],
     "test-redundancy": [

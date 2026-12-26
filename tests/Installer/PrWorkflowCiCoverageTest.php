@@ -25,7 +25,7 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     $installer = (string) file_get_contents($packageDir . '/install-skill-checker.sh');
 
     $job = prWorkflowJobBlock((string) file_get_contents($packageDir . '/.github/workflows/pr.yml'), 'skill-checker');
-    $version = '0.1.0-beta.10';
+    $version = '0.1.0';
 
     expect($composer['scripts']['skill-check'][1])->toStartWith('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '" ||');
     expect($installer)->toContain('version=' . $version);
