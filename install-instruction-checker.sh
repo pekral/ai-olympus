@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the pinned beta in this development checkout.
+# Install the pinned release in this development checkout.
 set -eu
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -9,7 +9,7 @@ case "$#:${1-}" in
     *) fail 'Usage: sh install-instruction-checker.sh [--replace]' ;;
 esac
 
-version=0.1.0-beta.5
+version=0.1.0
 suffix=
 machine=$(uname -m)
 case $(uname -s) in
@@ -30,12 +30,12 @@ esac
 
 # Pin the binary itself before granting execute permission.
 case "$os-$arch" in
-    linux-x86_64) expected=98140f6a3af9709013c51f84132815f5521de10e396f9827339341ff32330f34 ;;
-    linux-aarch64) expected=a7a87e1a4aa4cfc398f5caeab8a6cf5c19ba3a3f9013671ca54b1d285598babb ;;
-    macos-x86_64) expected=c657c3898b29333f20154841a9c15e4f7dcad70af0a0875fcd8ea4c23618b3c0 ;;
-    macos-aarch64) expected=44784175d02a294908ce64671b851e0ac3353ecf0a22727a8d42bab2134084dc ;;
-    windows-x86_64) expected=c20c3e87dbb4ce8fc8180816711e6e6362fcaacfc741572736c85ecf8129736a ;;
-    windows-aarch64) expected=1f436e546b00321a0515e5f813b9f2def346d3867f54f6002c74cbd3b0027092 ;;
+    linux-x86_64) expected=e1b40ea26bccd175653e29789ddcf03f3786f98a8cb9ef0085534595ed8eb3fc ;;
+    linux-aarch64) expected=a841e02b02f684983c15d8d9c849537b3872cb69f5c13407c62bcbb5f73912c5 ;;
+    macos-x86_64) expected=68d2ab5d2cd8568c5645aa3db78721e5e22b455477a412d07519b04f79f0440c ;;
+    macos-aarch64) expected=ee30d5a20943b410896d1c700a7681ba75d8ec871f70c6dc077263774d659ec9 ;;
+    windows-x86_64) expected=68c4637931f8b7bdd615708ce86b65d94d2e8c79761423b9754291bf19c71e69 ;;
+    windows-aarch64) expected=3d3487c03bcf69d3c4c6796bb1372187c1c1a43a3ffa2b7665c7a341014ad7cf ;;
     *) fail 'No binary for this platform.' ;;
 esac
 
