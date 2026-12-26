@@ -1,5 +1,7 @@
 # Feedback loop — from a repeated review finding to an enforced safeguard
 
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+
 Apply the work contract in `@skills/code-review/references/feedback-loop.md` for its input, evidence and output requirements.
 
 This file is the one contract that connects the earlier phases of the recurring-defect epic (#185) to the existing agents. It is phase 4. It adds no agent, no review format, no record, and no store technology. The record (`finding-records.md`), the analysis (`recurrence-analysis.md`), and the proposal (`prevention-proposal.md`) stay as they are. This file says who runs each of them, where the files live, what each role may write, and what happens when a step is unavailable.

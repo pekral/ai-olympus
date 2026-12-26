@@ -20,7 +20,9 @@
 #   memory-read.sh --self-test
 #
 #   --brief   the relative path `.claude/run/<slug>.md` (`.codex/run/<slug>.md` under Codex). The run directory,
-#             the record, and every file below come from it; the database sits in the same run directory.
+#             the record, and every file below come from it. Only the fallback database sits there.
+#   By default, try ai-agent-memory on PATH. The read records the selected store so a later
+#   offer cannot switch stores. An explicit --binary or --agent-memory-run pins the selection.
 #   --phase   implementation: only `donatello`, only paths, limit 3. review: the recipients of the first full
 #             review round, only paths, limit 3. critical: the role that fixes the finding, with the paths and
 #             symbols of that finding and optionally its canonical category and cause key, limit 5 by default.
@@ -161,11 +163,19 @@ validate() {
   fi
 }
 
+agent_binary() {
+  BINARY="$(type -P ai-agent-memory)" || return 1
+  [[ "$BINARY" == /* && -f "$BINARY" && -x "$BINARY" ]] || return 1
+  if [[ "${automatic:-false}" == true ]]; then
+    BINARY="$(realpath "$BINARY")" || return 1
+    [[ "$BINARY" != "$(pwd -P)/"* ]]
+  fi
+}
+
 resolve_binary() {
   if [[ -n "$AGENT_RUN" ]]; then
-    BINARY="$(type -P ai-agent-memory)" || return 1
-    [[ "$BINARY" == /* && -x "$BINARY" ]] || return 1
-    return 0
+    agent_binary
+    return
   fi
   if [[ -n "$BINARY" ]]; then
     [[ -f "$BINARY" && -x "$BINARY" ]] || { BINARY=''; return 1; }
@@ -176,6 +186,20 @@ resolve_binary() {
   else
     return 1
   fi
+}
+
+# A brief can be reused after cleanup. Keep the random ID for the lifetime
+# of its ledger, across roles, rounds and retries, without another state file.
+automatic_run() {
+  local id=''
+  if [[ -s "$LEDGER" ]]; then
+    id="$(jq -rs 'first(.[] | select(.automatic == true) | .agent_run) // empty' "$LEDGER")" || return 1
+  fi
+  if [[ -z "$id" ]]; then
+    id="olympus-$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')"
+  fi
+  [[ "$id" =~ ^olympus-[0-9a-f]{32}$ ]] || return 1
+  printf '%s\n' "$id"
 }
 
 # audit <class> <target> <result> — a missing ledger configuration never stops the read.
@@ -216,10 +240,11 @@ record_read() {
   [[ -z "$slugs" ]] || IFS=',' read -r -a slug_list <<<"$slugs"
   ! is_late || late=true
   line="$(jq -cn --arg phase "$PHASE" --arg role "$role" --arg key "$KEY" --arg status "$status" --arg slice "$slice" \
-    --arg agent_run "$AGENT_RUN" --argjson late "$late" --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
+    --arg agent_run "$AGENT_RUN" --argjson automatic "$automatic" --argjson late "$late" --arg at "$(now_utc)" --argjson paths "$(json_list "${PATHS[@]+"${PATHS[@]}"}")" \
     --argjson symbols "$(json_list "${SYMBOLS[@]+"${SYMBOLS[@]}"}")" --argjson slugs "$(json_list "${slug_list[@]+"${slug_list[@]}"}")" \
     '{event: "read", phase: $phase, role: $role, key: $key, status: $status, paths: $paths, symbols: $symbols,
-      slugs: $slugs, slice: (if $slice == "" then null else $slice end), late: $late, at: $at} + (if $agent_run == "" then {} else {agent_run: $agent_run} end)')"
+      slugs: $slugs, slice: (if $slice == "" then null else $slice end), late: $late, at: $at}
+      + (if $agent_run == "" then {} else {agent_run: $agent_run, automatic: $automatic} end)')"
   printf '%s\n' "$line" >>"$LEDGER"
   printf '%s\n' "$line"
   [[ "$late" == false ]] || audit note "code-review memory read for $role ($PHASE, $KEY)" "late: searched after its dispatch; no lesson reached it"
@@ -231,6 +256,7 @@ record_read() {
 
 read_role() {
   local role="$1" name candidates request package slice query=() code=0 count slugs term
+  local BINARY="$BINARY" AGENT_RUN="$AGENT_RUN" automatic=false
   name="$STEM.memory-read-$role-$PHASE-$KEY"
   candidates="$name.candidates.json"
   request="$name.request.json"
@@ -243,17 +269,28 @@ read_role() {
     record_read "$role" no-terms '' ''
     return
   fi
-  if ! resolve_binary; then
-    record_read "$role" unavailable '' ''
-    return
-  fi
-
   query=(memory query --role "$role")
   for term in "${PATHS[@]+"${PATHS[@]}"}"; do query+=(--path "$term"); done
   for term in "${SYMBOLS[@]+"${SYMBOLS[@]}"}"; do query+=(--symbol "$term"); done
   [[ -z "$CATEGORY" ]] || query+=(--category "$CATEGORY" --cause-key "$CAUSE_KEY")
   query+=(--limit "$LIMIT" --run-dir "$RUN_DIR")
-  "$BINARY" "${query[@]}" >"$candidates" 2>/dev/null || code=$?
+  if [[ -z "$BINARY" && -z "$AGENT_RUN" ]]; then
+    if automatic=true agent_binary && "$BINARY" init >/dev/null 2>&1 \
+      && "$BINARY" "${query[@]}" >"$candidates" 2>/dev/null \
+      && jq -se 'length == 1 and (.[0].items | type == "array")' "$candidates" >/dev/null 2>&1 \
+      && AGENT_RUN="$(automatic_run)"; then
+      automatic=true
+    else
+      BINARY='' AGENT_RUN=''
+    fi
+  fi
+  if [[ "$automatic" == false ]]; then
+    if ! resolve_binary; then
+      record_read "$role" unavailable '' ''
+      return
+    fi
+    "$BINARY" "${query[@]}" >"$candidates" 2>/dev/null || code=$?
+  fi
   if [[ "$code" -eq 1 ]]; then
     record_read "$role" usage '' ''
     return
@@ -337,12 +374,17 @@ cmd_require() {
 }
 
 cmd_offer() {
-  local record offer=() slug code=0 status=recorded
+  local record offer=() slug code=0 status=recorded automatic=false
   parse "$@"
   validate
   [[ ${#ROLES[@]} -eq 1 ]] || die 'offer takes one role'
   record="$(latest "${ROLES[0]}" read)"
   [[ -n "$record" && "$(jq -r '.status + " " + (.late // false | tostring)' <<<"$record")" == 'matched false' ]] || return 0
+  if [[ -z "$AGENT_RUN" && -z "$BINARY" ]] && jq -e '.automatic == true' <<<"$record" >/dev/null; then
+    automatic=true
+    AGENT_RUN="$(jq -r .agent_run <<<"$record")"
+    [[ "$AGENT_RUN" =~ ^olympus-[0-9a-f]{32}$ ]] || return 0
+  fi
   if [[ "$(jq -r '.agent_run // ""' <<<"$record")" != "$AGENT_RUN" ]]; then
     audit note "code-review memory offer" "memory run differs from the read"
     return 0
@@ -417,6 +459,11 @@ self_test() (
   cat >fake-binary <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG"
+if [[ "$1" == init ]]; then [[ "$FAKE_MODE" != init-fails ]]; exit; fi
+if [[ "$0" == *bin/ai-olympus ]]; then
+  printf 'fallback %s\n' "$2" >>"$FAKE_LOG"
+  FAKE_MODE=match
+fi
 if [[ "$2" == stats && -n "${AI_AGENT_MEMORY_RUN:-}" ]]; then printf "receipt %s\n" "$AI_AGENT_MEMORY_RUN" >>"$FAKE_LOG"; fi
 case "$2" in
 query)
@@ -487,7 +534,7 @@ FAKE
   if test "$(jq -r .status <<<"$out")" == usage; then check 0; else check 1; fi
 
   CHECK_NAME='a missing binary is recorded as unavailable'
-  out="$("$script" read --phase review --brief "$brief" --role casey --path src/A.php)"
+  out="$("$script" read --phase review --brief "$brief" --role casey --path src/A.php --binary ./missing)"
   if test "$(jq -r .status <<<"$out")" == unavailable; then check 0; else check 1; fi
 
   CHECK_NAME='a read with no path is recorded and runs no query'
@@ -624,6 +671,45 @@ FAKE
 
   CHECK_NAME='the report of a run with no search says so'
   if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi
+
+  mkdir -p consumer/bin
+  cp fake-binary consumer/bin/ai-olympus
+  cd consumer
+  git init -q .
+  cp ../.gitignore .
+  export PATH="$scratch:$PATH"
+  local auto=(--phase review --role leonardo --brief .codex/run/auto.md) id
+  : >"$FAKE_LOG"
+  CHECK_NAME='automatic reads initialize the primary and reuse a run across roles and retries'
+  out="$(FAKE_MODE=match "$script" read "${auto[@]}" --role raphael --path src/A.php)"
+  id="$(jq -sr '.[0].agent_run' <<<"$out")"
+  "$script" offer "${auto[@]}"
+  "$script" offer "${auto[@]}"
+  if [[ "$id" =~ ^olympus-[0-9a-f]{32}$ ]] && jq -se --arg id "$id" 'length == 2 and all(.automatic and .agent_run==$id)' <<<"$out" >/dev/null \
+    && grep -qx init "$FAKE_LOG" && test "$(grep -cx "receipt $id" "$FAKE_LOG")" -eq 1 && ! grep -q '^fallback' "$FAKE_LOG"; then check 0; else check 1; fi
+
+  CHECK_NAME='an empty primary result does not expose a legacy lesson'
+  out="$(FAKE_MODE=none "$script" read "${auto[@]}" --key empty --path src/A.php)"
+  if jq -e --arg id "$id" '.status=="none" and .agent_run==$id' <<<"$out" >/dev/null && ! grep -q '^fallback' "$FAKE_LOG"; then check 0; else check 1; fi
+
+  CHECK_NAME='a failed primary query falls back and its receipt stays local after recovery'
+  out="$(FAKE_MODE=unavailable "$script" read "${auto[@]}" --key fallback --path src/A.php)"
+  FAKE_MODE=match "$script" offer "${auto[@]}" --key fallback
+  if jq -e '.status=="matched" and .agent_run==null' <<<"$out" >/dev/null && grep -qx 'fallback stats' "$FAKE_LOG"; then check 0; else check 1; fi
+
+  CHECK_NAME='initialization failure falls back to the original store'
+  out="$(FAKE_MODE=init-fails "$script" read "${auto[@]}" --key init --path src/A.php)"
+  if jq -e '.status=="matched" and .agent_run==null' <<<"$out" >/dev/null; then check 0; else check 1; fi
+  CHECK_NAME='an automatic receipt refuses a PATH symlink into the project and allows a trusted retry'
+  out="$(FAKE_MODE=match "$script" read "${auto[@]}" --key trust --path src/A.php)"
+  cp ../fake-binary local-tool
+  ln -s "$PWD/local-tool" ../untrusted-link-target
+  mkdir ../shadow
+  ln -s "$scratch/untrusted-link-target" ../shadow/ai-agent-memory
+  : >"$FAKE_LOG"
+  PATH="$scratch/shadow:$PATH" "$script" offer "${auto[@]}" --key trust
+  if [[ ! -s "$FAKE_LOG" ]] && "$script" offer "${auto[@]}" --key trust && grep -qx "receipt $id" "$FAKE_LOG"; then check 0; else check 1; fi
+
 
   [[ "$fails" -eq 0 ]] || { printf '%s: %d check(s) failed\n' "$PROG" "$fails" >&2; return 4; }
 )

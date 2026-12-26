@@ -1,5 +1,7 @@
 # Critical-finding memory read (the only read of the code-review memory)
 
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+
 Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does not carry it on every run. **Loading trigger:** a review round reports at least one open Critical finding and `krang` is about to dispatch the agent that fixes it.
 
 `@rules/compound-engineering/memory.md` *Read protocol* owns the contract: the memory is read only when a code review in this run opens a Critical finding. The gather phase reads none, and a `CRITICAL` risk tier alone starts no read. `<commands>/_shared/memory-read.sh` performs the whole read and records it (*Memory read helper* in `rules/compound-engineering/memory.md`).
