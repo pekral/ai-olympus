@@ -19,7 +19,7 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
 
 test('the pinned Skill Checker stays local to the development checkout', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    /** @var array{archive: array{exclude: list<string>}} $composer */
+    /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
     $installer = (string) file_get_contents($packageDir . '/install-skill-checker.sh');
@@ -141,7 +141,12 @@ test('long test scripts disable the Composer process timeout before starting tes
 })->with(['coverage', 'shell-self-tests', 'test:coverage', 'test-redundancy', 'test-redundancy:check', 'test-redundancy:map', 'test-redundancy:verify']);
 
 test('skill entry points fit the checker budget and link to matching procedure headings', function (): void {
-    $paths = glob(dirname(__DIR__, 2) . '/skills/*/SKILL.md') ?: [];
+    $paths = glob(dirname(__DIR__, 2) . '/skills/*/SKILL.md');
+
+    if ($paths === false) {
+        throw new RuntimeException('Cannot enumerate skill entry points.');
+    }
+
     expect($paths)->not->toBeEmpty();
 
     foreach ($paths as $path) {
