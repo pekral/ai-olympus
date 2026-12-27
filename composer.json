@@ -90,6 +90,7 @@
       "/instruction-checker.toml",
       "/llms.txt",
       "/node_modules",
+      "/scripts/components/tests",
       "/skill-checker.yaml",
       "/tests"
     ]
@@ -106,26 +107,7 @@
   "extra": {
     "ai-olympus": {
       "fast-checks": [
-        {
-          "command": "vendor/bin/phpstan analyse --no-progress",
-          "files": "\\.php$"
-        },
-        {
-          "command": "vendor/bin/phpcs --standard=ruleset.xml",
-          "files": "\\.php$"
-        },
-        {
-          "command": "vendor/bin/pint --test",
-          "files": "^(src|tests|bin)/.+\\.php$"
-        },
-        {
-          "command": "vendor/bin/rector process --dry-run",
-          "files": "^(src|tests|bin)/.+\\.php$"
-        },
-        {
-          "command": "composer test-redundancy:check",
-          "files": "^tests/.+Test\\.php$"
-        }
+        "make rust-check"
       ],
       "helper-agents": true,
       "history-exposure": {
@@ -145,7 +127,7 @@
         ]
       },
       "pr-gate": [
-        "composer fix"
+        "make rust-fmt"
       ],
       "timezone": "Europe/Prague"
     },

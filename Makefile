@@ -1,4 +1,4 @@
-.PHONY: help install test test-all test-coverage test-unit test-edge test-integration test-performance test-error test-mock clean
+.PHONY: help rust-fmt rust-check install test test-all test-coverage test-unit test-edge test-integration test-performance test-error test-mock clean
 
 # Default target
 help:
@@ -6,6 +6,8 @@ help:
 	@echo "============================"
 	@echo ""
 	@echo "Available commands:"
+	@echo "  rust-fmt      Format the component installer"
+	@echo "  rust-check    Check and test the component installer"
 	@echo "  install        Install dependencies"
 	@echo "  instruction-check  Check project instructions and agents"
 	@echo "  test          Run all tests"
@@ -19,6 +21,14 @@ help:
 	@echo "  test-mock     Run mock tests only"
 	@echo "  clean         Clean up test artifacts"
 	@echo "  help          Show this help message"
+
+rust-fmt:
+	cargo fmt --manifest-path scripts/components/Cargo.toml
+
+rust-check:
+	cargo fmt --manifest-path scripts/components/Cargo.toml --check
+	cargo clippy --locked --manifest-path scripts/components/Cargo.toml --all-targets -- -D warnings
+	cargo test --locked --manifest-path scripts/components/Cargo.toml
 
 # Install dependencies
 install:
