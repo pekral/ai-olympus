@@ -414,3 +414,107 @@ fn the_installed_command_tree_must_match_the_package() {
     assert_eq!(stale.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&stale.stderr).contains("composer olympus -- install --force"));
 }
+
+#[test]
+fn commands_and_skills_use_the_same_distribution() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let root = std::env::current_dir().unwrap().canonicalize().unwrap();
+    let resolve = |args: &[&str]| Command::new(&bin).args(args).output().unwrap();
+    let helper = resolve(&[
+        "command-helper",
+        "skills/code-review-github/SKILL.md",
+        "skill-entry.inc",
+    ]);
+    assert!(helper.status.success());
+    assert_eq!(
+        String::from_utf8(helper.stdout).unwrap().trim(),
+        root.join("commands/_shared/skill-entry.inc")
+            .to_str()
+            .unwrap()
+    );
+    let skills = resolve(&[
+        "skill-root",
+        "commands/_shared/code-review-github/post-inline-review.sh",
+    ]);
+    assert!(skills.status.success());
+    assert_eq!(
+        String::from_utf8(skills.stdout).unwrap().trim(),
+        root.join("skills").to_str().unwrap()
+    );
+    let refused = resolve(&[
+        "command-helper",
+        "skills/_shared/extract-findings.sh",
+        "../_shared/run-gate.sh",
+    ]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+}
+
+#[test]
+fn jira_description_preserves_structure_and_rejects_controls_before_conversion() {
+    let run = |program: &str, args: &[&str], input: &[u8]| {
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let team = bin.to_str().unwrap();
+    let prepare = &["normalize-adf", "--prepare-wiki"];
+    let rejected = run(team, prepare, b"x\x01");
+    assert_eq!(rejected.status.code(), Some(5));
+    assert!(rejected.stdout.is_empty());
+    let wiki = run(
+        team,
+        prepare,
+        "h2. Příliš\n\n*Důležité* [~accountid:abc123]".as_bytes(),
+    );
+    assert!(wiki.status.success());
+    let adf = run(team, &["wiki-to-adf"], &wiki.stdout);
+    assert!(adf.status.success());
+    let shape = run(
+        "jq",
+        &[
+            "-e",
+            r#".type=="doc" and .content[0].attrs.level==2 and .content[0].content[0].text=="Příliš" and .content[1].content[0].marks[0].type=="strong" and .content[1].content[2].attrs.id=="abc123""#,
+        ],
+        &adf.stdout,
+    );
+    assert!(shape.status.success());
+}
+
+#[test]
+fn jira_summary_keeps_the_opening_only_when_requested() {
+    let bin = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let adf = r#"{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Úvod"}]},{"type":"expand","attrs":{"title":"✅ Nálezy z kontroly kódu"},"content":[]}]}"#;
+    for keep in [false, true] {
+        let mut command = Command::new(&bin);
+        command.arg("jira-summary");
+        if keep {
+            command.arg("--keep-opening");
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(adf.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let body = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(body.contains("Úvod"), keep);
+        assert!(body.contains("✅ Nálezy z kontroly kódu"));
+    }
+}

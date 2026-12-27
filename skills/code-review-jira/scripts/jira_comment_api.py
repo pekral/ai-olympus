@@ -17,7 +17,31 @@ from jira_review_media import (HERE, UncertainWrite, attachment_proof, attach_me
                                durable_intent, durable_record, locked_ledger, pending_uploads)
 from jira_review_selection import (StaleReview, baseline_revision, default_branch, references_pull_request,
                                    revalidate, selection, source_review)
-from jira_summary_layout import CRITERIA, CRITERIA_QUESTIONS, FINDINGS, MARKERS, expand_title, present_review_summary, text, title_without_status
+
+FINDINGS = ("Findings from the code review", "Nálezy z kontroly kódu")
+CRITERIA = ("Acceptance criteria", "Akceptační kritéria")
+MARKERS = ("Technical marker for AI agents", "Technická značka pro AI agenty")
+CRITERIA_QUESTIONS = ("Questions about acceptance criteria", "Otázky k akceptačním kritériím")
+
+
+def expand_title(node):
+    return node.get("attrs", {}).get("title", "") if node["type"] == "expand" else ""
+
+
+def text(node):
+    return "".join(child.get("text", "") for child in node.get("content", []))
+
+
+def title_without_status(node):
+    return expand_title(node).removeprefix("✅ ").removeprefix("⚠️ ").removeprefix("❌ ")
+
+
+def present_review_summary(document, *, keep_opening=False):
+    args = [str(Path.home() / ".local/bin/ai-review-engine"), "jira-summary"]
+    if keep_opening:
+        args.append("--keep-opening")
+    return json.loads(run_bytes(*args, data=json.dumps(document).encode()))
+
 
 
 def private_bytes(path, limit, mode="private"):
@@ -309,7 +333,7 @@ def stored_marker(previous, digest):
 
 
 def wiki_document(wiki):
-    document = json.loads(run_bytes("php", str(HERE / "wiki-markup-to-adf.php"), data=wiki))
+    document = json.loads(run_bytes(str(Path.home() / ".local/bin/ai-team"), "wiki-to-adf", data=wiki))
     require(valid_adf(document), "invalid converted summary")
     for node in document["content"]:
         if node["type"] == "heading":

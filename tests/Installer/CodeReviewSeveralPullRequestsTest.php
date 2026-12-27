@@ -133,7 +133,7 @@ test('a pull request of another repository never counts and a title stays inert 
 test('the JIRA title step leaves no mention, link, or extra block that a title could write', function (string $title): void {
     $packageDir = dirname(__DIR__, 2);
     $process = new Process(
-        ['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'],
+        [TEST_AI_TEAM_BINARY, 'wiki-to-adf'],
         $packageDir,
     );
     $process->setInput('h2. [PR #7|https://github.com/acme/app/pull/7] — ' . severalPullRequestsJiraTitle($title));

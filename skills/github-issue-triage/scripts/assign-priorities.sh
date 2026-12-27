@@ -89,8 +89,7 @@ set -euo pipefail
 OPEN_ISSUE_LIMIT=500
 
 DERIVE_EFFORT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/derive-effort.sh"
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 
 # Types that a title prefix can derive. `security` and `question` are topic
 # labels: they are never derived and never removed.
@@ -557,7 +556,6 @@ STUB
   local fixture="$SELF_TEST_TMP/failing"
   local scripts="$fixture/skills/github-issue-triage/scripts"
   mkdir -p "$scripts" "$fixture/skills/_shared" "$fixture/commands/_shared"
-  cp "$(dirname "$real_script")/../../_shared/resolve-command-helper.sh" "$fixture/skills/_shared/"
   cp "$AUDIT_TRAIL" "$fixture/commands/_shared/"
   cp "$script" "$scripts/assign-priorities.sh"
   printf '#!/usr/bin/env bash\necho "derive-effort.sh: boom" >&2\nexit 1\n' >"$scripts/derive-effort.sh"

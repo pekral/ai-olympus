@@ -12,7 +12,7 @@
 #   jira_actor_digest <email>
 #       Print the first 16 hex characters of the SHA-256 digest of the e-mail.
 #       The marker publishes this digest, never the address itself. Prints
-#       nothing when the e-mail is empty or php is unavailable.
+#       nothing when the e-mail is empty or ai-team is unavailable.
 #
 #   jira_actor_account_id
 #       Print the Jira account ID of the acli user. `acli` has no "current user"
@@ -30,7 +30,9 @@ jira_actor_digest() {
     return 0
   fi
 
-  printf '%s' "$1" | php -r 'echo substr(hash("sha256", (string) stream_get_contents(STDIN)), 0, 16);' 2>/dev/null || true
+  local digest
+  digest="$(printf '%s' "$1" | "$HOME/.local/bin/ai-team" fingerprint 2>/dev/null)" || return 0
+  printf '%s' "${digest:0:16}"
 }
 
 jira_current_actor_digest() {

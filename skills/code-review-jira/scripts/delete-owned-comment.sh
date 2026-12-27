@@ -155,8 +155,7 @@ for bin in acli jq "$HOME/.local/bin/ai-team"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 # shellcheck source=jira-actor.sh
 source "$SCRIPT_DIR/jira-actor.sh"
 

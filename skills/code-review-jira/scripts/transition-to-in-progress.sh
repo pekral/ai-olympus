@@ -136,8 +136,7 @@ if [[ "$is_progress" != true ]]; then
   exit 1
 fi
 
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 
 assign_to_current_user() {
   local assignment_error assignment_status

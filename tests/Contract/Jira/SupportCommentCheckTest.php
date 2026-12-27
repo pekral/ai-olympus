@@ -35,7 +35,7 @@ test('a support TL;DR with lookalike words, plain numbers, and links passes the 
 
 test('a support TL;DR that passes the check converts to a verdict paragraph, a bullet list, and a quote', function (): void {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'wiki-to-adf'], $packageDir);
     $process->setInput(validSupportTldr());
     $process->mustRun();
 

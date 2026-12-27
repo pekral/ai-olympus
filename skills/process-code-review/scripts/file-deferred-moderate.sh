@@ -39,7 +39,7 @@
 #           --help). The subtask type name is project-configurable, so it is
 #           resolved from $JIRA_SUBTASK_TYPE and defaults to "Subtask".
 #           The body is JIRA Wiki Markup, converted to ADF through the same
-#           wiki-markup-to-adf.php the comment helper uses, so the description
+#           ai-team wiki-to-adf the comment helper uses, so the description
 #           renders instead of showing `h2.` and `{{code}}` as literal text.
 #   Bugsnag Has no sub-issue concept at all. Refused with exit 1 and a pointer
 #           at the error's linked GitHub issue, which is the parent to pass
@@ -60,7 +60,7 @@
 #
 # Exit codes:
 #   1  usage / argument error, or an unsupported tracker (Bugsnag)
-#   2  missing required tool (gh / acli / jq / php)
+#   2  missing required tool (gh / acli / jq / ai-team)
 #   3  tracker API call failed
 #   4  the sub-issue was created but the parent relation could not be verified
 set -euo pipefail
@@ -81,8 +81,7 @@ Usage: file-deferred-moderate.sh <PARENT> <TITLE> <BODY-FILE|-> [<LABEL>]
 EOF
 }
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 
 need() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -340,7 +339,7 @@ fi
 # JIRA
 need acli
 need jq
-need php
+need "$HOME/.local/bin/ai-team"
 
 PROJECT="${KEY%%-*}"
 SUBTASK_TYPE="${JIRA_SUBTASK_TYPE:-Subtask}"
@@ -362,7 +361,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # code-review-jira/scripts/upsert-comment.sh converts a comment.
 BODY_FILE="$(mktemp)"
 trap 'rm -f "$BODY_FILE"' EXIT
-if ! printf '%s' "$BODY" | php "$SCRIPT_DIR/../../code-review-jira/scripts/wiki-markup-to-adf.php" >"$BODY_FILE"; then
+if ! printf '%s' "$BODY" | "$HOME/.local/bin/ai-team" wiki-to-adf >"$BODY_FILE"; then
   echo "file-deferred-moderate.sh: failed to convert the sub-issue body to ADF; nothing was created" >&2
   exit 3
 fi

@@ -382,9 +382,7 @@ fi
 #   ✓ Authenticated
 #     Site: your-org.atlassian.net
 #     Email: someone@example.com
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh"
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || {
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || {
   echo 'upsert-comment.sh: command-owned audit helper is not installed' >&2
   exit 3
 }
@@ -402,9 +400,7 @@ fi
 # The same status output carries the authenticated account e-mail. The marker
 # publishes a digest of it rather than the address: JIRA has no hidden-comment
 # syntax, so every reader of the issue can open the marker line, even when it
-# sits in a collapsed block. `php` computes the digest because this
-# script already requires it for the ADF conversion, so no further tool has to
-# be present for the publisher to work.
+# sits in a collapsed block. The shared helper uses ai-team for this digest.
 EMAIL="$(jira_auth_status_field "$AUTH_STATUS" email)"
 ACTOR_ID="$(jira_actor_digest "$EMAIL")"
 
@@ -505,13 +501,13 @@ if [[ "$MERGE_READINESS" == 1 ]]; then
   fi
 fi
 
-if ! printf '%s' "$BODY" | php "$SCRIPT_DIR/wiki-markup-to-adf.php" > "$ADF_FILE_TMP"; then
+if ! printf '%s' "$BODY" | "$HOME/.local/bin/ai-team" wiki-to-adf > "$ADF_FILE_TMP"; then
   echo "upsert-comment.sh: failed to convert the JIRA comment to ADF" >&2
   exit 3
 fi
 
 if [[ "$SUMMARY" == 1 && "$MERGE_READINESS" == 0 && -z "$TARGET_COMMENT_ID" ]]; then
-  if ! python3 -B "$SCRIPT_DIR/jira_summary_layout.py" < "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
+  if ! "$HOME/.local/bin/ai-review-engine" jira-summary < "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
     echo "upsert-comment.sh: failed to format the JIRA review summary" >&2
     exit 3
   fi

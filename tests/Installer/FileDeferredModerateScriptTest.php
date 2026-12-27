@@ -69,7 +69,7 @@ test('file-deferred-moderate sends the JIRA subtask description as ADF, never as
     $rule = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     // JIRA shows Wiki Markup sent as plain text verbatim, so the body goes through the comment converter first.
-    expect($content)->toContain('php "$SCRIPT_DIR/../../code-review-jira/scripts/wiki-markup-to-adf.php" >"$BODY_FILE"');
+    expect($content)->toContain('"$HOME/.local/bin/ai-team" wiki-to-adf >"$BODY_FILE"');
     expect($content)->toContain('.version == 1 and .type == "doc"');
     expect($content)->toContain('--description-file "$BODY_FILE"');
 

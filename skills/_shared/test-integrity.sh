@@ -175,10 +175,8 @@ set -uo pipefail
 TI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TI_SELF="$TI_DIR/test-integrity.sh"
 PROG='test-integrity.sh'
-# shellcheck source=resolve-command-helper.sh
-. "$TI_DIR/resolve-command-helper.sh"
 # The gate record, the manifest reader, and the classifier are command-owned helpers.
-TI_CMD_DIR="$(resolve_command_helper gate-record.sh)" || {
+TI_CMD_DIR="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" gate-record.sh)" || {
   printf '%s: the command-owned gate helpers are not installed\n' "$PROG" >&2
   exit 3
 }

@@ -56,8 +56,7 @@ umask 077
 
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$HERE/skill-path.sh" || exit 3
-SKILL_ROOT="$(command_skill_root)" || exit 3
+SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 
 # The owner and the name follow GitHub's own rules. Neither starts with a hyphen, so neither is read as a flag.
 OWNER_RE='[A-Za-z0-9][A-Za-z0-9-]*'
@@ -257,8 +256,8 @@ self_test() {
   # The scripts are copied into a temporary tree, so the loader and the search can be replaced without a seam.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/bin" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{skill-path,feedback-loop,collect-findings,propose-prevention}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$HERE"/{feedback-loop,collect-findings,propose-prevention}.sh "$tmp/commands/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/feedback-loop.sh"
 
   # The loader returns the payload of the pull request, with the repository spelled as the URL spells it.

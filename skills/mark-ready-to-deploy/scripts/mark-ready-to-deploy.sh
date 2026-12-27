@@ -111,9 +111,7 @@ done
 SKILLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GH_LOADER="$SKILLS_DIR/code-review-github/scripts/load-issue.sh"
 JIRA_DIR="$SKILLS_DIR/code-review-jira/scripts"
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SKILLS_DIR/_shared/resolve-command-helper.sh" || exit 3
-AUDIT="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 # shellcheck source=../../code-review-jira/scripts/jira-write-guards.sh
 source "$JIRA_DIR/jira-write-guards.sh"
 

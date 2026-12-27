@@ -226,7 +226,7 @@ function jiraSummaryPublishedTargets(mixed $node): array
 function jiraSummaryPublishedAdf(string $source): array
 {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'wiki-to-adf'], $packageDir);
     $process->setInput($source);
     $process->mustRun();
 
@@ -651,7 +651,7 @@ test('technical screenshot slots never render in a JIRA summary', function (): v
 
 test('a summary that passes the check converts to ADF with no wiki markup left', function (): void {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'wiki-to-adf'], $packageDir);
     $process->setInput(jiraSummaryWithMentions());
     $process->mustRun();
 

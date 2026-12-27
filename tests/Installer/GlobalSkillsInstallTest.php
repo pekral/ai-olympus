@@ -132,7 +132,7 @@ test('global skill helpers use the matching home payload outside any checkout', 
             $scripts = $result['home'] . '/' . $platform . '/skills/_shared';
             $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/audit-trail.sh';
             $process = new Process(
-                ['bash', '-c', 'source "$1" && resolve_command_helper audit-trail.sh', 'lookup', $scripts . '/resolve-command-helper.sh'],
+                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/cr-header.sh', 'audit-trail.sh'],
                 $result['home'],
                 ['HOME' => $result['home']],
             );
@@ -147,11 +147,11 @@ function checkDiscoveredWorkflow(string $skills, string $public, string $name, s
 {
     $skill = $skills . '/' . $name;
     $instructions = (string) file_get_contents($skill . '/SKILL.md');
-    expect($instructions)->toContain('bash ../_shared/resolve-command-helper.sh --entry')
+    expect($instructions)->toContain('~/.local/bin/ai-team command-helper SKILL.md skill-entry.inc')
         ->and($instructions)->not->toContain('For a bounded work step already in progress');
 
     // putenv() does not reach a child process here, so the isolated HOME is passed explicitly.
-    $resolver = new Process(['bash', '../_shared/resolve-command-helper.sh', '--entry'], $skill, ['HOME' => (string) getenv('HOME')]);
+    $resolver = new Process([TEST_AI_TEAM_BINARY, 'command-helper', 'SKILL.md', 'skill-entry.inc'], $skill, ['HOME' => (string) getenv('HOME')]);
     $adapter = trim($resolver->mustRun()->getOutput());
     $entry = (string) file_get_contents($adapter);
     expect($entry)->toContain('| `$' . $name . '` | `commands/' . $command . '.md` |')
@@ -160,7 +160,7 @@ function checkDiscoveredWorkflow(string $skills, string $public, string $name, s
     $commandText = (string) file_get_contents($public . '/' . $command . '.md');
     expect($commandText)->toContain('commands/_shared/orchestration/' . $protocol . '.inc')
         ->and(is_file(dirname($adapter) . '/orchestration/' . $protocol . '.inc'))->toBeTrue()
-        ->and((string) file_get_contents($skills . '/class-refactoring/SKILL.md'))->not->toContain('resolve-command-helper.sh --entry');
+        ->and((string) file_get_contents($skills . '/class-refactoring/SKILL.md'))->not->toContain('ai-team command-helper SKILL.md skill-entry.inc');
 }
 
 /**

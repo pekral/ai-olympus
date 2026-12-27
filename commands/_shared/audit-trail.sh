@@ -1451,8 +1451,7 @@ EOF
     chmod +x "$tmp/bin/gh"
     printf 'body\n' >"$tmp/body.md"
     local upsert
-    source "$(dirname "$script")/skill-path.sh" || return 4
-    upsert="$(command_skill_root)/code-review-github/scripts/upsert-comment.sh"
+    upsert="$("$HOME/.local/bin/ai-team" skill-root "$script")/code-review-github/scripts/upsert-comment.sh"
     before="$(line_count)"
     out="$(PATH="$tmp/bin:$PATH" "$upsert" https://github.com/o/r/issues/5 "$tmp/body.md" 2>/dev/null)"
     expect_eq 'the comment publisher keeps its stdout' "$out" 'https://github.com/o/r/issues/5#issuecomment-77'

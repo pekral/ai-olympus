@@ -207,7 +207,9 @@ test('the trusted copy verifies every package file the script sources or runs', 
         $matches,
     )));
 
-    expect($read)->toContain('skills/_shared/resolve-command-helper.sh', 'commands/_shared/gate-record.sh');
+    expect($read)->toContain('commands/_shared/gate-record.sh')
+        ->and($runtime)->toContain('"$HOME/.local/bin/ai-team" command-helper')
+        ->and($verifyLine)->toContain('~/.local/bin/ai-team command-helper');
 
     foreach ([...$read, 'commands/_shared/project-commands.sh'] as $path) {
         expect($verifyLine)->toContain('`' . str_replace(['skills/', 'commands/'], ['<skills>/', '<commands>/'], $path) . '`');

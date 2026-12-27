@@ -74,7 +74,6 @@ const JIRA_SUMMARY_TYPE_ORDER = ['security', 'bug', 'tests', 'refactor', 'perfor
 
 const JIRA_SUMMARY_LINK_VIOLATION = 'links: a link points into a pull request of the task or to an issue of its JIRA site: ';
 
-const JIRA_SUMMARY_CONVERTER = __DIR__ . '/../../code-review-jira/scripts/wiki-markup-to-adf.php';
 
 const JIRA_SUMMARY_MENTION = '[~accountid:';
 
@@ -395,7 +394,7 @@ function jiraSummaryConfirmedMentionRecipients(JiraSummaryTask $task): array
  */
 function jiraSummaryAdf(string $source): ?array
 {
-    $process = proc_open([PHP_BINARY, JIRA_SUMMARY_CONVERTER], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+    $process = proc_open([getenv('HOME') . '/.local/bin/ai-team', 'wiki-to-adf'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
 
     if (!is_resource($process)) {
         return null;

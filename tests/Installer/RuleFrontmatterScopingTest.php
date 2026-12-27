@@ -612,7 +612,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // fallback bullet names the no-e-mail case, where the MCP fallback cannot compute the
         // digest either and the run stops as blocked.
         // Re-baselined: the file gained `## Issue Description Format` — an issue description reaches
-        // JIRA as ADF converted by `wiki-markup-to-adf.php`, never as raw Wiki Markup.
+        // JIRA as ADF converted by `wiki-to-adf`, never as raw Wiki Markup.
         // Re-baselined: a review-only run (`/report-code-review`) passes `--create`, so each run creates its own comment.
         // Re-baselined: the JIRA helper publishes into a named marker namespace, so one issue keeps
         // one comment per actor and marker namespace. Its MCP fallback carries the caller's namespace,

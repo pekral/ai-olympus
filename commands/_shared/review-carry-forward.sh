@@ -218,8 +218,7 @@ set -euo pipefail
 
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$HERE/skill-path.sh" || exit 3
-SKILL_ROOT="$(command_skill_root)" || exit 3
+SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 
 # The loaders are plain variables, never read from the environment. The self-test replaces them with stubs.
 GITHUB_LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
