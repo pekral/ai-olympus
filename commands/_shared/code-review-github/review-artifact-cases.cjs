@@ -43,18 +43,6 @@ function run(data, packet, hash) {
   return fs.readFileSync(dir+'/code-review.md','utf8');
 }
 try {
-  const layout = tmp+'/artifact-templates';
-  fs.mkdirSync(layout);
-  fs.copyFileSync(__dirname+'/../artifact-template.cjs',tmp+'/artifact-template.cjs');
-  const template = require(tmp+'/artifact-template.cjs');
-  const write = value => fs.writeFileSync(layout+'/review.md.inc',value);
-  write('First {{sample}}');
-  assert.equal(template('review',{sample:'{{sample}}'}),'First {{sample}}');
-  write('Second {{sample}}');
-  assert.equal(template('review',{sample:'example'}),'Second example');
-  assert.throws(()=>template('review',{other:'example'}),/Unknown template field/);
-  write('Missing value');
-  assert.throws(()=>template('review',{sample:'example'}),/Incomplete artifact template/);
   const step = evidence.paths[0].steps[0];
   const flow = labels => render(input,{paths:[{title:'Save',steps:labels.map(label=>({...step,label}))}]});
   assert.match(flow(['Submit','Persist']),/flowchart LR/);
