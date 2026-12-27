@@ -1082,20 +1082,22 @@ fn krang_runs_queue_order_and_selection_with_the_installed_team() {
 #[test]
 fn completion_report_uses_the_assignment_language_and_real_run_data() {
     let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    // The unsupported language exits before reading stdin. Make the same input available
+    // before spawn so the test cannot race the child closing a pipe.
+    let dir = Project(std::env::temp_dir().join(format!("report-input-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let input = dir.0.join("report.json");
+    fs::write(&input, br#"{"status":"passed","summary":"OK","validation":"passed","batch_steps":["batch"],"how_to_test":["first","second"]}"#).unwrap();
     for (lang, heading, steps) in [
         ("cs", "## Hotovo", "### Dávkové kroky"),
         ("en", "## Completed", "### Batched steps"),
         ("de", "", ""),
     ] {
-        let mut cmd = Command::new(&team)
+        let result = Command::new(&team)
             .args(["render-report", "--data", "-", "--language", lang])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
             .unwrap();
-        cmd.stdin.take().unwrap().write_all(br#"{"status":"passed","summary":"OK","validation":"passed","batch_steps":["batch"],"how_to_test":["first","second"]}"#).unwrap();
-        let result = cmd.wait_with_output().unwrap();
         if lang == "de" {
             assert_eq!(result.status.code(), Some(1));
             assert!(result.stdout.is_empty());
