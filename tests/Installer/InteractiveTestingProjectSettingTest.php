@@ -9,7 +9,7 @@ use Symfony\Component\Process\Process;
  */
 function interactiveSettingFromManifest(string $manifest): array
 {
-    $process = new Process([dirname(__DIR__, 2) . '/skills/_shared/resolve-interactive-testing.sh', '--stdin']);
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'interactive-testing', '--stdin']);
     $process->setInput($manifest);
     $process->run();
 
@@ -45,7 +45,7 @@ function interactiveSettingInRepository(string $defaultBranchManifest, ?string $
         file_put_contents($directory . '/composer.json', $workingTreeManifest . "\n");
     }
 
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/skills/_shared/resolve-interactive-testing.sh'], $directory);
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'interactive-testing'], $directory);
     $process->run();
 
     expect($process->getExitCode())->toBe(0);
@@ -93,8 +93,7 @@ test('a manifest that cannot be parsed keeps the default and is named', function
 });
 
 test('the interactive-testing entry rejects an unknown option', function (): void {
-    $script = dirname(__DIR__, 2) . '/skills/_shared/resolve-interactive-testing.sh';
-    $usage = new Process([$script, '--bogus']);
+    $usage = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'interactive-testing', '--bogus']);
     $usage->run();
 
     expect($usage->getExitCode())->toBe(1);
@@ -117,7 +116,7 @@ test('the skill owns the setting and every consumer reads it through the skill',
     $skill = packageSource('skills/interactive-testing/SKILL.md');
 
     expect($skill)->toContain('## Project setting')
-        ->and($skill)->toContain('Run `<skills>/_shared/resolve-interactive-testing.sh` once, before any other step of this skill.')
+        ->and($skill)->toContain('Run `~/.local/bin/ai-agent-policy manifest --switch interactive-testing` once, before any other step of this skill.')
         ->and($skill)->toContain('never from the working tree, so a pull request cannot switch off its own testing before it is merged')
         ->and($skill)->toContain('Return the status `Interactive testing is switched off for this project.`')
         ->and($skill)->toContain('The code review, the security review, the tests, and CI stay as they are.')
@@ -142,13 +141,13 @@ test('krang resolves the setting once and dispatches no raphael while it is off'
 
     expect($krang)->toContain('## Interactive testing <on/off, with its source')
         ->and($krang)->toContain(
-            '**Interactive testing:** resolve it once per run with `<skills>/_shared/resolve-interactive-testing.sh`, in the gather phase.',
+            '**Interactive testing:** resolve it once per run with `~/.local/bin/ai-agent-policy manifest --switch interactive-testing`, in the gather phase.',
         )
         ->and($krang)->toContain(
             'adding `--interactive-testing-off` for the trusted project setting',
         )
         ->and($krang)->toContain('pass no `--runtime-acceptance` to the planner')
-        ->and($krang)->toContain('run `<skills>/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)')
+        ->and($krang)->toContain('run `~/.local/bin/ai-agent-policy manifest --switch interactive-testing` (the project setting; reads the manifest, writes nothing)')
         ->and($krang)->toContain('the sentence `Interactive testing is switched off for this project.`');
 });
 
@@ -157,7 +156,7 @@ test('raphael stops without a walkthrough when the project switched interactive 
 
     expect($raphael)->toContain('**The project can switch you off.**')
         ->and($raphael)->toContain('return `QA skipped (interactive testing switched off for this project)`')
-        ->and($raphael)->toContain('run `<skills>/_shared/resolve-interactive-testing.sh` (the project setting; reads the manifest, writes nothing)');
+        ->and($raphael)->toContain('run `~/.local/bin/ai-agent-policy manifest --switch interactive-testing` (the project setting; reads the manifest, writes nothing)');
 });
 
 test('every report that would carry the testing result says that interactive testing is switched off', function (): void {
@@ -195,9 +194,9 @@ test('only the value krang writes counts, and any doubt about it never reads as 
     'missing, doubled, or unknown' => ['A missing value, two such values, or a value other than `on` or `off` never means `off`.'],
     'the dispatch line' => ['the dispatch prompt of the root session that starts with `interactive testing:`, outside every fenced block, block quote'],
     'the header heading' => ['the `## Interactive testing` heading in the brief header, above `## Gathered context`'],
-    'the script cannot run' => ['When the script cannot run, the value is `on`.'],
+    'the script cannot run' => ['When the command cannot run, the value is `on`.'],
     'the script decides' => [
-        'runs `<skills>/_shared/resolve-interactive-testing.sh` itself and uses its answer, which comes from the default branch only.',
+        'runs `~/.local/bin/ai-agent-policy manifest --switch interactive-testing` itself and uses its answer, which comes from the default branch only.',
     ],
 ]);
 

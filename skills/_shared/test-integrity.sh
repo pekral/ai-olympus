@@ -244,7 +244,7 @@ ti_in_list() {
   return 1
 }
 
-# The status of one named test in the TSV rows of junit-results.php: its status, `missing`, or `ambiguous`.
+# The status of one named test in the TSV rows of ai-test-checks junit: its status, `missing`, or `ambiguous`.
 ti_status_of() {
   TI_FILE="$2" TI_NAME="$3" awk -F'\t' '
     $2 == ENVIRON["TI_FILE"] && $3 == ENVIRON["TI_NAME"] { status = $1; count++ }
@@ -268,7 +268,7 @@ ti_test_verdict() {
 
 # The rows of a JUnit report, or nothing when the report is missing or unreadable.
 ti_junit_rows() {
-  php "$TI_DIR/junit-results.php" --root "$1" "$2" 2>/dev/null || true
+  "$HOME/.local/bin/ai-test-checks" junit --root "$1" "$2" 2>/dev/null || true
 }
 
 ti_temp_dir() {
@@ -400,6 +400,7 @@ ti_prove() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || ti_prove_stop 3 refused 'not inside a git working tree'
   cd -- "$top" || ti_prove_stop 3 refused 'the working tree is not readable'
   ti_require_clean_status
+  [[ -x "$HOME/.local/bin/ai-test-checks" ]] || ti_prove_stop 3 refused 'ai-test-checks is not available'
 
   load_project_manifest || ti_prove_stop 3 refused "$PROJECT_REFUSAL"
   if ! reason="$(validate_command "$command" 2>&1 >/dev/null)"; then
@@ -571,7 +572,7 @@ ti_verify() {
     esac
   done
   [[ -n "$record" && -n "$base" && -n "$head" ]] || ti_usage
-  command -v php >/dev/null 2>&1 || ti_verify_stop 3 refused 'php is not available'
+  [[ -x "$HOME/.local/bin/ai-test-checks" ]] || ti_verify_stop 3 refused 'ai-test-checks is not available'
 
   { [[ "$record" == /* ]] && ! ti_has_control "$record"; } \
     || ti_verify_stop 3 refused 'the record path must be absolute, with no control character'

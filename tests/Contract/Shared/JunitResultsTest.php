@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 function runJunitResults(array $arguments): array
 {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/_shared/junit-results.php', ...array_values($arguments)], $packageDir);
+    $process = new Process([dirname(TEST_AI_TEAM_BINARY) . '/ai-test-checks', 'junit', ...array_values($arguments)], $packageDir);
     $process->run();
     $output = rtrim($process->getOutput(), "\n");
 
