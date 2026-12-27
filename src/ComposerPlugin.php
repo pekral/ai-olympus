@@ -77,10 +77,7 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
             }
         }
 
-        fwrite(
-            STDERR,
-            'AI Olympus: could not install AI Code Graph and AI Context Packer. Built-in tools remain available. Retry with composer olympus -- install.' . PHP_EOL,
-        );
+        fwrite(STDERR, 'AI Olympus: native context tools unavailable. Built-in tools remain available. Retry with composer olympus -- install.' . PHP_EOL);
     }
 
     /**

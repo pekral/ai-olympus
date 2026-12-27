@@ -228,6 +228,14 @@ jobs:
           composer install --no-dev --prefer-dist --no-interaction --no-progress
           tools=vendor/pekral/ai-olympus/commands/_shared/context-tools.sh
           bash "$tools" status
+          if [[ "${{ matrix.php }}" == 8.4 ]]; then
+            echo '/custom' >.tools/.gitignore
+            printf 'stale' >.tools/ai-context-packer
+            composer update --lock --no-dev --no-interaction --no-progress
+            bash "$tools" status
+            grep -qx /custom .tools/.gitignore
+            printf '/ai-code-graph\n/ai-context-packer\n' >>.tools/.gitignore
+          fi
           (
             helper="$PWD/$tools"
             cd "$(mktemp -d)"

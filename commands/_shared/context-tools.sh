@@ -55,20 +55,33 @@ stage() {
 
 [[ ! -L .tools && ! -L "$graph" && ! -L "$packer" ]] || fail 'Refusing symbolic links.'
 operation="${1:-}"
+receipt=.tools/.olympus-context-tools
+outside_git=false
 if [[ "$operation" == ensure ]]; then
   if matches_pin "$graph" "$graph_bin" && matches_pin "$packer" "$packer_bin"; then exit 0; fi
   [[ "${COMPOSER_DISABLE_NETWORK:-0}" == 0 ]] || fail 'Composer disabled network access.'
   command -v git >/dev/null || fail 'Git is required for automatic installation.'
   [[ ! -L .tools/.gitignore ]] || fail 'Refusing symbolic links.'
-  marker='# AI Olympus manages ai-code-graph and ai-context-packer'
-  if [[ ! -f .tools/.gitignore ]] || ! grep -Fxq "$marker" .tools/.gitignore; then
-    for dest in "$graph" "$packer"; do
-      [[ ! -e "$dest" ]] || git check-ignore -q -- "$dest" 2>/dev/null || fail "Refusing to overwrite $dest."
-    done
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    outside_git=true
+    [[ ! -L "$receipt" ]] || fail 'Refusing symbolic links.'
+    if [[ -e "$receipt" ]]; then
+      if [[ ! -f "$receipt" ]] || ! grep -Fxq 'ai-code-graph ai-context-packer' "$receipt"; then
+        fail 'Invalid installation receipt.'
+      fi
+    else
+      [[ ! -e "$graph" ]] || verify "$graph" "$graph_bin"
+      [[ ! -e "$packer" ]] || verify "$packer" "$packer_bin"
+    fi
   fi
   mkdir -p .tools
   if [[ ! -e .tools/.gitignore ]]; then
-    (set -C; printf '%s\n' "$marker" '/ai-code-graph' '/ai-code-graph.exe' '/ai-context-packer' '/ai-context-packer.exe' '/.install-*/' >.tools/.gitignore)
+    if [[ "$outside_git" == false ]]; then
+      for dest in "$graph" "$packer"; do
+        [[ ! -e "$dest" ]] || git check-ignore -q -- "$dest" || fail "Refusing to overwrite $dest."
+      done
+    fi
+    (set -C; printf '%s\n' '/ai-code-graph' '/ai-code-graph.exe' '/ai-context-packer' '/ai-context-packer.exe' '/.install-*/' '/.olympus-context-tools' >.tools/.gitignore)
   fi
   set -- install --replace
 fi
@@ -77,7 +90,7 @@ if [[ "${1:-}" == install ]]; then
   mkdir -p .tools
   for dest in "$graph" "$packer"; do
     [[ ! -e "$dest" || ( -f "$dest" && "${2:-}" == --replace ) ]] || fail "Use install --replace for $dest"
-    if [[ "$operation" == install ]] || git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [[ "$outside_git" == false ]]; then
       git check-ignore -q -- "$dest" || fail "Ignore $dest before installation."
     fi
   done
@@ -100,6 +113,9 @@ if [[ "${1:-}" == install ]]; then
       rm -f -- "$graph"
     fi
     fail 'Cannot replace the packer. Restored the previous installation.'
+  fi
+  if [[ "$outside_git" == true && ! -e "$receipt" ]]; then
+    (set -C; echo 'ai-code-graph ai-context-packer' >"$receipt")
   fi
   exit 0
 fi
