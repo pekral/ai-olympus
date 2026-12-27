@@ -641,7 +641,8 @@ with tempfile.TemporaryDirectory() as temp:
     linked_dir.symlink_to(private, target_is_directory=True)
     for path, mode, allowed in [(token, 0o600, True), (token, 0o640, False), (link, 0o600, False), (linked_dir / token.name, 0o600, False)]:
         token.chmod(mode)
-        result = subprocess.run([str(Path.home() / '.local/bin/ai-agent-policy'), 'tracker-input', 'attachment-credential', '8192', str(path)], capture_output=True)
+        command = [str(Path.home() / '.local/bin/ai-agent-policy'), 'tracker-input', 'attachment-credential', '8192', str(path)]
+        result = subprocess.run(command, capture_output=True)
         assert (result.returncode == 0) == allowed and result.stdout == (b'mock-token' if allowed else b'')
         assert b'mock-token' not in result.stderr
 PY;

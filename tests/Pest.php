@@ -1320,8 +1320,39 @@ function teamSkillLink(string $name): string
     return sprintf('[`%s`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/%s/SKILL.md)', $name, $name);
 }
 
+function writeTrackerContextRecords(string $root): void
+{
+    installerWriteFile($root . '/root', json_encode([
+        'comments' => [['body' => 'Visible', 'visibility' => 'role']],
+        'descriptionAssignmentText' => 'Current',
+        'descriptionOriginalText' => 'Original',
+        'descriptionText' => 'Full',
+        'id' => 'event',
+        'key' => 'root',
+        'kind' => 'issue',
+        'linkedIssues' => [['url' => 'child']],
+        'mentionedKeys' => ['child'],
+        'number' => 1,
+        'summary' => 'Root',
+        'title' => 'Root',
+        'url' => 'root',
+    ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+    installerWriteFile($root . '/child', json_encode([
+        'authorAssociation' => 'OWNER',
+        'comments' => [['body' => 'https://related.example/path']],
+        'descriptionTrusted' => true,
+        'key' => 'child',
+        'kind' => 'issue',
+        'linkedIssues' => [['url' => 'root']],
+        'mentionedKeys' => ['root'],
+        'number' => 2,
+        'summary' => 'Linked item',
+        'title' => 'Linked item',
+    ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+}
+
 /**
- * A local cat fixture returns a multiline document for each requested tracker ID.
+ * A local fixture returns a multiline document for each requested tracker ID.
  */
 function trackerContextFixture(string $tracker, int $depth = 1, int $max = 25): string
 {
@@ -1330,38 +1361,16 @@ function trackerContextFixture(string $tracker, int $depth = 1, int $max = 25): 
     try {
         $loader = $root . '/code-review-' . $tracker . '/scripts/load-issue.sh';
         installerEnsureDirectory(dirname($loader));
-        symlink('/bin/cat', $loader);
-        $issue = [
-            'comments' => [['body' => 'Visible', 'visibility' => 'role']],
-            'descriptionAssignmentText' => 'Current',
-            'descriptionOriginalText' => 'Original',
-            'descriptionText' => 'Full',
-            'id' => 'event',
-            'key' => 'root',
-            'kind' => 'issue',
-            'linkedIssues' => [['url' => 'child']],
-            'mentionedKeys' => ['child'],
-            'number' => 1,
-            'summary' => 'Root',
-            'title' => 'Root',
-            'url' => 'root',
-        ];
-        $child = [
-            'authorAssociation' => 'OWNER',
-            'comments' => [['body' => 'https://related.example/path']],
-            'descriptionTrusted' => true,
-            'key' => 'child',
-            'kind' => 'issue',
-            'linkedIssues' => [['url' => 'root']],
-            'mentionedKeys' => ['root'],
-            'number' => 2,
-            'summary' => 'Linked item',
-            'title' => 'Linked item',
-        ];
-
-        foreach (['root' => $issue, 'child' => $child] as $name => $record) {
-            installerWriteFile($root . '/' . $name, json_encode($record, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
-        }
+        installerWriteFile($loader, <<<'PHP'
+#!/usr/bin/env php
+<?php
+if (!in_array($argv[1], ['root', 'child'], true)) {
+    exit(1);
+}
+readfile(dirname(__DIR__, 2) . '/' . $argv[1]);
+PHP);
+        chmod($loader, 0700);
+        writeTrackerContextRecords($root);
 
         $process = new Process([TEST_AI_TEAM_BINARY, 'issue-context', $tracker, $loader, 'root'], $root, [
             'GITHUB_CONTEXT_DEPTH' => (string) $depth,
