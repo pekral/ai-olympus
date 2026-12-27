@@ -1605,6 +1605,11 @@ fn verification_report_uses_installed_layout_and_public_fields_only() {
         assert!(report.contains("Changes needed"));
         assert!(!report.contains("PRIVATE") && !report.contains("<script>"));
     }
+    fs::write(&input, r#"{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","critical":9007199254740991.0,"moderate":9007199254740992.0}"#).unwrap();
+    assert!(run().status.success());
+    let md = fs::read_to_string(dir.0.join("verification.md")).unwrap();
+    assert!(md.contains("Critical · 9007199254740991"));
+    assert!(!md.contains("Moderate"));
     fs::write(&input, r#"{"sha":"stale"}"#).unwrap();
     assert!(!run().status.success());
     assert_eq!(
