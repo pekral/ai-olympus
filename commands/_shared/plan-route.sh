@@ -106,16 +106,6 @@ tier_rank() {
   esac
 }
 
-STAGES=()
-
-stage_agent() {
-  STAGES+=("{ \"type\": \"agent\", \"role\": \"$1\", \"mode\": \"$2\", \"model_tier\": \"$3\" }")
-}
-
-stage_deterministic() {
-  STAGES+=("{ \"type\": \"$1\", \"mode\": \"$2\" }")
-}
-
 plan() {
   local tier="" thorough=0 hotfix=0 security=0 redesign=0 runtime=0 escalated_from="" tracker="yes"
 
@@ -184,107 +174,54 @@ plan() {
     tier=CRITICAL
   fi
 
-  local model_tier="default"
-  [[ "$tier" == "CRITICAL" ]] && model_tier="escalated"
-
-  # A declared hotfix narrows what the reviewer reports; it never removes the
-  # reviewer, and it never moves the tier. The mode travels in the plan so the
-  # dispatch cannot forget it and cannot invent it.
-  local review_mode="review"
-  [[ "$hotfix" -eq 1 ]] && review_mode="review_hotfix"
-
-  STAGES=()
-
-  # --- Re-entry after a post-implementation escalation -----------------------
-  #
-  # The earlier plan already ran implementation, so replaying it would redo the
-  # work. What the raised tier owes is the stages the lower tier skipped, and
-  # nothing else.
+  local router="$HOME/.local/bin/ai-agent-router" reentry=false
+  local -a args=(route --tier "$(printf '%s' "$tier" | tr '[:upper:]' '[:lower:]')")
+  [[ -x "$router" ]] || { echo 'Run bash commands/_shared/agentic-vibes.sh install first' >&2; return 2; }
   if [[ -n "$escalated_from" ]]; then
     if [[ "$(tier_rank "$escalated_from")" -ge "$(tier_rank "$tier")" ]]; then
-      # Not an escalation. Emitting the full plan here would re-run the whole
-      # run; emitting nothing says plainly that there is nothing owed.
-      STAGES=()
+      reentry=true
     else
-      [[ "$tier" == "CRITICAL" ]] && stage_deterministic deterministic_validation pre_review
-      stage_agent leonardo "$review_mode" "$model_tier"
-      stage_deterministic deterministic_validation scoped
+      args+=(--escalated-from "$(printf '%s' "$escalated_from" | tr '[:upper:]' '[:lower:]')")
     fi
-    emit "$tier" "$thorough" "$escalated_from" "$hotfix" "$model_tier"
-    return 0
-  fi
-
-  # --- The normal plan -------------------------------------------------------
-  if [[ "$security" -eq 1 && "$tier" == "CRITICAL" ]]; then
-    stage_agent leonardo security_analysis "$model_tier"
-  fi
-
-  # The redesign produces the specification the implementation builds from, so it
-  # sits before `donatello` for the same reason the security analysis does. It is
-  # not gated on the tier: a page can need a redesign at any level of risk.
-  if [[ "$redesign" -eq 1 ]]; then
-    stage_agent michelangelo redesign default
-  fi
-
-  stage_agent donatello implementation "$model_tier"
-
-  # The diff only exists once the implementation lands, so the re-classification
-  # that can raise the tier sits here and nowhere earlier.
-  stage_deterministic deterministic_classification post_implementation
-
-  if [[ "$tier" == "CRITICAL" ]]; then
-    stage_deterministic deterministic_validation pre_review
-  fi
-
-  # The acceptance pass is not gated on the tier: a change a user can observe is
-  # checked in the running application at every level of risk. With a review it
-  # runs in the same parallel CR round as `leonardo` (`commands/_shared/krang-workflow.inc`
-  # *Code review round*). Adjacent plan entries form one parallel group. Without a review
-  # (FAST) it runs alone after the validation. The re-entry plan above never
-  # adds it, because the lower tier's plan already carried it.
-  if [[ "$tier" != "FAST" ]]; then
-    stage_agent leonardo "$review_mode" "$model_tier"
-    [[ "$runtime" -eq 1 ]] && stage_agent raphael acceptance default
-  fi
-
-  # Every tier validates, FAST included: it is the tier's only gate, so it is
-  # the one stage that is never conditional.
-  stage_deterministic deterministic_validation scoped
-
-  if [[ "$tier" == "FAST" && "$runtime" -eq 1 ]]; then
-    stage_agent raphael acceptance default
-  fi
-
-  if [[ "$tracker" == "yes" ]]; then
-    stage_deterministic deterministic_reporting completion
-  fi
-
-  emit "$tier" "$thorough" "" "$hotfix" "$model_tier"
-  return 0
-}
-
-emit() {
-  local tier="$1" thorough="$2" escalated_from="$3" hotfix="${4:-0}" loop_model_tier="${5:-default}" first=1 stage
-
-  printf '{\n'
-  printf '  "tier": "%s",\n' "$tier"
-  printf '  "thorough": %s,\n' "$([[ "$thorough" -eq 1 ]] && printf 'true' || printf 'false')"
-  printf '  "hotfix": %s,\n' "$([[ "$hotfix" -eq 1 ]] && printf 'true' || printf 'false')"
-  if [[ -n "$escalated_from" ]]; then
-    printf '  "escalated_from": "%s",\n' "$escalated_from"
   else
-    printf '  "escalated_from": null,\n'
+    [[ "$security" == 1 && "$tier" == CRITICAL ]] && args+=(--security-analysis)
+    [[ "$redesign" == 1 ]] && args+=(--design)
+    [[ "$runtime" == 1 ]] && args+=(--runtime-acceptance)
+    [[ "$tracker" == yes ]] && args+=(--report-to issue)
   fi
-  printf '  "loop_model_tier": "%s",\n' "$loop_model_tier"
-  printf '  "stages": ['
-  for stage in ${STAGES[@]+"${STAGES[@]}"}; do
-    [[ "$first" -eq 1 ]] || printf ','
-    first=0
-    printf '\n    %s' "$stage"
-  done
-  [[ "$first" -eq 1 ]] || printf '\n  '
-  printf ']\n'
-  printf '}\n'
+  [[ "$hotfix" == 1 ]] && args+=(--hotfix)
+
+  # Olympus runs security before design and pairs UI acceptance with review.
+  # STANDARD validates after the review. Local reports need no tracker dispatch.
+  local raw
+  raw="$("$router" "${args[@]}")" || return "$?"
+  jq -e --arg tier "$tier" --arg old "$escalated_from" --arg tracker "$tracker" \
+    --argjson skip "$reentry" --argjson thorough "$thorough" --argjson hotfix "$hotfix" '
+    def agent($role;$mode;$model): {type:"agent",role:$role,mode:$mode,model_tier:$model};
+    def step($type;$mode): {type:("deterministic_"+$type),mode:$mode};
+    if .version != 1 or .data.blocked != false or (.data.tier|ascii_upcase) != $tier
+       or (.data.stages|map(.id)|index("scoped-validation")) == null
+    then error("invalid or blocked route") else . end |
+    {tier:$tier, plan_id, thorough:($thorough==1), hotfix:($hotfix==1),
+     escalated_from:(if $old=="" then null else $old end),
+     loop_model_tier:(if $tier=="CRITICAL" then "escalated" else "default" end),
+     stages: (if $skip then [] else .data.stages |
+       map(select((.id!="report" or ($tracker=="yes" and $old=="")) and
+                  (.id!="pre-review-validation" or $tier=="CRITICAL"))) |
+       sort_by(if .id=="security-analysis" then -1
+               elif .id=="scoped-validation" and $tier!="FAST" then 1
+               elif .id=="report" then 2 else 0 end) |
+       map(.id as $id | (if $id=="security-analysis" then agent("leonardo";"security_analysis";.model_tier)
+         elif $id=="design" then agent("michelangelo";"redesign";"default")
+         elif $id=="implementation" then agent("donatello";"implementation";.model_tier)
+         elif $id=="classification" then step("classification";"post_implementation")
+         elif $id=="pre-review-validation" then step("validation";"pre_review")
+         elif $id=="review" or $id=="escalated-review" then
+           agent("leonardo";(if $hotfix==1 then "review_hotfix" else "review" end);.model_tier)
+         elif $id=="runtime-acceptance" then agent("raphael";"acceptance";"default")
+         elif $id=="scoped-validation" then step("validation";"scoped")
+         elif $id=="report" then step("reporting";"completion")
+         else error("unknown stage") end) + {id:$id}) end)}' <<<"$raw"
 }
 
 self_test() {
