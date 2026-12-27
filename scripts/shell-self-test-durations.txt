@@ -77,7 +77,6 @@
 1 commands/_shared/check-install-current.sh
 1 commands/_shared/gate-context.sh
 1 commands/_shared/implementation-handoff.sh
-1 commands/_shared/observe-low-risk-merge.sh
 1 commands/_shared/plan-route.sh
 1 commands/_shared/render-report.sh
 1 skills/_shared/contribution-policy.sh

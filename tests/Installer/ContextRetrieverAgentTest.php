@@ -2,6 +2,34 @@
 
 declare(strict_types = 1);
 
+use Symfony\Component\Process\Process;
+
+/**
+ * @param array<string, int> $counters
+ */
+function assertNativeRetrievalCounters(array $counters): void
+{
+    $file = tempnam(sys_get_temp_dir(), 'retrieval');
+    assert(is_string($file));
+    $command = [
+        getenv('HOME') . '/.local/share/ai-olympus/bin/ai-agent-metrics',
+        'record-orchestration', '--store', $file, '--initial-tier', 'FAST', '--final-tier', 'STANDARD', '--status', 'success',
+    ];
+
+    foreach ($counters as $field => $count) {
+        $command[] = '--' . str_replace('_', '-', $field);
+        $command[] = (string) $count;
+    }
+
+    try {
+        (new Process($command))->mustRun();
+        $row = json_decode((string) file_get_contents($file), associative: true, flags: JSON_THROW_ON_ERROR);
+        expect($row)->toMatchArray($counters);
+    } finally {
+        unlink($file);
+    }
+}
+
 // Issue #133 — a dedicated retriever returns one bounded Context Package. Per the project's
 // test-isolation rule a Pest test cannot exec a real .sh, so the packing behaviour is proved by
 // `pack-context.sh --self-test`, which `composer build` runs; the tests below pin the scenarios
@@ -97,17 +125,10 @@ test('installed dependency evidence is metadata-only and distinguishes unavailab
 });
 
 test('retrieval telemetry is recorded as counts (issue #133)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $recorder = (string) file_get_contents($packageDir . '/commands/_shared/record-metrics.sh');
-
-    expect($recorder)->toContain('\'retrieval counters are stored as counts\'')
-        ->and($recorder)->toContain('--items-inspected) items_inspected="$value" ;;')
-        ->and($recorder)->toContain('--context-cache-hits) cache_hits="$value" ;;')
-        ->and($recorder)->toContain('--context-cache-misses) cache_misses="$value" ;;')
-        ->and($recorder)->toContain('--retrieval-seconds) retrieval_seconds="$value" ;;')
-        ->and(krangContractText())->toContain(
-            '`--context-cache-hits` / `--context-cache-misses` count the packages whose `metadata.cache` is `hit` / `miss`',
-        );
+    assertNativeRetrievalCounters(['items_inspected' => 12, 'context_cache_hits' => 1, 'context_cache_misses' => 0, 'retrieval_seconds' => 41]);
+    expect(krangContractText())->toContain(
+        '`--context-cache-hits` / `--context-cache-misses` count the packages whose `metadata.cache` is `hit` / `miss`',
+    );
 });
 
 test('the retriever asks the graph before any other read and searches only for what the graph cannot answer (issue #136)', function (): void {
@@ -213,15 +234,8 @@ test('the packer ranks by graph distance, names the graph entity, and degrades w
 });
 
 test('graph telemetry is recorded as counts and krang derives it from the package (issue #136)', function (): void {
-    $recorder = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/record-metrics.sh');
-
-    expect($recorder)->toContain('\'graph counters are stored as counts\'')
-        ->and($recorder)->toContain('--graph-hits) graph_hits="$value" ;;')
-        ->and($recorder)->toContain('--graph-misses) graph_misses="$value" ;;')
-        ->and($recorder)->toContain('--items-from-graph) items_from_graph="$value" ;;')
-        ->and($recorder)->toContain('--items-from-search) items_from_search="$value" ;;')
-        ->and($recorder)->toContain('--files-avoided) files_avoided="$value" ;;')
-        ->and(krangContractText())->toContain(
-            '`--graph-hits` / `--graph-misses` count the packages whose `metadata.graph.entities` is above zero / zero',
-        );
+    assertNativeRetrievalCounters(['graph_hits' => 1, 'graph_misses' => 2, 'items_from_graph' => 4, 'items_from_search' => 3, 'files_avoided' => 35]);
+    expect(krangContractText())->toContain(
+        '`--graph-hits` / `--graph-misses` count the packages whose `metadata.graph.entities` is above zero / zero',
+    );
 });

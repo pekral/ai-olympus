@@ -90,156 +90,30 @@ prompts, issue text, or URLs.
 EOF
 }
 
-is_tier() {
-  case "$1" in
-  FAST | STANDARD | CRITICAL) return 0 ;;
-  *) return 1 ;;
-  esac
-}
-
-is_status() {
-  case "$1" in
-  success | blocked | failed) return 0 ;;
-  *) return 1 ;;
-  esac
-}
-
-is_count() {
-  [[ "$1" =~ ^[0-9]{1,12}$ ]]
-}
-
 record() {
-  local initial="" final="" status=""
-  local dispatches=0 escalated=0 rounds=0 critical=0 moderate=0
-  local input_tokens="" output_tokens="" cache_tokens=""
-  local gate_runs=0 gate_seconds=0 gate_duration
-  local context_gate_executed="" context_requested="" context_skipped=""
-  local sources_searched="" items_returned="" estimated_tokens_returned=""
-  local items_inspected="" cache_hits="" cache_misses="" retrieval_seconds=""
-  local graph_hits="" graph_misses="" items_from_graph="" items_from_search="" files_avoided=""
-  local review="" review_json
-  local store="${AI_OLYMPUS_HOME:-$HOME/.ai-olympus}/metrics.jsonl"
-
+  local cli="$HOME/.local/share/ai-olympus/bin/ai-agent-metrics"
+  local review_json="" value
+  local -a arguments=()
   while [[ $# -gt 0 ]]; do
-    local flag="$1" value="${2:-}"
-    case "$flag" in
-    --initial-tier | --final-tier | --status | --store)
-      [[ $# -ge 2 ]] || { usage; return 1; }
-      case "$flag" in
-      --initial-tier) initial="$value" ;;
-      --final-tier) final="$value" ;;
-      --status) status="$value" ;;
-      --store) store="$value" ;;
-      esac
-      shift 2
-      ;;
-    --gate-record)
-      [[ $# -ge 2 ]] || { usage; return 1; }
-      if ! gate_duration="$(jq -e '.duration_seconds | select(type == "number" and . >= 0 and . == floor)' "$value" 2>/dev/null)"; then
-        echo "$PROG: --gate-record must name a gate record with a whole duration_seconds" >&2
-        return 1
-      fi
-      gate_runs=$((gate_runs + 1))
-      gate_seconds=$((gate_seconds + gate_duration))
-      shift 2
-      ;;
-    --review-state)
-      [[ $# -ge 2 ]] || { usage; return 1; }
+    [[ $# -ge 2 ]] || { usage; return 1; }
+    if [[ "$1" == --review-state ]]; then
+      value="$2"
       if ! review_json="$("$HERE/review-state.sh" evaluate --state "$value" 2>/dev/null)"; then
         echo "$PROG: --review-state must name a valid review state" >&2
         return 1
       fi
-      review="$(jq -c '{iterations: .iteration, new_per_iteration: (.rounds | map(.new)), new: .counts.new,
-        confirmed: .counts.confirmed, resolved: .counts.resolved, dismissed: .counts.dismissed, reopened: .counts.reopened,
-        deferred: .counts.deferred, needs_verification: .counts.needs_verification,
-        remaining_blocking: .counts.remaining_blocking, result: .status, escalation_reason}' <<<"$review_json")"
-      shift 2
-      ;;
-    --agent-dispatches | --escalated-dispatches | --review-rounds | --critical | --moderate | --input-tokens | --output-tokens | --cache-read-tokens | --context-gate-executed | --context-requested | --context-skipped | --sources-searched | --items-returned | --estimated-tokens-returned | --items-inspected | --context-cache-hits | --context-cache-misses | --retrieval-seconds | --graph-hits | --graph-misses | --items-from-graph | --items-from-search | --files-avoided)
-      [[ $# -ge 2 ]] || { usage; return 1; }
-      if ! is_count "$value"; then
-        echo "$PROG: $flag takes a non-negative integer" >&2
-        return 1
-      fi
-      case "$flag" in
-      --agent-dispatches) dispatches="$value" ;;
-      --escalated-dispatches) escalated="$value" ;;
-      --review-rounds) rounds="$value" ;;
-      --critical) critical="$value" ;;
-      --moderate) moderate="$value" ;;
-      --input-tokens) input_tokens="$value" ;;
-      --output-tokens) output_tokens="$value" ;;
-      --cache-read-tokens) cache_tokens="$value" ;;
-      --context-gate-executed) context_gate_executed="$value" ;;
-      --context-requested) context_requested="$value" ;;
-      --context-skipped) context_skipped="$value" ;;
-      --sources-searched) sources_searched="$value" ;;
-      --items-returned) items_returned="$value" ;;
-      --estimated-tokens-returned) estimated_tokens_returned="$value" ;;
-      --items-inspected) items_inspected="$value" ;;
-      --context-cache-hits) cache_hits="$value" ;;
-      --context-cache-misses) cache_misses="$value" ;;
-      --retrieval-seconds) retrieval_seconds="$value" ;;
-      --graph-hits) graph_hits="$value" ;;
-      --graph-misses) graph_misses="$value" ;;
-      --items-from-graph) items_from_graph="$value" ;;
-      --items-from-search) items_from_search="$value" ;;
-      --files-avoided) files_avoided="$value" ;;
-      esac
-      shift 2
-      ;;
-    *)
-      echo "$PROG: unknown argument: $(printf '%s' "$flag" | LC_ALL=C tr -cd '[:print:]' | cut -c1-60)" >&2
-      usage
-      return 1
-      ;;
-    esac
+    else
+      [[ "$1" != --review-stdin ]] || { usage; return 1; }
+      arguments+=("$1" "$2")
+    fi
+    shift 2
   done
-
-  if ! is_tier "$initial" || ! is_tier "$final"; then
-    echo "$PROG: --initial-tier and --final-tier must be FAST, STANDARD, or CRITICAL" >&2
-    return 1
+  [[ ${#arguments[@]} -gt 0 ]] || { usage; return 1; }
+  if [[ -n "$review_json" ]]; then
+    "$cli" record-orchestration --review-stdin "${arguments[@]}" <<<"$review_json"
+  else
+    "$cli" record-orchestration "${arguments[@]}"
   fi
-
-  if ! is_status "$status"; then
-    echo "$PROG: --status must be success, blocked, or failed" >&2
-    return 1
-  fi
-
-  mkdir -p -- "$(dirname -- "$store")"
-
-  # One line, appended. A JSONL store needs no read-modify-write, so two runs
-  # finishing at once cannot lose each other's entry.
-  {
-    printf '{"timestamp":"%s"' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf ',"initial_tier":"%s","final_tier":"%s","status":"%s"' "$initial" "$final" "$status"
-    printf ',"agent_dispatches":%s,"escalated_dispatches":%s,"review_rounds":%s' "$dispatches" "$escalated" "$rounds"
-    printf ',"findings":{"critical":%s,"moderate":%s}' "$critical" "$moderate"
-    [[ -n "$input_tokens" ]] && printf ',"input_tokens":%s' "$input_tokens"
-    [[ -n "$output_tokens" ]] && printf ',"output_tokens":%s' "$output_tokens"
-    [[ -n "$cache_tokens" ]] && printf ',"cache_read_tokens":%s' "$cache_tokens"
-    [[ "$gate_runs" -gt 0 ]] && printf ',"gate_runs":%s,"gate_seconds":%s' "$gate_runs" "$gate_seconds"
-    [[ -n "$context_gate_executed" ]] && printf ',"context_gate_executed":%s' "$context_gate_executed"
-    [[ -n "$context_requested" ]] && printf ',"context_requested":%s' "$context_requested"
-    [[ -n "$context_skipped" ]] && printf ',"context_skipped":%s' "$context_skipped"
-    [[ -n "$sources_searched" ]] && printf ',"sources_searched":%s' "$sources_searched"
-    [[ -n "$items_returned" ]] && printf ',"items_returned":%s' "$items_returned"
-    [[ -n "$estimated_tokens_returned" ]] && printf ',"estimated_tokens_returned":%s' "$estimated_tokens_returned"
-    [[ -n "$items_inspected" ]] && printf ',"items_inspected":%s' "$items_inspected"
-    [[ -n "$cache_hits" ]] && printf ',"context_cache_hits":%s' "$cache_hits"
-    [[ -n "$cache_misses" ]] && printf ',"context_cache_misses":%s' "$cache_misses"
-    [[ -n "$retrieval_seconds" ]] && printf ',"retrieval_seconds":%s' "$retrieval_seconds"
-    [[ -n "$graph_hits" ]] && printf ',"graph_hits":%s' "$graph_hits"
-    [[ -n "$graph_misses" ]] && printf ',"graph_misses":%s' "$graph_misses"
-    [[ -n "$items_from_graph" ]] && printf ',"items_from_graph":%s' "$items_from_graph"
-    [[ -n "$items_from_search" ]] && printf ',"items_from_search":%s' "$items_from_search"
-    [[ -n "$files_avoided" ]] && printf ',"files_avoided":%s' "$files_avoided"
-    [[ -n "$review" ]] && printf ',"review":%s' "$review"
-    printf '}\n'
-  } >>"$store"
-
-  printf '%s\n' "$store"
-  return 0
 }
 
 self_test() {

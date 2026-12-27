@@ -5,9 +5,9 @@ const TOOLS: &[(&str, &str)] = &[
     ("ai-test-checks", "5180795a3a29ebc436f73cd7e3c51ac54735584e"),
     (
         "ai-agent-metrics",
-        "ecb1e4966ffe3e98ec11d83be2da04215ddac973",
+        "f36a5e39d135f6ed04f93cd564e6534c26c0074e",
     ),
-    ("ai-team", "1fe9ab5438a7685152354d6038eea9a49fce8ce4"),
+    ("ai-team", "fa406d676b5b0616ecc2ff3ebeaa71bcd144604c"),
     (
         "ai-agent-policy",
         "d18579189b05cdf1af524ab94534c53dcb8e3870",

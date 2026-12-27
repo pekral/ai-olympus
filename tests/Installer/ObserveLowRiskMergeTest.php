@@ -4,11 +4,6 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-function observeLowRiskMergeScript(): string
-{
-    return dirname(__DIR__, 2) . '/commands/_shared/observe-low-risk-merge.sh';
-}
-
 /**
  * @param list<string> $arguments
  * @param array<string, string|\Stringable|false>|null $environment
@@ -16,7 +11,7 @@ function observeLowRiskMergeScript(): string
 function observeLowRiskMergeProcess(array $arguments, ?array $environment = null): Process
 {
     return new Process([
-        '/bin/bash', observeLowRiskMergeScript(), ...$arguments,
+        getenv('HOME') . '/.local/share/ai-olympus/bin/ai-agent-metrics', 'observe-merge', ...$arguments,
     ], env: $environment);
 }
 
