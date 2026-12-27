@@ -68,7 +68,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## AI Olympus repository maintenance
 
-These instructions apply only to development of this repository. Use `composer build` for automatic PHP fixes. It synchronizes the installer files, runs the configured fixers, and runs the full checks. When a PHP checker or CI reports an automatically fixable error, run this script instead of manually applying formatting fixes or invoking individual fixers. Fix any remaining errors and rerun the build until it passes.
+During the Rust migration, run `make rust-fmt` before pushing and `make rust-check` for the native installer. GitHub Actions checks component integration and Composer installation. The legacy PHP suite remains available locally through `composer build`.
 
 This repository-specific correction step may run when a checker or CI reports an error, and it takes precedence over the deferred-gate timing above. It is never required before a push: this repository has CI, so CI is the check after a push. The pre-merge quality gate still applies.
 

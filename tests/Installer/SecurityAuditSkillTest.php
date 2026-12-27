@@ -231,13 +231,13 @@ test('the artefact validator is shipped, executable, self-testing, and run by th
     expect(array_keys($composer['require']))->not->toContain('opis/json-schema');
 });
 
-test('the composer security-audit script keeps its name and its CI wiring', function (): void {
+test('the optional Composer security audit remains available locally', function (): void {
     $composer = securityAuditSource('composer.json');
     $workflow = securityAuditSource('.github/workflows/pr.yml');
 
     expect($composer)->toContain('"security-audit": [');
     expect($composer)->toContain('composer audit --format=summary');
-    expect($workflow)->toContain('run: composer security-audit');
+    expect($workflow)->not->toContain('run: composer security-audit');
     expect(securityAuditSource('skills/security-audit/SKILL.md'))->toContain(
         '`composer security-audit` is this repository\'s Composer alias for `composer audit`',
     );

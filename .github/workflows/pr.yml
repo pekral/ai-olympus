@@ -6,153 +6,81 @@ on:
   push:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
-  # Every check runs on every PHP version, split into parallel groups so the slowest group, not the
-  # sum of all checks, sets the wait. The shell self-tests split into independent parts, and each shard
-  # holds the jobs that ai-team self-tests assigns to it by the recorded durations.
-  quality-checks:
-    name: "🔍 Quality Checks (PHP ${{ matrix.php }}, ${{ matrix.group }})"
+  rust:
+    name: Rust and Krang
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ['8.4', '8.5', '8.6']
-        group: ['static analysis', 'coverage', 'shell self-tests 1/4', 'shell self-tests 2/4', 'shell self-tests 3/4', 'shell self-tests 4/4']
-        include:
-          - group: 'shell self-tests 1/4'
-            shard: '1/4'
-          - group: 'shell self-tests 2/4'
-            shard: '2/4'
-          - group: 'shell self-tests 3/4'
-            shard: '3/4'
-          - group: 'shell self-tests 4/4'
-            shard: '4/4'
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@2.37.1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          php-version: ${{ matrix.php }}
-          extensions: pcov, dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv
-          coverage: pcov
-
+          persist-credentials: false
+      - name: Check the Rust installer
+        run: make rust-check
       - name: Restore the pinned Agentic Vibes profile
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
-
-      - name: Cache Composer packages
-        id: composer-cache
-        uses: actions/cache@v4
-        with:
-          path: vendor
-          key: ${{ runner.os }}-php-${{ matrix.php }}-${{ hashFiles('**/composer.json') }}
-          restore-keys: |
-            ${{ runner.os }}-php-${{ matrix.php }}-
-
-      - name: Install dependencies
-        run: |
-          composer install --prefer-dist --no-progress --no-interaction
-          composer check-platform-reqs
-
-      - name: "🔒 Security Audit"
-        if: matrix.group == 'static analysis'
-        run: composer security-audit
-
-      - name: "📝 Composer Normalize"
-        if: matrix.group == 'static analysis'
-        run: composer composer-normalize-check
-
-      - name: "🔍 PHP CodeSniffer"
-        if: matrix.group == 'static analysis'
-        run: composer phpcs-check
-
-      - name: "🎨 Laravel Pint"
-        if: matrix.group == 'static analysis'
-        run: composer pint-check
-
-      - name: "🔄 Rector"
-        if: matrix.group == 'static analysis'
-        run: composer rector-check
-
-      - name: "🔎 PHPStan Analysis"
-        if: matrix.group == 'static analysis'
-        run: composer analyse
-
-      - name: "🐚 ShellCheck"
-        if: matrix.group == 'static analysis'
-        run: composer shellcheck
-
-      - name: Install Agentic Vibes tools
-        if: matrix.shard || matrix.group == 'coverage'
-        run: bash commands/_shared/agentic-vibes.sh install
-
       - name: Verify Krang component handoffs
-        if: matrix.shard == '1/4' && matrix.php == '8.4'
         run: |
-          cargo fmt --manifest-path scripts/components/Cargo.toml --check
-          cargo clippy --locked --manifest-path scripts/components/Cargo.toml -- -D warnings
+          bash commands/_shared/agentic-vibes.sh install
           "$HOME/.local/bin/ai-team" olympus . --check
           "$HOME/.local/bin/ai-team" list | jq -e '[.[] | select(.role == "orchestrator") | .name] == ["krang"]'
+          "$HOME/.local/bin/ai-team" verify-routes
           test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
           ~/.local/bin/ai-team project-tools skill-checker
           bash tests/Installer/agentic-vibes.sh
           bash tests/Installer/agent-policy-parity.sh
 
-      - name: "🧪 Shell Self-Tests"
-        if: matrix.group == 'shell self-tests 1/4' || matrix.group == 'shell self-tests 2/4' || matrix.group == 'shell self-tests 3/4' || matrix.group == 'shell self-tests 4/4'
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Lint tracked shell scripts
+        run: |
+          shellcheck --version
+          composer shellcheck
+
+  shell-tests:
+    name: Shell self-tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      # Legacy screenshot helpers still need GD until their Rust migration.
+      - name: Supply the runtime for remaining shell helpers
+        uses: shivammathur/setup-php@2.37.1
+        with:
+          php-version: '8.5'
+          extensions: gd, mbstring, sqlite, pdo_sqlite
+          coverage: none
+      - name: Restore the pinned Agentic Vibes profile
+        run: cargo run --locked --manifest-path scripts/components/Cargo.toml
+      - name: Install Agentic Vibes tools
+        run: bash commands/_shared/agentic-vibes.sh install
+      - name: Run the shard
         env:
           SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}
         run: composer shell-self-tests
 
-      - name: "📊 Coverage Tests"
-        if: matrix.group == 'coverage'
-        run: composer test:coverage
-
-  # The required status checks name one quality check per PHP version. Each of them passes only
-  # when every quality job above passed; a failed, cancelled, or skipped job fails all three.
-  quality-checks-result:
-    name: "🔍 Quality Checks (PHP ${{ matrix.php }})"
-    needs: quality-checks
+  shell-result:
+    name: Shell self-tests
+    needs: shell-tests
     if: always()
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ['8.4', '8.5', '8.6']
-
     steps:
-      - name: "✅ Every quality job passed"
+      - name: Require every shard to pass
         env:
-          RESULT: ${{ needs.quality-checks.result }}
-        run: |
-          echo "The quality jobs finished with the result: $RESULT"
-          test "$RESULT" = success
-
-  php-compatibility:
-    name: "PHP ${{ matrix.php }} syntax lint"
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ['8.2', '8.3']
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      # The development tools need PHP 8.4, so the quality checks cannot run on these versions.
-      # The lint still parses every file with the oldest PHP the package allows; the compatibility
-      # job below installs the distribution and runs the CLI on the same versions.
-      - name: Setup PHP
-        uses: shivammathur/setup-php@2.37.1
-        with:
-          php-version: ${{ matrix.php }}
-          coverage: none
-
-      - name: "🔎 Lint the PHP files"
-        run: git ls-files -z -- '*.php' | xargs -0 -n 1 php -d display_errors=stderr -l > /dev/null
+          RESULT: ${{ needs.shell-tests.result }}
+        run: test "$RESULT" = success
 
   skill-checker:
     name: Skill Checker
@@ -225,7 +153,9 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@2.37.1

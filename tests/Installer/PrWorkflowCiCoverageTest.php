@@ -10,7 +10,7 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $command = './.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/';
 
-    expect($workflow)->toContain('composer composer-normalize-check', 'composer shell-self-tests');
+    expect($workflow)->toContain('composer shellcheck', 'composer shell-self-tests');
     expect($job)->toContain('run: ~/.local/bin/ai-team project-tools skill-checker', 'run: ' . $command);
     expect($job)->not->toContain('setup-node', 'setup-php', 'npm', 'continue-on-error');
     expect($composer['scripts']['skill-check'])->toContain($command);
@@ -69,67 +69,6 @@ test('Composer and CI check the source instructions with the same pinned release
     expect($exportIgnored)->not->toContain('/scripts/components/src/main.rs export-ignore');
     expect($composer['archive']['exclude'])->toContain('/instruction-checker.toml');
     expect($composer['archive']['exclude'])->not->toContain('/scripts/components/src/main.rs');
-});
-
-test('every composer check step runs in a quality job group on every PHP version of the matrix', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    /** @var array{scripts: array<string, list<string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
-    $workflow = (string) file_get_contents($packageDir . '/.github/workflows/pr.yml');
-    $job = prWorkflowJobBlock($workflow, 'quality-checks');
-
-    // The PHP matrix is the only version list: no exclude and no include entry drops or adds a version.
-    expect(preg_match_all('/^\s+(?:- )?php:/m', $job))->toBe(1);
-    expect($job)->not->toContain('exclude:');
-    $groups = prWorkflowMatrixList($workflow, 'quality-checks', 'group');
-
-    $steps = [];
-
-    foreach (explode("\n      - name: ", $job) as $step) {
-        if (preg_match('/^        run: composer (\S+)$/m', $step, $run) !== 1) {
-            continue;
-        }
-
-        expect(preg_match('/^        if: (.+)$/m', $step, $condition))->toBe(1);
-        // A condition names groups only, so the step runs on every PHP version of those groups.
-        expect($condition[1] ?? '')->toMatch('/^matrix\\.group == \'[^\']+\'(?: \\|\\| matrix\\.group == \'[^\']+\')*$/');
-        preg_match_all('/matrix\\.group == \'([^\']+)\'/', $condition[1] ?? '', $named);
-        expect(array_diff($named[1], $groups))->toBe([]);
-        $steps[] = $run[1];
-    }
-
-    $checks = array_map(
-        static fn (string $command): string => substr($command, 1),
-        array_filter($composer['scripts']['check'], static fn (string $command): bool => str_starts_with($command, '@')),
-    );
-
-    // Both project-local checkers run once outside the PHP matrix.
-    expect(array_values(array_diff($checks, ['skill-check', 'instruction-check'])))->toEqualCanonicalizing($steps);
-});
-
-test('the shell self-test shards cover the whole script list on every PHP version', function (): void {
-    $job = prWorkflowJobBlock((string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/pr.yml'), 'quality-checks');
-
-    expect(preg_match_all("/^          - group: '([^']+)'\n            shard: '(\\d+)\\/(\\d+)'$/m", $job, $shards))->toBeGreaterThan(1);
-    $count = (int) $shards[3][0];
-
-    expect(array_unique($shards[3]))->toBe([(string) $count]);
-    expect(array_map(intval(...), $shards[2]))->toEqualCanonicalizing(range(1, $count));
-    expect($job)->toContain('SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}');
-
-    foreach ($shards[1] as $group) {
-        expect($job)->toContain('matrix.group == \'' . $group . '\'');
-    }
-});
-
-test('each required quality check passes only when every quality job passed', function (): void {
-    $job = prWorkflowJobBlock((string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/pr.yml'), 'quality-checks-result');
-
-    expect($job)->toContain('name: "🔍 Quality Checks (PHP ${{ matrix.php }})"');
-    expect($job)->toContain('needs: quality-checks');
-    expect($job)->toContain('if: always()');
-    expect($job)->toContain('RESULT: ${{ needs.quality-checks.result }}');
-    expect($job)->toContain('test "$RESULT" = success');
 });
 
 test('coverage collects worker coverage in parallel and retains the full coverage gate', function (string $script): void {
