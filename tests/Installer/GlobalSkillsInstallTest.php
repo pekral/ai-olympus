@@ -226,7 +226,7 @@ function recordInstalledReviewMetrics(string $directory, string $consumer, int $
 
     $store = $consumer . "/metrics-{$number}.jsonl";
     $metrics = [
-        'bash', $directory . '/record-metrics.sh', '--initial-tier', 'STANDARD', '--final-tier', 'STANDARD',
+        TEST_AI_TEAM_BINARY, 'record-metrics', $directory, '--initial-tier', 'STANDARD', '--final-tier', 'STANDARD',
         '--status', 'success', '--review-state', $state, '--store', $store,
     ];
     (new Process($metrics, $consumer))->mustRun();

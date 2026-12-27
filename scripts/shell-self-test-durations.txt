@@ -62,7 +62,6 @@
 4 skills/merge-github-pr/scripts/wide-merge-preflight.sh
 3 commands/_shared/discover-fixers.sh
 3 commands/_shared/feedback-loop.sh
-3 commands/_shared/record-metrics.sh
 3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh
 2 skills/_shared/check-cr-header.sh scenarios

@@ -342,9 +342,8 @@ test('the review requires evidence for every finding and keeps an unverified sec
 });
 
 test('the run metrics store the review-loop counts and codes, never their content', function (): void {
-    expect(reviewQualityGateFile('commands/_shared/record-metrics.sh'))
-        ->toContain('if ! review_json="$("$HERE/review-state.sh" evaluate --state "$value" 2>/dev/null)"; then')
-        ->toContain('printf \'ok    %-54s\\n\' \'review-loop counters are stored as counts and codes\'');
+    expect(reviewQualityGateFile('commands/_shared/orchestration/review-review-state.inc'))
+        ->toContain('~/.local/bin/ai-team record-metrics <commands>/_shared --review-state <file>');
 
     expect(reviewQualityGateFile('commands/_shared/krang-workflow.inc'))
         ->toContain('plus `--review-state <path>` for the loop state `leonardo` named in its handoff');

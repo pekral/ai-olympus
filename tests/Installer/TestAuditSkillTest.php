@@ -20,23 +20,19 @@ test('test-audit ships authoring, cr, and audit modes with the audit on explicit
 });
 
 test('the network proxy scan is shipped, self-testing, and documented at the test-audit entry point', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/test-audit/scripts/network-proxy-scan.sh';
     $skill = testAuditRead('skills/test-audit/SKILL.md');
 
-    expect(is_file($script))->toBeTrue()
-        ->and(is_executable($script))->toBeTrue()
-        ->and((string) file_get_contents($script))->toContain('network-proxy-scan.php')
-        ->toContain('network-proxy-suite-scan.php')
-        ->and($skill)->toContain('## Network proxy scan')
-        ->and($skill)->toContain('network-proxy-scan.sh --test <test-file>')
+    expect($skill)->toContain('## Network proxy scan')
+        ->toContain('~/.local/bin/ai-test-checks network-proxy --test <test-file>')
+        ->toContain('~/.local/bin/ai-test-checks network-proxy --suite --')
+        ->toContain('AI_OLYMPUS_NETWORK_PROXY_TRACE')
         ->and($skill)->toContain('network-proxy-suite-scan.php -- vendor/bin/pest')
         ->toContain('PreparationStarted` and `Finished`')
         ->toContain('test=unattributed')
         ->and($skill)->toContain('Exit `4` means the command passed but the proxy recorded a request.');
 });
 
-test('the network proxy scan ships the synchronous queue fixture used by its shell self-test', function (): void {
+test('the network proxy scan ships the synchronous queue fixture used by its Composer self-test', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $fixture = $packageDir . '/tests/Fixtures/test-audit-network/sync-queue-outbound.php';
 

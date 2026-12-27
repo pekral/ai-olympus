@@ -365,7 +365,7 @@ Three stages used to be agent dispatches whose whole job was to run commands and
 
 Handoffs are structured and bounded (`~/.local/bin/ai-team check-handoff <commands>/_shared`, default 600 prose-equivalent words): decisions and artifact paths, never a diff, test output, or a quoted prior handoff. A handoff is re-read by every later stage, so anything it carries is re-tokenised once per stage.
 
-Each completed run appends counts to a local metrics store outside the repository (`commands/_shared/record-metrics.sh`, summarised by `composer olympus -- stats`). It holds tiers, outcomes, dispatch and escalation counts, review rounds, and finding counts — never source, diffs, prompts, tracker text, branch names, or URLs.
+Each completed run appends counts to a local metrics store outside the repository (`~/.local/bin/ai-team record-metrics <commands>/_shared`, summarised by `composer olympus -- stats`). It holds tiers, outcomes, dispatch and escalation counts, review rounds, and finding counts — never source, diffs, prompts, tracker text, branch names, or URLs.
 
 ## Context-efficient orchestration (the default)
 

@@ -156,9 +156,7 @@ test('review-only mode decides the carry-forward with the script before it dispa
         ->toContain('one `outbound-request` audit line for each entry of its `reads` list.')
         ->toContain('`<commands>/_shared/review-carry-forward.sh decide` (*Review-only mode* step 2;')
         ->toContain('`Review carried forward` when review-only mode carried every linked review without a reviewer dispatch');
-    expect(codexPackageHelper(reviewCarryForwardSource('codex/agents/krang.toml'), 'commands/_shared/record-metrics.sh'))->toBe(
-        '.codex/commands/_shared/record-metrics.sh',
-    );
+    expect(reviewCarryForwardSource('codex/agents/krang.toml'))->toContain('~/.local/bin/ai-team record-metrics .codex/commands/_shared');
     expect(codexPackageHelper(reviewCarryForwardSource('codex/agents/krang.toml'), 'commands/_shared/review-carry-forward.sh'))->toBe(
         '.codex/commands/_shared/review-carry-forward.sh',
     );
