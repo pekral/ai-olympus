@@ -286,7 +286,7 @@ gate_quality_policy() {
       check_ids="$(printf '%s' "$check_ids" | jq -c --arg id "cache-$index" '. + [$id]')"
       index=$((index + 1))
     done
-    for command in "${GATE_FRESH_COMMANDS[@]}"; do
+    for command in ${GATE_FRESH_COMMANDS[@]+"${GATE_FRESH_COMMANDS[@]}"}; do
       check_ids="$(printf '%s' "$check_ids" | jq -c --arg id "fresh-$index" '. + [$id]')"
       index=$((index + 1))
     done
@@ -298,7 +298,7 @@ gate_quality_policy() {
       printf 'cwd = "."\ntimeout_seconds = 3600\nkind = "cacheable"\n'
       index=$((index + 1))
     done
-    for command in "${GATE_FRESH_COMMANDS[@]}"; do
+    for command in ${GATE_FRESH_COMMANDS[@]+"${GATE_FRESH_COMMANDS[@]}"}; do
       printf '\n[checks.fresh-%s]\nargv = ' "$index"
       validate_command "$command" | jq -R . | jq -sc .
       printf 'cwd = "."\ntimeout_seconds = 3600\nkind = "fresh"\n'

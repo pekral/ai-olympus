@@ -59,10 +59,17 @@ if run replay "$base" "$work/traces" --tier FAST --tracker no > "$work/result"; 
 jq -e '.data.steps[0] | .id=="integrity" and .exit==1' "$work/result"
 printf '#[ignore]\nfn exercise() {}\n' > tests/example.rs
 git commit -qam ignored
-code=0
-bash "$root/skills/_shared/test-integrity.sh" scan --base "$base" --head "$(git rev-parse HEAD)" > "$work/scan" || code=$?
-[[ "$code" == 5 ]]
-grep -Fx $'candidate\ttest-skipped\ttests/example.rs\t1' "$work/scan"
+assert_ignored_test() {
+  local code=0
+  bash "$root/skills/_shared/test-integrity.sh" scan --base "$base" --head "$(git rev-parse HEAD)" > "$work/scan" || code=$?
+  [[ "$code" == 5 ]]
+  grep -Fx $'candidate\ttest-skipped\ttests/example.rs\t1' "$work/scan"
+}
+assert_ignored_test
+printf '\0binary' > image.bin
+git add image.bin
+git commit -qm binary
+assert_ignored_test
 node "$shared/agent-telemetry.cjs" record <<'JSON'
 {"run":"fixture","id":"a","agent":"donatello","model":"small","phase":"implementation","iteration":1,"attempt":1,"start":1,"end":10,"outcome":"passed"}
 JSON
@@ -89,3 +96,8 @@ bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" | jq -e '.stat
 mv "$HOME/.ai-quality-gate" "$work/old-store"
 if bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" > "$work/verify"; then exit 1; fi
 jq -e '.status=="stale"' "$work/verify"
+sed 's/"gate-fresh":\["php --version"\]/"gate-fresh":[]/' composer.json > next.json
+mv next.json composer.json
+git commit -qam no-fresh
+git update-ref refs/remotes/origin/master HEAD
+bash "$shared/run-gate.sh" --tier full | jq -e '.status=="passed" and .fresh==[]'
