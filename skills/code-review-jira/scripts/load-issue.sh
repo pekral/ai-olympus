@@ -26,7 +26,7 @@
 #     "descriptionAssignmentText": "<descriptionText without the Original assignment block>",
 #     "descriptionOriginalText": "<the text of the Original assignment block>" | null,
 #         (the last block counts as the original only when everything before it is the shape
-#          update-description.sh writes, per description-shape.jq; otherwise descriptionOriginalText
+#          ~/.local/bin/ai-team jira-rewrite <skills> writes, per ai-team jira-description; otherwise descriptionOriginalText
 #          is null and descriptionAssignmentText is the whole descriptionText)
 #     "descriptionSections": [ { "title", "text" } ],
 #     "descriptionMediaRefs": [ { "adfId", "altText", "attachmentId" } ],
@@ -67,8 +67,8 @@
 #   - The three assignment fields follow rules/compound-engineering/assignment.md *The shape in a JIRA
 #     description*. When the last top-level node of the description is an expand titled exactly
 #     `Original assignment` or `Původní zadání`, and every node before it is the shape
-#     update-description.sh writes (one opening paragraph, then collapsed sections with a title of
-#     the fixed list of one language, per description-shape.jq), that block is the preserved
+#     ~/.local/bin/ai-team jira-rewrite <skills> writes (one opening paragraph, then collapsed sections with a title of
+#     the fixed list of one language, per ai-team jira-description), that block is the preserved
 #     original: `descriptionOriginalText` is its content, and `descriptionAssignmentText` and
 #     `descriptionSections` leave it out. Without such a block `descriptionOriginalText` is null and
 #     `descriptionAssignmentText` equals `descriptionText`. `descriptionSections` lists every other
@@ -145,7 +145,6 @@
 set -euo pipefail
 
 PROG="${0##*/}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat >&2 <<'EOF'
@@ -619,13 +618,17 @@ if [[ -n "$SUBTASK_KEYS" ]]; then
   done <<< "$SUBTASK_KEYS"
 fi
 
-DOC="$(printf '%s\n' "$VIEW_JSON" "$COMMENTS_JSON" "$SUBTASK_DETAILS" | jq -n -L "$SCRIPT_DIR" \
+# Classify all descriptions in one call. Only the exact writer shape separates a preserved original.
+WRITTEN="$(printf '%s\n' "$VIEW_JSON" "$SUBTASK_DETAILS" | jq -cn '
+  input as $view | input as $tasks
+  | ($tasks | map_values(.view.fields.description)) + {"": $view.fields.description}
+' | "$HOME/.local/bin/ai-team" jira-description originals)"
+DOC="$(printf '%s\n' "$VIEW_JSON" "$COMMENTS_JSON" "$SUBTASK_DETAILS" "$WRITTEN" | jq -n \
   --arg key "$KEY" \
   --arg host "$HOST" \
   --arg contentHost "$CONTENT_HOST" \
   --arg devField "$DEV_FIELD" \
   --argjson commentsFetched "$COMMENTS_FETCHED" '
-include "description-shape";
 
 def tryParseTrimEnd:
   . as $s
@@ -775,10 +778,10 @@ def commentsComplete($fetched; $list; $fields):
 def viewCommentIdx:
   ((.comment.comments // []) | map({ key: ((.id // "") | tostring), value: { body: .body, created: .created, visibility: (.visibility.value // null), author: .author, parentId: .parentId, parentField: has("parentId") } }) | from_entries);
 
-def description($attachments):
+def description($attachments; $written):
   . as $doc
   | (if type == "object" then (.content // []) else [] end) as $nodes
-  | (if $nodes | hasWrittenShape then $nodes[-1] else null end) as $original
+  | (if $written then $nodes[-1] else null end) as $original
   | (if $original == null then $nodes else $nodes[:-1] end) as $own
   | (if $doc == null then "" else ($doc | adfPlain) end) as $text
   | { descriptionAdf: $doc, descriptionText: $text, descriptionMediaRefs: mediaRefs($attachments),
@@ -787,7 +790,7 @@ def description($attachments):
       descriptionSections: [$own[] | select(type == "object" and .type == "expand")
         | {title: (.attrs.title // ""), text: ({type:"doc", content:(.content // [])} | adfPlain)}] };
 
-input as $view | input as $commentsResp | input as $subtaskDetails
+input as $view | input as $commentsResp | input as $subtaskDetails | input as $written
 | ($view.fields // {}) as $f
 | ($f.attachment // []) as $att
 | ($f.subtasks // []) as $sub
@@ -878,7 +881,7 @@ input as $view | input as $commentsResp | input as $subtaskDetails
             author: (if (.author | type) == "object" then (.author.displayName // null) else .author end),
             created: (.created // null)
           })) end)
-        } + ($sdesc | description($sf.attachment // [])))),
+        } + ($sdesc | description($sf.attachment // []; $written[$st.key])))),
     comments: ($commentsResp.comments // [] | map(commentOut($viewCommentIdx; $att))),
     commentsComplete: commentsComplete($commentsFetched; $commentsResp.comments // []; $f),
     reportTimelineComplete: ($commentsFetched == true and ($f.comment.total | type) == "number"
@@ -905,7 +908,7 @@ input as $view | input as $commentsResp | input as $subtaskDetails
     } end),
     attachmentSite: (if $contentHost == "" then null else $contentHost end),
     pullRequests: []
-  } + ($desc | description($att))
+  } + ($desc | description($att; $written[""]))
 | .attachmentsFetch = (if ((.attachments | length) + ([.subtasks[].attachments[]] | length)) > 0
     then "skills/code-review-jira/scripts/download-attachments.sh " + $key
     else null end)

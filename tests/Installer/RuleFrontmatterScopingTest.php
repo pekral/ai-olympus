@@ -633,7 +633,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the sentence on the duties of every transition helper takes singular verbs (issue #688, review round 1).
         // Re-baselined: the original run binds screenshot publication and operator edits to the public API (#712).
         // Re-baselined: *Issue Description Format* points an assignment to the JIRA shape and a rewrite to
-        // `update-description.sh`, never a raw `acli jira workitem edit` (issue #713).
+        // `~/.local/bin/ai-team jira-rewrite <skills>`, never a raw `acli jira workitem edit` (issue #713).
         // Issue #678 moved the cited command assets. The rule body otherwise matches the previous revision.
         // Re-baselined: a CR summary is known by its shape and its final marker block, not by a byline (#712).
         // Re-baselined: a command names a shipped script as `<skills>/_shared/<name>`, the installed copy (#749).
@@ -642,7 +642,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
         // Re-baselined: ai-team now projects comments from the same ADF-aware Jira loader.
         // Jira document preparation and the four authorized transitions use ai-team with the installed skills directory.
-        'rules/jira/general.md' => '4d1780f1e4036cf91050275125d46a83f05da70d32b49d818c61986643b30a89',
+        'rules/jira/general.md' => '42e1edd68a9028d316e8f69b9f719e4b61c9ac5554f328490979337f109e676c',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history
