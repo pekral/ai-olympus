@@ -17,12 +17,9 @@ test('every deterministic orchestration helper is shipped, executable, and self-
         'check-handoff',
         'implementation-handoff',
         'memory-read',
-        'render-report',
         'record-metrics',
         'run-gate',
         'verify-gate',
-        'gate-context',
-        'pack-context',
     ];
 
     foreach ($helpers as $helper) {
@@ -205,27 +202,15 @@ test('the initial implementation consumes the versioned result before advancing 
 
 test('the routine report is rendered from run data, and april is reserved for real writing', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $renderer = (string) file_get_contents($packageDir . '/commands/_shared/render-report.sh');
     $april = (string) file_get_contents($packageDir . '/agents/april.md');
     $krang = krangContractText();
 
-    expect($renderer)->toContain('\'a completed run renders every known field\'');
-    expect($renderer)->toContain('\'a failed run reports the failure, not a success\'');
-    expect($renderer)->toContain('\'observed public batch steps render in English\'');
-    expect($renderer)->toContain('\'observed public batch steps render in Czech\'');
-    expect($renderer)->toContain('\'absent or malformed batch steps claim no work\'');
-    // A line reading "PR: none" is noise; an absent fact is simply absent.
-    expect($renderer)->toContain('\'absent fields render no empty lines\'');
-
-    // The report follows the assignment's language. An unsupported language escalates rather than
-    // silently emitting English onto a tracker — which is what @rules/reports/general.md forbids.
-    expect($renderer)->toContain('\'the report renders in the assignment language\'');
-    expect($renderer)->toContain('\'an unsupported language escalates rather than guessing\'');
+    expect($april)->toContain('~/.local/bin/ai-team render-report');
 
     // april states where the boundary is, and krang routes around it.
     expect($april)->toContain('## When a model is warranted — and when a template is');
     expect($april)->toContain('you are not dispatched for it');
-    expect($krang)->toContain('<commands>/_shared/render-report.sh');
+    expect($krang)->toContain('~/.local/bin/ai-team render-report');
     expect($krang)->toContain('**The completion report is rendered, not written by a model, and it goes to the user only.**');
     expect($krang)->toContain('**This is the run\'s one tracker report, and it is final.**');
     expect($krang)->toContain('state `tracker-report: deferred`');
@@ -260,7 +245,7 @@ test('krang records the run metrics that make the next tuning decision evidence-
 test('krang may run the context relevance gate it is told to run first', function (): void {
     $krang = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc');
 
-    expect($krang)->toMatch('/^Bash is granted for one purpose:.*`<commands>\/_shared\/gate-context\.sh`/m');
+    expect($krang)->toMatch('/^Bash is granted for one purpose:.*`~\/.local\/bin\/ai-team gate-context`/m');
 });
 
 test('the deterministic helpers are mapped for Codex, not only for Claude Code', function (): void {

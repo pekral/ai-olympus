@@ -125,7 +125,7 @@ test('the surviving slash command installs into the Claude Code project director
         expect(is_file($root . '/.codex/commands/do-it.md'))->toBeTrue();
         expect(is_file($root . '/.codex/commands/merge-next-issue.md'))->toBeTrue();
         expect(is_file($root . '/.codex/commands/_shared/krang-workflow.inc'))->toBeTrue();
-        expect(is_file($root . '/.codex/commands/_shared/select-next-issue.sh'))->toBeTrue();
+        expect(is_file($root . '/.codex/commands/_shared/orchestration/merge-next-issue.inc'))->toBeTrue();
         expect(is_file($root . '/.agents/skills/verify-merge-readiness/SKILL.md'))->toBeTrue();
         expect(is_file($root . '/.agents/skills/do-it/SKILL.md'))->toBeTrue();
         expect(is_file($root . '/.agents/skills/merge-next-issue/SKILL.md'))->toBeTrue();

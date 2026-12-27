@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 74818ca769310589ecbd54a012cde6027642876dcbdc13ad4e39fe1d73172985
+    fingerprint: 2f079826c1d297a77888893fd9847da086016b346383e1d295c23e401250c204
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -554,7 +554,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: d129c03070e19d1093e82fd658cceadaa7db51761d1f13e8db1ee8a85a71eb08
+    fingerprint: a81905b4828e3c802f0cc74f789d3407ce91aedb80b6d1e35996fbb76178c8df
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -709,7 +709,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 6b8dde1fde1f6eaca16825cdf2315b5142d682b26cbd446324bfa06decd74b51
+    fingerprint: d93cdf8a58977a52754b102a011db3b91b6eb6890f3f0b01c755017aeffe663d
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -985,11 +985,6 @@ suppress:
     path: commands/_shared/propose-prevention.sh
     line: 521
     fingerprint: d1082401484ac31890ee6d8eabbb381ad074a8710bcda5a45537184485ec5d4f
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/render-report.sh
-    line: 222
-    fingerprint: 9ce68e7a0d007e1dcf43543aafcb39284c489cc5c247066e7f74d5889801eabc
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh

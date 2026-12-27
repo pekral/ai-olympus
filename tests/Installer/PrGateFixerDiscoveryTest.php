@@ -128,9 +128,7 @@ test('krang discovers the fixers once, proposes the key through one pull request
 });
 
 test('claude code and codex both carry the pr-gate rule', function (): void {
-    expect(codexPackageHelper(packageSource('codex/agents/krang.toml'), 'skills/_shared/order-work-queue.sh'))->toBe(
-        '.agents/skills/_shared/order-work-queue.sh',
-    );
+    expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('~/.local/bin/ai-team queue order');
     expect(codexPackageHelper(packageSource('codex/agents/krang.toml'), 'commands/_shared/discover-fixers.sh'))->toBe(
         '.codex/commands/_shared/discover-fixers.sh',
     );
