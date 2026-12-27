@@ -23,7 +23,7 @@ composer olympus -- install --force
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
-Once you trust the Composer plugin, it installs AI Code Graph and AI Context Packer in the project's `.tools/` directory and checks them on subsequent installs and updates. [Supported platforms and offline behaviour](docs/installation.md#automatic-installation-via-composer-plugin).
+Once you trust the Composer plugin, it installs AI Instruction Checker, AI Code Graph and AI Context Packer in the project's `.tools/` directory and checks them on subsequent installs and updates. [Supported platforms and offline behaviour](docs/installation.md#automatic-installation-via-composer-plugin).
 
 ## Why AI Olympus
 
@@ -212,7 +212,7 @@ composer analyse             # PHPStan
 composer security-audit      # dependency audit
 ```
 
-Run `composer instruction-check` to check the source instructions and agents. Composer installs AI Instruction Checker 0.2.0 in `.tools/` on first use. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `sh install-instruction-checker.sh --replace` to upgrade.
+Run `composer instruction-check` to check the source instructions and agents. Composer verifies AI Instruction Checker 0.2.0 in `.tools/` and installs or updates it as needed. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `sh install-instruction-checker.sh --replace` to upgrade.
 
 In a source checkout, run `bash commands/_shared/context-tools.sh ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
 

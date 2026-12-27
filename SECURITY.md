@@ -35,7 +35,7 @@ composer config allow-plugins.pekral/ai-olympus true     # then grant trust manu
 
 ### Auto-install hook
 
-Allowing `pekral/ai-olympus` enables its `post-install-cmd` and `post-update-cmd` hooks. They check AI Code Graph and AI Context Packer in the project's `.tools/` directory. When the pair is missing or outdated, the bundled installer downloads pinned releases from GitHub over HTTPS. It checks SHA-256 digests of the archives and executables before running either tool. Set `COMPOSER_DISABLE_NETWORK=1` for offline use.
+Allowing `pekral/ai-olympus` enables its `post-install-cmd` and `post-update-cmd` hooks. They check AI Instruction Checker, AI Code Graph and AI Context Packer in the project's `.tools/` directory. The bundled installers download missing or outdated tools from pinned GitHub releases over HTTPS and check the SHA-256 digest of every executable before running it. They also verify both context tool archives. Set `COMPOSER_DISABLE_NETWORK=1` for offline use.
 
 Automatic replacement of rules, skills and agents requires a separate opt-in in your project's `composer.json`:
 

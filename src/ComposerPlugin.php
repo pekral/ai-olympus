@@ -53,7 +53,7 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
 
     public function runInstaller(): void
     {
-        self::ensureContextTools();
+        self::ensureTools();
 
         if (!$this->isAutoInstallEnabled()) {
             return;
@@ -62,22 +62,24 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
         Installer::run(['ai-olympus', 'install', '--force']);
     }
 
-    public static function ensureContextTools(?string $projectRoot = null): void
+    public static function ensureTools(?string $projectRoot = null): void
     {
-        if (function_exists('proc_open')) {
-            $process = proc_open(
-                ['bash', __DIR__ . '/../commands/_shared/context-tools.sh', 'ensure'],
-                [],
-                $pipes,
-                $projectRoot,
-            );
+        $installers = [
+            'AI Instruction Checker unavailable.' => ['sh', __DIR__ . '/../install-instruction-checker.sh', '--ensure'],
+            'Native context tools unavailable. Built-in tools remain available.' => ['bash', __DIR__ . '/../commands/_shared/context-tools.sh', 'ensure'],
+        ];
 
-            if (is_resource($process) && proc_close($process) === 0) {
-                return;
+        foreach ($installers as $warning => $command) {
+            if (function_exists('proc_open')) {
+                $process = proc_open($command, [], $pipes, $projectRoot);
+
+                if (is_resource($process) && proc_close($process) === 0) {
+                    continue;
+                }
             }
-        }
 
-        fwrite(STDERR, 'AI Olympus: native context tools unavailable. Built-in tools remain available. Retry with composer olympus -- install.' . PHP_EOL);
+            fwrite(STDERR, 'AI Olympus: ' . $warning . ' Retry with composer olympus -- install.' . PHP_EOL);
+        }
     }
 
     /**

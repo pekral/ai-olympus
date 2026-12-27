@@ -24,7 +24,7 @@ final class OlympusCommand extends BaseCommand
                 $status = Installer::run($argv);
 
                 if ($status === 0 && (InstallerPath::normalizeCliArguments($argv)[1] ?? null) === 'install') {
-                    ComposerPlugin::ensureContextTools(InstallerPath::resolveProjectRoot());
+                    ComposerPlugin::ensureTools(InstallerPath::resolveProjectRoot());
                 }
 
                 return $status;

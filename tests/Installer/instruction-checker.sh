@@ -49,6 +49,29 @@ reject test-installer.sh 'Unexpected CLI version.'
 test -f executed
 
 rm downloaded "$dest"
+cp original "$dest"
+if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+grep -F 'Refusing to overwrite' log
+cmp original "$dest"
+test ! -e downloaded
+rm "$dest"
+if COMPOSER_DISABLE_NETWORK=1 sh "$installer" --ensure >log 2>&1; then exit 1; fi
+grep -F 'Composer disabled network access' log
+test ! -e downloaded
+(
+    mkdir collision
+    cd collision
+    git init -q
+    mkdir .tools
+    echo private >.tools/ai-code-graph
+    cp ../fixture .
+    for _ in 1 2; do
+        if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+        grep -F 'Binary SHA-256 mismatch.' log
+        if git check-ignore -q .tools/ai-code-graph; then exit 1; fi
+        grep -qx private .tools/ai-code-graph
+    done
+)
 ln -s ../original "$dest"
 reject "$installer" 'Refusing a symbolic link'
 test -L "$dest"
