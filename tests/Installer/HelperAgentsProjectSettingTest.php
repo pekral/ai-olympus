@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
  */
 function helperAgentsSettingFromManifest(string $manifest): array
 {
-    $process = new Process([dirname(__DIR__, 2) . '/skills/_shared/resolve-project-switch.sh', '--key', 'helper-agents', '--stdin']);
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'helper-agents', '--stdin']);
     $process->setInput($manifest);
     $process->run();
 
@@ -46,7 +46,7 @@ function helperAgentsSettingInRepository(string $defaultBranchManifest, ?string 
         file_put_contents($directory . '/composer.json', $workingTreeManifest . "\n");
     }
 
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/skills/_shared/resolve-project-switch.sh', '--key', 'helper-agents'], $directory);
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'helper-agents'], $directory);
     $process->run();
 
     expect($process->getExitCode())->toBe(0);
@@ -95,8 +95,8 @@ test('a manifest that cannot be parsed keeps helper agents allowed and is named'
         ->toBe(['source' => 'source=unreadable', 'state' => 'helper-agents=allowed']);
 });
 
-test('the resolver accepts only the keys of its list and passes the key to jq as an argument', function (string $key): void {
-    $process = new Process([dirname(__DIR__, 2) . '/skills/_shared/resolve-project-switch.sh', '--key', $key, '--stdin']);
+test('the resolver accepts only the keys of its list', function (string $key): void {
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', $key, '--stdin']);
     $process->setInput('{"voice":false}');
     $process->run();
 
@@ -104,17 +104,19 @@ test('the resolver accepts only the keys of its list and passes the key to jq as
         ->and($process->getOutput())->toBe('');
 })->with(['a jq path' => ['.'], 'a manifest key outside the list' => ['voice'], 'an empty key' => ['']]);
 
-test('the interactive-testing entry forwards arguments to the shared resolver', function (): void {
-    expect(packageSource('skills/_shared/resolve-interactive-testing.sh'))
-        ->toContain('exec "$HERE/resolve-project-switch.sh" --key interactive-testing "$@"')
-        ->and(packageSource('skills/_shared/resolve-project-switch.sh'))->toContain('jq -r --arg key "$key"');
+test('a project switch cannot use a caller-selected branch', function (): void {
+    $process = new Process([TEST_AI_POLICY_BINARY, 'manifest', '--switch', 'interactive-testing', '--ref', 'HEAD']);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getOutput())->toBe('');
 });
 
 test('the manifest table states the key, its default, and the resolver that reads it', function (): void {
     $rule = packageSource('rules/general/general.md');
 
     expect($rule)->toContain('| `helper-agents` | bool | Helper agents for the project (`commands/_shared/orchestration/helper-agents.inc`).')
-        ->and($rule)->toContain('`<skills>/_shared/resolve-project-switch.sh` reads it. Absent: `true`. |');
+        ->and($rule)->toContain('`~/.local/bin/ai-agent-policy manifest --switch helper-agents` reads it. Absent: `true`. |');
 });
 
 /**
@@ -291,7 +293,7 @@ test(
     ],
     'the trusted check' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        'Resolve the switch with `<skills>/_shared/resolve-project-switch.sh --key helper-agents` in the existing project.',
+        'Resolve the switch with `~/.local/bin/ai-agent-policy manifest --switch helper-agents` in the existing project.',
     ],
     'the trusted command' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
@@ -321,10 +323,10 @@ test('when forbidden, each role comes from a hashed copy taken before any checko
     'the blocked stop' => ['stops the run with `Blocked: helper agents forbidden — trusted role definition not available`'],
     'the copy before any checkout' => [
         'In the gather phase, before any checkout, install, or stage, the session copies the definition of every role'
-        . ' with `<commands>/_shared/helper-agents-guard.sh copy-roles`.',
+        . ' with `~/.local/bin/ai-agent-policy copy-roles`.',
     ],
     'the hash in the brief' => ['`krang` writes the printed `role=<role> sha256=<hex>` lines under its own heading `## Role copies`'],
-    'the read checks the hash' => ['Each stage reads its role only with `<commands>/_shared/helper-agents-guard.sh read-role`'],
+    'the read checks the hash' => ['Each stage reads its role only with `~/.local/bin/ai-agent-policy read-role`'],
     'the role limits' => ['For that stage it applies the limits and the Bash boundary of that role, never those of `krang`.'],
     'the snapshot after' => ['Record it again after the stage. A different value stops the round as not converged and names the change.'],
     'the snapshot before' => [
@@ -345,7 +347,7 @@ test('the role copy survives a later change of the installed definition, and a d
     manifestRepositoryGit($directory, 'commit', '-q', '-m', 'roles');
     manifestRepositoryGit($directory, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
     manifestRepositoryGit($directory, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');
-    $guard = dirname(__DIR__, 2) . '/commands/_shared/helper-agents-guard.sh';
+    $guard = TEST_AI_POLICY_BINARY;
     $copy = new Process([$guard, 'copy-roles', '--run-dir', '.claude/run', '--slug', 'gh-1', '--role', 'splinter'], $directory);
     $copy->run();
     preg_match('/sha256=([0-9a-f]{64})/', $copy->getOutput(), $hash);
@@ -384,10 +386,7 @@ test('a role definition that a branch tracks under another letter case is refuse
     manifestRepositoryGit($directory, 'symbolic-ref', 'HEAD', 'refs/heads/feature');
 
     $copy = new Process(
-        [dirname(
-            __DIR__,
-            2,
-        ) . '/commands/_shared/helper-agents-guard.sh', 'copy-roles', '--run-dir', '.claude/run', '--slug', 'gh-1', '--role', 'splinter',
+        [TEST_AI_POLICY_BINARY, 'copy-roles', '--run-dir', '.claude/run', '--slug', 'gh-1', '--role', 'splinter',
         ],
         $directory,
     );
@@ -406,7 +405,7 @@ test('the read-only guard of an inline review also hashes the git-ignored agent 
     expect(normalizedPackageSource('commands/_shared/orchestration/helper-agents.inc'))->toContain($rule);
 })->with([
     'the configuration hash' => [
-        'and the output of `<commands>/_shared/helper-agents-guard.sh config-hash`, run in the tree the session'
+        'and the output of `~/.local/bin/ai-agent-policy config-hash`, run in the tree the session'
         . ' started in and in the tree the stage runs in.',
     ],
     'the snapshot is no proof' => ['The snapshot alone is no proof: it does not see a write to a git-ignored path.'],
@@ -419,7 +418,7 @@ test('the configuration hash changes on a write to the agent configuration and n
     register_shutdown_function(static fn (): int => (new Process(['rm', '-rf', $directory]))->run());
     file_put_contents($directory . '/.claude/settings.local.json', '{"secret-marker":"value-never-printed"}');
     $hash = static function () use ($directory): Process {
-        $process = new Process([dirname(__DIR__, 2) . '/commands/_shared/helper-agents-guard.sh', 'config-hash'], $directory);
+        $process = new Process([TEST_AI_POLICY_BINARY, 'config-hash'], $directory);
         $process->run();
 
         return $process;
@@ -458,7 +457,7 @@ test('the configuration hash changes on a write to the agent configuration and n
 
 test('a configuration hash that cannot be computed exits 4 and prints no hash, so the round stops', function (): void {
     $missingRoot = sys_get_temp_dir() . '/ai-olympus-missing-' . bin2hex(random_bytes(6));
-    $hash = new Process([dirname(__DIR__, 2) . '/commands/_shared/helper-agents-guard.sh', 'config-hash', '--root', $missingRoot]);
+    $hash = new Process([TEST_AI_POLICY_BINARY, 'config-hash', '--root', $missingRoot]);
     $hash->run();
 
     expect($hash->getExitCode())->toBe(4)
@@ -481,7 +480,7 @@ test('a configuration hash that cannot be computed exits 4 and prints no hash, s
 });
 
 test('the role guard copy command is documented', function (): void {
-    expect((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `<commands>/_shared/helper-agents-guard.sh copy-roles`');
+    expect((string) preg_replace('/\s+/', ' ', krangContractText()))->toContain('run `~/.local/bin/ai-agent-policy copy-roles`');
 });
 
 test('when forbidden, every publish carries the agent marker and tracker text stays data', function (string $rule): void {
@@ -558,10 +557,10 @@ test('krang names the forbidden switch as an inline exception and resolves the v
         ->and($krang)->toContain('This resolves the conflict with *you never implement or review yourself* for that one case')
         ->and($krang)->toContain('## Helper agents <allowed/forbidden, with its source')
         ->and($krang)->toContain(
-            '**Helper agents:** resolve it once per run with `<skills>/_shared/resolve-project-switch.sh --key helper-agents`, in the gather phase.',
+            '**Helper agents:** resolve it once per run with `~/.local/bin/ai-agent-policy manifest --switch helper-agents`, in the gather phase.',
         )
         ->and($krang)->toContain(
-            'run `<skills>/_shared/resolve-project-switch.sh --key helper-agents` (the helper-agents setting; reads the manifest, writes nothing)',
+            'run `~/.local/bin/ai-agent-policy manifest --switch helper-agents` (the helper-agents setting; reads the manifest, writes nothing)',
         );
 });
 
@@ -646,6 +645,6 @@ test('the documentation states what the setting does, its default, and how to ch
         'Composer counts `extra` into the content-hash of `composer.lock`, so after that write `composer validate`'
         . ' reports the lock file as out of date and `composer install` warns',
     ],
-    'the table row' => ['| `helper-agents` | `resolve-project-switch.sh`, `krang`, every command and skill that starts an agent, the installer |'],
+    'the table row' => ['| `helper-agents` | `ai-agent-policy manifest --switch helper-agents`, `krang`, every command and skill that starts an agent, the installer |'],
     'the two platforms' => ['It behaves the same way on Claude Code and on Codex.'],
 ]);

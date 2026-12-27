@@ -142,3 +142,101 @@ fn preparation_reads_configured_labels_only_from_the_default_branch() {
         );
     }
 }
+
+#[test]
+fn trusted_switches_apply_in_a_bare_repository() {
+    let root = std::env::temp_dir().join(format!("olympus-switch-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let p = Project(root);
+    p.git(&["init", "-q"]);
+    fs::write(
+        p.0.join("composer.json"),
+        r#"{"extra":{"ai-olympus":{"helper-agents":false,"interactive-testing":true}}}"#,
+    )
+    .unwrap();
+    p.git(&["add", "composer.json"]);
+    p.git(&["commit", "-qm", "fixture"]);
+    p.git(&["update-ref", "refs/remotes/origin/stable", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/stable",
+    ]);
+    p.git(&["config", "core.bare", "true"]);
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    for (name, expected) in [
+        ("helper-agents", "forbidden"),
+        ("interactive-testing", "on"),
+    ] {
+        let out = Command::new(&policy)
+            .current_dir(p.0.join(".git"))
+            .args(["manifest", "--switch", name])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!("{name}={expected}\nsource=manifest\n")
+        );
+    }
+}
+
+#[test]
+fn security_delivery_is_bound_to_the_revision() {
+    let engine = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    for (revision, code) in [("a".repeat(40), 0), ("b".repeat(40), 3), ("a".repeat(8), 3)] {
+        let mut child = Command::new(&engine)
+            .arg("security-delivery")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let data=r#"{"summary":"security: owned by leonardo","head_sha":"HEAD","delivered_sha":"REVIEW"}"#.replace("HEAD",&"a".repeat(40)).replace("REVIEW",&revision);
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.status.code(), Some(code));
+        assert!(result.stdout.is_empty());
+    }
+}
+
+#[test]
+fn junit_rows_are_atomic_and_safe_to_split() {
+    let root = std::env::temp_dir().join(format!("olympus-junit-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let p = Project(root);
+    let read = |xml: &str| {
+        let path = p.0.join("report.xml");
+        fs::write(&path, xml).unwrap();
+        Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-test-checks"),
+        )
+        .args(["junit", "--root", "/project"])
+        .arg(path)
+        .output()
+        .unwrap()
+    };
+    let report = read(
+        r#"<testsuite><testcase file="/project/test.rs::sum" name="add&#9;two"><failure message="mismatch">expected 3</failure></testcase></testsuite>"#,
+    );
+    assert!(report.status.success());
+    assert_eq!(
+        report.stdout,
+        b"failed\ttest.rs\tadd two\tmismatch | expected 3\n"
+    );
+    for xml in ["<testsuite><testcase/>", "<!DOCTYPE test><testcase/>"] {
+        let result = read(xml);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(result.stdout.is_empty());
+    }
+}

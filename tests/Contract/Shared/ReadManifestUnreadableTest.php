@@ -105,8 +105,8 @@ function manifestCallers(): array
             'not-verified: default-branch manifest',
         ],
         'plan-parallel' => ['parallel', '', "a|STANDARD||f\n", 'stderr', 'composer.json on'],
-        'resolve-interactive-testing' => ['skills/_shared/resolve-interactive-testing.sh', '', '', 'stderr', 'composer.json on'],
-        'resolve-project-switch helper-agents' => ['skills/_shared/resolve-project-switch.sh', '--key helper-agents', '', 'stderr', 'composer.json on'],
+        'resolve-interactive-testing' => ['manifest', '--switch interactive-testing', '', 'stderr', 'composer.json on'],
+        'resolve-project-switch helper-agents' => ['manifest', '--switch helper-agents', '', 'stderr', 'composer.json on'],
         'resolve-voice' => ['voice', '', '', 'stderr', 'composer.json on'],
         'run-fast-checks' => ['commands/_shared/run-fast-checks.sh', '', '', 'stdout', 'cannot be read as a manifest'],
         'run-validation (project-commands)' => [

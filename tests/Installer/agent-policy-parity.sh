@@ -270,7 +270,7 @@ self_test() {
   chmod 700 "$cfg/.claude/rules/closed"
   check 'a directory it cannot read exits 4 and prints no hash' "$([[ $rc -eq 4 && -z "$out" ]] && echo yes || echo no)"
 
-  [[ "$failed" -eq 0 ]] && echo "helper-agents-guard.sh self-test passed"
+  [[ "$failed" -eq 0 ]] && echo "ai-agent-policy role checks passed"
   return "$failed"
 }
-self_test
+"$SELF" self-test && self_test

@@ -1795,10 +1795,10 @@ MD
       jq '.summary = "0 Critical · 1 Moderate" | del(.delivered_sha)' "$tmp/delivery.json" >"$tmp/inline-delivery.json"
       mv "$tmp/inline-delivery.json" "$tmp/delivery.json"
     fi
-    php "$HERE/../security-delivery.php" <"$tmp/delivery.json"
+    "$HOME/.local/bin/ai-review-engine" security-delivery <"$tmp/delivery.json"
     for alteration in '.findings[0].disposition.reason = "changed"' '.verified_dispositions = []' '.findings[0].severity = "critical"' '.findings[0].s2.result = "unknown"' '.findings[0].s3.result = "met"'; do
       jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-refused.json"
-      if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+      if "$HOME/.local/bin/ai-review-engine" security-delivery <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
     done
     POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$(jq '.type = "security"' <<<"$f_typed")]"
     [[ "$rc" == 1 && ! -s "$tmp/review.calls" ]]
@@ -1811,9 +1811,9 @@ MD
     if [[ "$origin" == splinter ]]; then
       for alteration in 'del(.findings)' '.findings = null' '.findings = []'; do
         jq "$alteration" "$tmp/delivery.json" >"$tmp/delivery-empty.json"
-        php "$HERE/../security-delivery.php" <"$tmp/delivery-empty.json"
+        "$HOME/.local/bin/ai-review-engine" security-delivery <"$tmp/delivery-empty.json"
         jq '.delivered_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$tmp/delivery-empty.json" >"$tmp/delivery-refused.json"
-        if php "$HERE/../security-delivery.php" <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
+        if "$HOME/.local/bin/ai-review-engine" security-delivery <"$tmp/delivery-refused.json"; then return 1; else [[ $? == 3 ]]; fi
       done
     fi
   }

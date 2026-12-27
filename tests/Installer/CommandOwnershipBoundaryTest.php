@@ -44,7 +44,7 @@ test(
     'a merge accepts a delegated security delivery only for the exact head SHA being merged',
     function (string $summary, array $evidence, int $expected): void {
         $process = new Process(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php'],
+            [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'security-delivery'],
             input: json_encode(['summary' => $summary, ...$evidence], JSON_THROW_ON_ERROR),
         );
 
@@ -128,16 +128,21 @@ test(
     ],
 ]);
 
-test('the security delivery adapter compares no dates', function (): void {
-    $adapter = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php');
+test('matching delivery dates cannot authorize a different revision', function (): void {
+    $record = [
+        'summary' => 'security: owned by leonardo',
+        'head_sha' => str_repeat('a', 40),
+        'delivered_sha' => str_repeat('b', 40),
+        'head_date' => '2025-01-01',
+        'delivered_date' => '2025-01-01',
+    ];
+    $process = new Process([dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'security-delivery'], input: json_encode($record, JSON_THROW_ON_ERROR));
 
-    expect($adapter)->not->toContain('head_date')
-        ->and($adapter)->not->toContain('delivered_date')
-        ->and($adapter)->not->toContain('DateTime');
+    expect($process->run())->toBe(3);
 });
 
 test('an invalid security delivery input keeps the merge closed', function (string $input): void {
-    $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/commands/_shared/security-delivery.php'], input: $input);
+    $process = new Process([dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'security-delivery'], input: $input);
 
     expect($process->run())->toBe(3);
 })->with([
@@ -150,7 +155,7 @@ test('the merge uses the loaded delivery parser and adapter after API access ver
     $section = (string) strstr(packageSource('commands/_shared/security-delivery.inc'), '## Trusted executable');
 
     expect($section)->toContain('Reuse the successful API access result')
-        ->toContain('php <commands>/_shared/security-delivery.php')
+        ->toContain('~/.local/bin/ai-review-engine security-delivery')
         ->toContain('<skills>/_shared/extract-findings.sh')
         ->toContain('<skills>/_shared/cr-header.sh')
         ->toContain('take `delivered_sha` from the `revision` value they print.')
