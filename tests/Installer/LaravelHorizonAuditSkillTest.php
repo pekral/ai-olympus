@@ -18,7 +18,7 @@ test('laravel-horizon-audit ships as a layout A skill that other skills can invo
     expect($skill)->toContain('description: "Use when auditing the Laravel Horizon, Redis queue, job, process-manager, and monitoring configuration');
     expect($skill)->toContain("license: MIT\n");
     expect($skill)->toContain('author: "Petr Král (pekral.cz)"');
-    expect(packageSource('docs/skills.md'))->toContain('| [`laravel-horizon-audit`](../skills/laravel-horizon-audit/) |');
+    expect(packageSource('docs/skills.md'))->toContain('| ' . teamSkillLink('laravel-horizon-audit') . ' |');
 });
 
 test('laravel-horizon-audit is classified as a skill the code review does not run', function (): void {

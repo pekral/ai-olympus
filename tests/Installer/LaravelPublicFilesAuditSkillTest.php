@@ -27,7 +27,7 @@ test('laravel-public-files-audit ships as a skill with its catalog row (issue #5
     expect($skill)->toContain("name: laravel-public-files-audit\n")
         ->and($skill)->toContain("license: MIT\n")
         ->and($skill)->toContain('author: "Petr Král (pekral.cz)"')
-        ->and($catalog)->toContain('| [`laravel-public-files-audit`](../skills/laravel-public-files-audit/) |')
+        ->and($catalog)->toContain('| ' . teamSkillLink('laravel-public-files-audit') . ' |')
         ->and($catalog)->toContain('| [Security](#security) | ' . preg_match_all('/^\| \[`/m', $security) . ' |');
 });
 

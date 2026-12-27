@@ -210,6 +210,6 @@ test('the allow-list is a default-branch manifest key and the package lists the 
         ->toContain('- **The only suppression path is the default-branch allow-list:**');
     expect(historyExposureSource('skills/security-audit/SKILL.md'))
         ->toContain('- `@skills/git-history-exposure-audit/SKILL.md` reads the git history and the GitHub texts');
-    expect(historyExposureSource('docs/skills.md'))->toContain('| [`git-history-exposure-audit`](../skills/git-history-exposure-audit/) |');
+    expect(historyExposureSource('docs/skills.md'))->toContain('| ' . teamSkillLink('git-history-exposure-audit') . ' |');
     expect(historyExposureSource('commands/_shared/gate-context.sh'))->toContain('(security-review|security-audit|git-history-exposure-audit)');
 });

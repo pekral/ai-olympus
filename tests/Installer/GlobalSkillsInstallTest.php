@@ -235,7 +235,14 @@ function recordInstalledReviewMetrics(string $directory, string $consumer, int $
 }
 
 test('review state and derived metrics use the same canonical jq modules in every distribution', function (): void {
-    globalSkillsRunInstall(['--global'], seedHome: null, assert: function (array $result): void {
+    $engine = getenv('HOME') . '/.local/bin/ai-review-engine';
+    $seedEngine = static function (string $home) use ($engine): void {
+        installerEnsureDirectory($home . '/.local/bin');
+        $target = $home . '/.local/bin/ai-review-engine';
+        expect(copy($engine, $target))->toBeTrue();
+        expect(chmod($target, 0700))->toBeTrue();
+    };
+    globalSkillsRunInstall(['--global'], seedHome: $seedEngine, assert: function (array $result): void {
         $root = $result['root'];
         (new Process(['git', 'init', '-q'], $root))->mustRun();
         $commit = ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-qm', 'base'];
