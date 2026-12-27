@@ -459,7 +459,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/merge-github-pr/references/low-risk-observation.md
     line: 0
-    fingerprint: 3735765d25b3d1d14760eeba82a50e35268874cbf2750dd696c69ae6dfa6f501
+    fingerprint: 345ee7f9ac12f92cad5c682ed0e5a102277daf70c624e84c894905cf0a3a279d
     reason: "The test integrity guide cites the merge policy. Observation applies only to candidates for the low-risk merge path."
   - id: REF_DEPTH
     path: skills/resolve-issue/SKILL.md
