@@ -1410,3 +1410,168 @@ fn role_handoffs_keep_evidence_external_and_verify_the_ledger() {
             && report.contains("reference the log path instead")
     );
 }
+
+#[test]
+fn installed_network_scan_rejects_and_redacts_a_loopback_request() {
+    use std::io::Read;
+    if std::env::var_os("OLYMPUS_TEST_PROXY_CHILD").is_some() {
+        let url = std::env::var("AI_OLYMPUS_NETWORK_PROXY").unwrap();
+        assert!(url.starts_with("http://127.0.0.1:"));
+        let mut client =
+            std::net::TcpStream::connect(url.strip_prefix("http://").unwrap()).unwrap();
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        client
+            .write_all(b"GET http://fixture.invalid/private-path HTTP/1.1\r\n\r\n")
+            .unwrap();
+        let mut status = [0; 12];
+        client.read_exact(&mut status).unwrap();
+        assert_eq!(&status, b"HTTP/1.1 502");
+        return;
+    }
+    let output = Command::new(
+        std::env::home_dir()
+            .unwrap()
+            .join(".local/bin/ai-test-checks"),
+    )
+    .args(["network-proxy", "--test", "B", "--previous", "A", "--"])
+    .arg(std::env::current_exe().unwrap())
+    .args([
+        "--exact",
+        "installed_network_scan_rejects_and_redacts_a_loopback_request",
+    ])
+    .env("OLYMPUS_TEST_PROXY_CHILD", "1")
+    .output()
+    .unwrap();
+    assert_eq!(output.status.code(), Some(4), "{output:?}");
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("test=B host=fixture.invalid previous=A"));
+    assert!(!report.contains("private-path"));
+}
+
+#[test]
+fn orchestration_metrics_store_only_typed_counts_and_verified_review_totals() {
+    let root = Project(std::env::temp_dir().join(format!("metrics-run-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    let dir = &root.0;
+    for (name, body) in [
+        (
+            "gate-full.json",
+            r#"{"tier":"full","duration_seconds":120}"#,
+        ),
+        ("gate-pr.json", r#"{"tier":"pr","duration_seconds":30}"#),
+        ("gate-broken.json", r#"{"tier":"pr"}"#),
+        ("review-broken.json", r#"{"schema":1}"#),
+        (
+            "review.json",
+            r#"{"schema":1,"repo":"acme/shop","pr":7,"iteration":1,"max_iterations":3,"blocking_threshold":"critical","status":"open","escalation_reason":null,"revision":"1111111111111111111111111111111111111111","scope":null,"findings":[{"schema":2,"finding_id":"r-0123456789abcdef","repo":"acme/shop","pr":7,"revision":"1111111111111111111111111111111111111111","time":"2026-10-01T10:00:00Z","category":"rules/php/core-standards","cause_key":"structure","severity":"medium","security":false,"file":"src/Foo/Bar.php","line":3,"description":"Copied step","impact":"drift","evidence":"rule-violation \u2014 copied","recommendation":"extract it","status":"new"}],"deferrals":[],"transitions":[{"iteration":1,"finding_id":"r-0123456789abcdef","from":null,"to":"new","actor":"reviewer"}],"rounds":[{"iteration":1,"revision":"1111111111111111111111111111111111111111","new":1,"confirmed":0,"resolved":0,"dismissed":0,"reopened":0,"needs_verification":0,"remaining_blocking":1,"verdict":"continue"}]}"#,
+        ),
+    ] {
+        fs::write(dir.join(name), body).unwrap();
+    }
+    let store = dir.join("metrics.jsonl");
+    let binary = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let helpers = std::env::current_dir().unwrap().join("commands/_shared");
+    for (expected, input) in [
+        (
+            0,
+            "--initial-tier FAST --final-tier FAST --status success --agent-dispatches 1",
+        ),
+        (
+            0,
+            "--initial-tier FAST --final-tier CRITICAL --status success --agent-dispatches 3 --escalated-dispatches 2 --review-rounds 1 --critical 1 --moderate 2",
+        ),
+        (
+            0,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --gate-record gate-full.json --gate-record gate-pr.json",
+        ),
+        (
+            1,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --gate-record gate-broken.json",
+        ),
+        (
+            0,
+            "--initial-tier FAST --final-tier FAST --status success --context-gate-executed 2 --context-requested 1 --context-skipped 1 --sources-searched 2 --items-returned 3 --estimated-tokens-returned 900",
+        ),
+        (
+            0,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --items-inspected 12 --context-cache-hits 1 --context-cache-misses 0 --retrieval-seconds 41",
+        ),
+        (
+            0,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --review-state review.json",
+        ),
+        (
+            1,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --review-state review-broken.json",
+        ),
+        (
+            0,
+            "--initial-tier STANDARD --final-tier STANDARD --status success --graph-hits 1 --graph-misses 2 --items-from-graph 4 --items-from-search 3 --files-avoided 35",
+        ),
+        (
+            1,
+            "--initial-tier FAST --final-tier FAST --status success --files-avoided many",
+        ),
+        (
+            1,
+            "--initial-tier FAST --final-tier FAST --status success --items-returned some",
+        ),
+        (1, "--initial-tier HOT --final-tier FAST --status success"),
+        (1, "--initial-tier FAST --final-tier FAST --status vibes"),
+        (
+            1,
+            "--initial-tier FAST --final-tier FAST --status success --agent-dispatches many",
+        ),
+        (
+            1,
+            "--initial-tier FAST --final-tier FAST --status success --branch feature/secret",
+        ),
+        (
+            1,
+            "--review-stdin yes --initial-tier FAST --final-tier FAST --status success",
+        ),
+    ] {
+        let out = Command::new(&binary)
+            .arg("record-metrics")
+            .arg(&helpers)
+            .args(input.split_ascii_whitespace())
+            .arg("--store")
+            .arg(&store)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{input} {out:?}");
+    }
+    let text = fs::read_to_string(&store).unwrap();
+    assert_eq!(text.lines().count(), 7);
+    for marker in [
+        "branch",
+        "diff",
+        "prompt",
+        "http",
+        "Bar.php",
+        "acme/shop",
+        "Copied step",
+        "private",
+        "r-0123456789abcdef",
+    ] {
+        assert!(!text.contains(marker), "{marker}");
+    }
+    let query = r#"length==7 and .[0].input_tokens==null
+        and (.[2]|.gate_runs==2 and .gate_seconds==150)
+        and (.[3]|.context_gate_executed==2 and .context_requested==1 and .context_skipped==1 and .sources_searched==2 and .items_returned==3 and .estimated_tokens_returned==900)
+        and (.[4]|.items_inspected==12 and .context_cache_hits==1 and .context_cache_misses==0 and .retrieval_seconds==41)
+        and .[5].review=={iterations:1,new_per_iteration:[1],new:1,confirmed:0,resolved:0,dismissed:0,reopened:0,deferred:0,needs_verification:0,remaining_blocking:1,result:"open",escalation_reason:null}
+        and (.[6]|.graph_hits==1 and .graph_misses==2 and .items_from_graph==4 and .items_from_search==3 and .files_avoided==35)"#;
+    assert!(
+        Command::new("jq")
+            .args(["-se", query])
+            .arg(store)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

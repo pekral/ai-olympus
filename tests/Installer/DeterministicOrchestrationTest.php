@@ -15,7 +15,6 @@ test('every deterministic orchestration helper is shipped, executable, and self-
     $helpers = [
         'run-validation',
         'memory-read',
-        'record-metrics',
         'run-gate',
         'verify-gate',
     ];
@@ -203,27 +202,10 @@ test('the routine report is rendered from run data, and april is reserved for re
     expect($krang)->not->toContain('publish its output through the canonical `upsert-comment.sh` wrapper');
 });
 
-test('metrics are persisted as counts only, outside the repository', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $recorder = (string) file_get_contents($packageDir . '/commands/_shared/record-metrics.sh');
-
-    expect($recorder)->toContain('PRIVACY — what is never written');
-    expect($recorder)->toContain('AI_OLYMPUS_HOME');
-
-    // Asserted rather than promised: the self-test greps the written store for anything that could
-    // identify the work, and refuses an unknown flag so a caller cannot smuggle a field in.
-    expect($recorder)->toContain('\'no task content is persisted\'');
-    expect($recorder)->toContain('\'an unknown flag is refused\'');
-    expect($recorder)->toContain('\'token fields are optional\'');
-
-    // The store is JSONL so two runs finishing at once cannot lose each other's entry.
-    expect($recorder)->toContain('\'every stored line is valid JSON\'');
-});
-
 test('krang records the run metrics that make the next tuning decision evidence-based', function (): void {
     $krang = krangContractText();
 
-    expect($krang)->toContain('<commands>/_shared/record-metrics.sh');
+    expect($krang)->toContain('~/.local/bin/ai-team record-metrics <commands>/_shared');
     expect($krang)->toContain('It writes counts only — never source, diffs, prompts, tracker text, branch names, or URLs');
     expect($krang)->toContain('composer olympus -- stats --last=7d');
 });
@@ -274,8 +256,6 @@ test('the context relevance gate decides cheaply and defaults to false', functio
 
     expect($classifier)->toContain('"$HOME/.local/bin/ai-team" vocabulary AUTH_RE');
 
-    $recorder = (string) file_get_contents($packageDir . '/commands/_shared/record-metrics.sh');
-    expect($recorder)->toContain('\'context gate counters are stored as counts\'');
     expect(krangContractText())->toContain('`--context-gate-executed`, `--context-requested`, `--context-skipped`');
 });
 
