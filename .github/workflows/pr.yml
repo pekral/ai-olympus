@@ -227,14 +227,18 @@ jobs:
           cd "$RUNNER_TEMP/ai-olympus-consumer"
           composer install --no-dev --prefer-dist --no-interaction --no-progress
           tools=vendor/pekral/ai-olympus/commands/_shared/context-tools.sh
+          checker=./.tools/ai-instruction-checker
+          test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           bash "$tools" status
           if [[ "${{ matrix.php }}" == 8.4 ]]; then
             echo '/custom' >.tools/.gitignore
             printf 'stale' >.tools/ai-context-packer
+            printf 'stale' >"$checker"
             composer update --lock --no-dev --no-interaction --no-progress
+            test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
             bash "$tools" status
-            grep -qx /custom .tools/.gitignore
-            printf '/ai-code-graph\n/ai-context-packer\n' >>.tools/.gitignore
+            test "$(cat .tools/.gitignore)" = /custom
+            printf '/ai-code-graph\n/ai-context-packer\n/ai-instruction-checker\n' >>.tools/.gitignore
           fi
           (
             helper="$PWD/$tools"
@@ -250,16 +254,20 @@ jobs:
           git init -q
           git check-ignore -q .tools/ai-code-graph
           git check-ignore -q .tools/ai-context-packer
+          git check-ignore -q "$checker"
           if [[ "${{ matrix.php }}" == 8.4 ]]; then
-            rm .tools/ai-code-graph
+            rm .tools/ai-code-graph "$checker"
             composer install --no-dev --no-interaction --no-progress
+            test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
             bash "$tools" status
             printf 'stale' >.tools/ai-context-packer
+            printf 'stale' >"$checker"
           fi
           composer check-platform-reqs --no-dev
           test ! -e vendor/bin/ai-olympus
           test ! -e vendor/bin/cockpit
           composer olympus -- install --force
+          test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
@@ -286,8 +294,9 @@ jobs:
           test ! -f "$HOME/.claude/settings.json"
           rm .claude/skills/resolve-issue/SKILL.md
           composer config --json extra.ai-olympus.auto-install true
-          rm .tools/ai-context-packer
+          rm .tools/ai-context-packer "$checker"
           composer update --lock --no-dev --no-interaction --no-progress
+          test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test ! -f "$HOME/.claude/settings.json"

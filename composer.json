@@ -87,7 +87,6 @@
       "/assets/social-preview.png",
       "/assets/social-preview.svg",
       "/docs",
-      "/install-instruction-checker.sh",
       "/instruction-checker.toml",
       "/install-skill-checker.sh",
       "/llms.txt",
@@ -199,7 +198,7 @@
       "echo \"✅ All fixes completed!\""
     ],
     "instruction-check": [
-      "test -x ./.tools/ai-instruction-checker || sh install-instruction-checker.sh",
+      "sh install-instruction-checker.sh --ensure",
       "test \"$(./.tools/ai-instruction-checker --version)\" = \"ai-instruction-checker 0.2.0\" || { echo \"Run sh install-instruction-checker.sh --replace to upgrade AI Instruction Checker.\" >&2; exit 1; }",
       "./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github"
     ],
