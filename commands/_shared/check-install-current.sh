@@ -53,7 +53,7 @@
 set -euo pipefail
 
 PROG="${0##*/}"
-FIX_COMMAND='vendor/bin/ai-olympus install --force'
+FIX_COMMAND='composer olympus -- install --force'
 MAX_LISTED=20
 
 usage() {
@@ -210,7 +210,7 @@ self_test() {
 
   printf 'flow v1\n' >"$project/.claude/command-support/_shared/orchestration/review-only-mode.inc"
   expect 'an older shared workflow stops the command' "$project" 3 '.claude/command-support/_shared/orchestration/review-only-mode.inc' --commands .claude/command-support
-  expect 'the stop names the repair command' "$project" 3 "vendor/bin/ai-olympus install --force" --commands .claude/command-support
+  expect 'the stop names the repair command' "$project" 3 "composer olympus -- install --force" --commands .claude/command-support
   cp "$package/commands/_shared/orchestration/review-only-mode.inc" "$project/.claude/command-support/_shared/orchestration/"
 
   rm "$project/.claude/commands/report-code-review.md"

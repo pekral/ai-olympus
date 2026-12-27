@@ -26,5 +26,5 @@ test('the CI matrices cover every PHP version from the composer.json minimum', f
 test('the syntax lint job covers every tracked PHP file, the skill scripts and the CLI included', function (): void {
     $workflow = (string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/pr.yml');
 
-    expect($workflow)->toContain('git ls-files -z -- \'*.php\' \'bin/*\' | xargs -0 -n 1 php');
+    expect($workflow)->toContain('git ls-files -z -- \'*.php\' | xargs -0 -n 1 php');
 });

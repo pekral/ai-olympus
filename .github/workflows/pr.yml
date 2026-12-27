@@ -133,7 +133,7 @@ jobs:
           coverage: none
 
       - name: "🔎 Lint the PHP files"
-        run: git ls-files -z -- '*.php' 'bin/*' | xargs -0 -n 1 php -d display_errors=stderr -l > /dev/null
+        run: git ls-files -z -- '*.php' | xargs -0 -n 1 php -d display_errors=stderr -l > /dev/null
 
   skill-checker:
     name: Skill Checker
@@ -212,7 +212,9 @@ jobs:
           cd "$RUNNER_TEMP/ai-olympus-consumer"
           composer install --no-dev --prefer-dist --no-interaction --no-progress
           composer check-platform-reqs --no-dev
-          vendor/bin/ai-olympus install --force
+          test ! -e vendor/bin/ai-olympus
+          test ! -e vendor/bin/cockpit
+          composer olympus -- install --force
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
           test -f .agents/skills/resolve-issue/SKILL.md

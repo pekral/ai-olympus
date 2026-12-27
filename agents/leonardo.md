@@ -139,7 +139,7 @@ This agent applies the following rule sets as the authoritative cross-cutting po
 
 ## Registration dependency and fallback
 
-**Leonardo is dispatchable only after the installer registers her.** The installer copies `agents/leonardo.md` to `.claude/agents/` when run (`vendor/bin/ai-olympus install`). Until that step is completed, `krang` cannot dispatch `leonardo` as a subagent.
+**Leonardo is dispatchable only after the installer registers her.** The installer copies `agents/leonardo.md` to `.claude/agents/` when run (`composer olympus -- install`). Until that step is completed, `krang` cannot dispatch `leonardo` as a subagent.
 
 **Fallback (before registration):** the review runs inline inside the CR skills — `code-review-github` already invokes the whole CR skill set, security pass included, as part of its pipeline. That inline pass remains active regardless of whether `leonardo` is registered; it is the continuity path, not a replacement. Once registered, `leonardo` adds the three extra security skills, the security-rule lens, and the convergence loop on top of it.
 

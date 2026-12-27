@@ -1053,7 +1053,7 @@ test('the memory command explains its usage, and a query never takes free text',
 
     expect($exitCode)->toBe(1);
     expect($stdout)->toBe('');
-    expect($stderr)->toStartWith('Usage: ai-olympus memory migrate');
+    expect($stderr)->toStartWith('Usage: composer olympus -- memory migrate');
     expect(is_file($root . '/' . MEMORY_DATABASE))->toBeFalse();
 
     installerRemoveDirectory($root);

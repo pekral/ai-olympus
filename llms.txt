@@ -6,7 +6,7 @@
 - Requirements: PHP 8.2 or newer and Composer 2.
 - Without Composer: the skills, agents, and commands are also published as a Claude Code plugin. That path does not install the rules.
 - The workflows cover issue implementation, Pest tests, code and security review, acceptance testing on a local instance, and reports to GitHub, JIRA, and Bugsnag.
-- Install in a Composer project: `composer require pekral/ai-olympus --dev`, then `vendor/bin/ai-olympus install --force`.
+- Install in a Composer project: `composer require pekral/ai-olympus --dev`, then `composer olympus -- install --force`.
 
 ## Documentation
 

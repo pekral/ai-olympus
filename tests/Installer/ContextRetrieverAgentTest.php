@@ -117,9 +117,9 @@ test('the retriever asks the graph before any other read and searches only for w
 
     expect($context)->toContain('1. **Ask the graph first, before any other read.**')
         ->and($context)->toContain(
-            'Use `vendor/bin/ai-olympus` as `<binary>` when that file exists, otherwise `bin/ai-olympus`, the binary of the ai-olympus repository itself.',
+            'Use `composer olympus --` for graph commands.',
         )
-        ->and($context)->toContain('`<binary> graph query \'<symbol or path>\' --limit <gate.budget.max_items> --run-dir .claude/run')
+        ->and($context)->toContain('`composer olympus -- graph query \'<symbol or path>\' --limit <gate.budget.max_items> --run-dir .claude/run')
         ->and(strpos($context, 'Ask the graph first, before any other read.'))->toBeLessThan(
             (int) strpos($context, 'Query only the sources the gate enabled, smallest read first.'),
         )
@@ -143,7 +143,7 @@ test('the retriever asks the graph before any other read and searches only for w
         ->and($context)->toContain('Never search for a file a slice already names.')
         ->and($context)->toContain('Use `Grep` and `Glob` only for what the graph cannot answer')
         ->and($context)->toContain('--graph-slice <slice> --run-dir .claude/run --output <package>')
-        ->and($context)->toContain('When neither `vendor/bin/ai-olympus` nor `bin/ai-olympus` exists, skip this step and pass no `--graph-slice`')
+        ->and($context)->toContain('When Composer has no `olympus` command, skip this step and pass no `--graph-slice`')
         ->and($context)->toContain('The graph query prints one slice to stdout and writes nothing else.')
         ->and($codex)->not->toContain('graph query')
         ->and($codex)->toContain('First read `.codex/agent-instructions/krang.md` in full');
@@ -154,12 +154,14 @@ test('the retriever builds or refreshes the graph once before its first query so
     $context = packageSource('commands/_shared/orchestration/context-retrieval.inc');
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
 
-    expect($context)->toContain('Before the first query, build or refresh the graph once: run `<binary> graph build --run-dir .claude/run > /dev/null`.')
+    expect($context)->toContain(
+        'Before the first query, build or refresh the graph once: run `composer olympus -- graph build --run-dir .claude/run > /dev/null`.',
+    )
         ->and($context)->toContain(
             'A non-zero exit, for example when `.claude/run/` is not git-ignored, is a fallback, not a failure: run the queries anyway.',
         )
-        ->and(substr_count($context, '<binary> graph build'))->toBe(1)
-        ->and(strpos($context, '<binary> graph build'))->toBeLessThan((int) strpos($context, '<binary> graph query'))
+        ->and(substr_count($context, 'composer olympus -- graph build'))->toBe(1)
+        ->and(strpos($context, 'composer olympus -- graph build'))->toBeLessThan((int) strpos($context, 'composer olympus -- graph query'))
         ->and($context)->toContain(
             'writes only the git-ignored `graph.json` in that directory',
         )

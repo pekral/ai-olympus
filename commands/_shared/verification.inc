@@ -6,7 +6,7 @@ Use Node 22 or later. Resolve the helper directory from the trusted installation
 
 Use epoch milliseconds, one-based counters, passed/failed/cancelled, and the full tested sha when known. IDs and model labels are short machine identifiers. Never use free text or sensitive values. Include only direct usage. Mark an aggregate parent rollup with `rollup: true` to retain wall time without double counting. Omit unknown measurements. Provider microUSD overrides estimateMicroUSD, which requires a public priceSource identifier. Cached input is shown separately and is not added again. A replay uses the same invocation ID.
 
-The existing local metrics.jsonl holds the allowlisted fields. Print `vendor/bin/ai-olympus stats --run=run-42` to the console only. Example row for the event above, in calls, input, output, cached, agent milliseconds, USD, retries and iterations order:
+The existing local metrics.jsonl holds the allowlisted fields. Print `composer olympus -- stats --run=run-42` to the console only. Example row for the event above, in calls, input, output, cached, agent milliseconds, USD, retries and iterations order:
 
     raphael   1   800   200   100   2500   0.0042   0   1
 

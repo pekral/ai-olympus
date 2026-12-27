@@ -340,7 +340,7 @@ test('the classifier self-test pins every branch of the low-risk verdict and eac
         'src/.gitattributes',
         'tests/.gitattributes',
         'src/ComposerPlugin.php',
-        'bin/ai-olympus',
+        'bin/example',
         '.claude-plugin/marketplace.json',
         'docs/agent-guide.md',
     ] as $path) {

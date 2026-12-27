@@ -35,7 +35,7 @@ final class GraphCommand
 
         fwrite(
             STDERR,
-            'Usage: ai-olympus graph build [--run-dir <dir>] | ai-olympus graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
+            'Usage: composer olympus -- graph build [--run-dir <dir>] | composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
         );
 
         return 1;
@@ -74,7 +74,7 @@ final class GraphCommand
         $files = self::read($root . '/' . $location);
 
         if ($files === null) {
-            fwrite(STDERR, sprintf('No graph at %s. Run `ai-olympus graph build --run-dir %s` first.%s', $location, dirname($location), PHP_EOL));
+            fwrite(STDERR, sprintf('No graph at %s. Run `composer olympus -- graph build --run-dir %s` first.%s', $location, dirname($location), PHP_EOL));
 
             return 1;
         }

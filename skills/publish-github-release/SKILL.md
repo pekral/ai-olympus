@@ -68,7 +68,7 @@ Run both checks now and again in step 6, right before the tag. Work can join the
 4. Create an annotated tag on the release commit, never on a later head: `git tag -a <version> <release commit> -m "<project name> <version>"`. Push it through `<commands>/_shared/audit-trail.sh run -- git push origin <version>`.
 5. Publish the release: `<commands>/_shared/audit-trail.sh run -- gh release create <version> --verify-tag --title "<project name> <version>" --notes-file <notes file>`.
 6. Read the release back with `gh release view <version> --json tagName,url,isDraft,isPrerelease`. A release that is missing or is a draft is reported as not published.
-7. When the repository installs its own agent files with an install command, for example `bin/ai-olympus install --force --prune` in the repository of this package, run that command on the up-to-date default branch.
+7. When the repository installs its own agent files with an install command, for example `composer olympus -- install --force --prune` in the repository of this package, run that command on the up-to-date default branch.
 
 ---
 

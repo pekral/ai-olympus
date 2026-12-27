@@ -14,11 +14,11 @@ CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks
 
 ## Installing with Composer
 
-Install the current release from your Composer project root.
+Install the development version from your Composer project root.
 
 ```bash
-composer require pekral/ai-olympus:0.6.9 --dev
-vendor/bin/ai-olympus install --force
+composer require pekral/ai-olympus:dev-master --dev
+composer olympus -- install --force
 ```
 
 > [!IMPORTANT]
@@ -26,7 +26,7 @@ vendor/bin/ai-olympus install --force
 >
 > During the agent rename, the installer removes verified, unchanged copies of the old definitions once their replacements are installed. Edited old definitions and custom agents are preserved. See the [old-to-new name mapping](agents.md#renamed-agents). Use `--prune` only after reviewing orphaned files: it also removes custom files absent from the package.
 
-The constraint pins release `0.6.9`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
+The `dev-master` branch provides the `olympus` Composer command. The package installs no executables in `vendor/bin`. Commit your project's `composer.lock` to keep installations reproducible. Composer may ask whether you trust the package as a plugin. See the [plugin trust model](../SECURITY.md#plugin-trust-model).
 
 The installer writes, for Claude Code, Codex, Cursor, and Google Antigravity:
 
@@ -65,21 +65,21 @@ Installation leaves global Claude settings unchanged by default. The opt-in swit
 
 The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. It runs the full quality checks on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4, and lints every PHP file on PHP 8.2 and 8.3.
 
-Install release `0.6.9` from Packagist:
+Install the development version from Packagist.
 
 ```bash
-composer require pekral/ai-olympus:0.6.9 --dev
-vendor/bin/ai-olympus install --force --prune
+composer require pekral/ai-olympus:dev-master --dev
+composer olympus -- install --force --prune
 ```
 
-Commit the consuming project's `composer.lock` to keep installations reproducible. The `0.6.9` constraint pins this version. Use `^0.6` to allow `0.6.x` patches. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
+Commit the consuming project's `composer.lock` to keep installations reproducible. The `dev-master` constraint tracks the default branch. During `0.x`, a new minor version may change workflow behavior or installer options. Review the [changelog](../CHANGELOG.md) before changing the constraint, save local customizations, and refresh installed files with `--force --prune` after an update.
 
 ## Global settings and attribution
 
 A default install does not read or write `~/.claude/settings.json`. To opt into the package's AI co-author preference, run:
 
 ```bash
-vendor/bin/ai-olympus install --disable-co-author-attribution
+composer olympus -- install --disable-co-author-attribution
 ```
 
 This sets `includeCoAuthoredBy: false` only when the key is absent and preserves all existing values and unrelated settings. It affects Claude Code across projects. Existing preferences written by older installations are left unchanged; remove the key manually to return to Claude Code's default. Without `HOME` or `USERPROFILE`, the flag has no effect. Automatic installation never enables this flag.
@@ -118,9 +118,9 @@ By default, the Composer plugin does **not** auto-install rules on `composer ins
 |----------------|----------------------------------------------------------|-----------|
 | `auto-install` | Enable automatic install on `composer install/update`.   | `false`   |
 
-If you prefer manual control, call `vendor/bin/ai-olympus install --force` with the desired flags in both your Composer `post-install-cmd` and `post-update-cmd` scripts. A project that runs it only in `post-update-cmd` keeps the old installed copy after a `git pull` and a `composer install`.
+If you prefer manual control, call `composer olympus -- install --force` with the desired flags in both your Composer `post-install-cmd` and `post-update-cmd` scripts. A project that runs it only in `post-update-cmd` keeps the old installed copy after a `git pull` and a `composer install`.
 
-Every public command starts with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte. When they differ, the command stops before it reads a workflow file and names the repair command `vendor/bin/ai-olympus install --force`.
+Every public command starts with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte. When they differ, the command stops before it reads a workflow file and names the repair command `composer olympus -- install --force`.
 
 ## Project manifest
 
@@ -220,17 +220,17 @@ When your `composer.json` has no `helper-agents` key, the installer adds it with
 ## Available Commands
 
 ```bash
-vendor/bin/ai-olympus help                                  # print help
-vendor/bin/ai-olympus install                                # install for Claude Code and Codex
-vendor/bin/ai-olympus install --force                        # overwrite existing files
-vendor/bin/ai-olympus install --symlink                      # prefer symlinks (fallback to copy)
-vendor/bin/ai-olympus install --prune                        # remove files in target that no longer exist in source
-vendor/bin/ai-olympus install --global                       # also install skills to ~/.claude/skills and ~/.agents/skills
-vendor/bin/ai-olympus install --prune-global                 # remove this package's skills from both home locations
-vendor/bin/ai-olympus install --disable-co-author-attribution # opt into the global Claude co-author preference
-vendor/bin/ai-olympus install --allow-bundled-scripts         # whitelist this package's bundled scripts in ~/.claude/settings.json
-vendor/bin/ai-olympus install --allow-subagent-writes         # allow dispatched-subagent file writes (scoped Edit/Write) in .claude/settings.local.json
-vendor/bin/ai-olympus install --deny-network-bash             # deny outbound-network Bash commands (curl, wget, ssh, ...) in .claude/settings.local.json
+composer olympus -- help                                  # print help
+composer olympus -- install                                # install for Claude Code and Codex
+composer olympus -- install --force                        # overwrite existing files
+composer olympus -- install --symlink                      # prefer symlinks (fallback to copy)
+composer olympus -- install --prune                        # remove files in target that no longer exist in source
+composer olympus -- install --global                       # also install skills to ~/.claude/skills and ~/.agents/skills
+composer olympus -- install --prune-global                 # remove this package's skills from both home locations
+composer olympus -- install --disable-co-author-attribution # opt into the global Claude co-author preference
+composer olympus -- install --allow-bundled-scripts         # whitelist this package's bundled scripts in ~/.claude/settings.json
+composer olympus -- install --allow-subagent-writes         # allow dispatched-subagent file writes (scoped Edit/Write) in .claude/settings.local.json
+composer olympus -- install --deny-network-bash             # deny outbound-network Bash commands (curl, wget, ssh, ...) in .claude/settings.local.json
 ```
 
 ## Installer Flow
@@ -274,7 +274,7 @@ Keeping the install local ties each project to its own `composer.lock`. Pass `--
 Upgrading from a version that always installed globally (every release before this flag existed) leaves the old home copies behind, and those keep shadowing the project. Clear them once:
 
 ```bash
-vendor/bin/ai-olympus install --prune-global
+composer olympus -- install --prune-global
 ```
 
 It removes only the skill directories this package ships and leaves everything else in `~/.claude/skills` and `~/.agents/skills` alone.

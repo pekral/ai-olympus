@@ -30,7 +30,7 @@
 #             default; `critical` has no default, so a later Critical is a new search.
 #
 # What `read` does for each role
-#   1. `ai-olympus memory query` with the validated terms, as an argv: no shell, no tracker text.
+#   1. `composer olympus -- memory query` with the validated terms, as an argv: no shell, no tracker text.
 #   2. `pack-context.sh pack` with a request this script builds itself (classifier `llm`, `learnings` only).
 #   3. The slice file `<brief>.memory-read-<role>-<phase>-<key>.md`, headed `## Project memory — <role>`.
 #   4. One record line in `<brief>.memory-reads` and one audit line (`memory-read`, or `note` for a failure).
@@ -46,7 +46,7 @@
 #
 # `require` exits 3 and prints the reason when a role has no `read` record for the phase and key, or when a
 # `matched` record has lost its slice file. Otherwise it prints one JSON line per role and exits 0.
-# `offer` runs `ai-olympus memory stats --offer <slugs>` once, only for a `matched` record of the dispatch that
+# `offer` runs `composer olympus -- memory stats --offer <slugs>` once, only for a `matched` record of the dispatch that
 # the caller reports accepted; a second call and a record with no match change nothing. Its exit is always 0.
 # `report` prints one line for each search of the record, for the final report of the run: the phase and key, the
 # role, the status, the paths and symbols, and the slugs offered, or `none matched`. An offer whose statistics write
@@ -179,12 +179,16 @@ resolve_binary() {
   fi
   if [[ -n "$BINARY" ]]; then
     [[ -f "$BINARY" && -x "$BINARY" ]] || { BINARY=''; return 1; }
-  elif [[ -x vendor/bin/ai-olympus ]]; then
-    BINARY=vendor/bin/ai-olympus
-  elif [[ -x bin/ai-olympus ]]; then
-    BINARY=bin/ai-olympus
   else
-    return 1
+    [[ -f composer.json ]] && command -v composer >/dev/null
+  fi
+}
+
+run_memory() {
+  if [[ -n "$BINARY" ]]; then
+    "$BINARY" "$@"
+  else
+    composer olympus -- "$@"
   fi
 }
 
@@ -289,7 +293,7 @@ read_role() {
       record_read "$role" unavailable '' ''
       return
     fi
-    "$BINARY" "${query[@]}" >"$candidates" 2>/dev/null || code=$?
+    run_memory "${query[@]}" >"$candidates" 2>/dev/null || code=$?
   fi
   if [[ "$code" -eq 1 ]]; then
     record_read "$role" usage '' ''
@@ -395,7 +399,7 @@ cmd_offer() {
     if [[ -n "$AGENT_RUN" ]]; then
       AI_AGENT_MEMORY_RUN="$AGENT_RUN" "$BINARY" memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
     else
-      "$BINARY" memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
+      run_memory memory stats "${offer[@]}" --run-dir "$RUN_DIR" >/dev/null 2>&1 || code=$?
     fi
   else
     code=2
@@ -460,7 +464,9 @@ self_test() (
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG"
 if [[ "$1" == init ]]; then [[ "$FAKE_MODE" != init-fails ]]; exit; fi
-if [[ "$0" == *bin/ai-olympus ]]; then
+if [[ "$0" == */composer ]]; then
+  [[ "$1 $2" == "olympus --" ]] || exit 1
+  shift 2
   printf 'fallback %s\n' "$2" >>"$FAKE_LOG"
   FAKE_MODE=match
 fi
@@ -672,8 +678,9 @@ FAKE
   CHECK_NAME='the report of a run with no search says so'
   if test "$("$script" report --brief .claude/run/empty.md)" == 'no code-review memory search recorded'; then check 0; else check 1; fi
 
-  mkdir -p consumer/bin
-  cp fake-binary consumer/bin/ai-olympus
+  mkdir -p consumer
+  echo '{}' >consumer/composer.json
+  cp fake-binary composer
   cd consumer
   git init -q .
   cp ../.gitignore .

@@ -99,7 +99,7 @@ The standards ship as a Composer package: 40 rule files and 82 skills, installed
 
 ```bash
 composer require pekral/ai-olympus:dev-master --dev
-vendor/bin/ai-olympus install --force
+composer olympus -- install --force
 ```
 
 The reason is drift. A copied `CLAUDE.md` has no version, no changelog, and no way to tell whether

@@ -29,7 +29,7 @@ body:
     attributes:
       label: Exact command you ran
       description: The exact command that triggered the problem.
-      placeholder: "e.g. vendor/bin/ai-olympus install --force"
+      placeholder: "e.g. composer olympus -- install --force"
       render: shell
     validations:
       required: true
@@ -39,7 +39,7 @@ body:
     attributes:
       label: Installation method
       options:
-        - "composer require --dev + vendor/bin/ai-olympus install"
+        - "composer require --dev + composer olympus -- install"
         - "Composer plugin auto-install (extra.ai-olympus.auto-install)"
         - "Cloned this repository directly (development mode)"
         - "Other (describe in Relevant log output / additional context)"

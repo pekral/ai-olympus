@@ -51,7 +51,10 @@ function memoryHelperAdd(string $root, string $slug, string $runDirectory, strin
 function memoryHelperRun(string $root, string ...$arguments): array
 {
     $helper = dirname(__DIR__, 2) . '/commands/_shared/memory-read.sh';
-    $binary = dirname(__DIR__, 2) . '/bin/ai-olympus';
+    $binary = $root . '/memory-test';
+    $autoload = var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', return: true);
+    installerWriteFile($binary, "#!/usr/bin/env php\n<?php require $autoload; exit(Pekral\\AiOlympus\\Installer::run(\$argv));");
+    chmod($binary, 0700);
     $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg($helper) . ' '
         . implode(' ', array_map('escapeshellarg', $arguments)) . ' --binary ' . escapeshellarg($binary) . ' 2>&1';
     $output = [];

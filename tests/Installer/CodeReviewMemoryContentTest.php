@@ -42,7 +42,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
     expect($krang)->toContain('### Preventive memory read (implementation and first review)')
         ->and($krang)->toContain('immediately before initial `donatello` implementation or the first full review dispatch')
         ->and($krang)->toContain('Only the applicable read procedure below may put `## Project memory — <role>`')
-        ->and($memory)->toContain('`ai-olympus memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
+        ->and($memory)->toContain('`composer olympus -- memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
         ->and($procedure)->toContain('`MemoryEntry::isPath` accepts it')
         ->and($procedure)->toContain(
@@ -112,7 +112,7 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
 test('the memory commands krang runs sit inside its Bash boundary and its run cleanup (issue #343)', function (): void {
     $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
 
-    expect($krang)->toContain('`vendor/bin/ai-olympus graph query` and `memory query`')
+    expect($krang)->toContain('`composer olympus -- graph query` and `memory query`')
         ->and($krang)->toContain('`memory add` (it writes only the git-ignored code-review memory database')
         ->and($krang)->toContain('The Bash boundary permits `memory stats` for offer/use telemetry.')
         ->and($krang)->toContain('the memory request `${BRIEF%.md}.memory-request.json`')
@@ -132,12 +132,12 @@ test('a Critical risk tier alone starts no memory read, and context retrieval re
 test('the package documents the memory database as a file it never installs (issue #343)', function (): void {
     expect(codeReviewMemoryFile('SECURITY.md'))
         ->toContain(
-            '| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `ai-olympus memory migrate`, '
+            '| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `composer olympus -- memory migrate`, '
             . '`memory add`, `memory stats`, and `memory paths --update`, never `install` |',
         );
     expect(codeReviewMemoryFile('README.md'))
         ->toContain('### Code-review memory')
-        ->toContain('vendor/bin/ai-olympus memory migrate')
+        ->toContain('composer olympus -- memory migrate')
         ->toContain('Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory.');
     expect(codeReviewMemoryFile('CHANGELOG.md'))->toContain('the agent memory is now a per-user SQLite database with FTS5')->toContain('(#343)');
 });
@@ -193,7 +193,7 @@ test(
             ->and($procedure)->toContain('Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*.')
             ->and($procedure)->toContain(
                 '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
-                . '--target "code-review memory: ai-olympus memory add <slug>" --status $?` in one Bash call.',
+                . '--target "code-review memory: composer olympus -- memory add <slug>" --status $?` in one Bash call.',
             )
             ->and($procedure)->not->toContain('audit-trail.sh append --class external-write --target "code-review memory')
             ->and($procedure)->toContain('a one-off Moderate or a finding below Moderate never becomes an entry')
@@ -275,9 +275,9 @@ test(
             ->and($loop)->toContain('equals the `digest` that `status` reports for the candidate. A missing file or another digest: skip the candidate')
             ->and($loop)->toContain('Write `${BRIEF%.md}.memory-entry.json` from the `Change:` block')
             ->and($loop)->toContain(
-                'In one Bash call, `krang` runs `ai-olympus memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> '
+                'In one Bash call, `krang` runs `composer olympus -- memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> '
                 . 'AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
-                . '--target "code-review memory: ai-olympus memory add <slug>" --status $?`',
+                . '--target "code-review memory: composer olympus -- memory add <slug>" --status $?`',
             )
             ->and($loop)->toContain('run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
             ->and($loop)->toContain('A refusal for an existing slug means that an earlier run wrote this text and did not record it')
@@ -371,7 +371,7 @@ test('krang writes a memory entry under the same rule on Claude Code and Codex a
     $procedure = codeReviewMemoryFile('commands/_shared/orchestration/critical-memory-read.inc');
 
     expect(codeReviewMemoryFile('codex/agents/krang.toml'))->toContain(
-        'A code-review memory write or read therefore passes `--run-dir .codex/run` to `ai-olympus memory`, and `krang` decides the write '
+        'A code-review memory write or read therefore passes `--run-dir .codex/run` to `composer olympus -- memory`, and `krang` decides the write '
         . 'under the same rule as on Claude Code (`@rules/compound-engineering/memory.md` *Write protocol*, no human approval).',
     )
         ->and($procedure)->toContain('--status $?` in one Bash call. Under Codex the run directory is `.codex/run`.')
@@ -451,7 +451,7 @@ test('the memory search runs from the installed command on both platforms with t
     $codex = codeReviewMemoryFile('codex/agents/krang.toml');
     $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
 
-    expect($memory)->toContain('it finds the installed binary (`vendor/bin/ai-olympus`, or `bin/ai-olympus`)')
+    expect($memory)->toContain('it calls `composer olympus --`')
         ->and($memory)->toContain('takes the run directory and the database from the path of the brief (`.claude/run`, or `.codex/run` under Codex)')
         ->and($codex)->toContain('`pack-context.sh`, `memory-read.sh`, `check-handoff.sh`')
         ->and($codex)->toContain(
@@ -459,8 +459,7 @@ test('the memory search runs from the installed command on both platforms with t
         )
         ->and($codex)->toContain('`memory-read.sh` reads the dispatch ledger `.codex/run/<slug>.dispatches` beside the brief to mark a late search')
         ->and($helper)->toContain('BRIEF_RE=\'^\\.(claude|codex)/run/[A-Za-z0-9._-]{1,64}\\.md$\'')
-        ->and($helper)->toContain('elif [[ -x vendor/bin/ai-olympus ]]')
-        ->and($helper)->toContain('elif [[ -x bin/ai-olympus ]]')
+        ->and($helper)->toContain('composer olympus --')
         ->and($helper)->not->toContain('memory add');
 });
 

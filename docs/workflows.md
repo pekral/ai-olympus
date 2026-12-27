@@ -154,7 +154,7 @@ Override it when you disagree: ask for **thorough mode** (or `--thorough`) to ru
 Each completed run appends **counts only** to a local store outside the repository — tier, outcome, dispatches, escalations, review rounds, finding counts. No source, diffs, prompts, issue text, branch names, or URLs are ever written.
 
 ```bash
-vendor/bin/ai-olympus stats --last=7d
+composer olympus -- stats --last=7d
 ```
 
 The summary answers the questions a single run cannot: how often `FAST` runs escalate (the tier is routing real work past the review), how often reviews find nothing (the tier is buying a pass that changes no outcome), and how often the expensive model tier is used. Token counts appear only where the runtime reports them — an absent number rather than an estimated one. The summary also prints one line for each of the ten context counters and the five graph counters that `record-metrics.sh` writes, and `not recorded` for a counter that no run in the window recorded. It also prints one line for each of the nine review-loop counters (loop iterations and the finding counts: new, confirmed, resolved, dismissed, reopened, deferred, unverified, and blocking remaining) and the share of review loops that converged and that escalated; those counters come from `record-metrics.sh --review-state`.
@@ -166,15 +166,15 @@ An agent can ask the repository a structural question instead of reading it. `gr
 In a Laravel project the graph also indexes `routes/` and `database/migrations/` and records the framework entities: routes, controllers, Eloquent models, jobs, events, listeners, migrations, and database tables. The relations are `ROUTE_HANDLED_BY` (a route to its controller method), `INJECTS` (a controller or job method to the classes injected into its signature or constructor), `HAS_RELATION` (a model to the model of each relation, including a relation defined on a trait the model uses), `USES_TABLE` (a model to its table), `DISPATCHES` (code to the job or event it dispatches), `LISTENS_TO` (a listener to its event, registered in `$listen`, by `Event::listen()`, or discovered in `Listeners/`), `MIGRATES_TABLE` (a migration to the tables it creates, changes, or drops), and `TESTS` (a test to the classes it instantiates or calls).
 
 ```bash
-vendor/bin/ai-olympus graph build
-vendor/bin/ai-olympus graph query 'App\Models\User'
+composer olympus -- graph build
+composer olympus -- graph query 'App\Models\User'
 ```
 
 `graph query` takes a file path, a class, a `Class::method` symbol, a route (`route:POST:/orders`), or a table (`table:orders`) and prints one JSON slice: the matching entities, their outgoing and incoming relations, and the files that use them. An unknown entity prints an empty slice. The graph is a useful approximation, not a static call graph: a call is recorded only where its target is visible in the source.
 
 The slice also lists `related`: one entry per file the entity touches, with the graph entity the file came from, its `role` (`test` when a test targets the entity, otherwise `code`), and its graph `distance` (0 for the entity's own file, 1 for a direct caller or callee). The entries are ordered nearest first. `--limit <n>` cuts every list of the slice to `n` entries and reports what it dropped in `omitted`. Every query compares the graph with the files on disk. When the repository moved past the graph, the query answers from the current files and reports `"state": "refreshed"` in `graph`, so it never returns a path that no longer exists. `graph build` is what saves the refreshed graph.
 
-Krang builds or refreshes the graph with `graph build` before its first query, so the graph exists without a manual step and `graph_hits` in `ai-olympus stats` can be above zero. It then asks the graph before it reads anything else. It runs `graph query <symbol> --limit <budget.max_items>` for each task symbol and path, and `commands/_shared/pack-context.sh` turns the slices into `related_code` and `related_tests` items. Each graph item names the graph entity it came from in its provenance, and graph distance joins the ranking score. Search stays the fallback for a symbol with no graph node and for a missing graph, and `metadata.graph` in the package records which path produced the items. The graph file lives in the run directory, the scratch directory every other helper already requires to be git-ignored. The default is `.claude/run/graph.json`. Under Codex the run directory is `.codex/run`, so `graph build` and `graph query` take `--run-dir .codex/run` and `pack-context.sh pack` takes the same `--run-dir`; both commands accept only `.claude/run` or `.codex/run` where they write. Krang passes `--run-dir .claude/run`, which its Codex adapter reads as `.codex/run`, so all three commands agree on one location per harness. `pack-context.sh` refuses to read a graph whose location is not git-ignored, so a graph is never packaged from a path a commit could pick up. `graph build` applies the same rule when it writes: it refuses to write `graph.json` unless git ignores the path and does not track it, so the graph file is never committed. Add the run directory (`.claude/run/`, or `.codex/run/` under Codex) to `.gitignore`.
+Krang builds or refreshes the graph with `graph build` before its first query, so the graph exists without a manual step and `graph_hits` in `composer olympus -- stats` can be above zero. It then asks the graph before it reads anything else. It runs `graph query <symbol> --limit <budget.max_items>` for each task symbol and path, and `commands/_shared/pack-context.sh` turns the slices into `related_code` and `related_tests` items. Each graph item names the graph entity it came from in its provenance, and graph distance joins the ranking score. Search stays the fallback for a symbol with no graph node and for a missing graph, and `metadata.graph` in the package records which path produced the items. The graph file lives in the run directory, the scratch directory every other helper already requires to be git-ignored. The default is `.claude/run/graph.json`. Under Codex the run directory is `.codex/run`, so `graph build` and `graph query` take `--run-dir .codex/run` and `pack-context.sh pack` takes the same `--run-dir`; both commands accept only `.claude/run` or `.codex/run` where they write. Krang passes `--run-dir .claude/run`, which its Codex adapter reads as `.codex/run`, so all three commands agree on one location per harness. `pack-context.sh` refuses to read a graph whose location is not git-ignored, so a graph is never packaged from a path a commit could pick up. `graph build` applies the same rule when it writes: it refuses to write `graph.json` unless git ignores the path and does not track it, so the graph file is never committed. Add the run directory (`.claude/run/`, or `.codex/run/` under Codex) to `.gitignore`.
 
 ## Code-review memory
 
@@ -183,11 +183,11 @@ The agents keep durable solutions of resolved Critical code-review findings in o
 `krang` reads the memory for prevention before initial implementation and the first review, or when a code review opens a Critical finding. Prevention uses only the recipient role and gathered or actual-diff paths, passes at most three lessons to that recipient, and continues unchanged on an empty or unavailable memory. Critical remediation also uses finding paths, symbols, and its canonical defect-class pair, never tracker text, and gives the result only to the fixing agent. The extension `pdo_sqlite` with FTS5 is optional (`suggest` in `composer.json`). When it is missing, every `memory` command exits `2` and the agents continue without memory.
 
 ```bash
-vendor/bin/ai-olympus memory migrate
-vendor/bin/ai-olympus memory add --entry .claude/run/entry.json
-vendor/bin/ai-olympus memory query --role donatello --path src/Installer.php --symbol InstallerPath --category compound-engineering --cause-key guard-missing --limit 5
-vendor/bin/ai-olympus memory paths --update old/path.php=new/path.php --run-dir .codex/run
-vendor/bin/ai-olympus memory stats
+composer olympus -- memory migrate
+composer olympus -- memory add --entry .claude/run/entry.json
+composer olympus -- memory query --role donatello --path src/Installer.php --symbol InstallerPath --category compound-engineering --cause-key guard-missing --limit 5
+composer olympus -- memory paths --update old/path.php=new/path.php --run-dir .codex/run
+composer olympus -- memory stats
 ```
 
 `memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md`, as the default branch holds that file, into the database once.
