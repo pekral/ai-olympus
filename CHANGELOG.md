@@ -4,6 +4,7 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Composer now installs and updates Skill Checker 0.1.0 and verifies the archive and executable before use.
 - Composer now installs and updates AI Instruction Checker 0.2.0 independently of AI Code Graph and AI Context Packer.
 - Composer now installs and updates AI Code Graph and AI Context Packer automatically, independently of rule installation.
 - 🐛 **Fixed**: A code review judges a change against the assignment, not against its author's description of the solution, and it calls a description empty only after the loader returned an empty one. It also checks that new data in an existing store serves the assignment and that no valid record disappears, tests rules that change the same stored data in one sequence, and shows the operator every question it did not publish.

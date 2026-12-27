@@ -1,12 +1,14 @@
 #!/bin/sh
 # Copy this file into a project and run it from that project's root.
 set -eu
+umask 077
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 case "$#:${1-}" in
     0:) replace=no ;;
     1:--replace) replace=yes ;;
-    *) fail 'Usage: sh install-skill-checker.sh [--replace]' ;;
+    1:--ensure) replace=auto ;;
+    *) fail 'Usage: sh install-skill-checker.sh [--replace|--ensure]' ;;
 esac
 
 version=0.1.0
@@ -41,30 +43,48 @@ case "${os}_$arch" in
     windows_arm64) expected=ca3950da731a32892ca0caa0e7d9db6ef43ea256a47f6f9919d1208ed7f3a751 ;;
 esac
 
+# Verify local executables without running them or downloading another archive.
+case "${os}_$arch" in
+    darwin_amd64) binary=5ad6d3a87a15a5026e4e1adadb3fdcae4cc26333aa656bd3cb9d46cee5b373ba ;;
+    darwin_arm64) binary=b96adbb39a3cffa7126745d8bbfd2daba4cff9d98f578ff6735d5972e6fdae73 ;;
+    linux_amd64) binary=4cc37d04b39ef0c9ff7c5dc518dc4e5bc4b1871ed1d18827d3d5bea9da3f4afe ;;
+    linux_arm64) binary=fc4ae8f9ba41f295b27285c850bab826f05f66d417c780b142571713d5eb763b ;;
+    windows_amd64) binary=38b24de8a1b92ff3ca34a3e41e5d25bb31c1a5b3bf50dc8d5559efb270f2dfac ;;
+    windows_arm64) binary=cc75c99ed41398a013de1381c1a14e3d65761b3a96ef839d4eede4fca3fc24b7 ;;
+esac
+
+matches_pin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$1") || return 1
+    else
+        actual=$(shasum -a 256 "$1") || return 1
+    fi
+    [ "${actual%% *}" = "${2:-$binary}" ]
+}
+
 dest=./.tools/$exe
 [ ! -L .tools ] && [ ! -L "$dest" ] || fail 'Refusing a symbolic link at the install location.'
-if [ ! -d .tools ]; then
+if [ -e "$dest" ]; then
+    [ -f "$dest" ] || fail "Expected a regular file at $dest"
+    [ "$replace" != no ] || fail "$dest already exists. Use --replace to reinstall."
+fi
+if [ "$replace" = auto ]; then
+    # shellcheck source=commands/_shared/checker-install.sh
+    . "$(dirname "$0")/commands/_shared/checker-install.sh"
+    prepare_checker skill-checker "$dest"
+elif [ ! -d .tools ]; then
     mkdir .tools
     printf '%s\n' '/skill-checker' '/skill-checker.exe' '/.install-*/' > .tools/.gitignore
 fi
-if [ -e "$dest" ]; then
-    [ -f "$dest" ] || fail "Expected a regular file at $dest"
-    [ "$replace" = yes ] || fail "$dest already exists. Use --replace to reinstall."
-fi
 
 work=$(mktemp -d ./.tools/.install-XXXXXXXX)
-trap 'rm -rf "$work"' EXIT
 file="skill-checker_${tag}_${os}_${arch}.$ext"
+trap 'rm -f -- "$work/$file" "$work/$exe" "$work/LICENSE"; rmdir "$work"' EXIT
 url="https://github.com/agentic-vibes/skill-checker/releases/download/$tag/$file"
 (
     cd "$work"
-    curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$file" "$url"
-    if command -v sha256sum >/dev/null 2>&1; then
-        actual=$(sha256sum "$file")
-    else
-        actual=$(shasum -a 256 "$file")
-    fi
-    [ "${actual%% *}" = "$expected" ] || fail 'Archive SHA-256 mismatch.'
+    curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 60 --retry-max-time 90 -o "$file" "$url"
+    matches_pin "$file" "$expected" || fail 'Archive SHA-256 mismatch.'
     if [ "$ext" = zip ]; then
         # PowerShell expands its own environment variable.
         # shellcheck disable=SC2016
@@ -73,7 +93,10 @@ url="https://github.com/agentic-vibes/skill-checker/releases/download/$tag/$file
     else
         tar -xzf "$file" "$exe"
     fi
+    matches_pin "$exe" || fail 'Binary SHA-256 mismatch.'
+    chmod 755 "$exe"
     [ "$("./$exe" --version)" = "skill-checker $version" ] || fail 'Unexpected CLI version.'
 )
 mv -f "$work/$exe" "$dest"
+if [ "$replace" = auto ]; then record_checker; fi
 printf 'Installed skill-checker %s at %s\n' "$version" "$dest"

@@ -13,5 +13,4 @@
 /docs export-ignore
 /llms.txt export-ignore
 /instruction-checker.toml export-ignore
-/install-skill-checker.sh export-ignore
 /skill-checker.yaml export-ignore

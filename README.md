@@ -23,7 +23,7 @@ composer olympus -- install --force
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
-Once you trust the Composer plugin, it installs AI Instruction Checker, AI Code Graph and AI Context Packer in the project's `.tools/` directory and checks them on subsequent installs and updates. [Supported platforms and offline behaviour](docs/installation.md#automatic-installation-via-composer-plugin).
+Once you trust the Composer plugin, it installs Skill Checker, AI Instruction Checker, AI Code Graph and AI Context Packer in the project's `.tools/` directory and checks them on subsequent installs and updates. [Supported platforms and offline behaviour](docs/installation.md#automatic-installation-via-composer-plugin).
 
 ## Why AI Olympus
 
@@ -216,7 +216,7 @@ Run `composer instruction-check` to check the source instructions and agents. Co
 
 In a source checkout, run `bash commands/_shared/context-tools.sh ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
 
-`composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. For the standalone skill check, run `sh install-skill-checker.sh` once from the repository root (use `sh install-skill-checker.sh --replace` to upgrade an existing installation), then `./.tools/skill-checker check --config skill-checker.yaml skills/`. The `composer skill-check` shortcut and the Skill Checker job in GitHub Actions use the same project-local tool.
+`composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. Run `composer skill-check` to install or refresh Skill Checker 0.1.0 and check the skill catalog. The GitHub Actions job uses the same pinned release.
 
 ## Upgrading
 

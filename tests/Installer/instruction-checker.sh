@@ -71,6 +71,9 @@ test ! -e downloaded
         if git check-ignore -q .tools/ai-code-graph; then exit 1; fi
         grep -qx private .tools/ai-code-graph
     done
+    rm .tools/ai-code-graph
+    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    git check-ignore -q .tools/ai-code-graph
 )
 ln -s ../original "$dest"
 reject "$installer" 'Refusing a symbolic link'
