@@ -132,7 +132,7 @@ verify_gate() {
   TREE="$(gate_tree_of "$SHA")" || { GATE_REASON='refused: the commit has no tree'; emit refused 3; return; }
 
   status=0
-  gate_check_record "$TIER" "$TREE" || status=$?
+  gate_check_record "$TIER" "$TREE" "$SHA" || status=$?
   local reason="$GATE_REASON"
 
   # gate-fresh runs on every call, whatever the record said: a caller that falls

@@ -82,12 +82,14 @@ jobs:
         run: composer shellcheck
 
       - name: Install Agentic Vibes tools
-        if: matrix.shard
+        if: matrix.shard || matrix.group == 'coverage'
         run: bash commands/_shared/agentic-vibes.sh install
 
       - name: Verify Krang component handoffs
         if: matrix.shard == '1/4' && matrix.php == '8.4'
-        run: bash tests/Installer/agentic-vibes.sh
+        run: |
+          sh install-skill-checker.sh
+          bash tests/Installer/agentic-vibes.sh
 
       - name: "🧪 Shell Self-Tests"
         if: matrix.group == 'shell self-tests 1/4' || matrix.group == 'shell self-tests 2/4' || matrix.group == 'shell self-tests 3/4' || matrix.group == 'shell self-tests 4/4'

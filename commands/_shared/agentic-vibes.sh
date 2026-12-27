@@ -13,9 +13,9 @@ install_tools() {
   mkdir -p "$bin"
   while read -r name linux mac windows; do
     case "$(uname -s)-$(uname -m)" in
-      Linux-x86_64) platform=linux-x86_64; digest="$linux" ;;
-      Darwin-arm64) platform=macos-aarch64; digest="$mac" ;;
-      MINGW*-x86_64|MSYS*-x86_64) platform=windows-x86_64; digest="$windows"; suffix=.exe ;;
+      Linux-x86_64) platform="linux-x86_64"; digest="$linux" ;;
+      Darwin-arm64) platform="macos-aarch64"; digest="$mac" ;;
+      MINGW*-x86_64|MSYS*-x86_64) platform="windows-x86_64"; digest="$windows"; suffix=.exe ;;
       *) fail 'Unsupported platform' ;;
     esac
     if [[ -e "$bin/$name$suffix" || -L "$bin/$name$suffix" ]]; then
@@ -38,16 +38,18 @@ replay() {
   head="$(git rev-parse --verify HEAD)"
   traces="$(cd -- "$2" && pwd -P)"
   shift 2
+  [[ -f "$traces/olympus.jsonl" && ! -L "$traces/olympus.jsonl" ]] || fail 'Expected a regular olympus.jsonl'
+  cp "$traces/olympus.jsonl" "$tmp/olympus.jsonl"
   bash "$here/plan-route.sh" "$@" > "$tmp/plan.json"
   # Evals 0.1.0 checks only the literal review action's role. Bind all specialist stages.
   jq -es --slurpfile plan "$tmp/plan.json" '
     ($plan[0].stages | map(select(.role) | {key:.id,value:.role}) | from_entries) as $roles |
     all(.[]; .source!="runner" or ($roles[.action] == null or $roles[.action] == .role))
-  ' "$traces/olympus.jsonl" >/dev/null || fail "Trace does not match the specialist roles"
+  ' "$tmp/olympus.jsonl" >/dev/null || fail "Trace does not match the specialist roles"
   jq -e --arg head "$head" '
-    [.stages[].id] as $ids | if ($ids|length)==0 then error("empty route") else
+    .plan_id as $plan | [.stages[].id] as $ids | if ($ids|length)==0 then error("empty route") else
     {version:1,id:"krang",cases:[{id:"olympus",revision:$head,assignment:"Execute the Olympus route",
-      files:{},stages:$ids,allowed:$ids,forbidden:[],counts:{},reviewer:"leonardo",
+      fields:{"/plan_id":$plan},files:{},stages:$ids,allowed:$ids,forbidden:[],counts:{},reviewer:"leonardo",
       max_actions:($ids|length),timeout_ms:86400000}]} end' "$tmp/plan.json" > "$tmp/suite.json"
   # Keep the policy outside the checkout. Encode every argv as a TOML-compatible JSON array.
   {
@@ -55,10 +57,9 @@ replay() {
     printf '[checks.integrity]\nkind = "cacheable"\ncwd = "."\ntimeout_seconds = 120\nargv = '
     jq -nc --args '$ARGS.positional' -- "$bin/ai-test-integrity" scan --base "$base" --head "$head"
     printf '[checks.replay]\nkind = "fresh"\ncwd = "."\ntimeout_seconds = 120\nargv = '
-    jq -nc --args '$ARGS.positional' -- "$bin/ai-agent-evals" replay "$tmp" --traces "$traces"
+    jq -nc --args '$ARGS.positional' -- "$bin/ai-agent-evals" replay "$tmp" --traces "$tmp"
   } > "$tmp/gate.toml"
-  mkdir -p "$home"
-  "$bin/ai-quality-gate" run --store "$home/workflow-gate" --tier full --rev "$head" --policy "$tmp/gate.toml" --format json
+  "$bin/ai-quality-gate" run --store "$tmp/workflow-gate" --tier full --rev "$head" --policy "$tmp/gate.toml" --format json
 }
 
 # The existing stream interleaves anonymous run summaries and agent-v1 calls.
@@ -93,7 +94,16 @@ case "${1:-}" in
     fi ;;
   contracts)
     [[ $# == 4 && ( "$2" == plan || "$2" == install || "$2" == update ) ]] || fail 'contracts plan|install|update PROJECT TARGET'
-    "$bin/ai-agent-installer" "$2" "$assets/contracts" --project "$3" --target "$4" ;;
+    # Claude discovers every Markdown file under commands as a slash command.
+    # Restore the bundle names in private staging before installer validation.
+    skill=skills/ai-contracts
+    mkdir -p "$tmp/$skill/references"
+    cp "$assets/contracts/bundle.json" "$tmp/"
+    for source in "$assets/contracts/$skill"/*.md.inc "$assets/contracts/$skill/references"/*.md.inc; do
+      relative="${source#"$assets/contracts/"}"
+      cp "$source" "$tmp/${relative%.inc}"
+    done
+    "$bin/ai-agent-installer" "$2" "$tmp" --project "$3" --target "$4" ;;
   stats) metrics ;;
   *) fail 'Expected install, contracts, replay BASE TRACES --tier TIER, or stats' ;;
 esac

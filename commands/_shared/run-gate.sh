@@ -285,7 +285,7 @@ run_gate() {
     return
   fi
 
-  local head merge_base started started_epoch log_tmp record_tmp commands='[]' failed=0 command
+  local head merge_base started started_epoch log_tmp record_tmp commands='[]' failed=0 command native_status=0 quality_marker='' cache_index=0
   head="$(git rev-parse --verify HEAD)"
   merge_base="$(git merge-base HEAD origin/HEAD 2>/dev/null || true)"
   gate_is_tree "$merge_base" || merge_base=''
@@ -294,20 +294,48 @@ run_gate() {
   log_tmp="$(umask 077 && mktemp "$GATE_EVIDENCE/.log.XXXXXX")"
   GATE_TEMP_FILES+=("$log_tmp")
 
-  for command in "${GATE_TIER_COMMANDS[@]}"; do
-    local command_start command_status=0
-    command_start="$(date +%s)"
-    printf '### %s\n' "$command" >>"$log_tmp"
-    run_command "$command" "$log_tmp" || command_status=$?
-    printf '### exit %s after %ss\n' "$command_status" "$(($(date +%s) - command_start))" >>"$log_tmp"
-    commands="$(printf '%s' "$commands" | jq -c --arg c "$command" --argjson e "$command_status" --argjson d "$(($(date +%s) - command_start))" \
-      '. + [{command: $c, exit_code: $e, duration_seconds: $d}]')"
-    if [[ "$command_status" -ne 0 ]]; then
-      failed="$command_status"
-      GATE_REASON="failed: the gate command exited $command_status — $(safe_display "$command")"
-      break
+  if [[ "$GATE_QUALITY_USED" == 1 ]]; then emit failed 4; return; fi
+  gate_quality run "$TIER" "$head" || native_status=$?
+  if [[ "$native_status" -eq 0 || "$GATE_QUALITY_USED" -eq 1 ]]; then
+    quality_marker='ai-quality-gate'
+    printf '%s\n' "$GATE_QUALITY_REPORT" >"$log_tmp"
+    for command in "${GATE_TIER_COMMANDS[@]}"; do
+      local command_status command_duration
+      command_status="$(printf '%s' "$GATE_QUALITY_REPORT" | jq -r --arg id "cache-$cache_index" '.data.steps[]? | select(.id == $id) | .exit // 1' 2>/dev/null | head -1)"
+      command_duration="$(printf '%s' "$GATE_QUALITY_REPORT" | jq -r --arg id "cache-$cache_index" '.data.steps[]? | select(.id == $id) | (.elapsed_ms / 1000 | floor)' 2>/dev/null | head -1)"
+      [[ "$command_status" =~ ^-?[0-9]+$ ]] || command_status=1
+      [[ "$command_duration" =~ ^[0-9]+$ ]] || command_duration=0
+      commands="$(printf '%s' "$commands" | jq -c --arg c "$command" --argjson e "$command_status" --argjson d "$command_duration" '. + [{command: $c, exit_code: $e, duration_seconds: $d}]')"
+      cache_index=$((cache_index + 1))
+      if [[ "$command_status" -ne 0 ]]; then
+        failed="$command_status"
+        GATE_REASON="failed: AI Quality Gate rejected $(safe_display "$command")"
+        break
+      fi
+    done
+    if [[ "$failed" -eq 0 && "$native_status" -ne 0 ]]; then
+      GATE_REASON='failed: AI Quality Gate rejected a fresh check'
     fi
-  done
+  elif [[ "$native_status" -eq 1 ]]; then
+    for command in "${GATE_TIER_COMMANDS[@]}"; do
+      local command_start command_status=0
+      command_start="$(date +%s)"
+      printf '### %s\n' "$command" >>"$log_tmp"
+      run_command "$command" "$log_tmp" || command_status=$?
+      printf '### exit %s after %ss\n' "$command_status" "$(($(date +%s) - command_start))" >>"$log_tmp"
+      commands="$(printf '%s' "$commands" | jq -c --arg c "$command" --argjson e "$command_status" --argjson d "$(($(date +%s) - command_start))" \
+        '. + [{command: $c, exit_code: $e, duration_seconds: $d}]')"
+      if [[ "$command_status" -ne 0 ]]; then
+        failed="$command_status"
+        GATE_REASON="failed: the gate command exited $command_status — $(safe_display "$command")"
+        break
+      fi
+    done
+  else
+    GATE_REASON='refused: AI Quality Gate is unavailable for a compatible manifest'
+    emit refused 3
+    return
+  fi
 
   # The record may only claim the bytes the gate actually checked. A fixer that
   # rewrote a file, or another agent that touched the tree, voids the pass.
@@ -325,10 +353,11 @@ run_gate() {
   jq -n --arg tier "$TIER" --arg tree "$TREE" --arg head "$head" --arg merge_base "$merge_base" \
     --argjson commands "$commands" --argjson environment "$(gate_fingerprint)" --arg actor "$actor" \
     --arg started "$started" --arg finished "$finished" --argjson duration "$(($(date +%s) - started_epoch))" \
-    --argjson code "$failed" --arg log_sha256 "$log_sum" \
+    --argjson code "$failed" --arg log_sha256 "$log_sum" --arg quality "$quality_marker" \
     '{schema: 1, tier: $tier, tree: $tree, head: $head, merge_base: $merge_base, commands: $commands,
       environment: $environment, actor: $actor, started_at: $started, finished_at: $finished,
-      duration_seconds: $duration, exit_code: $code, log_sha256: $log_sha256}' >"$record_tmp"
+      duration_seconds: $duration, exit_code: $code, log_sha256: $log_sha256} +
+      (if $quality == "" then {} else {quality_gate: $quality} end)' >"$record_tmp"
 
   # The log first, then the record: a record never points at a log that is not
   # there yet.
