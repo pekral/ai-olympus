@@ -53,11 +53,34 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
 
     public function runInstaller(): void
     {
+        self::ensureContextTools();
+
         if (!$this->isAutoInstallEnabled()) {
             return;
         }
 
         Installer::run(['ai-olympus', 'install', '--force']);
+    }
+
+    public static function ensureContextTools(?string $projectRoot = null): void
+    {
+        if (function_exists('proc_open')) {
+            $process = proc_open(
+                ['bash', __DIR__ . '/../commands/_shared/context-tools.sh', 'ensure'],
+                [],
+                $pipes,
+                $projectRoot,
+            );
+
+            if (is_resource($process) && proc_close($process) === 0) {
+                return;
+            }
+        }
+
+        fwrite(
+            STDERR,
+            'AI Olympus: could not install AI Code Graph and AI Context Packer. Built-in tools remain available. Retry with composer olympus -- install.' . PHP_EOL,
+        );
     }
 
     /**

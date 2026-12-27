@@ -79,13 +79,13 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 AI Code Graph and AI Context Packer 0.1.0 support Linux x86-64, Apple silicon and Windows x86-64 with Git Bash. Install with Bash, Git, curl, unzip and sha256sum or shasum. Retrieval also uses jq. Run the following from the project root.
 
 ```sh
-bash commands/_shared/context-tools.sh install
+bash commands/_shared/context-tools.sh ensure
 bash commands/_shared/context-tools.sh status
 bash commands/_shared/context-tools.sh graph build
 bash commands/_shared/context-tools.sh graph query GraphQuery --limit 5
 ```
 
-In a consuming project, use the installed helper under `.codex/commands/_shared/` or `.claude/command-support/_shared/`. Ignore `/.tools/` first. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to replace existing binaries. Remove the two local executables to return to built-in retrieval.
+In a consuming project, the Composer plugin runs `ensure` automatically. Check the installed pair with `bash .codex/commands/_shared/context-tools.sh status` after installing the rules. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to force a fresh download in a Git checkout.
 
 Krang verifies both binaries before using them. Only installation needs the network. The native graph stores a separate SQLite index per checkout under `$XDG_CACHE_HOME/ai-olympus/code-graph` or `~/.cache/ai-olympus/code-graph`. It can contain private paths and symbols. Use a private cache outside the repository. A failed graph build falls back to search.
 

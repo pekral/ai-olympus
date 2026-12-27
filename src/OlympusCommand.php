@@ -20,7 +20,14 @@ final class OlympusCommand extends BaseCommand
                 /** @var list<string> $arguments */
                 $arguments = $input->getArgument('arguments');
 
-                return Installer::run(['ai-olympus', ...$arguments]);
+                $argv = ['ai-olympus', ...$arguments];
+                $status = Installer::run($argv);
+
+                if ($status === 0 && (InstallerPath::normalizeCliArguments($argv)[1] ?? null) === 'install') {
+                    ComposerPlugin::ensureContextTools(InstallerPath::resolveProjectRoot());
+                }
+
+                return $status;
             });
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit installation only. Every offline invocation checks both executable pins.
+# Only install and Composer's ensure may download tools. Retrieval stays offline.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,14 +34,18 @@ esac
 graph="./.tools/ai-code-graph$suffix"
 packer="./.tools/ai-context-packer$suffix"
 
+matches_pin() {
+  [[ -f "$1" && ! -L "$1" && -x "$1" && "$(gate_sha256 "$1")" == "$2" ]]
+}
+
 verify() {
-  [[ -f "$1" && ! -L "$1" && -x "$1" && "$(gate_sha256 "$1")" == "$2" ]] || fail "Missing or invalid executable: $1"
+  matches_pin "$1" "$2" || fail "Missing or invalid executable: $1"
 }
 
 stage() {
   local name="$1" file="$work/$1$suffix" url
   url="https://github.com/agentic-vibes/$name/releases/download/$version/$name-$version-$platform.zip"
-  curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/archive.zip" "$url"
+  curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 60 --retry-max-time 90 -o "$work/archive.zip" "$url"
   [[ "$(gate_sha256 "$work/archive.zip")" == "$2" ]] || fail 'Archive SHA-256 mismatch.'
   unzip -p "$work/archive.zip" "$name$suffix" >"$file"
   chmod 755 "$file"
@@ -50,12 +54,32 @@ stage() {
 }
 
 [[ ! -L .tools && ! -L "$graph" && ! -L "$packer" ]] || fail 'Refusing symbolic links.'
+operation="${1:-}"
+if [[ "$operation" == ensure ]]; then
+  if matches_pin "$graph" "$graph_bin" && matches_pin "$packer" "$packer_bin"; then exit 0; fi
+  [[ "${COMPOSER_DISABLE_NETWORK:-0}" == 0 ]] || fail 'Composer disabled network access.'
+  command -v git >/dev/null || fail 'Git is required for automatic installation.'
+  [[ ! -L .tools/.gitignore ]] || fail 'Refusing symbolic links.'
+  marker='# AI Olympus manages ai-code-graph and ai-context-packer'
+  if [[ ! -f .tools/.gitignore ]] || ! grep -Fxq "$marker" .tools/.gitignore; then
+    for dest in "$graph" "$packer"; do
+      [[ ! -e "$dest" ]] || git check-ignore -q -- "$dest" 2>/dev/null || fail "Refusing to overwrite $dest."
+    done
+  fi
+  mkdir -p .tools
+  if [[ ! -e .tools/.gitignore ]]; then
+    (set -C; printf '%s\n' "$marker" '/ai-code-graph' '/ai-code-graph.exe' '/ai-context-packer' '/ai-context-packer.exe' '/.install-*/' >.tools/.gitignore)
+  fi
+  set -- install --replace
+fi
 if [[ "${1:-}" == install ]]; then
   [[ $# == 1 || ( $# == 2 && "$2" == --replace ) ]] || fail 'Usage: context-tools.sh install [--replace]'
   mkdir -p .tools
   for dest in "$graph" "$packer"; do
     [[ ! -e "$dest" || ( -f "$dest" && "${2:-}" == --replace ) ]] || fail "Use install --replace for $dest"
-    git check-ignore -q -- "$dest" || fail "Ignore $dest before installation."
+    if [[ "$operation" == install ]] || git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      git check-ignore -q -- "$dest" || fail "Ignore $dest before installation."
+    fi
   done
   work="$(mktemp -d .tools/.install-XXXXXXXX)"
   trap '
