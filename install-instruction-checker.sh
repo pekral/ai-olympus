@@ -9,7 +9,7 @@ case "$#:${1-}" in
     *) fail 'Usage: sh install-instruction-checker.sh [--replace]' ;;
 esac
 
-version=0.1.0
+version=0.2.0
 suffix=
 machine=$(uname -m)
 case $(uname -s) in
@@ -30,12 +30,12 @@ esac
 
 # Pin the binary itself before granting execute permission.
 case "$os-$arch" in
-    linux-x86_64) expected=e1b40ea26bccd175653e29789ddcf03f3786f98a8cb9ef0085534595ed8eb3fc ;;
-    linux-aarch64) expected=a841e02b02f684983c15d8d9c849537b3872cb69f5c13407c62bcbb5f73912c5 ;;
-    macos-x86_64) expected=68d2ab5d2cd8568c5645aa3db78721e5e22b455477a412d07519b04f79f0440c ;;
-    macos-aarch64) expected=ee30d5a20943b410896d1c700a7681ba75d8ec871f70c6dc077263774d659ec9 ;;
-    windows-x86_64) expected=68c4637931f8b7bdd615708ce86b65d94d2e8c79761423b9754291bf19c71e69 ;;
-    windows-aarch64) expected=3d3487c03bcf69d3c4c6796bb1372187c1c1a43a3ffa2b7665c7a341014ad7cf ;;
+    linux-x86_64) expected=eff882b79c9e3e1b6c9106822ded33b656360a115ae88d2238cbb20deebd1031 ;;
+    linux-aarch64) expected=9a042e6b589b884c9263920e3ca2f62d44df8e3df147f208345314a817f4638b ;;
+    macos-x86_64) expected=b04ca627415434dfb617b7b95359a1770e74b313aa5c400049fe6dd0f21263b9 ;;
+    macos-aarch64) expected=23702e983491e7a0220606b6e13bd34e37f95d8a98ed871a707ada15483aed46 ;;
+    windows-x86_64) expected=1f813056bd3d61d66e9c1475ff6a4dfa594098033d32f9e5d564d995c839ff37 ;;
+    windows-aarch64) expected=e0fa2d7debccb4247cc459e25e8b4a5e1bd5c9a0ef149ba52886f79c838be676 ;;
     *) fail 'No binary for this platform.' ;;
 esac
 
