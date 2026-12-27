@@ -33,9 +33,9 @@ This is the authoritative gate — see the `scripts` section of `composer.json` 
    - `shellcheck` — shell script analysis (enforced in CI; skipped locally when ShellCheck is unavailable).
    - `test:coverage` — the Pest test suite with **100% code coverage required** (`--min=100`, via PCOV).
 
-Run `composer instruction-check` to install or refresh AI Instruction Checker 0.2.0 and check the source tree. The installer verifies the downloaded binary against a pinned SHA-256 digest. Use `sh install-instruction-checker.sh --replace` to upgrade. The standalone GitHub Actions job uses the same warning threshold. For the full report, run `./.tools/ai-instruction-checker check . --config instruction-checker.toml --format json`.
+Run `composer instruction-check` to install or refresh AI Instruction Checker 0.2.0 and check the source tree. The installer verifies the downloaded binary against a pinned SHA-256 digest. Use `~/.local/bin/ai-team project-tools ai-instruction-checker --replace` to upgrade. The standalone GitHub Actions job uses the same warning threshold. For the full report, run `./.tools/ai-instruction-checker check . --config instruction-checker.toml --format json`.
 
-The individual commands are defined in `composer.json` (`composer check`, `composer fix`, `composer phpcs-check`, …). Run `composer skill-check` at the repository root to verify or update Skill Checker 0.1.0 and check the catalog. The installer verifies both the archive and the executable. Use `sh install-skill-checker.sh --replace` for a fresh download. Errors and warnings fail the check. Verify each finding against its source before editing. For an intentional operation, document the evidence with the exact path, line and fingerprint in `skill-checker.yaml`. Recheck it when the source changes.
+The individual commands are defined in `composer.json` (`composer check`, `composer fix`, `composer phpcs-check`, …). Run `composer skill-check` at the repository root to verify or update Skill Checker 0.1.0 and check the catalog. The installer verifies both the archive and the executable. Use `~/.local/bin/ai-team project-tools skill-checker --replace` for a fresh download. Errors and warnings fail the check. Verify each finding against its source before editing. For an intentional operation, document the evidence with the exact path, line and fingerprint in `skill-checker.yaml`. Recheck it when the source changes.
 
 **CI is not the same gate.** `.github/workflows/pr.yml` runs `security-audit`, `composer-normalize-check`, `phpcs-check`, `pint-check`, `rector-check`, `analyse`, `shellcheck`, `shell-self-tests`, and `test:coverage` on PHP 8.4, 8.5, and 8.6, and Skill Checker in its own job. The quality checks of each PHP version run as six parallel jobs. One runs static analysis and ShellCheck, one measures coverage, and four run the shell self-tests (`SHELL_SELF_TESTS_SHARD=<k>/<n>` makes `ai-team self-tests` run shard k of n). A script with a slow self-test lists its independent parts with `--self-test-parts` and runs one part with `--self-test <part>`, so every part is a job of its own. `skills/_shared/self-test-parts.sh` owns that contract, so a split script only names its parts in `SELF_TEST_PARTS` and sources the helper. The runner gives each job, longest first, to the shard with the least recorded time, using the seconds in `scripts/shell-self-test-durations.txt`. Refresh that file after a change to a slow self-test with `SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests`. The required checks `🔍 Quality Checks (PHP <version>)` pass only when every one of these jobs passed. It does not auto-fix files. The `php-compatibility` job lints every tracked PHP file (including the scripts under `skills/`) on PHP 8.2 and 8.3, which the development tools cannot run on. A separate compatibility job installs the distribution as a dependency on PHP 8.2 to 8.6 and exercises the CLI and opt-in Composer auto-install without development dependencies. Run the full `composer build` locally once the review has converged, immediately before merging. The root `CLAUDE.md` also permits this build before a push when resolving PHP check failures. The consumer template at `templates/CLAUDE.md` retains its own workflow.
 
@@ -79,13 +79,13 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 AI Code Graph and AI Context Packer 0.1.0 support Linux x86-64, Apple silicon and Windows x86-64 with Git Bash. Install with Bash, Git, curl, unzip and sha256sum or shasum. Retrieval also uses jq. Run the following from the project root.
 
 ```sh
-bash commands/_shared/context-tools.sh ensure
-bash commands/_shared/context-tools.sh status
-bash commands/_shared/context-tools.sh graph build
-bash commands/_shared/context-tools.sh graph query GraphQuery --limit 5
+~/.local/bin/ai-team project-tools context ensure
+~/.local/bin/ai-team project-tools context status
+~/.local/bin/ai-team project-tools context graph build
+~/.local/bin/ai-team project-tools context graph query GraphQuery --limit 5
 ```
 
-In a consuming project, the Composer plugin runs `ensure` automatically. Check the installed pair with `bash .codex/commands/_shared/context-tools.sh status` after installing the rules. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to force a fresh download in a Git checkout.
+In a consuming project, the Composer plugin runs `ensure` automatically. Check the installed pair with `~/.local/bin/ai-team project-tools context status` after installing the rules. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to force a fresh download in a Git checkout.
 
 Krang verifies both binaries before using them. Only installation needs the network. The native graph stores a separate SQLite index per checkout under `$XDG_CACHE_HOME/ai-olympus/code-graph` or `~/.cache/ai-olympus/code-graph`. It can contain private paths and symbols. Use a private cache outside the repository. A failed graph build falls back to search.
 
@@ -110,7 +110,7 @@ Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before r
 
 ```bash
 bash commands/_shared/agentic-vibes.sh install
-sh install-skill-checker.sh
+~/.local/bin/ai-team project-tools skill-checker
 bash tests/Installer/agentic-vibes.sh
 ```
 

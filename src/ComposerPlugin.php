@@ -79,23 +79,17 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
 
     public static function ensureTools(?string $projectRoot = null): void
     {
-        $installers = [
-            'AI Instruction Checker unavailable.' => ['sh', __DIR__ . '/../install-instruction-checker.sh', '--ensure'],
-            'Native context tools unavailable. Built-in tools remain available.' => ['bash', __DIR__ . '/../commands/_shared/context-tools.sh', 'ensure'],
-            'Skill Checker unavailable.' => ['sh', __DIR__ . '/../install-skill-checker.sh', '--ensure'],
-        ];
+        $command = ['cargo', 'run', '--quiet', '--locked', '--manifest-path', __DIR__ . '/../scripts/components/Cargo.toml', '--', '--project-tools'];
 
-        foreach ($installers as $warning => $command) {
-            if (function_exists('proc_open')) {
-                $process = proc_open($command, [], $pipes, $projectRoot);
+        if (function_exists('proc_open')) {
+            $process = proc_open($command, [], $pipes, $projectRoot);
 
-                if (is_resource($process) && proc_close($process) === 0) {
-                    continue;
-                }
+            if (is_resource($process) && proc_close($process) === 0) {
+                return;
             }
-
-            fwrite(STDERR, 'AI Olympus: ' . $warning . ' Retry with composer olympus -- install.' . PHP_EOL);
         }
+
+        fwrite(STDERR, 'AI Olympus: Project tools unavailable. Built-in tools remain available. Retry with composer olympus -- install.' . PHP_EOL);
     }
 
     /**

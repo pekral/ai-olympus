@@ -229,9 +229,9 @@ composer analyse             # PHPStan
 composer security-audit      # dependency audit
 ```
 
-Run `composer instruction-check` to check the source instructions and agents. Composer verifies AI Instruction Checker 0.2.0 in `.tools/` and installs or updates it as needed. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `sh install-instruction-checker.sh --replace` to upgrade.
+Run `composer instruction-check` to check the source instructions and agents. Composer verifies AI Instruction Checker 0.2.0 in `.tools/` and installs or updates it as needed. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `~/.local/bin/ai-team project-tools ai-instruction-checker --replace` to upgrade.
 
-In a source checkout, run `bash commands/_shared/context-tools.sh ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
+In a source checkout, run `~/.local/bin/ai-team project-tools context ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
 
 `composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. Run `composer skill-check` to install or refresh Skill Checker 0.1.0 and check the skill catalog. The GitHub Actions job uses the same pinned release.
 

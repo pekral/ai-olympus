@@ -3,8 +3,7 @@
 declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
-use Pekral\AiOlympus\MetricsReport;
-use Pekral\AiOlympus\MetricsStore;
+use Symfony\Component\Process\Process;
 use Tests\Support\StderrCapture;
 
 /**
@@ -33,6 +32,32 @@ function metricsEntry(string $initial, string $final, int $critical = 0, int $mo
     ];
 }
 
+function metricsReadReport(string $path, string $window = 'all'): string
+{
+    $binary = getenv('HOME') . '/.local/share/ai-olympus/bin/ai-agent-metrics';
+    $process = new Process([$binary, 'orchestration', '--file', $path, '--last=' . $window]);
+    $process->mustRun();
+
+    return $process->getOutput();
+}
+
+/**
+ * @param list<array<string, mixed>> $entries
+ */
+function metricsRenderReport(array $entries, string $window): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'metrics');
+    assert(is_string($path));
+
+    try {
+        metricsWriteStore($path, $entries);
+
+        return metricsReadReport($path, $window);
+    } finally {
+        unlink($path);
+    }
+}
+
 test('the store reads entries and skips lines that do not parse', function (): void {
     $path = tempnam(sys_get_temp_dir(), 'metrics');
     assert(is_string($path));
@@ -47,13 +72,13 @@ test('the store reads entries and skips lines that do not parse', function (): v
         (string) json_encode(metricsEntry('STANDARD', 'STANDARD')),
     ]) . "\n");
 
-    expect(MetricsStore::read($path))->toHaveCount(2);
+    expect(metricsReadReport($path))->toContain('Runs                  2');
 
     unlink($path);
 });
 
 test('the store returns nothing for a missing file rather than failing', function (): void {
-    expect(MetricsStore::read('/nonexistent/metrics.jsonl'))->toBe([]);
+    expect(metricsReadReport('/nonexistent/metrics.jsonl'))->toContain('No runs recorded for all time.');
 });
 
 test('the store filters by the requested window', function (): void {
@@ -65,52 +90,51 @@ test('the store filters by the requested window', function (): void {
 
     metricsWriteStore($path, [$old, metricsEntry('STANDARD', 'STANDARD')]);
 
-    expect(MetricsStore::read($path, time() - (7 * 86_400)))->toHaveCount(1);
-    expect(MetricsStore::read($path))->toHaveCount(2);
+    expect(metricsReadReport($path, '7d'))->toContain('Runs                  1');
+    expect(metricsReadReport($path))->toContain('Runs                  2');
 
     // An entry whose timestamp is missing or unparseable cannot be placed in a window, so a windowed
     // read excludes it rather than guessing that it is recent.
     $undated = metricsEntry('FAST', 'FAST');
     unset($undated['timestamp']);
     metricsWriteStore($path, [$undated]);
-    expect(MetricsStore::read($path, time() - 86_400))->toBe([]);
-    expect(MetricsStore::read($path))->toHaveCount(1);
+    expect(metricsReadReport($path, '1d'))->toContain('No runs recorded for the last 1 day(s).');
+    expect(metricsReadReport($path))->toContain('Runs                  1');
 
     unlink($path);
 });
 
-test('the store resolves a path from the override, the home directory, or nowhere', function (): void {
-    $home = getenv('HOME');
-    $profile = getenv('USERPROFILE');
+test('the store resolves the override, HOME and USERPROFILE without reading the real user log', function (): void {
+    $root = installerCreateProjectRoot();
 
     try {
-        putenv('AI_OLYMPUS_HOME=/tmp/olympus-test/');
-        expect(MetricsStore::resolvePath())->toBe('/tmp/olympus-test/metrics.jsonl');
+        installerEnsureDirectory($root . '/.ai-olympus');
+        metricsWriteStore($root . '/.ai-olympus/metrics.jsonl', [metricsEntry('FAST', 'FAST')]);
+        metricsWriteStore($root . '/metrics.jsonl', [metricsEntry('STANDARD', 'CRITICAL')]);
 
-        putenv('AI_OLYMPUS_HOME');
-        putenv('HOME=/home/someone');
-        expect(MetricsStore::resolvePath())->toBe('/home/someone/' . MetricsStore::DEFAULT_RELATIVE_PATH);
-
-        // With no home at all there is no location to read, and the command says so rather than
-        // inventing one inside the project — where it would land in a commit.
-        putenv('HOME=');
-        putenv('USERPROFILE=');
-        expect(MetricsStore::resolvePath())->toBeNull();
+        foreach ([
+            [$root . '/', $root, '', 'CRITICAL              1'],
+            ['', $root, '', 'FAST                  1'],
+            ['', '', $root, 'FAST                  1'],
+        ] as [$override, $home, $profile, $expected]) {
+            $environment = ['AI_OLYMPUS_HOME' => $override, 'HOME' => $home, 'USERPROFILE' => $profile];
+            $process = new Process([TEST_AI_TEAM_BINARY, 'olympus-stats'], env: $environment);
+            $process->mustRun();
+            expect($process->getOutput())->toContain($expected);
+        }
     } finally {
-        putenv($home === false ? 'HOME' : 'HOME=' . $home);
-        putenv($profile === false ? 'USERPROFILE' : 'USERPROFILE=' . $profile);
-        putenv('AI_OLYMPUS_HOME');
+        installerRemoveDirectory($root);
     }
 });
 
 test('the report answers the three questions a single run cannot', function (): void {
     // A FAST tier that keeps escalating is routing real work to the tier that skips the review; a
     // STANDARD tier whose reviews never find anything is paying for a pass that changes no outcome.
-    $report = MetricsReport::render([
+    $report = metricsRenderReport([
         metricsEntry('FAST', 'CRITICAL', critical: 1),
         metricsEntry('FAST', 'FAST', rounds: 0),
         metricsEntry('STANDARD', 'STANDARD'),
-    ], 'the last 7 day(s)');
+    ], '7d');
 
     expect($report)->toContain('Runs                  3');
     expect($report)->toContain('FAST                  1');
@@ -124,27 +148,27 @@ test('the report answers the three questions a single run cannot', function (): 
 test('the report never prints a fabricated token average', function (): void {
     // No runtime here reports token usage reliably. An absent number is honest; an estimated one is
     // a measurement nobody made.
-    expect(MetricsReport::render([metricsEntry('FAST', 'FAST')], 'all time'))
+    expect(metricsRenderReport([metricsEntry('FAST', 'FAST')], 'all'))
         ->toContain('Tokens                not reported by this runtime');
 
     $withTokens = metricsEntry('STANDARD', 'STANDARD');
     $withTokens['input_tokens'] = 1_000;
     $withTokens['output_tokens'] = 500;
 
-    expect(MetricsReport::render([$withTokens], 'all time'))
+    expect(metricsRenderReport([$withTokens], 'all'))
         ->toContain('Avg tokens per run    1500 (over 1 run(s) that reported)');
 });
 
 test('the report degrades rather than failing on absent or malformed fields', function (): void {
     $sparse = ['final_tier' => 'FAST', 'initial_tier' => 'STANDARD', 'findings' => 'not-an-array', 'agent_dispatches' => 'many'];
 
-    $report = MetricsReport::render([$sparse], 'all time');
+    $report = metricsRenderReport([$sparse], 'all');
 
     // The same malformed `findings` reaching the zero-findings signal (the entry was reviewed) must
     // count as no findings rather than crashing the whole report.
     $reviewed = $sparse;
     $reviewed['review_rounds'] = 1;
-    expect(MetricsReport::render([$reviewed], 'all time'))->toContain('Review zero-findings  1 / 1');
+    expect(metricsRenderReport([$reviewed], 'all'))->toContain('Review zero-findings  1 / 1');
 
     expect($report)->toContain('Runs                  1');
     expect($report)->toContain('Agent dispatches      0');
@@ -177,7 +201,7 @@ test('the report sums every context and graph counter the recorder writes (issue
         array_merge(metricsEntry('CRITICAL', 'CRITICAL'), $counters),
     ];
 
-    $report = MetricsReport::render($entries, 'all time');
+    $report = metricsRenderReport($entries, 'all');
 
     expect($report)->toContain($expectedLine . PHP_EOL);
 })->with([
@@ -206,8 +230,8 @@ test('the report says a counter was not recorded instead of printing zero for ol
     $newer['graph_hits'] = 0;
     $newer['context_gate_executed'] = 2;
 
-    $olderOnly = MetricsReport::render([$older, $malformed], 'all time');
-    $mixed = MetricsReport::render([$older, $malformed, $newer], 'all time');
+    $olderOnly = metricsRenderReport([$older, $malformed], 'all');
+    $mixed = metricsRenderReport([$older, $malformed, $newer], 'all');
 
     expect($olderOnly)->toContain('Context gate runs     not recorded' . PHP_EOL)
         ->and($olderOnly)->toContain('Graph hits            not recorded' . PHP_EOL)
@@ -239,7 +263,7 @@ test('the report sums every review-loop counter the recorder writes and counts t
         metricsEntry('FAST', 'FAST'),
     ];
 
-    expect(MetricsReport::render($entries, 'all time'))->toContain($expectedLine . PHP_EOL);
+    expect(metricsRenderReport($entries, 'all'))->toContain($expectedLine . PHP_EOL);
 })->with([
     'blocking remaining' => ['Blocking remaining    16'],
     'findings confirmed' => ['Findings confirmed    4'],
@@ -258,7 +282,7 @@ test('the report says the review-loop counters were not recorded for entries wit
     $malformed = metricsEntry('FAST', 'FAST');
     $malformed['review'] = 'broken';
 
-    $report = MetricsReport::render([metricsEntry('FAST', 'FAST'), $malformed], 'all time');
+    $report = metricsRenderReport([metricsEntry('FAST', 'FAST'), $malformed], 'all');
 
     expect($report)->toContain('Loop iterations       not recorded' . PHP_EOL)
         ->and($report)->toContain('Blocking remaining    not recorded' . PHP_EOL)
@@ -267,7 +291,7 @@ test('the report says the review-loop counters were not recorded for entries wit
 });
 
 test('an empty store reports the window rather than an empty table', function (): void {
-    expect(MetricsReport::render([], 'the last 7 day(s)'))->toBe('No runs recorded for the last 7 day(s).' . PHP_EOL);
+    expect(metricsRenderReport([], '7d'))->toBe('No runs recorded for the last 7 day(s).' . PHP_EOL);
 });
 
 test('the stats command summarises the store for the requested window', function (): void {
@@ -334,7 +358,7 @@ test('the stats command reports an unresolvable home rather than writing into th
         putenv('USERPROFILE=');
 
         ob_start();
-        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'stats']));
+        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'stats'], TEST_AI_TEAM_BINARY));
         ob_get_clean();
 
         expect($exitCode)->toBe(1);
@@ -374,7 +398,7 @@ test('stats reports an individual agent run in the console without mixing routin
 
         expect($code)->toBe(0);
         expect($text)->toContain('raphael', 'Wall time (ms)   9');
-        expect(MetricsStore::read($path))->toHaveCount(1);
+        expect(metricsReadReport($path))->toContain('Runs                  1');
     } finally {
         putenv($home === false ? 'AI_OLYMPUS_HOME' : 'AI_OLYMPUS_HOME=' . $home);
         unlink($path);

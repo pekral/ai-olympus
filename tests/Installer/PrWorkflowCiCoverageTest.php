@@ -11,7 +11,7 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
     $command = './.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/';
 
     expect($workflow)->toContain('composer composer-normalize-check', 'composer shell-self-tests');
-    expect($job)->toContain('run: sh install-skill-checker.sh', 'run: ' . $command);
+    expect($job)->toContain('run: ~/.local/bin/ai-team project-tools skill-checker', 'run: ' . $command);
     expect($job)->not->toContain('setup-node', 'setup-php', 'npm', 'continue-on-error');
     expect($composer['scripts']['skill-check'])->toContain($command);
     expect($composer['scripts']['fix'])->not->toContain('@skill-check-fix');
@@ -22,27 +22,20 @@ test('the distribution includes the pinned Skill Checker installer and excludes 
     /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
-    $installer = (string) file_get_contents($packageDir . '/install-skill-checker.sh');
+    $installer = (string) file_get_contents($packageDir . '/scripts/components/src/main.rs');
 
     $job = prWorkflowJobBlock((string) file_get_contents($packageDir . '/.github/workflows/pr.yml'), 'skill-checker');
     $version = '0.1.0';
 
     expect($composer['scripts']['skill-check'][1])->toStartWith('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '" ||');
-    expect($installer)->toContain('version=' . $version);
+    expect($installer)->toMatch('/"ai-team", "[a-f0-9]{40}"/')->toContain('--project-tools');
     expect($job)->toContain('test "$(./.tools/skill-checker --version)" = "skill-checker ' . $version . '"');
-
-    foreach (['darwin', 'linux', 'windows'] as $platform) {
-        foreach (['amd64', 'arm64'] as $architecture) {
-            expect($installer)->toMatch('/' . $platform . '_' . $architecture . '\) expected=[a-f0-9]{64} ;;/');
-            expect($installer)->toMatch('/' . $platform . '_' . $architecture . '\) binary=[a-f0-9]{64} ;;/');
-        }
-    }
 
     expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/skill-checker', '/skill-checker.exe');
 
-    expect($composer['scripts']['skill-check'][0])->toBe('sh install-skill-checker.sh --ensure');
-    expect($exportIgnored)->not->toContain('/install-skill-checker.sh export-ignore');
-    expect($composer['archive']['exclude'])->not->toContain('/install-skill-checker.sh');
+    expect($composer['scripts']['skill-check'][0])->toBe('~/.local/bin/ai-team project-tools skill-checker --ensure');
+    expect($exportIgnored)->not->toContain('/scripts/components/src/main.rs export-ignore');
+    expect($composer['archive']['exclude'])->not->toContain('/scripts/components/src/main.rs');
 
     foreach (['/.tools', '/skill-checker.yaml'] as $path) {
         expect($exportIgnored)->toContain($path . ' export-ignore');
@@ -55,7 +48,7 @@ test('Composer and CI check the source instructions with the same pinned release
     /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $workflow = (string) file_get_contents($packageDir . '/.github/workflows/pr.yml');
-    $installer = (string) file_get_contents($packageDir . '/install-instruction-checker.sh');
+    $installer = (string) file_get_contents($packageDir . '/scripts/components/src/main.rs');
     $exportIgnored = (string) file_get_contents($packageDir . '/.gitattributes');
     $command = './.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github';
     $versionCheck = 'test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.2.0"';
@@ -65,22 +58,17 @@ test('Composer and CI check the source instructions with the same pinned release
     expect($composer['scripts']['check'])->toContain('@instruction-check');
     expect($composer['scripts']['instruction-check'])->toContain($command);
     expect($composer['scripts']['instruction-check'][1])->toStartWith($versionCheck . ' ||');
-    expect($job)->toContain('run: sh install-instruction-checker.sh', 'run: ' . $versionCheck, 'run: ' . $command);
-    expect($job)->not->toContain('continue-on-error', 'cargo ');
-    expect($installer)->toContain("\nversion=0.2.0\n");
+    expect($job)->toContain('run: ~/.local/bin/ai-team project-tools ai-instruction-checker', 'run: ' . $versionCheck, 'run: ' . $command);
+    expect($job)->not->toContain('continue-on-error');
+    expect($job)->toContain('cargo run --locked --manifest-path scripts/components/Cargo.toml');
+    expect($installer)->toMatch('/"ai-team", "[a-f0-9]{40}"/')->toContain('--project-tools');
     expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/ai-instruction-checker', '/ai-instruction-checker.exe');
 
-    foreach (['macos', 'linux', 'windows'] as $platform) {
-        foreach (['x86_64', 'aarch64'] as $architecture) {
-            expect($installer)->toMatch('/' . $platform . '-' . $architecture . '\) expected=[a-f0-9]{64} ;;/');
-        }
-    }
-
-    expect($composer['scripts']['instruction-check'][0])->toBe('sh install-instruction-checker.sh --ensure');
+    expect($composer['scripts']['instruction-check'][0])->toBe('~/.local/bin/ai-team project-tools ai-instruction-checker --ensure');
     expect($exportIgnored)->toContain('/instruction-checker.toml export-ignore');
-    expect($exportIgnored)->not->toContain('/install-instruction-checker.sh export-ignore');
+    expect($exportIgnored)->not->toContain('/scripts/components/src/main.rs export-ignore');
     expect($composer['archive']['exclude'])->toContain('/instruction-checker.toml');
-    expect($composer['archive']['exclude'])->not->toContain('/install-instruction-checker.sh');
+    expect($composer['archive']['exclude'])->not->toContain('/scripts/components/src/main.rs');
 });
 
 test('every composer check step runs in a quality job group on every PHP version of the matrix', function (): void {

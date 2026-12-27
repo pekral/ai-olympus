@@ -1,7 +1,7 @@
 #!/bin/sh
 # Exercise Composer's upgrade path without allowing a download or execution.
 set -eu
-installer="$PWD/install-skill-checker.sh"
+installer="$HOME/.local/bin/ai-team"
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 cd "$sandbox"
@@ -24,12 +24,12 @@ chmod +x bin/curl
     git init -q
     mkdir .tools
     echo private >.tools/skill-checker
-    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    if "$installer" project-tools skill-checker --ensure >log 2>&1; then exit 1; fi
     grep -qx private .tools/skill-checker
     if git check-ignore -q .tools/skill-checker; then exit 1; fi
     test ! -e "$MARKER"
     rm .tools/skill-checker
-    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    if "$installer" project-tools skill-checker --ensure >log 2>&1; then exit 1; fi
     grep -F 'Archive SHA-256 mismatch.' log
     git check-ignore -q .tools/skill-checker
     rm "$MARKER"
@@ -40,7 +40,7 @@ printf '%s\n' '/ai-code-graph' '/ai-code-graph.exe' '/ai-context-packer' '/ai-co
     '/ai-instruction-checker' '/ai-instruction-checker.exe' '/.olympus-instruction-checker' >.tools/.gitignore
 dest=.tools/skill-checker
 reject() {
-    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    if "$installer" project-tools skill-checker --ensure >log 2>&1; then exit 1; fi
     grep -F "$1" log || { cat log; exit 1; }
 }
 reject 'Archive SHA-256 mismatch.'
