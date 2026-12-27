@@ -81,8 +81,8 @@ def comment_mismatch(comment, number, actor, document, *, service_desk):
 
 def same_stored_body(stored, sent, *, include_media=True):
     # Jira adds the display name and the access level to a stored mention, so a mention compares by its account ID only.
-    normalize = "bare_mentions" if include_media else "summary_content"
-    return run_bytes("jq", "-L", str(HERE), f'include "summary-content"; (.stored | {normalize}) == (.sent | {normalize})',
+    mode = "same" if include_media else "same-text"
+    return run_bytes(str(Path.home() / ".local/bin/ai-review-engine"), "jira-content", mode,
                      data=json.dumps({"stored": stored, "sent": sent}).encode()).strip() == b"true"
 
 
@@ -390,8 +390,7 @@ def issue_has_pull_request(site, key, issue_id, header, pr):
 
 
 def reject_duplicate(comments, document):
-    run_bytes("jq", "-e", "-L", str(HERE), 'include "summary-content"; (.documents | map(summary_content)) as $sources '
-              '| all(.comments[]; (.body | summary_content) as $body | $sources | index($body) == null)',
+    run_bytes(str(Path.home() / ".local/bin/ai-review-engine"), "jira-content", "unique",
               data=json.dumps({"comments": comments, "documents": [document, present_review_summary(document)]}).encode())
 
 
@@ -483,7 +482,7 @@ def bound_review(plan, key, work, jira_has_pr):
 
 
 def review_questions(document):
-    normalized = json.loads(run_bytes("jq", "-L", str(HERE), 'include "summary-content"; bare_mentions',
+    normalized = json.loads(run_bytes(str(Path.home() / ".local/bin/ai-review-engine"), "jira-content", "mentions",
                                       data=json.dumps(document).encode()))
     questions = Counter()
     for block in normalized["content"]:

@@ -1832,3 +1832,112 @@ fn jira_author_assignment_rejects_bots_and_ambiguous_intent_offline() {
         out.stdout.is_empty() && !String::from_utf8_lossy(&out.stderr).contains("@example.invalid")
     );
 }
+
+#[test]
+fn jira_summary_matches_account_ids_and_refuses_duplicate_comments() {
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let run = |mode: &str, data: &str| {
+        let mut child = Command::new(&binary)
+            .args(["jira-content", mode])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let summary = "{expand:✅ Acceptance criteria}\n{expand:⚠️ Findings from the code review}\n{expand:Technical marker for AI agents}\n{agent-marker}\n{expand}";
+    assert!(run("shape", summary).status.success());
+    assert_eq!(run("shape", "ordinary note").status.code(), Some(1));
+    let stored = r#"{"type":"mention","attrs":{"id":"a","text":"Display"}}"#;
+    for (id, same) in [("a", true), ("b", false)] {
+        let sent = format!(r#"{{"type":"mention","attrs":{{"id":"{id}"}}}}"#);
+        let pair = format!(r#"{{"stored":{stored},"sent":{sent}}}"#);
+        for mode in ["same", "same-text"] {
+            let result = run(mode, &pair);
+            assert!(result.status.success());
+            assert_eq!(
+                String::from_utf8(result.stdout).unwrap().trim(),
+                same.to_string()
+            );
+        }
+        let check = format!(r#"{{"comments":[{{"body":{stored}}}],"documents":[{sent}]}}"#);
+        assert_eq!(run("unique", &check).status.code(), Some(i32::from(same)));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn jira_summary_dispatches_once_and_recognizes_the_stored_body() {
+    let dir = Project(std::env::temp_dir().join(format!("summary-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let source = dir.0.join("acli.rs");
+    fs::write(&source,r##"
+use std::{env,fs,io::Write};
+fn main() {
+    let a:Vec<_>=env::args().skip(1).collect();
+    if a[1]=="auth" {println!("Site: example.invalid\nEmail: a@example.invalid");return}
+    match a[2].as_str(){
+        "search"=>println!(r#"{{"fields":{{"assignee":{{"accountId":"AAA"}}}}}}"#),
+        "view"=>if let Ok(body)=fs::read_to_string("stored"){
+            println!(r#"{{"fields":{{"comment":{{"startAt":0,"total":1,"comments":[{{"id":"42","author":{{"accountId":"AAA"}},"body":{body}}}]}}}}}}"#)
+        }else{println!(r#"{{"fields":{{"comment":{{"startAt":0,"total":0,"comments":[]}}}}}}"#)},
+        "comment"=>{
+            assert_eq!(a[3],"create");
+            writeln!(fs::OpenOptions::new().append(true).create(true).open("writes").unwrap(),"create").unwrap();
+            fs::copy(&a[a.iter().position(|v|v=="--body-file").unwrap()+1],"stored").unwrap();
+            println!(r#"{{"id":"42"}}"#)
+        }
+        _=>panic!()
+    }
+}
+"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(dir.0.join("acli"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let path = std::env::join_paths(
+        std::iter::once(dir.0.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    fs::write(dir.0.join("body"),"Opening\n{expand:✅ Acceptance criteria}\none\n{expand}\n{expand:⚠️ Findings from the code review}\ntwo\n{expand}\n{expand:Technical marker for AI agents}\n{agent-marker}\n{expand}\n").unwrap();
+    let script = fs::canonicalize("skills/code-review-jira/scripts/upsert-comment.sh").unwrap();
+    for code in [0, 3] {
+        let out = Command::new("bash")
+            .arg(&script)
+            .args(["--summary", "--create", "AB-42", "body"])
+            .current_dir(&dir.0)
+            .env_clear()
+            .env("PATH", &path)
+            .env("HOME", std::env::home_dir().unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        if code == 0 {
+            assert_eq!(
+                out.stdout,
+                b"https://example.invalid/browse/AB-42?focusedCommentId=42\n"
+            )
+        } else {
+            assert!(out.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&out.stderr).contains("duplicate comment"))
+        }
+        assert_eq!(
+            fs::read_to_string(dir.0.join("writes")).unwrap(),
+            "create\n"
+        );
+    }
+}

@@ -160,7 +160,7 @@
 #
 # Exit codes:
 #   1  usage / argument error
-#   2  missing required tool (acli, jq, php)
+#   2  missing required tool (acli, jq, ai-review-engine, or php for merge readiness)
 #   3  JIRA API call failed, or the agent marker could not be derived (no
 #      account e-mail in `acli jira auth status`)
 set -euo pipefail
@@ -336,7 +336,9 @@ if [[ "$OPERATOR_EDIT" == 1 || "$OPERATOR_CREATE" == 1 || -n "$SHOTS_MANIFEST" ]
   exec python3 -B "$SCRIPT_DIR/jira_comment_api.py" "$INPUT" "$BODY_SRC" "$TARGET_COMMENT_ID" "$PREVIOUS_ADF" "$SHOTS_MANIFEST" "$SHOTS_SLUG"
 fi
 
-for bin in acli jq php; do
+required=(acli jq "$HOME/.local/bin/ai-review-engine")
+if [[ "$MERGE_READINESS" == 1 ]]; then required+=(php); fi
+for bin in "${required[@]}"; do
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "upsert-comment.sh: required tool not found: $bin" >&2
     exit 2
@@ -416,10 +418,7 @@ MARKER_TEXT="${MARKER_NAMESPACE}:actor=${ACTOR_ID}"
 RETIRED_BYLINE='AI Olympus · '
 MARKER_SLOT='{agent-marker}'
 SUMMARY=0
-# The PHP interpreter reads $argv, not the shell.
-# shellcheck disable=SC2016
-if [[ "$MERGE_READINESS" == 1 ]] || printf '%s' "$BODY" \
-  | php -r 'require $argv[1]; exit(jiraReviewSummaryShape((string) stream_get_contents(STDIN)) ? 0 : 1);' "$SCRIPT_DIR/../../_shared/report-check-common.php"; then
+if [[ "$MERGE_READINESS" == 1 ]] || printf '%s' "$BODY" | "$HOME/.local/bin/ai-review-engine" jira-content shape; then
   SUMMARY=1
   if [[ "$INPUT" != "$KEY" && "$INPUT" != "https://${SITE}/browse/${KEY}" ]]; then
     echo "upsert-comment.sh: summary target must be a key or its canonical URL on the authenticated site" >&2
@@ -460,6 +459,9 @@ if [[ "$MERGE_READINESS" == 1 ]] || printf '%s' "$BODY" \
   BODY="$(printf '%s\n' "$BODY" | awk -v slot="$MARKER_SLOT" -v marker="_${SUMMARY_MARKER}_" '
     { lines[NR] = $0; if ($0 == slot) { last = NR } }
     END { for (i = 1; i <= NR; i++) { print (i == last ? marker : lines[i]) } }')"
+elif [[ $? != 1 ]]; then
+  echo "upsert-comment.sh: cannot classify the Jira summary; nothing was published" >&2
+  exit 3
 elif [[ "$SUMMARY_REQUIRED" == 1 || -n "$PREVIOUS_ADF" || "$BODY" == *"AI Olympus ·"* || "$BODY" == *"🤖 AI Olympus"* ]]; then
   usage
   exit 1
@@ -524,10 +526,6 @@ fi
 # the envelope differs between acli builds, hence the fallbacks and the `[]`
 # default for a shape none of them matches.
 read_comments() {
-  if [[ "$SUMMARY" == 1 ]]; then
-    read_summary_comments
-    return
-  fi
   local raw=""
   if ! raw="$(acli jira workitem view "$KEY" --fields comment --json 2>"$LIST_STDERR")"; then
     return 1
@@ -541,6 +539,22 @@ read_comments() {
           else [] end
         ) | add // []' 2>/dev/null
 }
+
+if [[ "$SUMMARY" == 1 ]]; then
+  if [[ "$MERGE_READINESS" == 1 ]]; then
+    if ! "$HOME/.local/bin/ai-team" carry-lines adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
+      echo "upsert-comment.sh: fingerprinting the Jira merge-readiness summary failed on $KEY, nothing was published" >&2
+      exit 3
+    fi
+    cp "$CARRIED_ADF_TMP" "$ADF_FILE_TMP"
+  fi
+  publish=(-- "${BASH_SOURCE[0]}" "$KEY" "$SITE" "$MARKER_TEXT" "$ADF_FILE_TMP" "$PREVIOUS_BODY_TMP")
+  if [[ -n "$TARGET_COMMENT_ID" ]]; then
+    publish=(--id "$TARGET_COMMENT_ID" --previous="$PREVIOUS_ADF" "${publish[@]}")
+  fi
+  "$HOME/.local/bin/ai-team" jira-publish-summary "${publish[@]}"
+  exit $?
+fi
 
 # The account ID carries the author match wherever Jira Cloud hides
 # `author.emailAddress`, which it does whenever the account restricts its e-mail
@@ -579,26 +593,11 @@ JQ
 # to prevent overwriting or deleting. A lookup that cannot be made publishes
 # nothing: it could hide the comment a create would duplicate, or the older
 # note the snapshot exists to protect.
-if [[ "$SUMMARY" == 1 ]]; then
-  source "$SCRIPT_DIR/publish-summary.sh"
-fi
 EXISTING_ID=""
 if ! COMMENTS_JSON="$(read_comments)" || [[ -z "$COMMENTS_JSON" ]]; then
   echo "upsert-comment.sh: comment lookup failed on $KEY, nothing was published: $(<"$LIST_STDERR")" >&2
   echo "upsert-comment.sh: a create without the lookup could duplicate a comment this actor already owns; rerun once the issue is readable" >&2
   exit 3
-fi
-
-if [[ "$SUMMARY" == 1 ]]; then
-  if [[ "$MERGE_READINESS" == 1 ]]; then
-    if ! "$HOME/.local/bin/ai-team" carry-lines adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
-      echo "upsert-comment.sh: fingerprinting the Jira merge-readiness summary failed on $KEY, nothing was published" >&2
-      exit 3
-    fi
-    cp "$CARRIED_ADF_TMP" "$ADF_FILE_TMP"
-  fi
-  publish_summary
-  exit $?
 fi
 
 # Look for a comment this actor already published under the same marker. A
