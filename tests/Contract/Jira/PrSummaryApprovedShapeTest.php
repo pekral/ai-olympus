@@ -199,7 +199,7 @@ test('the Jira checker binds the native five-paragraph Test scenarios section to
 function approvedShapeAdf(string $source): array
 {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'], $packageDir);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'wiki-to-adf'], $packageDir);
     $process->setInput($source);
     $process->mustRun();
 

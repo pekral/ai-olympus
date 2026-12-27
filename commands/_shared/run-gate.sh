@@ -1262,9 +1262,7 @@ done
 # The part contract of the self-test is loaded for a self-test run only.
 case "${1:-}" in
 --self-test | --self-test-parts)
-  # shellcheck source=skill-path.sh
-  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/skill-path.sh"
-  SKILL_ROOT="$(command_skill_root)" || exit 3
+  SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
   # shellcheck source=../../skills/_shared/self-test-parts.sh
   . "$SKILL_ROOT/_shared/self-test-parts.sh"
   ;;

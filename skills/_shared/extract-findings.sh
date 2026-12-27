@@ -66,8 +66,7 @@ MAX_DEFERRALS=200
 # false positive keeps a finding blocking, a false negative would let it be dismissed.
 SECURITY_VIEW_RE='.'
 SECURITY_VIEW_ORIGINS='{}'
-# shellcheck source=resolve-command-helper.sh
-if source "$HERE/resolve-command-helper.sh" && security_view_helper="$(resolve_command_helper security-view.sh)"; then
+if security_view_helper="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" security-view.sh)"; then
   # shellcheck source=../../commands/_shared/security-view.sh
   source "$security_view_helper"
 fi

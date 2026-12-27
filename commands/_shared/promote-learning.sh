@@ -61,8 +61,7 @@ umask 077
 
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$HERE/skill-path.sh" || exit 3
-SKILL_ROOT="$(command_skill_root)" || exit 3
+SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 # shellcheck source=gate-record.sh
 . "$HERE/gate-record.sh"
@@ -628,8 +627,8 @@ self_test() {
   # The scripts are copied into a temporary tree, so the tracker loader is a fixture and not the network.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{skill-path,promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$HERE"/{promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

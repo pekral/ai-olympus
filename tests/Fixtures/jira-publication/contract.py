@@ -421,7 +421,7 @@ esac
                 question = b"* \xe2\x84\xb9\xef\xb8\x8f *(question):* [~accountid:owner] Should staff retain access?\n"
                 old_wiki = old_wiki.replace(b"* Staff can save and send a delivery. Both steps failed.\n",
                                             b"* Staff can save and send a delivery. Both steps failed.\n" + question)
-            old_adf = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=old_wiki,
+            old_adf = subprocess.run([str(Path.home() / ".local/bin/ai-team"), "wiki-to-adf"], input=old_wiki,
                                      capture_output=True, check=True).stdout
             old = {**stored_comment(json.loads(old_adf)), "id": "17" if editing_report else "16",
                    "updated": "2026-11-20T10:01:00.000+0000"}
@@ -506,7 +506,7 @@ esac
             updated = "2026-11-20T10:02:00.000+0000"
             marker = ("_cr-comment:actor=" + digest(b"qa@example.test")[:16] + "_").encode()
             report_wiki = wiki().replace(b"{agent-marker}", marker)
-            converted = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=report_wiki,
+            converted = subprocess.run([str(Path.home() / ".local/bin/ai-team"), "wiki-to-adf"], input=report_wiki,
                                        capture_output=True, check=True).stdout
             old = {**stored_comment(json.loads(converted)), "updated": updated}
             save(root / "comments", [old])
@@ -561,7 +561,7 @@ esac
             if mode == "legacy-byline":
                 old_wiki = b"AI Olympus \xc2\xb7 " + wiki().split(b"{expand:Technical marker", 1)[0]
             previous = root / "prior.json"
-            converted = subprocess.run(["php", str(SCRIPTS / "wiki-markup-to-adf.php")], input=old_wiki, capture_output=True, check=True).stdout
+            converted = subprocess.run([str(Path.home() / ".local/bin/ai-team"), "wiki-to-adf"], input=old_wiki, capture_output=True, check=True).stdout
             save(previous, json.loads(converted))
             plan.update(comment_id="17", previous_sha256=digest(previous.read_bytes()))
             old = stored_comment(read(previous), "other" if mode == "foreign-comment" else ACTOR)

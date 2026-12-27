@@ -66,8 +66,7 @@ def upload(site, issue_id, header, name, data):
 
 def command_helper(name):
     """The installed path of a helper that a command owns, resolved the way the shell scripts resolve it."""
-    return run_cli("bash", "-c", 'source "$1" && resolve_command_helper "$2"', "resolve",
-                   str(SHARED / "resolve-command-helper.sh"), name).strip()
+    return run_cli(str(Path.home() / ".local/bin/ai-team"), "command-helper", __file__, name).strip()
 
 
 def audit_record(file, target, code, detail):

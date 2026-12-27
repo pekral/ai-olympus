@@ -164,9 +164,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_DIR="$SCRIPT_DIR/../../_shared"
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SHARED_DIR/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 

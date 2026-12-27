@@ -37,10 +37,7 @@ set -euo pipefail
 PROG="${0##*/}"
 # shellcheck source=_lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_lib.sh"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh"
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || {
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || {
   echo 'upsert-comment.sh: command-owned audit helper is not installed' >&2
   exit 3
 }

@@ -89,9 +89,7 @@ if [[ ! "$KEY" =~ ^[A-Z][A-Z0-9_]+-[0-9]+$ || -z "$AUTHOR" ]] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 

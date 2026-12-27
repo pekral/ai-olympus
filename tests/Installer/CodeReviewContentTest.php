@@ -183,7 +183,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
     expect($jiraScriptBody)->not->toContain('acli jira me --json');
     expect($jiraScriptBody)->toContain('acli jira workitem comment create');
     expect($jiraScriptBody)->toContain('acli jira workitem comment update --key "$KEY" --id "$TARGET_ID" --body-adf "$ADF_FILE_TMP"');
-    expect($jiraScriptBody)->toContain('wiki-markup-to-adf.php');
+    expect($jiraScriptBody)->toContain('wiki-to-adf');
     expect($jiraScriptBody)->toContain('.version == 1 and .type == "doc"');
     expect($jiraScriptBody)->not->toContain('acli jira workitem comment edit');
     expect($jiraScriptBody)->not->toContain('acli jira workitem comment add');

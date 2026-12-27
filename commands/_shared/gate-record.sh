@@ -640,8 +640,7 @@ gate_resource_known() {
 gate_github_remote() {
   local root parsed
   [[ "${GATE_GITHUB_TARGET_LOADED:-0}" -eq 1 ]] || {
-    . "$GATE_LIB_DIR/skill-path.sh" 2>/dev/null || return 0
-    root="$(command_skill_root 2>/dev/null)" || return 0
+    root="$("$HOME/.local/bin/ai-team" skill-root "$GATE_LIB_DIR/gate-record.sh" 2>/dev/null)" || return 0
     # shellcheck source=../../skills/_shared/github-target.sh
     . "$root/_shared/github-target.sh" 2>/dev/null || return 0
     GATE_GITHUB_TARGET_LOADED=1

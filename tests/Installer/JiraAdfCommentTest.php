@@ -11,7 +11,7 @@ function jiraAdfConvert(string $wikiMarkup): array
 {
     $packageDir = dirname(__DIR__, 2);
     $process = new Process(
-        ['php', $packageDir . '/skills/code-review-jira/scripts/wiki-markup-to-adf.php'],
+        [TEST_AI_TEAM_BINARY, 'wiki-to-adf'],
         $packageDir,
     );
     $process->setInput($wikiMarkup);

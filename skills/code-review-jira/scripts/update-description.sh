@@ -30,10 +30,10 @@
 #     nested section, and at least one collapsed section. The URL test runs on the joined text of each
 #     block (every text node is a direct child of a block), so a mark inside a URL does not hide it. It
 #     runs on a copy of the converted document in which every string is in Unicode form NFKC with case
-#     folding (normalize-adf.php), so a compatibility form reads like its plain form: circled letters
+#     folding (ai-team normalize-adf), so a compatibility form reads like its plain form: circled letters
 #     or digits, a small full stop or at sign, a full-width scheme, colon, or slash, and the invisible
-#     default-ignorable characters. The original document is the one that is written. Without the PHP
-#     `Normalizer` form for case-folded NFKC nothing is written and the exit code is 3. The test also
+#     default-ignorable characters. The original document is the one that is written. Without the native
+#     normalization step for case-folded NFKC nothing is written and the exit code is 3. The test also
 #     removes every remaining format character (Unicode class Cf). It fails closed, because whether the
 #     site renders a scheme-less form as a link is not settled. It refuses a scheme (`https://`),
 #     `mailto:`, `www` followed by a dot, any host-like token (a character that is no space and no dot,
@@ -76,7 +76,7 @@
 # Exit codes:
 #   0  the description was rewritten and read back
 #   1  usage error, a refused key or URL, an empty new text, or a new text over 65536 bytes
-#   2  missing required tool (acli, jq, php)
+#   2  missing required tool (acli, jq, ai-team)
 #   3  an acli read or write failed, or the converter or normaliser failed (including unavailable case-folded NFKC)
 #   4  the read-back did not match; the previous description was written back, or nothing was written
 #      back (the description is no longer the document this script wrote, or it could not be read
@@ -87,12 +87,9 @@ set -euo pipefail
 
 PROG="${0##*/}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../_shared/resolve-command-helper.sh
-source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || exit 3
-AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || exit 3
+AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 LOADER="$SCRIPT_DIR/load-issue.sh"
-CONVERTER="$SCRIPT_DIR/wiki-markup-to-adf.php"
-NORMALIZER="$SCRIPT_DIR/normalize-adf.php"
+TEAM="$HOME/.local/bin/ai-team"
 
 # shellcheck source=jira-actor.sh
 source "$SCRIPT_DIR/jira-actor.sh"
@@ -157,7 +154,7 @@ read_back() {
 }
 
 fingerprint_of() {
-  printf '%s' "$1" | php -r 'echo hash("sha256", (string) stream_get_contents(STDIN));'
+  printf '%s' "$1" | "$TEAM" fingerprint
 }
 
 # previous_adf <canonical-description-JSON> — print the description as canonical ADF (an empty document for none).
@@ -177,7 +174,7 @@ cmd_fingerprint() {
   [[ $# -eq 1 ]] || { usage; exit 1; }
   need acli
   need jq
-  need php
+  need "$TEAM"
   local key desc
   key="$(resolve_key "$1")"
   desc="$(read_description "$key")" || die 3 "failed to read the description of $key"
@@ -191,7 +188,7 @@ cmd_write() {
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die 1 "the fingerprint must be the 64 hex characters that \`fingerprint\` printed"
   need acli
   need jq
-  need php
+  need "$TEAM"
 
   local key tmp new norm problems prev plan mode title doc_file written
   key="$(resolve_key "$input")"
@@ -204,12 +201,12 @@ cmd_write() {
   trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
   tmp="$OLYMPUS_EXIT_DIR"
 
-  php "$NORMALIZER" --prepare-wiki >"$tmp/new.wiki" || exit $?
-  new="$(php "$CONVERTER" <"$tmp/new.wiki")" || die 3 "failed to convert the new text to ADF; nothing was written"
+  "$TEAM" normalize-adf --prepare-wiki >"$tmp/new.wiki" || exit $?
+  new="$("$TEAM" wiki-to-adf <"$tmp/new.wiki")" || die 3 "failed to convert the new text to ADF; nothing was written"
   # The URL test runs on a copy of the document with every string in NFKC with case folding, so a host,
   # an at sign, a digit, or a scheme written in a compatibility form reads like its plain form. The
   # original document is the one that is written. Without case-folded NFKC nothing is written.
-  norm="$(printf '%s' "$new" | php "$NORMALIZER")" || die 3 "failed to normalise the converted text (the intl extension of php is required); nothing was written"
+  norm="$(printf '%s' "$new" | "$TEAM" normalize-adf)" || die 3 "failed to normalise the converted text; nothing was written"
 
   problems="$(printf '%s' "$new" | jq -r -L "$SCRIPT_DIR" --arg lang "$lang" "$SHAPE_JQ"'
     .content | assignmentProblems($lang)')" || die 3 "failed to read the converted text"
@@ -643,37 +640,29 @@ STUB
     expect "a forbidden display character ($escaped) prevents the edit" '[[ $rc -eq 5 && "$(edits)" == 0 ]]'
   done
 
-  # Substitute a fixture class name so both unavailable configurations can run even with intl built into PHP.
-  local real_php
-  real_php="$(command -v php)"
-  mkdir -p "$tmp/nonorm"
-  printf '%s\n' '<?php' >"$tmp/nonorm/provider.php"
-  cat >"$tmp/nonorm/php" <<STUB
+  # Fail each normalization phase in isolation, using the real tools for all other operations.
+  mkdir -p "$tmp/nonorm/.local/bin"
+  cat >"$tmp/nonorm/.local/bin/ai-team" <<'STUB'
 #!/usr/bin/env bash
-if [[ "\${1:-}" == */normalize-adf.php ]]; then
-  sed 's/Normalizer/FixtureNormalizer/g' "\$1" >"$tmp/nonorm/normalize-adf.php"
-  shift
-  exec "$real_php" -d "auto_prepend_file=$tmp/nonorm/provider.php" "$tmp/nonorm/normalize-adf.php" "\$@"
+if [[ "$1" == normalize-adf ]]; then
+  if [[ "$FAIL_PHASE" == prepare && $# == 2 ]]; then
+    echo 'cannot normalise wiki text' >&2
+    exit 3
+  elif [[ "$FAIL_PHASE" == fold && $# == 1 ]]; then
+    echo 'case-folded NFKC is unavailable' >&2
+    exit 1
+  fi
 fi
-exec "$real_php" "\$@"
+exec "$REAL_AI_TEAM" "$@"
 STUB
-  chmod +x "$tmp/nonorm/php"
+  chmod +x "$tmp/nonorm/.local/bin/ai-team"
   setup ok "$p_legacy"
   take_fingerprint
-  extra_bin="$tmp/nonorm"
-  run_script write ACME-1 en "$fp" "$good_en"
-  expect 'a missing Normalizer class exits 3 and nothing is written' '[[ $rc -eq 3 && "$(edits)" == 0 && "$out" == *"normalise"* ]]'
-  cat >>"$tmp/nonorm/provider.php" <<'PHP'
-class FixtureNormalizer {
-    public const FORM_C = 16;
-    public const FORM_KC = 32;
-    public static function normalize(string $value, int $form): string { return $value; }
-}
-PHP
-  run_script write ACME-1 en "$fp" "$good_en"
+  REAL_AI_TEAM="$HOME/.local/bin/ai-team" FAIL_PHASE=prepare HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
+  expect 'a failed normalization exits 3 and nothing is written' '[[ $rc -eq 3 && "$(edits)" == 0 && "$out" == *"normalise"* ]]'
+  REAL_AI_TEAM="$HOME/.local/bin/ai-team" FAIL_PHASE=fold HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
   expect 'a provider without case-folded NFKC reports the missing capability and leaves JIRA untouched' \
     '[[ $rc -eq 3 && "$(edits)" == 0 && -z "$sout" && "$out" == *"case-folded NFKC is unavailable"* ]]'
-  extra_bin=""
   setup ok "$p_legacy"
   take_fingerprint
 
