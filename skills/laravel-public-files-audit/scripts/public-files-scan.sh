@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The self-test parts are called by their name through skills/_shared/self-test-parts.sh, which ShellCheck cannot follow.
+# The self-test parts are called by their name through ai-team self-tests --parts, which ShellCheck cannot follow.
 # shellcheck disable=SC2329
 # public-files-scan.sh — the deterministic scan of the laravel-public-files-audit skill. It finds the
 # files of a Laravel project that a web server can serve and that must never be public: dumps,
@@ -1944,7 +1944,7 @@ main() {
   shift
   case "$mode" in
   --self-test) self_test "${1:-}"; exit ;;
-  --self-test-parts) self_test_list_parts; exit 0 ;;
+  --self-test-parts) exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}" ;;
   static | runtime) ;;
   *) usage ;;
   esac
@@ -4069,7 +4069,7 @@ st_runtime_cases() {
     test -z "$(grep -v -F '[--resolve] [localhost:80:127.0.0.1]' "$ST_TMP/curl.log")"
 }
 
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(paths fail-closed config)
 
@@ -4104,7 +4104,8 @@ cleanup_test_directory() {
 
 self_test() {
   local only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   OLYMPUS_EXIT_DIR="$(mktemp -d)" || exit 1
   trap cleanup_test_directory EXIT
   ST_TMP="$(cd -P "$OLYMPUS_EXIT_DIR" && pwd -P)"
@@ -4112,19 +4113,11 @@ self_test() {
   need_tools git find stat awk grep sed tr
   ST_MARKER="marker$RANDOM$RANDOM$RANDOM"
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   printf '%s: self-test %s passed, %s failed (%s checks)\n' "$PROG" "$ST_PASS" "$ST_FAIL" "$((ST_PASS + ST_FAIL))"
   [[ $ST_FAIL -eq 0 ]]
   exit
 }
-
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=../../_shared/self-test-parts.sh
-  source "$SCRIPT_DIR/../../_shared/self-test-parts.sh"
-  ;;
-esac
 
 main "$@"

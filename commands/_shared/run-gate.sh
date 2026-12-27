@@ -378,7 +378,7 @@ run_gate() {
   emit passed 0
 }
 
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(records exclusive machine resources manifest)
 
@@ -395,7 +395,8 @@ cleanup_self_test() {
 # shellcheck disable=SC2329
 self_test() {
   local failures=0 script only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
   SELF_TEST_TMP="$(mktemp -d)"
   trap cleanup_self_test EXIT
@@ -523,7 +524,7 @@ self_test() {
     [[ "$waited" -eq 1 && "$(grep '^span' "$GATE_SELFTEST_CALLS" | tr '\n' ' ')" == 'span-start span-end span-start span-end ' ]]
   }
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "run-gate self-test: $failures failure(s)" >&2
@@ -1259,18 +1260,8 @@ for tool in git jq; do
   fi
 done
 
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
-  # shellcheck source=../../skills/_shared/self-test-parts.sh
-  . "$SKILL_ROOT/_shared/self-test-parts.sh"
-  ;;
-esac
-
 if [[ "${1:-}" == "--self-test-parts" ]]; then
-  self_test_list_parts
-  exit 0
+  exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}"
 fi
 
 if [[ "${1:-}" == "--self-test" ]]; then

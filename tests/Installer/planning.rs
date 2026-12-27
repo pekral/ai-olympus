@@ -1617,3 +1617,81 @@ fn verification_report_uses_installed_layout_and_public_fields_only() {
         md
     );
 }
+
+#[test]
+fn split_test_scripts_select_only_known_parts_before_setup() {
+    for (script, first) in [
+        ("commands/_shared/classify-risk.sh", "routing"),
+        (
+            "commands/_shared/code-review-github/post-inline-review.sh",
+            "posting",
+        ),
+        ("commands/_shared/review-carry-forward.sh", "decide"),
+        ("commands/_shared/review-state.sh", "state"),
+        ("commands/_shared/run-gate.sh", "records"),
+        ("skills/_shared/check-cr-header.sh", "scenarios"),
+        ("skills/_shared/extract-findings.sh", "checks"),
+        (
+            "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
+            "paths",
+        ),
+    ] {
+        let list = Command::new("bash")
+            .args([script, "--self-test-parts"])
+            .output()
+            .unwrap();
+        assert!(list.status.success(), "{script}");
+        let names = String::from_utf8(list.stdout).unwrap();
+        assert_eq!(names.lines().next(), Some(first), "{script}");
+        assert!(names.lines().count() > 1);
+        let invalid = Command::new("bash")
+            .args([script, "--self-test", "unknown-example"])
+            .output()
+            .unwrap();
+        assert_eq!(invalid.status.code(), Some(2), "{script}");
+        assert!(invalid.stdout.is_empty());
+        assert!(
+            String::from_utf8(invalid.stderr)
+                .unwrap()
+                .contains("unknown self-test part 'unknown-example'")
+        );
+    }
+}
+
+#[test]
+fn prevention_proposal_matching_refuses_copies_and_incomplete_searches() {
+    let run = |mode: &str, data: &str| {
+        let mut cmd = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"));
+        cmd.args(["proposal", mode, "o/r:api:invalid"]);
+        if mode == "verify" {
+            cmd.arg("https://github.com/o/r/issues/3");
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let issue = r#"{"kind":"issue","authorAssociation":"MEMBER","url":"https://github.com/O/R/issues/3","body":"<!-- prevention-proposal:key=o/r:api:invalid -->"}"#;
+    assert!(run("verify", issue).status.success());
+    for bad in [
+        issue.replace("MEMBER", "NONE"),
+        issue.replace("O/R", "o/other"),
+        issue.replace("<!--", "> <!--"),
+    ] {
+        assert!(!run("verify", &bad).status.success());
+    }
+    let missing = run(
+        "find",
+        r#"{"items":[],"total_count":1,"incomplete_results":false}"#,
+    );
+    assert!(!missing.status.success() && missing.stdout.is_empty());
+}

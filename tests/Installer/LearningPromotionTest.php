@@ -191,8 +191,8 @@ test('no promotion command writes a tracker, a label, a commit, a push, or a mer
             '"$HERE/propose-prevention.sh" --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out"',
         )
         ->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --default-ref')
-        ->toContain('. "$SKILL_ROOT/_shared/proposal-identity.sh"')
-        ->toContain('and ({url, association: .authorAssociation, body} | proposal_of($key))\'')
+        ->toContain('"$TEAM" proposal patterns')
+        ->toContain('"$TEAM" proposal verify "$2" "${3:-}" <"$1"')
         ->toContain('load "$pr" "$TMP/pr.json" \'the pull request\'')
         ->toContain('.state == "MERGED"\'')
         ->toContain('[.files[]?.path] | index($p) != null')

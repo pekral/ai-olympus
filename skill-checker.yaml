@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 270
-    fingerprint: 6dd567cbe1e3dc447addcce2c6673ad8e1b28565b03c3963f58f4b6f4f58e9a4
+    fingerprint: 62a7ea500d0c9172273c2f8a1d1aa5b1c62b093e29d7348d637d494299c98a45
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/documentation-sync-guard.sh
@@ -39,7 +39,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/feedback-loop.sh
     line: 184
-    fingerprint: d33976f3f7d3cebf601333b574f249234bb5c19ab6e4982c405ed5a5a073ac72
+    fingerprint: 6e55a3b3ad4e9add7d5b534815ee2c9b62914e3f03b19e168f291b775cf539e8
     reason: "The analyze command creates a private .analyze.XXXXXX directory on the destination filesystem. The quoted EXIT trap removes that directory alone."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
@@ -114,47 +114,47 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 300
-    fingerprint: 4b9a77ca6d117aef5e4f02803c25beb5c75ccea55baa1323c9490fd006fd8519
+    fingerprint: 7671e1923a380386347923a77713dc73ce5b380036d3defa3f0a4c778e6d2179
     reason: "RUN_DIR is created by mktemp below validated scratch, and the cleanup handler requires a nonempty value."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 315
-    fingerprint: 3f4e4ca060ce287bba3f09bd9a6c082ae1224e3b238017b81d9dbc29b3c8496b
+    fingerprint: 8965a963d522a2767d222f00ec517372ebb564c5c965540d63c289bd73d19371
     reason: "The scratch sweep skips symlinks and restricts run.* removal to stale holders or headless directories older than a minute."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 808
-    fingerprint: dc8fc70d42c5c3d176d1fe426b158efd06634c0c2be76beaeee6394af3f649bc
+    fingerprint: 3b66d74f317f3463ec3a83d809549f436b1a9b835e14ec100ca985478c06f0bc
     reason: "The retry removes the current mktemp run directory below validated scratch and immediately clears RUN_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1643
-    fingerprint: 86061ccc1bed52855b229ce114d401ead446b30072770cc01a39c3bab6bd7e10
+    line: 1644
+    fingerprint: a6375ccea637f555c3f4cb06d177ee37b972d69265c9144be99896cb7e21cace
     reason: "The carry-forward self-test cleans live holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1651
-    fingerprint: b8dcbfb13cac0bb8e15746a9e1e2ada230f22ec0b81e009fe4324936b2caa0f2
+    line: 1652
+    fingerprint: 4b0e0f992cf53af5b4a6fbd394c2a4bfd220397cf74f4f38e3ab4c460d5406f5
     reason: "The carry-forward self-test cleans recent headless fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1665
-    fingerprint: 71fb9cf5eb26f82a9d7c7e90961eceeda079ca1026d91e1dd1a6e2f0a63e98dd
+    line: 1666
+    fingerprint: 6221344924772b7ba508a5a368dee066b2c2dd5de531929fa10b09d940978580
     reason: "The carry-forward self-test cleans unreadable, empty and writing holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
     line: 2975
-    fingerprint: 666071ee6e2096b03f6c60ab79fe007c094615f2908750bdb54c6bb5830f03de
+    fingerprint: 5f57816d79c23f98c26848898ce36fc03efe1b0e8bdb4c58e7a2d43cf307b38d
     reason: "The history self-test resets hist-fixture under its mktemp directory before constructing a new history."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
     line: 3018
-    fingerprint: ddbfbf563b92d13b20203d3e429ec3e23cc3674523029e8d63d37316466bdca2
+    fingerprint: 8f77cf61a9d9f69ed4f177b9444e48ffd82a9d5e9b41f79b17f12fc91af25a1e
     reason: "Only the scanner-stub branch removes hfx_skills, after rebinding it to the private hist-stub fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
     line: 3040
-    fingerprint: 0100f856390b496693c976afa9e3adc48030abaa802088945edc307f7b576b71
+    fingerprint: d8e51ed31058684ec9e9ea5ae2af72b134c7539943e75df2331dc36f5c3019c6
     reason: "The history self-test removes hist-fixture and hist-stub under its own mktemp root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-fast-checks.sh
@@ -168,108 +168,108 @@ suppress:
     reason: "The live-holder fast-checks case clears its artificial machine lock under the mktemp test root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 676
-    fingerprint: c3145c1ddbda56ac3166b971cf302b8c3c93891e4c2ceac9b143d25078ae9e25
+    line: 677
+    fingerprint: 2db19a0d697cc41162a3696cb4abb258a75f85984b40758544b1b663fb60926f
     reason: "The run-gate self-test resets the machine lock after the worktree wait in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 697
-    fingerprint: 800a0fcdaaa534afa51dd4152c08b043324dfe321a0afe753da1ba7110c4df6c
+    line: 698
+    fingerprint: b451cb4d0e20c0e8d63db4ea260c811bd3d29dada7788f14fe85b416bae11a2a
     reason: "The run-gate self-test resets the gate records of the temporary worktree in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 808
-    fingerprint: b402ef017e275baef9f5ec9d914c9c3957b620cb499daef9b5976f80cdc219b9
+    line: 809
+    fingerprint: e1ceb453d162425bd3b7095f123c17a5ee6b9c1f9101c703782f5778d85fd36c
     reason: "The run-gate self-test resets the simulated reclaim lock in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 837
-    fingerprint: ba6532cc1965063521a6e3666e8763464e35a4a488035a8e0da6a71a18e58613
+    line: 838
+    fingerprint: 6fec14dfd5c5409d5db46dd5ec45f49f5a9a4924a15bf82fa4691cd5835a8369
     reason: "The run-gate self-test resets the machine lock after the exclusive run in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 890
-    fingerprint: 3834b3e8a7afa2aa779d353578094fd34e52297a7c459fc84faf9f4341d9e67d
+    line: 891
+    fingerprint: 6c01b7a5a080bdc6682d7bdfecec549018917d7f2066dd449424b17d92c7f08f
     reason: "The run-gate self-test resets the machine lock after the targeted run in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 960
-    fingerprint: fafd00fa19a323af265e9335577d0d728c8eb8a08ebff81c239b953bb8e39d7a
+    line: 961
+    fingerprint: 61ef00d467aa259b778a6010ddbe13bb69fd1679c8cad3a9a34740a353e160a7
     reason: "The run-gate self-test resets the service lock blocking the waiting holder in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 972
-    fingerprint: 7f65aad0ca8d05deb0721bede977346eac0bb2f160c137ebcc596c29cbb83446
+    line: 973
+    fingerprint: d2de56f37d7170b9b38dc0dfe2f831575714daafc3389c9633bf23a3704ebb41
     reason: "The run-gate self-test resets the checkout lock blocking the waiting holder in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 974
-    fingerprint: a907c87354fe26df0ba120fe7c586c336340e8727a47b1e34254f3c2cb78f130
+    line: 975
+    fingerprint: 0a2526a7c19832df962b5348553acb3d67205222f2d9a1332d97feb18aa8ea6b
     reason: "The run-gate self-test resets the service and checkout locks after the waiter exits in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 984
-    fingerprint: 4d323c159ebea36ec8ef1f86e8faf4d43af189cffceeaa3c07d501293d106589
+    line: 985
+    fingerprint: f91f26cda537ff16a01a3b812650e68d7c66ed0bc5e013435b4fc9c7fa0034da
     reason: "The run-gate self-test resets the machine lock held while testing resource acquisition in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1001
-    fingerprint: f827df7d6664dd2062cb1247b5f9fea3f41c6def37298b9defff566edb951168
+    line: 1002
+    fingerprint: a927a4f31b476ec93d8aec10077eadf4cf0dc167be3dae7ed6eef2cb9bdd2357
     reason: "The run-gate self-test resets the service lock after checking nested inheritance in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1007
-    fingerprint: b3d5ba3e1c957108d7ec4d589ad6acdd563472eb18202606d5719f13c042cae5
+    line: 1008
+    fingerprint: 35f51b5db48b530f9638c692f004870f1461c8677aa5c7fc8be1d6fed50ef604
     reason: "The run-gate self-test resets the machine lock after checking reentrant behavior in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1025
-    fingerprint: f2c790f31849814c10748d00dce0a94056a16bb3b6d0074f3f382a5ea8e044f5
+    line: 1026
+    fingerprint: 00c6219675fb43e109efdb77a7191054d0608491a403a9177f3908d018809576
     reason: "The run-gate self-test resets the both simulated CPU slots in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1034
-    fingerprint: 0cced0b0c9b893fb3bcd743ed1970324aa2c759c47e1b556cfbf57f6841f483d
+    line: 1035
+    fingerprint: 12e96756661e15438c797c8586db9aec3c6e2fdf5d3b6820ae9186832650595e
     reason: "The run-gate self-test resets the test service lock before checking CPU inheritance in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1038
-    fingerprint: c432cc97961dc67daad54866c0fa45b001e49c8215081a827ba30ee22507fa2c
+    line: 1039
+    fingerprint: be0d0e15ab3016ecf2d39312d2467e3afe0c174a574042ea224596d90462a1e3
     reason: "The run-gate self-test resets the CPU slot before checking machine inheritance in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1044
-    fingerprint: 3a1b769b4c82ae89709e8a3bbd36949cbc3ce6cbc395650b568ce85d6c45e6ab
+    line: 1045
+    fingerprint: 1f19b0f14b0c44d43553e3f9ea5feca8d55388fd46e19352cb96e1761a8caa24
     reason: "The run-gate self-test resets the simulated machine holder after nested checkout in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1062
-    fingerprint: bb7ed2c68abd39de8c7a36b0bfab7af8f9e76d43e503cc755f05a19ff9e74a9f
+    line: 1063
+    fingerprint: 41f6706a683afad693e8a932abcc9d0cca73427ccd1da45fa87d7827d68513f9
     reason: "The run-gate self-test resets the other project service lock in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1067
-    fingerprint: d48ce7d37659fe3b2a2abac63caa4738d293b0adebf3f0b9ee4c954ac97ef4c8
+    line: 1068
+    fingerprint: 0c8a8783f48f6e36a3b23ea193ef4cc14bd3cd694b339a8448106533fef3d071
     reason: "The run-gate self-test resets the service lock after checking a nested command in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1074
-    fingerprint: f98c115d4fec4d1088e04a8a60406faf235387ab095d0483cb501f12b055edd4
+    line: 1075
+    fingerprint: f0eb0449174de4e5ee11d4dc9dbab7d167ee144f19d1d4a958cbbd2a2286392b
     reason: "The run-gate self-test resets the two checkout locks for separate checkouts in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1090
-    fingerprint: 7e61dcd89fc9c2cb35c752210cb1b1511238c7ab4db2ba527884c2e795994a01
+    line: 1091
+    fingerprint: a2e7893724deee9baad24cb764a376f9afb84c4ae1746e6f766de2eee0b73d71
     reason: "The run-gate self-test resets the service lock and first CPU slot in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1091
-    fingerprint: 3acd1b9addf0eeb5899afd22a847324a3828943c62f40040527515291ba13b9d
+    line: 1092
+    fingerprint: 9c24c85b78aae41de2168d8e253a1979f761869a58f5d5ba7087e51494b734fb
     reason: "The run-gate self-test resets the CPU slot fixtures two through eight in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
-    line: 1107
-    fingerprint: 59656b4782ef3dbb49cbd60916e51f525c0909114f7081c3bdabba19791882cd
+    line: 1108
+    fingerprint: e38b57beda50701c855119e25c21b15f93b54ef75fcaaf9f527e8ccc54f1c8d5
     reason: "The run-gate self-test resets the service lock before waiting for a machine-wide command in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
@@ -419,27 +419,27 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 1973
-    fingerprint: 74516471e16c1c2a8156e04b6c4134586372d0c2547aa4e1a9fe5273081b1b7e
+    fingerprint: 1466637fafdebdd2826428c4f631e82b73398a404e72968afbe6323469077b5e
     reason: "The scan assigns SCRATCH from mktemp and aborts on allocation failure before installing cleanup."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 2478
-    fingerprint: 8d32063b5384a18fbd2d5d21ae84a9e5a7bccf1b1c9fd33d4840e747399c64f9
+    fingerprint: 20fd763cd4d2982c6033a2dfb58b1b0e8e82ff579b07ee8584b980bea43c4886
     reason: "The public-files self-test replaces dist/public with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 2491
-    fingerprint: 8062b705044683060d40da0ce5231f0a3071a2946a2d659c273a11a8b9eb4ca4
+    fingerprint: c7e6f6f602a855438f64b010f7785571951d6a988cd7afbd0d52d9f5fa52e91b
     reason: "The public-files self-test replaces media with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 2712
-    fingerprint: 65766d405147ca9937880ea6faaca14907654fed89165711f6cd35ee08ad5186
+    fingerprint: 7ca6951df5e5d33effc26f48927dcd673390d5ff806b810f5294872d9beae815
     reason: "The public-files self-test replaces media with a project-root symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 2826
-    fingerprint: 10327efaa31d5eabcec4363146bc7189d7b4a99270650053614ed7bf50d87205
+    fingerprint: 2b1836d60d18825700c3198135c2650bf5721064e4e4adb3bfeb0d576c7928ee
     reason: "The public-files self-test replaces storage with a gitlink inside a fixture below ST_TMP."
   - id: REF_DEPTH
     path: skills/merge-github-pr/references/low-risk-observation.md
@@ -929,7 +929,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh
     line: 1846
-    fingerprint: f183afd90461704a461e91f5e1b0fe5e3e0e6f29566c9110e19f146c44ce5d13
+    fingerprint: c7816dcf78376a8a5072b8f7f9f9f2bc268eb44c5fb8b34a9a8aca9b3a645d0b
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/collect-findings.sh
@@ -944,12 +944,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/feedback-loop.sh
     line: 223
-    fingerprint: 28970e9c0948743b9c7eccee083247e33b45dee7f4a69d60ad056d0855afea44
+    fingerprint: 6f501d3b91237316616e7318ee4877c9ebdbe3cbca9e5187202743e3a4228de9
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/feedback-loop.sh
     line: 243
-    fingerprint: 83c48c4d53ed5ae44b21e1895ab117a05d584a5907b9dd6f4ecce7b8d4d44349
+    fingerprint: 5c0a6968a0fb152e1bac31f718b4add795b0416b6a271d7b43d9b65f70e4d85f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/gate-lock.sh
@@ -963,33 +963,33 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
-    line: 246
-    fingerprint: 97369f6917ce2aa8994af399631ca0f33d95010f4a5e9f5192d6b6701bb05403
+    line: 247
+    fingerprint: 5c8fc40906cad4444c4088242f6d843ffaae0e4669e13a42d5c336d267f44901
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
-    line: 615
-    fingerprint: 3c3423181e8b9d4e8fdd7ee15bcd8075aafbd6d13c49ff3689c6952feae2266e
+    line: 614
+    fingerprint: 199eed51b94b548e1e55fa4949d3cb466352afe3d8a94995216335a1f6c1cbc1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
-    line: 387
-    fingerprint: 73979bd22694d2082ed1aa81723200e2f197eed7d481e5970f03e0ab8b6d18e9
+    line: 377
+    fingerprint: da86d394dc54eeca88cf10ef0b9bd2c45ca2ac5fa979ea460be51d2fb691ee0a
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
-    line: 521
-    fingerprint: d1082401484ac31890ee6d8eabbb381ad074a8710bcda5a45537184485ec5d4f
+    line: 511
+    fingerprint: 0455c9d93d74f7d7f15c586862faa8d076c2a1b81002baf18bf92124063fe0f3
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
     line: 301
-    fingerprint: b6b732ea8f07d3136dbd87e97afc63f6890f7ffd3f2add7580525be94d5f8723
+    fingerprint: e89bb107b454300c60e1bfe8a8fa90297f82400bb4ed5f3976c1629e65c895dd
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
-    line: 987
-    fingerprint: c267e328a6eb5b4fa8323ca25ebea057d06593d9094cd2729d35bda0c2f42323
+    line: 988
+    fingerprint: b8d8b009ea8b76e3847746585ce31a160f4fb90043999b1a5c5c57ae0c6de680
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-dispatch.sh
@@ -999,12 +999,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
     line: 743
-    fingerprint: 4b1f5993ff8e1a4a5045ae19faaef77d46833ecbc4338883e43ace5ed0fbb164
+    fingerprint: 0378df73a6556854da3b75955783fb4c8b89858364e2d7bcc3771171799aeb05
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
     line: 2163
-    fingerprint: 77fc0afc7086063f85a8734be99d49f06e6f931f0216994ad6a0ecd67ef66192
+    fingerprint: 01cf6b5ca95dafb414f24bbe5d4de848e8b602754cf5a1d8069cdb3a037689f1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-fast-checks.sh
@@ -1014,7 +1014,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-gate.sh
     line: 390
-    fingerprint: a15c06b50cb87e3b469b4f5e8245efc57d416ff88e8a211ced17b73f954d96c6
+    fingerprint: 3a3debe37cbf060af5d5f2b6d9460780bffd2c321d37f48021aafc665dc164ec
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-validation.sh
@@ -1043,8 +1043,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-cr-header.sh
-    line: 352
-    fingerprint: 7fdaf4b4037a9ca19b4f70b677b9971fd7664dfb74ba35bd0ed88c63ec3a11c6
+    line: 353
+    fingerprint: 104075664c24c99b5a942dfe3405d512933e835feaa0eb12c89e7c94de410657
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-pr-body.sh
@@ -1069,22 +1069,22 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 690
-    fingerprint: f6fefc4679168f2d5eead76e93a45ca0a492244ab7f9cd0431b3251bc568be65
+    fingerprint: 5d0d1e4bf3c205f40c8d32ff2fcaf1e3d9a0c05c33a89fb3e4b4c6963a64ae1e
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 716
-    fingerprint: 2467e8fc0d599bd44641158838e72254e0265aa3bf56b4500ec623ada6760202
+    fingerprint: 92ac40bb030eb04bac75d74d967c042cd52b19c09aeafe584463fe2b05f910eb
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 806
-    fingerprint: 198924613b9657b03d67f9265fc15c60e11a1263b03d5e3b267c30b2892df1b0
+    fingerprint: 3c87ec8178f6abb6f05aa45593c8faae08ac28a16814f134afd573023f8f065d
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
-    line: 869
-    fingerprint: f36460517d13ff0950a1c5b2fa6040c051243869b774f7e88628ee462e8c6f90
+    line: 870
+    fingerprint: d8c52873028e8bfee24c44c1cc8ebc29c9b45a3234c0a5f8d6bb076ff3d9022a
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/quiet-run-check.sh
@@ -1154,7 +1154,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 4102
-    fingerprint: a773bf86f57fcedac81abfd0d6ccaf1b677f99ead3ac58b7a745b3f639609a11
+    fingerprint: c691d35071a57fce81bfe1e7ec88978c634eb18dde965c167e5e3ebeb1735215
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/merge-github-pr/scripts/wide-merge-preflight-fixture.sh
@@ -1194,17 +1194,17 @@ suppress:
   - id: SEC_TEST_DATA
     path: commands/_shared/feedback-loop.sh
     line: 323
-    fingerprint: 78425a8429fcba214dab4f861de8e48c9c07b29166dcfc7014cdfda74e074ac9
+    fingerprint: 84a8dc452f3141c1075c0a41138ccc53b8c7cbad6193619953c2c102e1efe83f
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/propose-prevention.sh
-    line: 828
-    fingerprint: f8f9fe07c127e8756d56b2f25bfc79e59a720aba3605b58af78623c228d69477
+    line: 818
+    fingerprint: 2da14519d5cffe78d7f0f7f7b189a20f12f39b9b9c2267d07cd357e7a928cb3b
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
     line: 4222
-    fingerprint: 2f86d33015f89cdabdfae18940e87e0f7ec115fd6b9275810f98c1e93d11da3a
+    fingerprint: 572bcf0c40d191e83b403242d3d9cb2b170f112b1532bc508e4bc19126ed8c5a
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh
@@ -1223,11 +1223,11 @@ suppress:
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh
-    line: 1071
-    fingerprint: 17d52c32a484942b4fe3315e17c0cf9b1c9437d02aec02047fab3919f75a05b2
+    line: 1072
+    fingerprint: b0ec16c153eb8fbadbb927076b67e4d1275b59bf3313e096bac44362c7849f40
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh
-    line: 1439
-    fingerprint: ba0d34c9da0a1161d9a3065b49a34b2aab2282a7e80398ac5261097b66a6ee8c
+    line: 1440
+    fingerprint: 0ad5cca154db37c97eac697af11b6f01fe50417ed2968d204cbe735fb5fe0163
     reason: "Self-test payload, kept as data."

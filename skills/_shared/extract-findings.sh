@@ -855,7 +855,7 @@ cmd_round() {
 }
 
 # The fixtures below are Markdown that carries backticks and dollar signs; none of it is meant to expand.
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(checks timing)
 
@@ -863,7 +863,8 @@ SELF_TEST_PARTS=(checks timing)
 # shellcheck disable=SC2016,SC2329
 self_test() {
   local failures=0 script tmp only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   script="$HERE/$PROG"
   OLYMPUS_EXIT_DIR="$(mktemp -d)"
   trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
@@ -921,7 +922,7 @@ self_test() {
 
   report "$tmp/r1.md" "$SHA1" 2026-10-01T10:00:00Z "$R1" "$LOC" "Each order loads its items with a separate query."
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "extract-findings self-test: $failures failure(s)" >&2
@@ -1491,17 +1492,8 @@ self_test_timing() {
   fi
 }
 
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=self-test-parts.sh
-  source "$HERE/self-test-parts.sh"
-  ;;
-esac
-
 if [[ "${1:-}" == '--self-test-parts' ]]; then
-  self_test_list_parts
-  exit 0
+  exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}"
 fi
 
 if [[ "${1:-}" == '--self-test' ]]; then
