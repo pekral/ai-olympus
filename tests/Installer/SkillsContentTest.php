@@ -613,10 +613,6 @@ test('tracker skills use the installed comment projector', function (string $tra
 test('new JIRA agent scripts are shipped, executable, and documented', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $scripts = [
-        'transition-to-code-review.sh' => 'Usage: transition-to-code-review.sh <KEY|URL> [<STATUS>]',
-        'transition-to-in-progress.sh' => 'Usage: transition-to-in-progress.sh <KEY|URL> [<STATUS>]',
-        'transition-to-ready-to-deploy.sh' => 'Usage: transition-to-ready-to-deploy.sh <KEY|URL> [<STATUS>]',
-        'transition-to-waiting-for-author.sh' => 'Usage: transition-to-waiting-for-author.sh <KEY|URL> <STATUS>',
         'assign-to-pr-author.sh' => 'Usage: assign-to-pr-author.sh <KEY> --pr-author <login> [--email <address>]',
     ];
 
@@ -639,37 +635,6 @@ test('the native context reader keeps multiline linked documents and respects tr
         ->and(trackerContextFixture($tracker, 0))->not->toContain('Linked item')
         ->and(trackerContextFixture($tracker, 1, 1))->not->toContain('Linked item');
 })->with(['jira', 'github']);
-
-test('transition-to-code-review refuses non-review targets and re-verifies the landed status', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/transition-to-code-review.sh');
-
-    // Guard: only a review status is allowed.
-    expect($content)->toContain('is not a Code Review status');
-    // Post-transition re-read so an acli false-positive "looped transition" is caught.
-    expect($content)->toContain('acli jira workitem transition --key "$KEY" --status "$TARGET" --yes');
-    expect($content)->toContain('exit 5');
-});
-
-test('transition-to-in-progress claims the current acli user and catches false positives (issue #704)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh');
-
-    // Guard: only a progress status is allowed.
-    expect($content)->toContain('is not an In Progress status');
-    // Idempotent no-op when already in the target status.
-    expect($content)->toContain('already in progress');
-    // Past-In-Progress guard: exit 4 when issue is already claimed/past.
-    expect($content)->toContain('exit 4');
-    expect($content)->toContain('past In Progress');
-    // Post-transition re-read so an acli false-positive "looped transition" is caught.
-    expect($content)->toContain('acli jira workitem transition --key "$KEY" --status "$TARGET" --yes');
-    // The authenticated acli account owns the issue before implementation begins.
-    expect($content)->toContain('acli jira workitem assign --key "$KEY" --assignee "@me" --yes --json');
-    expect($content)->toContain('assignee = currentUser()');
-    expect($content)->toContain('not assigned to currentUser()');
-    expect($content)->toContain('exit 5');
-});
 
 test('resolve-issue claims the GitHub issue before implementation and releases on Blocked (issue #704)', function (): void {
     $packageDir = dirname(__DIR__, 2);
@@ -695,7 +660,7 @@ test('resolve-issue claims the GitHub issue before implementation and releases o
     // Apply-and-verify: external writes can be silently blocked.
     expect($content)->toContain('re-read and verify');
     // JIRA claim via the new helper.
-    expect($content)->toContain('skills/code-review-jira/scripts/transition-to-in-progress.sh');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition in-progress <skills>');
     expect($content)->toContain('--assignee "@me"');
     expect($content)->toContain('assignee = currentUser()');
     expect($content)->toContain('failed or unverified self-assignment');
@@ -773,11 +738,12 @@ test('jira rule permits four sanctioned transitions and names every helper', fun
     $packageDir = dirname(__DIR__, 2);
     $content = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
-    expect($content)->toContain('transition-to-in-progress.sh');
-    expect($content)->toContain('transition-to-code-review.sh');
-    expect($content)->toContain('transition-to-ready-to-deploy.sh');
-    expect($content)->toContain('transition-to-waiting-for-author.sh');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition in-progress <skills>');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition code-review <skills>');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition ready-to-deploy <skills>');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition waiting-for-author <skills>');
     expect($content)->not->toContain('transition-to-ready-to-merge.sh');
+    expect($content)->not->toContain('ai-team jira-transition ready-to-merge');
     expect($content)->toContain('Never change JIRA issue status');
     expect($content)->toContain('human-only');
     expect($content)->toContain('four exceptions');
@@ -787,7 +753,7 @@ test('resolve-issue moves the issue to code review via the transition helper aft
     $packageDir = dirname(__DIR__, 2);
     $content = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
 
-    expect($content)->toContain('skills/code-review-jira/scripts/transition-to-code-review.sh');
+    expect($content)->toContain('~/.local/bin/ai-team jira-transition code-review <skills>');
 });
 
 test('the installed native context command uses the matching loader', function (string $tracker): void {
@@ -2319,6 +2285,7 @@ test('the ready-to-merge reference signals on the pull request only and leaves t
     expect($reference)->toContain('no GitHub issue label, no JIRA transition, and no Bugsnag status');
     expect($reference)->not->toContain('gh issue edit');
     expect($reference)->not->toContain('transition-to-ready-to-merge.sh');
+    expect($reference)->not->toContain('ai-team jira-transition ready-to-merge');
 
     expect($reference)->toContain('### Revert when the review re-opens');
     expect($reference)->not->toContain('gh pr ready --undo <PR-NUMBER|URL>');

@@ -172,7 +172,11 @@ function readyToDeployRun(array $fixture, string $script, array $arguments, arra
 {
     $packageDir = dirname(__DIR__, 2);
     $systemPath = getenv('PATH');
-    $process = new Process([$packageDir . '/' . $script, ...$arguments], $fixture['repo'], [
+    $command = match ($script) {
+        READY_TO_DEPLOY_TRANSITION, WAITING_FOR_AUTHOR_TRANSITION => [getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', $script, $packageDir . '/skills'],
+        default => [$packageDir . '/' . $script],
+    };
+    $process = new Process([...$command, ...$arguments], $fixture['repo'], [
         'FAKE_LOG' => $fixture['log'],
         'FAKE_STATE' => $fixture['state'],
         'JIRA_SITE' => 'example.atlassian.net',
@@ -417,8 +421,8 @@ function readyToDeployClosingIssue(array $fixture): void
 
 const READY_TO_DEPLOY_PR = 'https://github.com/acme/app/pull/12';
 const READY_TO_DEPLOY_DRIVER = 'skills/mark-ready-to-deploy/scripts/mark-ready-to-deploy.sh';
-const READY_TO_DEPLOY_TRANSITION = 'skills/code-review-jira/scripts/transition-to-ready-to-deploy.sh';
-const WAITING_FOR_AUTHOR_TRANSITION = 'skills/code-review-jira/scripts/transition-to-waiting-for-author.sh';
+const READY_TO_DEPLOY_TRANSITION = 'ready-to-deploy';
+const WAITING_FOR_AUTHOR_TRANSITION = 'waiting-for-author';
 const READY_TO_DEPLOY_ASSIGN = 'skills/code-review-jira/scripts/assign-to-pr-author.sh';
 
 test(
@@ -466,7 +470,7 @@ test(
         foreach ($roster as $agent) {
             $definition = $agent === $packageDir . '/agents/krang.md' ? $krangWithoutLookup : (string) file_get_contents($agent);
 
-            foreach (['mark-ready-to-deploy', 'transition-to-ready-to-deploy.sh', 'assign-to-pr-author.sh'] as $helper) {
+            foreach (['mark-ready-to-deploy', 'transition-to-ready-to-deploy.sh', 'jira-transition ready-to-deploy', 'assign-to-pr-author.sh'] as $helper) {
                 expect(str_contains($definition, $helper))->toBeFalse();
             }
 
@@ -1524,7 +1528,7 @@ test('a write that exits 0 but does not land is reported as not done', function 
 });
 
 test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes to Bugsnag', function (): void {
-    $scripts = [READY_TO_DEPLOY_DRIVER, READY_TO_DEPLOY_TRANSITION, READY_TO_DEPLOY_ASSIGN];
+    $scripts = [READY_TO_DEPLOY_DRIVER, READY_TO_DEPLOY_ASSIGN];
 
     foreach ($scripts as $script) {
         $code = implode("\n", array_filter(explode("\n", packageSource($script)), static fn (string $line): bool => !str_starts_with(ltrim($line), '#')));
@@ -1545,22 +1549,10 @@ test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes 
     ]);
 });
 
-test('the JIRA write helpers share one key normaliser, synonym match, and JQL check instead of a copy each', function (): void {
-    $helpers = [
-        'transition-to-in-progress.sh',
-        'transition-to-code-review.sh',
-        'transition-to-ready-to-deploy.sh',
-        'transition-to-waiting-for-author.sh',
-        'assign-to-pr-author.sh',
-    ];
-
-    foreach ($helpers as $helper) {
-        $source = packageSource('skills/code-review-jira/scripts/' . $helper);
-
-        expect($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard ')
-            ->and($source)->not->toContain('IFS=\',\' read -ra')
-            ->and($source)->not->toContain('sed -nE \'s#.*/browse/');
-    }
+test('the driver and assign helper delegate Jira checks to ai-team', function (): void {
+    expect(packageSource(READY_TO_DEPLOY_DRIVER))->toContain('jira-transition ready-to-deploy "$SKILLS_DIR"');
+    expect(packageSource(READY_TO_DEPLOY_ASSIGN))->toContain('jira-guard matches')
+        ->not->toContain('sed -nE \'s#.*/browse/');
 });
 
 test('the driver and the assign helper share one bot test and one operator-account test', function (): void {

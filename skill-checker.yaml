@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 784e56c61167537c2da481aae832dc047366ea66b61253db4f936a11668a95e3
+    fingerprint: b84c90dbc64ced39a1d0f8f95d5f99665c35605b2aab4237becef4d1f0af80f4
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -374,7 +374,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 172
-    fingerprint: 0564515cad7fe5e21d39265ed5dcd15901a8be8b00e3ba12ad930ade19a0bd35
+    fingerprint: b0652851f233a6456d644ba0d5ea8f4661e6345153cfbbb57142a03e56dfa648
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: SEC_DYNAMIC_COMMAND
     path: skills/code-review-jira/scripts/update-description.sh
@@ -554,7 +554,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 199c2220a2812ea0aef6b56c2993622aa079abe052e6300797eddf7a63d4f5b0
+    fingerprint: a0fdc3fc4343f6c90ec50a8832ed7c29402d28699f674c080f67dc5b392d696a
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -709,7 +709,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 256ba07615c23ba085cde952ecdaa96263f3772ff4c7df12f6c446f1e5cb23e1
+    fingerprint: ac8d249d3e8cbd93f8a77d67465f260d139c61866c7055dbe408b5be76c66786
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md

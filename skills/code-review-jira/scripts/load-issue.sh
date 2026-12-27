@@ -558,9 +558,7 @@ DEV_FIELD="${JIRA_DEV_SUMMARY_FIELD:-customfield_10000}"
 VIEW_JSON="$(acli jira workitem view "$KEY" --fields '*all' --json 2>/dev/null || true)"
 if [[ -n "$KNOWN_PROOF" ]]; then
   # The normal acli view cannot request the changelog. Use the REST projection for a review decision.
-  # shellcheck source=jira-known-proof.sh
-  . "$SCRIPT_DIR/jira-known-proof.sh"
-  if ! VIEW_JSON="$(jira_known_view "$KEY" "$HOST" "$CONTENT_HOST" "$VIEW_JSON")"; then
+  if ! VIEW_JSON="$("$HOME/.local/bin/ai-team" jira-known-proof "$KEY" "$HOST" "$CONTENT_HOST" <<<"$VIEW_JSON")"; then
     echo "load-issue.sh: could not verify the tenant, issue, and description history for $KEY" >&2
     exit 3
   fi

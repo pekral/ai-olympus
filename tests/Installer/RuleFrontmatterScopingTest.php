@@ -629,7 +629,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the fetch takes the loader's `key` of the assigned issue, creates its folder below the
         // physical toplevel after the symbolic-link check, and audits the site host (issue #640, review round 1).
         // Re-baselined: a third sanctioned transition, to the ready-to-deploy status on the operator's own word,
-        // through `transition-to-ready-to-deploy.sh`, with its deny list and the re-read of the resolution (issue #688).
+        // through `~/.local/bin/ai-team jira-transition ready-to-deploy <skills>`, with its deny list and the re-read of the resolution (issue #688).
         // Re-baselined: the sentence on the duties of every transition helper takes singular verbs (issue #688, review round 1).
         // Re-baselined: the original run binds screenshot publication and operator edits to the public API (#712).
         // Re-baselined: *Issue Description Format* points an assignment to the JIRA shape and a rewrite to
@@ -641,7 +641,8 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // The pre-review conflict handoff adds the guarded waiting-for-author transition.
         // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
         // Re-baselined: ai-team now projects comments from the same ADF-aware Jira loader.
-        'rules/jira/general.md' => 'e0753f254cc14707cf0be6e577e6392fdd78489f71d997d0f741debea54bba72',
+        // Jira document preparation and the four authorized transitions use ai-team with the installed skills directory.
+        'rules/jira/general.md' => '4d1780f1e4036cf91050275125d46a83f05da70d32b49d818c61986643b30a89',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history
