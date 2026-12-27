@@ -64,16 +64,22 @@ test ! -e downloaded
     git init -q
     mkdir .tools
     echo private >.tools/ai-code-graph
+    echo private >.tools/ai-instruction-checker
     cp ../fixture .
     for _ in 1 2; do
         if sh "$installer" --ensure >log 2>&1; then exit 1; fi
-        grep -F 'Binary SHA-256 mismatch.' log
+        grep -F 'Ignore ./.tools/ai-instruction-checker before installation.' log
         if git check-ignore -q .tools/ai-code-graph; then exit 1; fi
         grep -qx private .tools/ai-code-graph
+        grep -qx private .tools/ai-instruction-checker
     done
     rm .tools/ai-code-graph
     if sh "$installer" --ensure >log 2>&1; then exit 1; fi
     git check-ignore -q .tools/ai-code-graph
+    rm .tools/ai-instruction-checker
+    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    grep -F 'Binary SHA-256 mismatch.' log
+    git check-ignore -q .tools/ai-instruction-checker
 )
 ln -s ../original "$dest"
 reject "$installer" 'Refusing a symbolic link'
