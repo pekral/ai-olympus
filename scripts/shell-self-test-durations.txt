@@ -20,7 +20,6 @@
 53 commands/_shared/review-carry-forward.sh body
 50 commands/_shared/gate-lock.sh
 49 commands/_shared/review-state.sh known-surface
-49 skills/code-review-jira/scripts/update-description.sh
 48 commands/_shared/classify-risk.sh low-risk-rules
 44 commands/_shared/review-state.sh known-owners
 44 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed

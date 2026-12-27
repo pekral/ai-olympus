@@ -4,8 +4,8 @@ declare(strict_types = 1);
 
 // A JIRA assignment is a visible opening paragraph and collapsed sections, and a rewrite keeps the
 // previous description word for word (issue #713). The write talks to JIRA through acli, and a Pest
-// test cannot run a real .sh against a tracker, so the behaviour is proven by the `--self-test` of
-// `update-description.sh` and `load-issue.sh` against a stand-in acli. These tests pin the rule, the
+// test cannot run a real .sh against a tracker, so the behaviour is covered by the native rewrite tests and the self-test of
+// `load-issue.sh` against a stand-in acli. These tests pin the rule, the
 // template, the readers, the consent row, and the scenarios each self-test must cover.
 
 function jiraShapeSection(): string
@@ -111,10 +111,10 @@ test('a JIRA rewrite is an L2 write of the top-level session through the one aud
     $rule = normalizedPackageSource('rules/compound-engineering/assignment.md');
 
     expect($consent)->toContain('| top-level session | Rewrite the description of an existing JIRA issue into the shape of')
-        ->and($consent)->toContain('The only write is `skills/code-review-jira/scripts/update-description.sh`: one key per call, its own audit line')
+        ->and($consent)->toContain('The only write is `~/.local/bin/ai-team jira-rewrite <skills>`: one key per call, its own audit line')
         ->and($consent)->toContain('No agent\'s Bash boundary grants it: a subagent hands the rewritten text to its caller')
         ->and($rule)->toContain(
-            'For a JIRA issue the only allowed write is `skills/code-review-jira/scripts/update-description.sh`, and only the top-level session runs it.',
+            'For a JIRA issue the only allowed write is `~/.local/bin/ai-team jira-rewrite <skills>`, and only the top-level session runs it.',
         )
         ->and($rule)->toContain('**A JIRA rewrite is written into the task and read back.**')
         ->and(normalizedPackageSource('rules/jira/general.md'))->toContain('Never edit a description with a raw `acli jira workitem edit`.');
@@ -126,15 +126,15 @@ test('a JIRA rewrite is an L2 write of the top-level session through the one aud
     );
 
     expect($agents)->not->toBeEmpty()
-        ->and(implode("\n", $agents))->not->toContain('update-description.sh');
+        ->and(implode("\n", $agents))->not->toContain('jira-rewrite');
 });
 
 test('both wrapper inventories of the orchestration rule name the JIRA description rewrite', function (): void {
     $rule = normalizedPackageSource('rules/compound-engineering/orchestration.md');
 
-    expect($rule)->toContain('the JIRA transition and assign helpers, the JIRA `update-description.sh`, `create-issue`)')
+    expect($rule)->toContain('the JIRA transition and assign helpers, the JIRA `~/.local/bin/ai-team jira-rewrite <skills>`, `create-issue`)')
         ->and($rule)->toContain(
-            '`update-description.sh` (JIRA), and `file-deferred-moderate.sh` append',
+            '`~/.local/bin/ai-team jira-rewrite <skills>` (JIRA), and `file-deferred-moderate.sh` append',
         )
         ->and($rule)->toContain(
             'and, after a failed read-back, a write-back only over the document it wrote.',
@@ -153,11 +153,11 @@ test('the rule limits when the loader can recognise a preserved original', funct
         );
 });
 
-test('both JIRA helpers are shipped executable and run their self-tests in the build', function (string $helper): void {
-    $path = 'skills/code-review-jira/scripts/' . $helper . '.sh';
+test('the JIRA loader is executable and its self-test remains in the build', function (): void {
+    $path = 'skills/code-review-jira/scripts/load-issue.sh';
     /** @var array{scripts: array<string, list<string>>} $composer */
     $composer = json_decode(packageSource('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
 
     expect(is_executable(dirname(__DIR__, 2) . '/' . $path))->toBeTrue()
         ->and(explode(' ', implode(' ', $composer['scripts']['shell-self-tests'])))->toContain($path);
-})->with(['load-issue', 'update-description']);
+});

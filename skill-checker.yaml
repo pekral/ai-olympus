@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: ed0db33e7c8724b6272b5d13bfd0116418ddca49aa0fa6a8caac8476cbda79ab
+    fingerprint: 4da9a6933fa064b3670ba80f14fd1e8cacab59dc2dd0c5554feeb79fad682eae
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -373,14 +373,9 @@ suppress:
     reason: "The uploader checks TMP_ROOT and removes only its mktemp staging area or its private fixture."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
-    line: 172
-    fingerprint: b0652851f233a6456d644ba0d5ea8f4661e6345153cfbbb57142a03e56dfa648
+    line: 171
+    fingerprint: e8863f8aa9cdfd80efb0ba12e2b31314af2a96fd905dff1e3493cc5b541fc0bc
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
-  - id: SEC_DYNAMIC_COMMAND
-    path: skills/code-review-jira/scripts/update-description.sh
-    line: 422
-    fingerprint: a7b1a25d69d9ead075985bde98ca245079093f65625383208f1c2aa8583227d6
-    reason: "The Jira self-test evaluates fixed assertion expressions supplied by its own expect calls. Ticket data is read as values inside those expressions."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
     line: 0
@@ -539,7 +534,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/assignment.md
     line: 1
-    fingerprint: 35fcd8d32b183b5db191d0a3b706b9768ce18b022891d5dc32841ea7b79b2c08
+    fingerprint: 3ebc0c63e40b9e2d787bfef836419ddaf8a691f2786314ea9cb553a9b2c210db
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/concurrency.md
@@ -554,7 +549,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: d9eb474fd66f0dba6b7160d9798dd2beeb466989065403bd445e694245b2385f
+    fingerprint: d07b3902e0e9dbe1a56d8b3ada6b9c70bd07f06b8ee35ee9ae556dc687e33052
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -709,7 +704,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 9def7aabb127a1073eed3998072044fa3616b8230eea9edf3b39a80dbb7ec564
+    fingerprint: d4ce7486806f2a5426bef61147b8f87d736aa058bfb6d776eb249b53d36e44aa
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -1130,16 +1125,6 @@ suppress:
     path: skills/code-review-jira/scripts/delete-owned-comment.sh
     line: 275
     fingerprint: 5c65f849360126cfa245884d1042ccb07ee05304026bc5c56c0bd61d108cc0fd
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-jira/scripts/update-description.sh
-    line: 199
-    fingerprint: abeeff0d749aca8a275d22cfed9ee40669908c63533303e8d9c0ea4bd9f0db4c
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-jira/scripts/update-description.sh
-    line: 305
-    fingerprint: 5f12627b5920914b987867602b3d9408b68a653d3c3f92855d711a6691781147
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh

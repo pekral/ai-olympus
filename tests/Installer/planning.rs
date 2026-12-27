@@ -1941,3 +1941,49 @@ fn main() {
         );
     }
 }
+
+#[test]
+fn jira_rewrite_preserves_only_a_verified_original_and_refuses_ambiguous_targets() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let input = r#"{"type":"doc","content":[{"type":"paragraph"},{"type":"expand","attrs":{"title":"Požadavky na aplikaci"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Nové zadání"}]}]},{"type":"expand","attrs":{"title":"Původní zadání"},"content":[{"type":"heading","content":[{"type":"text","text":"Původní text"}]}]}]}"#;
+    let call = |mode: &str, data: &str| {
+        let mut child = Command::new(&team)
+            .args(["jira-description", mode])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let forged = input.replace("Požadavky na aplikaci", "Cizí sekce");
+    assert_eq!(
+        call(
+            "originals",
+            &format!(r#"{{"issue":{input},"subtask":{forged}}}"#)
+        )
+        .trim(),
+        r#"{"issue":true,"subtask":false}"#
+    );
+    let plan = call("plan", input);
+    assert!(
+        plan.contains("\"kept\"") && plan.contains("Původní text") && !plan.contains("Nové zadání")
+    );
+    assert!(call("plan", &forged).contains("\"error\""));
+    for key in ["--help", "AB-1,AB-2", "AB-1\nAB-2"] {
+        let out = Command::new(&team)
+            .env("PATH", "")
+            .args(["jira-rewrite", "skills", "--", "fingerprint", key])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+    }
+}
