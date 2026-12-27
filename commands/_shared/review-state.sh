@@ -166,8 +166,7 @@ set -euo pipefail
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
-# shellcheck source=../../skills/_shared/whole-project-proof.sh
-. "$SKILL_ROOT/_shared/whole-project-proof.sh"
+PROOF_TOOL="$HOME/.local/bin/ai-team"
 LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 JIRA_LOADER="$SKILL_ROOT/code-review-jira/scripts/load-issue.sh"
 
@@ -1518,20 +1517,19 @@ tracked_fix_verdict() {
   }
   baseline="$(jq -r .base <<<"$result")"
   local default_ref
-  default_ref="$(whole_git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)"
-  if [[ -z "$default_ref" || "$(whole_git rev-parse --verify "$default_ref^{commit}" 2>/dev/null || true)" != "$baseline" ]] \
-    || ! jq -e --arg ref "${default_ref#refs/remotes/origin/}" '.baseRefName == $ref and .knownProof.defaultBranch == $ref' "$TMP/closing.json" >/dev/null; then
+  if ! default_ref="$("$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- default-tip "$baseline" "$head" 2>/dev/null)" \
+    || ! jq -e --arg ref "$default_ref" '.baseRefName == $ref and .knownProof.defaultBranch == $ref' "$TMP/closing.json" >/dev/null; then
     echo 'refused:the current pull request base is not the verified default tip'
     return 0
   fi
   kind="$(jq -r .category <<<"$finding")"
   case "$kind" in
     skills/laravel-public-files-audit|skills/laravel-public-files-audit/*)
-      proof="$(whole_public_evidence "$baseline" "$head" "$(jq -r .base_tree <<<"$scan")" \
-        "$(jq -r .head_tree <<<"$scan")" "$finding")" || proof=''
+      proof="$("$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- public "$baseline" "$head" "$(jq -r .base_tree <<<"$scan")" \
+        "$(jq -r .head_tree <<<"$scan")" <<<"$finding")" || proof=''
       ;;
     skills/git-history-exposure-audit|skills/git-history-exposure-audit/*)
-      proof="$(whole_history_evidence "$baseline" "$head" "$finding")" || proof=''
+      proof="$("$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- history "$baseline" "$head" <<<"$finding")" || proof=''
       ;;
     *) proof='' ;;
   esac
@@ -1677,7 +1675,7 @@ referenced_owner_verdict() {
   [[ -n "$owner_content" ]] || { echo 'refused:the owner task has no canonical content'; return 0; }
   owner_content_digest="$(printf '%s' "$owner_content" | known_sha256)" || { echo 'refused:the owner task content could not be digested'; return 0; }
   result="$(jq -c --arg digest "$owner_content_digest" '. + {owner_content_digest: $digest}' <<<"$result")" || { echo 'refused:the owner task content could not be bound'; return 0; }
-  if [[ "$merge" == true || "$(jq -r .fix_state <<<"$result")" == MERGED ]] && ! whole_git merge-base --is-ancestor "$(jq -r .fix_commit <<<"$result")" "$(jq -r .target_base <<<"$result")" 2>/dev/null; then
+  if [[ "$merge" == true || "$(jq -r .fix_state <<<"$result")" == MERGED ]] && ! "$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- ancestor "$(jq -r .fix_commit <<<"$result")" "$(jq -r .target_base <<<"$result")" 2>/dev/null; then
     echo 'refused:the merged fix revision is not reachable from the target base'
     return 0
   fi
@@ -1753,48 +1751,6 @@ reverify_known() {
     mv -f "$file.settled" "$file.reverified"
   fi
   mv -f "$file.reverified" "$file"
-}
-
-# pr_diff_reach <base> <head> <file> <line> — succeeds only when the finding lies outside the pull request's own diff.
-# The provenance label of a report is relative to the delta of its round, so the script decides the reach itself from
-# the tree difference `<base>..<head>`, where the base is the pull request base that the loader reports. An allow-list decides:
-# the location is the exact repository-relative path of a regular file of the head (mode 100644 or 100755, so a symbolic
-# link, a gitlink, a directory, an absolute path, a basename, another case, and a missing file fail), its line lies
-# within the lines of that head blob, and the pull request either leaves the file alone or only modifies it in place
-# (status M, the same regular mode on both sides, so an added file, a type change, a mode change, and a binary change
-# fail). A line in an added or changed range counts, and so do the two lines around a deletion. A diff that cannot be
-# computed fails too: the reach is then not bounded. The answer depends on neither the caller nor the checkout. Every git
-# call runs through `whole_git`, which hardens it and passes only an allow-listed environment, so no variable of the caller
-# (a configuration override, a pathspec mode) changes it. The difference comes from the plumbing `git diff-tree`, which reads
-# no `diff.*` presentation setting (`diff.relative` among them), and every pathspec is anchored at the repository top
-# (`:(top,literal)`), so the working directory of the caller does not select the paths either.
-pr_diff_reach() {
-  local base="$1" head="$2" file="$3" line="$4" out raw rec mode lines hunk start count seen=0 old_mode new_mode status
-  local hunk_re='^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@'
-  [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
-  [[ -n "$file" && "$file" != . && "$line" =~ ^[1-9][0-9]*$ ]] || return 1
-  IFS= read -r -d '' rec < <(whole_git ls-tree --full-tree -z "$head" -- ":(top,literal)$file" 2>/dev/null) || true
-  mode="${rec%% *}"
-  [[ "${rec%%$'\t'*}" =~ ^(100644|100755)\ blob\ [0-9a-f]+$ && "${rec#*$'\t'}" == "$file" ]] || return 1
-  lines="$(whole_git cat-file blob "$head:$file" 2>/dev/null | awk 'END { print NR }')"
-  [[ "$lines" =~ ^[0-9]+$ && "$line" -le "$lines" ]] || return 1
-  raw="$(whole_git diff-tree -r --no-renames --no-ext-diff --no-textconv --no-color --raw "$base" "$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
-  [[ -n "$raw" ]] || return 0
-  read -r old_mode new_mode _ _ status _ <<<"$raw"
-  [[ "$raw" != *$'\n'* && "$old_mode" == ":$mode" && "$new_mode" == "$mode" && "$status" == M ]] || return 1
-  out="$(whole_git diff-tree -r --no-renames --no-ext-diff --no-textconv --no-color -p --unified=0 "$base" "$head" -- ":(top,literal)$file" 2>/dev/null)" || return 1
-  while IFS= read -r hunk; do
-    [[ "$hunk" =~ $hunk_re ]] || continue
-    seen=1
-    start="${BASH_REMATCH[2]}"
-    count="${BASH_REMATCH[4]:-1}"
-    if [[ "$count" -eq 0 ]]; then
-      [[ "$line" -lt "$start" || "$line" -gt $((start + 1)) ]] || return 1
-    else
-      [[ "$line" -lt "$start" || "$line" -ge $((start + count)) ]] || return 1
-    fi
-  done <<<"$out"
-  [[ "$seen" -eq 1 ]]
 }
 
 # verify_known <state-file> <pr-url> — the merge-time check: run the checks of `known` on every known point of the state again, as
@@ -2007,7 +1963,7 @@ cmd_known() {
     [[ "$verdict" != refused:* ]] \
       || fail 4 "the link is not a trusted linked issue: $("$HOME/.local/bin/ai-agent-policy" state-display -- "${verdict#refused:}"); the state is unchanged"
     if [[ "$category" == owned-security && "$referenced_owner" -eq 0 ]]; then
-      pr_diff_reach "$(jq -r '.base' <<<"$verdict")" "$head" "$(jq -r '.file' <<<"$finding")" "$(jq -r '.line // ""' <<<"$finding")" \
+      "$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- outside-diff "$(jq -r '.base' <<<"$verdict")" "$head" "$(jq -r '.file' <<<"$finding")" "$(jq -r '.line // ""' <<<"$finding")" \
         || fail 4 'a security finding on a line that the pull request adds or changes, or whose reach the diff of the pull request cannot bound, always blocks'
     fi
     if [[ "$inspect" -eq 1 ]]; then
@@ -2174,7 +2130,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,known-record.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
@@ -2943,7 +2899,7 @@ self_test_known_owners() {
       hist_finding="$(jq -cn --arg p "${hist_path%%:*}" --arg w "$hist_witness" \
         '{severity: "medium", evidence: ("history-baseline: " + $w + " rule-x path " + $p), cause_key: "whole-project-rule-x", file: $p}')"
       rm -f "$tmp/history-scanner-ran"
-      (cd "$repo/$hist_dir" && WHOLE_PROOF_SKILLS="$hist_skills" TMP="$tmp" whole_history_evidence "$PR_BASE" "$FIXED_KNOWN_HEAD" "$hist_finding") >/dev/null 2>&1 || true
+      (cd "$repo/$hist_dir" && "$PROOF_TOOL" whole-project-proof "$hist_skills" -- history "$PR_BASE" "$FIXED_KNOWN_HEAD" <<<"$hist_finding") >/dev/null 2>&1 || true
       check "the history check of ${hist_path%%:*} reaches the scanner: ${hist_path##*:}, run from $hist_dir" \
         "$([[ "$([[ -e "$tmp/history-scanner-ran" ]] && echo yes || echo no)" == "${hist_path##*:}" ]] && echo 0 || echo 1)"
     done
@@ -2955,7 +2911,7 @@ self_test_known_owners() {
           '{severity: "medium", evidence: ("history-baseline: " + $w + " rule-x path " + $p), cause_key: "whole-project-rule-x", file: $p}')"
         rm -f "$tmp/history-scanner-ran"
         reach_env_set "$reach_env"
-        (cd "$repo/$hist_dir" && WHOLE_PROOF_SKILLS="$hist_skills" TMP="$tmp" whole_history_evidence "$PR_BASE" "$FIXED_KNOWN_HEAD" "$hist_finding") >/dev/null 2>&1 || true
+        (cd "$repo/$hist_dir" && "$PROOF_TOOL" whole-project-proof "$hist_skills" -- history "$PR_BASE" "$FIXED_KNOWN_HEAD" <<<"$hist_finding") >/dev/null 2>&1 || true
         reach_env_clear
         check "the history check of ${hist_path%%:*} reaches the scanner: ${hist_path##*:}, under $reach_env from $hist_dir" \
           "$([[ "$([[ -e "$tmp/history-scanner-ran" ]] && echo yes || echo no)" == "${hist_path##*:}" ]] && echo 0 || echo 1)"
@@ -3022,7 +2978,7 @@ self_test_known_owners() {
     fi
     hfx_got="$( (
       [[ "$hfx_env" != 'GIT_CONFIG_PARAMETERS' ]] || export GIT_CONFIG_PARAMETERS="'core.bigfilethreshold=20'"
-      cd "$hfx" && WHOLE_PROOF_SKILLS="$hfx_skills" TMP="$tmp" whole_history_evidence "$hfx_base" "$hfx_head" "$hfx_finding" 2>/dev/null
+      cd "$hfx" && "$PROOF_TOOL" whole-project-proof "$hfx_skills" -- history "$hfx_base" "$hfx_head" <<<"$hfx_finding" 2>/dev/null
     ) || true)"
     check "the history proof of $hfx_label is $hfx_want" \
       "$([[ "$hfx_want" == accepted && "$hfx_got" =~ ^[a-f0-9]{64}$ || "$hfx_want" == refused && -z "$hfx_got" ]] && echo 0 || echo 1)"

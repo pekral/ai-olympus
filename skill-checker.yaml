@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 270
-    fingerprint: 62a7ea500d0c9172273c2f8a1d1aa5b1c62b093e29d7348d637d494299c98a45
+    fingerprint: 54b037d0558608ed1ce957be78c40fac0ee69dd782d4981b91d779ef4a488369
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/documentation-sync-guard.sh
@@ -143,18 +143,18 @@ suppress:
     reason: "The carry-forward self-test cleans unreadable, empty and writing holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2975
-    fingerprint: 5f57816d79c23f98c26848898ce36fc03efe1b0e8bdb4c58e7a2d43cf307b38d
+    line: 2931
+    fingerprint: 0a72902cbc7b10fd1bc05db1a6e55d03c3649c4697e5dec5123b0bf1aff47a3b
     reason: "The history self-test resets hist-fixture under its mktemp directory before constructing a new history."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 3018
-    fingerprint: 8f77cf61a9d9f69ed4f177b9444e48ffd82a9d5e9b41f79b17f12fc91af25a1e
+    line: 2974
+    fingerprint: cd823d3223e90e535d86c0c8d3f03f85b2eebbdd534f8e3d597374d0778ac025
     reason: "Only the scanner-stub branch removes hfx_skills, after rebinding it to the private hist-stub fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 3040
-    fingerprint: d8e51ed31058684ec9e9ea5ae2af72b134c7539943e75df2331dc36f5c3019c6
+    line: 2996
+    fingerprint: fa7a2136f9306678d889a8b3e42fb7c89cbf063fd2f7dedb3a94338e6fe2437a
     reason: "The history self-test removes hist-fixture and hist-stub under its own mktemp root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-fast-checks.sh
@@ -993,13 +993,13 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
-    line: 743
-    fingerprint: 0378df73a6556854da3b75955783fb4c8b89858364e2d7bcc3771171799aeb05
+    line: 742
+    fingerprint: 4b4693f37a03251026bee57b8772b01fda9a3a293c8a8b82d371871e92891396
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
-    line: 2163
-    fingerprint: 01cf6b5ca95dafb414f24bbe5d4de848e8b602754cf5a1d8069cdb3a037689f1
+    line: 2119
+    fingerprint: 7751371a4541d307d5855a435b426125014d648900f2a2755bae1903d1ef9148
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-fast-checks.sh
@@ -1158,8 +1158,8 @@ suppress:
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
-    line: 4222
-    fingerprint: 572bcf0c40d191e83b403242d3d9cb2b170f112b1532bc508e4bc19126ed8c5a
+    line: 4178
+    fingerprint: 99a62fb9f35c5d11fdc0c264a4d2f9fae97f9c655e750991a8421bc83f4873c1
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh

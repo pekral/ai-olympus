@@ -256,7 +256,7 @@ Usage: post-inline-review.sh post    <NUMBER|URL> --commit-id <SHA> --round-cont
   --walkthrough-file  the data of the visible Walkthrough block, a JSON object (templates/review-body.md)
   --scenario-plan and --scenario-report  the accepted browser-round pair; when supplied, the outgoing Interactive testing table must match it exactly
   --reproducer-runs <FILE> <SHA256>  private executor results and their independently supplied digest
-  --round-context <file>  private output of review-context.cjs for this round
+  --round-context <file>  private output of ai-team review-context for this round
   --artifact-evidence <file> <sha256>  optional public criteria, plans and approved failed media
   --screenshots  the screenshot manifest of defect-screenshots.md, with --slug and --qa-sha256
   --language     the language of the review for the caption prefix of a screenshot: cs or en (default en)
@@ -1063,7 +1063,7 @@ publish_review_artifact() {
      areas:[$walk[0].areas[] | {layer, files:.paths}],
      changes:[$files[0][] | {filename,status,additions,deletions,test:(.filename | ascii_downcase | test($test_re))}]}
     ' >"$TMP_ROOT/artifact.json" || return 1
-  node "$HERE/review-artifact.cjs" "$TMP_ROOT/artifact.json" "$evidence" "$approval"
+  "$TEAM" review-artifact -- "$HERE/.." "$TMP_ROOT/artifact.json" "$evidence" "$approval"
 }
 
 cmd_post() {
@@ -1848,7 +1848,6 @@ MD
   check 'confirmed artifact denial uses one legacy review' "$([[ "$rc" == 0 && "$(wc -l <"$tmp/review.calls" | tr -d ' ')" == 1 ]] && echo yes || echo no)"
   POST_CONTEXT="$tmp/context.json" run_post "[$f_in]" AI_OLYMPUS_PR_ARTIFACTS=1 GH_ARTIFACT_TIMEOUT=1
   check 'ambiguous write never duplicates a report in conversation' "$([[ "$rc" == 3 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
-  node "$HERE/review-artifact-cases.cjs" || return 1
 
   # 2. a stale commit id is refused and nothing is posted
   COMMIT_ID="$other" run_post "[$f_in]"

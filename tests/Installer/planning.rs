@@ -2128,3 +2128,96 @@ fn wide_merge_refuses_an_unpinned_candidate_and_an_unbound_update_offline() {
     assert!(out.status.success());
     assert_eq!(out.stdout, b"{\"result\":\"human-needed\"}\n");
 }
+
+#[test]
+fn review_artifact_does_not_expose_private_fields_when_github_is_unavailable() {
+    let dir = Project(std::env::temp_dir().join(format!("review-artifact-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let shared = fs::canonicalize("commands/_shared").unwrap();
+    let input = r#"{"repo":"o/r","pr":"7","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","roundId":"12345678-1234-1234-1234-123456789012","version":1,"body":"Summary\n\n<!-- cr-review-meta\nSECRET\n-->","findings":["SECRET"],"areas":[],"changes":[],"scenarios":[]}"#;
+    fs::write(dir.0.join("review.json"), input).unwrap();
+    let run = |manifest: &str, hash: &str| {
+        let out = Command::new(&bin)
+            .current_dir(&dir.0)
+            .env("PATH", "")
+            .args(["review-artifact", "--"])
+            .arg(&shared)
+            .args(["review.json", manifest, hash])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("SECRET"));
+    };
+    let report = dir.0.join("code-review.md");
+    run("review.json", "wrong");
+    assert!(!report.exists());
+    run("", "");
+    let body = fs::read_to_string(&report).unwrap();
+    assert!(body.contains("Summary") && body.contains("CR v1"));
+    assert!(!body.contains("SECRET") && !body.contains("cr-review-meta"));
+    fs::write(&report, "existing").unwrap();
+    run("", "");
+    assert_eq!(fs::read_to_string(report).unwrap(), "existing");
+}
+
+#[test]
+fn review_context_requires_an_explicit_jira_choice_and_current_head() {
+    let dir = Project(std::env::temp_dir().join(format!("review-context-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    fs::write(dir.0.join("pr.json"),r#"{"url":"https://github.com/o/r/pull/7","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","comments":[],"reviews":[],"reviewCommentsComplete":true,"reviewComments":[]}"#).unwrap();
+    for (args, code) in [(&["pr.json"][..], 2), (&["pr.json", "--no-jira"][..], 1)] {
+        let out = Command::new(&bin)
+            .current_dir(&dir.0)
+            .env("PATH", "")
+            .arg("review-context")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn old_findings_must_be_outside_the_changed_lines_of_the_pinned_revision() {
+    let dir = Project(std::env::temp_dir().join(format!("review-proof-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "-q"]);
+    let head = || {
+        let out = Command::new("git")
+            .current_dir(&dir.0)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    fs::write(dir.0.join("file"), "one\ntwo\nthree\n").unwrap();
+    dir.git(&["add", "file"]);
+    dir.git(&["commit", "--no-gpg-sign", "-qm", "baseline"]);
+    let base = head();
+    fs::write(dir.0.join("file"), "one\nnew\nthree\n").unwrap();
+    dir.git(&["commit", "--no-gpg-sign", "-qam", "change"]);
+    let current = head();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for (line, allowed) in [("1", true), ("2", false), ("3", true), ("4", false)] {
+        let result = Command::new(&bin)
+            .current_dir(&dir.0)
+            .args([
+                "whole-project-proof",
+                ".",
+                "--",
+                "outside-diff",
+                &base,
+                &current,
+                "file",
+                line,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.success(), allowed, "{line}: {result:?}");
+    }
+}
