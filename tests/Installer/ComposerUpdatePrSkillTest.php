@@ -151,7 +151,7 @@ test('the package lists the skill in the README, the skill catalog, and the code
     $count = is_array($skills) ? count($skills) : 0;
 
     expect(composerUpdateSource('README.md'))->toContain($count . ' reusable skills')
-        ->and(composerUpdateSource('docs/skills.md'))->toContain('| [`composer-update-pr`](../skills/composer-update-pr/) |')
+        ->and(composerUpdateSource('docs/skills.md'))->toContain('| ' . teamSkillLink('composer-update-pr') . ' |')
         ->and(composerUpdateSource('docs/skills.md'))->toContain('All ' . $count . ' skills this package ships')
         ->and(composerUpdateSource('commands/_shared/orchestration/specialized-reviews.inc'))->toContain('- `composer-update-pr` —');
 });

@@ -15,7 +15,7 @@ test('php-memory-leak-audit ships as a skill with its catalog row and the counte
     expect($skill)->toContain("name: php-memory-leak-audit\n")
         ->and($skill)->toContain("license: MIT\n")
         ->and($skill)->toContain('author: "Petr Král (pekral.cz)"')
-        ->and($catalog)->toContain('| [`php-memory-leak-audit`](../skills/php-memory-leak-audit/) |')
+        ->and($catalog)->toContain('| ' . teamSkillLink('php-memory-leak-audit') . ' |')
         ->and($catalog)->toContain('| [Infrastructure & performance](#infrastructure--performance) | '
             . preg_match_all('/^\| \[`/m', $infrastructure) . ' |')
         ->and($catalog)->toContain('All ' . $skillCount . ' skills this package ships')

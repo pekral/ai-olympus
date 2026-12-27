@@ -208,7 +208,7 @@ test('the package lists the skill in the README, the skill catalog, the installa
     $count = count(mergeFastGlob('skills/*/SKILL.md'));
 
     expect(mergeFastSource('README.md'))->toContain($count . ' reusable skills')
-        ->and(mergeFastSource('docs/skills.md'))->toContain('| [`merge-github-pr-fast`](../skills/merge-github-pr-fast/) |')
+        ->and(mergeFastSource('docs/skills.md'))->toContain('| ' . teamSkillLink('merge-github-pr-fast') . ' |')
         ->and(mergeFastSource('docs/skills.md'))->toContain('All ' . $count . ' skills this package ships')
         ->and(mergeFastSource('docs/installation.md'))->toContain('| ' . $count . ' skills (`skills/*/SKILL.md`)')
         ->and(mergeFastSource('CHANGELOG.md'))->toContain('the `merge-github-pr-fast` skill merges a hotfix pull request as fast as possible (#406)')

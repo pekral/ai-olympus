@@ -1311,3 +1311,8 @@ function prWorkflowMatrixList(string $workflow, string $job, string $key): array
 
     return array_map(static fn (string $item): string => trim($item, ' \''), explode(',', $list[1] ?? ''));
 }
+
+function teamSkillLink(string $name): string
+{
+    return sprintf('[`%s`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/%s/SKILL.md)', $name, $name);
+}

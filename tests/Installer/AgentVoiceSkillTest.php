@@ -256,7 +256,7 @@ test('the skill is listed in the catalog and the skill counts agree', function (
     $skillCount = count(agentVoiceGlob('skills/*/SKILL.md'));
     $catalog = agentVoiceSource('docs/skills.md');
 
-    expect($catalog)->toContain('[`agent-voice`](../skills/agent-voice/)')
+    expect($catalog)->toContain(teamSkillLink('agent-voice'))
         ->and($catalog)->toContain('All ' . $skillCount . ' skills')
         ->and(agentVoiceSource('README.md'))->toContain($skillCount . ' reusable skills')
         ->and(agentVoiceSource('CHANGELOG.md'))->toContain('`agent-voice`');

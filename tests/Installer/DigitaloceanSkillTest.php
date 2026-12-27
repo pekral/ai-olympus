@@ -12,7 +12,7 @@ test('digitalocean ships as a skill that uses doctl, with its catalog row and ch
     expect($skill)->toContain("name: digitalocean\n")
         ->and($skill)->toContain("license: MIT\n")
         ->and($skill)->toContain('official `doctl` CLI')
-        ->and(packageSource('docs/skills.md'))->toContain('| [`digitalocean`](../skills/digitalocean/) |')
+        ->and(packageSource('docs/skills.md'))->toContain('| ' . teamSkillLink('digitalocean') . ' |')
         ->and(packageSource('CHANGELOG.md'))->toContain('`digitalocean` skill');
 });
 
