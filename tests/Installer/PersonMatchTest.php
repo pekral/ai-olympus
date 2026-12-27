@@ -81,7 +81,7 @@ BASH;
 const PERSON_MATCH_EMAIL = 'pat.author@example.com';
 const PERSON_MATCH_PR = 'https://github.com/acme/app/pull/12';
 const PERSON_MATCH_HELPER = 'skills/code-review-jira/scripts/person-match.sh';
-const PERSON_MATCH_ASSIGN = 'skills/code-review-jira/scripts/assign-to-pr-author.sh';
+const PERSON_MATCH_ASSIGN = 'jira-assign';
 const PERSON_MATCH_ACCOUNT = 'acc-pat';
 
 /**
@@ -206,7 +206,10 @@ function personMatchSearch(array $fixture, array $answers): void
 function personMatchRun(array $fixture, string $script, array $arguments, array $environment = []): Process
 {
     $systemPath = getenv('PATH');
-    $process = new Process([dirname(__DIR__, 2) . '/' . $script, ...$arguments], $fixture['repo'], [
+    $command = $script === PERSON_MATCH_ASSIGN
+        ? [getenv('HOME') . '/.local/bin/ai-team', 'jira-assign', dirname(__DIR__, 2) . '/skills']
+        : [dirname(__DIR__, 2) . '/' . $script];
+    $process = new Process([...$command, ...$arguments], $fixture['repo'], [
         'AUDIT_TRAIL_FILE' => false,
         'AUDIT_TRAIL_ROLE' => false,
         'FAKE_LOG' => $fixture['log'],
@@ -338,7 +341,7 @@ test('the Bash capability boundary names the person-match state as the second wr
         ->and($header)->toContain('*Bash capability boundary*): person-matches.json, person-match-pending/, and person-matches.lock.');
 });
 
-test('no second JIRA assign script exists: only the pull-request author shell helper still calls acli assign', function (): void {
+test('all JIRA assignment writes have moved out of shell helpers', function (): void {
     $callers = [];
 
     foreach (packageTextFiles() as $path => $content) {
@@ -351,9 +354,7 @@ test('no second JIRA assign script exists: only the pull-request author shell he
 
     sort($callers);
 
-    expect($callers)->toBe([
-        'skills/code-review-jira/scripts/assign-to-pr-author.sh',
-    ]);
+    expect($callers)->toBe([]);
 });
 
 test('the store sits under the user state directory outside every work tree, a 0600 file in a 0700 directory', function (): void {
