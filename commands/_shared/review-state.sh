@@ -128,9 +128,9 @@
 #                    does not pass either.
 #
 #   The round cap and the blocking threshold come only from the default-branch manifest, through
-#   read-manifest.sh: `review.max-iterations` (an integer from 1 to 10, default 2, or 3 for a state that `init --no-ci` marked) and
+#   ai-agent-policy manifest: `review.max-iterations` (an integer from 1 to 10, default 2, or 3 for a state that `init --no-ci` marked) and
 #   `review.blocking-threshold` (critical, high, medium, or low; default critical). No environment variable,
-#   argument, report, or comment changes them. Run the script from the project root, like read-manifest.sh.
+#   argument, report, or comment changes them. Run the script from the project root, like ai-agent-policy manifest.
 #
 #   The round report and every text of a finding are untrusted input (rules/security/general.md). They are
 #   read as data: no part of them is executed or used to build a command, a path, or a jq program.
@@ -651,7 +651,7 @@ effective_config() {
 
 manifest_config() {
   local manifest default_cap="$1"
-  manifest="$("$HERE/read-manifest.sh" 2>/dev/null)" || { [[ $? -ne 3 ]] || "$HERE/read-manifest.sh" >/dev/null || true; manifest='{}'; }
+  manifest="$("$HOME/.local/bin/ai-agent-policy" manifest 2>/dev/null)" || { [[ $? -ne 3 ]] || "$HOME/.local/bin/ai-agent-policy" manifest >/dev/null || true; manifest='{}'; }
   printf '%s' "$manifest" | jq -r --argjson def "$default_cap" --argjson max "$MAX_CAP" '
     (if type == "object" and (.review | type) == "object" then .review else {} end) as $r
     | $r["max-iterations"] as $c
@@ -2178,7 +2178,7 @@ self_test_part() {
   mkdir -p "$tmp/pkg/commands/_shared"
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
-  cp "$HERE"/{skill-path,review-state,state-path,read-manifest,classify-risk,domain-vocabulary,security-view}.sh "$tmp/pkg/commands/_shared/"
+  cp "$HERE"/{skill-path,review-state,state-path,classify-risk,domain-vocabulary,security-view}.sh "$tmp/pkg/commands/_shared/"
   cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,state-path.sh,domain-vocabulary.sh,review-owner-proof.sh,person-match-store.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF

@@ -179,7 +179,7 @@ final class MemoryCommand
     private static function defaultReference(string $root): string
     {
         $process = proc_open(
-            ['bash', __DIR__ . '/../commands/_shared/read-manifest.sh', '--default-ref'],
+            [(getenv('HOME') ?: getenv('USERPROFILE')) . '/.local/bin/ai-agent-policy', 'manifest', '--default-ref'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $root,

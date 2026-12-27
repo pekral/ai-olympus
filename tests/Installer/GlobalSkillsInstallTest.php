@@ -57,14 +57,14 @@ test('install --prune-global removes only the unchanged package copies of the gl
         installerWriteFile($support . '/skill-entry.inc', (string) file_get_contents($package . '/skill-entry.inc'));
         installerWriteFile($support . '/audit-trail.sh', 'a local edit');
         installerWriteFile($support . '/local-note.txt', 'not from the package');
-        symlink($package . '/read-manifest.sh', $support . '/read-manifest.sh');
+        symlink($package . '/classify-risk.sh', $support . '/classify-risk.sh');
     };
 
     globalSkillsRunInstall(['--prune-global'], $seed, function (array $result): void {
         $support = $result['home'] . '/.claude/ai-olympus-commands/_shared';
 
         expect(file_exists($support . '/skill-entry.inc'))->toBeFalse()
-            ->and(is_link($support . '/read-manifest.sh'))->toBeFalse()
+            ->and(is_link($support . '/classify-risk.sh'))->toBeFalse()
             ->and((string) file_get_contents($support . '/audit-trail.sh'))->toBe('a local edit')
             ->and(is_file($support . '/local-note.txt'))->toBeTrue()
             ->and($result['exitCode'])->toBe(0);

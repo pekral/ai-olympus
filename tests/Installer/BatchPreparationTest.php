@@ -6,7 +6,7 @@ use Symfony\Component\Process\Process;
 
 function batchPrepPlanStep(string $evidence): string
 {
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/commands/_shared/plan-parallel.sh', '--step']);
+    $process = new Process([TEST_AI_ROUTER_BINARY, 'parallel', '--step']);
     $process->setInput($evidence);
     $process->run();
 
@@ -361,7 +361,7 @@ test('the batch is a named path in the concurrency, orchestration, and git rules
         ->and($concurrency)->toContain('The root session holds the `krang` role for every unit')
         ->and($concurrency)->toContain('`.claude/worktrees/agent-batch-<source-slug>-krang`')
         ->and($concurrency)->toContain('At most 3 units run at once, or the lower `parallel.max-units`')
-        ->and($concurrency)->toContain('`plan-parallel.sh --step` ignores a sibling and the gate-lock holder as evidence')
+        ->and($concurrency)->toContain('`~/.local/share/ai-olympus/bin/ai-agent-router parallel --step` ignores a sibling and the gate-lock holder as evidence')
         ->and($concurrency)->toContain('goes through `<commands>/_shared/run-gate.sh` and the gate locks below')
         ->and($concurrency)->toContain('**Three sanctioned exceptions exist.**')
         ->and($concurrency)->not->toContain('Two sanctioned exceptions exist.')

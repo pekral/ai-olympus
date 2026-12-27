@@ -84,7 +84,7 @@ Keep only host integration, project tests and helpers awaiting Rust migration in
 Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before running the shell tests. Existing executables in that directory must be trusted. The integration test needs Git, Node and jq. It uses a temporary repository and private metrics store.
 
 ```bash
-bash commands/_shared/agentic-vibes.sh install
+~/.local/bin/ai-team install
 ~/.local/bin/ai-team project-tools skill-checker
 bash tests/Installer/agentic-vibes.sh
 ```
@@ -93,15 +93,15 @@ Krang reads the stage IDs and role assignments from `~/.local/bin/ai-team route`
 
 #### Shared events v1
 
-Run `bash commands/_shared/agentic-vibes.sh event-context origin/master --tier STANDARD` once at the start of a single-revision pass. Keep the JSON outside the checkout. Copy its `task`, `revision` and `output` into every observation, including completion. The output binds `version` (1), `base` (full commit) and `plan_id`. Start a new run when any binding changes. Never reconstruct observations from a plan.
+Run `~/.local/bin/ai-team event-context origin/master --tier STANDARD` once at the start of a single-revision pass. Keep the JSON outside the checkout. Copy its `task`, `revision` and `output` into every observation, including completion. The output binds `version` (1), `base` (full commit) and `plan_id`. Start a new run when any binding changes. Never reconstruct observations from a plan.
 
 `~/.local/bin/ai-agent-evals schema | jq .event` defines the record. The runner supplies `run` (use the same ID in Metrics), increasing `seq` from 1, `source`, `role`, `action`, `outcome` and cumulative `elapsed_ms`. Keep prompts, credentials and raw payloads out of traces. Only a trusted process may write runner evidence. A matching JSON structure alone cannot authenticate its producer.
 
 A trusted runner records one event per observed stage in `olympus.jsonl`, then records `complete` with the original router ID in `output.plan_id`. Use the [Evals event format](https://github.com/agentic-vibes/ai-agent-evals), task `olympus`, one opaque run ID and the full HEAD commit. Keep the trace outside the clean checkout. Only a single pass on one revision fits this format. See the integration test for an example.
 
 ```bash
-bash commands/_shared/agentic-vibes.sh replay origin/master /private/path/to/traces --tier STANDARD
-bash commands/_shared/agentic-vibes.sh stats
+~/.local/bin/ai-team replay origin/master /private/path/to/traces --tier STANDARD
+~/.local/bin/ai-team stats
 ```
 
 AI Quality Gate runs AI Test Integrity on the requested range and AI Agent Evals on the recorded events. Inspect candidates with `~/.local/bin/ai-test-integrity scan --base origin/master --head HEAD`. A replay failure requires investigation. Only the normal review and CI workflow can authorize a merge. The normal integrity scan reads native findings for text changes. Olympus retains the checks for binary fixtures, renamed tests, Composer scripts, spaced Pest calls and changes without review.
@@ -115,6 +115,6 @@ The separate `ai-team stats` command imports the local stream into a persistent 
 The optional Claude and Codex skill bundles the 12 [AI Contracts templates](https://github.com/agentic-vibes/ai-contracts/tree/93829a16bbe4496d0926401a7fe10b78c268aefa/contracts) and their MIT license. Inspect the plan before installing into a trusted project. AI Agent Installer owns only this bundle. Composer still manages Olympus itself.
 
 ```bash
-bash commands/_shared/agentic-vibes.sh contracts plan . claude,codex
-bash commands/_shared/agentic-vibes.sh contracts install . claude,codex
+~/.local/bin/ai-team contracts plan . claude,codex
+~/.local/bin/ai-team contracts install . claude,codex
 ```

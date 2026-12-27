@@ -79,11 +79,11 @@
 # Project manifest
 #   A project whose checks run through a tool the list does not carry names it
 #   in its manifest (@rules/general/general.md *Project manifest*), read through
-#   `read-manifest.sh` from the default branch, never from the working tree:
+#   `ai-agent-policy manifest` from the default branch, never from the working tree:
 #     "validation": { "executables": ["vendor/bin/castor"] },
 #     "env": { "CLAUDECODE": "1" }
 #   An extra executable must be a `vendor/bin/<name>` path. `env` is exported to
-#   every executed command exactly as `read-manifest.sh --env` validates it — the
+#   every executed command exactly as `ai-agent-policy manifest --env` validates it — the
 #   one check every consumer of the manifest environment shares. An unacceptable
 #   manifest entry refuses the whole run, exactly like an unacceptable command.
 #

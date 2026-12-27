@@ -8,7 +8,7 @@
 #   interactive-testing  on         off         skills/interactive-testing/SKILL.md *Project setting*
 #   helper-agents        allowed    forbidden   the helper-agents protocol of the command workflow
 #
-# The setting is read from the default branch through commands/_shared/read-manifest.sh, never from the working
+# The setting is read from the default branch through ~/.local/bin/ai-agent-policy manifest, never from the working
 # tree, so a pull request under review cannot change its own switch until it is merged. Only the JSON boolean
 # `false` switches a key off. Every other value, and every manifest that cannot be read, keeps the key on.
 #
@@ -24,7 +24,7 @@
 #   manifest    the manifest holds the JSON boolean `true` or `false`; that value decides
 #   default     the key is absent, or the project has no manifest: the state on
 #   invalid     the key holds a value that is not a JSON boolean: the state on, and the caller says so in its report
-#   unreadable  the manifest could not be read: the state on, and the report of read-manifest.sh stays on stderr
+#   unreadable  the manifest could not be read: the state on, and the report of ai-agent-policy manifest stays on stderr
 #
 # Exit codes
 #   0  the two lines were printed
@@ -32,8 +32,6 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=resolve-command-helper.sh
-. "$HERE/resolve-command-helper.sh"
 SELF="$HERE/$(basename "${BASH_SOURCE[0]}")"
 
 usage() {
@@ -160,8 +158,9 @@ esac
 
 case "${1:-}" in
 "")
-  if READER="$(resolve_command_helper read-manifest.sh)"; then
-    manifest="$("$READER" 2>/dev/null)"
+  READER="$HOME/.local/bin/ai-agent-policy"
+  if [[ -x "$READER" ]]; then
+    manifest="$("$READER" manifest 2>/dev/null)"
     status=$?
   else
     READER=''
@@ -169,7 +168,7 @@ case "${1:-}" in
   fi
   if [[ "$status" -ne 0 ]]; then
     # Name the report of the reader on stderr, and keep the default.
-    [[ -z "$READER" ]] || "$READER" >/dev/null || true
+    [[ -z "$READER" ]] || "$READER" manifest >/dev/null || true
     read -r on _ <<<"$(states_of_key "$key")"
     printf '%s=%s\nsource=unreadable\n' "$key" "$on"
   else

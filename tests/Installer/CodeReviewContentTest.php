@@ -2602,7 +2602,7 @@ test('the project instruction sources of a review are read through a default-bra
         ->and($gate)->toContain('never falls back to the short ref')
         ->and($gate)->toContain('Never fall back to the short ref or to the working-tree copy.')
         ->and($gate)->not->toContain('git show "origin/')
-        ->and($gate)->not->toContain('read-manifest.sh --default-ref');
+        ->and($gate)->not->toContain('~/.local/bin/ai-agent-policy manifest --default-ref');
 
     // The other sources are read through the same variable, never by the short ref.
     expect($scope)->toContain('`git show "${REF:?}:AGENTS.md"`')
@@ -2617,7 +2617,7 @@ test('the project instruction sources of a review are read through a default-bra
         ->and($skill)->toContain('A failed resolution leaves `REF` empty and loads no source')
         ->and($skill)->not->toContain('git show "origin/')
         ->and($skill)->not->toContain('git symbolic-ref')
-        ->and($skill)->not->toContain('read-manifest.sh --default-ref');
+        ->and($skill)->not->toContain('~/.local/bin/ai-agent-policy manifest --default-ref');
 
     // The manifest is read by git ref in the same shell call as REF; no script runs for it.
     $manifestRead = '`git show "${REF:?}:composer.json" | jq -c \'.extra["ai-olympus"] // {}\'`';
@@ -2628,14 +2628,14 @@ test('the project instruction sources of a review are read through a default-bra
         ->and($manifest)->toContain('A failed read, an empty output, or invalid JSON gives `{}` and the review says why.')
         ->and($manifest)->toContain('This is the reader of the review gate because the gate runs after the head is checked out;')
         ->and($manifest)->toContain(
-            '`<commands>/_shared/read-manifest.sh` stays the reader everywhere else (`@rules/general/general.md` *Project manifest*).',
+            '`~/.local/bin/ai-agent-policy manifest` stays the reader everywhere else (`@rules/general/general.md` *Project manifest*).',
         )
         ->and($manifest)->not->toContain('trusted copy')
         ->and($manifest)->not->toContain('`cmp`')
         ->and($skill)->toContain($manifestRead)
         ->and($skill)->toContain('the project manifest by git ref in the same shell call')
         ->and($skill)->toContain('a failed read, an empty output, or invalid JSON gives `{}` and the review says why')
-        ->and($skill)->not->toContain('trusted copy of `<commands>/_shared/read-manifest.sh`');
+        ->and($skill)->not->toContain('trusted copy of `~/.local/bin/ai-agent-policy manifest`');
 
     // The accepted shape lives with the owner of the resolution, and no consumer restates it.
     $owner = (string) file_get_contents($packageDir . '/skills/merge-github-pr/references/merge-exemptions.md');

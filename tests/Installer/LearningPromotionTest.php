@@ -94,8 +94,7 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         ->toContain('check \'a partly covering knowledge file must be extended instead of duplicated\'')
         ->toContain('check \'a pattern that an existing rule covers reports that rule and writes no proposal\'');
 
-    expect(promotionFile('commands/_shared/read-manifest.sh'))
-        ->toContain('expect_output \'--default-ref prints the ref the manifest is read from\' "$repo" \'refs/remotes/origin/master\' 0 --default-ref');
+    expect(is_executable(TEST_AI_POLICY_BINARY))->toBeTrue();
 });
 
 test('the self-test proves every item of the security plan', function (): void {
@@ -191,7 +190,7 @@ test('no promotion command writes a tracker, a label, a commit, a push, or a mer
         ->toContain(
             '"$HERE/propose-prevention.sh" --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out"',
         )
-        ->toContain('"$HERE/read-manifest.sh" --default-ref')
+        ->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --default-ref')
         ->toContain('. "$SKILL_ROOT/_shared/proposal-identity.sh"')
         ->toContain('and ({url, association: .authorAssociation, body} | proposal_of($key))\'')
         ->toContain('load "$pr" "$TMP/pr.json" \'the pull request\'')

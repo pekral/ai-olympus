@@ -11,7 +11,7 @@
 #
 # What a caller gets
 #   load_project_manifest   reads the default-branch manifest through
-#                           read-manifest.sh, extends ALLOWED_EXECUTABLES with
+#                           ai-agent-policy manifest, extends ALLOWED_EXECUTABLES with
 #                           `validation.executables`, and exports the validated
 #                           `env`. Sets PROJECT_MANIFEST (one line of JSON) and
 #                           PROJECT_ENV. Returns 3 with PROJECT_REFUSAL set when
@@ -42,7 +42,6 @@ set -euo pipefail
 
 : "${PROG:=${0##*/}}"
 
-PROJECT_COMMANDS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Executables a command may name. Everything here is a project-local developer
 # tool. Anything that writes outside the project, talks to the network on its
@@ -179,14 +178,14 @@ valid_ref() {
 # entry refuses the run.
 load_project_manifest() {
   local reader project entry
-  reader="$PROJECT_COMMANDS_DIR/read-manifest.sh"
-  [[ -f "$reader" ]] || return 0
-  project="$(bash "$reader" 2>/dev/null)" || { [[ $? -ne 3 ]] || bash "$reader" >/dev/null || true; project='{}'; }
+  reader="$HOME/.local/bin/ai-agent-policy"
+  [[ -x "$reader" ]] || return 2
+  project="$("$reader" manifest 2>/dev/null)" || { [[ $? -ne 3 ]] || "$reader" manifest >/dev/null || true; project='{}'; }
   PROJECT_MANIFEST="$project"
 
   if [[ "$project" == '{}' && -z "${PROJECT_DEFAULT_REF_HINTED:-}" ]]; then
     local ref_status=0
-    bash "$reader" --default-ref >/dev/null 2>&1 || ref_status=$?
+    "$reader" manifest --default-ref >/dev/null 2>&1 || ref_status=$?
     if [[ "$ref_status" -eq 5 ]]; then
       PROJECT_DEFAULT_REF_HINTED=1
       echo 'project-commands.sh: the default branch does not resolve, so the project manifest is empty; run: git remote set-head origin --auto' >&2
@@ -206,9 +205,9 @@ load_project_manifest() {
   done < <(printf '%s' "$project" | jq -r '(.validation // {}).executables // [] | .[] | tostring')
 
   local env_lines env_status=0 reason
-  env_lines="$(bash "$reader" --env 2>/dev/null)" || env_status=$?
+  env_lines="$("$reader" manifest --env 2>/dev/null)" || env_status=$?
   if [[ "$env_status" -eq 4 ]]; then
-    reason="$(bash "$reader" --env 2>&1 >/dev/null || true)"
+    reason="$("$reader" manifest --env 2>&1 >/dev/null || true)"
     PROJECT_REFUSAL="project manifest: $(safe_display "${reason#*: }")"
     return 3
   fi

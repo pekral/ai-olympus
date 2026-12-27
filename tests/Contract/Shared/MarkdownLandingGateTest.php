@@ -33,8 +33,8 @@ test('the Markdown landing gate checks an exact text-only diff and routes other 
     manifestRepositoryGit($checkout, 'add', '--all');
     manifestRepositoryGit($checkout, 'commit', '-q', '--allow-empty', '-m', 'head');
     $head = manifestRepositoryGit($checkout, 'rev-parse', 'HEAD');
-    $script = dirname(__DIR__, 3) . '/commands/_shared/check-markdown-merge.sh';
-    $check = new Process(['bash', $script, 'check', $base, $head], $checkout);
+    $script = TEST_AI_TEAM_BINARY;
+    $check = new Process([$script, 'markdown-merge', 'check', $base, $head], $checkout);
     $check->run();
     expect($check->getExitCode())->toBe($expected);
 

@@ -78,7 +78,7 @@ test('the analysis reuses the extractor and the manifest reader and defines no r
 
     expect($script)
         ->toContain('"$HERE/extract-findings.sh" --validate "$store"')
-        ->toContain('reader="$(resolve_command_helper read-manifest.sh)" || return 3')
+        ->toContain('local reader="$HOME/.local/bin/ai-agent-policy"')
         ->toContain('DEFAULT_THRESHOLD=2')
         ->toContain('DEFAULT_WINDOW_DAYS=90')
         ->toContain('group_by([.repo, .category, .cause_key])')
@@ -163,7 +163,7 @@ test('the contract is written once, in the code-review skill', function (): void
         ->toContain('- **The window is a span between occurrences.**')
         ->toContain('| Pull requests that make a recurrence | `recurrence.threshold` | 2 | 2 |')
         ->toContain('| Window in days | `recurrence.window-days` | 90 | 1 |')
-        ->toContain('The script reads the manifest only through `read-manifest.sh`, never from the working tree.')
+        ->toContain('The script reads the manifest only through `~/.local/bin/ai-agent-policy manifest`, never from the working tree.')
         ->toContain('A run over unchanged records reports nothing, processes nothing, and leaves the state file byte-identical.')
         ->toContain('The report carries no record text field.')
         ->toContain('## Analysis never blocks a pull request');

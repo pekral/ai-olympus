@@ -227,7 +227,7 @@ test('the project opts in through the default-branch manifest and this repositor
         ->and($installation)->toContain('The low-risk merge path needs at least one.')
         ->and($script)->toContain('low_risk_opt_in()')
         ->and($script)->toContain('`merge.low-risk-path: true` AND declares at least one entry of')
-        ->and($script)->toContain('read through `read-manifest.sh` from the')
+        ->and($script)->toContain('read through `ai-agent-policy manifest` from the')
         ->and($composer)->not->toContain('low-risk-path');
 });
 
