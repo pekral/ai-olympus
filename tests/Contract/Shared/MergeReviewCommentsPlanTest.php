@@ -152,7 +152,10 @@ function runMergePlanScript(string $directory, array $arguments, array $environm
     $packageDir = dirname(__DIR__, 3);
     $systemPath = getenv('PATH');
     $process = new Process([
-        $packageDir . '/skills/merge-review-comments/scripts/plan-merge.sh',
+        getenv('HOME') . '/.local/bin/ai-team',
+        'merge-plan',
+        $packageDir . '/skills',
+        '--',
         ...mergePlanStrings($arguments),
     ], $packageDir, mergePlanEnvironment($environment) + [
         'PATH' => $directory . '/bin' . PATH_SEPARATOR . ($systemPath === false ? '/usr/bin:/bin' : $systemPath),
@@ -478,9 +481,10 @@ test('a quoted line counts as a reply when a NUL stands where the other side sho
 
 test('the mention text of a GitHub comment holds no NUL, so no comparison stops at one', function (): void {
     $process = new Process(
-        ['jq', '-n', '-r', '-L', 'skills/_shared', 'include "comment-reply"; "\\u0000@b\\u0000ot <b>" | github_mention_text'],
+        [getenv('HOME') . '/.local/bin/ai-review-engine', 'comment-replies', 'mentions'],
         dirname(__DIR__, 3),
     );
+    $process->setInput("\0@b\0ot <b>");
     $process->run();
 
     expect($process->getExitCode())->toBe(0)

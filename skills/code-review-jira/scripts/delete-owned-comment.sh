@@ -16,7 +16,7 @@
 # both protected ID. The owner is the account ID of the authenticated user (ai-team jira-actor account-id); a user it
 # cannot resolve refuses the delete. The merged review comment and the target must both be that account's and
 # carry this actor's $MARKER_NAMESPACE marker, and the target only that agent marker. The target is refused when a
-# later comment points at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a node
+# later comment points at it (ai-review-engine comment-replies owns what a reply is), and when it holds a node
 # the operator added that the merged comment does not carry verbatim (ai-team operator-lines). A
 # view that embeds fewer comments than the issue carries refuses the delete, as an unreadable list does.
 #
@@ -154,7 +154,6 @@ for bin in acli jq "$HOME/.local/bin/ai-team"; do
   fi
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 
 
@@ -259,14 +258,7 @@ fi
 require_owned "$COMMENT_ID" "comment" "$MARKER"
 
 if [[ "$REVIEW_MERGE" -eq 1 ]]; then
-  REVIEW_VERDICT="$(printf '%s' "$COMMENTS" | jq -L "$SCRIPT_DIR/../../_shared" -r --arg actor "$ANCHOR_ACCOUNT" --arg digest "$DIGEST" --arg id "$COMMENT_ID" '
-    include "comment-reply";
-    jira_acli_normalised($actor; $digest) as $all
-    | ($all | map(select(.id == $id)) | first) as $original
-    | if $original == null then "unknown"
-      elif ($original.body | other_agent_marker) then "other-marker"
-      elif has_reply($original; $all) then "reply"
-      else "clear" end' 2>/dev/null || printf 'unknown')"
+  REVIEW_VERDICT="$("$HOME/.local/bin/ai-review-engine" comment-replies jira-guard -- "$ANCHOR_ACCOUNT" "$DIGEST" "$COMMENT_ID" <<<"$COMMENTS" 2>/dev/null || printf 'unknown')"
   if [[ "$REVIEW_VERDICT" != "clear" ]]; then
     printf '%s\n' "$PROG: a comment that has a reply, or that carries another agent marker, is never deleted (check: $REVIEW_VERDICT)" >&2
     exit 4

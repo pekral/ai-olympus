@@ -494,7 +494,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: d5ee0201a78c95458017df639a4d4953a296d1b882c5d24e226234c957c6bd38
+    fingerprint: 7a87657c944f335f9b538d1c6d090e4f4c5a7ed580ec672b7afd7e9e6853944d
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -1058,8 +1058,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/delete-owned-github-comment.sh
-    line: 239
-    fingerprint: a24944e8316199ab7399dff48756e80c7ef7594f4ed92ec1e0790afd81f7196c
+    line: 234
+    fingerprint: 2eefeb16b58eeda0a03c842bddad289adbc0d8962a0914210137bcbd6bfa4ac7
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
@@ -1123,8 +1123,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/delete-owned-comment.sh
-    line: 275
-    fingerprint: 5c65f849360126cfa245884d1042ccb07ee05304026bc5c56c0bd61d108cc0fd
+    line: 267
+    fingerprint: 43f276f70aefe27511ae10456e452d6eee86fe1d6ea03067c362cf8d51ef7f5a
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
@@ -1155,11 +1155,6 @@ suppress:
     path: skills/merge-github-pr/scripts/wide-merge-preflight.sh
     line: 200
     fingerprint: 6c93426a638cd9fef25bf1aace6e8465d3f2b7fc31c6acac0b7f538ee9267e43
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/merge-review-comments/scripts/plan-merge.sh
-    line: 72
-    fingerprint: c2ccdf1732d1c67f71613eedf33de53dc32bcd210ae19df3086512cdd70fad37
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/page-redesign/scripts/render-previews.sh
