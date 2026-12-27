@@ -374,7 +374,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 171
-    fingerprint: c92f04bbc294ddb3e0cbf0088aeb14c8d46f79b2495522b8a948da34fe6088f5
+    fingerprint: d05d5a8fd8e2b1b8fd3eeca5cd110d6e5f2b65a21b8928546c8e96d4888031ed
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
@@ -1080,11 +1080,6 @@ suppress:
     path: skills/_shared/quiet-run-check.sh
     line: 379
     fingerprint: 4665207b481dfa5bff1003bd4430f6283dfff897850b4fe936327882eccb6876
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/scan-attachments.sh
-    line: 196
-    fingerprint: e91cf7ed19e00d4070ed065c07470ebd8e98df4d7025caa8efa35de5ac74d80f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/test-integrity.sh

@@ -7,12 +7,12 @@ test('the GitHub issue loaders point to the download script and its scan gate fo
     $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
     $gatherer = trackerContextFixture('github');
 
-    expect($resolveIssue)->toContain('Fetch attachments only through `skills/code-review-github/scripts/download-attachments.sh`')
+    expect($resolveIssue)->toContain('Fetch attachments only through `~/.local/bin/ai-team download-attachments <skills> github`')
         ->and($resolveIssue)->toContain('open only scan-promoted `safe/` files')
         ->and($resolveIssue)->not->toContain('Read attachment content and the inventoried URLs with your own tools')
         ->and($resolveIssue)->toContain('to a sensible depth.' . "\n")
         ->and($resolveIssue)->toContain("fall back to the GitHub MCP server.\nFetch attachments only through")
-        ->and($gatherer)->toContain('Fetch it safely with `skills/code-review-github/scripts/download-attachments.sh <URL>`')
+        ->and($gatherer)->toContain('Fetch it safely with `~/.local/bin/ai-team download-attachments <skills> github <URL>`')
         ->and($gatherer)->toContain('promoted into `safe/`')
         ->and($gatherer)->not->toContain('Fetch it with your own tools.');
 });

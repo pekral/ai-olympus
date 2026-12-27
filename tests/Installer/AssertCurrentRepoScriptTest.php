@@ -18,7 +18,7 @@ test('composer check actually runs the shared shell self-tests', function (): vo
     expect($selfTests)->toContain('~/.local/bin/ai-team self-tests ');
     expect($selfTests)->toContain('--durations scripts/shell-self-test-durations.txt');
     expect(packageSource('tests/Installer/planning.rs'))->toContain('github_repository_access_is_verified_before_writes');
-    expect($selfTests)->toContain(' skills/_shared/scan-attachments.sh');
+    expect($selfTests)->not->toContain(' skills/_shared/scan-attachments.sh');
 });
 
 test('CR wrappers keep the opt-in inline-security-pass skip, which no shipped agent sets', function (): void {

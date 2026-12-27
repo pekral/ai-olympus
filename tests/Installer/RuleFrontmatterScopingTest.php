@@ -642,7 +642,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
         // Re-baselined: ai-team now projects comments from the same ADF-aware Jira loader.
         // Jira document preparation and the four authorized transitions use ai-team with the installed skills directory.
-        'rules/jira/general.md' => '471cdac135a7874a2bc67dee1fbc486b6339b9cb558cf9b0c8266e6497fca344',
+        'rules/jira/general.md' => '86f34d94e4771580cbc7ba49df1ba5e2131282b0fb2550b2747ad69c52377a8f',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

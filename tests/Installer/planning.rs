@@ -2221,3 +2221,76 @@ fn old_findings_must_be_outside_the_changed_lines_of_the_pinned_revision() {
         assert_eq!(result.status.success(), allowed, "{line}: {result:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn attachment_gate_promotes_only_the_verified_image() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Project(std::env::temp_dir().join(format!("scan-attachments-{}", std::process::id())));
+    fs::create_dir(&p.0).unwrap();
+    let quarantine = p.0.join("_quarantine");
+    fs::create_dir(&quarantine).unwrap();
+    let png: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+        0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1,
+        13, 10, 45, 178, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    let poly = [png, b"<script>evil()</script>"].concat();
+    let mut entries = Vec::new();
+    for (name, data) in [
+        ("ok.png", png),
+        ("active.svg", b"<svg><script>alert(1)</script></svg>"),
+        ("page.html", b"<html><script>1</script></html>"),
+        ("poly.png", poly.as_slice()),
+        ("changed.png", png),
+    ] {
+        let path = quarantine.join(name);
+        fs::write(&path, data).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let digest = if name == "changed.png" {
+            r#","sha256":"wrong""#
+        } else {
+            ""
+        };
+        entries.push(format!(
+            r#"{{"name":"{name}","status":"downloaded","localPath":"{}"{digest}}}"#,
+            path.display()
+        ));
+    }
+    let manifest = p.0.join("attachments-manifest.json");
+    fs::write(
+        &manifest,
+        format!(r#"{{"attachments":[{}]}}"#, entries.join(",")),
+    )
+    .unwrap();
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o600)).unwrap();
+    let bin = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let mut scan = Command::new(bin);
+    scan.arg("scan-attachments").arg(&p.0);
+    assert!(scan.status().unwrap().success());
+    let safe = p.0.join("safe");
+    assert_eq!(fs::read_dir(&safe).unwrap().count(), 1);
+    assert_eq!(fs::read(safe.join("ok.png")).unwrap(), png);
+    assert_eq!(
+        fs::metadata(safe.join("ok.png"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    assert!(
+        Command::new("jq")
+            .args([
+                "-e",
+                r#"[.attachments[].status] == ["pass","block","block","block","block"]"#
+            ])
+            .arg(&manifest)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(!scan.status().unwrap().success());
+}
