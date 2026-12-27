@@ -211,8 +211,9 @@ test('the task text names a linked issue only from a trusted author, and a short
         ->toContain('The body counts on GitHub only when its `authorAssociation` holds write access, and on JIRA only when the')
         ->toContain('`mentionedKeysComplete: false` or `commentsComplete: false` on JIRA')
         ->toContain('The compact form of each issue carries the trust facts');
-    expect(trackerContextFixture('github'))->toContain('Author association:** unknown', 'Author association:** OWNER')
-        ->not->toContain('Assignees:');
+    $context = trackerContextFixture('github');
+    expect($context)->toContain('Author association:** unknown', 'Author association:** OWNER');
+    expect($context)->not->toContain('Assignees:');
     expect(trackerContextFixture('jira'))->toContain('Description by the operator account:** no', 'Description by the operator account:** yes');
     $jiraLoader = packageSource('skills/code-review-jira/scripts/load-issue.sh');
 

@@ -1396,13 +1396,8 @@ function nativeRoutePlan(string $arguments): string
 
 function verifiedRouteScenarios(): string
 {
-    static $result = null;
+    $process = new Process([TEST_AI_TEAM_BINARY, 'verify-routes']);
+    $process->mustRun();
 
-    if ($result === null) {
-        $process = new Process([TEST_AI_TEAM_BINARY, 'verify-routes']);
-        $process->mustRun();
-        $result = $process->getOutput();
-    }
-
-    return $result;
+    return $process->getOutput();
 }
