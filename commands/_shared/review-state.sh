@@ -166,8 +166,6 @@ set -euo pipefail
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
-# shellcheck source=../../skills/_shared/review-owner-proof.sh
-. "$SKILL_ROOT/_shared/review-owner-proof.sh"
 # shellcheck source=../../skills/_shared/whole-project-proof.sh
 . "$SKILL_ROOT/_shared/whole-project-proof.sh"
 LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
@@ -1576,7 +1574,7 @@ known_snapshot() {
     owners="$(jq -c '[.assigned[]? | select(.__typename == "User" and (.databaseId | type) == "number") | .databaseId | tostring]' <<<"$details")" || return 1
   fi
   if [[ "$category" == owned-security ]]; then
-    owner="$(review_owner_proof "$repo" "$repo_id" "$tracker" "$scope" "$owners")" || return 1
+    owner="$("$HOME/.local/bin/ai-agent-policy" person-match owner -- "$repo" "$repo_id" "$tracker" "$scope" "$owners")" || return 1
     owner="$(jq -cn --arg owner "$owner" '$owner')"
   fi
   digest="$(jq -cS --argjson item "$details" --argjson owner "$owner" --arg category "$category" --arg url "$issue" \
@@ -2175,8 +2173,8 @@ self_test_part() {
   mkdir -p "$tmp/pkg/commands/_shared"
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
-  cp "$HERE"/{review-state,classify-risk,security-view}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,review-owner-proof.sh,person-match-store.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

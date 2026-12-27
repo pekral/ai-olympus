@@ -928,3 +928,121 @@ fn krang_packages_only_authorized_evidence_and_rechecks_the_checkout() {
     call("lookup", "scratch/dirty", 3);
     assert!(!scratch.join("dirty").exists());
 }
+
+#[test]
+fn report_action_holds_on_missing_history_and_keeps_human_feedback() {
+    let dir = Project(std::env::temp_dir().join(format!("timeline-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let source = dir.0.join("comments.json");
+    let pr = dir.0.join("pr.json");
+    let sha = "a".repeat(40);
+    fs::write(&pr,r#"{"headRefOid":"HEAD","commitsComplete":true,"commits":[{"oid":"HEAD","committedDate":"2026-01-01T10:00:00Z"}]}"#.replace("HEAD",&sha)).unwrap();
+    let run = || {
+        let out = Command::new("bash")
+            .args([
+                "commands/_shared/review-carry-forward.sh",
+                "report-mode",
+                "--tracker",
+                "github",
+                "--actor",
+                "owner",
+                "--pr-json",
+            ])
+            .arg(&pr)
+            .arg("--source-json")
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(run().contains(r#""report":"hold""#));
+    fs::write(&source,r#"{"commentsComplete":true,"comments":[{"id":1,"author":"owner","authorAssociation":"OWNER","createdAt":"2026-01-02T10:00:00Z","body":"<!-- cr-comment:actor=owner -->\n<!-- cr-report-head:HEAD -->"},{"id":2,"author":"reader","authorKind":"human","createdAt":"2026-01-03T10:00:00Z","body":"Question"}]}"#.replace("HEAD",&sha)).unwrap();
+    let output = run();
+    assert!(output.contains(r#""report":"new""#));
+    assert!(output.contains(r#""feedbackIds":["2"]"#));
+    assert!(output.contains(r#""previousReportId":"1""#));
+}
+
+#[test]
+fn console_metrics_deduplicate_retries_and_redact_prompts() {
+    let dir = Project(std::env::temp_dir().join(format!("telemetry-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let invoke = |args: &[&str], input: &str, ok: bool| {
+        let mut child = Command::new(&team)
+            .args(args)
+            .env("AI_OLYMPUS_HOME", &dir.0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.success(), ok, "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let event = r#"{"run":"r","agent":"raphael","model":"small","phase":"qa","id":"a","attempt":1,"iteration":1,"input":50,"output":20,"start":20,"end":40,"outcome":"failed","microUSD":100,"prompt":"PRIVATE"}"#;
+    let record = |input: &str| {
+        invoke(&["record"], input, true);
+    };
+    record(
+        &event
+            .replace("\"a\"", "\"root\"")
+            .replace("\"start\":20", "\"rollup\":true,\"start\":0")
+            .replace("\"end\":40", "\"end\":90"),
+    );
+    record(event);
+    record(event);
+    record(
+        r#"{"run":"r","agent":"raphael","model":"small","phase":"qa","id":"b","attempt":2,"iteration":2,"input":50,"output":20,"start":40,"end":70,"outcome":"passed","estimateMicroUSD":150,"priceSource":"prices-v1"}"#,
+    );
+    record(
+        r#"{"run":"r","agent":"leonardo","model":"small","phase":"qa","id":"c","attempt":1,"iteration":1,"input":50,"output":20,"start":10,"end":75,"outcome":"cancelled","microUSD":100}"#,
+    );
+    let path = dir.0.join("metrics.jsonl");
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"{\"final_tier\":\"FAST\"}\nbroken\n")
+        .unwrap();
+    let summary = invoke(&["summary", "--", "r"], "", true);
+    let check = |data: &str, query: &str| {
+        let mut child = Command::new("jq")
+            .args(["-e", query])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+    };
+    check(
+        &summary,
+        ".wallMs==90 and (.total | .calls==3 and .input==150 and .cached==null and .retries==1 and .iterations==2 and .cancelled==1 and .microUSD==350 and .agentMs==115)",
+    );
+    assert!(invoke(&["table"], &summary, true).contains("prices-v1"));
+    assert!(!fs::read_to_string(path).unwrap().contains("PRIVATE"));
+    invoke(&["record"], &event.replace("raphael", "<script>"), false);
+    record(
+        &event
+            .replace("\"r\"", "\"partial\"")
+            .replace(":100", ":null"),
+    );
+    check(
+        &invoke(&["summary", "--", "partial"], "", true),
+        ".total.microUSD==null",
+    );
+}

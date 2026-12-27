@@ -69,7 +69,7 @@
 #   Exit 6 when no such confirmation exists.
 #
 # The store: ${XDG_STATE_HOME:-$HOME/.local/state}/ai-olympus/person-matches.json, one file per
-# user, outside every git work tree, mode 0600 in a 0700 directory (skills/_shared/person-match-store.sh
+# user, outside every git work tree, mode 0600 in a 0700 directory (ai-agent-policy person-match
 # owns the location and the guards). It holds IDs, the login and the
 # display name at confirmation, the evidence kinds, and the time; never an e-mail. The helper
 # refuses a store, a pending proposal, or a directory that is a symbolic link, is not owned by the
@@ -163,38 +163,21 @@ if [[ "$SUBCOMMAND" != propose-github && "$SUBCOMMAND" != forget-github && "$SUB
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SHARED_DIR="$SCRIPT_DIR/../../_shared"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 # shellcheck source=jira-write-guards.sh
 source "$SCRIPT_DIR/jira-write-guards.sh"
 
 # --- The store: per user, outside every git work tree, owned by the user, never a link. ---
 
-# shellcheck source=../../_shared/person-match-store.sh
-source "$SHARED_DIR/person-match-store.sh"
-
-safe_path() {
-  local problem
-  problem="$(person_match_path_problem "$1")" || fail 5 "$problem"
-}
-
-STATE_DIR="$(person_match_state_dir)" || fail 5 "the user state directory is not an absolute path — refused."
+policy="$HOME/.local/bin/ai-agent-policy"
+STATE_DIR="$("$policy" person-match directory)" || exit 5
 STORE="$STATE_DIR/person-matches.json"
 PENDING_DIR="$STATE_DIR/person-match-pending"
 
-if person_match_inside_work_tree "$STATE_DIR"; then
-  fail 5 "the match store would sit inside a git work tree — refused."
-fi
-safe_path "$STATE_DIR"
-safe_path "$PENDING_DIR"
-safe_path "$STORE"
 (umask 077 && mkdir -p "$PENDING_DIR")
+"$policy" person-match directory >/dev/null || exit 5
 chmod 700 "$STATE_DIR" "$PENDING_DIR"
-safe_path "$STATE_DIR"
-safe_path "$PENDING_DIR"
-if person_match_inside_work_tree "$STATE_DIR"; then
-  fail 5 "the match store sits inside a git work tree — refused."
-fi
+"$policy" person-match directory >/dev/null || exit 5
 
 write_private() {
   local target="$1" content="$2" tmp
@@ -256,7 +239,7 @@ repository_id() {
 
 if [[ "$SUBCOMMAND" == record ]]; then
   PENDING="$PENDING_DIR/$PROPOSAL.json"
-  safe_path "$PENDING"
+  "$policy" person-match pending -- "$PENDING" || exit 5
   [[ -f "$PENDING" ]] || fail 6 "no pending proposal $PROPOSAL — it expired, or it was never made. Run propose again."
   PENDING_JSON="$(jq -c . "$PENDING" 2>/dev/null)" || fail 6 "the pending proposal $PROPOSAL cannot be read. Run propose again."
   SCOPE_REPO="$(jq -r '.scope.repository // empty' <<<"$PENDING_JSON")"

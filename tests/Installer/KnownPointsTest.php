@@ -479,7 +479,7 @@ test('the merge checks every known point again on the head it merges, fails clos
         ->toContain('When a state exists and no trusted record exists')
         ->toContain('item 3 omits `--record`')
         ->toContain('Item 1 states the case of a state without a record')
-        ->toContain('skills/_shared/person-match-store.sh');
+        ->toContain('ai-agent-policy person-match owner');
     expect($reference)->not->toContain('refresh the review decisions on that exact head before merge');
     expect(packageSource('skills/merge-github-pr/references/trusted-record-parser.md'))
         ->toContain('A step after the gate never runs the loader or the parser again.');
