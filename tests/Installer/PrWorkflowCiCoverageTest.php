@@ -72,8 +72,10 @@ test('Composer and CI check the source instructions with the same pinned release
     }
 
     expect($composer['scripts']['instruction-check'][0])->toBe('sh install-instruction-checker.sh --ensure');
-    expect($exportIgnored)->toContain('/instruction-checker.toml export-ignore')->not->toContain('/install-instruction-checker.sh export-ignore');
-    expect($composer['archive']['exclude'])->toContain('/instruction-checker.toml')->not->toContain('/install-instruction-checker.sh');
+    expect($exportIgnored)->toContain('/instruction-checker.toml export-ignore');
+    expect($exportIgnored)->not->toContain('/install-instruction-checker.sh export-ignore');
+    expect($composer['archive']['exclude'])->toContain('/instruction-checker.toml');
+    expect($composer['archive']['exclude'])->not->toContain('/install-instruction-checker.sh');
 });
 
 test('every composer check step runs in a quality job group on every PHP version of the matrix', function (): void {
