@@ -1765,3 +1765,37 @@ fn jira_guards_check_references_synonyms_and_bot_accounts_offline() {
     assert_eq!(invalid.status.code(), Some(3));
     assert!(invalid.stdout.is_empty() && invalid.stderr.is_empty());
 }
+
+#[test]
+fn jira_transitions_refuse_invalid_targets_without_contacting_the_tracker() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for phase in [
+        "in-progress",
+        "code-review",
+        "ready-to-deploy",
+        "waiting-for-author",
+    ] {
+        let run = |target: &str| {
+            Command::new(&team)
+                .args(["jira-transition", phase, "skills", "AB-123", target])
+                .env_clear()
+                .env("PATH", "")
+                .output()
+                .unwrap()
+        };
+        let refused = run("Done");
+        assert_eq!(refused.status.code(), Some(1), "{phase}");
+        assert!(refused.stdout.is_empty());
+        let target = match phase {
+            "in-progress" => "Rozpracováno",
+            "code-review" => "Code Review",
+            "ready-to-deploy" => "Ready to Deploy",
+            _ => "Waiting for feedback",
+        };
+        assert_eq!(
+            run(target).status.code(),
+            Some(2),
+            "missing acli must block {phase}"
+        );
+    }
+}

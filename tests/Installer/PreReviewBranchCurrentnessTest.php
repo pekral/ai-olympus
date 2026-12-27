@@ -55,7 +55,6 @@ test('a stale clean pull request can enter review only after an admitted default
 test('a foreign conflicting pull request returns ownership only with verified tracker identities and status', function (): void {
     $contract = packageSource('skills/code-review/references/pre-review-branch-currentness.md');
     $jiraRule = packageSource('rules/jira/general.md');
-    $helper = packageSource('skills/code-review-jira/scripts/transition-to-waiting-for-author.sh');
 
     expect($contract)
         ->toContain('skills/code-review/templates/rebase-required.md')
@@ -66,13 +65,9 @@ test('a foreign conflicting pull request returns ownership only with verified tr
         ->toContain('read both back through the canonical loader.')
         ->toContain('The transition target comes only from the tracker’s current available transitions.');
     expect($jiraRule)
-        ->toContain('transition-to-waiting-for-author.sh')
+        ->toContain('~/.local/bin/ai-team jira-transition waiting-for-author <skills>')
         ->toContain('with four exceptions');
-    expect($helper)
-        ->toContain('Usage: transition-to-waiting-for-author.sh <KEY|URL> <STATUS>')
-        ->toContain('The target is supplied only after the caller read the issue\'s current available transitions.')
-        ->toContain('action=transitioned')
-        ->toContain('audit-trail.sh');
+    expect($contract)->toContain('ai-team jira-transition waiting-for-author <skills>');
 });
 
 test('a stacked pull request is reviewed against the tip of its own base branch and is never retargeted', function (): void {

@@ -338,7 +338,7 @@ test('the Bash capability boundary names the person-match state as the second wr
         ->and($header)->toContain('*Bash capability boundary*): person-matches.json, person-match-pending/, and person-matches.lock.');
 });
 
-test('no second JIRA assign script exists: only the In Progress claim and the pull-request author helper call acli assign', function (): void {
+test('no second JIRA assign script exists: only the pull-request author shell helper still calls acli assign', function (): void {
     $callers = [];
 
     foreach (packageTextFiles() as $path => $content) {
@@ -353,7 +353,6 @@ test('no second JIRA assign script exists: only the In Progress claim and the pu
 
     expect($callers)->toBe([
         'skills/code-review-jira/scripts/assign-to-pr-author.sh',
-        'skills/code-review-jira/scripts/transition-to-in-progress.sh',
     ]);
 });
 

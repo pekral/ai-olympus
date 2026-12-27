@@ -112,11 +112,8 @@ dataset('audit wrappers', [
     'github comment delete' => ['delete-owned-github-comment.sh', 'skills/_shared/delete-owned-github-comment.sh'],
     'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
     'jira assign to the pull-request author' => ['assign-to-pr-author.sh', 'skills/code-review-jira/scripts/assign-to-pr-author.sh'],
-    'jira code-review transition' => ['transition-to-code-review.sh', 'skills/code-review-jira/scripts/transition-to-code-review.sh'],
     'jira comment delete' => ['delete-owned-comment.sh', 'skills/code-review-jira/scripts/delete-owned-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
-    'jira in-progress transition' => ['transition-to-in-progress.sh', 'skills/code-review-jira/scripts/transition-to-in-progress.sh'],
-    'jira ready-to-deploy transition' => ['transition-to-ready-to-deploy.sh', 'skills/code-review-jira/scripts/transition-to-ready-to-deploy.sh'],
     'person match record and forget' => ['person-match.sh', 'skills/code-review-jira/scripts/person-match.sh'],
 ]);
 
@@ -144,9 +141,6 @@ test('each wrapper captures the status of the write before it writes the audit l
     expect(auditTrailSource('skills/code-review-github/scripts/upsert-comment.sh'))
         ->toContain('--input -)" || WRITE_RC=$?')
         ->toContain('record --target "$NEW_URL" --status 0');
-    expect(auditTrailSource('skills/code-review-jira/scripts/transition-to-in-progress.sh'))
-        ->toContain('|| TRANSITION_RC=$?')
-        ->toContain('|| assign_rc=$?');
     expect(auditTrailSource('skills/code-review-bugsnag/scripts/upsert-comment.sh'))->toContain('exit "$POST_RC"');
     expect(auditTrailSource('skills/_shared/delete-owned-github-comment.sh'))->toContain('[[ "$DELETE_RC" -eq 0 ]] || exit "$DELETE_RC"');
 });

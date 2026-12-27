@@ -108,7 +108,7 @@ test('the JIRA In Progress claim assigns and verifies the authenticated acli use
     $fixture = createJiraClaimFixture();
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -136,7 +136,7 @@ test('an already In Progress JIRA issue owned by the authenticated user is an id
     file_put_contents($fixture['state'], 'In Progress');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -164,7 +164,7 @@ test('an already In Progress JIRA issue not owned by the authenticated user is n
     file_put_contents($fixture['state'], 'In Progress');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -190,7 +190,7 @@ test('the JIRA claim accepts the Czech Rozpracováno status without extra config
     $fixture = createJiraClaimFixture();
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
         'Rozpracováno',
     ], $packageDir, [
@@ -217,7 +217,7 @@ test('the JIRA In Progress claim stops when current-user assignment cannot be ve
     $fixture = createJiraClaimFixture();
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -243,7 +243,7 @@ test('a JIRA issue in review owned by the authenticated user keeps its status', 
     file_put_contents($fixture['state'], 'Code Review');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
         'Rozpracováno',
     ], $packageDir, [
@@ -260,8 +260,7 @@ test('a JIRA issue in review owned by the authenticated user keeps its status', 
         expect($process->getExitCode())->toBe(0)
             ->and(file_get_contents($fixture['state']))->toBe('Code Review')
             ->and($process->getErrorOutput())->toContain('action=unchanged status=Code Review');
-        expect((string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh'))
-            ->toContain('or `action=unchanged` plus the current status');
+
     } finally {
         removeJiraClaimFixture($fixture);
     }
@@ -273,7 +272,7 @@ test('a JIRA issue in review not owned by the authenticated user is not taken ba
     file_put_contents($fixture['state'], 'Code Review');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -301,7 +300,7 @@ test('a JIRA issue in review whose ownership lookup fails stops instead of steal
     file_put_contents($fixture['state'], 'Code Review');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -329,7 +328,7 @@ test('a foreign-owned issue in a synonym review column is not taken over (issue 
     file_put_contents($fixture['state'], 'Ke kontrole');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -357,7 +356,7 @@ test('a foreign-owned issue in Ready to Merge is not taken over (issue #154)', f
     file_put_contents($fixture['state'], 'Ready to Merge');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -384,7 +383,7 @@ test('an owned issue in Ready to Merge is never returned to In Progress (issue #
     file_put_contents($fixture['state'], 'Ready to Merge');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -411,7 +410,7 @@ test('an owned issue in a synonym Ready to Merge column is never returned to In 
     file_put_contents($fixture['state'], 'Schváleno');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -439,7 +438,7 @@ test('Ready to Merge is refused before any ownership lookup runs (issue #154)', 
     file_put_contents($fixture['state'], 'Ready to Merge');
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -466,7 +465,7 @@ test('a finished JIRA issue is never returned to In Progress (issue #154)', func
     file_put_contents($fixture['state'], $state);
     $systemPath = jiraClaimSystemPath();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         'FAKE_ACLI_ASSIGNED' => $fixture['assigned'],
@@ -504,7 +503,7 @@ test('the JIRA In Progress claim leaves one well-formed external-write line for 
     $fixture = createJiraClaimFixture();
     $ledger = auditLedgerCreate();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         ...$ledger['env'],
@@ -538,7 +537,7 @@ test('a failed JIRA transition leaves a note line with the exit status and no ex
     $fixture = createJiraClaimFixture();
     $ledger = auditLedgerCreate();
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/transition-to-in-progress.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'in-progress', $packageDir . '/skills',
         'TEAM-42',
     ], $packageDir, [
         ...$ledger['env'],
@@ -577,7 +576,7 @@ test(
         file_put_contents($fixture['state'], 'In Progress');
         $ledger = auditLedgerCreate();
         $process = new Process([
-            $packageDir . '/skills/code-review-jira/scripts/transition-to-code-review.sh',
+            getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', 'code-review', $packageDir . '/skills',
             'TEAM-42',
         ], $packageDir, [
             ...$ledger['env'],

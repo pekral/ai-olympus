@@ -45,7 +45,7 @@
 #     that merge commit is missing or cannot be read.
 #   - GitHub assignee: the pull-request author, added through `--add-assignee`; an existing
 #     assignee is never removed, and a bot author gets no write.
-#   - JIRA: transition-to-ready-to-deploy.sh, then assign-to-pr-author.sh, one key per call.
+#   - JIRA: ~/.local/bin/ai-team jira-transition ready-to-deploy <skills>, then assign-to-pr-author.sh, one key per call.
 #   Every GitHub write runs through `commands/_shared/audit-trail.sh run --` and is followed by a
 #   loader re-read. A write the re-read does not show is reported as not done. A failed write never
 #   rolls back another one. This script merges nothing, deploys nothing, promotes no Draft, sets no
@@ -499,7 +499,7 @@ ASSIGN_ARGS=(--pr-author "$AUTHOR")
 while IFS= read -r key; do
   [[ -n "$key" ]] || continue
   rc=0
-  "$JIRA_DIR/transition-to-ready-to-deploy.sh" "$key" "${JIRA_STATUS[@]:-}" </dev/null >/dev/null || rc=$?
+  "$HOME/.local/bin/ai-team" jira-transition ready-to-deploy "$SKILLS_DIR" "$key" "${JIRA_STATUS[@]:-}" </dev/null >/dev/null || rc=$?
   case "$rc" in
     0) report "JIRA $key" "status" "$("$JIRA_DIR/load-issue.sh" "$key" </dev/null 2>/dev/null | jq -r '.status // "ready to deploy"'), confirmed by a re-read" ;;
     1) report "JIRA $key" "status" "not done — the target is not a ready-to-deploy status" ;;

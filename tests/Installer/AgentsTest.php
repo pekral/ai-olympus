@@ -328,7 +328,7 @@ test('krang requires a verified JIRA self-assignment before implementation', fun
     $krang = krangContractText();
 
     expect($krang)->toContain('For a JIRA source');
-    expect($krang)->toContain('transition-to-in-progress.sh');
+    expect($krang)->toContain('~/.local/bin/ai-team jira-transition in-progress <skills>');
     expect($krang)->toContain('assign it to the current `acli` user');
     expect($krang)->toContain('a failed claim or self-assignment blocks the implementation');
 });
