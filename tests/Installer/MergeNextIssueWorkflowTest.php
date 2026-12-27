@@ -14,12 +14,9 @@ test('the unattended issue workflow selects safely and binds the accepted revisi
 
     expect(str_contains($selector, '|| true'))->toBeFalse();
     expect($selector)
-        ->toContain('gh api --hostname github.com --paginate')
-        ->toContain('jq -sr')
-        ->toContain('GitHub API page is not an array')
+        ->toContain('exec "$HOME/.local/bin/ai-team" queue select')
         ->toContain('Resolve_by_AI:in-progress')
-        ->toContain('collaborators/$login/permission')
-        ->toContain('"$permission" == admin || "$permission" == write')
+        ->toContain('collaborators/*/permission')
         ->toContain('SELECT_NEXT_FIXTURE=untrusted')
         ->toContain('SELECT_NEXT_FIXTURE=permission-failure')
         ->toContain('SELECT_NEXT_FIXTURE=malformed')

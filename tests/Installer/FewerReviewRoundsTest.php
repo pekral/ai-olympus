@@ -135,8 +135,9 @@ test('the review state records the security rounds past the cap and never weaken
     $script = fewerRoundsFile('commands/_shared/review-state.sh');
 
     expect($script)
-        ->toContain('def security_rounds: 2;')
-        ->toContain('elif ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "escalated"')
+        ->toContain('$HOME/.local/bin/ai-review-engine')
+        ->toContain('review_engine_settle')
+        ->not->toContain('def security_rounds:')
         ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
     expect($script)->not->toContain('[[ "$iteration" -lt "$cap" ]] || fail 5');
 });
@@ -515,8 +516,8 @@ test('Claude Code and Codex install the same rules, skills, and agent instructio
             '.codex/agent-instructions/splinter.md' => '- `review depth: light` or `review depth: full` from round 2 on.',
             '.codex/commands/_shared/krang-workflow.inc' => '  - **A `CRITICAL` run is escalated from its first dispatch:**',
             '.codex/commands/_shared/orchestration/review-review-state.inc' => '### From the cap round on, the orchestrator decides',
-            '.codex/commands/_shared/plan-route.sh' => 'loop_model_tier:(if $tier=="CRITICAL" then "escalated" else "default" end)',
-            '.codex/commands/_shared/review-state.sh' => 'def security_rounds: 2;',
+            '.codex/commands/_shared/plan-route.sh' => '"$HOME/.local/bin/ai-team" route "$@"',
+            '.codex/commands/_shared/review-state.sh' => '$HOME/.local/bin/ai-review-engine',
             '.codex/rules/code-review/review-rounds.md' => '### A light round after a small delta (issue #599)',
             '.codex/rules/compound-engineering/orchestration.md' => '**A `CRITICAL` tier is that evidence, so it escalates from the first dispatch.**',
         ];

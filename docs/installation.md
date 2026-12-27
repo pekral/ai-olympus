@@ -7,6 +7,7 @@ Everything on this page describes the **Composer** path. A project without Compo
 ## Requirements
 
 - PHP 8.2 or newer and Composer 2, for the Composer installer
+- Current stable Rust with Cargo and network access for the first build of the pinned Agentic Vibes components
 - Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
 - Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
 
@@ -57,7 +58,7 @@ Interactive testing is on by default. The manifest key `interactive-testing` set
 
 Helper agents are allowed by default, and the installer adds `"helper-agents": true` to your `composer.json` when the key is missing. The manifest key `helper-agents` set to `false` forbids them for the project: the session you talk to does every step itself, every check stays, the review is then not independent and never counts as merge approval, and every final report says whether helper agents were allowed (see [Project manifest](#project-manifest)).
 
-Agents talk to you in a relaxed, straight-to-the-point voice, in the chat and in the tracker comments people read. The `voice` key of the project manifest switches it to `technical`, and your own instruction in the session overrides it; commit messages, handoffs, and machine-parsed text stay technical either way (see the [`agent-voice`](../skills/agent-voice/SKILL.md) skill). Before a tracker comment is published, the [`unslop`](../skills/unslop/SKILL.md) skill cuts AI writing patterns from its prose.
+Agents talk to you in a relaxed, straight-to-the-point voice, in the chat and in the tracker comments people read. The `voice` key of the project manifest switches it to `technical`, and your own instruction in the session overrides it; commit messages, handoffs, and machine-parsed text stay technical either way (see the [`agent-voice`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/agent-voice/SKILL.md) skill). Before a tracker comment is published, the [`unslop`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/unslop/SKILL.md) skill cuts AI writing patterns from its prose.
 
 Installation leaves global Claude settings unchanged by default. The opt-in switches, such as `--disable-co-author-attribution`, `--allow-subagent-writes`, and `--deny-network-bash`, configure Claude Code only and grant Codex no permissions; see the [trust model](../SECURITY.md).
 
@@ -292,12 +293,23 @@ It removes only the skill directories this package ships and leaves everything e
 
 The package is a Claude Code plugin as well as a Composer plugin. Most of what it ships — the git, code-review, compound-engineering, writing, and security rules, and every skill that is not PHP-specific — needs no PHP at all, and a project without Composer had no way to reach any of it.
 
+Build the complete plugin locally from a trusted checkout. A GitHub-only checkout lacks the generated team profile. Use a current stable Rust toolchain with Cargo, Git and network access on the first run.
+
+```sh
+git clone https://github.com/pekral/ai-olympus.git
+cd ai-olympus
+cargo run --locked --manifest-path scripts/components/Cargo.toml
+bash commands/_shared/agentic-vibes.sh install
+```
+
+Open Claude Code in that directory and register the local marketplace.
+
 ```text
-/plugin marketplace add pekral/ai-olympus
+/plugin marketplace add .
 /plugin install ai-olympus@ai-olympus
 ```
 
-The plugin lives at the repository root (`.claude-plugin/marketplace.json` points at `./`), so there is no second copy of anything and no second version to keep in step: the plugin ships whatever the git checkout holds.
+The local marketplace reads the assembled repository root. Rebuild the profile in a clean checkout when the pinned version changes. Keep the checkout available to the client.
 
 ### What the plugin loads, and what it cannot
 

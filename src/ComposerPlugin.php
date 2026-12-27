@@ -11,6 +11,7 @@ use Composer\Plugin\Capability\CommandProvider;
 use Composer\Plugin\Capable;
 use Composer\Plugin\PluginInterface;
 use Composer\Script\ScriptEvents;
+use RuntimeException;
 
 /**
  * @codeCoverageIgnore
@@ -59,7 +60,18 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
             return;
         }
 
+        self::restoreTeam();
         Installer::run(['ai-olympus', 'install', '--force']);
+    }
+
+    public static function restoreTeam(): void
+    {
+        $command = ['cargo', 'run', '--quiet', '--locked', '--manifest-path', __DIR__ . '/../scripts/components/Cargo.toml'];
+        $process = proc_open($command, [], $pipes, __DIR__ . '/..');
+
+        if (!is_resource($process) || proc_close($process) !== 0) {
+            throw new RuntimeException('Cannot restore the pinned Agentic Vibes profile. Check Cargo and the installation log.');
+        }
     }
 
     public static function ensureTools(?string $projectRoot = null): void

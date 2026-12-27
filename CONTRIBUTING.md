@@ -91,6 +91,19 @@ Krang verifies both binaries before using them. Only installation needs the netw
 
 The Olympus gate still decides whether retrieval runs. The shared packer accepts `--native` after `pack` or `lookup`. It checks the request, sources and ignored scratch paths before packing. Native lookup returns a cache miss (exit 3) because the early lookup has no candidates or graph slices. Native packing skips that cache. The existing packer retains its cache when called without the flag.
 
+## Source ownership
+
+Restore the team profile before working in a fresh clone.
+
+```sh
+cargo run --locked --manifest-path scripts/components/Cargo.toml
+~/.local/bin/ai-team olympus . --check
+```
+
+The [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) owns agent definitions, command contracts, workflow references and skill instructions. Edit those files upstream. The generated copies here are ignored. Restoration refuses local changes and symbolic links. Use a fresh clone for a changed pin. Cargo uses the locked dependencies of each pinned tool. With `COMPOSER_DISABLE_NETWORK=1` the build requires the Cargo cache.
+
+Keep only host integration, project tests and helpers awaiting Rust migration in Olympus. Check both the Rust tests and the original host scenarios before removing a helper. Update the exact commit pins in `scripts/components/src/main.rs`.
+
 ## Krang component tests
 
 Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before running the shell tests. Existing executables in that directory must be trusted. The integration test needs Git, Node and jq. It uses a temporary repository and private metrics store.

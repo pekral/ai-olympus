@@ -21,7 +21,7 @@ composer require pekral/ai-olympus:dev-master --dev
 composer olympus -- install --force
 ```
 
-This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
+This needs PHP 8.2 or newer, Composer 2 and a current stable Rust toolchain with Cargo. The install command restores the [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) and builds the pinned native components under `~/.local/bin`. The first run needs network access. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
 Krang uses AI Agent Router for stage selection. Install the six [Agentic Vibes](https://github.com/agentic-vibes) CLIs once per account from a trusted checkout. The installer verifies the release archives and leaves existing tools in place. It requires Bash, curl, unzip and SHA-256 support. The adapters use jq.
 
@@ -52,12 +52,23 @@ Every project manifest key is listed in the [project manifest table](docs/instal
 
 ## Install as a Claude Code plugin (no Composer)
 
+Build the complete plugin locally from a trusted checkout. A GitHub-only checkout lacks the generated team profile. Use a current stable Rust toolchain with Cargo, Git and network access on the first run.
+
+```sh
+git clone https://github.com/pekral/ai-olympus.git
+cd ai-olympus
+cargo run --locked --manifest-path scripts/components/Cargo.toml
+bash commands/_shared/agentic-vibes.sh install
+```
+
+Open Claude Code in that directory and register the local marketplace.
+
 ```text
-/plugin marketplace add pekral/ai-olympus
+/plugin marketplace add .
 /plugin install ai-olympus@ai-olympus
 ```
 
-The plugin follows the default branch of this repository, so it loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
+The assembled plugin loads all 83 skills, the nine agents, and the eight commands into Claude Code only. It does **not** load the rules: Claude Code reads neither `rules/` nor a `CLAUDE.md` out of a plugin directory. The opt-in security switches stay bound to the Composer installer, and a plugin install writes nothing to `.claude/settings.local.json`. See [which path to choose](docs/installation.md#which-path-to-choose).
 
 ## Quick start
 
@@ -124,13 +135,13 @@ To publish a release, explicitly invoke `/publish-github-release <version>` in C
 
 [`rules/compound-engineering/orchestration.md`](rules/compound-engineering/orchestration.md) *Starting the orchestrator — the top-level role and the nested hand-over* explains why `krang` is not started as a subagent.
 
-`krang` routes implementation to `donatello`. It checks the versioned handoff against the active dispatch and current PR head. If PR creation is interrupted, the run looks up the recorded PR before creating one. See the [implementation handoff contract](commands/_shared/orchestration/implementation-handoff.inc).
+`krang` routes implementation to `donatello`. It checks the versioned handoff against the active dispatch and current PR head. If PR creation is interrupted, the run looks up the recorded PR before creating one. See the [implementation handoff contract](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/commands/_shared/orchestration/implementation-handoff.inc).
 
-When interactive testing is selected, `raphael` runs the walkthrough while `leonardo` reviews the same PR revision. `krang` gathers context, establishes the effective assignment, and decides whether the change meets it. `leonardo` consolidates quality, test, security, and applicable database findings. `april` can prepare the tracker draft during the round. Publication follows verification of the required review and walkthrough results. See the [review workflow contract](commands/_shared/krang-workflow.inc).
+When interactive testing is selected, `raphael` runs the walkthrough while `leonardo` reviews the same PR revision. `krang` gathers context, establishes the effective assignment, and decides whether the change meets it. `leonardo` consolidates quality, test, security, and applicable database findings. `april` can prepare the tracker draft during the round. Publication follows verification of the required review and walkthrough results. See the [review workflow contract](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/commands/_shared/krang-workflow.inc).
 
 `krang` routes page redesign to `michelangelo`, and post-convergence tracker reporting to `april`. Merging requires an explicit request. For a hotfix, start the `merge-github-pr-fast` skill (`/merge-github-pr-fast` in Claude Code, `$merge-github-pr-fast` in Codex). It requires a completed security check with no Critical finding and either green CI or a passing full quality gate on the PR head.
 
-Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. A stacked pull request is checked and reviewed against the tip of its own base branch, and it is never retargeted. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
+Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. A stacked pull request is checked and reviewed against the tip of its own base branch, and it is never retargeted. See [pre-review branch currentness](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
 
 ## What it does
 
@@ -177,9 +188,9 @@ Every `krang` run classifies the task with `commands/_shared/classify-risk.sh`, 
 
 A code review covers functionality against the assignment, security, database optimisation, and code rules. It checks requirements from trusted tracker comments against the current change. The impact walk traces callers upstream and follows changed calls and values downstream to their destinations. Architecture findings name the changed location, observed problem, impact, and smallest fix. See the [code review rules](rules/code-review/general.md).
 
-In `/report-code-review`, a rebase that leaves the effective diff unchanged keeps the existing technical findings. Krang evaluates new comments against the current code. The tracker timeline selects an in-place update when the head is unchanged and the new activity consists of replies to the report. A new head, newer commit, top-level comment, or incomplete timeline selects a new report. Verified answers keep their original questions, author, date and source link. After verifying the report, April posts any new questions in one separate top-level comment addressed to the PR author or product owner. Approved screenshots of the whole page, with the defect marked, appear under the findings they prove. See the [review-only workflow](commands/_shared/orchestration/review-only-mode.inc) and [screenshot rules](skills/interactive-testing/references/defect-screenshots.md).
+In `/report-code-review`, a rebase that leaves the effective diff unchanged keeps the existing technical findings. Krang evaluates new comments against the current code. The tracker timeline selects an in-place update when the head is unchanged and the new activity consists of replies to the report. A new head, newer commit, top-level comment, or incomplete timeline selects a new report. Verified answers keep their original questions, author, date and source link. After verifying the report, April posts any new questions in one separate top-level comment addressed to the PR author or product owner. Approved screenshots of the whole page, with the defect marked, appear under the findings they prove. See the [review-only workflow](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/commands/_shared/orchestration/review-only-mode.inc) and [screenshot rules](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/interactive-testing/references/defect-screenshots.md).
 
-Raphael uses the fastest accurate fixture setup for a verified local test database, including scoped SQL, and runs the actual UI scenario in the browser. Raphael marks the defect on the whole visible page of a verified UI screenshot with a frame, an arrow, and a label of up to two short sentences. The marked page is the published image, and the raw capture stays private. When the bug cannot be shown in a browser, the existing report entry stays intact. See the [screenshot workflow](skills/interactive-testing/references/defect-screenshots.md#marking-the-defect).
+Raphael uses the fastest accurate fixture setup for a verified local test database, including scoped SQL, and runs the actual UI scenario in the browser. Raphael marks the defect on the whole visible page of a verified UI screenshot with a frame, an arrow, and a label of up to two short sentences. The marked page is the published image, and the raw capture stays private. When the bug cannot be shown in a browser, the existing report entry stays intact. See the [screenshot workflow](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/interactive-testing/references/defect-screenshots.md#marking-the-defect).
 
 From the second round of a review-and-fix loop, `leonardo` raises only new Critical findings and every security finding. Earlier findings stay tracked until the workflow resolves them. In JIRA, `pr-summary` labels each listed finding with the decision to fix it in the current ticket or address it in a follow-up. The opening paragraph links tasks that already cover findings. The review rules are in [`rules/code-review/general.md`](rules/code-review/general.md) and [`rules/code-review/core-analysis.md`](rules/code-review/core-analysis.md).
 

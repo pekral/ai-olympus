@@ -39,6 +39,9 @@ jobs:
           extensions: pcov, dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv
           coverage: pcov
 
+      - name: Restore the pinned Agentic Vibes profile
+        run: cargo run --locked --manifest-path scripts/components/Cargo.toml
+
       - name: Cache Composer packages
         id: composer-cache
         uses: actions/cache@v4
@@ -88,8 +91,13 @@ jobs:
       - name: Verify Krang component handoffs
         if: matrix.shard == '1/4' && matrix.php == '8.4'
         run: |
+          cargo fmt --manifest-path scripts/components/Cargo.toml --check
+          cargo clippy --locked --manifest-path scripts/components/Cargo.toml -- -D warnings
+          "$HOME/.local/bin/ai-team" olympus . --check
+          test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
           sh install-skill-checker.sh
           bash tests/Installer/agentic-vibes.sh
+          bash tests/Installer/agent-policy-parity.sh
 
       - name: "🧪 Shell Self-Tests"
         if: matrix.group == 'shell self-tests 1/4' || matrix.group == 'shell self-tests 2/4' || matrix.group == 'shell self-tests 3/4' || matrix.group == 'shell self-tests 4/4'
@@ -155,6 +163,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Restore the pinned Agentic Vibes profile
+        run: cargo run --locked --manifest-path scripts/components/Cargo.toml
+
       - name: Verify safe Skill Checker upgrades
         run: sh tests/Installer/skill-checker.sh
       - name: Install project-local Skill Checker
@@ -174,6 +185,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Restore the pinned Agentic Vibes profile
+        run: cargo run --locked --manifest-path scripts/components/Cargo.toml
+
       - name: Test installer rejection paths offline
         run: sh tests/Installer/instruction-checker.sh
       - name: Install project-local AI Instruction Checker
