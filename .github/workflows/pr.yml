@@ -226,10 +226,33 @@ jobs:
           PHP
           cd "$RUNNER_TEMP/ai-olympus-consumer"
           composer install --no-dev --prefer-dist --no-interaction --no-progress
+          tools=vendor/pekral/ai-olympus/commands/_shared/context-tools.sh
+          bash "$tools" status
+          (
+            helper="$PWD/$tools"
+            cd "$(mktemp -d)"
+            mkdir .tools
+            touch .tools/.gitignore
+            echo private >.tools/ai-code-graph
+            if bash "$helper" ensure; then exit 1; fi
+            grep -qx private .tools/ai-code-graph
+            test ! -e .tools/ai-context-packer
+          )
+          test ! -e .claude/skills/resolve-issue/SKILL.md
+          git init -q
+          git check-ignore -q .tools/ai-code-graph
+          git check-ignore -q .tools/ai-context-packer
+          if [[ "${{ matrix.php }}" == 8.4 ]]; then
+            rm .tools/ai-code-graph
+            composer install --no-dev --no-interaction --no-progress
+            bash "$tools" status
+            printf 'stale' >.tools/ai-context-packer
+          fi
           composer check-platform-reqs --no-dev
           test ! -e vendor/bin/ai-olympus
           test ! -e vendor/bin/cockpit
           composer olympus -- install --force
+          bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
           test -f .codex/commands/_shared/context-tools.sh
@@ -255,6 +278,8 @@ jobs:
           test ! -f "$HOME/.claude/settings.json"
           rm .claude/skills/resolve-issue/SKILL.md
           composer config --json extra.ai-olympus.auto-install true
+          rm .tools/ai-context-packer
           composer update --lock --no-dev --no-interaction --no-progress
+          bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test ! -f "$HOME/.claude/settings.json"

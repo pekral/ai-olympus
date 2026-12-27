@@ -23,6 +23,8 @@ composer olympus -- install --force
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
+Once you trust the Composer plugin, it installs AI Code Graph and AI Context Packer in the project's `.tools/` directory and checks them on subsequent installs and updates. [Supported platforms and offline behaviour](docs/installation.md#automatic-installation-via-composer-plugin).
+
 ## Why AI Olympus
 
 The AI Olympus Composer plugin adds the coding-standard rules, reusable skills, and nine specialist agents to your project, and Claude Code, Codex, Cursor, or Google Antigravity loads them.
@@ -212,7 +214,7 @@ composer security-audit      # dependency audit
 
 Run `composer instruction-check` to check the source instructions and agents. Composer installs AI Instruction Checker 0.2.0 in `.tools/` on first use. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `sh install-instruction-checker.sh --replace` to upgrade.
 
-Krang can use [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0 for offline context retrieval. In this checkout, run `bash commands/_shared/context-tools.sh install` to enable both. Without them, Krang keeps the built-in graph and packer.
+In a source checkout, run `bash commands/_shared/context-tools.sh ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
 
 `composer build` is the full pre-merge gate: it runs the installer with `--force --prune`, the automatic fixers, then every check. It changes files, so use it at the merge boundary, not as a read-only check. For the standalone skill check, run `sh install-skill-checker.sh` once from the repository root (use `sh install-skill-checker.sh --replace` to upgrade an existing installation), then `./.tools/skill-checker check --config skill-checker.yaml skills/`. The `composer skill-check` shortcut and the Skill Checker job in GitHub Actions use the same project-local tool.
 

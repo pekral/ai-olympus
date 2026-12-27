@@ -49,7 +49,7 @@ Nothing has to be configured before the first run; restart the agent session aft
 
 The installer never generates a `CLAUDE.md`, and it keeps an existing `CLAUDE.md` and `AGENTS.md`. Without a `CLAUDE.md`, Claude Code 2.1.277+ uses `AGENTS.md` as its project instructions (except on Bedrock, Vertex, and Foundry). If your project already had an `AGENTS.md`, merge the [Codex integration section](../AGENTS.md#codex-integration) into it.
 
-Automatic installation on `composer install` and `composer update` is off by default; [`extra.ai-olympus.auto-install`](#automatic-installation-via-composer-plugin) turns it on, and then every install and update runs `install --force`. The same `extra.ai-olympus` object is the [project manifest](#project-manifest), which tells the workflows how your project runs its quality gate and coverage; every key is optional, and an absent key keeps the built-in behaviour. Your own `CLAUDE.md`, `AGENTS.md`, `.ai/rules/**`, and the manifest take precedence over the packaged rules; only the security floor stays fixed.
+Automatic installation of rules on `composer install` and `composer update` is off by default; [`extra.ai-olympus.auto-install`](#automatic-installation-via-composer-plugin) turns it on, and then every install and update runs `install --force`. The same `extra.ai-olympus` object is the [project manifest](#project-manifest), which tells the workflows how your project runs its quality gate and coverage; every key is optional, and an absent key keeps the built-in behaviour. Your own `CLAUDE.md`, `AGENTS.md`, `.ai/rules/**`, and the manifest take precedence over the packaged rules; only the security floor stays fixed.
 
 The manifest key `parallel.max-units` (1 to 3) caps how many units of a batch run at the same time; without it the planner uses 2 and the batch cap is 3 (see *Project manifest* in [`rules/general/general.md`](../rules/general/general.md)).
 
@@ -101,6 +101,10 @@ Claude Code receives only the eight public `commands/*.md` files in `.claude/com
 Composer uses distribution archives by default; `--prefer-dist` selects them explicitly. `--prefer-source` clones the Git repository and therefore includes its artwork and documentation. The originals and documentation remain available on [GitHub](https://github.com/pekral/ai-olympus). Existing locked revisions retain their original archive contents until the dependency is updated.
 
 ## Automatic Installation via Composer Plugin
+
+After you allow the plugin, `composer require`, `composer install`, `composer update` and `composer olympus -- install` check AI Code Graph and AI Context Packer in the project's `.tools/` directory. A matching pair needs no download. Otherwise the plugin downloads and verifies both tools before replacing them. It creates a local `.tools/.gitignore` if missing. If you already maintain one, ignore the two binaries there.
+
+The releases support Linux x86-64, Apple silicon and Windows x86-64 with Git Bash. Installation needs Bash, Git, curl, unzip and sha256sum or shasum. With `COMPOSER_DISABLE_NETWORK=1`, the installer skips downloads. An unavailable tool produces a warning and leaves the built-in retrieval available. Retry with `composer olympus -- install`. Composer's `--no-scripts` skips the automatic install and update hooks.
 
 By default, the Composer plugin does **not** auto-install rules on `composer install` or `composer update`. To enable automatic installation, add the following to your project's `composer.json`:
 

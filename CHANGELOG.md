@@ -4,6 +4,8 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Composer now installs and updates AI Code Graph and AI Context Packer automatically, independently of rule installation.
+
 - Removed both package executables. Use `composer olympus -- install --force` to refresh project files. The Composer plugin also handles graph, memory and statistics commands.
 - Updated AI Instruction Checker to 0.2.0. Krang can use pinned AI Code Graph and AI Context Packer 0.1.0 for offline retrieval. The built-in tools remain available.
 
