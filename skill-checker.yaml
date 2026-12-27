@@ -349,22 +349,22 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
     line: 382
-    fingerprint: b50377c55122a31436b3d38ce7d868818ab91f326e280c53fee454327d44efe9
+    fingerprint: af030ab62b6ffd7f38b3f844201e911fb60589e03f1e70510fd8599f111dff02
     reason: "The proof cleanup checks TI_TMP, initialized by ti_temp_dir with a private test-integrity mktemp path."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
     line: 648
-    fingerprint: 8a6defc8a6b85ba7ed3015aac878eb480c731091a03e97b1747c9e9e763f240a
+    fingerprint: 88093c402f8cc9476f11f7bd66d9bebf4f08c22acb20714780e5ec8e7fec58ba
     reason: "Verification installs its EXIT handler only after ti_temp_dir allocates the private directory."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
     line: 1012
-    fingerprint: b438fe1974dd305ae31d96dbfe29e14fc557c5a7ed75be0b349c0f11b9183c91
+    fingerprint: b83dc419daa44bd2cc5835daf6e41cd71cfb6d63fe0d0cc936ba92b0b2290934
     reason: "Scan cleanup targets the private directory from ti_temp_dir and keeps the scan verdict guard."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
     line: 1509
-    fingerprint: ac7a94dabf0e9ac856c48d5dd44ef7a518531e77092c25fb4f15c35180cb5dd3
+    fingerprint: 88d1697603e0854810c75d6be0dca06a71d2e47a9bae044e1ae34efcb398d653
     reason: "The self-test replaces src/gone in the private TI_ROOT/repo fixture with a regular file."
   - id: REF_DEPTH
     path: skills/cleanup-local-branches/SKILL.md
@@ -1134,7 +1134,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/test-integrity.sh
     line: 2382
-    fingerprint: aec6d5b16df16e3fd906b601d8aeccbcfd34e6ad4f97c5a6a74e0ac80c1e8ed4
+    fingerprint: f64964892902767686c9b5b313e5db03a027ca7ff36d16dc4d0e4722aa981ffc
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-bugsnag/scripts/_lib.sh
