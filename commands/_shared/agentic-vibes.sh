@@ -32,16 +32,35 @@ install_tools() {
   done < "$assets/releases.txt"
 }
 
-replay() {
-  local base head traces
+# Only immutable context. The trusted runner supplies every observation.
+event_context() {
+  local base head
   base="$(git rev-parse --verify --end-of-options "$1^{commit}")"
   head="$(git rev-parse --verify HEAD)"
+  shift
+  bash "$here/plan-route.sh" "$@" > "$tmp/plan.json"
+  jq -ce --arg base "$base" --arg head "$head" '
+    {task:"olympus",revision:$head,output:{version:1,base:$base,plan_id:.plan_id}}
+  ' "$tmp/plan.json"
+}
+
+replay() {
+  local base head traces
   traces="$(cd -- "$2" && pwd -P)"
+  base="$1"
   shift 2
   [[ -f "$traces/olympus.jsonl" && ! -L "$traces/olympus.jsonl" ]] || fail 'Expected a regular olympus.jsonl'
   cp "$traces/olympus.jsonl" "$tmp/olympus.jsonl"
-  bash "$here/plan-route.sh" "$@" > "$tmp/plan.json"
+  event_context "$base" "$@" > "$tmp/context.json"
+  base="$(jq -er .output.base "$tmp/context.json")"
+  head="$(jq -er .revision "$tmp/context.json")"
   # Evals 0.1.0 checks only the literal review action's role. Bind all specialist stages.
+  jq -es --slurpfile context "$tmp/context.json" '
+    all(.[]; .source!="runner" or
+      (.task==$context[0].task and .revision==$context[0].revision and
+       .output.version==$context[0].output.version and .output.base==$context[0].output.base and
+       .output.plan_id==$context[0].output.plan_id))
+  ' "$tmp/olympus.jsonl" >/dev/null || fail "Trace does not match the event context"
   jq -es --slurpfile plan "$tmp/plan.json" '
     ($plan[0].stages | map(select(.role) | {key:.id,value:.role}) | from_entries) as $roles |
     all(.[]; .source!="runner" or ($roles[.action] == null or $roles[.action] == .role))
@@ -82,6 +101,10 @@ metrics() {
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 case "${1:-}" in
+  event-context)
+    [[ $# -ge 4 ]] || fail 'event-context BASE --tier TIER'
+    shift
+    event_context "$@" ;;
   install|replay)
     # shellcheck source=gate-record.sh
     . "$here/gate-record.sh"
@@ -105,5 +128,5 @@ case "${1:-}" in
     done
     "$bin/ai-agent-installer" "$2" "$tmp" --project "$3" --target "$4" ;;
   stats) metrics ;;
-  *) fail 'Expected install, contracts, replay BASE TRACES --tier TIER, or stats' ;;
+  *) fail 'Expected install, contracts, event-context BASE --tier TIER, replay BASE TRACES --tier TIER, or stats' ;;
 esac
