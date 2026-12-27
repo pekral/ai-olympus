@@ -35,7 +35,7 @@ function runCarryOperatorLines(string $format, string $newBody, ?string $previou
     $directory = sys_get_temp_dir() . '/ai-olympus-carry-' . bin2hex(random_bytes(6));
     mkdir($directory, 0o700, recursive: true);
     file_put_contents($directory . '/new', $newBody);
-    $arguments = ['php', $packageDir . '/skills/_shared/carry-operator-lines.php', $format, 'cr-comment', $directory . '/new'];
+    $arguments = [TEST_AI_TEAM_BINARY, 'carry-lines', $format, 'cr-comment', $directory . '/new'];
 
     if ($previousBody !== null) {
         file_put_contents($directory . '/previous', $previousBody);

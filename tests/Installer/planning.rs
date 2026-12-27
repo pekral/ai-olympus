@@ -240,3 +240,97 @@ fn junit_rows_are_atomic_and_safe_to_split() {
         assert!(result.stdout.is_empty());
     }
 }
+
+#[test]
+fn a_manual_note_survives_a_review_update() {
+    let dir = Project(std::env::temp_dir().join(format!("notes-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .current_dir(&dir.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    fs::write(dir.0.join("draft"), "abc").unwrap();
+    let first = run(&["carry-lines", "markdown", "cr-comment", "draft"]);
+    assert!(first.contains("<!-- cr-comment:lines=ba7816bf -->"));
+    fs::write(dir.0.join("previous"), format!("{first}\nManual note.")).unwrap();
+    fs::write(dir.0.join("draft"), "Updated").unwrap();
+    let next = run(&["carry-lines", "markdown", "cr-comment", "draft", "previous"]);
+    assert!(next.starts_with("Updated\n\nManual note."));
+    fs::write(dir.0.join("next"), next).unwrap();
+    assert_eq!(
+        run(&["operator-lines", "markdown", "previous", "draft"]),
+        "Manual note.\n"
+    );
+    assert_eq!(run(&["operator-lines", "markdown", "previous", "next"]), "");
+}
+
+#[test]
+fn visible_review_text_checks_command_names_against_project_paths() {
+    let dir = Project(std::env::temp_dir().join(format!("visible-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let text = dir.0.join("text");
+    let paths = dir.0.join("paths");
+    fs::write(&text, "Run run-gate&#46;sh").unwrap();
+    for (files, expected) in [("", 3), ("bin/run-gate.sh\n", 0)] {
+        fs::write(&paths, files).unwrap();
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args([
+            "visible-text",
+            "--skills-root",
+            "skills",
+            "--commands-root",
+            "commands",
+            "--text",
+        ])
+        .arg(&text)
+        .arg("--repo-paths")
+        .arg(&paths)
+        .output()
+        .unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{:?}", out.stderr);
+        assert_eq!(
+            String::from_utf8(out.stdout)
+                .unwrap()
+                .contains("run-gate.sh"),
+            expected == 3
+        );
+    }
+}
+
+#[test]
+fn diagnostic_json_has_a_single_native_encoder() {
+    for script in [
+        "commands/_shared/check-handoff.sh",
+        "commands/_shared/run-validation.sh",
+        "skills/_shared/check-cr-header.sh",
+        "skills/_shared/check-pr-body.sh",
+    ] {
+        let source = fs::read_to_string(script).unwrap();
+        assert!(source.contains("\"$TEAM_BIN\" json-string"));
+        assert!(!source.contains("json_string()"));
+    }
+    let mut child = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+        .arg("json-string")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"a\xffb\n\"c\\\t\r")
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"a\xffb\\\"c\\\\\\t");
+}

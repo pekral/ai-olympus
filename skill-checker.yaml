@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 274
-    fingerprint: cd2b3fb6c432b9e2c1f5f1328b748b2260e1e0994664ff8c98d60f65efd1ac0b
+    fingerprint: c4c91555a497ef6c834bf02601bc9f2bf232814c773329519fbd7cbb3f390a03
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/documentation-sync-guard.sh
@@ -273,33 +273,33 @@ suppress:
     reason: "The run-gate self-test resets the service lock before waiting for a machine-wide command in its isolated mktemp tree."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 434
-    fingerprint: b6e64014e9166af4088b64e090bfe52164e1761502e9286ce631b816fe16cc2d
+    line: 432
+    fingerprint: 8cda2f7f2e855a75116ff5bc8e468b76bc4eb3f30ab4eb1f12e79ba46cc62bc2
     reason: "The validation self-test resets its machine lock after a passing manifest under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 449
-    fingerprint: f575a364a5ed651d5fe0ca4f53f83cb04051da92b34b80ba5e6aba41adf59b3a
+    line: 447
+    fingerprint: 7b388f60c1fa7db0839e34e70762c1e7cea06184eaa66c965c46ec04893e9273
     reason: "The validation self-test resets its service lock before the CPU checks under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 457
-    fingerprint: 7af63d173cac9300acd8ba2c82832f5d134e2437d2c264bf077867ff5ddac928
+    line: 455
+    fingerprint: 03c969393950798e912e1101fe3fda49ee22464fa98fbc53518ddd0e5be55837
     reason: "The validation self-test resets its first CPU slot for the free-slot check under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 460
-    fingerprint: 8d59851ccb8233d21cb33caf2a4b7cf101e66666b5849ddd9884b6e2551fe7f2
+    line: 458
+    fingerprint: 52aeaf59abf680e3b1c8f14d8fa9db06bbe28cace1938d6bb6fbf889c20fb9a0
     reason: "The validation self-test resets its second CPU slot before exclusive validation under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 473
-    fingerprint: a2d214f7bc9d318439c9c2da7d6caa0925060915ab8bdd618ad1c22f1cadd0f5
+    line: 471
+    fingerprint: 975fe44582302d9062f32b88d087fd98056cc7f1513bd347dfcd8d4c59683496
     reason: "The validation self-test resets its locked-logs directory before the timeout check under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
-    line: 477
-    fingerprint: b8916bd704f663eb50dbc92f09553ccb15c5412ea705a85baf8f07dabb805e60
+    line: 475
+    fingerprint: 194562ee6184e964462d728569874e26e4262bc57dbce462388466f869cd8c7b
     reason: "The validation self-test resets its machine lock after the timeout check under SELF_TEST_TMP."
   - id: REF_CYCLE
     path: rules/api/general.md
@@ -509,7 +509,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: abab3e459c23e693d48c72137badf71f88970ada3415481f2722af4788a1adfd
+    fingerprint: a1929434278e56e26f09b45c88e064d4cab6ffd3eb7825c04df57c0b395c2e53
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -529,7 +529,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: 86b671523fbcda88f03b0449594405b175d65f985753094210d3637ea8145054
+    fingerprint: b81db19b743feb8f6c4016e08e379ad96a6051dc8264c286b2441223bae80d8a
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -654,27 +654,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: 9e2f6d1557c4f9698d88cc8e518f632fc2d8a2da1481f454e22f745d07d0b5ed
+    fingerprint: 7b1c7e3ac2d9ed7a30962c95a0c0dc2cf25e963f4efc7cf085af4a426a51d8b2
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: e08cb1ca13648fe18d474f3d7593877632949580e64a9c64fb4fd5d871e175e2
+    fingerprint: ff49c4bcac9d0c234ec2164eac9b840bd070ed5c08a7f415e1bda9fd319358a6
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 3075b77fce3e3b1265f23208fe9b63945f268edf71bbc786b32edf22f6ccfece
+    fingerprint: 1a8b03e7f22ee1e991c1980af464f24c6865f0edcdd54c73dffe0e7530b193fd
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: 16b01dab31febef7db1a95057ceef7d1b7aaac253a8e5db79cb5f24b4299a0a6
+    fingerprint: 1fee56b53edf73c0fff2b35f270421255db76a25a3739626cb9297203ba50b03
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 9ee1eb4d29974c2eca402d1a943e2de26ed0f20ca396ea12adeae3fdf0a91746
+    fingerprint: 6384509b8ba7b6a2509a5fac893f2e6ecdc7a95317f9bd3808efd00e262403b5
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -938,8 +938,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/check-handoff.sh
-    line: 271
-    fingerprint: ac529b1073e372d05f7ff19e3e8f672620fd292ea6e36c14f31478b9cf5030b5
+    line: 270
+    fingerprint: b015376cc9060607f66b097f2d28c7960ad09949581801276bcef35892d274da
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh
@@ -1048,8 +1048,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-validation.sh
-    line: 345
-    fingerprint: 2c211b1bbf16a4edfe7c2ec0d5875425aaa0ea3e6e281e371afb6b24f918e8ca
+    line: 343
+    fingerprint: c24ccac01aff4714b46177ade26214af8cf586ad623c367543b09502c41edd3e
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/verify-gate.sh
@@ -1078,13 +1078,13 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-cr-header.sh
-    line: 353
-    fingerprint: 75b927172702923d25144126fe3f99054c155bb722b368bbfd3818d9a86daf38
+    line: 352
+    fingerprint: 7fdaf4b4037a9ca19b4f70b677b9971fd7664dfb74ba35bd0ed88c63ec3a11c6
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-pr-body.sh
-    line: 1469
-    fingerprint: 57803f15a9017258dece60dcc94619065270f470e25b8f52b756f870149c782f
+    line: 1468
+    fingerprint: 86071d3bc250c93ecb6b09418f92954f88a0210122f05f001711e5978ff481f0
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/contribution-policy.sh
@@ -1098,8 +1098,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/delete-owned-github-comment.sh
-    line: 242
-    fingerprint: 79b4688a97bc80977bc81e269515ce4b46cb6c3058d92e0bc9e186511e236946
+    line: 240
+    fingerprint: e40cef769518c824d75fb12042091fa999df84983d0a17c3054846fdd7e43e23
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
@@ -1163,8 +1163,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/delete-owned-comment.sh
-    line: 279
-    fingerprint: a3f73e735844ea6cd589fdcfa73a02f51ddd8e2636397fd938d1decf0ce1fc67
+    line: 277
+    fingerprint: e3905867247b1896a2a390deca3ee3f18286ebdf4f416d8647d6655f2c1f5730
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/update-description.sh
@@ -1208,8 +1208,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/merge-review-comments/scripts/plan-merge.sh
-    line: 74
-    fingerprint: ee16e4f2d58b8a9da376d416927f4f20d2bf33c0aa3befcfce63997fa883d98a
+    line: 72
+    fingerprint: 59d2421af964a75306305f7bb1ec72281892a4f84aa2b15466d3ae5857af3cf1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/page-redesign/scripts/render-previews.sh
@@ -1243,13 +1243,13 @@ suppress:
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh
-    line: 498
-    fingerprint: 055323dc602c0dac8ac797de312ca07c97e3f6030ee4a00bc47e836750f88d52
+    line: 496
+    fingerprint: 31ce969789faa4d23a2e1569329282639193101e65a532accb70324993f2ee74
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh
-    line: 513
-    fingerprint: 54edf7537f50bc3ee294f1c11342da7a2ead2173cc2ae977332f185e35895dfd
+    line: 511
+    fingerprint: b90fa0e0a5e050072bfb21afdab392fcacb7e1c79c7be7de4ec75d7acd45aa60
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/analyze-recurrence.sh

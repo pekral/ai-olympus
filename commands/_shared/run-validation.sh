@@ -131,10 +131,8 @@ CATEGORIES=(lint static_analysis tests)
 # shellcheck source=gate-record.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gate-record.sh"
 
-# json_string comes from the one shared definition. It needs no jq, because it runs on
-# refusal paths where jq already declined to read the value.
-# shellcheck source=json-string.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/json-string.sh"
+TEAM_BIN="$HOME/.local/bin/ai-team"
+[[ -x "$TEAM_BIN" ]] || { echo 'ai-team is required' >&2; exit 2; }
 
 # Emit the result document and exit. Every exit path below goes through here, so
 # the caller always receives one parseable document, including on a refusal.
@@ -144,7 +142,7 @@ emit() {
 
   printf '{\n'
   printf '  "status": "%s",\n' "$status"
-  printf '  "head_sha": "%s",\n' "$(json_string "${HEAD_SHA:-}")"
+  printf '  "head_sha": "%s",\n' "$(printf '%s' "${HEAD_SHA:-}" | "$TEAM_BIN" json-string)"
   printf '  "checks": {'
   for category in "${CATEGORIES[@]}"; do
     [[ "$first" -eq 1 ]] || printf ','
@@ -162,7 +160,7 @@ emit() {
   [[ "$first" -eq 1 ]] || printf '\n  '
   printf '],\n'
   printf '  "escalate": %s,\n' "$escalate"
-  printf '  "escalation_reason": "%s"\n' "$(json_string "$reason")"
+  printf '  "escalation_reason": "%s"\n' "$(printf '%s' "$reason" | "$TEAM_BIN" json-string)"
   printf '}\n'
 }
 
@@ -321,7 +319,7 @@ run_manifest() {
       if [[ "$status" -ne 0 ]]; then
         failed=1
         printf -v STATE_"$category" '%s' failed
-        FAILURES+=("{ \"category\": \"$category\", \"command\": \"$(json_string "$command")\", \"exit_code\": $status, \"log\": \"$(json_string "$log")\" }")
+        FAILURES+=("{ \"category\": \"$category\", \"command\": \"$(printf '%s' "$command" | "$TEAM_BIN" json-string)\", \"exit_code\": $status, \"log\": \"$(printf '%s' "$log" | "$TEAM_BIN" json-string)\" }")
       elif [[ "$(check_state "$category")" != "failed" ]]; then
         printf -v STATE_"$category" '%s' passed
       fi
@@ -518,7 +516,7 @@ STUB
   verdict 'a quoted argument is refused rather than mis-split' \
     '{ "head_sha": "abc1234", "tests": ["vendor/bin/pest --filter \u0027a b\u0027"] }' 3 invalid true
 
-  # A log path with an invalid UTF-8 byte reaches json_string through the failure entry. Under a UTF-8
+  # A log path with an invalid UTF-8 byte reaches ai-team json-string through the failure entry. Under a UTF-8
   # locale `tr` used to stop on that byte, and `set -e` ended the run without an output document. Some
   # file systems (APFS) refuse such a name, so the case runs only where the directory can be created.
   local invalid_logs

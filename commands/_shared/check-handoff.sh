@@ -76,9 +76,8 @@ safe_display() {
   printf '%s' "$1" | LC_ALL=C tr -cd '[:print:]' | cut -c1-160
 }
 
-# json_string comes from the one shared definition.
-# shellcheck source=json-string.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/json-string.sh"
+TEAM_BIN="$HOME/.local/bin/ai-team"
+[[ -x "$TEAM_BIN" ]] || { echo 'ai-team is required' >&2; exit 2; }
 
 required_keys_for() {
   case "$1" in
@@ -250,14 +249,14 @@ emit() {
 
   printf '{\n'
   printf '  "valid": %s,\n' "$([[ $# -eq 0 ]] && printf 'true' || printf 'false')"
-  printf '  "role": "%s",\n' "$(json_string "$role")"
+  printf '  "role": "%s",\n' "$(printf '%s' "$role" | "$TEAM_BIN" json-string)"
   printf '  "words": %s,\n' "$words"
   printf '  "budget": %s,\n' "$budget"
   printf '  "problems": ['
   for problem in "$@"; do
     [[ "$first" -eq 1 ]] || printf ','
     first=0
-    printf '\n    "%s"' "$(json_string "$problem")"
+    printf '\n    "%s"' "$(printf '%s' "$problem" | "$TEAM_BIN" json-string)"
   done
   [[ "$first" -eq 1 ]] || printf '\n  '
   printf ']\n'

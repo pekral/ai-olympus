@@ -165,14 +165,14 @@
 #   4. Read the changed files of the pull request and the paths of the repository at the reviewed head
 #      (`git/trees/<sha>?recursive=1`). The visible text (the TL;DR, the Merge Risk sentence, the Walkthrough, Where to
 #      test, and the Actionable comments; never the hidden record) must name none of the package's own tooling;
-#      skills/_shared/check-visible-review-text.php decides, and a name that the reviewed repository holds, or that an
+#      ai-review-engine visible-text decides, and a name that the reviewed repository holds, or that an
 #      added or removed line of the changed files carries, is the project's own. A refusal publishes nothing (exit 1), a
 #      failed lookup exits 3.
 #   5. Publish one fresh artifact per round. Only if unavailable POST one review (`event` COMMENT, `commit_id` the reviewed head, and no
 #      `comments` key: the review carries no inline comment). Every published finding, on a changed line or not, is one
 #      entry of the Actionable comments block. The body is the visible layout, the record wrapped by
 #      `cr_review_meta_wrap` (skills/_shared/cr-header.sh), the `<!-- cr-comment:lines=… -->` fingerprint that
-#      skills/_shared/carry-operator-lines.php writes, and `<!-- cr-comment:actor=<login> -->`.
+#      ai-team carry-lines writes, and `<!-- cr-comment:actor=<login> -->`.
 #   An Actionable comments entry is `<icon> **(<type>):** <title> · <file:line>`, the problem, `**How to fix:** …`, and
 #   one decision line (`**Fix in this PR:** …` or `**Follow-up task:** …`); a `dry` finding's fix names the existing
 #   implementation when it sets no `fix`. The entries are ordered by severity, then by type, and a question comes last. A finding with `suggestion` adds
@@ -217,7 +217,7 @@
 #
 # Exit codes:
 #   1  usage / argument / findings-document / walkthrough / record error
-#   2  missing required tool (gh, jq, php)
+#   2  missing required tool (gh, jq, ai-team)
 #   3  GitHub API call failed (nothing was published unless the output says so)
 #   4  the commit id is not the current head of the pull request; nothing was published
 # The jq programs, the GraphQL documents, and the check expressions are single-quoted on purpose.
@@ -231,10 +231,10 @@ SKILL_ROOT="$(command_skill_root)" || exit 3
 AUDIT_TRAIL="$HERE/../audit-trail.sh"
 CHECK_HEADER="$SKILL_ROOT/_shared/check-cr-header.sh"
 REVIEW_DISPATCH="$HERE/../review-dispatch.sh"
-CARRY_LINES="$SKILL_ROOT/_shared/carry-operator-lines.php"
+TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$SKILL_ROOT/_shared/screenshot-guard.sh"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
-CHECK_VISIBLE="$SKILL_ROOT/_shared/check-visible-review-text.php"
+ENGINE="$HOME/.local/bin/ai-review-engine"
 # shellcheck source=../../../skills/_shared/github-target.sh
 source "$SKILL_ROOT/_shared/github-target.sh"
 # The one encoder of the hidden review record.
@@ -286,7 +286,7 @@ die() {
 
 require_tools() {
   local bin
-  for bin in gh jq php; do
+  for bin in gh jq "$TEAM" "$ENGINE"; do
     if ! command -v "$bin" >/dev/null 2>&1; then
       die 2 "required tool not found: $bin"
     fi
@@ -598,7 +598,7 @@ def testfile: ascii_downcase | test($test_re);
 JQ
 
 # The draft body of the review. It ends with the actor marker; the fingerprint marker is added by
-# carry-operator-lines.php before JQ_REVIEW builds the request. Every finding that is not withheld is one Actionable
+# ai-team carry-lines before JQ_REVIEW builds the request. Every finding that is not withheld is one Actionable
 # comments entry, on a changed line or not: the review carries no inline comment.
 IFS= read -r -d '' JQ_PAYLOAD <<'JQ' || true
 def icon: if .label == "question" then "ℹ️" elif .severity == "Critical" then "🔴" elif .low then "🟢" else "🟡" end;
@@ -811,13 +811,13 @@ render_review_body() {
     || die 1 "the rendered review was refused, nothing was published: $(sed -E 's/^jq: error \(at [^)]*\): //' "$TMP_ROOT/payload.err" | head -n 1)"
   jq -j '.visible_text' "$TMP_ROOT/draft.json" >"$TMP_ROOT/visible.md"
   local visible_rc=0
-  php "$CHECK_VISIBLE" --text "$TMP_ROOT/visible.md" --repo-paths "$TMP_ROOT/repo-paths.txt" --diff-text "$TMP_ROOT/diff-text.txt" >"$TMP_ROOT/visible-check.json" 2>"$TMP_ROOT/visible.err" || visible_rc=$?
+  "$ENGINE" visible-text --skills-root "$SKILL_ROOT" --commands-root "$HERE/../.." --text "$TMP_ROOT/visible.md" --repo-paths "$TMP_ROOT/repo-paths.txt" --diff-text "$TMP_ROOT/diff-text.txt" >"$TMP_ROOT/visible-check.json" 2>"$TMP_ROOT/visible.err" || visible_rc=$?
   if [[ "$visible_rc" -eq 3 ]]; then
     die 1 "the visible review text names the package tooling $(jq -r '.names | join(", ")' "$TMP_ROOT/visible-check.json" | head -c 300); describe the step in plain words (rules/code-review/general.md *Visible review text names none of the package's own tooling*), nothing was published"
   fi
   [[ "$visible_rc" -eq 0 ]] || die 1 "the check of the visible review text did not pass, nothing was published: $(head -c 300 "$TMP_ROOT/visible.err")"
   jq -j '.body' "$TMP_ROOT/draft.json" >"$TMP_ROOT/body.draft"
-  php "$CARRY_LINES" markdown cr-comment "$TMP_ROOT/body.draft" >"$TMP_ROOT/body.md" 2>"$TMP_ROOT/carry.err" \
+  "$TEAM" carry-lines markdown cr-comment "$TMP_ROOT/body.draft" >"$TMP_ROOT/body.md" 2>"$TMP_ROOT/carry.err" \
     || die 1 "the line fingerprint of the review body failed, nothing was published: $(head -c 300 "$TMP_ROOT/carry.err")"
 }
 

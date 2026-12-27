@@ -22,7 +22,7 @@
 # be this actor's comment on the exact target and carry this actor's cr-comment marker on a line of its own.
 # The target must carry that marker as its only agent marker, and it is refused when a later comment points
 # at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a line the operator added
-# that the merged comment does not carry verbatim (skills/_shared/operator-lines.sh). A failed listing of
+# that the merged comment does not carry verbatim (ai-team operator-lines). A failed listing of
 # the comments refuses the delete too. The form takes an issue URL only, and it deletes only when GitHub reports
 # the number as an issue (github_item_kind in comment-reply.jq): a pull request, whose reviews and review comments
 # the reply check never reads, and an unreadable answer refuse the delete.
@@ -235,14 +235,12 @@ if [[ "$REVIEW_MERGE" -eq 1 ]]; then
     printf '%s\n' "$PROG: a comment that has a reply is never deleted (reply check: $HAS_REPLY)" >&2
     exit 4
   fi
-  command -v php >/dev/null 2>&1 || { printf '%s\n' "$PROG: required tool not found: php" >&2; exit 2; }
-  # shellcheck source=operator-lines.sh
-  source "$SCRIPT_DIR/operator-lines.sh"
+  command -v "$HOME/.local/bin/ai-team" >/dev/null 2>&1 || { printf '%s\n' "$PROG: required tool not found: ai-team" >&2; exit 2; }
   LINES_DIR="$(mktemp -d)"
   trap 'rm -rf "$LINES_DIR"' EXIT
   printf '%s' "$REVIEW_BODY" >"$LINES_DIR/target.md"
   printf '%s' "$MERGED_REVIEW_BODY" >"$LINES_DIR/merged.md"
-  if ! MISSING_LINES="$(operator_lines markdown "$LINES_DIR/target.md" "$LINES_DIR/merged.md")"; then
+  if ! MISSING_LINES="$("$HOME/.local/bin/ai-team" operator-lines markdown "$LINES_DIR/target.md" "$LINES_DIR/merged.md")"; then
     printf '%s\n' "$PROG: the operator lines of the comment could not be read; nothing is deleted" >&2
     exit 3
   fi
