@@ -972,7 +972,13 @@ ti_scan_shape() {
 ti_native_scan() {
   local code=0
   git diff --no-ext-diff --no-textconv --numstat "$TI_SCAN_BASE" "$TI_SCAN_HEAD" -- >"$TI_TMP/stat" || ti_scan_incomplete git-error
-  if grep -q $'^-\t-\t' "$TI_TMP/stat"; then return; fi
+  if grep -q $'^-\t-\t' "$TI_TMP/stat"; then
+    # Native 0.1.0 refuses the entire diff in this case. Keep its extra
+    # skipped-test and CI masking signals on the remaining text files.
+    TI_SKIP_RE+='|#\[ignore|todo!\('
+    TI_LOOSEN_RE+='|--no-test|allow_failure: true|exit 0|exclude|--filter|--skip'
+    return
+  fi
   "$HOME/.local/bin/ai-test-integrity" scan --base "$TI_SCAN_BASE" --head "$TI_SCAN_HEAD" >"$TI_TMP/native.json" || code=$?
   [[ "$code" -le 1 ]] || ti_scan_incomplete native-scan
   TI_NATIVE="$(jq -er --arg head "$TI_SCAN_HEAD" --arg base "$TI_SCAN_BASE" '
