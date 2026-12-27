@@ -44,8 +44,6 @@ AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" aud
   exit 3
 }
 GUARD="$HERE/../../_shared/screenshot-guard.sh"
-# shellcheck source=../../_shared/github-target.sh
-source "$HERE/../../_shared/github-target.sh"
 
 BRANCH="cr-assets"
 MARKER_PATH=".ai-olympus-cr-assets"
@@ -122,7 +120,7 @@ parse_image_url() {
 
 resolve_pull_request() {
   [[ "$1" =~ ^https://github\.com/ ]] || die 1 "the pull request must be a github.com URL, never a bare number or the git remote"
-  github_target_resolve "$1" "pull" || exit 1
+  IFS=$'\t' read -r _ _ NUMBER NWO < <("$HOME/.local/bin/ai-team" github target pull "$1") || exit 1
   TMP_ROOT="$(mktemp -d)"
 }
 

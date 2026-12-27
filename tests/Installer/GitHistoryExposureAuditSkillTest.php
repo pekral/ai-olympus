@@ -211,5 +211,6 @@ test('the allow-list is a default-branch manifest key and the package lists the 
     expect(historyExposureSource('skills/security-audit/SKILL.md'))
         ->toContain('- `@skills/git-history-exposure-audit/SKILL.md` reads the git history and the GitHub texts');
     expect(historyExposureSource('docs/skills.md'))->toContain('| ' . teamSkillLink('git-history-exposure-audit') . ' |');
-    expect(historyExposureSource('commands/_shared/gate-context.sh'))->toContain('(security-review|security-audit|git-history-exposure-audit)');
+    $gate = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'gate-context', '--skill', 'git-history-exposure-audit']))->mustRun();
+    expect(json_decode($gate->getOutput(), true, flags: JSON_THROW_ON_ERROR)['domains'])->toBe(['security']);
 });

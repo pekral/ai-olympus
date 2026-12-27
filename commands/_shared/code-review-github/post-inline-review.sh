@@ -234,8 +234,6 @@ TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$SKILL_ROOT/_shared/screenshot-guard.sh"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
 ENGINE="$HOME/.local/bin/ai-review-engine"
-# shellcheck source=../../../skills/_shared/github-target.sh
-source "$SKILL_ROOT/_shared/github-target.sh"
 # The one encoder of the hidden review record.
 # shellcheck source=../../../skills/_shared/cr-header.sh
 source "$SKILL_ROOT/_shared/cr-header.sh"
@@ -1197,7 +1195,7 @@ cmd_post() {
 
   load_findings "$commit" "$findings_src" "$proof_runs" "$proof_digest"
 
-  github_actor_resolve github.com || exit 3
+  ACTOR="$("$HOME/.local/bin/ai-team" github actor github.com)" || exit 3
   read_head
   if [[ "$HEAD_SHA" != "$commit" ]]; then
     echo "$PROG: the commit id ${commit} is not the current head ${HEAD_SHA} of ${NWO}#${NUMBER}; nothing was published" >&2
@@ -1422,7 +1420,7 @@ cmd_resolve() {
   [[ -n "$fixed" ]] || { usage; exit 1; }
   printf '%s' "$fixed" | grep -E >/dev/null '^[rf]-[0-9a-f]{16}(,[rf]-[0-9a-f]{16})*$' || die 1 "--fixed must be a comma-separated list of finding ids"
 
-  github_actor_resolve github.com || exit 3
+  ACTOR="$("$HOME/.local/bin/ai-team" github actor github.com)" || exit 3
   fetch_threads "$TMP_ROOT/threads.json"
 
   jq -n --arg ids "$fixed" '$ids | split(",")' >"$TMP_ROOT/fixed.json"
@@ -3173,7 +3171,7 @@ main() {
   fi
   require_tools
   TMP_ROOT="$(mktemp -d)"
-  github_target_resolve "$1" pull || exit 1
+  IFS=$'\t' read -r OWNER REPO NUMBER NWO < <("$HOME/.local/bin/ai-team" github target pull "$1") || exit 1
   shift
   if [[ "$sub" == "post" ]]; then
     cmd_post "$@"

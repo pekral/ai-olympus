@@ -2,27 +2,6 @@
 
 declare(strict_types = 1);
 
-// The shell self-test exercises the CLI with a fake GitHub API and refuses any git/ssh invocation.
-
-test('repository verification covers write access, refusal, API failure, and malformed input without a checkout', function (): void {
-    $script = packageSource('skills/_shared/assert-current-repo.sh');
-
-    expect(is_executable(dirname(__DIR__, 2) . '/skills/_shared/assert-current-repo.sh'))->toBeTrue();
-
-    foreach ([
-        'write access is verified without a checkout or git command',
-        'an issue URL uses the repository API',
-        'a pull request URL uses the repository API',
-        'read-only access is refused',
-        'missing permissions are refused',
-        'a failed API call never verifies access',
-        'a malformed API result never verifies access',
-        'invalid input reached the API',
-    ] as $scenario) {
-        expect($script)->toContain($scenario);
-    }
-});
-
 test('composer check actually runs the shared shell self-tests', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $composer = (string) file_get_contents($packageDir . '/composer.json');
@@ -38,7 +17,7 @@ test('composer check actually runs the shared shell self-tests', function (): vo
     $selfTests = implode(' ', $manifest['scripts']['shell-self-tests']);
     expect($selfTests)->toContain('~/.local/bin/ai-team self-tests ');
     expect($selfTests)->toContain('--durations scripts/shell-self-test-durations.txt');
-    expect($selfTests)->toContain(' skills/_shared/assert-current-repo.sh');
+    expect(packageSource('tests/Installer/planning.rs'))->toContain('github_repository_access_is_verified_before_writes');
     expect($selfTests)->toContain(' skills/_shared/scan-attachments.sh');
 });
 

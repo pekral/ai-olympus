@@ -634,20 +634,11 @@ gate_resource_known() {
 }
 
 # The GitHub repository the origin remote names, as `owner/name` in lower case, so an SSH checkout
-# and an HTTPS clone of one project, with or without user info, name it the same way. The one parser of
-# a GitHub remote is github_target_from_remote of skills/_shared/github-target.sh. Prints nothing when
-# the remote is not a GitHub one or that library is not found.
+# and an HTTPS clone of one project share a lock. Other origins use the fallback below.
 gate_github_remote() {
-  local root parsed
-  [[ "${GATE_GITHUB_TARGET_LOADED:-0}" -eq 1 ]] || {
-    root="$("$HOME/.local/bin/ai-team" skill-root "$GATE_LIB_DIR/gate-record.sh" 2>/dev/null)" || return 0
-    # shellcheck source=../../skills/_shared/github-target.sh
-    . "$root/_shared/github-target.sh" 2>/dev/null || return 0
-    GATE_GITHUB_TARGET_LOADED=1
-  }
-  parsed="$(github_target_from_remote 2>/dev/null || true)"
-  [[ "$parsed" =~ ^[A-Za-z0-9._-]+\ [A-Za-z0-9._-]+$ ]] || return 0
-  printf '%s' "${parsed// //}" | tr '[:upper:]' '[:lower:]'
+  local parsed
+  parsed="$("$HOME/.local/bin/ai-team" github origin 2>/dev/null)" || return 0
+  printf '%s' "$parsed" | tr '[:upper:]' '[:lower:]'
 }
 
 # The project the test services belong to: the repository, so every worktree and every clone of it

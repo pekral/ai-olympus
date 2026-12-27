@@ -178,7 +178,7 @@ test('no shipped text starts a command with a bare skills/_shared or commands/_s
 test('the guard recognises a bare command and lets the path forms of the package source layout pass', function (): void {
     $command = installedScriptPathsCommandPattern();
 
-    expect(preg_match($command, 'skills/_shared/assert-current-repo.sh <URL>'))->toBe(1);
+    expect(preg_match($command, 'skills/_shared/quiet-run-check.sh <URL>'))->toBe(1);
     expect(preg_match($command, 'commands/_shared/run-gate.sh --exclusive --command "<command>"'))->toBe(1);
     expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- gh pr close 5'))->toBe(1);
     expect(preg_match($command, 'x=$(commands/_shared/state-path.sh --key a)'))->toBe(1);
@@ -190,7 +190,7 @@ test('the guard recognises a bare command and lets the path forms of the package
     expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/cr-header.sh --report <file>'))->toBe(1);
     expect(preg_match($command, 'bash skills/_shared/quiet-run-check.sh verify'))->toBe(1);
     expect(preg_match($command, 'x=$(skills/_shared/state-path.sh --key a)'))->toBe(1);
-    expect(preg_match($command, '<skills>/_shared/assert-current-repo.sh <URL>'))->toBe(0);
+    expect(preg_match($command, '<skills>/_shared/quiet-run-check.sh <URL>'))->toBe(0);
     expect(preg_match($command, '<clone>/skills/_shared/cr-header.sh --report <file>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:skills/_shared/verify-installed-copy.sh"'))->toBe(0);
     expect(preg_match($command, 'skills/_shared/cr-header.sh skills/_shared/review-trust.jq'))->toBe(0);

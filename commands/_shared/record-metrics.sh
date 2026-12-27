@@ -38,20 +38,20 @@
 #   and a fabricated number is worse than an absent one.
 #
 #   The --context-* counters, --sources-searched, --items-returned, and
-#   --estimated-tokens-returned come from the run's `gate-context.sh` verdicts:
+#   --estimated-tokens-returned come from the run's `ai-team gate-context` verdicts:
 #   how often the gate ran, how often it asked for context or skipped it, and
 #   what the retrieval it allowed actually returned. They measure the context
 #   the gate saved.
 #
 #   --items-inspected, --context-cache-hits, --context-cache-misses, and
-#   --retrieval-seconds come from the Context Packages `pack-context.sh` wrote:
+#   --retrieval-seconds come from the Context Packages `ai-team pack-context` wrote:
 #   how many candidates the retriever ranked, how often a cached package was
 #   reused or rebuilt, and how long retrieval took. They measure how well the
 #   retrieval worked.
 #
 #   --graph-hits, --graph-misses, --items-from-graph, --items-from-search, and
 #   --files-avoided come from the `graph` fields of the same packages
-#   (`metadata.graph`, and the summary line `pack-context.sh` printed): how often
+#   (`metadata.graph`, and the summary line `ai-team pack-context` printed): how often
 #   the repository graph knew a task symbol, how often it did not, how many
 #   returned items the graph named versus only search found, and how many
 #   indexed files the retriever did not need to open. They measure the

@@ -94,7 +94,7 @@ const JIRA_SUMMARY_USAGE = "Usage: check-jira-comment.php --criteria <present|no
     . "  --product-owner <id>  the JIRA account ID of the product owner; the opening paragraph and every question mention it\n"
     . "  --product-owner none  no confirmed product-owner account, so nobody mentions the product owner (the default)\n"
     . "  --tester <id>      the confirmed account that settles a tester question; it may be mentioned only on that question\n"
-    . "  --repository       the task repository, from a pull-request URL that assert-current-repo.sh accepted\n"
+    . "  --repository       the task repository, from a pull-request URL that ai-team github verify accepted\n"
     . "  --pull-request     a pull request of that repository a link may point into, once per pull request\n"
     . "  --jira-issue       the URL of the task issue; a link may point to an issue of its JIRA site\n"
     . "  --documentation-link  the exact verified HTTPS documentation URL, once per referenced page\n"

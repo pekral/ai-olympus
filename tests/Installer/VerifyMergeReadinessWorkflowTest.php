@@ -79,7 +79,7 @@ test('verify-merge-readiness consolidates only owned comments and preserves merg
     expect($skill)->toContain('<skills>/_shared/delete-owned-github-comment.sh');
     expect($skill)->toContain('exactly one current `merge-readiness` comment');
 
-    expect($helper)->toContain('assert-current-repo.sh');
+    expect($helper)->toContain('ai-team" github verify');
     expect($helper)->toContain('gh api user --jq .login');
     expect($helper)->toContain('--method DELETE');
     expect($helper)->toContain('protected final comment');

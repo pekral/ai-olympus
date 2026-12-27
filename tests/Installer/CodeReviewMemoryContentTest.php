@@ -26,7 +26,7 @@ test('krang keeps Critical remediation reads separate from prevention and never 
             'Exit `2` (memory unavailable), exit `1` (usage error), a failed pack, no terms, and no match are each recorded as the `status` of the record, '
             . 'the helper appends a `note` line to the audit ledger for a failure, and you continue without memory.',
         )
-        ->and($procedure)->toContain('runs `<commands>/_shared/pack-context.sh pack`')
+        ->and($procedure)->toContain('runs `~/.local/bin/ai-team pack-context pack`')
         ->and($procedure)->toContain('`classifier: "llm"`, `context_required: true`, `sources` `learnings` only')
         ->and($procedure)->toContain('`MemoryEntry::isCategory` and `MemoryEntry::isCauseKey` accept the pair')
         ->and($procedure)->toContain('including the canonical `category` and `cause_key` when the confirmed finding has both')
@@ -453,7 +453,7 @@ test('the memory search runs from the installed command on both platforms with t
 
     expect($memory)->toContain('it calls `composer olympus --`')
         ->and($memory)->toContain('takes the run directory and the database from the path of the brief (`.claude/run`, or `.codex/run` under Codex)')
-        ->and($codex)->toContain('`pack-context.sh`, `memory-read.sh`, `check-handoff.sh`')
+        ->and($codex)->toContain('`memory-read.sh`, `check-handoff.sh`')
         ->and($codex)->toContain(
             '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
         )

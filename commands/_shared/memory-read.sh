@@ -5,7 +5,7 @@
 #   `rules/compound-engineering/memory.md` *Read protocol* asks the orchestrator to search the code-review memory
 #   before the initial implementation, before the first review round, and before the fix of a Critical finding.
 #   Written as hand steps (query, request, pack, slice, offer, audit) the search was skipped without a trace and
-#   could not run as one command: `pack-context.sh pack` refuses the verdict of `gate-context.sh`, which says that
+#   could not run as one command: `ai-team pack-context pack` refuses the verdict of `ai-team gate-context`, which says that
 #   no context is required. This script performs the whole read for one recipient, writes the slice file, and
 #   records the search. `require` refuses a dispatch that has no record of its search.
 #
@@ -31,7 +31,7 @@
 #
 # What `read` does for each role
 #   1. `composer olympus -- memory query` with the validated terms, as an argv: no shell, no tracker text.
-#   2. `pack-context.sh pack` with a request this script builds itself (classifier `llm`, `learnings` only).
+#   2. `ai-team pack-context pack` with a request this script builds itself (classifier `llm`, `learnings` only).
 #   3. The slice file `<brief>.memory-read-<role>-<phase>-<key>.md`, headed `## Project memory — <role>`.
 #   4. One record line in `<brief>.memory-reads` and one audit line (`memory-read`, or `note` for a failure).
 #   The record is `late` when the dispatch the search serves is already on this run's dispatch ledger: the search ran
@@ -313,7 +313,7 @@ read_role() {
         budget: {max_items: $limit, max_tokens: 1500}, domains: [], reason: ["code-review memory read"]},
       task: {type: "memory-read", description: "", domains: [], symbols: $symbols, paths: $paths}}' >"$request"
   code=0
-  "$HERE/pack-context.sh" pack --request "$request" --candidates "$candidates" --output "$package" >/dev/null 2>&1 || code=$?
+  "$HOME/.local/bin/ai-team" pack-context pack --request "$request" --candidates "$candidates" --output "$package" >/dev/null 2>&1 || code=$?
   if [[ "$code" -ne 0 ]]; then
     record_read "$role" pack-failed '' ''
     return

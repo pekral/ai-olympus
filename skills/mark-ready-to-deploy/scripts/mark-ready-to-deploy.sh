@@ -115,7 +115,7 @@ AUDIT="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-tra
 # shellcheck source=../../code-review-jira/scripts/jira-write-guards.sh
 source "$JIRA_DIR/jira-write-guards.sh"
 
-if ! "$SKILLS_DIR/_shared/assert-current-repo.sh" "$PR_URL" >/dev/null; then
+if ! "$HOME/.local/bin/ai-team" github verify "$PR_URL" >/dev/null; then
   echo "$PROG: $PR_URL failed GitHub API/write-access verification — nothing written." >&2
   exit 4
 fi

@@ -6,7 +6,7 @@ declare(strict_types = 1);
 //
 // Per the project's test-isolation rule a Pest test cannot exec a real .sh, so each script's
 // behavioural proof lives in its own `--self-test` (the precedent is
-// `skills/_shared/assert-current-repo.sh`) and the guards below pin the scenarios those self-tests
+// `skills/_shared/quiet-run-check.sh`) and the guards below pin the scenarios those self-tests
 // are required to cover, plus the wiring that makes the verdicts actually change what a run does.
 
 test('every deterministic orchestration helper is shipped, executable, and self-testing', function (): void {
@@ -272,7 +272,7 @@ test('the deterministic helpers are mapped for Codex, not only for Claude Code',
         // The shared machine gate record (issue #169) runs through the same helpers on Codex.
         expect(codexPackageHelper($toml, 'commands/_shared/run-gate.sh'))->toBe('.codex/commands/_shared/run-gate.sh');
         expect(codexPackageHelper($toml, 'commands/_shared/verify-gate.sh'))->toBe('.codex/commands/_shared/verify-gate.sh');
-        expect($toml)->toContain('`gate-context.sh`');
+        expect($toml)->toContain('`~/.local/bin/ai-team gate-context`');
         expect($toml)->toContain('platform-neutral by construction');
     }
 
@@ -285,51 +285,23 @@ test('the deterministic helpers are mapped for Codex, not only for Claude Code',
 
 test('the context relevance gate decides cheaply and defaults to false', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $gate = (string) file_get_contents($packageDir . '/commands/_shared/gate-context.sh');
+    $gate = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'gate-context']))->mustRun();
+    $verdict = json_decode($gate->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    expect($verdict['context_required'])->toBeFalse()
+        ->and($verdict['budget'])->toBe(['max_items' => 0, 'max_tokens' => 0])
+        ->and($verdict['domains'])->toBe([])
+        ->and($verdict['classifier'])->toBe('deterministic');
 
-    expect($gate)->toContain('context_required');
-    expect($gate)->toContain('confidence');
-    expect($gate)->toContain('domains');
-    expect($gate)->toContain('sources');
-    expect($gate)->toContain('budget');
-    expect($gate)->toContain('reason');
-
-    foreach ([
-        'default outcome skips retrieval with context_required false',
-        'default verdict turns every source off with an empty budget',
-        'ambiguous task without paths, symbols, or labels skips retrieval',
-        'a concrete class in a known domain returns context_required true',
-        'symbol match enables relevant sources and sets domains',
-        'each knowledge source can be enabled or disabled independently',
-        'deterministic detection is preferred over LLM',
-        'insufficient deterministic signals escalate to LLM classification',
-        'budget smaller than available evidence still produces valid verdict',
-        'task type docs or formatting skips retrieval',
-        'quotes and control characters in input still give valid JSON',
-        'mixed-case auth words in keywords map to the security domain',
-        'a class named for a migration still maps to the database domain',
-        'a symbol that maps to no domain escalates to LLM classification',
-        'a documentation label with changed files does not skip retrieval',
-        'reason never carries a caller input value',
-    ] as $label) {
-        expect($gate)->toContain('\'' . $label . '\'');
-    }
-
-    // One vocabulary for the sensitive domains: the gate and the risk classifier source the same
-    // word lists, so a word added for one verdict cannot silently miss the other.
     $classifier = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
 
     foreach (['AUTH_RE', 'DATA_PATH_RE', 'DATA_RE', 'QUEUE_RE'] as $name) {
         $definition = '/^' . $name . '=/m';
         $pattern = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', $name]))->mustRun()->getOutput();
         expect(trim($pattern))->not->toBe('');
-        expect($gate)->not->toMatch($definition);
         expect($classifier)->not->toMatch($definition);
     }
 
-    foreach ([$gate, $classifier] as $script) {
-        expect($script)->toContain('"$HOME/.local/bin/ai-team" vocabulary AUTH_RE');
-    }
+    expect($classifier)->toContain('"$HOME/.local/bin/ai-team" vocabulary AUTH_RE');
 
     $recorder = (string) file_get_contents($packageDir . '/commands/_shared/record-metrics.sh');
     expect($recorder)->toContain('\'context gate counters are stored as counts\'');

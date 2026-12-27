@@ -87,7 +87,7 @@ Host projects set `extra.ai-olympus` in `composer.json`.
 
 A successful GitHub API read of the target repository with write permission is the complete repository and project verification.
 
-1. Take the repository from the user's target or a linked issue or pull request. Run `<skills>/_shared/assert-current-repo.sh <URL|owner/repo>` once per repository in the run.
+1. Take the repository from the user's target or a linked issue or pull request. Run `~/.local/bin/ai-team github verify <URL|owner/repo>` once per repository in the run.
 2. Exit `0` prints the canonical `owner/repo`: the API responded and `permissions.push` is `true`. Record that result in the run context. Every later step and agent uses it for that repository.
 3. Exit `4` means no write permission. Exit `5` means the API verification failed. Invalid input is exit `1`, and a missing `gh` is exit `2`. Every non-zero exit stops work on that repository.
 4. A connected GitHub tool may perform the same repository API read when the CLI is unavailable. It must return `permissions.push: true`; read access or a public repository alone does not qualify. It never replaces a denial or a failed API call.
