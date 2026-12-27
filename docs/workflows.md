@@ -138,7 +138,7 @@ Every `krang` run classifies the task before it dispatches anything, using `comm
 | Stage | Helper | A model runs only when |
 |-------|--------|------------------------|
 | Validation | `run-validation.sh` | a check failed and needs interpreting, or the manifest was invalid or refused |
-| Route planning | `plan-route.sh` | never — the plan is the tier's stage list |
+| Route planning | `~/.local/bin/ai-team route` | never — the plan is the tier's stage list |
 | Completion report | `render-report.sh` | the audience needs real writing (announcement, changelog prose, a language the renderer does not carry) |
 
 The implementer writes a **validation manifest** naming the commands that cover its own diff; the runner executes them without a shell, against an allow-list of project-local tools, and returns a verdict with an explicit `escalate` field. A `FAST` task therefore completes with **one** specialist dispatch.

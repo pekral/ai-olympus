@@ -114,7 +114,7 @@ bash commands/_shared/agentic-vibes.sh install
 bash tests/Installer/agentic-vibes.sh
 ```
 
-Krang reads the stage IDs and role assignments from `plan-route.sh`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for recording and replay.
+Krang reads the stage IDs and role assignments from `~/.local/bin/ai-team route`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for recording and replay.
 
 #### Shared events v1
 

@@ -27,7 +27,7 @@ test('commands own the roster mapping and the moved orchestration protocols', fu
         ->and($contract)->toContain('dispatch `donatello`')
         ->and($contract)->toContain('`leonardo`')
         ->and(is_dir(dirname(__DIR__, 2) . '/commands/_shared/orchestration'))->toBeTrue()
-        ->and(is_file(dirname(__DIR__, 2) . '/commands/_shared/plan-route.sh'))->toBeTrue();
+        ->and(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
 });
 
 test('every public command starts the command-owned root workflow', function (): void {

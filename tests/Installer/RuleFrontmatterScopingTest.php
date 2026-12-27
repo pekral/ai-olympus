@@ -641,7 +641,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // The pre-review conflict handoff adds the guarded waiting-for-author transition.
         // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
         // Re-baselined: ai-team now projects comments from the same ADF-aware Jira loader.
-        'rules/jira/general.md' => '8ef8dd20103deb8cab41b9749816e340bb189572a82b7f62670919617de051cb',
+        'rules/jira/general.md' => 'e0753f254cc14707cf0be6e577e6392fdd78489f71d997d0f741debea54bba72',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

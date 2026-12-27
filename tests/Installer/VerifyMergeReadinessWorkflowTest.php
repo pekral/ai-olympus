@@ -290,14 +290,12 @@ test('verify-merge-readiness reads a JIRA issue as the source and resolves its p
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
 
     expect($skill)->toContain('a JIRA issue key (`PROJ-123`) or a JIRA URL that names one issue key');
-    expect($skill)->toContain('`skills/code-review-jira/scripts/gather-issue-context.sh <KEY|URL>`');
+    expect($skill)->toContain('`~/.local/bin/ai-team issue-context jira <skills>/code-review-jira/scripts/load-issue.sh <KEY|URL>`');
     expect($skill)->toContain('candidate pull requests from `pullRequests[]`');
     expect($skill)->toContain('Keep only open pull requests of the current repository');
     expect($skill)->toContain('On a JIRA source, run it on the resolved pull-request');
 
-    foreach (['gather-issue-context.sh', 'load-issue.sh'] as $script) {
-        expect(is_file($packageDir . '/skills/code-review-jira/scripts/' . $script))->toBeTrue();
-    }
+    expect(is_executable($packageDir . '/skills/code-review-jira/scripts/load-issue.sh'))->toBeTrue();
 });
 
 test('verify-merge-readiness changes only the assignment and leaves every other point to a human decision at the merge', function (): void {

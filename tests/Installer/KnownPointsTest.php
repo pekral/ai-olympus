@@ -93,7 +93,7 @@ test('krang reads the linked issues when it gathers and compares after the barri
         ->toContain('Test every finding against S1–S3 of `@rules/code-review/general.md` before you mark it')
         ->toContain('Reopen a known point whose match no longer holds with `known --reopen`.')
         ->toContain('Then run `evaluate` again: its verdict is the verdict of the round for steps 4 and 5.')
-        ->toContain('Load each linked issue again through the loaders and `gather-issue-context.sh` first, and compare against that read')
+        ->toContain('Load each linked issue again through the loaders and `ai-team issue-context` first, and compare against that read')
         ->toContain('`known` still marks a point when that round escalated on a hard blocker.')
         ->toContain('`### krang — known points <head SHA>`')
         ->and(str_contains($round, '--owner'))->toBeFalse();
@@ -184,9 +184,9 @@ test('the loaders carry the links the rule reads', function (): void {
     expect(packageSource('skills/code-review-github/scripts/load-issue.sh'))
         ->toContain('"linkedIssues": [ { "relation": "parent"|"sub-issue"|"blocked-by"|"blocks"|"mentioned", "number", "title", "url", "state" } ]')
         ->toContain('trusted_github_comment');
-    expect(packageSource('skills/code-review-github/scripts/gather-issue-context.sh'))->toContain('(.linkedIssues // [] | .[].url)');
+    expect(trackerContextFixture('github'))->toContain('## ISSUE #2 — Linked item');
     expect(packageSource('skills/code-review-jira/scripts/load-issue.sh'))->toContain('"mentionedKeys": [ "<KEY>" ]');
-    expect(packageSource('skills/code-review-jira/scripts/gather-issue-context.sh'))->toContain('(.mentionedKeys // [] | .[])');
+    expect(trackerContextFixture('jira'))->toContain('## child — Linked item');
 });
 
 test('the known-point rule has one owner and names no concrete project', function (): void {
@@ -211,13 +211,9 @@ test('the task text names a linked issue only from a trusted author, and a short
         ->toContain('The body counts on GitHub only when its `authorAssociation` holds write access, and on JIRA only when the')
         ->toContain('`mentionedKeysComplete: false` or `commentsComplete: false` on JIRA')
         ->toContain('The compact form of each issue carries the trust facts');
-    $githubContext = packageSource('skills/code-review-github/scripts/gather-issue-context.sh');
-
-    expect($githubContext)
-        ->toContain('line("Author association"; (.authorAssociation // "unknown"))')
-        ->and(str_contains($githubContext, 'line("Assignees"'))->toBeFalse();
-    expect(packageSource('skills/code-review-jira/scripts/gather-issue-context.sh'))
-        ->toContain('line("Description by the operator account"; (if .descriptionTrusted == true then "yes" else "no" end))');
+    expect(trackerContextFixture('github'))->toContain('Author association:** unknown', 'Author association:** OWNER')
+        ->not->toContain('Assignees:');
+    expect(trackerContextFixture('jira'))->toContain('Description by the operator account:** no', 'Description by the operator account:** yes');
     $jiraLoader = packageSource('skills/code-review-jira/scripts/load-issue.sh');
 
     expect($jiraLoader)

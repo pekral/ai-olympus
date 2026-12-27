@@ -205,7 +205,7 @@ test('when forbidden, the session runs every stage of the unchanged route and ev
     'the coverage gate' => ['the coverage gate (`@rules/code-review/review-process.md` *Validation & Coverage Gate*)'],
     'the pre-merge quality gate' => ['the pre-merge quality gate (`@skills/merge-github-pr/SKILL.md` *Pre-merge quality gate*)'],
     'the route' => [
-        '`<commands>/_shared/plan-route.sh` takes no helper-agents input. The'
+        '`~/.local/bin/ai-team route` takes no helper-agents input. The'
         . ' session executes every stage the plan returns for the tier, in the plan order.',
     ],
     'the security floor' => [
@@ -300,8 +300,11 @@ test(
 ]);
 
 test('the route planner takes no helper-agents input', function (): void {
-    expect(packageSource('commands/_shared/plan-route.sh'))->not->toContain('helper-agents')
-        ->and(packageSource('commands/_shared/plan-route.sh'))->not->toContain('helper agents');
+    $process = new Process([TEST_AI_TEAM_BINARY, 'route', '--tier', 'FAST', '--helper-agents', 'no']);
+    $process->run();
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getOutput())->toBe('')
+        ->and($process->getErrorOutput())->toContain('--helper-agents');
 });
 
 test('when helpers are forbidden, one inline reviewer still reports incomplete checks', function (): void {

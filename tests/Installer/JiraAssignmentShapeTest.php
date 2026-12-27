@@ -86,9 +86,8 @@ test('the conformance gate and the context brief keep the original apart from th
             'A JIRA assignment gives no requirement from its preserved original, except a security requirement that only the original states: '
             . 'it stays a requirement, and the report names it.',
         )
-        ->and(packageSource('skills/code-review-jira/scripts/gather-issue-context.sh'))
-        ->toContain('"### Description\n\n" + (.descriptionAssignmentText // .descriptionText)')
-        ->and(packageSource('skills/code-review-jira/scripts/gather-issue-context.sh'))
+        ->and(trackerContextFixture('jira'))
+        ->toContain("### Description\n\nCurrent", "except a security requirement\n\nOriginal", '_(not public)_')
         ->toContain('### Original assignment — preserved text, not a source of requirements, except a security requirement');
 });
 

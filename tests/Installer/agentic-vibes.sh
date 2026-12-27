@@ -27,7 +27,7 @@ test -s .agents/skills/ai-contracts/references/handoff.md
 "$root/.tools/skill-checker" check --fail-on warning .agents/skills/ai-contracts | jq -e '.complete and .summary.skills==1'
 run contracts install "$work/project" codex >/dev/null
 printf '/.agents/\n/.agentic-vibes/\n' >> .git/info/exclude
-bash "$shared/plan-route.sh" --tier FAST --tracker no | jq -e '.plan_id and (.stages | length == 3)'
+"$HOME/.local/bin/ai-team" route --tier FAST --tracker no | jq -e '.plan_id and (.stages | length == 3)'
 run event-context "$base" --tier FAST --tracker no > "$work/context"
 jq -e --arg rev "$head" --arg base "$base" '.revision==$rev and .output.base==$base and .output.version==1 and .output.plan_id' "$work/context"
 jq -nc --slurpfile context "$work/context" '

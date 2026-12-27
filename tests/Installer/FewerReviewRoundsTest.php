@@ -14,9 +14,8 @@ function fewerRoundsFile(string $relativePath): string
  */
 function fewerRoundsPlan(string $arguments): array
 {
-    $planner = dirname(__DIR__, 2) . '/commands/_shared/plan-route.sh';
     /** @var array<string, mixed> $plan */
-    $plan = json_decode((string) shell_exec('bash ' . escapeshellarg($planner) . ' ' . $arguments), associative: true, flags: JSON_THROW_ON_ERROR);
+    $plan = json_decode(nativeRoutePlan($arguments), associative: true, flags: JSON_THROW_ON_ERROR);
 
     return $plan;
 }
@@ -50,7 +49,7 @@ test('the planner prints the loop tier, escalated from round 1 only on CRITICAL 
 ]);
 
 test('the planner self-test pins the loop tier of every tier (issue #599)', function (string $label): void {
-    expect(fewerRoundsFile('commands/_shared/plan-route.sh'))->toContain('\'' . $label . '\'');
+    expect(verifiedRouteScenarios())->toContain($label);
 })->with([
     'CRITICAL escalates every fix and review round from round 1',
     'STANDARD keeps the fix and review rounds at the default tier',
@@ -499,7 +498,6 @@ test('Claude Code and Codex install the same rules, skills, and agent instructio
                 '.codex/commands/_shared/orchestration/review-review-state.inc',
             ],
             ['.claude/command-support/_shared/review-state.sh', '.codex/commands/_shared/review-state.sh'],
-            ['.claude/command-support/_shared/plan-route.sh', '.codex/commands/_shared/plan-route.sh'],
             ['.claude/command-support/_shared/krang-workflow.inc', '.codex/commands/_shared/krang-workflow.inc'],
             ['.claude/agents/donatello.md', '.codex/agent-instructions/donatello.md'],
             ['.claude/agents/leonardo.md', '.codex/agent-instructions/leonardo.md'],
@@ -512,11 +510,11 @@ test('Claude Code and Codex install the same rules, skills, and agent instructio
         }
 
         $markers = [
+            '.claude/command-support/_shared/krang-workflow.inc' => '~/.local/bin/ai-team route --tier',
             '.codex/agent-instructions/donatello.md' => '## Fix round — close the whole class of defect',
             '.codex/agent-instructions/splinter.md' => '- `review depth: light` or `review depth: full` from round 2 on.',
             '.codex/commands/_shared/krang-workflow.inc' => '  - **A `CRITICAL` run is escalated from its first dispatch:**',
             '.codex/commands/_shared/orchestration/review-review-state.inc' => '### From the cap round on, the orchestrator decides',
-            '.codex/commands/_shared/plan-route.sh' => '"$HOME/.local/bin/ai-team" route "$@"',
             '.codex/commands/_shared/review-state.sh' => '$HOME/.local/bin/ai-review-engine',
             '.codex/rules/code-review/review-rounds.md' => '### A light round after a small delta (issue #599)',
             '.codex/rules/compound-engineering/orchestration.md' => '**A `CRITICAL` tier is that evidence, so it escalates from the first dispatch.**',

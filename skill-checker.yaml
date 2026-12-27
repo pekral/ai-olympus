@@ -319,7 +319,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: d186aaf2d8b88c86dfc195869f479703af6f97fec1aeca59f7f8c63e9846282b
+    fingerprint: 11695ba7cb90a80dd49b5a1fc6dd7a95ca1085d8077d868d39e093b0a6fc2b31
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
