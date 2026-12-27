@@ -58,11 +58,10 @@ if [[ "${1:-}" == install ]]; then
     git check-ignore -q -- "$dest" || fail "Ignore $dest before installation."
   done
   work="$(mktemp -d .tools/.install-XXXXXXXX)"
-  cleanup() {
+  trap '
     rm -f -- "$work/archive.zip" "$work/ai-code-graph$suffix" "$work/ai-context-packer$suffix" "$work/previous-graph"
     rmdir "$work"
-  }
-  trap cleanup EXIT
+  ' EXIT
   stage ai-code-graph "$graph_zip" "$graph_bin"
   stage ai-context-packer "$packer_zip" "$packer_bin"
   if [[ -f "$graph" ]]; then cp -p "$graph" "$work/previous-graph"; fi
