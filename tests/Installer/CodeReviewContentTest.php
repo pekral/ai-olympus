@@ -2384,12 +2384,10 @@ function packageSourceFiles(string $packageDir): array
 {
     $paths = [];
 
-    foreach (['src', 'bin'] as $directory) {
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($packageDir . '/' . $directory, FilesystemIterator::SKIP_DOTS));
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($packageDir . '/src', FilesystemIterator::SKIP_DOTS));
 
-        foreach ($iterator as $file) {
-            $paths[] = $file instanceof SplFileInfo && $file->isFile() ? $file->getPathname() : null;
-        }
+    foreach ($iterator as $file) {
+        $paths[] = $file instanceof SplFileInfo && $file->isFile() ? $file->getPathname() : null;
     }
 
     return array_values(array_filter($paths, static fn (?string $path): bool => $path !== null));

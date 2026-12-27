@@ -35,7 +35,8 @@ final class GraphCommand
 
         fwrite(
             STDERR,
-            'Usage: composer olympus -- graph build [--run-dir <dir>] | composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
+            'Usage: composer olympus -- graph build [--run-dir <dir>] | '
+            . 'composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
         );
 
         return 1;
