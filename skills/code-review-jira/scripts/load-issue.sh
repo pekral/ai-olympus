@@ -47,7 +47,7 @@
 #     "devSummary":    { "pullRequestCount", "branchCount", "commitCount", "state", "isStale", "byInstance" } | null,
 #     "pullRequests":  [ { "number", "title", "url", "state", "headRefName", "baseRefName", "isDraft", "mergedAt", "author" } ],
 #     "attachmentSite": "<configured *.atlassian.net site>" | null,
-#     "attachmentsFetch": "skills/code-review-jira/scripts/download-attachments.sh <KEY>" | null
+#     "attachmentsFetch": "~/.local/bin/ai-team download-attachments <skills> jira <KEY>" | null
 #   }
 #
 # Notes:
@@ -91,7 +91,7 @@
 #     arrays, and already-structured objects pass through unchanged. No
 #     site-specific field IDs are hardcoded.
 #   - A file pasted into the description or a comment is stored as an issue attachment, so it is
-#     in `attachments[]` and `download-attachments.sh` downloads it. Its media node renders in the
+#     in `attachments[]` and `~/.local/bin/ai-team download-attachments <skills> jira` downloads it. Its media node renders in the
 #     text as `[attachment: <filename>]` at the place it was pasted. `descriptionMediaRefs[]` and
 #     each comment's `mediaRefs[]` list those nodes; `attachmentId` joins a node to the
 #     `attachments[]` entry by filename, and is null when the filename is missing or not unique.
@@ -99,7 +99,7 @@
 #     The ADF `adfId` is a Media API ID, not the attachment ID.
 #   - `attachmentsFetch` is set when the issue or any subtask has an attachment, and null otherwise.
 #     It is built from the validated key only. It tells a consumer that the content is fetched
-#     through `download-attachments.sh`; rules/jira/general.md *Attachments* owns how, and its value
+#     through `~/.local/bin/ai-team download-attachments <skills> jira`; rules/jira/general.md *Attachments* owns how, and its value
 #     is never executed.
 #   - `devSummary` is a convenience projection derived from
 #     customFields[$JIRA_DEV_SUMMARY_FIELD] (default `customfield_10000`,
@@ -407,9 +407,9 @@ STUB
   check 'a subtask whose comment list failed is reported as incomplete' '.subtasks[0].commentsComplete' 'false'
   check 'subtasks without attachments leave attachmentsFetch null' '.attachmentsFetch' 'null'
   load_case attachments
-  check 'an issue attachment sets attachmentsFetch to the fetch of its key' '.attachmentsFetch' 'skills/code-review-jira/scripts/download-attachments.sh TEST-1'
+  check 'an issue attachment sets attachmentsFetch to the fetch of its key' '.attachmentsFetch' '~/.local/bin/ai-team download-attachments <skills> jira TEST-1'
   load_case subtask-attachments
-  check 'a subtask attachment alone sets attachmentsFetch too' '.attachmentsFetch' 'skills/code-review-jira/scripts/download-attachments.sh TEST-1'
+  check 'a subtask attachment alone sets attachmentsFetch too' '.attachmentsFetch' '~/.local/bin/ai-team download-attachments <skills> jira TEST-1'
   check 'a description without an original block has no original text' '.descriptionOriginalText' 'null'
   load_case original
   check 'the last Original assignment block is the original text' '.descriptionOriginalText' 'Old technical text.'
@@ -546,7 +546,7 @@ resolve_host() {
 
 HOST="$(resolve_host || true)"
 # The attachment download host comes only from the configured site, never from the URL argument:
-# the URL can come from untrusted text, and download-attachments.sh sends the API token to this host.
+# the URL can come from untrusted text, and ~/.local/bin/ai-team download-attachments <skills> jira sends the API token to this host.
 CONTENT_HOST="$(resolve_configured_site || true)"
 CONTENT_HOST="$(printf '%s' "$CONTENT_HOST" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
 if [[ ! "$CONTENT_HOST" =~ ^[a-z0-9][a-z0-9-]*\.atlassian\.net$ ]]; then
@@ -910,7 +910,7 @@ input as $view | input as $commentsResp | input as $subtaskDetails | input as $w
     pullRequests: []
   } + ($desc | description($att; $written[""]))
 | .attachmentsFetch = (if ((.attachments | length) + ([.subtasks[].attachments[]] | length)) > 0
-    then "skills/code-review-jira/scripts/download-attachments.sh " + $key
+    then "~/.local/bin/ai-team download-attachments <skills> jira " + $key
     else null end)
 ')"
 

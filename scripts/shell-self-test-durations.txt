@@ -65,6 +65,5 @@
 2 skills/_shared/check-cr-header.sh scenarios
 1 skills/_shared/contribution-policy.sh
 1 skills/_shared/cr-header.sh
-1 skills/_shared/scan-attachments.sh
 0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh
 0 skills/page-redesign/scripts/render-previews.sh

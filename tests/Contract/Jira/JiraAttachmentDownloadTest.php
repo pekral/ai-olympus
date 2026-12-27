@@ -51,6 +51,9 @@ function createJiraDownloadFixture(): array
     $bin = $directory . '/bin';
 
     mkdir($bin, 0o700, recursive: true);
+    mkdir($directory . '/.local/bin', 0o700, recursive: true);
+    symlink(TEST_AI_TEAM_BINARY, $directory . '/.local/bin/ai-team');
+    symlink(TEST_AI_POLICY_BINARY, $directory . '/.local/bin/ai-agent-policy');
     file_put_contents($bin . '/acli', JIRA_DOWNLOAD_ACLI_SCRIPT);
     file_put_contents($bin . '/curl', JIRA_DOWNLOAD_CURL_SCRIPT);
     chmod($bin . '/acli', 0o700);
@@ -90,7 +93,7 @@ function runJiraDownload(array $fixture, string $site): Process
 {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/download-attachments.sh',
+        TEST_AI_TEAM_BINARY, 'download-attachments', $packageDir . '/skills', 'jira',
         'ACME-1234',
         '--dest',
         $fixture['directory'] . '/out',

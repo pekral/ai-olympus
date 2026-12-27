@@ -118,7 +118,7 @@ function jiraLoaderRequiredBinaries(): array
 {
     return [
         'bash', 'jq', 'sed', 'awk', 'cat', 'grep', 'head', 'dirname',
-        // `download-attachments.sh` and the scan it hands every file to need these as well.
+        // `ai-team download-attachments` and the scan it hands every file to need these as well.
         'base64', 'basename', 'chmod', 'cp', 'file', 'mkdir', 'mktemp', 'mv', 'rm', 'sha256sum', 'shasum', 'tr', 'wc',
     ];
 }
@@ -133,6 +133,9 @@ function createJiraLoaderFixture(bool $withAcli = true): array
     $calls = $directory . '/calls';
 
     mkdir($bin, 0o700, recursive: true);
+    mkdir($directory . '/.local/bin', 0o700, recursive: true);
+    symlink(TEST_AI_TEAM_BINARY, $directory . '/.local/bin/ai-team');
+    symlink(TEST_AI_POLICY_BINARY, $directory . '/.local/bin/ai-agent-policy');
     file_put_contents($calls, '');
 
     foreach (jiraLoaderRequiredBinaries() as $binary) {
@@ -162,6 +165,10 @@ function removeJiraLoaderFixture(array $fixture): void
         }
     }
 
+    unlink($fixture['directory'] . '/.local/bin/ai-team');
+    unlink($fixture['directory'] . '/.local/bin/ai-agent-policy');
+    rmdir($fixture['directory'] . '/.local/bin');
+    rmdir($fixture['directory'] . '/.local');
     unlink($fixture['calls']);
     rmdir($fixture['bin']);
     rmdir($fixture['directory']);
@@ -174,8 +181,11 @@ function removeJiraLoaderFixture(array $fixture): void
 function runJiraLoader(array $fixture, string $argument, array $environment = [], string $script = 'load-issue.sh'): Process
 {
     $packageDir = dirname(__DIR__, 3);
+    $command = $script === 'download-attachments'
+        ? [TEST_AI_TEAM_BINARY, 'download-attachments', $packageDir . '/skills', 'jira']
+        : [$packageDir . '/skills/code-review-jira/scripts/' . $script];
     $process = new Process([
-        $packageDir . '/skills/code-review-jira/scripts/' . $script,
+        ...$command,
         $argument,
     ], $packageDir, [
         'FAKE_ACLI_CALLS' => $fixture['calls'],
@@ -921,8 +931,8 @@ test('attachmentsFetch names the fetch of the resolved key only when the issue o
     removeJiraLoaderFixture($fixture);
 
     expect($fetches)->toBe([
-        'skills/code-review-jira/scripts/download-attachments.sh ACME-1234',
-        'skills/code-review-jira/scripts/download-attachments.sh ACME-1234',
+        '~/.local/bin/ai-team download-attachments <skills> jira ACME-1234',
+        '~/.local/bin/ai-team download-attachments <skills> jira ACME-1234',
         null,
     ]);
 });
@@ -977,7 +987,7 @@ test('the download manifest names the description, comment, or subtask descripti
         'JIRA_API_EMAIL' => 'bot@acme.test',
         'JIRA_API_TOKEN' => 'secret',
         'JIRA_SITE' => 'acme.atlassian.net',
-    ], 'download-attachments.sh');
+    ], 'download-attachments');
 
     $manifest = jiraLoaderSoleDefaultDestManifest($scratch);
     (new Process(['rm', '-rf', $scratch]))->run();
@@ -1021,8 +1031,8 @@ test('a download without --dest writes into a new private folder, never into one
     ];
 
     $exitCodes = [
-        runJiraLoader($fixture, 'ACME-1234', $environment, 'download-attachments.sh')->getExitCode(),
-        runJiraLoader($fixture, 'ACME-1234', $environment, 'download-attachments.sh')->getExitCode(),
+        runJiraLoader($fixture, 'ACME-1234', $environment, 'download-attachments')->getExitCode(),
+        runJiraLoader($fixture, 'ACME-1234', $environment, 'download-attachments')->getExitCode(),
     ];
     $globbed = glob($scratch . '/attachments.*');
     $folders = $globbed === false ? [] : $globbed;

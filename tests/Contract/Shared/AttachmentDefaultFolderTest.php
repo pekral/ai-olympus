@@ -12,6 +12,8 @@ function createAttachmentFolderFixture(): array
     $directory = sys_get_temp_dir() . '/ai-olympus-attachment-folder-' . bin2hex(random_bytes(6));
     $bin = $directory . '/bin';
     mkdir($bin, 0o700, recursive: true);
+    mkdir($directory . '/.local/bin', 0o700, recursive: true);
+    symlink(TEST_AI_POLICY_BINARY, $directory . '/.local/bin/ai-agent-policy');
     mkdir($directory . '/scratch', 0o700);
 
     foreach (['jq', 'file'] as $binary) {
@@ -39,7 +41,7 @@ function runFailedDownloadWithoutDest(array $fixture, string $tracker, string $r
 {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-' . $tracker . '/scripts/download-attachments.sh',
+        TEST_AI_TEAM_BINARY, 'download-attachments', $packageDir . '/skills', $tracker,
         $reference,
     ], $packageDir, [
         'CLAUDE_SCRATCHPAD_DIR' => $fixture['scratch'],
