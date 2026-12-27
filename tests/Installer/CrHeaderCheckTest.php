@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 // The header-line check (issue #238, follow-up of #236). Per the project's test-isolation rule a Pest
 // test cannot exec a real .sh, so the behavioural proof lives in the script's own `--self-test` (the
-// precedent is `<commands>/_shared/check-handoff.sh`). The pins below fix the contract that self-test
+// precedent is `<commands>/_shared/run-validation.sh`). The pins below fix the contract that self-test
 // enforces, the wiring that makes it run in the build, and the publication step that calls the script.
 
 function crHeaderCheckSource(string $relativePath): string

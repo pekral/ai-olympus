@@ -1510,7 +1510,7 @@ test('the summary check and the support comment check read a developer token the
         ),
         'none',
     );
-    $support = ReportCheckRun::over('skills/analyze-support-issue/scripts/check-comment.php', "*Verdikt.*\n" . $text);
+    $support = ReportCheckRun::over([dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'support-comment'], "*Verdikt.*\n" . $text);
 
     expect($summary->getOutput())->toContain('violation: ' . $violation)
         ->and($support->getOutput())->toContain('violation: ' . $violation);

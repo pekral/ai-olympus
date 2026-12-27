@@ -309,7 +309,6 @@ fn visible_review_text_checks_command_names_against_project_paths() {
 #[test]
 fn diagnostic_json_has_a_single_native_encoder() {
     for script in [
-        "commands/_shared/check-handoff.sh",
         "commands/_shared/run-validation.sh",
         "skills/_shared/check-cr-header.sh",
         "skills/_shared/check-pr-body.sh",
@@ -1156,4 +1155,258 @@ fn security_preflight_requires_the_same_revision_and_complete_proof() {
     );
     fs::write(&fingerprint, "d".repeat(40)).unwrap();
     assert!(run().contains("action=dispatch\n"));
+}
+
+#[test]
+fn support_comment_is_validated_before_the_team_renders_jira_adf() {
+    let dir = Project(std::env::temp_dir().join(format!("support-check-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin");
+    let file = dir.0.join("source");
+    let check = || {
+        Command::new(bin.join("ai-review-engine"))
+            .arg("support-comment")
+            .arg(&file)
+            .output()
+            .unwrap()
+    };
+    let missing = check();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot read"));
+    let source = r#"*Aplikace funguje správně — postup v nápovědě chybí.* Nastavení je snadný krok a jiná cesta je nemožná.
+* *Co se děje:* Klient volal z čísla 777123456789 kvůli faktuře 2026100700.
+* *Co udělat teď:* Support — pošle klientovi odpověď níže.
+* *Co zatím nevíme:* Nic, všechno výše je ověřené.
+* *Nápověda:* Článek [Chytrá rozesílka|https://support.example.com/cs/articles/15971707-chytra-rozesilka] tento postup nepopisuje.
+* *Jak jsme to ověřili:* nastavení aplikace; související tiket PROJ-7373.
+*Co odpovědět klientovi:*
+{quote}Dobrý den, the error appears again jen při ručním odeslání.{quote}
+----
+_Analýzu připravil agent pro support. Uvádí jen ověřené informace._"#;
+    fs::write(&file, source).unwrap();
+    let accepted = check();
+    assert!(
+        accepted.status.success() && accepted.stdout.is_empty(),
+        "{accepted:?}"
+    );
+    let rendered = Command::new(bin.join("ai-team"))
+        .arg("wiki-to-adf")
+        .stdin(fs::File::open(&file).unwrap())
+        .output()
+        .unwrap();
+    assert!(rendered.status.success());
+    let json = String::from_utf8(rendered.stdout).unwrap();
+    assert!(!json.contains("{quote}") && !json.contains("TL;DR"));
+    let adf = dir.0.join("adf.json");
+    fs::write(&adf, json).unwrap();
+    assert!(Command::new("jq").args(["-e",r#"[.content[].type]==["paragraph","bulletList","paragraph","blockquote","rule","paragraph"]"#]).arg(&adf).output().unwrap().status.success());
+    fs::write(&file, format!("*Verdikt.*\n{}", "ž".repeat(1490))).unwrap();
+    let too_long = check();
+    assert_eq!(too_long.status.code(), Some(2));
+    assert_eq!(
+        too_long.stdout,
+        b"violation: length: 1501 characters, the limit is 1500\n"
+    );
+    fs::write(&file, "*OK*\nAsi probably {code} {{x}} a3f9c2d41b\n- bad").unwrap();
+    let rejected = check();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert_eq!(rejected.stdout,b"violation: estimate: Asi\nviolation: estimate: probably\nviolation: developer token: {code\nviolation: developer token: {{\nviolation: developer token: a3f9c2d41b\nviolation: format: Markdown: - bad\n");
+}
+
+#[test]
+#[cfg(unix)]
+fn implementation_reconciles_a_lost_create_before_accepting_the_manifest() {
+    let root = Project(std::env::temp_dir().join(format!("handoff-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    let dir = &root.0;
+    let src = dir.join("fake.rs");
+    fs::write(&src,r##"
+use std::{env,fs,io::Write};
+fn main(){
+    let args: Vec<_>=env::args().skip(1).collect();
+    match args[0].as_str(){
+        "api"=>{
+            assert!(args.contains(&"head=acme:codex/issue-42".into()));
+            assert!(args.contains(&"base=master".into()));
+            println!("{}",fs::read_to_string("remote").unwrap_or("[[]]".into()));
+        }
+        "pr"=>{
+            assert_eq!(&args[1..3],["create","--draft"]);
+            assert!(fs::metadata("journal").unwrap().len()>0);
+            writeln!(fs::OpenOptions::new().append(true).create(true).open("creates").unwrap(),"create").unwrap();
+            fs::copy("response","remote").unwrap();
+            std::process::exit(1);
+        }
+        _=>panic!()
+    }
+}"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(src)
+            .arg("-o")
+            .arg(dir.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let path = std::env::join_paths(
+        std::iter::once(dir.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let helpers = std::env::current_dir().unwrap().join("commands/_shared");
+    let run = |args: &[&str], code: i32| {
+        let output = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .current_dir(dir)
+            .env("PATH", &path)
+            .env("AUDIT_TRAIL_ROLE", "donatello")
+            .env("AUDIT_TRAIL_FILE", dir.join("audit"))
+            .arg("implementation-handoff")
+            .arg(&helpers)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+        if code != 0 {
+            assert!(output.stdout.is_empty());
+            return String::from_utf8(output.stderr).unwrap();
+        }
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    fs::write(dir.join("audit"), "").unwrap();
+    fs::create_dir_all(dir.join(".claude/run")).unwrap();
+    let dispatch = ["new-dispatch", ".claude/run/t.md"];
+    assert!(run(&dispatch, 3).contains("no code-review memory search is recorded"));
+    fs::write(dir.join(".claude/run/t.memory-reads"),concat!(r#"{"event":"read","phase":"implementation","role":"donatello","key":"initial","status":"none","slice":null}"#,"\n")).unwrap();
+    let id = run(&dispatch, 0);
+    assert_eq!(id.len(), 32);
+    let sha = "a".repeat(40);
+    let response=r#"[[{"number":42,"state":"open","html_url":"https://github.com/acme/app/pull/42","head":{"ref":"codex/issue-42","sha":"SHA","repo":{"full_name":"acme/app"}},"base":{"ref":"master","repo":{"full_name":"acme/app"}}}]]"#.replace("SHA",&sha);
+    fs::write(dir.join("response"), &response).unwrap();
+    fs::write(dir.join("body"), "Body").unwrap();
+    let recover = ["recover-pr", "journal", "acme/app"];
+    assert_eq!(run(&recover, 0), r#"{"status":"fresh"}"#);
+    let mut open = [
+        "open-pr",
+        "journal",
+        "acme/app",
+        "acme/app",
+        "codex/issue-42",
+        "master",
+        "Title",
+        "body",
+    ];
+    assert!(run(&open, 3).contains("keep the journal"));
+    let recovered = run(&recover, 0);
+    assert!(recovered.contains("https://github.com/acme/app/pull/42") && recovered.contains(&sha));
+    open[4] = "codex/retry";
+    assert_eq!(run(&open, 0), recovered);
+    fs::write(dir.join("manifest"), format!(r#"{{"head_sha":"{sha}"}}"#)).unwrap();
+    fs::write(dir.join("result"),format!(r#"{{"version":1,"status":"completed","pr":"https://github.com/acme/app/pull/42","sha":"{sha}","validation":"manifest","dispatch":"{id}"}}"#)).unwrap();
+    let accept = ["accept", "result", &id, "journal", "acme/app", "manifest"];
+    assert!(run(&accept, 0).contains("completed"));
+    assert!(
+        run(
+            &[
+                "accept",
+                "result",
+                &run(&dispatch, 0),
+                "journal",
+                "acme/app",
+                "manifest"
+            ],
+            3
+        )
+        .contains("dispatch mismatch")
+    );
+    fs::write(dir.join("remote"), response.replace(&sha, &"b".repeat(40))).unwrap();
+    assert!(run(&accept, 3).contains("does not match the current PR head"));
+    fs::remove_file(dir.join("remote")).unwrap();
+    assert!(run(&open, 3).contains("PR creation outcome is unresolved"));
+    assert_eq!(fs::read_to_string(dir.join("creates")).unwrap(), "create\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn role_handoffs_keep_evidence_external_and_verify_the_ledger() {
+    let root = Project(std::env::temp_dir().join(format!("handoff-audit-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    let dir = &root.0;
+    std::os::unix::fs::symlink("/usr/bin/false", dir.join("gh")).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(dir.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let ledger = dir.join("ledger");
+    let file = dir.join("result");
+    let run = |role: &str, args: &[&str], code: i32| {
+        let result = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .env("PATH", &path)
+            .arg("check-handoff")
+            .arg(std::env::current_dir().unwrap().join("commands/_shared"))
+            .args(["--file", "result", "--role", role])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    fs::write(&file, "{").unwrap();
+    assert!(run("reporting", &[], 3).contains("handoff is not valid JSON"));
+    run("invalid", &[], 1);
+    fs::write(&file, r#"{"status":"blocked","notes":"two words"}"#).unwrap();
+    assert!(run("reporting", &[], 0).contains("\"budget\": 600"));
+    assert!(run("reporting", &["--budget", "2"], 3).contains("3 prose words"));
+    run("reporting", &["--budget", "3"], 0);
+    assert!(run("review", &[], 3).contains("missing required key: findings"));
+    let audit = ["--audit-file", "ledger"];
+    fs::write(
+        &ledger,
+        "donatello|2026-11-11T10:00:00Z|external-write|git push origin feature|ok\n",
+    )
+    .unwrap();
+    run("reporting", &audit, 0);
+    std::os::unix::fs::symlink("/usr/bin/false", dir.join("git")).unwrap();
+    assert!(
+        run(
+            "reporting",
+            &["--audit-file", "ledger", "--audit-branch", "feature"],
+            3
+        )
+        .contains("audit trail not verified: ")
+    );
+    assert!(
+        run(
+            "reporting",
+            &["--audit-file", "ledger", "--audit-branch", "missing"],
+            3
+        )
+        .contains("audit trail not verified: the remote head of origin/missing")
+    );
+    assert!(
+        run(
+            "reporting",
+            &["--audit-file", "ledger", "--audit-pr", "5"],
+            3
+        )
+        .contains("audit trail not verified: ")
+    );
+    fs::write(
+        &ledger,
+        "2026-11-11T10:00:00Z|donatello|external-write|git push origin feature|ok\n",
+    )
+    .unwrap();
+    assert!(run("reporting", &audit, 3).contains("audit trail: "));
+    fs::write(
+        &file,
+        r#"{"status":"completed","notes":["diff --git a b","PASS tests/Foo"]}"#,
+    )
+    .unwrap();
+    let report = run("reporting", &[], 3);
+    assert!(
+        report.contains("reference the artifact path instead")
+            && report.contains("reference the log path instead")
+    );
 }
