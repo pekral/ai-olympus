@@ -17,7 +17,7 @@ test('CI runs the same project-local Skill Checker as composer in a standalone j
     expect($composer['scripts']['fix'])->not->toContain('@skill-check-fix');
 });
 
-test('the pinned Skill Checker stays local to the development checkout', function (): void {
+test('the distribution includes the pinned Skill Checker installer and excludes local tools', function (): void {
     $packageDir = dirname(__DIR__, 2);
     /** @var array{archive: array{exclude: list<string>}, scripts: array<string, list<string>>} $composer */
     $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
@@ -34,12 +34,17 @@ test('the pinned Skill Checker stays local to the development checkout', functio
     foreach (['darwin', 'linux', 'windows'] as $platform) {
         foreach (['amd64', 'arm64'] as $architecture) {
             expect($installer)->toMatch('/' . $platform . '_' . $architecture . '\) expected=[a-f0-9]{64} ;;/');
+            expect($installer)->toMatch('/' . $platform . '_' . $architecture . '\) binary=[a-f0-9]{64} ;;/');
         }
     }
 
     expect((string) file_get_contents($packageDir . '/.tools/.gitignore'))->toContain('/skill-checker', '/skill-checker.exe');
 
-    foreach (['/.tools', '/install-skill-checker.sh', '/skill-checker.yaml'] as $path) {
+    expect($composer['scripts']['skill-check'][0])->toBe('sh install-skill-checker.sh --ensure');
+    expect($exportIgnored)->not->toContain('/install-skill-checker.sh export-ignore');
+    expect($composer['archive']['exclude'])->not->toContain('/install-skill-checker.sh');
+
+    foreach (['/.tools', '/skill-checker.yaml'] as $path) {
         expect($exportIgnored)->toContain($path . ' export-ignore');
         expect($composer['archive']['exclude'])->toContain($path);
     }

@@ -40,7 +40,7 @@ test('Composer keeps the built-in tools available when installing offline', func
         ob_end_clean();
 
         expect($status)->toBe(0)
-            ->and($stderr)->toContain('Built-in tools remain available', 'AI Instruction Checker unavailable')
+            ->and($stderr)->toContain('Built-in tools remain available', 'AI Instruction Checker unavailable', 'Skill Checker unavailable')
             ->and($root . '/.codex/commands/_shared/context-tools.sh')->toBeFile()
             ->and($root . '/.tools')->not->toBeDirectory();
     } finally {

@@ -67,6 +67,7 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
         $installers = [
             'AI Instruction Checker unavailable.' => ['sh', __DIR__ . '/../install-instruction-checker.sh', '--ensure'],
             'Native context tools unavailable. Built-in tools remain available.' => ['bash', __DIR__ . '/../commands/_shared/context-tools.sh', 'ensure'],
+            'Skill Checker unavailable.' => ['sh', __DIR__ . '/../install-skill-checker.sh', '--ensure'],
         ];
 
         foreach ($installers as $warning => $command) {

@@ -145,6 +145,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Verify safe Skill Checker upgrades
+        run: sh tests/Installer/skill-checker.sh
       - name: Install project-local Skill Checker
         run: sh install-skill-checker.sh
       - name: Verify installed Skill Checker
@@ -228,17 +230,21 @@ jobs:
           composer install --no-dev --prefer-dist --no-interaction --no-progress
           tools=vendor/pekral/ai-olympus/commands/_shared/context-tools.sh
           checker=./.tools/ai-instruction-checker
+          skill=./.tools/skill-checker
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
+          test "$("$skill" --version)" = "skill-checker 0.1.0"
           bash "$tools" status
           if [[ "${{ matrix.php }}" == 8.4 ]]; then
             echo '/custom' >.tools/.gitignore
             printf 'stale' >.tools/ai-context-packer
             printf 'stale' >"$checker"
+            printf stale >"$skill"
             composer update --lock --no-dev --no-interaction --no-progress
             test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
+            test "$("$skill" --version)" = "skill-checker 0.1.0"
             bash "$tools" status
             test "$(cat .tools/.gitignore)" = /custom
-            printf '/ai-code-graph\n/ai-context-packer\n/ai-instruction-checker\n' >>.tools/.gitignore
+            printf '/ai-code-graph\n/ai-context-packer\n/ai-instruction-checker\n/skill-checker\n' >>.tools/.gitignore
           fi
           (
             helper="$PWD/$tools"
@@ -255,19 +261,23 @@ jobs:
           git check-ignore -q .tools/ai-code-graph
           git check-ignore -q .tools/ai-context-packer
           git check-ignore -q "$checker"
+          git check-ignore -q "$skill"
           if [[ "${{ matrix.php }}" == 8.4 ]]; then
-            rm .tools/ai-code-graph "$checker"
+            rm .tools/ai-code-graph "$checker" "$skill"
             composer install --no-dev --no-interaction --no-progress
             test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
+            test "$("$skill" --version)" = "skill-checker 0.1.0"
             bash "$tools" status
             printf 'stale' >.tools/ai-context-packer
             printf 'stale' >"$checker"
+            printf stale >"$skill"
           fi
           composer check-platform-reqs --no-dev
           test ! -e vendor/bin/ai-olympus
           test ! -e vendor/bin/cockpit
           composer olympus -- install --force
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
+          test "$("$skill" --version)" = "skill-checker 0.1.0"
           bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
@@ -294,9 +304,10 @@ jobs:
           test ! -f "$HOME/.claude/settings.json"
           rm .claude/skills/resolve-issue/SKILL.md
           composer config --json extra.ai-olympus.auto-install true
-          rm .tools/ai-context-packer "$checker"
+          rm .tools/ai-context-packer "$checker" "$skill"
           composer update --lock --no-dev --no-interaction --no-progress
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
+          test "$("$skill" --version)" = "skill-checker 0.1.0"
           bash "$tools" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test ! -f "$HOME/.claude/settings.json"
