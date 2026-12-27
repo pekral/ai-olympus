@@ -12,7 +12,7 @@
 #   while a resolved Moderate finding needs the configured recurrence threshold and window. `propose` states a refusal
 #   (`below-moderate`, `not-recurring`, or `unresolved`) when the gate does not hold.
 #   A candidate of type `memory` needs no human approval: it awaits `memory-write`, and krang writes the entry with
-#   `ai-olympus memory add`. A human rejection (the proposal issue closed as not planned) still suppresses it.
+#   `composer olympus -- memory add`. A human rejection (the proposal issue closed as not planned) still suppresses it.
 #   Every other target type keeps the recurrence thresholds of analyze-recurrence.sh.
 #
 #   The states, the history record, the trusted facts, and the limits are written once, in
@@ -38,7 +38,7 @@
 #   --reason    the reason of a rejection. It is stored as data and never interpreted.
 #   --pr        the pull request that brought the approved change to the default branch, read through the tracker
 #               loader. Any merge strategy counts, a rebase merge included.
-#   written     krang records, after `ai-olympus memory add` exits 0, that it wrote the entry of a `memory`
+#   written     krang records, after `composer olympus -- memory add` exits 0, that it wrote the entry of a `memory`
 #               candidate. --digest is the digest of the current proposal and --slug is the cause_key of the key, cut
 #               to 90 characters, then `-` and the first 8 characters of the digest. The state becomes `promoted`.
 #
@@ -572,7 +572,7 @@ cmd_promote() {
   local state
   state="$(key_state "$TMP" "$key")"
   [[ "$state" != null ]] || fail 4 'only an approved candidate is promoted'
-  jq -e '.candidate.target_type != "memory"' <<<"$state" >/dev/null || fail 4 'a memory candidate is written by krang with ai-olympus memory add, never promoted by a pull request'
+  jq -e '.candidate.target_type != "memory"' <<<"$state" >/dev/null || fail 4 'a memory candidate is written by krang with composer olympus -- memory add, never promoted by a pull request'
   jq -e '.state == "approved"' <<<"$state" >/dev/null || fail 4 'only an approved candidate is promoted'
 
   # The pull request decides, not one of its commits: a rebase merge puts the target change in any of them.
@@ -976,14 +976,14 @@ EOF
   run 'a single resolved Critical finding is proposed as a rule' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mem.md"
   check 'a single resolved Critical finding is no candidate of another target than the memory' "$(jq -e '.status == "none" and .reason == "not-eligible" and .occurrences == 1' "$tmp/out" >/dev/null && [[ ! -e "$proj/$D3/promotion.jsonl" && ! -e "$tmp/mem.md" ]] && echo 0 || echo 1)"
 
-  # A memory candidate needs no approval: krang writes the entry with `ai-olympus memory add`, and no pull request promotes it.
+  # A memory candidate needs no approval: krang writes the entry with `composer olympus -- memory add`, and no pull request promotes it.
   analysis mem-lesson '.target.type = "memory" | .target.path = ".claude/run/code-review-memory.sqlite" | .target.knowledge = [{path: "rules/php/core-standards.md", coverage: "none", note: "It names no lock."}]'
   run 'a memory candidate is proposed' 0 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mem.md"
   check 'a single resolved Critical finding gives a memory candidate at its first occurrence, with the SQLite store as target' "$(jq -e --arg k "$KMEM" '.status == "ready" and .key == $k and .state == "candidate" and .awaiting == "memory-write" and .tasks == 1 and (.evidence | length) == 1' "$tmp/out" >/dev/null && grep -q '^- Path: ` .claude/run/code-review-memory.sqlite `$' "$tmp/mem.md" && grep -q '^- Type: Code-review memory$' "$tmp/mem.md" && grep -q 'one resolved Critical code-review finding' "$tmp/mem.md" && echo 0 || echo 1)"
   run 'a memory candidate is approved by the instruction' 4 decide --dir "$D3" --key "$KMEM" --decision approve --fact instruction
   check 'a memory candidate needs no approval and the refusal says so' "$(grep -q 'a memory candidate needs no approval' "$tmp/err" && ! grep -q '"event":"approved"' "$proj/$D3/promotion.jsonl" && echo 0 || echo 1)"
   run 'a memory candidate is promoted by a pull request' 4 promote --dir "$D3" --key "$KMEM" --pr https://github.com/acme/shop/pull/99
-  check 'a pull request never promotes a memory candidate and the refusal names krang' "$(grep -q 'written by krang with ai-olympus memory add' "$tmp/err" && echo 0 || echo 1)"
+  check 'a pull request never promotes a memory candidate and the refusal names krang' "$(grep -q 'written by krang with composer olympus -- memory add' "$tmp/err" && echo 0 || echo 1)"
   analysis mem-lesson '.target.type = "memory" | .target.path = "docs/memory/PROJECT_MEMORY.md" | .target.knowledge = [{path: "rules/php/core-standards.md", coverage: "none", note: "It names no lock."}]'
   run 'a memory candidate that targets the Markdown file is proposed' 4 propose --dir "$D3" --analysis "$tmp/a.json" --out "$tmp/mem2.md"
   check 'the Markdown memory file is no write target of the lifecycle' "$([[ ! -e "$tmp/mem2.md" ]] && echo 0 || echo 1)"

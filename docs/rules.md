@@ -129,5 +129,5 @@ baseline above; the three below are scoped to the surface they protect.
 
 ---
 
-Upgrading from the older `.mdc` rules: run `vendor/bin/ai-olympus install --force --prune` to
+Upgrading from the older `.mdc` rules: run `composer olympus -- install --force --prune` to
 remove the obsolete installed files. The package ships `.md` rules.

@@ -5,8 +5,6 @@ declare(strict_types = 1);
 namespace Pekral\AiOlympus;
 
 /**
- * Renders the `ai-olympus stats` summary from the local metrics store.
- *
  * The report exists to answer the three tuning questions a single run cannot:
  * whether STANDARD is too eager (its reviews find nothing), whether FAST is too
  * eager (its runs keep escalating), and whether model escalation is rising

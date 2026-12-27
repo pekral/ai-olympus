@@ -295,7 +295,9 @@ test(
             ->toContain('- **Only a resolved finding counts.**')
             ->toContain('- **The first resolved occurrence is enough.**')
             ->toContain('`propose` with a `memory` target prints `{"status":"none","reason":"below-moderate"}`')
-            ->toContain('A candidate of type `memory` is never promoted by a pull request: `promote` exits `4` and names `ai-olympus memory add`.')
+            ->toContain(
+                'A candidate of type `memory` is never promoted by a pull request: `promote` exits `4` and names `composer olympus -- memory add`.',
+            )
             ->toContain('| Occurrences | `promotion.min-occurrences` | 3 | at least 2 |')
             ->toContain('| Distinct tasks | `promotion.min-distinct-tasks` | 2 | at least 2 |')
             ->toContain('| `memory` | `.claude/run/code-review-memory.sqlite`, `.codex/run/code-review-memory.sqlite` |');

@@ -80,12 +80,12 @@ final class Installer
     private static function showHelp(): int
     {
         echo "Usage:\n";
-        echo "  vendor/bin/ai-olympus install [--force] [--symlink] [--prune] [--global] [--prune-global]\n";
+        echo "  composer olympus -- install [--force] [--symlink] [--prune] [--global] [--prune-global]\n";
         echo "                                 [--allow-bundled-scripts] [--allow-subagent-writes] [--deny-network-bash]\n";
         echo "                                 [--disable-co-author-attribution]\n\n";
-        echo "  vendor/bin/ai-olympus stats [--last=7d|30d|all]\n";
-        echo "  vendor/bin/ai-olympus graph build | graph query <path|class|symbol>\n";
-        echo '  vendor/bin/ai-olympus memory migrate | memory add --entry <file.json> '
+        echo "  composer olympus -- stats [--last=7d|30d|all]\n";
+        echo "  composer olympus -- graph build | graph query <path|class|symbol>\n";
+        echo '  composer olympus -- memory migrate | memory add --entry <file.json> '
             . '| memory query --role <role> [--path <p> --symbol <s>] '
             . '[--category <category> --cause-key <cause-key>] | memory paths [--update <old>=<new>] '
             . '| memory stats [--offer <slug>...] [--use <slug>...]...' . "\n\n";

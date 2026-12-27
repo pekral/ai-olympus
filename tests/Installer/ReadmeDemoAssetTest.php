@@ -141,10 +141,10 @@ test('the README first screen leads with the value statement, the replay of a fi
         ->toContain('https://github.com/pekral/ai-olympus/pull/916')
         ->toContain('https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298')
         ->toContain('composer require pekral/ai-olympus:')
-        ->toContain('vendor/bin/ai-olympus install --force')
+        ->toContain('composer olympus -- install --force')
         ->and($afterWhy)->toContain('## Documentation');
 
-    $afterInstall = trim((string) preg_replace('~^.*?vendor/bin/ai-olympus install --force\n```~s', '', $fromDemo, 1));
+    $afterInstall = trim((string) preg_replace('~^.*?composer olympus -- install --force\n```~s', '', $fromDemo, 1));
 
     expect($afterInstall)->toStartWith('This needs PHP 8.2 or newer')
         ->and(preg_match('~^#{2,6} ~m', $afterInstall))->toBe(0)

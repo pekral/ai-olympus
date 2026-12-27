@@ -7,16 +7,34 @@ namespace Pekral\AiOlympus;
 use Composer\Composer;
 use Composer\EventDispatcher\EventSubscriberInterface;
 use Composer\IO\IOInterface;
+use Composer\Plugin\Capability\CommandProvider;
+use Composer\Plugin\Capable;
 use Composer\Plugin\PluginInterface;
 use Composer\Script\ScriptEvents;
 
 /**
  * @codeCoverageIgnore
  */
-final class ComposerPlugin implements EventSubscriberInterface, PluginInterface
+final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberInterface, PluginInterface
 {
 
     private ?Composer $composer = null;
+
+    /**
+     * @return array<class-string, class-string>
+     */
+    public function getCapabilities(): array
+    {
+        return [CommandProvider::class => self::class];
+    }
+
+    /**
+     * @return list<\Pekral\AiOlympus\OlympusCommand>
+     */
+    public function getCommands(): array
+    {
+        return [new OlympusCommand()];
+    }
 
     public function activate(Composer $composer, IOInterface $io): void
     {

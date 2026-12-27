@@ -17,8 +17,8 @@ AI Olympus helps Laravel and PHP teams turn an issue into a reviewed and tested 
 ## Installation
 
 ```bash
-composer require pekral/ai-olympus:0.6.9 --dev
-vendor/bin/ai-olympus install --force
+composer require pekral/ai-olympus:dev-master --dev
+composer olympus -- install --force
 ```
 
 This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
@@ -185,7 +185,7 @@ From the second round of a review-and-fix loop, `leonardo` raises only new Criti
 Resolved Critical and recurring Moderate code-review findings are kept in a per-user, git-ignored SQLite database (`.claude/run/code-review-memory.sqlite`, or `.codex/run/` under Codex). `krang` reads at most three role- and path-matched lessons before initial implementation and the first review, or for a Critical remediation; an unavailable or empty memory changes no dispatch. `krang` is the only writer: it adds one short TL;DR entry for each lesson that clears the write bar, with no human approval, and lists every entry in its report. The installer never creates or deletes it.
 
 ```bash
-vendor/bin/ai-olympus memory migrate
+composer olympus -- memory migrate
 ```
 
 `memory migrate` moves the entries of `docs/memory/PROJECT_MEMORY.md` into the database once. `memory paths` lists stored paths that are no longer files; `memory paths --update old/path.php=new/path.php` applies the operator-confirmed one-to-one mapping and never removes a lesson. It does not follow a split or a deleted file automatically. `memory stats` reports actual lesson offers, confirmed use, and 60-day removal candidates; it never deletes a lesson. Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory. The `memory` subcommands and `graph` are described in [`docs/workflows.md`](docs/workflows.md).
@@ -216,7 +216,7 @@ Run `composer instruction-check` to check the source instructions and agents. Co
 
 ## Upgrading
 
-Review the [changelog](CHANGELOG.md) before changing the version constraint, save local customizations, and refresh the installed files with `--force --prune` after the update. During `0.x`, a new minor version may change workflow behaviour or installer options. A project upgraded from a release that always installed skills globally clears the old home copies once with `vendor/bin/ai-olympus install --prune-global`, which deletes them by name, immediately and without a backup. See [versions and upgrades](docs/installation.md#versions-and-upgrades) and [where skills are installed](docs/installation.md#where-skills-are-installed).
+Review the [changelog](CHANGELOG.md) before changing the version constraint, save local customizations, and refresh the installed files with `--force --prune` after the update. During `0.x`, a new minor version may change workflow behaviour or installer options. A project upgraded from a release that always installed skills globally clears the old home copies once with `composer olympus -- install --prune-global`, which deletes them by name, immediately and without a backup. See [versions and upgrades](docs/installation.md#versions-and-upgrades) and [where skills are installed](docs/installation.md#where-skills-are-installed).
 
 ## Changelog
 

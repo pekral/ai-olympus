@@ -5,8 +5,6 @@ declare(strict_types = 1);
 namespace Pekral\AiOlympus;
 
 /**
- * The `ai-olympus stats` command.
- *
  * Lives beside the installer rather than inside it: the installer synchronises
  * files, this reads a local metrics store, and the two share nothing but the
  * CLI entry point.

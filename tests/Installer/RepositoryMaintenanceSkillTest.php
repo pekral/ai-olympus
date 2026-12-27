@@ -71,7 +71,12 @@ test('the installed maintenance skill generates and applies only a reviewed patc
             ];
         }
 
-        $installer = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/bin/ai-olympus', 'install'], $root);
+        $installer = new Process([
+            PHP_BINARY,
+            '-r',
+            'require $argv[1]; exit(Pekral\\AiOlympus\\Installer::run(["ai-olympus", "install"]));',
+            dirname(__DIR__, 2) . '/vendor/autoload.php',
+        ], $root);
         $installer->mustRun();
         expect($root . '/.claude/skills/repository-maintenance/SKILL.md')->toBeFile()
             ->and($root . '/.agents/skills/repository-maintenance/SKILL.md')->toBeFile();

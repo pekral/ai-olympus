@@ -2918,7 +2918,7 @@ self_test_low_risk_paths() {
   local blocked_path
   for blocked_path in 'rules/git/general.php' 'agents/krang.php' 'commands/_shared/classify-risk.sh' 'codex/agents/a.php' \
     '.ai/guidelines/core.php' '.claude/settings.php' '.codex/config.php' '.github/workflows/ci.php' '.github/actions/setup/action.yml' \
-    'commands/do-it.md' '.agents/skills/x/SKILL.md' 'bin/ai-olympus' '.claude-plugin/marketplace.json' '.mcp.json' \
+    'commands/do-it.md' '.agents/skills/x/SKILL.md' 'bin/example' '.claude-plugin/marketplace.json' '.mcp.json' \
     'CLAUDE.md' 'AGENTS.md' 'CLAUDE.local.md' 'AGENTS.override.md' 'GEMINI.md' '.github/copilot-instructions.md' \
     'docs/x y/CLAUDE.md' 'packages/my app/AGENTS.md' 'docs/agent-guide.md' 'docs/guide.md' 'README.md' 'Rules/Git/General.php' \
     'phpunit.xml' 'phpstan.neon' 'rector.php' 'ruleset.xml' 'pint.json' 'composer.json' 'composer.lock' 'package.json' '.gitattributes'; do

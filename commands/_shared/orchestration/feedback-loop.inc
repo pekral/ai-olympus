@@ -1,6 +1,6 @@
 # Feedback loop — from a repeated review finding to an enforced safeguard
 
-Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `composer olympus -- memory` commands below apply only to the fallback.
 
 Apply the work contract in `@skills/code-review/references/feedback-loop.md` for its input, evidence and output requirements.
 
@@ -22,7 +22,7 @@ This file is the one contract that connects the earlier phases of the recurring-
 | Review the safeguard | `leonardo`, through the ordinary review | `@skills/code-review/references/specialized-reviews.md` | A review comment |
 | Merge the safeguard | A human, or the merge chain the user asked for | `@skills/merge-github-pr/SKILL.md` | Nothing new |
 | Mark a promotion candidate promoted | `krang`, in a feedback-analysis run | `promote-learning.sh promote` | One record in the promotion history |
-| Write a `memory` candidate that clears the write bar | `krang`, in a feedback-analysis run | `ai-olympus memory add` | One entry in the code-review memory database |
+| Write a `memory` candidate that clears the write bar | `krang`, in a feedback-analysis run | `composer olympus -- memory add` | One entry in the code-review memory database |
 
 The reviewer (`leonardo`) stays read-only and writes no record. `krang` coordinates and decides. It implements nothing, and `leonardo` stays read-only: it changes no source, rule, test, or CI file. No agent commits, publishes, or merges a safeguard outside the gates that already exist.
 
@@ -79,7 +79,7 @@ The user asks for it by name: to analyse the recurring review findings, or to pr
         1. Check that the SHA-256 of that file (`sha256sum`, or `shasum -a 256`) equals the `digest` that `status` reports for the candidate. A missing file or another digest: skip the candidate, write nothing, and report it.
         2. Apply the dedupe and supersede step of `@rules/compound-engineering/memory.md` *Write protocol*.
         3. Write `${BRIEF%.md}.memory-entry.json` from the `Change:` block of the `## Promotion target` section of that file (*Writing the analysis* step 3 gives its shape), as a draft that `krang` words under *The text is `krang`'s own* of that *Write protocol*.
-        4. In one Bash call, `krang` runs `ai-olympus memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record --target "code-review memory: ai-olympus memory add <slug>" --status $?`, so the audit line records the real exit status of the add.
+        4. In one Bash call, `krang` runs `composer olympus -- memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record --target "code-review memory: composer olympus -- memory add <slug>" --status $?`, so the audit line records the real exit status of the add.
       - **The fields.** The `slug` is the `slug` that `status` reports for the candidate: the `cause_key` of the key, cut to 90 characters, then `-`, then the first 8 characters of the digest. The `source` is the proposal issue URL, and `added` is today's date.
       - **The record.** After `memory add` exits `0`, run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`. The state becomes `promoted`, so no later run writes the entry again. A refusal for an existing slug means that an earlier run wrote this text and did not record it: run `written` and report the entry as found already written. A changed proposal has another digest, so its own slug. After the `written` record the key is `promoted`, and `propose` renders no new proposal for it. An entry that an earlier text wrote stays in the database, because no command removes an entry.
       - **The close.** After `written` exits `0`, the proposal issue has done its work: no run implements it, and an open issue with the `Resolve_by_AI` label stays in the selection of `commands/_shared/krang-workflow.inc` step 1 and stops `donatello` `Blocked` every time. So `krang` closes the issue at the `url` of the lookup as completed, as the last step for that candidate:
@@ -126,7 +126,7 @@ The feedback-analysis run never applies `Resolve_by_AI`, and `create-issue` leav
 - Recording and analysing write local files only. They need no consent row.
 - Filing a proposal, and refreshing its `prevention-proposal` comment, are **L1** for `krang` in a feedback-analysis run that the user asked for. The request is the ask. No other run files a proposal.
 - A promotion candidate is a proposal with a `target`, and it is filed the same way. Recording a decision or a promotion writes the local history only.
-- Writing a `memory` candidate with `ai-olympus memory add` is a local write to the git-ignored memory database. It is **L1** for `krang` and needs no human approval: `krang` decides under *The write bar* of `commands/_shared/orchestration/learning-promotion.inc`, and the report lists every entry it wrote (`@rules/compound-engineering/memory.md` *Write protocol*).
+- Writing a `memory` candidate with `composer olympus -- memory add` is a local write to the git-ignored memory database. It is **L1** for `krang` and needs no human approval: `krang` decides under *The write bar* of `commands/_shared/orchestration/learning-promotion.inc`, and the report lists every entry it wrote (`@rules/compound-engineering/memory.md` *Write protocol*).
 - Closing the proposal issue of a written `memory` candidate as completed, with one `agent-note` comment that names the slug, is **L1** for `krang`. The completed write is the ask. It closes no other issue.
 - Applying `Resolve_by_AI` to a proposal, closing it as not planned, implementing it, and merging it are not part of the run. The first three follow *Approval*, and the merge stays **L2**.
 

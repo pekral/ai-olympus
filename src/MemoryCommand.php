@@ -19,12 +19,12 @@ final class MemoryCommand
 
     private const REMOVAL_CANDIDATE_DAYS = 60;
 
-    private const USAGE = 'Usage: ai-olympus memory migrate [--source <file.md>] [--run-dir <dir>]'
-        . ' | ai-olympus memory add --entry <file.json> [--run-dir <dir>]'
-        . ' | ai-olympus memory query --role <role> [--path <p> | --symbol <s>]...'
+    private const USAGE = 'Usage: composer olympus -- memory migrate [--source <file.md>] [--run-dir <dir>]'
+        . ' | composer olympus -- memory add --entry <file.json> [--run-dir <dir>]'
+        . ' | composer olympus -- memory query --role <role> [--path <p> | --symbol <s>]...'
         . ' [--category <category> --cause-key <cause-key>] [--limit <n>] [--run-dir <dir>]'
-        . ' | ai-olympus memory paths [--update <old>=<new>]... [--run-dir <dir>]'
-        . ' | ai-olympus memory stats [--offer <slug>...] [--use <slug>...] [--run-dir <dir>]';
+        . ' | composer olympus -- memory paths [--update <old>=<new>]... [--run-dir <dir>]'
+        . ' | composer olympus -- memory stats [--offer <slug>...] [--use <slug>...] [--run-dir <dir>]';
 
     /**
      * @param array<int, string> $argv

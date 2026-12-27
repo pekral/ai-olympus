@@ -48,7 +48,7 @@
 #   `key` is optional: the retriever sets one shared key on items that state the
 #   same fact in different words. Without it, the normalised text is the key.
 #
-# Graph slices (written by `ai-olympus graph query <symbol> --limit <n>`, one per symbol)
+# Graph slices (written by `composer olympus -- graph query <symbol> --limit <n>`, one per symbol)
 #   The retriever asks the graph first and passes each slice with --graph-slice.
 #   The script builds the graph items itself, so a candidates file never carries
 #   one and a candidate can never claim the `graph` source. Each file the slice
@@ -58,7 +58,7 @@
 #   score. A search candidate for the same file merges with it, so the item's
 #   `sources` shows both paths that found it. The slice limit is the gate's
 #   budget.max_items, so the slice is cut by the same budget as the package.
-#   --run-dir names the run directory `ai-olympus graph build --run-dir` wrote
+#   --run-dir names the run directory `composer olympus -- graph build --run-dir` wrote
 #   the graph to, `.claude/run` by default and `.codex/run` under Codex, so the
 #   location check below reads the graph file the graph command wrote.
 #   --graph-slice is absent when the graph step did not run: the package then
@@ -210,11 +210,11 @@ CANDIDATES_FILTER='
     and ((.key // "") | type == "string" and length <= 200)))
 '
 
-# The run directory `ai-olympus graph build` writes the graph file to by default (src/GraphCommand.php DEFAULT_RUN_DIRECTORY).
+# The run directory `composer olympus -- graph build` writes the graph file to by default (src/GraphCommand.php DEFAULT_RUN_DIRECTORY).
 GRAPH_RUN_DIR='.claude/run'
 GRAPH_PATH=''
 
-# One graph slice, as `ai-olympus graph query` prints it.
+# One graph slice, as `composer olympus -- graph query` prints it.
 # shellcheck disable=SC2016
 GRAPH_SLICE_FILTER='
   type == "object"

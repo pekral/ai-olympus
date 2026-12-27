@@ -352,7 +352,7 @@ test('the help text advertises the stats command', function (): void {
     $output = (string) ob_get_clean();
 
     expect($exitCode)->toBe(0);
-    expect($output)->toContain('ai-olympus stats [--last=7d|30d|all]');
+    expect($output)->toContain('composer olympus -- stats [--last=7d|30d|all]');
     expect($output)->toContain('Summarise local orchestration metrics');
 });
 

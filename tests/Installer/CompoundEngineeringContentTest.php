@@ -326,7 +326,7 @@ test('CLAUDE.md and AGENTS.md point to the code-review memory and call the Markd
         $content = (string) file_get_contents($packageDir . '/' . $file);
 
         expect($content)->toContain('per-user, git-ignored SQLite database');
-        expect($content)->toContain('ai-olympus memory migrate');
+        expect($content)->toContain('composer olympus -- memory migrate');
         expect($content)->toContain('docs/memory/PROJECT_MEMORY.md');
     }
 });
@@ -636,7 +636,7 @@ test(
         expect($rule)->toContain('**Dedupe and supersede before the write.**');
         expect($rule)->toContain('Neither does exploit detail.');
         expect($rule)->toContain('**Every write leaves an audit line and a report line.**');
-        expect($rule)->toContain('`ai-olympus memory add --entry <file> [--run-dir <dir>]`');
+        expect($rule)->toContain('`composer olympus -- memory add --entry <file> [--run-dir <dir>]`');
         expect($rule)->toContain('The insert is one SQLite transaction, so a concurrent write is safe.');
         expect($rule)->toContain('No compaction runs on the database: the limits keep every entry short at the write.');
         expect($rule)->toContain('A secret and personal data never enter an entry.');
@@ -660,7 +660,7 @@ test(
         );
         expect($rule)->toContain('does not trigger a read on its own');
         expect($rule)->toContain(
-            '`ai-olympus memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… '
+            '`composer olympus -- memory query --role <the role that fixes the finding> --path <p>… --symbol <s>… '
             . '[--category <category> --cause-key <cause_key>] [--limit <n>] [--run-dir <dir>]`',
         );
         expect($rule)->toContain('It builds the query only from the paths and symbols of that finding');

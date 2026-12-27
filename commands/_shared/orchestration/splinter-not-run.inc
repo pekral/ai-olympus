@@ -4,7 +4,7 @@ Extracted from `commands/_shared/krang-workflow.inc` so the orchestrator does no
 
 The merge section is `@rules/code-review/review-process.md` *Merging the `splinter` view into the one CR comment*.
 
-A `splinter` that is `Blocked`, unregistered, or without `Clean` leaves the round not converged: outside a review-only run stop `Blocked` with the blocker and the remediation `vendor/bin/ai-olympus install` (`--force` for a kept modified old `splinter` copy). A review-only run states the not-run line of that merge section.
+A `splinter` that is `Blocked`, unregistered, or without `Clean` leaves the round not converged: outside a review-only run stop `Blocked` with the blocker and the remediation `composer olympus -- install` (`--force` for a kept modified old `splinter` copy). A review-only run states the not-run line of that merge section.
 
 ## The security lenses go back to `leonardo` for that round (issue #763)
 

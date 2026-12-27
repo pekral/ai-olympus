@@ -149,7 +149,7 @@ When the caller passes a **shared brief path** (`.claude/run/<source-slug>.md`),
 
 ## Registration dependency
 
-`raphael` is dispatchable only after the installer copies `agents/raphael.md` to `.claude/agents/` (`vendor/bin/ai-olympus install`). Until then it is a documented future step. Document this dependency in any handoff that references it.
+`raphael` is dispatchable only after the installer copies `agents/raphael.md` to `.claude/agents/` (`composer olympus -- install`). Until then it is a documented future step. Document this dependency in any handoff that references it.
 
 ## Voice
 

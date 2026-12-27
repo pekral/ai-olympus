@@ -1,6 +1,6 @@
 # Learning promotion — from a repeated learning to permanent knowledge, with a human in between
 
-Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `ai-olympus memory` commands below apply only to the fallback.
+Follow *Automatic AI Agent Memory* in `@rules/compound-engineering/memory.md` for storage. Use the helper without a run flag. When the read contains `agent_run`, use AI Agent Memory for confirmations and promotions. Direct `composer olympus -- memory` commands below apply only to the fallback.
 
 Apply the work contract in `@skills/code-review/references/learning-promotion.md` for its input, evidence and output requirements.
 
@@ -79,7 +79,7 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 
 ## Promotion
 
-A candidate of type `memory` is never promoted by a pull request: `promote` exits `4` and names `ai-olympus memory add`. `krang` writes the entry (*Permanent knowledge*) once the candidate clears *The write bar*, and the state stays `candidate` with `awaiting: "memory-write"` until `krang` runs `promote-learning.sh written --dir <dir> --key <key> --digest <digest> --slug <slug>`. That command appends a `written` record and moves the state to `promoted`. It refuses a digest that is not the digest of the current proposal, and a slug that is not the `cause_key` of the key, cut to 90 characters, then `-` and the first 8 characters of that digest. `status` reports that slug for the candidate.
+A candidate of type `memory` is never promoted by a pull request: `promote` exits `4` and names `composer olympus -- memory add`. `krang` writes the entry (*Permanent knowledge*) once the candidate clears *The write bar*, and the state stays `candidate` with `awaiting: "memory-write"` until `krang` runs `promote-learning.sh written --dir <dir> --key <key> --digest <digest> --slug <slug>`. That command appends a `written` record and moves the state to `promoted`. It refuses a digest that is not the digest of the current proposal, and a slug that is not the `cause_key` of the key, cut to 90 characters, then `-` and the first 8 characters of that digest. `status` reports that slug for the candidate.
 
 A refusal of `memory add` for an existing slug means that an earlier run wrote this text and did not record it, so `krang` records it and reports the entry as found already written (`feedback-loop.md` step 5). A changed proposal has another digest, so it has its own slug and its own write. After the `written` record `propose` renders no new proposal for the key, as for any promoted key.
 
@@ -104,4 +104,4 @@ Apply the bounded contract in `@skills/code-review/references/learning-promotion
 
 No command of the lifecycle writes `rules/`, `skills/`, `agents/`, `codex/`, `AGENTS.md`, `CLAUDE.md`, or the code-review memory database, and no command commits, pushes, or merges. After the approval, the ordinary pipeline implements the proposal: `donatello` opens a Draft pull request under `commands/_shared/orchestration/safeguard-implementation.inc`, `leonardo` reviews it, and the merge stays **L2**.
 
-A candidate of type `memory` is the exception: `donatello` stops on it (`safeguard-implementation.md` *Approval first*), and no pull request carries it. A memory target is written through the *Write protocol* of `@rules/compound-engineering/memory.md`: `krang` runs `ai-olympus memory add` with the TL;DR entry (lesson, rule, one evidence pointer) that the proposal names, after *The write bar* holds. No other agent writes it.
+A candidate of type `memory` is the exception: `donatello` stops on it (`safeguard-implementation.md` *Approval first*), and no pull request carries it. A memory target is written through the *Write protocol* of `@rules/compound-engineering/memory.md`: `krang` runs `composer olympus -- memory add` with the TL;DR entry (lesson, rule, one evidence pointer) that the proposal names, after *The write bar* holds. No other agent writes it.

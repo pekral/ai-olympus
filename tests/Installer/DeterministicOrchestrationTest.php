@@ -269,7 +269,7 @@ test('krang records the run metrics that make the next tuning decision evidence-
 
     expect($krang)->toContain('<commands>/_shared/record-metrics.sh');
     expect($krang)->toContain('It writes counts only — never source, diffs, prompts, tracker text, branch names, or URLs');
-    expect($krang)->toContain('ai-olympus stats --last=7d');
+    expect($krang)->toContain('composer olympus -- stats --last=7d');
 });
 
 test('krang may run the context relevance gate it is told to run first', function (): void {
