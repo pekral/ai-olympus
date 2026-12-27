@@ -133,7 +133,9 @@ AI Quality Gate runs AI Test Integrity on the requested range and AI Agent Evals
 
 For compatible manifest tiers, the Olympus gate adapter passes the validated arguments to AI Quality Gate and checks its private evidence. Keep using `run-gate.sh` and `verify-gate.sh`. Olympus owns the machine locks and its existing record format. Project-local executables require the Olympus runner because the native gate rejects binaries inside the checkout.
 
-`composer olympus -- stats --run=ID` uses AI Agent Metrics for per-agent and overall totals. The windowed PHP report keeps the Olympus review and context counters. The native stats adapter imports the local Olympus JSONL stream into a private SQLite store. Repeated imports check the existing prefix. Never edit or truncate an imported stream. Keep each independent stream in its own `AI_OLYMPUS_HOME`.
+`composer olympus -- stats --last=7d` reads orchestration counters directly from the Olympus JSONL log. AI Agent Metrics skips truncated lines and keeps missing counters distinct from zero. The report does not import data into SQLite. `composer olympus -- stats --run=ID` selects the matching agent events and aggregates them in a temporary SQLite store. Keep independent streams in separate `AI_OLYMPUS_HOME` directories.
+
+The separate `ai-team stats` command imports the local stream into a persistent private SQLite store. Repeated imports verify the previously imported prefix. Never edit or truncate an imported stream.
 
 The optional Claude and Codex skill bundles the 12 [AI Contracts templates](https://github.com/agentic-vibes/ai-contracts/tree/93829a16bbe4496d0926401a7fe10b78c268aefa/contracts) and their MIT license. Inspect the plan before installing into a trusted project. AI Agent Installer owns only this bundle. Composer still manages Olympus itself.
 

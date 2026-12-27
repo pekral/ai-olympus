@@ -112,11 +112,6 @@ suppress:
     fingerprint: 5d245cac4ce0d36eaa98e714deb23e3898ec2ec0a6b154cd8d014e842af94a58
     reason: "GATE_HELD_LOCKS records directories only after successful mkdir. Release walks those acquired locks in reverse order."
   - id: SEC_RISKY_COMMAND
-    path: commands/_shared/observe-low-risk-merge.sh
-    line: 216
-    fingerprint: bc30b3bee9c3749c6281c33b61951f0e69581346fbb8803f91b8782edac30ba8
-    reason: "The self-test assigns SELF_TEST_TMP from mktemp before installing its EXIT handler."
-  - id: SEC_RISKY_COMMAND
     path: commands/_shared/plan-parallel.sh
     line: 534
     fingerprint: b5593491aec118e9cc6a9429c5349dd267ccaf6dda49ba80fe7cf2374e5468e1

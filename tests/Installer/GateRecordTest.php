@@ -353,7 +353,7 @@ test('every agent and skill in the issue table uses the gate scripts', function 
         '`0` skip the dispatch and record `gate skipped — record <path> valid for tree <tree>` in the brief.',
     );
     expect($read('agents/leonardo.md'))->toContain('You never run the gate: when `run-gate.sh` wrote a record, cite its tree and record path');
-    expect($read('commands/_shared/record-metrics.sh'))->toContain('--gate-record)');
+    expect($read('commands/_shared/record-metrics.sh'))->toContain('--gate-record "$tmp/gate-full.json" --gate-record "$tmp/gate-pr.json"');
     expect($read('commands/_shared/record-metrics.sh'))->toContain('\'gate durations are summed, never copied\'');
     expect($read('rules/git/general.md'))->toContain('**One gate run per tree, shared by every agent.**');
 });

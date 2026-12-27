@@ -236,7 +236,12 @@ function recordInstalledReviewMetrics(string $directory, string $consumer, int $
 
 test('review state and derived metrics use the same canonical jq modules in every distribution', function (): void {
     $engine = getenv('HOME') . '/.local/bin/ai-review-engine';
-    $seedEngine = static function (string $home) use ($engine): void {
+    $metrics = getenv('HOME') . '/.local/share/ai-olympus/bin/ai-agent-metrics';
+    $seedEngine = static function (string $home) use ($engine, $metrics): void {
+        installerEnsureDirectory($home . '/.local/share/ai-olympus/bin');
+        $recorder = $home . '/.local/share/ai-olympus/bin/ai-agent-metrics';
+        expect(copy($metrics, $recorder))->toBeTrue();
+        expect(chmod($recorder, 0700))->toBeTrue();
         installerEnsureDirectory($home . '/.local/bin');
         $target = $home . '/.local/bin/ai-review-engine';
         expect(copy($engine, $target))->toBeTrue();
