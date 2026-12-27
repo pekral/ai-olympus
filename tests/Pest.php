@@ -6,6 +6,9 @@ use Pekral\AiOlympus\Installer;
 use Symfony\Component\Process\Process;
 use Tests\Support\StderrCapture;
 
+// A fixture can change HOME without changing the location of the installed executable.
+define('TEST_AI_TEAM_BINARY', (getenv('HOME') ?: getenv('USERPROFILE')) . '/.local/bin/ai-team');
+
 function installerEnsureDirectory(string $directory): void
 {
     if (is_dir($directory)) {
@@ -376,7 +379,7 @@ function globalSkillsRunInstall(array $arguments, ?callable $seedHome, callable 
 
         chdir($root);
         ob_start();
-        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run([...['ai-olympus', 'install'], ...$arguments]));
+        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run([...['ai-olympus', 'install'], ...$arguments], TEST_AI_TEAM_BINARY));
         $output = (string) ob_get_clean();
 
         $assert(['home' => $home, 'root' => $root, 'exitCode' => $exitCode, 'output' => $output, 'stderr' => $stderr]);

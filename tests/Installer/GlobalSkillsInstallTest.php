@@ -106,7 +106,7 @@ test('install --global reports no effect when neither HOME nor USERPROFILE is se
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install', '--global']);
+        Installer::run(['ai-olympus', 'install', '--global'], TEST_AI_TEAM_BINARY);
         $output = (string) ob_get_clean();
 
         // Claiming a home install that never happened would misreport where the skills landed.
@@ -176,7 +176,7 @@ function globalSkillsProjectInstall(string $root): array
 
     try {
         ob_start();
-        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'install']));
+        [$exitCode, $stderr] = StderrCapture::run(static fn (): int => Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY));
         ob_end_clean();
     } finally {
         chdir($cwd !== false ? $cwd : $root);

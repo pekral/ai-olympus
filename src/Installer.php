@@ -12,7 +12,7 @@ final class Installer
     /**
      * @param array<int, string> $argv
      */
-    public static function run(array $argv): int
+    public static function run(array $argv, ?string $teamBinary = null): int
     {
         $normalizedArgv = InstallerPath::normalizeCliArguments($argv);
         $command = $normalizedArgv[1] ?? 'help';
@@ -34,7 +34,7 @@ final class Installer
                 return 1;
             }
 
-            return self::install(array_slice($normalizedArgv, 2));
+            return self::install(array_slice($normalizedArgv, 2), $teamBinary);
         } catch (InstallerFailure $exception) {
             fwrite(STDERR, $exception->getMessage() . PHP_EOL);
 
@@ -99,10 +99,9 @@ final class Installer
     /**
      * @param list<string> $arguments
      */
-    private static function install(array $arguments): int
+    private static function install(array $arguments, ?string $binary): int
     {
-        $home = $_SERVER['HOME'] ?? $_SERVER['USERPROFILE'] ?? '';
-        $binary = (is_string($home) ? $home : '') . '/.local/bin/ai-team';
+        $binary ??= (getenv('HOME') ?: getenv('USERPROFILE')) . '/.local/bin/ai-team';
         $command = [$binary, 'deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...$arguments];
         $process = new Process($command, env: ['HOME' => getenv('HOME'), 'USERPROFILE' => getenv('USERPROFILE')], timeout: null);
         $status = $process->run();

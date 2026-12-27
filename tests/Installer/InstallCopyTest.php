@@ -324,7 +324,7 @@ test('install copies skills to the project target directory', function (): void 
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install']);
+        Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         ob_end_clean();
 
         foreach ([$root . '/.claude/skills', $root . '/.agents/skills'] as $targetDir) {
@@ -424,7 +424,7 @@ test('install copies all files to every rule, skill, agent, and command director
     try {
         chdir($root);
         ob_start();
-        $exitCode = Installer::run(['ai-olympus', 'install']);
+        $exitCode = Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         $output = ob_get_clean();
 
         expect($exitCode)->toBe(0);
@@ -787,7 +787,7 @@ test('installer never installs the per-project memory file into a target project
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install']);
+        Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         ob_end_clean();
 
         foreach (['.cursor', '.claude', '.codex'] as $editorDir) {
