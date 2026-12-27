@@ -1,8 +1,10 @@
 # Round-bound browser scenarios
 
-For a selected browser walkthrough, the orchestrator owns one private plan for the bound head and round. It lists every assignment scenario, acceptance criterion, and affected screen in fixed order as `{id, scenario, channel, input}`. Row text is one line; a rendered Markdown table writes a literal pipe as `&#124;`. The same plan goes to the reviewer, tester, reporter, and delayed publisher. A combined input stays one row and one browser action.
+For a selected browser walkthrough, the orchestrator owns one private plan for the bound head and round. It lists every assignment scenario, acceptance criterion, and affected screen in fixed order as `{id, scenario, channel, input}`. Row text is one line; a rendered Markdown table writes a literal pipe as `&#124;`. The same plan goes to the reviewer, tester, reporter, and delayed publisher. A combined input stays one row and one browser action, except the sequence row of *Combine the rules that change the same stored state*.
 
 A scenario `id` matches `^[a-z][a-z0-9-]*$`.
+
+**Combine the rules that change the same stored state.** When the change has two or more rules that add, repeat, evict, or remove a stored record, the plan gets at least one row that runs them in one sequence. A row for each rule alone is not enough. Example: fill a list to its cap, repeat the oldest record, add one more, then check that the repeated record is still there. The expected result comes from the assignment, never from the description of the solution. This row is one scenario with several ordered actions: write the ordered steps in `input` and the expected result in `scenario`, and add no other key.
 
 **Leave out logging that no local or test environment shows.** The plan gets no row for a part that only logs, monitors, or reports an error and that neither the local nor the test environment shows, for example a Bugsnag report that the application sends only in production. A row that combines it with other behavior keeps only that behavior. A part the assignment requires, or one with a security risk, is judged from the code and the tests instead (`@rules/code-review/general.md` *Logging that no local or test environment shows is not reported*).
 
