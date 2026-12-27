@@ -65,6 +65,9 @@ GATE_TIER_COMMANDS=()
 GATE_FRESH_COMMANDS=()
 GATE_FRESH_RESULTS='[]'
 GATE_FRESH_LOG=''
+GATE_QUALITY_REPORT=''
+GATE_QUALITY_USED=0
+GATE_QUALITY_POLICY=''
 GATE_LOCK=''
 GATE_HELD_LOCKS=()
 GATE_HELD_UNITS=' '
@@ -258,6 +261,79 @@ gate_fingerprint() {
     '{php: $php, lockfiles: $lockfiles, manifest_env: $env}'
 }
 
+# AI Quality Gate only accepts executables outside the checkout. The project
+# manifest remains the trusted source for argv. A vendor/bin command therefore
+# keeps the established direct executor instead of smuggling it through a shell.
+# Returns 0 when a native policy was written, 1 when the manifest is not
+# compatible, and 2 when the installed native tool cannot be used.
+gate_quality_policy() {
+  local tier="$1" policy command executable index=0 check_ids='[]' env='[]' fingerprint
+  for command in "${GATE_TIER_COMMANDS[@]}" ${GATE_FRESH_COMMANDS[@]+"${GATE_FRESH_COMMANDS[@]}"}; do
+    executable="$(validate_command "$command" | sed -n '1p')" || return 1
+    [[ "$executable" != vendor/bin/* && "$executable" != artisan ]] || return 1
+  done
+  [[ -x "$HOME/.local/bin/ai-quality-gate" ]] || return 2
+
+  policy="$(mktemp "${TMPDIR:-/tmp}/ai-olympus-quality-gate.XXXXXX")" || return 2
+  GATE_TEMP_FILES+=("$policy")
+  fingerprint="$(printf '%s' "$(gate_fingerprint)" | gate_sha256 -)" || return 2
+  for command in "${PROJECT_ENV[@]+"${PROJECT_ENV[@]}"}"; do
+    env="$(printf '%s' "$env" | jq -c --arg item "${command%%=*}" '. + [$item]')"
+  done
+  {
+    printf 'version = 1\ntoolchain = "ai-olympus-gate-record-%s"\nenvironment = %s\n[tiers]\n' "$fingerprint" "$env"
+    for command in "${GATE_TIER_COMMANDS[@]}"; do
+      check_ids="$(printf '%s' "$check_ids" | jq -c --arg id "cache-$index" '. + [$id]')"
+      index=$((index + 1))
+    done
+    for command in "${GATE_FRESH_COMMANDS[@]}"; do
+      check_ids="$(printf '%s' "$check_ids" | jq -c --arg id "fresh-$index" '. + [$id]')"
+      index=$((index + 1))
+    done
+    printf '%s = %s\n' "$tier" "$check_ids"
+    index=0
+    for command in "${GATE_TIER_COMMANDS[@]}"; do
+      printf '\n[checks.cache-%s]\nargv = ' "$index"
+      validate_command "$command" | jq -R . | jq -sc .
+      printf 'cwd = "."\ntimeout_seconds = 3600\nkind = "cacheable"\n'
+      index=$((index + 1))
+    done
+    for command in "${GATE_FRESH_COMMANDS[@]}"; do
+      printf '\n[checks.fresh-%s]\nargv = ' "$index"
+      validate_command "$command" | jq -R . | jq -sc .
+      printf 'cwd = "."\ntimeout_seconds = 3600\nkind = "fresh"\n'
+      index=$((index + 1))
+    done
+  } >"$policy" || return 2
+  GATE_QUALITY_POLICY="$policy"
+  return 0
+}
+
+# The native tool owns its private, revision-bound evidence. Its JSON report is
+# copied into the Olympus evidence log so the existing record remains readable
+# by installed callers. A failed native verdict never falls back to the shell
+# runner.
+gate_quality() {
+  local operation="$1" tier="$2" revision="$3" code=0 fresh='[]'
+  gate_quality_policy "$tier" || return $?
+  GATE_QUALITY_REPORT="$("$HOME/.local/bin/ai-quality-gate" "$operation" --policy "$GATE_QUALITY_POLICY" \
+    --tier "$tier" --rev "$revision" --format json)" || code=$?
+  # Only an unsupported manifest can select the compatibility executor.
+  [[ "$code" == 0 || "$code" == 11 ]] || return 2
+  jq -e --arg rev "$revision" --argjson code "$code" '
+    .version==1 and .exit==$code and
+    (if $code==0 then .verdict=="valid" and .data.target.commit==$rev and .data.fresh_passed==true
+     else .verdict=="failed" end)' <<<"$GATE_QUALITY_REPORT" >/dev/null || return 2
+  if [[ "${#GATE_FRESH_COMMANDS[@]}" -gt 0 ]]; then
+    fresh="$(printf '%s\n' "${GATE_FRESH_COMMANDS[@]}" | jq -R . | jq -sc .)" || return 2
+  fi
+  GATE_FRESH_RESULTS="$(jq -c --argjson commands "$fresh" '
+    [(.data.fresh // []) | to_entries[] | {command:$commands[.key],exit_code:(.value.exit // 1)}]
+  ' <<<"$GATE_QUALITY_REPORT")" || return 2
+  GATE_QUALITY_USED=1
+  return "$code"
+}
+
 # The one acceptance test for a record. `verify-gate.sh` calls it, and so does
 # `run-gate.sh` before it takes a finished run's result over — a second test
 # would be a second definition of "valid".
@@ -330,6 +406,21 @@ gate_check_record() {
     return 11
   fi
 
+  if jq -e '.quality_gate == "ai-quality-gate"' "$record" >/dev/null 2>&1; then
+    local quality_status=0
+    local revision="${3:-$(git rev-parse --verify HEAD)}"
+    [[ "$(jq -r '.head' "$record")" == "$revision" ]] || { GATE_REASON='stale: native gate revision changed'; return 12; }
+    gate_quality verify "$tier" "$revision" || quality_status=$?
+    if [[ "$quality_status" -ne 0 ]]; then
+      if [[ "$quality_status" -eq 11 ]]; then
+        GATE_REASON='failed: AI Quality Gate rejected its native evidence'
+        return 11
+      fi
+      GATE_REASON='stale: AI Quality Gate cannot verify its native evidence'
+      return 12
+    fi
+  fi
+
   GATE_REASON="valid: the $tier gate passed on tree $tree"
   return 0
 }
@@ -340,6 +431,10 @@ gate_check_record() {
 #   returns 0 every fresh command passed, 11 one failed
 gate_run_fresh() {
   local tier="$1" tree="$2" command status tmp
+  if [[ "$GATE_QUALITY_USED" == 1 ]]; then
+    jq -e '.verdict=="valid"' <<<"$GATE_QUALITY_REPORT" >/dev/null || return 11
+    return 0
+  fi
   GATE_FRESH_RESULTS='[]'
   GATE_FRESH_LOG=''
   [[ "${#GATE_FRESH_COMMANDS[@]}" -gt 0 ]] || return 0

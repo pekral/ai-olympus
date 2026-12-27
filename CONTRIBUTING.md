@@ -97,19 +97,22 @@ Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before r
 
 ```bash
 bash commands/_shared/agentic-vibes.sh install
+sh install-skill-checker.sh
 bash tests/Installer/agentic-vibes.sh
 ```
 
-Krang reads the stage IDs and role assignments from `plan-route.sh`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for a replay. A trusted runner records one event per observed stage in `olympus.jsonl`, then records `complete`. Use the [Evals event format](https://github.com/agentic-vibes/ai-agent-evals), task `olympus`, one opaque run ID and the full HEAD commit. Keep the trace outside the clean checkout. Only a single pass on one revision fits this format. See the integration test for an example.
+Krang reads the stage IDs and role assignments from `plan-route.sh`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for a replay. A trusted runner records one event per observed stage in `olympus.jsonl`, then records `complete` with the original router ID in `output.plan_id`. Use the [Evals event format](https://github.com/agentic-vibes/ai-agent-evals), task `olympus`, one opaque run ID and the full HEAD commit. Keep the trace outside the clean checkout. Only a single pass on one revision fits this format. See the integration test for an example.
 
 ```bash
 bash commands/_shared/agentic-vibes.sh replay origin/master /private/path/to/traces --tier STANDARD
 bash commands/_shared/agentic-vibes.sh stats
 ```
 
-AI Quality Gate runs AI Test Integrity on the requested range and AI Agent Evals on the recorded events. Inspect candidates with `~/.local/bin/ai-test-integrity scan --base origin/master --head HEAD`. A replay failure requires investigation. Only the normal review and CI workflow can authorize a merge. Olympus retains its PNG fixture checks and the extra checks for changes without review.
+AI Quality Gate runs AI Test Integrity on the requested range and AI Agent Evals on the recorded events. Inspect candidates with `~/.local/bin/ai-test-integrity scan --base origin/master --head HEAD`. A replay failure requires investigation. Only the normal review and CI workflow can authorize a merge. The normal integrity scan reads native findings for text changes. Olympus retains the checks for binary fixtures, renamed tests, Composer scripts, spaced Pest calls and changes without review.
 
-Stats imports the local Olympus JSONL stream into a private SQLite store. Repeated imports check the existing prefix. Never edit or truncate an imported stream. Keep each independent stream in its own `AI_OLYMPUS_HOME`.
+For compatible manifest tiers, the Olympus gate adapter passes the validated arguments to AI Quality Gate and checks its private evidence. Keep using `run-gate.sh` and `verify-gate.sh`. Olympus owns the machine locks and its existing record format. Project-local executables require the Olympus runner because the native gate rejects binaries inside the checkout.
+
+`composer olympus -- stats --run=ID` uses AI Agent Metrics for per-agent and overall totals. The windowed PHP report keeps the Olympus review and context counters. The native stats adapter imports the local Olympus JSONL stream into a private SQLite store. Repeated imports check the existing prefix. Never edit or truncate an imported stream. Keep each independent stream in its own `AI_OLYMPUS_HOME`.
 
 The optional Claude and Codex skill bundles the 12 [AI Contracts templates](https://github.com/agentic-vibes/ai-contracts/tree/93829a16bbe4496d0926401a7fe10b78c268aefa/contracts) and their MIT license. Inspect the plan before installing into a trusted project. AI Agent Installer owns only this bundle. Composer still manages Olympus itself.
 

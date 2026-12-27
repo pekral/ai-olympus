@@ -8,7 +8,7 @@ Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-s
 
 AI Olympus integrates and tests the Agentic Vibes components. Krang orchestrates them. Before adding or changing Bash logic, check the released tools in https://github.com/agentic-vibes. Replace overlapping local implementations with the upstream tool. Keep adapters limited to Olympus role names, data formats, installation and checks the tool cannot express. Record those gaps and cover them with integration tests. Never retry a blocked or failed verdict with a weaker implementation.
 
-Use `commands/_shared/agentic-vibes.sh` for setup, contract bundles and replay. Preserve the revision, plan and runner observations across handoffs. Run `bash tests/Installer/agentic-vibes.sh` after changing component boundaries. Replay evidence never authorizes publication or merge.
+Use `<commands>/_shared/agentic-vibes.sh` for setup, contract bundles and replay. Preserve the revision, plan and runner observations across handoffs. Run `bash tests/Installer/agentic-vibes.sh` after changing component boundaries. Replay evidence never authorizes publication or merge.
 
 ## Codex integration
 

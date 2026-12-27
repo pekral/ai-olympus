@@ -25,9 +25,7 @@ This needs PHP 8.2 or newer and Composer 2. `--force` replaces the rules, skills
 
 Krang uses AI Agent Router for stage selection. Install the six [Agentic Vibes](https://github.com/agentic-vibes) CLIs once per account from a trusted checkout. The installer verifies the release archives and leaves existing tools in place. It requires Bash, curl, unzip and SHA-256 support. The adapters use jq.
 
-```bash
-bash vendor/pekral/ai-olympus/commands/_shared/agentic-vibes.sh install
-```
+Run `bash vendor/pekral/ai-olympus/commands/_shared/agentic-vibes.sh install`.
 
 In this repository, omit `vendor/pekral/ai-olympus/`. See [Krang component tests](CONTRIBUTING.md#krang-component-tests) for contracts, replay and metrics.
 

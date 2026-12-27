@@ -9,7 +9,7 @@ const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 const label = s => typeof s === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(s) &&
   !/^(?:gh[pousr]_|github_pat_|sk-|AKIA)/i.test(s);
-const quantities = ['input', 'output', 'cached', 'microUSD'];
+const {execFileSync} = require('node:child_process');
 
 function clean(e) {
   if (![e.run, e.id, e.agent, e.model, e.phase].every(label) ||
@@ -34,15 +34,21 @@ function record(event) {
 }
 
 function totals(rows) {
-  const sum = f => rows.reduce((a,r) => a + f(r), 0);
-  const result = {calls:rows.length, retries:sum(r => Number(r.attempt > 1)),
-    iterations:new Set(rows.map(r => r.iteration)).size,
-    agentMs:sum(r => r.end-r.start), estimates:sum(r => Number(r.priceSource !== null)),
-    failed:sum(r => Number(r.outcome === 'failed')), cancelled:sum(r => Number(r.outcome === 'cancelled'))};
-  for (const key of quantities) {
-    result[key] = rows.every(r => r[key] !== null) ? sum(r => r[key]) : null;
+  // The CLI reports one set of totals per stream. Use isolated snapshots for
+  // each console group so filtering never rewinds the user's append-only store.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'olympus-totals-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'metrics.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    const output = execFileSync('bash', [path.join(__dirname, 'agentic-vibes.sh'), 'stats'], {
+      env: {...process.env, AI_OLYMPUS_HOME:dir}, encoding:'utf8', stdio:['ignore','pipe','pipe']
+    });
+    const {data} = JSON.parse(output);
+    return {calls:data.calls, retries:data.retries, iterations:data.iterations, agentMs:data.agent_ms,
+      estimates:rows.filter(r => r.priceSource !== null).length, failed:data.failures, cancelled:data.cancellations,
+      input:data.input, output:data.output, cached:data.cache, microUSD:data.total_microusd};
+  } finally {
+    fs.rmSync(dir, {recursive:true, force:true});
   }
-  return result;
 }
 
 function summary(run, file = store()) {
@@ -54,7 +60,6 @@ function summary(run, file = store()) {
       const row = JSON.parse(line);
       if (row?.kind !== 'agent-v1' || row.run !== run || calls.has(row.id)) continue;
       const e = clean(row);
-      e.microUSD ??= e.estimateMicroUSD;
       calls.set(e.id,e);
     } catch { /* Ignore damaged lines just like MetricsStore. */ }
   }

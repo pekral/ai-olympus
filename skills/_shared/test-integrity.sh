@@ -846,9 +846,16 @@ ti_scan_file() {
   for index in ${added[@]+"${!added[@]}"}; do
     text="${added[index]}"
     case "$kind" in
-    test) [[ ! "$text" =~ $TI_SKIP_RE ]] || ti_candidate test-skipped "$new" "${added_at[index]}" ;;
+    test)
+      # Native SKIP includes Rust ignore/todo. Olympus also understands JS and spaced Pest chains.
+      if ti_native_line SKIP "$new" "${added_at[index]}" || [[ "$text" =~ $TI_SKIP_RE ]]; then
+        ti_candidate test-skipped "$new" "${added_at[index]}"
+      fi ;;
     test-config) [[ "$text" != *'<exclude'* ]] || ti_candidate test-config-changed "$new" "${added_at[index]}" ;;
-    ci) [[ ! "$text" =~ $TI_LOOSEN_RE ]] || ti_candidate ci-changed "$new" "${added_at[index]}" ;;
+    ci)
+      if ti_native_line MASK "$new" "${added_at[index]}" || ti_native_line EXCLUDE "$new" "${added_at[index]}" || [[ "$text" =~ $TI_LOOSEN_RE ]]; then
+        ti_candidate ci-changed "$new" "${added_at[index]}"
+      fi ;;
     esac
   done
 
@@ -960,6 +967,24 @@ ti_scan_shape() {
   fi
 }
 
+# 0.1.0 rejects binary changes. Olympus owns those ranges, including PNG admission.
+# Keep the native line numbers so existing path, rename and no-review rules still apply.
+ti_native_scan() {
+  local code=0
+  git diff --no-ext-diff --no-textconv --numstat "$TI_SCAN_BASE" "$TI_SCAN_HEAD" -- >"$TI_TMP/stat" || ti_scan_incomplete git-error
+  if grep -q $'^-\t-\t' "$TI_TMP/stat"; then return; fi
+  "$HOME/.local/bin/ai-test-integrity" scan --base "$TI_SCAN_BASE" --head "$TI_SCAN_HEAD" >"$TI_TMP/native.json" || code=$?
+  [[ "$code" -le 1 ]] || ti_scan_incomplete native-scan
+  TI_NATIVE="$(jq -er --arg head "$TI_SCAN_HEAD" --arg base "$TI_SCAN_BASE" '
+    if .version==1 and .complete==true and .head==$head and .base==$base then
+      [.findings[] | [.rule,.path,.line] | @tsv] | join("\n")
+    else error("invalid scan") end' "$TI_TMP/native.json")" || ti_scan_incomplete jq-error
+}
+
+ti_native_line() {
+  [[ $'\n'${TI_NATIVE:-}$'\n' == *$'\n'"$1"$'\t'"${2//\\/\\\\}"$'\t'"$3"$'\n'* ]]
+}
+
 ti_scan() {
   local status old new kind new_kind
   while [[ $# -gt 0 ]]; do
@@ -982,14 +1007,16 @@ ti_scan() {
   shopt -s nocasematch
 
   while IFS= read -r -d '' status; do
+    ti_has_control "$status" && ti_scan_incomplete unsafe-path
+  done <"$TI_TMP/names"
+  ti_native_scan
+
+  while IFS= read -r -d '' status; do
     IFS= read -r -d '' old || ti_scan_incomplete unparsable-diff
     new="$old"
     case "$status" in
     R* | C*) IFS= read -r -d '' new || ti_scan_incomplete unparsable-diff ;;
     esac
-    if ti_has_control "$old" || ti_has_control "$new"; then
-      ti_scan_incomplete unsafe-path
-    fi
     kind="$(ti_watch_kind "$old")"
     new_kind="$(ti_watch_kind "$new")"
     case "$status" in
