@@ -100,8 +100,6 @@
 #   3  GitHub API call failed
 set -euo pipefail
 
-PROG="upsert-comment.sh"
-
 usage() {
   cat >&2 <<'EOF'
 Usage: upsert-comment.sh [--create | --comment-id <ID>] <NUMBER|URL> <BODY_FILE|-> [<MARKER_KEY>]
@@ -211,10 +209,8 @@ for bin in gh jq "$HOME/.local/bin/ai-team"; do
   fi
 done
 
-# shellcheck source=../../_shared/github-target.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/github-target.sh"
 
-github_target_resolve "$INPUT" 'issues|pull' || exit 1
+IFS=$'\t' read -r _ _ NUMBER NWO < <("$HOME/.local/bin/ai-team" github target 'issues|pull' "$INPUT") || exit 1
 
 if [[ "$BODY_SRC" == "-" ]]; then
   BODY="$(cat)"
@@ -297,7 +293,7 @@ LOOKUP_STDERR="$(mktemp)"
 NEW_BODY_FILE="$(mktemp)"
 PREVIOUS_BODY_FILE="$(mktemp)"
 trap 'rm -f "$LOOKUP_STDERR" "$NEW_BODY_FILE" "$PREVIOUS_BODY_FILE"' EXIT
-github_actor_resolve "" || exit 3
+ACTOR="$("$HOME/.local/bin/ai-team" github actor)" || exit 3
 
 MARKER="<!-- ${MARKER_KEY}:actor=${ACTOR} -->"
 

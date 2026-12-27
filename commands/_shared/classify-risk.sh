@@ -303,7 +303,7 @@
 set -euo pipefail
 
 PROG="${0##*/}"
-# AUTH_RE, DATA_RE, and QUEUE_RE are shared with gate-context.sh. DATA_PATH_RE is
+# AUTH_RE, DATA_RE, and QUEUE_RE are shared with ai-team gate-context. DATA_PATH_RE is
 # the path form of DATA_RE.
 IFS=$'\t' read -r AUTH_RE DATA_PATH_RE DATA_RE QUEUE_RE RUNNER_COLLECTED_RE TEST_RE DOC_RE TOOL_LIST_RE FORMAT_RE < <("$HOME/.local/bin/ai-team" vocabulary AUTH_RE DATA_PATH_RE DATA_RE QUEUE_RE RUNNER_COLLECTED_RE TEST_RE DOC_RE TOOL_LIST_RE FORMAT_RE) || exit 2
 

@@ -699,3 +699,232 @@ fn shared_patterns_preserve_request_order_and_reject_partial_results() {
     assert!(!missing.status.success());
     assert!(missing.stdout.is_empty());
 }
+
+#[test]
+fn github_repository_access_is_verified_before_writes() {
+    let dir = Project(std::env::temp_dir().join(format!("github-access-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let call = |args: &[&str]| {
+        Command::new(&bin)
+            .current_dir(&dir.0)
+            .env("PATH", &dir.0)
+            .arg("github")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(call(&["verify", "owner/repo"]).status.code(), Some(2));
+    let source = dir.0.join("fixture.rs");
+    fs::write(
+        &source,
+        r#"fn main(){
+ let args=std::env::args().skip(1).collect::<Vec<_>>();
+ assert_eq!(&args[..3],["api","--hostname","github.com"]);
+ assert_eq!(&args[4..],["--jq","if .permissions.push == true then .full_name else empty end"]);
+ match args[3].as_str(){
+ "repos/owner/repo"=>println!("Owner/Repo"),
+ "repos/owner/readonly"=>{},
+ "repos/owner/bad"=>println!("not-a-repository"),
+ _=>std::process::exit(1)
+ }
+}"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(dir.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    for name in [
+        "owner/repo",
+        "https://github.com/owner/repo/issues/1",
+        "https://github.com/owner/repo/pull/42",
+    ] {
+        let out = call(&["verify", name]);
+        assert!(out.status.success());
+        assert_eq!(out.stdout, b"Owner/Repo\n");
+    }
+    for (name, code) in [
+        ("owner/readonly", 4),
+        ("owner/bad", 5),
+        ("owner/error", 5),
+        ("https://github.com.evil/owner/repo", 1),
+        ("owner/..", 1),
+    ] {
+        let out = call(&["verify", name]);
+        assert_eq!(out.status.code(), Some(code));
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn github_gate_and_numeric_review_share_the_same_origin() {
+    let dir = Project(std::env::temp_dir().join(format!("github-origin-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "-q"]);
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let target = || {
+        Command::new(&bin)
+            .current_dir(&dir.0)
+            .args(["github", "target", "pull", "13"])
+            .output()
+            .unwrap()
+    };
+    let gate = std::env::current_dir()
+        .unwrap()
+        .join("commands/_shared/gate-record.sh");
+    for url in [
+        "ssh://git@github.com/Owner/Repo.git",
+        "https://user@github.com/Owner/Repo",
+        "git@github.com:Owner/Repo.git",
+    ] {
+        dir.git(&["config", "remote.origin.url", url]);
+        let out = target();
+        assert!(out.status.success());
+        assert_eq!(out.stdout, b"Owner\tRepo\t13\tOwner/Repo\n");
+        let out = Command::new("bash")
+            .current_dir(&dir.0)
+            .args(["-c", r#". "$1" && gate_github_remote"#, "test"])
+            .arg(&gate)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        assert_eq!(out.stdout, b"owner/repo");
+    }
+    dir.git(&[
+        "config",
+        "remote.origin.url",
+        "https://example.invalid/Owner/Repo",
+    ]);
+    assert_eq!(target().status.code(), Some(1));
+}
+
+#[test]
+fn krang_context_gate_can_skip_escalate_or_load_within_budget() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let read = |args: &[&str], query: &str| {
+        let out = Command::new(&bin)
+            .arg("gate-context")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let mut check = Command::new("jq")
+            .args(["-e", query])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        check.stdin.take().unwrap().write_all(&out.stdout).unwrap();
+        assert!(
+            check.wait().unwrap().success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    };
+    read(
+        &[],
+        r#".context_required == false and .classifier == "deterministic" and .confidence == 1 and .domains == [] and (.sources|all(.==false)) and .budget == {max_items:0,max_tokens:0}"#,
+    );
+    read(
+        &["--path", "lib/unknown"],
+        r#".classifier=="llm" and .confidence==0.5 and .budget=={max_items:5,max_tokens:1500}"#,
+    );
+    read(
+        &[
+            "--label",
+            "docs",
+            "--file",
+            "src/GraphQuery.php",
+            "--symbol",
+            "GraphQuery",
+            "--budget-items",
+            "2",
+            "--budget-tokens",
+            "500",
+        ],
+        r#".context_required and .domains==["application","database"] and .sources.rules and .sources.architecture and .sources.learnings and (.sources.memory|not) and .budget=={max_items:2,max_tokens:500}"#,
+    );
+    read(
+        &[
+            "--skill",
+            "git-history-exposure-audit",
+            "--paths",
+            "app/DO_NOT_ECHO",
+        ],
+        r#".domains == ["application","security"] and (.reason|all(contains("DO_NOT_ECHO")|not))"#,
+    );
+    let invalid = Command::new(bin)
+        .args(["gate-context", "--budget-tokens", "-1"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+}
+
+#[test]
+fn krang_packages_only_authorized_evidence_and_rechecks_the_checkout() {
+    let dir = Project(std::env::temp_dir().join(format!("package-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "-q"]);
+    fs::write(dir.0.join(".gitignore"), "/scratch/\n/vendor/\n").unwrap();
+    dir.git(&["add", ".gitignore"]);
+    dir.git(&["commit", "-qm", "fixture"]);
+    let scratch = dir.0.join("scratch");
+    fs::create_dir(&scratch).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let gate = Command::new(&bin)
+        .args([
+            "gate-context",
+            "--path",
+            "src/GraphQuery.php",
+            "--budget-items",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(gate.status.success());
+    let verdict = String::from_utf8(gate.stdout).unwrap();
+    fs::write(scratch.join("request"),format!(r#"{{"gate":{verdict},"task":{{"description":"PRIVATE_TASK","symbols":["GraphQuery"]}}}}"#)).unwrap();
+    let input = scratch.join("candidates");
+    fs::write(&input,r#"{"queried":["architecture","repository"],"items":[{"kind":"architecture","text":"First unrelated note.","source":{"type":"architecture","id":"a"}},{"kind":"architecture","text":"Graph lookup.","symbols":["GraphQuery"],"source":{"type":"architecture","id":"b"}},{"kind":"architecture","text":"graph lookup","source":{"type":"repository","id":"c"}}]}"#).unwrap();
+    let call = |action: &str, output: &str, code: i32| {
+        let mut cmd = Command::new(&bin);
+        cmd.current_dir(&dir.0).args([
+            "pack-context",
+            action,
+            "--request",
+            "scratch/request",
+            "--output",
+            output,
+            "--cache-dir",
+            "scratch/cache",
+        ]);
+        if action == "pack" {
+            cmd.args(["--candidates", "scratch/candidates"]);
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+    };
+    call("lookup", "scratch/package", 3);
+    assert!(!scratch.join("package").exists());
+    call("pack", "scratch/package", 0);
+    call("lookup", "scratch/hit", 0);
+    let package = fs::read_to_string(scratch.join("hit")).unwrap();
+    assert!(!package.contains("PRIVATE_TASK"));
+    let check=Command::new("jq").current_dir(&dir.0).args(["-e",r#".metadata.cache=="hit" and .metadata.items_returned==1 and .metadata.items_merged==1 and .metadata.truncated and .metadata.estimated_tokens<=.metadata.budget.max_tokens and .context.architecture[0].text=="Graph lookup." and (.context.architecture[0].sources|length)==2"#,"scratch/hit"]).output().unwrap();
+    assert!(check.status.success(), "{package}");
+    call("pack", "unignored", 1);
+    assert!(!dir.0.join("unignored").exists());
+    fs::write(&input, r#"{"queried":["memory"],"items":[]}"#).unwrap();
+    call("pack", "scratch/refused", 1);
+    assert!(!scratch.join("refused").exists());
+    fs::write(dir.0.join("dirty"), "new").unwrap();
+    call("lookup", "scratch/dirty", 3);
+    assert!(!scratch.join("dirty").exists());
+}

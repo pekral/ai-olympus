@@ -429,17 +429,11 @@ test('the publisher builds a review request with no comments key', function (): 
 });
 
 test('both GitHub wrappers resolve the target and the actor through one shared helper', function (): void {
-    $helper = inlineReviewSource('skills/_shared/github-target.sh');
-
-    expect($helper)->toContain('github_target_resolve()')
-        ->and($helper)->toContain('github_actor_resolve()');
-
     foreach (['skills/code-review-github/scripts/upsert-comment.sh', 'commands/_shared/code-review-github/post-inline-review.sh'] as $wrapper) {
         $source = inlineReviewSource($wrapper);
 
-        expect($source)->toContain('_shared/github-target.sh"')
-            ->and($source)->toMatch('/github_actor_resolve (""|github\.com) \|\| exit 3/')
-            ->and($source)->toContain('github_target_resolve')
+        expect($source)->toContain('ai-team" github actor')
+            ->and($source)->toContain('ai-team" github target')
             ->and($source)->not->toContain('for attempt in 1 2 3; do')
             ->and($source)->not->toContain('resolve_repo_from_git');
     }

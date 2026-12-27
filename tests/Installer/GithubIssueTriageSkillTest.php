@@ -217,7 +217,7 @@ test('every triage script names its target repository before the first gh call',
     // The scripts resolve their target implicitly from the working directory
     // and ship verbatim into foreign checkouts, so an unnamed target makes a
     // label write — including the only label removal in the package —
-    // unauditable after the fact. The precedent is `assert-current-repo.sh`,
+    // unauditable after the fact. The precedent is `ai-team github verify`,
     // which prints the nameWithOwner it vouched for.
     foreach (['assign-priorities.sh', 'collect-sweep-evidence.sh'] as $name) {
         $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/scripts/' . $name);

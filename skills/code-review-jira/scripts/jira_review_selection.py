@@ -141,7 +141,7 @@ def source_review(pr, key, head, work, *, jira_has_pr=None):
     target = re.fullmatch(PULL, pr)
     require(target and re.fullmatch(r"[0-9a-f]{40}", head), "invalid review target", StaleReview)
     repo, number = target.groups()
-    run_cli("bash", str(SHARED / "assert-current-repo.sh"), pr)
+    run_cli(str(Path.home() / ".local/bin/ai-team"), "github", "verify", pr)
     current_head(pr, key, head, jira_has_pr=jira_has_pr)
     return pr, head, repo, number, current_review(repo, number, head, work)
 

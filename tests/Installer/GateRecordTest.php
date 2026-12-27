@@ -575,7 +575,7 @@ test('krang checks the machine lock and repairs it only through gate-lock.sh', f
     foreach ($tomls === false ? [] : $tomls as $toml) {
         expect(codexPackageHelper((string) file_get_contents($toml), 'commands/_shared/verify-gate.sh'))->toBe('.codex/commands/_shared/verify-gate.sh');
         expect(codexPackageHelper((string) file_get_contents($toml), 'commands/_shared/gate-lock.sh'))->toBe('.codex/commands/_shared/gate-lock.sh');
-        expect(codexPackageHelper((string) file_get_contents($toml), 'commands/_shared/gate-context.sh'))->toBe('.codex/commands/_shared/gate-context.sh');
+        expect((string) file_get_contents($toml))->toContain('~/.local/bin/ai-team gate-context');
     }
 });
 
@@ -763,9 +763,8 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
     $recordCode = gateExecutableCode('gate-record.sh');
     expect($recordCode)->toContain('gate_lock_inherit "${units[@]+"${units[@]}"}" || status=$?');
     expect($recordCode)->toContain('units+=(cpu)');
-    expect($recordCode)->toContain('parsed="$(github_target_from_remote 2>/dev/null || true)"');
+    expect($recordCode)->toContain('parsed="$("$HOME/.local/bin/ai-team" github origin 2>/dev/null)" || return 0');
     expect($recordCode)->not->toContain('github\\.com');
-    expect($read('skills/_shared/github-target.sh'))->toContain('-e \'s#^ssh:/{2}git@github\\.com/#https://github.com/#\'');
     expect(gateScript('gate-lock.sh'))
         ->toContain('"status reports a dead $kind holder, names its resource, and exits 10"')
         ->toContain('"repair releases the lock of a dead $kind holder and the ledger names that lock"')
@@ -807,7 +806,7 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         )
         ->toContain('That run never backs off for a machine-wide run')
         ->toContain('and neither takes nor releases those locks. It takes a lock of its own set that the holder does not hold, after the holder\'s locks')
-        ->toContain('a GitHub origin as `owner/name` in lower case (`github_target_from_remote`)');
+        ->toContain('a GitHub origin as `owner/name` in lower case (`ai-team github origin`)');
     expect($read('rules/git/general.md'))
         ->toContain('**A heavy command waits for a command that uses the same resource, and for a CPU slot.**')
         ->toContain('A command that declares no resource takes the machine-wide lock and waits for every other heavy command');

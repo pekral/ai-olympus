@@ -23,8 +23,8 @@ suppress:
   # scoped to a reviewed command and the digest of its entire source file.
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
-    line: 272
-    fingerprint: 79a02e3c5ffde92f229d42d4e2d663e59935000b6d03435c956e741bad1c7248
+    line: 270
+    fingerprint: 6dd567cbe1e3dc447addcce2c6673ad8e1b28565b03c3963f58f4b6f4f58e9a4
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/documentation-sync-guard.sh
@@ -93,23 +93,23 @@ suppress:
     reason: "The unrelated process self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
-    line: 884
-    fingerprint: 08849b6f291d7567ad813cd7f08cc17bb5a575d6f31e420f220c863b5da22185
+    line: 875
+    fingerprint: 6e0f7c690ae2d28d96bc802adbbbacc6ec4185e28b6178c01ea57021b629446d
     reason: "The gate removes the reclaim directory only after a stale-holder probe under the private machine directory. The mkdir race remains documented."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
-    line: 891
-    fingerprint: f4e0895442a81daaa2fe38e358ad597998801285a356935a1338d669c63f967f
+    line: 882
+    fingerprint: 221ab5ab87274ad66ad5e4ad4fd665c78f6496464a85aff1fd066d96447641e0
     reason: "The gate rechecks staleness under an exclusive reclaim directory and a no-clobber holder before deleting the lock."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
-    line: 893
-    fingerprint: 5cdffec0530ffde0ed4f40988c50c60e2b67f8125c13d22f31e3448e30201169
+    line: 884
+    fingerprint: c6e61f460d3765d0ae8de01afb37ff254f56d106f36c0597c2fabbad44e5d50b
     reason: "The reclaim path is removed after this caller created its directory and wrote the holder with no-clobber."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
-    line: 1209
-    fingerprint: d0e8f86be571ea883a12ba1e182a3426de60302a1e0025e87ffc74dd25ad0439
+    line: 1200
+    fingerprint: e8488a393f0cba8b37957da3eb7f51a4bb94a79c57641b5d29d8cd485eebbdbf
     reason: "GATE_HELD_LOCKS records directories only after successful mkdir. Release walks those acquired locks in reverse order."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: af9a8090a5dda7adef125eae1228cb73939adbb758bdc54f754f293dd31bcee5
+    fingerprint: 74818ca769310589ecbd54a012cde6027642876dcbdc13ad4e39fe1d73172985
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -368,8 +368,8 @@ suppress:
     reason: "The Git policy references the orchestration and tracker policies. Their Jira publishing template is not a step in local branch cleanup."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-github/scripts/upload-review-asset.sh
-    line: 57
-    fingerprint: 385c26341dc1833170a746f13826047f42999cbd6e41b724c1e84e8288576a1b
+    line: 55
+    fingerprint: 6bafef0fbda2cc32f8681219563e3f949ff3d8dbd52af6ec1b26bdedd60fd622
     reason: "The uploader checks TMP_ROOT and removes only its mktemp staging area or its private fixture."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
@@ -499,7 +499,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: a1929434278e56e26f09b45c88e064d4cab6ffd3eb7825c04df57c0b395c2e53
+    fingerprint: d5ee0201a78c95458017df639a4d4953a296d1b882c5d24e226234c957c6bd38
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -549,7 +549,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
     line: 1
-    fingerprint: f8c486c894cf30ef075b21b838b16b81cf8778e34116259a128853a1a0999a00
+    fingerprint: e3c8b6eede6348bbd07ea8aeb9950000ae746d7d046d2fa6f31dc3ad46b1718d
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
@@ -564,7 +564,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
     line: 1
-    fingerprint: c085cce7d326a4cd1b9879dda84303420437747ad898e6b9c64a6ee896e6be74
+    fingerprint: e25e5755500bbdd50a6f2cd7a138890302fb5a8e0a5f8eac0b418fbcfdcbaaae
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
@@ -744,7 +744,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 124
-    fingerprint: fffea5297be879a196bbe8fa2320daca4f194fa789aed085cc606de03aad9a08
+    fingerprint: 11caf3de55634e99e2aadb7a1fed52ca483b117c442e2c887041b8aa33f78317
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
@@ -934,7 +934,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh
     line: 1846
-    fingerprint: 6de7e460fc63efea6135cc5b6d29b55248e2444d4822248e1572f3f68909a9f8
+    fingerprint: f183afd90461704a461e91f5e1b0fe5e3e0e6f29566c9110e19f146c44ce5d13
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/collect-findings.sh
@@ -957,11 +957,6 @@ suppress:
     fingerprint: 83c48c4d53ed5ae44b21e1895ab117a05d584a5907b9dd6f4ecce7b8d4d44349
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/gate-context.sh
-    line: 338
-    fingerprint: 60e8f341d9688a2cca61a8a073be60f682e9e84b5962eef913ef4198c6318b20
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: commands/_shared/gate-lock.sh
     line: 503
     fingerprint: b4ce7cd89886f3fb899b999daba360a134eee18359a40fb8999b7f7dfb2c9fa7
@@ -969,12 +964,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/memory-read.sh
     line: 456
-    fingerprint: a73b6cc5ce8e44cfeb35aa448168c01762a07a260704a15fbfdd0c2d0712d9c6
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/pack-context.sh
-    line: 544
-    fingerprint: 308b94d2bd5dde0936f206b39f3768f67de823deaf80917753f9bee5f0283c72
+    fingerprint: ebb2a00fa393baee361ae3eb0d1803e0ab0ebbce6efa5d352f77787cf5706b44
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
@@ -1057,11 +1047,6 @@ suppress:
     fingerprint: 436f5f8a323a4f87b3d3b28aa44621a47ef978f5981e99c83a83d6e860203da8
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/assert-current-repo.sh
-    line: 43
-    fingerprint: 18ffc572378d52d19c87e7f6e60dd71d91ba4fd026ae80cc1752f4cfc25897f6
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: skills/_shared/branch-worktree.sh
     line: 277
     fingerprint: 972c5b8b0efce6b34eedf18e2c185271dca21e456b85e54cb9b313cd500f2873
@@ -1089,7 +1074,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/delete-owned-github-comment.sh
     line: 239
-    fingerprint: 24a51ba5effd1be0330ec6478313dfc309e24b8bdfb10e9c67495c7b638884ef
+    fingerprint: a24944e8316199ab7399dff48756e80c7ef7594f4ed92ec1e0790afd81f7196c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
@@ -1169,7 +1154,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
     line: 262
-    fingerprint: e774ec5faa6fad13106bd98cbf76879ca4090ba03ccfdd48e8479ef95cb3cb6f
+    fingerprint: b5091733f924c356c782abe28b35a027aa540933a10f6317c17d6ebd5309bf3b
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/collect-sweep-evidence.sh

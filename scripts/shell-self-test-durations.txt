@@ -52,7 +52,6 @@
 8 commands/_shared/audit-trail.sh
 8 commands/_shared/run-gate.sh manifest
 7 skills/code-review-bugsnag/scripts/load-issue.sh
-6 commands/_shared/pack-context.sh
 6 skills/_shared/screenshot-guard.sh
 6 skills/github-issue-triage/scripts/assign-priorities.sh
 5 commands/_shared/collect-findings.sh
@@ -69,7 +68,6 @@
 2 commands/_shared/check-handoff.sh
 2 skills/_shared/check-cr-header.sh scenarios
 2 skills/_shared/order-work-queue.sh
-1 commands/_shared/gate-context.sh
 1 commands/_shared/implementation-handoff.sh
 1 commands/_shared/render-report.sh
 1 skills/_shared/contribution-policy.sh
@@ -77,6 +75,5 @@
 1 skills/_shared/scan-attachments.sh
 0 commands/_shared/security-threat-preflight.sh
 0 commands/_shared/select-next-issue.sh
-0 skills/_shared/assert-current-repo.sh
 0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh
 0 skills/page-redesign/scripts/render-previews.sh

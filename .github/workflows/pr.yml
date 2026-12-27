@@ -239,8 +239,11 @@ jobs:
           "${tools[@]}" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
-          test -f .codex/commands/_shared/pack-context.sh
-          test -f .claude/command-support/_shared/pack-context.sh
+          for root in .codex/commands .claude/command-support; do
+            test ! -e "$root/_shared/pack-context.sh"
+            grep -Fq 'ai-team pack-context pack' "$root/_shared/orchestration/context-retrieval.inc"
+          done
+          "$HOME/.local/bin/ai-team" pack-context --help >/dev/null
           test -f .agents/skills/resolve-issue/SKILL.md
           test -f .cursor/rules/php/core-standards.mdc
           test -f .cursor/agents/krang.md

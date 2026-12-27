@@ -17,7 +17,7 @@
 #
 # Scope, derived here and never taken from an argument:
 #   - the repository: GitHub API access and write permission must be verified
-#     (skills/_shared/assert-current-repo.sh), and its numeric ID comes from `gh api repos/<o>/<r>`;
+#     (ai-team github verify), and its numeric ID comes from `gh api repos/<o>/<r>`;
 #   - the JIRA site: the `Site` line of `acli jira auth status`;
 #   - the JIRA project: the prefix of the issue key.
 #
@@ -248,7 +248,7 @@ current_site() {
 
 repository_id() {
   local id
-  "$SHARED_DIR/assert-current-repo.sh" "$1" >/dev/null 2>&1 || fail 4 "GitHub API access or write permission could not be verified — nothing matched."
+  "$HOME/.local/bin/ai-team" github verify "$1" >/dev/null 2>&1 || fail 4 "GitHub API access or write permission could not be verified — nothing matched."
   id="$(gh api "repos/$1" 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true)"
   [[ "$id" =~ ^[0-9]+$ ]] || fail 3 "the repository ID could not be read."
   printf '%s' "$id"

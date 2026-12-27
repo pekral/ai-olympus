@@ -243,7 +243,7 @@ test('the communication plan names who hands what to whom through which channel 
 test('the run reads the shared memory only through the existing protocols', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Run `<commands>/_shared/gate-context.sh` on the instructions.')
+    expect($skill)->toContain('Run `~/.local/bin/ai-team gate-context` on the instructions.')
         ->and($skill)->toContain('build one Context Package as Krang')
         ->and($skill)->toContain('Read the code-review memory only when a review round opens a Critical finding')
         ->and($skill)->toContain('The queue run reads no memory at its start.')

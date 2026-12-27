@@ -49,7 +49,7 @@ test('context packing and cache helpers remain outside the bounded-brief change 
     $root = dirname(__DIR__, 2);
     $snapshot = (string) file_get_contents($root . '/commands/_shared/orchestration/stale-run-recovery.inc');
 
-    expect(file_get_contents($root . '/commands/_shared/pack-context.sh'))->not->toBeFalse()
-        ->and(file_get_contents($root . '/commands/_shared/gate-context.sh'))->not->toBeFalse()
+    expect(file_get_contents($root . '/commands/_shared/orchestration/context-retrieval.inc'))->toContain('ai-team pack-context pack')
+        ->and(file_get_contents($root . '/commands/_shared/krang-workflow.inc'))->toContain('~/.local/bin/ai-team gate-context')
         ->and($snapshot)->toContain('~/.local/bin/ai-team brief-snapshot --brief "$BRIEF" --state "${BRIEF%.md}.snapshot-state.json"');
 });

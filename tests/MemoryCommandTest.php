@@ -1238,7 +1238,7 @@ test('add still requires the evidence, the source, and the date that a legacy en
     installerRemoveDirectory($root);
 })->with(['evidence', 'source', 'added']);
 
-test('a migrated entry packs through pack-context.sh and a query result stays under its 500-character text limit', function (): void {
+test('a migrated entry packs through ai-team pack-context and a query result stays under its 500-character text limit', function (): void {
     $memory = (string) file_get_contents(__DIR__ . '/../docs/memory/PROJECT_MEMORY.md');
     $root = memoryRepository($memory);
     memoryRun($root, 'migrate');
@@ -1272,7 +1272,7 @@ test('a migrated entry packs through pack-context.sh and a query result stays un
         ],
         'task' => ['type' => 'bug', 'description' => '', 'symbols' => [], 'paths' => []],
     ]));
-    $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg(__DIR__ . '/../commands/_shared/pack-context.sh')
+    $command = 'cd ' . escapeshellarg($root) . ' && ' . escapeshellarg(TEST_AI_TEAM_BINARY) . ' pack-context'
         . ' pack --request .claude/run/request.json --candidates .claude/run/candidates.json --output .claude/run/package.json 2>&1';
     exec($command, $output, $packExit);
     /**

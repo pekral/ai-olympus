@@ -267,8 +267,7 @@ cleanup_self_test() {
 # The add / remove / keep decision tree is the only part of this script that can
 # REMOVE a label, so it is proven by RUNNING the script — against a stubbed
 # `gh` that answers from a fixture and records every write — rather than by
-# reading its source. The precedent is `skills/_shared/assert-current-repo.sh
-# --self-test`, which builds a fixture checkout and re-invokes itself.
+# reading its source.
 end_to_end_cases() {
   local script stub
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
