@@ -680,10 +680,20 @@ test('a view embedding fewer comments than the issue carries is disclosed on std
     expect($process->getErrorOutput())->toContain('embedded 1 fewer comments than ACME-1234 carries');
 });
 
-test('parse-comments exposes the comment id and the ADF-rendered body', function (): void {
+function projectJiraComments(Process $loader): Process
+{
+    expect($loader->getExitCode())->toBe(0);
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'comments', 'jira']);
+    $process->setInput($loader->getOutput());
+    $process->run();
+
+    return $process;
+}
+
+test('native comment projection exposes the comment id and the ADF-rendered body', function (): void {
     $fixture = createJiraLoaderFixture();
 
-    $process = runJiraLoader($fixture, 'ACME-1234', jiraLoaderDecisionEnvironment(), 'parse-comments.sh');
+    $process = projectJiraComments(runJiraLoader($fixture, 'ACME-1234', jiraLoaderDecisionEnvironment()));
 
     $output = $process->getOutput();
     removeJiraLoaderFixture($fixture);
@@ -808,15 +818,14 @@ test('a file pasted into a comment renders in place and joins to its issue attac
     ]);
 });
 
-test('parse-comments passes the media references of a comment through', function (): void {
+test('native comment projection passes the media references of a comment through', function (): void {
     $fixture = createJiraLoaderFixture();
 
-    $process = runJiraLoader(
+    $process = projectJiraComments(runJiraLoader(
         $fixture,
         'ACME-1234',
         ['FAKE_ACLI_VIEW_JSON' => (string) json_encode(jiraLoaderPastedFileView())],
-        'parse-comments.sh',
-    );
+    ));
 
     $output = $process->getOutput();
     removeJiraLoaderFixture($fixture);

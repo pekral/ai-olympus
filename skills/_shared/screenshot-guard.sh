@@ -79,7 +79,7 @@ die() {
 
 require_tools() {
   local bin
-  for bin in jq php git python3; do
+  for bin in jq php git "$HOME/.local/bin/ai-agent-policy"; do
     command -v "$bin" >/dev/null 2>&1 || die 2 "required tool not found: $bin"
   done
 }
@@ -89,7 +89,7 @@ read_artifact() {
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   root="$(cd "$root" && pwd -P)" || return 1
   if git ls-files --error-unmatch -- "$3" >/dev/null 2>&1; then return 1; fi
-  python3 "$HERE/read-screenshot-artifact.py" "$root" "$@" 2>/dev/null
+  "$HOME/.local/bin/ai-agent-policy" read-artifact "$root" "$@" 2>/dev/null
 }
 
 cmd_file() {

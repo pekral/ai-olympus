@@ -344,7 +344,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/screenshot-guard.sh
     line: 276
-    fingerprint: 21a41c7e15497b76e095a864f9e0fa1161410f7bb2d1ff1ca35a5c23dd6d3b95
+    fingerprint: 3205d32ec1cb7df6f80d443b823b95beb75fb7edaaf904201efcc33f5b1963fc
     reason: "The screenshot guard self-test assigns SELF_TMP from mktemp before registering the EXIT handler."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md

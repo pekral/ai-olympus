@@ -1066,7 +1066,7 @@ test('a finding outside the pull request may link its file and line at the revie
 test('every code link the link builder prints passes the link check', function (string ...$arguments): void {
     $packageDir = dirname(__DIR__, 3);
     $builder = new Process(
-        ['php', $packageDir . '/skills/pr-summary/scripts/pr-code-link.php', 'https://github.com/acme/app/pull/27625', ...$arguments],
+        [getenv('HOME') . '/.local/bin/ai-team', 'pr-code-link', 'https://github.com/acme/app/pull/27625', ...$arguments],
         $packageDir,
     );
     $builder->mustRun();

@@ -89,6 +89,5 @@
 0 commands/_shared/select-next-issue.sh
 0 skills/_shared/assert-current-repo.sh
 0 skills/_shared/json-string.sh
-0 skills/_shared/redact-url-params.sh
 0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh
 0 skills/page-redesign/scripts/render-previews.sh
