@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Support;
 
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
 final readonly class HorizonAuditRun
@@ -11,15 +12,13 @@ final readonly class HorizonAuditRun
 
     public const FIXTURES = __DIR__ . '/../Fixtures/laravel-horizon-audit/';
 
-    public const EVALUATOR = __DIR__ . '/../../skills/laravel-horizon-audit/scripts/evaluate.php';
-
     public function __construct(public string $output, public string $errorOutput, public int $exitCode)
     {
     }
 
     public static function over(string $project, string ...$arguments): self
     {
-        $process = new Process(['php', self::EVALUATOR, $project, ...$arguments]);
+        $process = new Process([self::binary(), 'horizon', $project, ...$arguments]);
         $process->run();
 
         return new self($process->getOutput(), $process->getErrorOutput(), (int) $process->getExitCode());
@@ -104,6 +103,17 @@ final readonly class HorizonAuditRun
         }
 
         return null;
+    }
+
+    public static function binary(): string
+    {
+        $home = getenv('HOME');
+
+        if (!is_string($home) || $home === '') {
+            throw new RuntimeException('HOME must identify the isolated ai-team test installation.');
+        }
+
+        return $home . '/.local/bin/ai-team';
     }
 
     /**

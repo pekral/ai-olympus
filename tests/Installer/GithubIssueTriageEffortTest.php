@@ -268,11 +268,11 @@ test('the thresholds are stated once, as the constants, and no other text carrie
 });
 
 test('the effort labels are seeded and the skill names the one-label-at-most rule and the split candidate', function (): void {
-    $seed = packageSource('skills/github-issue-triage/scripts/seed-labels.sh');
+    $seed = (new Process([getenv('HOME') . '/.local/bin/ai-team', 'seed-labels', '--list']))->mustRun()->getOutput();
     $skill = normalizedPackageSource('skills/github-issue-triage/SKILL.md');
 
     foreach (['effort: small', 'effort: medium', 'effort: large'] as $label) {
-        expect($seed)->toContain('"' . $label . '|')
+        expect($seed)->toContain($label . '|')
             ->and($skill)->toContain('`' . $label . '`');
     }
 

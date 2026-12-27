@@ -21,7 +21,7 @@ composer require pekral/ai-olympus:dev-master --dev
 composer olympus -- install --force
 ```
 
-This needs PHP 8.2 or newer, Composer 2 and a current stable Rust toolchain with Cargo. The install command restores the [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) and builds the pinned native components under `~/.local/bin`. The first run needs network access. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
+This needs PHP 8.2 or newer, Composer 2 and a current stable Rust toolchain with Cargo. The Composer plugin forwards installation to the Rust installer in [AI Team](https://github.com/agentic-vibes/ai-team/tree/main/src/deploy). The install command restores the [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) and builds the pinned native components under `~/.local/bin`. The first run needs network access. `--force` replaces the rules, skills, and agents installed earlier, so save local customizations first. Restart the agent session after the installation. What the installer writes, every switch, and the configuration are in [`docs/installation.md`](docs/installation.md).
 
 Krang uses AI Agent Router for stage selection. Install the six [Agentic Vibes](https://github.com/agentic-vibes) CLIs once per account from a trusted checkout. The installer verifies the release archives and leaves existing tools in place. It requires Bash, curl, unzip and SHA-256 support. The adapters use jq.
 

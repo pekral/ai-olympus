@@ -2,42 +2,56 @@
 
 declare(strict_types = 1);
 
-// The triage skill turns the repository's already-established label taxonomy
-// into executable scripts. The taxonomy is the contract: a wrong color or a
-// renamed label silently rewrites live labels on every repository that runs
-// the seed script, so the table is pinned here value by value.
-//
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh,
-// so the behavioural proof lives in the script's own `--self-test`, which
-// `composer build` runs via `@shell-self-tests` (the precedent is
-// `skills/_shared/assert-current-repo.sh`): it runs the script end-to-end
-// against a stubbed `gh` and asserts the add / remove / keep decisions and the
-// exact `gh issue edit` argv. These guards pin the scenarios that self-test is
-// required to keep covering, so the behavioural suite cannot be gutted without
-// a failing test here.
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
 
-test('label seed script is shipped, executable, and never deletes a label', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/github-issue-triage/scripts/seed-labels.sh';
+test('label seed resolves the target before additive writes and stops on gh failure', function (): void {
+    $fs = new Filesystem();
+    $directory = sys_get_temp_dir() . '/seed-' . bin2hex(random_bytes(6));
+    $fs->mkdir($directory, 0700);
 
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
+    try {
+        $fs->dumpFile($directory . '/gh', <<<'SH'
+#!/bin/sh
+echo "$*" >> calls
+if [ "$1" = repo ]; then
+    echo owner/project
+    exit "$RESOLVE"
+fi
+echo 'permission denied' >&2
+exit "$WRITE"
+SH);
+        $fs->chmod($directory . '/gh', 0700);
 
-    $content = (string) file_get_contents($script);
-    expect($content)->toStartWith('#!/usr/bin/env bash');
-    expect($content)->toContain('set -euo pipefail');
+        foreach ([[1, 0, 3, 0], [0, 1, 3, 1], [0, 0, 0, 17]] as [$resolve, $write, $status, $writes]) {
+            $fs->dumpFile($directory . '/calls', '');
+            $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'seed-labels'], $directory, [
+                'PATH' => $directory,
+                'RESOLVE' => (string) $resolve,
+                'WRITE' => (string) $write,
+            ]);
+            expect($process->run())->toBe($status);
+            $calls = file($directory . '/calls', FILE_IGNORE_NEW_LINES);
+            expect($calls)->toBeArray();
+            expect(array_shift($calls))->toBe('repo view --json nameWithOwner --jq .nameWithOwner');
+            expect($calls)->toHaveCount($writes);
 
-    // Idempotency: --force updates an existing label instead of failing.
-    expect($content)->toContain('--force');
+            foreach ($calls as $call) {
+                expect($call)->toStartWith('label create ')->toEndWith('--force --repo owner/project');
+                expect($process->getOutput())->toStartWith('ai-team seed-labels: target repository: owner/project');
+            }
 
-    // The seed step is additive only — deleting a label would destroy the
-    // labelling of every issue that carries it.
-    expect($content)->not->toContain('gh label delete');
+            if ($write === 1) {
+                expect($process->getErrorOutput())->toContain('permission denied');
+            }
+        }
+    } finally {
+        $fs->remove($directory);
+    }
 });
 
-test('label seed script pins the exact priority and type taxonomy', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/scripts/seed-labels.sh');
+test('native label seed pins the exact priority and type taxonomy', function (): void {
+    $content = (new Process([getenv('HOME') . '/.local/bin/ai-team', 'seed-labels', '--list']))->mustRun()->getOutput();
 
     $taxonomy = [
         'priority: critical' => 'b60205',
@@ -60,12 +74,13 @@ test('label seed script pins the exact priority and type taxonomy', function ():
     ];
 
     foreach ($taxonomy as $name => $color) {
-        expect($content)->toContain('"' . $name . '|' . $color . '|');
+        expect($content)->toContain($name . '|' . $color . '|');
     }
 
+    expect(substr_count($content, "\n"))->toBe(17);
     // Nothing beyond the taxonomy is seeded: 17 entries, no more.
-    expect(substr_count($content, '"priority: '))->toBe(4);
-    expect(substr_count($content, '"effort: '))->toBe(3);
+    expect(substr_count($content, 'priority: '))->toBe(4);
+    expect(substr_count($content, 'effort: '))->toBe(3);
 });
 
 test('triage script is shipped, executable, and offers dry-run plus self-test', function (): void {
@@ -204,7 +219,7 @@ test('every triage script names its target repository before the first gh call',
     // label write — including the only label removal in the package —
     // unauditable after the fact. The precedent is `assert-current-repo.sh`,
     // which prints the nameWithOwner it vouched for.
-    foreach (['seed-labels.sh', 'assign-priorities.sh', 'collect-sweep-evidence.sh'] as $name) {
+    foreach (['assign-priorities.sh', 'collect-sweep-evidence.sh'] as $name) {
         $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/scripts/' . $name);
 
         expect($content)->toContain('gh repo view --json nameWithOwner --jq \'.nameWithOwner\'');
@@ -241,7 +256,7 @@ test('triage script never overrides a human type label with a body guess', funct
 test('every triage script reports gh failures instead of suppressing them', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    foreach (['seed-labels.sh', 'assign-priorities.sh', 'collect-sweep-evidence.sh'] as $name) {
+    foreach (['assign-priorities.sh', 'collect-sweep-evidence.sh'] as $name) {
         $content = (string) file_get_contents($packageDir . '/skills/github-issue-triage/scripts/' . $name);
 
         // A silenced gh failure hides a rejected write behind a generic
@@ -275,7 +290,7 @@ test('triage skill documents the taxonomy, the derivation rules, and both script
     }
 
     expect($content)->toContain('`priority: critical`. Neither condition is derivable from an issue title');
-    expect($content)->toContain('scripts/seed-labels.sh');
+    expect($content)->toContain('ai-team seed-labels');
     expect($content)->toContain('scripts/assign-priorities.sh --dry-run');
 });
 

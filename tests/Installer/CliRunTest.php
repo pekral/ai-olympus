@@ -4,7 +4,6 @@ declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
 use Pekral\AiOlympus\InstallerPath;
-use Pekral\AiOlympus\InstallOptions;
 use Tests\Support\StderrCapture;
 
 test('run shows help when executed without arguments', function (): void {
@@ -96,38 +95,31 @@ test('normalizeCliArguments splits --deny-network-bash from a concatenated argv 
     expect($normalized)->toContain('--deny-network-bash');
 });
 
-test('a concatenated --deny-network-bash actually reaches InstallOptions (a security flag must never silently no-op)', function (): void {
+test('a concatenated --deny-network-bash actually reaches the installer (a security flag must never silently no-op)', function (): void {
     $normalized = InstallerPath::normalizeCliArguments(['ai-olympus', 'install', '--allow-subagent-writes--deny-network-bash']);
 
-    expect(InstallOptions::fromArgv($normalized)->denyNetworkBash)->toBeTrue();
-    expect(InstallOptions::fromArgv($normalized)->allowSubagentWrites)->toBeTrue();
+    expect($normalized)->toContain('--deny-network-bash');
+    expect($normalized)->toContain('--allow-subagent-writes');
 });
 
-test('a concatenated attribution flag reaches InstallOptions', function (): void {
+test('a concatenated attribution flag reaches the installer', function (): void {
     $normalized = InstallerPath::normalizeCliArguments(['ai-olympus', 'install', '--force--disable-co-author-attribution']);
 
-    expect(InstallOptions::fromArgv($normalized)->disableCoAuthorAttribution)->toBeTrue();
-    expect(InstallOptions::fromArgv($normalized)->force)->toBeTrue();
+    expect($normalized)->toContain('--disable-co-author-attribution');
+    expect($normalized)->toContain('--force');
 });
 
-test('installation docs document every InstallOptions flag in both the command list and the CLI switches table (issue #102)', function (): void {
+test('installation docs document every installer flag in both the command list and the CLI switches table (issue #102)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     // Issue #105 moved the operational installer reference out of README.md; the
     // guarantee is unchanged, only its home is docs/installation.md now.
     $docs = (string) file_get_contents($packageDir . '/docs/installation.md');
 
-    $constructor = (new ReflectionClass(InstallOptions::class))->getConstructor();
-    assert($constructor instanceof ReflectionMethod);
-
-    // Derive the live flag names from the constructor instead of hardcoding them, so a
-    // future flag added to InstallOptions without a matching docs update fails here.
-    $flags = array_map(
-        static fn (ReflectionParameter $parameter): string => '--' . strtolower(
-            (string) preg_replace('/(?<!^)[A-Z]/', '-$0', $parameter->getName()),
-        ),
-        $constructor->getParameters(),
-    );
-
+    ob_start();
+    Installer::run(['ai-olympus', 'help']);
+    $help = (string) ob_get_clean();
+    preg_match_all('/^  (--[a-z-]+) /m', $help, $matches);
+    $flags = $matches[1];
     expect($flags)->not->toBeEmpty();
 
     $commandsSection = installerDocsSection($docs, '## Available Commands');

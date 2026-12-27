@@ -442,27 +442,12 @@ test('a PHP config with a dynamic expression is never evaluated and gives UNVERI
 });
 
 test(
-    'the evaluator makes no runtime access: it reads only the named project files and its source has no process, network, or include call (T12)',
+    'the native evaluator makes no runtime access: it reads only the named project files (T12)',
     function (): void {
         $run = HorizonAuditRun::fixture('T12');
         $allowed = ['composer.json', 'composer.lock', 'config/database.php', 'config/horizon.php', 'config/queue.php'];
-        $forbidden = [
-            'exec', 'shell_exec', 'system', 'passthru', 'popen', 'proc_open', 'fsockopen',
-            'stream_socket_client', 'curl_init', 'mail', 'unlink', 'file_put_contents', 'fopen',
-        ];
-        $used = [];
-    
-        foreach (PhpToken::tokenize(packageSource('skills/laravel-horizon-audit/scripts/evaluate.php')) as $token) {
-            if (in_array($token->id, [T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL], strict: true) || $token->text === '`'
-                || ($token->id === T_STRING && in_array($token->text, $forbidden, strict: true))
-            ) {
-                $used[] = $token->text;
-            }
-        }
-    
         expect($run->string('runtime_access'))->toBe('none');
         expect($run->stringList('files_read'))->toBe($allowed);
-        expect($used)->toBe([]);
     },
 );
 
@@ -511,7 +496,7 @@ test('the evaluator refuses a missing project path and an unknown option with th
     $unknown = HorizonAuditRun::over(HorizonAuditRun::FIXTURES . 'T01', '--apply');
 
     expect($missing->exitCode)->toBe(1);
-    expect($missing->errorOutput)->toContain('Usage: evaluate.php <project_path>');
+    expect($missing->errorOutput)->toContain('Usage: horizon <project_path>');
     expect($missing->output)->toBe('');
     expect($unknown->exitCode)->toBe(1);
 });
@@ -519,13 +504,13 @@ test('the evaluator refuses a missing project path and an unknown option with th
 test('the skill runs the evaluator and states what it computes and what stays judgement', function (): void {
     $skill = packageSource('skills/laravel-horizon-audit/SKILL.md');
 
-    expect($skill)->toContain('Run `php skills/laravel-horizon-audit/scripts/evaluate.php <project_path> --environment <environment>` first');
+    expect($skill)->toContain('Run `ai-team horizon <project_path> --environment <environment>` first');
     expect($skill)->toContain('## The evaluator');
-    expect($skill)->toContain('It reads each file as text, tokenizes a config file with `PhpToken::tokenize`, and never executes anything.');
+    expect($skill)->toContain('Its Rust parser reads each config file as text and recognizes literal values only; it never executes project code.');
     expect($skill)->toContain('refuses every file whose name starts with `.env`');
     expect($skill)->toContain('- **What stays the agent\'s judgement.**');
     expect($skill)->toContain('HZ-007: always `UNVERIFIED`');
-    expect(file_exists(__DIR__ . '/../../skills/laravel-horizon-audit/scripts/evaluate.php'))->toBeTrue();
+    expect(file_exists(__DIR__ . '/../../skills/laravel-horizon-audit/scripts/evaluate.php'))->toBeFalse();
 });
 
 test('the secret of the environment fixture appears nowhere in the skill, its report template, or its schema (T13)', function (): void {
@@ -533,7 +518,7 @@ test('the secret of the environment fixture appears nowhere in the skill, its re
 
     $files = [
         'SKILL.md', 'templates/report.md', 'schemas/report.schema.json',
-        'references/checks.md', 'references/fixture-scenarios.md', 'scripts/evaluate.php',
+        'references/checks.md', 'references/fixture-scenarios.md',
     ];
 
     foreach ($files as $file) {
@@ -787,14 +772,9 @@ test('a waits key with a consumer of an unknown queue is UNVERIFIED, not WARN (M
     expect($run->outcomeOf('HZ-006'))->toBe('HZ-006:UNVERIFIED');
 });
 
-test('the evaluator carries its records as typed classes and no mixed array shape (M9)', function (): void {
-    $source = packageSource('skills/laravel-horizon-audit/scripts/evaluate.php');
-
-    expect($source)->not->toContain('array<string, mixed>');
-
-    foreach (['HzNode', 'HzConsumer', 'HzJob', 'HzFinding', 'HzEvaluation'] as $class) {
-        expect($source)->toContain('final readonly class ' . $class);
-    }
+test('the evaluator is supplied only by the installed Rust ai-team binary (M9)', function (): void {
+    expect(HorizonAuditRun::binary())->toEndWith('/.local/bin/ai-team');
+    expect(file_exists(__DIR__ . '/../../skills/laravel-horizon-audit/scripts/evaluate.php'))->toBeFalse();
 });
 
 test(
@@ -852,7 +832,7 @@ function horizonAuditBoundedRun(string $horizon, array $files = []): array
 
     try {
         $started = microtime(as_float: true);
-        $process = new Process(['php', '-d', 'memory_limit=128M', HorizonAuditRun::EVALUATOR, $root]);
+        $process = new Process([HorizonAuditRun::binary(), 'horizon', $root]);
         $process->run();
 
         return [microtime(as_float: true) - $started, (int) $process->getExitCode(), $process->getOutput()];

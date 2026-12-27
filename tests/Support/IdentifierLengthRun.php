@@ -9,8 +9,6 @@ use Symfony\Component\Process\Process;
 final readonly class IdentifierLengthRun
 {
 
-    public const SCRIPT = __DIR__ . '/../../skills/mysql-patterns/scripts/check-identifier-length.php';
-
     /**
      * @param array<mixed> $report
      */
@@ -37,7 +35,8 @@ final readonly class IdentifierLengthRun
      */
     public static function run(string $root, array $arguments): self
     {
-        $process = new Process(['php', self::SCRIPT, ...$arguments], $root);
+        $binary = (string) getenv('HOME') . '/.local/bin/ai-team';
+        $process = new Process([$binary, 'mysql-identifiers', ...$arguments], $root);
         $process->run();
         $decoded = json_decode($process->getOutput(), associative: true);
 

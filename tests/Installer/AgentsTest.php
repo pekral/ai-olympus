@@ -3,18 +3,6 @@
 declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
-use Pekral\AiOlympus\InstallerPath;
-
-test('resolveAgentsSource returns the package agents directory when it exists', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-
-    expect(InstallerPath::resolveAgentsSource())->toBe($packageDir . '/agents');
-});
-
-test('resolveAgentsTargetDirectories returns Claude agents and Codex role instructions', function (): void {
-    expect(InstallerPath::resolveAgentsTargetDirectories('/project'))
-        ->toBe(['/project/.claude/agents', '/project/.codex/agent-instructions']);
-});
 
 test('install copies the leonardo agent to .claude/agents', function (): void {
     $root = installerCreateProjectRoot();
@@ -2673,7 +2661,7 @@ test('the removed bash-guard leaves no trace in the package or its security docu
     // prints `Unknown command: bash-guard`, and exits 1 — a non-blocking hook error Claude Code
     // reprints on every Bash call. The cleanup must therefore stay in the security docs, not only
     // in the changelog entry that announced the removal. Since issue #6 the installer performs it
-    // (`InstallerProjectSettings::removeOrphanedBashGuardHandlers()`), so the docs describe that
+    // (`ai-team deploy`), so the docs describe that
     // run rather than a manual edit — and still say to restart the session, which no install can
     // do for the user, because hooks are read once at session start.
     expect($residual)->toContain('**If you ever installed the removed hook, `install` now removes its entry for you.**');

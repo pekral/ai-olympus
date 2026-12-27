@@ -3,7 +3,6 @@
 declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
-use Pekral\AiOlympus\InstallerPath;
 use Tests\Support\StderrCapture;
 
 /**
@@ -328,7 +327,7 @@ test('install copies skills to the project target directory', function (): void 
         Installer::run(['ai-olympus', 'install']);
         ob_end_clean();
 
-        foreach (InstallerPath::resolveSkillsTargetDirectories($root) as $targetDir) {
+        foreach ([$root . '/.claude/skills', $root . '/.agents/skills'] as $targetDir) {
             $installedSkill = $targetDir . '/code-review/SKILL.md';
             expect(is_file($installedSkill))->toBeTrue('Skills should be installed to ' . $targetDir);
             expect(file_get_contents($installedSkill))->not->toBeEmpty();
@@ -405,19 +404,19 @@ test('install copies all files to every rule, skill, agent, and command director
         putenv('USERPROFILE=' . $root);
     }
 
-    $rulesTargets = InstallerPath::resolveRulesTargetDirectories($root);
-    $skillTargets = InstallerPath::resolveSkillsTargetDirectories($root);
-    $agentTargets = InstallerPath::resolveAgentsTargetDirectories($root);
-    $codexAgentTargets = InstallerPath::resolveCodexAgentsTargetDirectories($root);
-    $commandTargets = InstallerPath::resolveCommandsTargetDirectories($root);
+    $rulesTargets = [$root . '/.claude/rules', $root . '/.codex/rules'];
+    $skillTargets = [$root . '/.claude/skills', $root . '/.agents/skills'];
+    $agentTargets = [$root . '/.claude/agents', $root . '/.codex/agent-instructions'];
+    $codexAgentTargets = [$root . '/.codex/agents'];
+    $commandTargets = [$root . '/.claude/commands'];
     $expectedAgentsCount = installerCountFiles($packageDir . '/agents');
     $expectedCodexAgentsCount = installerCountFiles($packageDir . '/codex/agents');
     $expectedCommandsCount = installerCountFiles($packageDir . '/commands');
     $supportCount = installerCountFiles($packageDir . '/commands/_shared');
     $publicCount = $expectedCommandsCount - $supportCount;
-    $supportTargets = InstallerPath::resolveCommandSupportTargetDirectories($root);
-    $codexCommands = InstallerPath::resolveCodexCommandsTargetDirectories($root);
-    $agentsMdCount = InstallerPath::resolveAgentsMdSource() !== null ? 1 : 0;
+    $supportTargets = [$root . '/.claude/command-support'];
+    $codexCommands = [$root . '/.codex/commands'];
+    $agentsMdCount = is_file($packageDir . '/AGENTS.md') ? 1 : 0;
     $expectedCursorFiles = $expectedRulesCount + 1 + $expectedAgentsCount;
     $cwd = getcwd();
     $originalCwd = $cwd !== false ? $cwd : '';

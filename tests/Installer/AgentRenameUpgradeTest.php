@@ -3,9 +3,6 @@
 declare(strict_types = 1);
 
 use Pekral\AiOlympus\Installer;
-use Pekral\AiOlympus\InstallerAgentMigration;
-use Pekral\AiOlympus\InstallerAntigravity;
-use Pekral\AiOlympus\InstallerCursor;
 
 /**
  * The renamed identifiers whose old definition the installer removes. `splinter` is absent on purpose: the
@@ -171,23 +168,25 @@ test('a generated agent upgrade removes Shredder only when its copy and replacem
     $legacy = (string) file_get_contents(__DIR__ . '/../Fixtures/legacy-agents/shredder-' . $adapter . '.md');
     $retired = $root . '/' . $directory . '/agents/shredder.md';
     $replacement = $root . '/' . $directory . '/agents/krang.md';
-    $installer = $adapter === 'Cursor' ? InstallerCursor::class : InstallerAntigravity::class;
+    $previous = (string) getcwd();
+    chdir($root);
 
     try {
         installerWriteFile($retired, $legacy);
         installerWriteFile($replacement, 'older Krang');
 
-        $installer::install($root, false, false);
+        expect(Installer::run(['ai-olympus', 'install']))->toBe(0);
         expect(file_get_contents($retired))->toBe($legacy);
 
-        $installer::install($root, true, false);
+        expect(Installer::run(['ai-olympus', 'install', '--force']))->toBe(0);
         expect(is_file($retired))->toBeFalse()
             ->and(file_get_contents($replacement))->toContain('owns the effective assignment');
 
         installerWriteFile($retired, $legacy . "\nLocal instructions.\n");
-        $installer::install($root, true, false);
+        expect(Installer::run(['ai-olympus', 'install', '--force']))->toBe(0);
         expect(file_get_contents($retired))->toBe($legacy . "\nLocal instructions.\n");
     } finally {
+        chdir($previous);
         installerRemoveDirectory($root);
     }
 })->with([
@@ -350,18 +349,20 @@ test('a plain install keeps an up to date splinter without a warning', function 
 });
 
 test('a symlink named splinter is never treated as a superseded copy', function (): void {
-    $directory = sys_get_temp_dir() . '/ai-olympus-superseded-' . bin2hex(random_bytes(4));
-    mkdir($directory);
+    $root = installerCreateProjectRoot();
+    $previous = (string) getcwd();
     $legacy = dirname(__DIR__, 2) . '/tests/Fixtures/legacy-agents/splinter.md';
-    symlink($legacy, $directory . '/splinter.md');
+    $path = $root . '/.claude/agents/splinter.md';
+    installerEnsureDirectory(dirname($path));
+    symlink($legacy, $path);
 
     try {
-        expect(InstallerAgentMigration::isSupersededCopy('splinter.md', $directory . '/splinter.md'))->toBeFalse();
-        expect(InstallerAgentMigration::isSupersededCopy('krang.md', $legacy))->toBeFalse();
-        expect(InstallerAgentMigration::isSupersededCopy('splinter.md', $directory . '/missing.md'))->toBeFalse();
-        expect(InstallerAgentMigration::isSupersededCopy('splinter.md', $legacy))->toBeTrue();
+        chdir($root);
+        expect(Installer::run(['ai-olympus', 'install']))->toBe(0);
+        expect(is_link($path))->toBeTrue();
+        expect(readlink($path))->toBe($legacy);
     } finally {
-        unlink($directory . '/splinter.md');
-        rmdir($directory);
+        chdir($previous);
+        installerRemoveDirectory($root);
     }
 });

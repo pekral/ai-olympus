@@ -86,7 +86,7 @@ test('every script that lists its self-test parts uses the shared part contract 
     $composer = json_decode(packageSource('composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
     preg_match_all('/\S+\.sh/', implode(' ', $composer['scripts']['shell-self-tests']), $matches);
     $split = array_values(array_filter(
-        array_filter($matches[0], static fn (string $path): bool => $path !== 'scripts/run-shell-self-tests.sh'),
+        $matches[0],
         static fn (string $path): bool => str_contains(packageSource($path), '--self-test-parts'),
     ));
 

@@ -2,7 +2,8 @@
 use std::{env, io, path::PathBuf, process::Command};
 
 const TOOLS: &[(&str, &str)] = &[
-    ("ai-team", "747ff4674bbdc62e799d864974060d5bcbd62132"),
+    ("ai-test-checks", "5180795a3a29ebc436f73cd7e3c51ac54735584e"),
+    ("ai-team", "e07fc49eba72df2558cb5041ccc5736d40f10e1a"),
     (
         "ai-agent-policy",
         "d18579189b05cdf1af524ab94534c53dcb8e3870",
@@ -32,6 +33,10 @@ fn main() -> io::Result<()> {
         .join(".local");
     let offline = env::var("COMPOSER_DISABLE_NETWORK").is_ok_and(|s| s == "1");
     for &(name, revision) in TOOLS {
+        let repository = match name {
+            "ai-test-checks" => "ai-test-integrity",
+            _ => name,
+        };
         let mut cargo = Command::new(env!("CARGO"));
         cargo
             .current_dir(&root)
@@ -39,7 +44,7 @@ fn main() -> io::Result<()> {
                 "install",
                 "--locked",
                 "--git",
-                &format!("https://github.com/agentic-vibes/{name}"),
+                &format!("https://github.com/agentic-vibes/{repository}"),
                 "--rev",
                 revision,
                 "--root",

@@ -18,7 +18,7 @@
 #   check-cr-header.sh --self-test-parts
 #
 #   --self-test  runs the checks of every part, or of the one part that is named. Each part is independent of the
-#                others, so scripts/run-shell-self-tests.sh runs the parts as separate jobs. --self-test-parts
+#                others, so ai-team self-tests runs the parts as separate jobs. --self-test-parts
 #                prints the part names, one per line.
 #   --file  the rendered comment body (Markdown), or `-` to read it from standard input.
 #

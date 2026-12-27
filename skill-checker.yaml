@@ -18,7 +18,7 @@ suppress:
     path: skills/repository-maintenance/templates/maintenance-agent.md
     line: 3
     fingerprint: 677addfacd657f16b37ebb8fc78c33ac422ad2914322947983bb9cfc65688904
-    reason: scripts/package.py generates maintenance.json beside the guide.
+    reason: ai-team maintenance generates maintenance.json beside the guide.
   # Cross-references describe optional workflows. Shell exceptions below are
   # scoped to a reviewed command and the digest of its entire source file.
   - id: SEC_RISKY_COMMAND
@@ -324,7 +324,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 7aa6eb2d8ddd02fa4525562ed80cc8675890e9673decd9cf7becff3914f51492
+    fingerprint: d186aaf2d8b88c86dfc195869f479703af6f97fec1aeca59f7f8c63e9846282b
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -404,7 +404,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
     line: 0
-    fingerprint: 2d419d6abba678803d683738c258258131d6fb82e54cef39773c396767d8e0b0
+    fingerprint: 944e5b279fc2ad5e41c8ff3c463616449f238910a33155d22ec73555826150b2
     reason: "General project rules link to multi-PR summaries via the review policy. A dependency update does not load all summary variants."
   - id: SEC_RISKY_COMMAND
     path: skills/git-history-exposure-audit/scripts/history-scan.sh
@@ -574,7 +574,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 174ee065c04ad26b8fdb6be364cb2ab96d80518f6914602fc12839fcd7bcd302
+    fingerprint: d129c03070e19d1093e82fd658cceadaa7db51761d1f13e8db1ee8a85a71eb08
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -729,7 +729,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: ce14b04b964bfef80884908c382249003c25be77e3d33b8a8d3a0158da8170dc
+    fingerprint: 6b8dde1fde1f6eaca16825cdf2315b5142d682b26cbd446324bfa06decd74b51
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -1099,7 +1099,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-cr-header.sh
     line: 353
-    fingerprint: 7be81f1f381f11cd1760ee3c5b3034dfa0d99b5ec01a4fbf2bf88667b2473230
+    fingerprint: 75b927172702923d25144126fe3f99054c155bb722b368bbfd3818d9a86daf38
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-pr-body.sh
@@ -1124,22 +1124,22 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 694
-    fingerprint: c325b652b224352593240eff6bcd724e7f6525f6a2d98e476f744ee8ac8044cb
+    fingerprint: 6e840011ecc727662d71f811bcaf0681094176a90be4ecc37970cca0f3b276ea
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 720
-    fingerprint: 1171af4ce8aab82070769602ef9fbebf2188747a9077ad1f78630981b000b894
+    fingerprint: 60fa40748637d461ab80bb584cc8d37cd46ce2a8d195606caf20fd444f6d4c81
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 810
-    fingerprint: 8ed0dbcfa48fd7a10f9bbba56970345ef24d6742f4bda3893c75575c9065e3c0
+    fingerprint: d6373d4fa1e7a49bf8268e68e402ea33be2897f0a0e99d7b68f92f6d81592466
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 873
-    fingerprint: af20918c07994f5923f819b288e8d6293eed21f481cc09d7acbc27d244537ce3
+    fingerprint: f7e1f11bfedd132435640f89445eccc4c8637edc77a026b51d382b31b31037a4
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/quiet-run-check.sh
@@ -1284,10 +1284,10 @@ suppress:
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh
     line: 1075
-    fingerprint: 3f8dcd30bb6d927e288ab05c029fa7bf80fb548487af6e7be445ad779b8ad2ec
+    fingerprint: d4e75170e81b9fdb1385e877a2514aafcdeaadd1ee23f8832d6fc28f431226e8
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh
     line: 1444
-    fingerprint: 847a8f1d15cfe14129a4a2c0f3f8d476225c8eb3ccdfbabfcdac2e34242d4300
+    fingerprint: b3546f54c67855860f1db165d102d9252aa8c22a42b45ab8dd4cd967c29f47dd
     reason: "Self-test payload, kept as data."

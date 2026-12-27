@@ -196,7 +196,7 @@ Give the check the same name as `coverage.ci-check`. Check out the exact pull-re
 
 ```bash
 vendor/bin/pest --coverage-clover=coverage.xml
-bash vendor/pekral/ai-olympus/commands/_shared/changed-line-coverage.sh \
+~/.local/bin/ai-test-checks coverage \
   --base "$PR_BASE_SHA" --clover coverage.xml --source src
 ```
 
@@ -252,6 +252,13 @@ composer olympus -- install --deny-network-bash             # deny outbound-netw
 8. Surface explicit errors for missing directories, removal failures, and copy/symlink failures.
 
 ## CLI Switches
+
+Composer registers the command and install/update events. The pinned Rust
+executable runs `ai-team deploy PACKAGE PROJECT` with the selected switches.
+It reads the restored package and uses the consuming Composer project as the
+destination. Run the Composer command for normal installations. A local change
+to a managed profile source stops restoration. A previous, byte-identical
+managed version can be upgraded without overwriting local edits.
 
 | Option            | Description                                                                 |
 |-------------------|-----------------------------------------------------------------------------|

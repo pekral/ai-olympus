@@ -573,20 +573,9 @@ test('the receiving session and the control-plane rule name the switch and its s
         );
 });
 
-test('only the default write of composer.json names the key in the installer, and it derives no permission from it', function (): void {
-    $sources = array_filter(
-        packageTextFiles(),
-        static fn (string $text, string $path): bool => str_starts_with($path, 'src/')
-            && (str_contains($text, 'helper-agents') || str_contains($text, 'helper agents')),
-        ARRAY_FILTER_USE_BOTH,
-    );
-    ksort($sources);
-    $writer = packageSource('src/InstallerHelperAgentsDefault.php');
-
-    expect(array_keys($sources))->toBe(['src/HelperAgentsDefaultOutcome.php', 'src/InstallerHelperAgentsDefault.php'])
-        ->and($writer)->toContain('$path = $projectRoot . \'/composer.json\';')
-        ->and($writer)->not->toContain('permissions')
-        ->and($writer)->not->toContain('settings');
+test('the legacy PHP installer has no helper-agents writer', function (): void {
+    expect(file_exists(__DIR__ . '/../../src/InstallerHelperAgentsDefault.php'))->toBeFalse()
+        ->and(file_exists(__DIR__ . '/../../src/HelperAgentsDefaultOutcome.php'))->toBeFalse();
 });
 
 test('Codex gates its agent spawn by the owner file, and both installed outputs carry the owner file', function (): void {
