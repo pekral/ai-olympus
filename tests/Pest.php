@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 use Tests\Support\StderrCapture;
 
 // A fixture can change HOME without changing the location of the installed executable.
-define('TEST_AI_TEAM_BINARY', (getenv('HOME') ?: getenv('USERPROFILE')) . '/.local/bin/ai-team');
+define('TEST_AI_TEAM_BINARY', (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE')) . '/.local/bin/ai-team');
 
 function installerEnsureDirectory(string $directory): void
 {

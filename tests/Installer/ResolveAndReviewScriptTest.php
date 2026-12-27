@@ -29,8 +29,8 @@ test(
     ['https://github.com/acme/a/issues/1', 'github', 'github <PR>'],
     ['#123', 'github', 'github <PR>'],
     ['ABC-42', 'jira', 'jira ABC-42'],
-    ['https://a.atlassian.net/browse/A-1', 'jira', 'jira https://a.atlassian.net/browse/A-1'],
-    ['https://app.bugsnag.com/a', 'bugsnag', 'bugsnag https://app.bugsnag.com/a'],
+    ['https://example.atlassian.net/browse/A-1', 'jira', 'jira https://example.atlassian.net/browse/A-1'],
+    ['https://app.bugsnag.com/example', 'bugsnag', 'bugsnag https://app.bugsnag.com/example'],
     ['fix an upload', 'text', 'github <PR>'],
 ]);
 
