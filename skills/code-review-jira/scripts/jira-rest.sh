@@ -8,9 +8,10 @@ jira_rest_resolve_auth() {
   else
     token_file="${token_file:-$default}"
     if [[ -e "$token_file" || -L "$token_file" ]]; then
-      local reader
-      reader="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-attachment-token.py"
-      raw="$(python3 -B "$reader" "$token_file")" || return 2
+      raw="$("$HOME/.local/bin/ai-agent-policy" tracker-input attachment-credential 8192 "$token_file")" || {
+        echo "Jira attachment credential must be an owner-only regular file reached without symbolic links" >&2
+        return 2
+      }
     fi
   fi
   if [[ -z "$raw" ]]; then

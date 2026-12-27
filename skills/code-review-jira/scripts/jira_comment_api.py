@@ -12,19 +12,25 @@ from collections import Counter
 from pathlib import Path
 
 from jira_attachment_media import (DestinationChanged, Unconfirmed, actor_digest, attachment_inventory, authenticated_identity,
-                                   public_get, require, run_bytes)
+                                   issue_origin, public_get, require, run_bytes)
 from jira_review_media import (HERE, UncertainWrite, attachment_proof, attach_media, confirmed_file,
                                durable_intent, durable_record, locked_ledger, pending_uploads)
 from jira_review_selection import (StaleReview, baseline_revision, default_branch, references_pull_request,
                                    revalidate, selection, source_review)
-from jira_private_file import private_bytes
 from jira_summary_layout import CRITERIA, CRITERIA_QUESTIONS, FINDINGS, MARKERS, expand_title, present_review_summary, text, title_without_status
-from jira_target import issue_origin
+
+
+def private_bytes(path, limit, mode="private"):
+    try:
+        return run_bytes(str(Path.home() / ".local/bin/ai-agent-policy"), "tracker-input",
+                         mode, str(limit), str(path))
+    except subprocess.CalledProcessError:
+        raise ValueError("unconfirmed Jira input") from None
 
 
 def read_pinned(path, digest, private=False, *, limit=65536):
     require(re.fullmatch(r"[0-9a-f]{64}", digest), "invalid pinned input")
-    data = private_bytes(path, limit, 0o077 if private else 0o022)
+    data = private_bytes(path, limit, "private" if private else "wiki")
     require(hashlib.sha256(data).hexdigest() == digest, "pinned content changed")
     return data
 
@@ -198,7 +204,7 @@ def prepare_report(snapshot_path, wiki_path, review_path, *, edit):
                 "invalid approved questions digest")
     destination = re.fullmatch(ISSUE, snapshot["issue"])
     require(destination and (not edit or re.fullmatch(UPDATED, snapshot["previous_updated"])), "invalid report snapshot")
-    wiki = private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
+    wiki = private_bytes(Path(wiki_path).absolute(), 65536, "wiki")
     plan = {"mode": "operator-edit" if edit else "create", **snapshot, **review, "wiki_sha256": hashlib.sha256(wiki).hexdigest()}
     site, key = destination.groups()
     slug = Path(os.environ["AUDIT_TRAIL_FILE"]).stem
@@ -575,7 +581,7 @@ def publish_questions(input_target, wiki_path, report_updated):
             require(input_target in (key, plan["issue"]) and re.fullmatch(ID, issue_id) and re.fullmatch(ID, report_id)
                     and re.fullmatch(r"[A-Za-z0-9:_-]+", actor) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", plan["revision"]),
                     "questions differ from the bound report")
-            wiki = sys.stdin.buffer.read(65537) if wiki_path == "-" else private_bytes(Path(wiki_path).absolute(), 65536, 0o022)
+            wiki = sys.stdin.buffer.read(65537) if wiki_path == "-" else private_bytes(Path(wiki_path).absolute(), 65536, "wiki")
             wiki_digest = hashlib.sha256(wiki).hexdigest()
             require(0 < len(wiki) <= 65536 and wiki_digest == plan["questions_sha256"], "questions differ from the approved draft")
             draft = Path(temporary) / "questions.wiki"

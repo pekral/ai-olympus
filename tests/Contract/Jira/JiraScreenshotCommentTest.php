@@ -370,17 +370,17 @@ test('the one bounded file reader takes the mode bits it refuses from its caller
 import os
 import tempfile
 from pathlib import Path
-from jira_private_file import private_bytes
+from jira_comment_api import private_bytes
 
 root = Path(tempfile.mkdtemp()).resolve()
 os.chmod(root, 0o700)
 try:
-    for mode, forbidden, accepted in ((0o600, 0o077, True), (0o644, 0o077, False), (0o644, 0o022, True), (0o664, 0o022, False)):
+    for mode, policy, accepted in ((0o600, "private", True), (0o644, "private", False), (0o644, "wiki", True), (0o664, "wiki", False)):
         target = root / 'file'
         target.write_bytes(b'value')
         os.chmod(target, mode)
         try:
-            assert private_bytes(target, 16, forbidden) == b'value' and accepted
+            assert private_bytes(target, 16, policy) == b'value' and accepted
         except ValueError:
             assert not accepted
         target.unlink()
@@ -390,7 +390,7 @@ try:
     try:
         private_bytes(root / 'link', 16)
         raise AssertionError('a symbolic link was followed')
-    except OSError:
+    except ValueError:
         pass
 finally:
     for entry in root.iterdir():
@@ -641,7 +641,7 @@ with tempfile.TemporaryDirectory() as temp:
     linked_dir.symlink_to(private, target_is_directory=True)
     for path, mode, allowed in [(token, 0o600, True), (token, 0o640, False), (link, 0o600, False), (linked_dir / token.name, 0o600, False)]:
         token.chmod(mode)
-        result = subprocess.run([sys.executable, '-B', 'read-attachment-token.py', str(path)], capture_output=True)
+        result = subprocess.run([str(Path.home() / '.local/bin/ai-agent-policy'), 'tracker-input', 'attachment-credential', '8192', str(path)], capture_output=True)
         assert (result.returncode == 0) == allowed and result.stdout == (b'mock-token' if allowed else b'')
         assert b'mock-token' not in result.stderr
 PY;

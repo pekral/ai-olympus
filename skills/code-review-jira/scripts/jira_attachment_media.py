@@ -10,8 +10,6 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from jira_target import issue_origin
-
 
 class Unconfirmed(Exception):
     """A public response did not establish the expected attachment identity."""
@@ -76,6 +74,18 @@ def authorization_for(email):
 def run_bytes(*args, data=None):
     env = {k: v for k, v in os.environ.items() if k not in ("JIRA_API_TOKEN", "JIRA_API_EMAIL")}
     return subprocess.run(args, input=data, env=env, capture_output=True, check=True, timeout=45).stdout
+
+
+def issue_origin(view, site, key, expected_id=None):
+    command = [str(Path.home() / ".local/bin/ai-agent-policy"), "jira-origin", site, key]
+    if expected_id is not None:
+        if not isinstance(expected_id, str):
+            raise ValueError
+        command.append(expected_id)
+    try:
+        return run_bytes(*command, data=json.dumps(view).encode()).decode().strip()
+    except subprocess.CalledProcessError:
+        raise ValueError("unconfirmed Jira issue origin") from None
 
 
 def run_cli(*args):

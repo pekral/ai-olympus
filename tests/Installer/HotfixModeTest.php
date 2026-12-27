@@ -80,7 +80,7 @@ test('the executors carry the mode: implementer, review loop, and route plan', f
     $packageDir = dirname(__DIR__, 2);
     $gates = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/quality-gates.md');
     $loop = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-review-loop-scope.inc');
-    $planner = (string) file_get_contents($packageDir . '/commands/_shared/plan-route.sh');
+    $planner = verifiedRouteScenarios();
     $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
     $leonardo = packageSource('agents/leonardo.md');
 
@@ -126,9 +126,7 @@ function hotfixPlanStageLabels(string $json): array
 
 function hotfixPlanJson(string $args): string
 {
-    $planner = dirname(__DIR__, 2) . '/commands/_shared/plan-route.sh';
-
-    return (string) shell_exec('bash ' . escapeshellarg($planner) . ' ' . $args . ' 2>/dev/null');
+    return nativeRoutePlan($args);
 }
 
 test('the route planner narrows the review without removing it and never moves the tier', function (): void {

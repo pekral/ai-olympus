@@ -185,9 +185,7 @@ function routingAgentStages(string $planJson): array
 
 function routingPlan(string $args): string
 {
-    $planner = dirname(__DIR__, 2) . '/commands/_shared/plan-route.sh';
-
-    return (string) shell_exec('bash ' . escapeshellarg($planner) . ' ' . $args . ' 2>/dev/null');
+    return nativeRoutePlan($args);
 }
 
 test('a page redesign is routed to michelangelo before the implementer, at every tier', function (): void {

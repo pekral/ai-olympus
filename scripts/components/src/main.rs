@@ -7,10 +7,10 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-metrics",
         "f36a5e39d135f6ed04f93cd564e6534c26c0074e",
     ),
-    ("ai-team", "2dec6aecc91c7cdcda7dc165094822f271876d9a"),
+    ("ai-team", "aed547ec11353c42c11d8eb26bd55a2b356b9aa6"),
     (
         "ai-agent-policy",
-        "1be6cf232aa6a75bf7ae9b578f88379eb2bb5cfa",
+        "f8858476a2c3db81ea70515c8b8047c5ceb876f0",
     ),
     (
         "ai-review-engine",

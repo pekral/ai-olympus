@@ -14,7 +14,6 @@ test('every deterministic orchestration helper is shipped, executable, and self-
 
     $helpers = [
         'run-validation',
-        'plan-route',
         'plan-parallel',
         'check-handoff',
         'implementation-handoff',
@@ -154,8 +153,8 @@ test('the validation runner separates a pass, a failure, and an undeterminable s
 });
 
 test('the route planner produces each tier plan deterministically', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $planner = (string) file_get_contents($packageDir . '/commands/_shared/plan-route.sh');
+    $planner = verifiedRouteScenarios();
+    expect(substr_count($planner, 'ok    '))->toBe(34);
 
     // The routing contract used to be prose the orchestrator re-derived every run. As a plan it is
     // asserted instead of read.
@@ -170,15 +169,15 @@ test('the route planner produces each tier plan deterministically', function ():
         '--thorough runs the full pipeline over a FAST verdict',
         'no tracker means no reporting stage to run',
     ] as $label) {
-        expect($planner)->toContain('\'' . $label . '\'');
+        expect($planner)->toContain($label);
     }
 
     // A post-implementation escalation owes the stages the lower tier skipped — never a replay of
     // the implementation the run already has, and never a lowered tier.
-    expect($planner)->toContain('\'FAST escalated to STANDARD owes the review\'');
-    expect($planner)->toContain('\'FAST escalated to CRITICAL owes both validations and the review\'');
-    expect($planner)->toContain('\'a tier cannot be lowered by re-classification\'');
-    expect($planner)->toContain('\'an escalation never replays the acceptance pass\'');
+    expect($planner)->toContain('FAST escalated to STANDARD owes the review');
+    expect($planner)->toContain('FAST escalated to CRITICAL owes both validations and the review');
+    expect($planner)->toContain('a tier cannot be lowered by re-classification');
+    expect($planner)->toContain('an escalation never replays the acceptance pass');
 
     // The stage types are what separate an LLM dispatch from a script run.
     foreach (['deterministic_validation', 'deterministic_classification', 'deterministic_reporting'] as $type) {

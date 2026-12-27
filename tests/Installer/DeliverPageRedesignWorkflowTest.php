@@ -63,8 +63,7 @@ test('the delivery plan carries the review and the browser walkthrough on every 
     // The skill promises a converged review and a walkthrough that is never skipped. The planner
     // adds `raphael` on every tier for runtime acceptance but drops `leonardo` on FAST, so the
     // delivery flags must buy both on every tier the classifier can return.
-    $planner = dirname(__DIR__, 2) . '/commands/_shared/plan-route.sh';
-    $process = new Process([$planner, '--tier', $tier, '--runtime-acceptance', '--thorough', '--tracker', 'no']);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'route', '--tier', $tier, '--runtime-acceptance', '--thorough', '--tracker', 'no']);
     $process->mustRun();
 
     $plan = json_decode($process->getOutput(), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
