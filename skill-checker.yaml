@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 2f079826c1d297a77888893fd9847da086016b346383e1d295c23e401250c204
+    fingerprint: 784e56c61167537c2da481aae832dc047366ea66b61253db4f936a11668a95e3
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -549,12 +549,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
     line: 1
-    fingerprint: e3c8b6eede6348bbd07ea8aeb9950000ae746d7d046d2fa6f31dc3ad46b1718d
+    fingerprint: e49bf260a343d59369dab3204148f4045fbc1e845e9f43dbec35408b22ef8bdd
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: a81905b4828e3c802f0cc74f789d3407ce91aedb80b6d1e35996fbb76178c8df
+    fingerprint: 199c2220a2812ea0aef6b56c2993622aa079abe052e6300797eddf7a63d4f5b0
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -709,7 +709,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: d93cdf8a58977a52754b102a011db3b91b6eb6890f3f0b01c755017aeffe663d
+    fingerprint: 256ba07615c23ba085cde952ecdaa96263f3772ff4c7df12f6c446f1e5cb23e1
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -925,11 +925,6 @@ suppress:
     path: commands/_shared/browser-drive.sh
     line: 89
     fingerprint: 40aef781658fa9f5ac96c97a41e2070ba81cc2313e5cccb3ca714a3c495da945
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/check-handoff.sh
-    line: 270
-    fingerprint: b015376cc9060607f66b097f2d28c7960ad09949581801276bcef35892d274da
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh

@@ -428,11 +428,11 @@ test('the memory search is one recorded command, and a dispatch that needs it is
         ->and($memory)->toContain('The mandatory `review-dispatch.sh --verify-heads` of every round checks the same record again')
         ->and($memory)->toContain('5. **The maintainer sees every search of the run.**')
         ->and($preventive)->toContain('`<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
-        ->and($preventive)->toContain('`<commands>/_shared/implementation-handoff.sh new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
+        ->and($preventive)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
         ->and($critical)->toContain('`<commands>/_shared/memory-read.sh require --phase critical --key r<n> --brief "$BRIEF"')
         ->and($critical)->toContain('never dispatch before the check passes')
         ->and($handoff)->toContain('first run the *Preventive memory read* for `donatello`')
-        ->and($handoff)->toContain('`implementation-handoff.sh new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
+        ->and($handoff)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
         ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
         ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below and their `report`;')
         ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a missing memory search: run it, recorded as late, then verify again.')
@@ -453,7 +453,8 @@ test('the memory search runs from the installed command on both platforms with t
 
     expect($memory)->toContain('it calls `composer olympus --`')
         ->and($memory)->toContain('takes the run directory and the database from the path of the brief (`.claude/run`, or `.codex/run` under Codex)')
-        ->and($codex)->toContain('`memory-read.sh`, `check-handoff.sh`')
+        ->and($codex)->toContain('`memory-read.sh`')
+        ->and($codex)->toContain('`~/.local/bin/ai-team check-handoff .codex/commands/_shared`')
         ->and($codex)->toContain(
             '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
         )

@@ -93,7 +93,7 @@ test('the rule makes the package write the line at the moment of the write and n
         ->toContain('What stays manual')
         ->toContain('`ai-team seed-labels`, the label command of the backlog tier. `assign-priorities.sh` writes its own line')
         ->toContain('audit-trail.sh verify --file <.audit> --branch <branch> --pr <PR>')
-        ->toContain('check-handoff.sh --audit-file <.audit>');
+        ->toContain('~/.local/bin/ai-team check-handoff <commands>/_shared --audit-file <.audit>');
 });
 
 test('manual audit entries use the structured helper, never a raw audit redirection', function (): void {
@@ -149,20 +149,6 @@ test('each wrapper captures the status of the write before it writes the audit l
         ->toContain('|| assign_rc=$?');
     expect(auditTrailSource('skills/code-review-bugsnag/scripts/upsert-comment.sh'))->toContain('exit "$POST_RC"');
     expect(auditTrailSource('skills/_shared/delete-owned-github-comment.sh'))->toContain('[[ "$DELETE_RC" -eq 0 ]] || exit "$DELETE_RC"');
-});
-
-test('check-handoff checks the ledger through the helper before the code review sees it', function (): void {
-    $source = auditTrailSource('commands/_shared/check-handoff.sh');
-
-    expect($source)
-        ->toContain('--audit-file)')
-        ->toContain('--audit-branch)')
-        ->toContain('--audit-pr)')
-        ->toContain('audit-trail.sh" "${audit_args[@]}"')
-        ->toContain('\'problem: \'*) problems+=("audit trail: ${audit_line#problem: }")')
-        ->toContain('a malformed audit trail line is a handoff problem')
-        ->toContain('\'not verified: \'*) problems+=("audit trail not verified: ${audit_line#not verified: }")')
-        ->toContain('0 | 3) ;;');
 });
 
 test('donatello and krang name the helper in their Bash boundary and run the check before the hand-off', function (): void {

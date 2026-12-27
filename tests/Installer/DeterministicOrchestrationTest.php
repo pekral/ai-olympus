@@ -14,8 +14,6 @@ test('every deterministic orchestration helper is shipped, executable, and self-
 
     $helpers = [
         'run-validation',
-        'check-handoff',
-        'implementation-handoff',
         'memory-read',
         'record-metrics',
         'run-gate',
@@ -170,21 +168,9 @@ test('the route planner produces each tier plan deterministically', function ():
 
 test('handoffs are bounded, structured, and keep evidence out of the document', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $validator = (string) file_get_contents($packageDir . '/commands/_shared/check-handoff.sh');
-
-    expect($validator)->toContain('DEFAULT_BUDGET=600');
-    expect($validator)->toContain('\'an over-budget handoff is rejected\'');
-    expect($validator)->toContain('\'a raised budget accepts the same handoff\'');
-
-    // The budget alone does not catch a short handoff that inlines the wrong kind of content — and
-    // the next one will be longer.
-    expect($validator)->toContain('\'an inlined diff is rejected\'');
-    expect($validator)->toContain('\'inlined test output is rejected\'');
-    expect($validator)->toContain('reference the artifact path instead');
-
     // The implementer's own contract points at the validator rather than restating the budget.
     $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-    expect($donatello)->toContain('<commands>/_shared/check-handoff.sh --role implementation');
+    expect($donatello)->toContain('~/.local/bin/ai-team check-handoff <commands>/_shared --role implementation');
     expect($donatello)->toContain('never paste a diff, never paste test output');
 });
 
@@ -193,7 +179,7 @@ test('the initial implementation consumes the versioned result before advancing 
     $workflow = packageSection(krangContractText(), '## The end-to-end run', '## Output');
 
     expect($workflow)->toMatch('/run \*Accept the result\*.*After accepting a `completed` result, \*\*re-classify/s')
-        ->and($handoff)->toContain('implementation-handoff.sh accept', 'Retain the PR journal through a crash')
+        ->and($handoff)->toContain('~/.local/bin/ai-team implementation-handoff <commands>/_shared accept', 'Retain the PR journal through a crash')
         ->and(packageSource('skills/resolve-issue/references/pull-request.md'))->toContain(
             'use its `open-pr` helper with the original title and body file',
         )

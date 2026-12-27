@@ -363,7 +363,7 @@ Three stages used to be agent dispatches whose whole job was to run commands and
 
 `donatello` writes a **validation manifest** (`head_sha` plus the `tests` / `static_analysis` / `lint` commands covering its own diff) as part of its handoff. `krang` runs it and dispatches a session only on the runner's own `escalate` verdict. The manifest is never passed to a shell: commands are split into an argv array, matched against an allow-list of project-local tools, and refused outright if they carry a shell metacharacter — the manifest is written by an agent whose context includes tracker text anyone can write, so it is data to execute, never a script.
 
-Handoffs are structured and bounded (`commands/_shared/check-handoff.sh`, default 600 prose-equivalent words): decisions and artifact paths, never a diff, test output, or a quoted prior handoff. A handoff is re-read by every later stage, so anything it carries is re-tokenised once per stage.
+Handoffs are structured and bounded (`~/.local/bin/ai-team check-handoff <commands>/_shared`, default 600 prose-equivalent words): decisions and artifact paths, never a diff, test output, or a quoted prior handoff. A handoff is re-read by every later stage, so anything it carries is re-tokenised once per stage.
 
 Each completed run appends counts to a local metrics store outside the repository (`commands/_shared/record-metrics.sh`, summarised by `composer olympus -- stats`). It holds tiers, outcomes, dispatch and escalation counts, review rounds, and finding counts — never source, diffs, prompts, tracker text, branch names, or URLs.
 

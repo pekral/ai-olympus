@@ -65,9 +65,7 @@
 3 commands/_shared/record-metrics.sh
 3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh
-2 commands/_shared/check-handoff.sh
 2 skills/_shared/check-cr-header.sh scenarios
-1 commands/_shared/implementation-handoff.sh
 1 skills/_shared/contribution-policy.sh
 1 skills/_shared/cr-header.sh
 1 skills/_shared/scan-attachments.sh
