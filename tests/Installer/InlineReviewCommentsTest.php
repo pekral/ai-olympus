@@ -447,7 +447,7 @@ test('audit-trail verify reads the pull request reviews and review comments, and
         ->and($audit)->toContain('gh api "$pulls/comments" --paginate')
         ->and($audit)->toContain('pullrequestreview-$id')
         ->and($audit)->toContain('verify names a pull-request review and a review comment of the account that have no line')
-        ->and($orchestration)->toContain('`post-inline-review.sh` (`post` and `resolve`), `delete-owned-github-comment.sh`');
+        ->and($orchestration)->toContain('`post-inline-review.sh` (`post` and `resolve`), `~/.local/bin/ai-team delete-comment <skills> -- github`');
 });
 
 test('a published report with an Inline line resolves nothing by absence, and the loop documents it', function (): void {

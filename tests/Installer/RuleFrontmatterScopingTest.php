@@ -585,7 +585,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: a failed helper with no JIRA MCP tool in the session now stops as blocked,
         // quoting the helper's stderr verbatim instead of paraphrasing a cause.
         // Re-baselined: comments are read through the loaders, whose body is rendered from the
-        // view ADF, and a comment is deleted only through `delete-owned-comment.sh`.
+        // view ADF, and a comment is deleted only through `~/.local/bin/ai-team delete-comment <skills> -- jira`.
         // Re-baselined: an issue carries one comment per actor holding the final result, a retry
         // goes through the helper again, and a JIRA MCP fallback updates that comment instead of
         // adding a second one. Nothing else in the file moved.
@@ -642,7 +642,7 @@ test('every rule renamed in issue #277 keeps a byte-identical body below the fro
         // Re-baselined: the CR publisher uploads the verified marked whole page, not a crop (#921).
         // Re-baselined: ai-team now projects comments from the same ADF-aware Jira loader.
         // Jira document preparation and the four authorized transitions use ai-team with the installed skills directory.
-        'rules/jira/general.md' => '42e1edd68a9028d316e8f69b9f719e4b61c9ac5554f328490979337f109e676c',
+        'rules/jira/general.md' => '471cdac135a7874a2bc67dee1fbc486b6339b9cb558cf9b0c8266e6497fca344',
         // Re-baselined: the prompt audit removed history narration and stale references and resolved contradictions.
         'rules/php/dependency-selection.md' => 'ecfcb332242c0faad4dc895124ca7ead1f24ccb120cc98c1bff65d8765de72fa',
         // Re-baselined: the review stopped walking commit history, so the two commit-history

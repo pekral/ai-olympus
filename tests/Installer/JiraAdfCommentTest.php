@@ -182,7 +182,7 @@ test('the merge-readiness TL;DR is published through the helper that matches the
     // A JIRA source cleans its superseded duplicates through the JIRA helper, never a raw acli delete.
     foreach ([$april, $skill] as $document) {
         expect($document)->toContain(
-            'skills/code-review-jira/scripts/delete-owned-comment.sh --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>',
+            '~/.local/bin/ai-team delete-comment <skills> -- jira --merge-readiness <KEY|URL> <COMMENT_ID> <FINAL_TLDR_ID> <CURRENT_CR_ID>',
         );
         expect($document)->toContain('`acli jira workitem comment delete`');
         // The JIRA final check accepts every marked comment the manifest kept on purpose, so a
@@ -195,7 +195,7 @@ test('the merge-readiness TL;DR is published through the helper that matches the
         expect($document)->not->toContain('every remaining marker-carrying comment by the actor is a protected ID or');
     }
 
-    expect($rule)->toContain('**Delete a comment only through `skills/code-review-jira/scripts/delete-owned-comment.sh`.**');
+    expect($rule)->toContain('**Delete a comment only through `~/.local/bin/ai-team delete-comment <skills> -- jira`.**');
     expect($rule)->toContain('never from the `acli jira workitem comment list` body alone');
 
     expect($rule)->toContain('A helper that fails is never a licence to improvise.');

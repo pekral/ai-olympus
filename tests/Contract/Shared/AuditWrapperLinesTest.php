@@ -64,7 +64,8 @@ case "$*" in
   echo 'HTTP/2.0 200 OK'
   ;;
 "api repos/o/r/issues/comments/"*)
-  printf '{"user":{"login":"bot"},"issue_url":"https://api.github.com/repos/o/r/issues/5",'
+  printf '{"id":%s,' "${2##*/}"
+  printf '"user":{"login":"bot"},"issue_url":"https://api.github.com/repos/o/r/issues/5",'
   printf '"body":"<!-- merge-readiness:actor=bot --> <!-- cr-comment:actor=bot -->"}\n'
   ;;
 esac
@@ -172,7 +173,7 @@ test(
         (new Process(['git', '-C', $repository, 'remote', 'add', 'origin', 'https://github.com/o/r.git']))->mustRun();
         $bin = auditWrapperFakeBin($ledger['directory'], ['gh' => AUDIT_WRAPPER_FAKE_GH_DELETE]);
         $process = new Process([
-            $packageDir . '/skills/_shared/delete-owned-github-comment.sh',
+            getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github',
             'https://github.com/o/r/issues/5',
             '123',
             '900',

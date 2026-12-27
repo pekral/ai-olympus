@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 4da9a6933fa064b3670ba80f14fd1e8cacab59dc2dd0c5554feeb79fad682eae
+    fingerprint: 9cfc3c912c300457e8fe6140b0e113ff4414ef4152ead2c2577627a823b7eb16
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -374,7 +374,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 171
-    fingerprint: e8863f8aa9cdfd80efb0ba12e2b31314af2a96fd905dff1e3493cc5b541fc0bc
+    fingerprint: c92f04bbc294ddb3e0cbf0088aeb14c8d46f79b2495522b8a948da34fe6088f5
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
@@ -494,7 +494,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: 7a87657c944f335f9b538d1c6d090e4f4c5a7ed580ec672b7afd7e9e6853944d
+    fingerprint: 573df57f2434fc8ef288fde3c3f5711ee9e34cfef75769e9affbdb8ba9dca01a
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -549,7 +549,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: d07b3902e0e9dbe1a56d8b3ada6b9c70bd07f06b8ee35ee9ae556dc687e33052
+    fingerprint: 5631ff106025b02b6cf072eb01e7260188436d4c3aa670525175f2ab7e02df51
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -564,7 +564,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: 97e4d62eadabfab8e8c0ed89f2c2b1cafc98ba50ef32d7e9d0219e8f39503c75
+    fingerprint: 3390364a48a35efc92c83504fcd15f173389d0d8e2b95e195ef2c16868d61fdf
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -704,7 +704,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: d4ce7486806f2a5426bef61147b8f87d736aa058bfb6d776eb249b53d36e44aa
+    fingerprint: 8f1c6ea293f57f1b7c033499893311cae83dae3f326946f2e53ba3ba9e21dc69
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -744,7 +744,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: cec82f9a6f8043388baa71eca159ccd4172938254799bd5f2238b258c43938cb
+    fingerprint: 3a7a90437bebabf431c866ae392b2f71e12df1d4798c990835cd73de902d5761
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
@@ -1057,11 +1057,6 @@ suppress:
     fingerprint: 095833e446d4181c0e0f34d024a9fe4115883934a01c3e80194e019d7075bee2
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/delete-owned-github-comment.sh
-    line: 234
-    fingerprint: 2eefeb16b58eeda0a03c842bddad289adbc0d8962a0914210137bcbd6bfa4ac7
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
     line: 690
     fingerprint: 5d0d1e4bf3c205f40c8d32ff2fcaf1e3d9a0c05c33a89fb3e4b4c6963a64ae1e
@@ -1122,11 +1117,6 @@ suppress:
     fingerprint: fd082d8b55416ffb41fd132b44bc9102a274a040b87295bd768c8f68509ab86f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-jira/scripts/delete-owned-comment.sh
-    line: 267
-    fingerprint: 43f276f70aefe27511ae10456e452d6eee86fe1d6ea03067c362cf8d51ef7f5a
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
     line: 262
     fingerprint: b5091733f924c356c782abe28b35a027aa540933a10f6317c17d6ebd5309bf3b
@@ -1140,21 +1130,6 @@ suppress:
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 4102
     fingerprint: c691d35071a57fce81bfe1e7ec88978c634eb18dde965c167e5e3ebeb1735215
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/merge-github-pr/scripts/wide-merge-preflight-fixture.sh
-    line: 9
-    fingerprint: 4d1acc0a4a0640a917916a1e4f4a4902d33045ce8aa9b0f894f14d73f34ca2db
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/merge-github-pr/scripts/wide-merge-preflight.sh
-    line: 86
-    fingerprint: 431d06ec85ac1e13484d631ec08283c3bda76fc85784c4c6364cd12d805cb11e
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/merge-github-pr/scripts/wide-merge-preflight.sh
-    line: 200
-    fingerprint: 6c93426a638cd9fef25bf1aace6e8465d3f2b7fc31c6acac0b7f538ee9267e43
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/page-redesign/scripts/render-previews.sh

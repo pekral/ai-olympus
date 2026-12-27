@@ -139,7 +139,10 @@ function runReviewMergeGitHub(string $script, array $comments, array $arguments,
     $systemPath = getenv('PATH');
 
     try {
-        $process = new Process([$packageDir . '/' . $script, ...reviewMergeStrings($arguments)], $packageDir, reviewMergeEnvironment($environment) + [
+        $command = $script === 'delete-github'
+            ? [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github']
+            : [$packageDir . '/' . $script];
+        $process = new Process([...$command, ...reviewMergeStrings($arguments)], $packageDir, reviewMergeEnvironment($environment) + [
             'FAKE_GH_CALLS' => $directory . '/calls',
             'FAKE_GH_COMMENTS' => $directory . '/comments.json',
             'FAKE_GH_PATCH_BODY' => $directory . '/patch',
@@ -208,7 +211,7 @@ test('the upsert helper refuses a malformed --comment-id and a combination with 
 ]);
 
 test('the GitHub delete helper removes a review comment that no later comment points at', function (): void {
-    $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+    $result = runReviewMergeGitHub('delete-github', [
         reviewMergeComment(801, 'bot', "Round 1: the limit is 2 MB.\n\n" . reviewMergeMarker()),
         reviewMergeComment(802, 'reporter', 'Thanks, I will check it tomorrow.'),
         reviewMergeComment(803, 'bot', "Round 2: merged.\n\n" . reviewMergeMarker()),
@@ -325,7 +328,7 @@ test(
     'the GitHub delete helper refuses to remove anything that is not a review comment without a reply',
     function (array $comments, string $target, string $merged, int $exit): void {
         $result = runReviewMergeGitHub(
-            'skills/_shared/delete-owned-github-comment.sh',
+            'delete-github',
             $comments,
             ['--review-merge', REVIEW_MERGE_ITEM, $target, $merged],
         );
@@ -336,7 +339,7 @@ test(
 )->with('merge delete refusals');
 
 test('the GitHub delete helper deletes nothing when the comments cannot be listed', function (): void {
-    $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+    $result = runReviewMergeGitHub('delete-github', [
         reviewMergeComment(801, 'bot', "Round 1.\n\n" . reviewMergeMarker()),
         reviewMergeComment(803, 'bot', "Round 2: merged.\n\n" . reviewMergeMarker()),
     ], ['--review-merge', REVIEW_MERGE_ITEM, '801', '803'], ['FAKE_GH_LIST_OK' => '0']);
@@ -360,7 +363,7 @@ dataset('merge delete pull requests', [
 test(
     'the GitHub delete helper deletes nothing unless GitHub reports the target as an issue',
     function (string $target, array $environment, int $exit): void {
-        $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+        $result = runReviewMergeGitHub('delete-github', [
             reviewMergeComment(801, 'bot', "Round 1: the limit is 2 MB.\n\n" . reviewMergeMarker()),
             reviewMergeComment(803, 'bot', "Round 2: merged.\n\n" . reviewMergeMarker()),
         ], ['--review-merge', $target, '801', '803'], $environment);
@@ -373,7 +376,7 @@ test(
 )->with('merge delete pull requests');
 
 test('the --review-merge form needs exactly three arguments', function (): void {
-    $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [], ['--review-merge', REVIEW_MERGE_ITEM, '801']);
+    $result = runReviewMergeGitHub('delete-github', [], ['--review-merge', REVIEW_MERGE_ITEM, '801']);
 
     expect($result['process']->getExitCode())->toBe(1)
         ->and($result['deleted'])->toBeFalse();
@@ -504,7 +507,10 @@ function runReviewMergeJira(
     $systemPath = getenv('PATH');
 
     try {
-        $process = new Process([$packageDir . '/' . $script, ...reviewMergeStrings($arguments)], $packageDir, reviewMergeEnvironment($environment) + [
+        $command = $script === 'delete-jira'
+            ? [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'jira']
+            : [$packageDir . '/' . $script];
+        $process = new Process([...$command, ...reviewMergeStrings($arguments)], $packageDir, reviewMergeEnvironment($environment) + [
             'FAKE_ACLI_CALLS' => $directory . '/calls',
             'FAKE_ACLI_STATE' => $directory . '/deleted',
             'FAKE_ACLI_UPDATED' => $directory . '/updated',
@@ -529,7 +535,7 @@ test('the JIRA delete helper removes a review comment that no later comment poin
         reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker),
     ];
     $result = runReviewMergeJira(
-        'skills/code-review-jira/scripts/delete-owned-comment.sh',
+        'delete-jira',
         $before,
         [$before[1], $before[2]],
         ['--review-merge', 'ACME-1234', '10001', '10003'],
@@ -564,7 +570,7 @@ test(
             : reviewMergeJiraComment('10001', 'acc-agent', 'Round 1: the limit is 2 MB. ' . $marker);
         $before = [$target, $reply, reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker)];
         $result = runReviewMergeJira(
-            'skills/code-review-jira/scripts/delete-owned-comment.sh',
+            'delete-jira',
             $before,
             $before,
             ['--review-merge', 'ACME-1234', '10001', '10003'],
@@ -581,7 +587,7 @@ test('the JIRA delete helper refuses a comment of another account and the merged
         reviewMergeJiraComment('10001', 'acc-other', 'Copied. ' . $marker),
         reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker),
     ];
-    $result = runReviewMergeJira('skills/code-review-jira/scripts/delete-owned-comment.sh', $before, $before, $arguments);
+    $result = runReviewMergeJira('delete-jira', $before, $before, $arguments);
 
     expect($result['process']->getExitCode())->toBe(4)
         ->and($result['deleted'])->toBeFalse();
@@ -690,7 +696,7 @@ dataset('merge delete mention replies', [
 test(
     'the GitHub delete helper counts every mention of the operator account as a reply, inside code too',
     function (string $reply, int $exit, bool $deleted, string $login = 'bot'): void {
-        $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+        $result = runReviewMergeGitHub('delete-github', [
             reviewMergeComment(801, $login, "Round 1: the limit is 2 MB.\n\n" . reviewMergeMarker(actor: $login)),
             reviewMergeComment(802, 'reporter', $reply),
             reviewMergeComment(803, $login, "Round 2: merged.\n\n" . reviewMergeMarker(actor: $login)),
@@ -713,7 +719,7 @@ dataset('merge delete code-held markers', [
 test(
     'the GitHub delete helper never takes a marker that a code block can hold as the marker of the merged comment',
     function (string $shape): void {
-        $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+        $result = runReviewMergeGitHub('delete-github', [
             reviewMergeComment(801, 'bot', "Round 1.\n\n" . reviewMergeMarker()),
             reviewMergeComment(803, 'bot', "Round 2: merged.\n\n" . sprintf($shape, reviewMergeMarker())),
         ], ['--review-merge', REVIEW_MERGE_ITEM, '801', '803']);
@@ -727,7 +733,7 @@ test(
 test(
     'the GitHub delete helper never takes a marker that a code block can hold as the marker of the target',
     function (string $shape): void {
-        $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+        $result = runReviewMergeGitHub('delete-github', [
             reviewMergeComment(801, 'bot', "Round 1.\n\n" . sprintf($shape, reviewMergeMarker())),
             reviewMergeComment(803, 'bot', "Round 2: merged.\n\n" . reviewMergeMarker()),
         ], ['--review-merge', REVIEW_MERGE_ITEM, '801', '803']);
@@ -739,7 +745,7 @@ test(
 )->with('merge delete code-held markers');
 
 test('the GitHub delete helper still takes a marker that follows a closed fenced code block', function (): void {
-    $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+    $result = runReviewMergeGitHub('delete-github', [
         reviewMergeComment(801, 'bot', "Round 1: fix it so.\n\n```php\n\$limit = 2;\n```\n\n" . reviewMergeMarker()),
         reviewMergeComment(803, 'bot', "Round 2: merged.\n\n~~~\nkept\n~~~~\n" . reviewMergeMarker()),
     ], ['--review-merge', REVIEW_MERGE_ITEM, '801', '803']);
@@ -749,7 +755,7 @@ test('the GitHub delete helper still takes a marker that follows a closed fenced
 });
 
 test('the GitHub delete helper removes a review comment whose operator line the merged comment carries verbatim', function (): void {
-    $result = runReviewMergeGitHub('skills/_shared/delete-owned-github-comment.sh', [
+    $result = runReviewMergeGitHub('delete-github', [
         reviewMergeComment(801, 'bot', reviewMergeFingerprinted('Round 1: the limit is 2 MB.', 'Decision: keep the 2 MB limit.')),
         reviewMergeComment(803, 'bot', "Round 2: merged.\n\n  Decision:  keep the 2 MB limit.\n\n" . reviewMergeMarker()),
     ], ['--review-merge', REVIEW_MERGE_ITEM, '801', '803']);
@@ -765,7 +771,7 @@ test('the JIRA delete helper refuses a review comment when the view embeds fewer
         reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker),
     ];
     $result = runReviewMergeJira(
-        'skills/code-review-jira/scripts/delete-owned-comment.sh',
+        'delete-jira',
         $before,
         [$before[1]],
         ['--review-merge', 'ACME-1234', '10001', '10003'],
@@ -804,7 +810,7 @@ test('the JIRA delete helper counts a link to the comment in a document node as 
         reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker),
     ];
     $result = runReviewMergeJira(
-        'skills/code-review-jira/scripts/delete-owned-comment.sh',
+        'delete-jira',
         $before,
         $before,
         ['--review-merge', 'ACME-1234', '10001', '10003'],
@@ -828,7 +834,7 @@ test(
             reviewMergeJiraComment('20002', $carrierAccount, str_replace('{marker}', $marker, $carrierText)),
         ];
         $result = runReviewMergeJira(
-            'skills/code-review-jira/scripts/delete-owned-comment.sh',
+            'delete-jira',
             $before,
             $before,
             ['--review-merge', 'ACME-1234', '20001', '20002'],
@@ -846,7 +852,7 @@ test('the JIRA delete helper deletes nothing when the account ID of the acli use
         reviewMergeJiraComment('10003', 'acc-agent', 'Round 2: merged. ' . $marker),
     ];
     $result = runReviewMergeJira(
-        'skills/code-review-jira/scripts/delete-owned-comment.sh',
+        'delete-jira',
         $before,
         [$before[1]],
         ['--review-merge', 'ACME-1234', '10001', '10003'],
@@ -867,7 +873,7 @@ test('the JIRA delete helper keeps a review comment until the merged comment car
         reviewMergeJiraDocument('10003', 'acc-agent', ['Round 2: merged.', ...($merged === '' ? [] : [$merged])], $marker),
     ];
     $result = runReviewMergeJira(
-        'skills/code-review-jira/scripts/delete-owned-comment.sh',
+        'delete-jira',
         $before,
         [$before[1]],
         ['--review-merge', 'ACME-1234', '10001', '10003'],

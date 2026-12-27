@@ -4752,7 +4752,6 @@ test('no other JIRA publish and no merge-preparation cleanup rewrites or deletes
     $packageDir = dirname(__DIR__, 2);
     $april = (string) file_get_contents($packageDir . '/agents/april.md');
     $mergeReadiness = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-    $deleteHelper = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/delete-owned-comment.sh');
     $testerCookbook = (string) file_get_contents($packageDir . '/skills/tester-cookbook/SKILL.md');
     $followUp = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/tracker-follow-up.md');
     $resolveIssue = skillContractSource($packageDir . '/skills/resolve-issue/SKILL.md');
@@ -4760,7 +4759,7 @@ test('no other JIRA publish and no merge-preparation cleanup rewrites or deletes
     $jiraRule = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     // The JIRA merge-preparation TL;DR is a new comment, and both protected IDs name two comments.
-    foreach ([$april, $mergeReadiness, $deleteHelper] as $document) {
+    foreach ([$april, $mergeReadiness] as $document) {
         expect($document)->not->toContain('updates this actor\'s newest `cr-comment` in place');
         expect($document)->toContain('Only when the issue carries no code-review');
     }

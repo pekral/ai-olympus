@@ -1937,13 +1937,13 @@ test('every marker namespace passed to upsert-comment.sh in skills/ or agents/ i
 test('the two stale marker statements this feature made false are corrected (issue #156)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $tracker = (string) file_get_contents($packageDir . '/rules/compound-engineering/tracker.md');
-    $deleteHelper = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/delete-owned-comment.sh');
+    $deleteHelper = (string) file_get_contents($packageDir . '/rules/jira/general.md');
 
     expect($tracker)->toContain('the comment\'s `authorAccountId`')
         ->and($tracker)->toContain('the comment\'s `mentionAccountIds`')
         ->and($tracker)->not->toContain('the loader returns only the author\'s display name');
 
-    expect($deleteHelper)->toContain('that fallback TL;DR carries the `cr-comment:actor=` marker too')
+    expect($deleteHelper)->toContain('`_cr-comment:actor=<actor-digest>_` marker')
         ->and($deleteHelper)->not->toContain('A protected comment needs')
         ->and($deleteHelper)->not->toContain('no marker, so a TL;DR published through the sanctioned JIRA MCP fallback');
 });

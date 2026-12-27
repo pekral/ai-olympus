@@ -109,9 +109,7 @@ test('manual audit entries use the structured helper, never a raw audit redirect
 dataset('audit wrappers', [
     'bugsnag comment publisher' => ['upsert-comment.sh', 'skills/code-review-bugsnag/scripts/upsert-comment.sh'],
     'deferred moderate filing' => ['file-deferred-moderate.sh', 'skills/process-code-review/scripts/file-deferred-moderate.sh'],
-    'github comment delete' => ['delete-owned-github-comment.sh', 'skills/_shared/delete-owned-github-comment.sh'],
     'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
-    'jira comment delete' => ['delete-owned-comment.sh', 'skills/code-review-jira/scripts/delete-owned-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
     'person match record and forget' => ['person-match.sh', 'skills/code-review-jira/scripts/person-match.sh'],
 ]);
@@ -141,7 +139,6 @@ test('each wrapper captures the status of the write before it writes the audit l
         ->toContain('--input -)" || WRITE_RC=$?')
         ->toContain('record --target "$NEW_URL" --status 0');
     expect(auditTrailSource('skills/code-review-bugsnag/scripts/upsert-comment.sh'))->toContain('exit "$POST_RC"');
-    expect(auditTrailSource('skills/_shared/delete-owned-github-comment.sh'))->toContain('[[ "$DELETE_RC" -eq 0 ]] || exit "$DELETE_RC"');
 });
 
 test('donatello and krang name the helper in their Bash boundary and run the check before the hand-off', function (): void {

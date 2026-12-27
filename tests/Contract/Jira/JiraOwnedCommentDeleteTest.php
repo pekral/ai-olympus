@@ -97,7 +97,7 @@ function runJiraDeleteHelper(array $arguments, array $before, array $after, arra
 
     try {
         $process = new Process([
-            $packageDir . '/skills/code-review-jira/scripts/delete-owned-comment.sh',
+            getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'jira',
             ...$arguments,
         ], $packageDir, [
             ...$extraEnv,
@@ -221,12 +221,11 @@ test('the JIRA comment delete helper fails when the comment is still readable af
 test('the JIRA publisher and the delete helper derive the actor digest from one shared function', function (): void {
     $scripts = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts/';
 
-    foreach (['upsert-comment.sh', 'delete-owned-comment.sh'] as $script) {
-        $content = (string) file_get_contents($scripts . $script);
-
-        expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor email');
-        expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor digest');
-    }
+    $content = (string) file_get_contents($scripts . 'upsert-comment.sh');
+    expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor email');
+    expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor digest');
+    $result = runJiraDeleteHelper(['ACME-1234', '123', '900', '900'], jiraDeleteOwnedComments(), [jiraDeleteComment('900', 'acc-agent', 'Final')]);
+    expect($result['process']->getExitCode())->toBe(0);
 });
 
 test('the JIRA comment delete helper leaves one well-formed external-write line for a delete', function (): void {

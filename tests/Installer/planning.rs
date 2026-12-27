@@ -2062,3 +2062,69 @@ fn merged_comment_requires_the_complete_url_and_preserves_operator_lines() {
         Some(9)
     );
 }
+
+#[test]
+fn comment_cleanup_refuses_protected_ids_and_option_like_data_before_io() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for (tracker, item) in [
+        ("github", "https://github.com/x/y/issues/5"),
+        ("jira", "AB-1"),
+    ] {
+        for (id, code) in [("11", 4), ("0", 1), ("--help", 1), ("12\n13", 1)] {
+            let out = Command::new(&bin)
+                .env("PATH", "")
+                .args([
+                    "delete-comment",
+                    "absent",
+                    "--",
+                    tracker,
+                    "--review-merge",
+                    item,
+                    id,
+                    "11",
+                ])
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(code), "{out:?}");
+            assert!(out.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn wide_merge_refuses_an_unpinned_candidate_and_an_unbound_update_offline() {
+    let dir = Project(std::env::temp_dir().join(format!("wide-merge-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let run = |args: &[&str]| {
+        Command::new(&bin)
+            .current_dir(&dir.0)
+            .env("PATH", "")
+            .args(["wide-merge", "skills"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    fs::write(dir.0.join("candidate"), r#"{"kind":"pr","number":5}"#).unwrap();
+    let pre = run(&[
+        "preflight",
+        "--candidate",
+        "candidate",
+        "--output",
+        "bundle",
+    ]);
+    assert!(pre.status.success(), "{pre:?}");
+    let doc = fs::read_to_string(dir.0.join("bundle")).unwrap();
+    assert!(doc.contains(r#""reason":"candidate-unpinned""#) && doc.contains(r#""wide":null"#));
+    let out = run(&[
+        "update",
+        "--bundle",
+        "bundle",
+        "--row",
+        "candidate",
+        "--decision",
+        "candidate",
+    ]);
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"{\"result\":\"human-needed\"}\n");
+}
