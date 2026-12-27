@@ -481,7 +481,7 @@ _${MARKER_TEXT}_"
 fi
 
 # The slot lines of the screenshots never reach the ADF path: a comment that shows no image carries none.
-BODY="$(printf '%s\n' "$BODY" | php "$SCRIPT_DIR/screenshot-slots.php" strip)"
+BODY="$(printf '%s\n' "$BODY" | "$HOME/.local/bin/ai-team" strip-screenshot-slots)"
 
 # Build valid ADF before the external write. The create call has no dedicated
 # `--body-adf` flag, but `--body-file` accepts an ADF document. The update call

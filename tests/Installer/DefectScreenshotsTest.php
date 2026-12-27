@@ -2,6 +2,8 @@
 
 declare(strict_types = 1);
 
+use Symfony\Component\Process\Process;
+
 function defectShotRead(string $relativePath): string
 {
     return packageSource($relativePath);
@@ -114,7 +116,7 @@ test(
     },
 )->with([
     'april' => ['april', ['upload-review-asset.sh']],
-    'raphael' => ['raphael', ['redact-url-params.sh', 'screenshot-guard.sh']],
+    'raphael' => ['raphael', ['ai-agent-policy local-step', 'screenshot-guard.sh']],
 ]);
 
 test('the boundaries never let an agent run an upload script directly or for a security finding', function (): void {
@@ -144,13 +146,25 @@ test('the GitHub review template and the wrapper contract describe the one allow
         );
 });
 
+test('local step labels omit all private URL components and reject invalid input', function (): void {
+    $label = new Process([getenv('HOME') . '/.local/bin/ai-agent-policy', 'local-step']);
+    $label->setInput("https://user:pw@private.example/secret?%74oken=value#private\n");
+    $label->mustRun();
+    expect($label->getOutput())->toBe("Local UI step\n")
+        ->and($label->getErrorOutput())->toBe('');
+
+    $label->setInput("file:///private/example\n");
+    $label->run();
+    expect($label->getExitCode())->toBe(1)
+        ->and($label->getOutput())->toBe('');
+});
+
 test('the self-tests of the new scripts run in the shell self-test command', function (): void {
     /** @var array{scripts: array{'shell-self-tests': list<string>}} $package */
     $package = json_decode(defectShotRead('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $composer = implode("\n", $package['scripts']['shell-self-tests']);
 
     expect($composer)->toContain('skills/_shared/screenshot-guard.sh')
-        ->and($composer)->toContain('skills/_shared/redact-url-params.sh')
         ->and($composer)->toContain('skills/code-review-github/scripts/upload-review-asset.sh')
         ->and($composer)->not->toContain('skills/code-review-jira/scripts/upload-attachment.sh');
 });

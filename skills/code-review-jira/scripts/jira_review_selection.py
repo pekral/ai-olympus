@@ -115,7 +115,7 @@ def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
 
 def finding_item(document, pr, head, record, kind):
     require(isinstance(record["line"], int) and record["line"] > 0, "finding has no reviewed code location")
-    args = ["php", str(HERE.parent.parent / "pr-summary/scripts/pr-code-link.php"), pr, record["file"], str(record["line"])]
+    args = [str(Path.home() / ".local/bin/ai-team"), "pr-code-link", pr, record["file"], str(record["line"])]
     links = {run_cli(*args).strip(), run_cli(*args, head).strip()}
 
     linked = []

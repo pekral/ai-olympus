@@ -21,7 +21,7 @@ A finished issue (Done, Closed, Resolved, Cancelled, Canceled, Merged, Hotovo, a
 
 ## Tooling
 - Use `acli` as the primary tool for all JIRA operations (read, comment, attachment list). Attachment content follows *Attachments* below.
-- Read comments through `skills/code-review-jira/scripts/load-issue.sh` or `parse-comments.sh`, never from the `acli jira workitem comment list` body alone. That body is flattened by acli and drops mentions, emoji, links, and the text of every list item, so a decision written as a bullet disappears. The loaders render each body from the ADF the issue view embeds and expose the comment `id`.
+- Read comments through `skills/code-review-jira/scripts/load-issue.sh` or pass its successful JSON output to `~/.local/bin/ai-team comments jira`, never from the `acli jira workitem comment list` body alone. That body is flattened by acli and drops mentions, emoji, links, and the text of every list item, so a decision written as a bullet disappears. The loaders render each body from the ADF the issue view embeds and expose the comment `id`.
 - If `acli` is unavailable, use a JIRA MCP server.
 - If no JIRA tool is available, stop and report that JIRA access is not available.
 

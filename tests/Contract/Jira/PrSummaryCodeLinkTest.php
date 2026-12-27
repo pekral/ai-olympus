@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 function runPrCodeLink(string ...$arguments): Process
 {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/pr-summary/scripts/pr-code-link.php', ...$arguments], $packageDir);
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'pr-code-link', ...$arguments], $packageDir);
     $process->run();
 
     return $process;

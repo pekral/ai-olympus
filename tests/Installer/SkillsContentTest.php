@@ -2,6 +2,8 @@
 
 declare(strict_types = 1);
 
+use Symfony\Component\Process\Process;
+
 test('every @skills reference resolves to a skill that exists on disk (issue #28)', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
@@ -592,11 +594,27 @@ test('github-consuming skills route context loading through load-issue.sh', func
     }
 });
 
+test('tracker skills use the installed comment projector', function (string $tracker): void {
+    $skill = packageSource('skills/code-review-' . $tracker . '/SKILL.md');
+    expect($skill)->toContain('~/.local/bin/ai-team comments ' . $tracker);
+
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'comments', $tracker]);
+    $process->setInput('{"comments":[{"body":"č🙂\n","id":"42","email":"a@example.test","url":"link"}]}');
+    $process->mustRun();
+    $field = match ($tracker) {
+        'github' => ['url' => 'link'],
+        'jira' => ['id' => '42'],
+        'bugsnag' => ['email' => 'a@example.test'],
+    };
+    $rows = json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
+    assert(is_array($rows));
+    expect($rows[0])->toMatchArray($field + ['index' => 0, 'charCount' => 3, 'lineCount' => 2]);
+})->with(['github', 'jira', 'bugsnag']);
+
 test('new JIRA agent scripts are shipped, executable, and documented', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $scripts = [
         'gather-issue-context.sh' => 'Usage: gather-issue-context.sh <KEY|URL>',
-        'parse-comments.sh' => 'Usage: parse-comments.sh <KEY|URL>',
         'transition-to-code-review.sh' => 'Usage: transition-to-code-review.sh <KEY|URL> [<STATUS>]',
         'transition-to-in-progress.sh' => 'Usage: transition-to-in-progress.sh <KEY|URL> [<STATUS>]',
         'transition-to-ready-to-deploy.sh' => 'Usage: transition-to-ready-to-deploy.sh <KEY|URL> [<STATUS>]',
@@ -782,7 +800,6 @@ test('new GitHub agent scripts are shipped, executable, and documented', functio
     $packageDir = dirname(__DIR__, 2);
     $scripts = [
         'gather-issue-context.sh' => 'Usage: gather-issue-context.sh <URL>',
-        'parse-comments.sh' => 'Usage: parse-comments.sh <URL>',
     ];
 
     foreach ($scripts as $name => $usage) {
@@ -800,7 +817,6 @@ test('new Bugsnag agent scripts are shipped, executable, and documented', functi
     $packageDir = dirname(__DIR__, 2);
     $scripts = [
         'gather-issue-context.sh' => 'Usage: gather-issue-context.sh <URL|ORG_SLUG/PROJECT_SLUG/ERROR_ID>',
-        'parse-comments.sh' => 'Usage: parse-comments.sh <URL|ORG_SLUG/PROJECT_SLUG/ERROR_ID>',
     ];
 
     foreach ($scripts as $name => $usage) {
