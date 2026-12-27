@@ -21,10 +21,10 @@
 # comment that the skill merged into another comment. The merged comment is the one protected id: it must
 # be this actor's comment on the exact target and carry this actor's cr-comment marker on a line of its own.
 # The target must carry that marker as its only agent marker, and it is refused when a later comment points
-# at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a line the operator added
+# at it (ai-review-engine comment-replies owns what a reply is), and when it holds a line the operator added
 # that the merged comment does not carry verbatim (ai-team operator-lines). A failed listing of
 # the comments refuses the delete too. The form takes an issue URL only, and it deletes only when GitHub reports
-# the number as an issue (github_item_kind in comment-reply.jq): a pull request, whose reviews and review comments
+# the number as an issue (ai-review-engine comment-replies kind): a pull request, whose reviews and review comments
 # the reply check never reads, and an unreadable answer refuse the delete.
 set -euo pipefail
 
@@ -103,7 +103,6 @@ if [[ "$REVIEW_MERGE" -eq 1 && "$TARGET_KIND" != "issues" ]]; then
   exit 1
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 NAME_WITH_OWNER="$("$HOME/.local/bin/ai-team" github verify "$TARGET_URL")"
 EXPECTED_NAME="$(printf '%s/%s' "$OWNER" "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
@@ -116,7 +115,7 @@ fi
 
 if [[ "$REVIEW_MERGE" -eq 1 ]]; then
   ITEM_KIND="$(gh api "repos/$OWNER/$REPOSITORY/issues/$NUMBER" 2>/dev/null \
-    | jq -L "$SCRIPT_DIR" -r --argjson number "$NUMBER" 'include "comment-reply"; github_item_kind($number)' 2>/dev/null || true)"
+    | "$HOME/.local/bin/ai-review-engine" comment-replies kind -- "$NUMBER" 2>/dev/null || true)"
   if [[ "$ITEM_KIND" == "pull" ]]; then
     printf '%s\n' "$PROG: the issue URL names a pull request, whose replies the reply check cannot read; nothing is deleted" >&2
     exit 4
@@ -131,9 +130,9 @@ ACTOR="$(gh api user --jq .login)"
 OVERFLOW_HEADING='## Pull-request body overflow'
 
 # True when the body carries the marker on a line of its own that no code block can hold
-# (marker_line in comment-reply.jq, which fails closed). A quoted marker never identifies a comment.
+# (ai-review-engine comment-replies marker, which fails closed). A quoted marker never identifies a comment.
 body_has_marker() {
-  jq -Rs -e -L "$SCRIPT_DIR" --arg marker "$2" 'include "comment-reply"; marker_line($marker)' <<<"$1" >/dev/null 2>&1
+  [[ "$("$HOME/.local/bin/ai-review-engine" comment-replies marker -- "$2" <<<"$1" 2>/dev/null)" == true ]]
 }
 
 # True when the first non-blank line of the body is exactly the overflow heading.
@@ -216,7 +215,7 @@ if [[ "$REVIEW_MERGE" -eq 1 ]]; then
     printf '%s\n' "$PROG: the comment does not carry this actor's cr-comment marker on a line of its own" >&2
     exit 4
   fi
-  if jq -Rs -e -L "$SCRIPT_DIR" 'include "comment-reply"; other_agent_marker' <<<"$REVIEW_BODY" >/dev/null; then
+  if [[ "$("$HOME/.local/bin/ai-review-engine" comment-replies other <<<"$REVIEW_BODY")" != false ]]; then
     printf '%s\n' "$PROG: the comment carries another agent marker; it is no plain review comment" >&2
     exit 4
   fi
@@ -225,12 +224,8 @@ if [[ "$REVIEW_MERGE" -eq 1 ]]; then
     printf '%s\n' "$PROG: the comments of the target could not be listed; the reply check cannot run, nothing is deleted" >&2
     exit 3
   fi
-  HAS_REPLY="$(printf '%s' "$ALL_COMMENTS_JSON" | jq -L "$SCRIPT_DIR" -r --arg actor "$ACTOR" --arg id "$COMMENT_ID" '
-    include "comment-reply";
-    github_api_normalised($actor) as $all
-    | ($all | map(select(.id == $id)) | first) as $original
-    | if $original == null then "unknown" else (has_reply($original; $all) | tostring) end' 2>/dev/null || printf 'unknown')"
-  if [[ "$HAS_REPLY" != "false" ]]; then
+  HAS_REPLY="$("$HOME/.local/bin/ai-review-engine" comment-replies github-guard -- "$ACTOR" "$COMMENT_ID" <<<"$ALL_COMMENTS_JSON" 2>/dev/null || printf 'unknown')"
+  if [[ "$HAS_REPLY" != "clear" ]]; then
     printf '%s\n' "$PROG: a comment that has a reply is never deleted (reply check: $HAS_REPLY)" >&2
     exit 4
   fi

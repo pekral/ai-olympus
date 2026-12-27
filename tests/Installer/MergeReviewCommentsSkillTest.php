@@ -54,10 +54,10 @@ test('the workflow plans first, fails closed, reads back before it deletes, and 
         ->and($choose)->toContain('A `review` comment with a reply is never in `delete`.')
         ->and($choose)->toContain('Its text goes into the carrier, and the comment itself stays.')
         ->and($publish)->toContain('--comment-id <carrier>')
-        ->and($publish)->toContain('plan-merge.sh verify-read-back')
+        ->and($publish)->toContain('merge-plan <skills> -- verify-read-back')
         ->and($publish)->toContain('nothing is deleted')
         ->and($remove)->toContain('a failed or incomplete read means no delete at all')
-        ->and($remove)->toContain('plan-merge.sh compare')
+        ->and($remove)->toContain('merge-plan <skills> -- compare')
         ->and(strpos($skill, '### 4. Publish and read back'))->toBeLessThan((int) strpos($skill, '### 5. Remove the merged-away comments'));
 });
 
@@ -74,7 +74,7 @@ test('the merged text keeps every fact, shows the answers with their sources, an
         ->and($write)->toContain('it publishes nothing that the merged comments did not publish')
         ->and($write)->toContain('It carries no marker line. The wrapper appends the review marker')
         ->and($write)->toContain('Markdown headings, lists, and links on GitHub; Wiki Markup on JIRA')
-        ->and($write)->toContain('plan-merge.sh coverage');
+        ->and($write)->toContain('merge-plan <skills> -- coverage');
 });
 
 test('each tracker has a template with its own markup, and the JIRA and Bugsnag guidance stays below the end marker', function (): void {
@@ -99,11 +99,11 @@ test('the review-merge delete form and the comment-id upsert form are documented
     $jiraUpsert = packageSource('skills/code-review-jira/scripts/upsert-comment.sh');
 
     expect($github)->toContain('--review-merge')
-        ->and($github)->toContain('skills/_shared/comment-reply.jq')
+        ->and($github)->toContain('comment-replies github-guard')
         ->and($jira)->toContain('--review-merge <KEY|URL> <COMMENT_ID> <MERGED_REVIEW_ID>')
         ->and($githubUpsert)->toContain('--comment-id <ID>')
         ->and($jiraUpsert)->toContain('--comment-id <ID>')
-        ->and(packageSource('skills/_shared/comment-reply.jq'))->toContain('def has_reply(');
+        ->and($jira)->toContain('comment-replies jira-guard');
 });
 
 test('the orchestration rule names the delete-helper exception and the consent row of the skill', function (): void {

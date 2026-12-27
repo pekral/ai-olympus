@@ -1987,3 +1987,76 @@ fn jira_rewrite_preserves_only_a_verified_original_and_refuses_ambiguous_targets
         assert!(out.stdout.is_empty());
     }
 }
+
+#[test]
+fn comment_guards_protect_replies_and_refuse_incomplete_inputs() {
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let run = |args: &[&str], data: &str| {
+        let mut child = Command::new(&binary)
+            .arg("comment-replies")
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let gh = ["github-guard", "--", "bot", "1"];
+    let rows = r#"[{"user":{"login":"bot"},"id":1,"body":"<!-- cr-comment:actor=bot -->"},{"user":{"login":"pat"},"id":2,"body":"&commat;bot"}]"#;
+    assert_eq!(run(&gh, rows).stdout, b"reply\n");
+    assert_eq!(
+        run(&gh, &rows.replace("&commat;bot", "other")).stdout,
+        b"clear\n"
+    );
+    assert!(!run(&gh, &rows.replace(":2", ":1")).status.success());
+    let jira = ["jira-guard", "--", "bot", "abcdef1234567890", "1"];
+    let rows = r#"[{"author":{"accountId":"bot"},"id":"1","body":"_cr-comment:actor=abcdef1234567890_"},{"author":{"accountId":"pat"},"id":"2","body":{"type":"doc","content":[{"type":"inlineCard","attrs":{"url":"https://example.invalid/?focusedCommentId=1"}}]}}]"#;
+    assert_eq!(run(&jira, rows).stdout, b"reply\n");
+    assert!(
+        !run(&jira, &rows.replace("content", "missing"))
+            .status
+            .success()
+    );
+    assert_eq!(
+        run(&["mentions"], "\0@b\0ot <b>").stdout,
+        "�@b�ot <b>\n".as_bytes()
+    );
+}
+
+#[test]
+fn merged_comment_requires_the_complete_url_and_preserves_operator_lines() {
+    let dir = Project(std::env::temp_dir().join(format!("merge-plan-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let binary = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    fs::write(dir.0.join("plan"),r#"{"comments":[{"id":"1","body":"14 findings https://example.test/7.","operatorLines":["Keep this note"]}],"merge":["1"]}"#).unwrap();
+    let check = |text: &str| {
+        fs::write(dir.0.join("body"), text).unwrap();
+        Command::new(&binary)
+            .current_dir(&dir.0)
+            .args(["merge-plan", ".", "--", "coverage", "plan", "body"])
+            .output()
+            .unwrap()
+    };
+    assert!(
+        check("Keep   this note\n14 findings https://example.test/7")
+            .status
+            .success()
+    );
+    let short = check("14 findings https://else.test/7");
+    assert_eq!(short.status.code(), Some(6));
+    let msg = String::from_utf8(short.stdout).unwrap();
+    assert!(msg.contains("missing: https://example.test/7"));
+    assert!(msg.contains("missing line: Keep this note"));
+    assert_eq!(
+        check("<!-- cr-comment:actor=bot -->").status.code(),
+        Some(9)
+    );
+}
