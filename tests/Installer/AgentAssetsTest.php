@@ -32,7 +32,6 @@ test('the avatar manifest gives every live agent a complete portable portrait an
             assert(is_array($size));
 
             expect([$size[0], $size[1], $size[2]])->toBe([$dimension, $dimension, IMAGETYPE_PNG]);
-            // PNG IHDR colour type 6 retains alpha for the light and dark Cockpit surfaces.
             expect(ord(substr((string) file_get_contents($path), 25, 1)))->toBe(6);
         }
     }

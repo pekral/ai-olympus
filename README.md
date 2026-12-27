@@ -124,46 +124,6 @@ When interactive testing is selected, `raphael` runs the walkthrough while `leon
 
 Before code review, the workflow checks whether the pull request contains the current default-branch tip. With passing required CI on that tip and a clean rebase, the implementation agent rebases the original pull request, including a pull request from another author. The reviewer uses the verified new head. A stacked pull request is checked and reviewed against the tip of its own base branch, and it is never retargeted. See [pre-review branch currentness](skills/code-review/references/pre-review-branch-currentness.md) for CI waits, billing exceptions and conflict handling.
 
-## Cockpit — browse skills, agents and workflows
-
-Run `vendor/bin/cockpit` from the root of a project that has AI Olympus installed. In this repository use `bin/cockpit`. The current directory determines the project. The PHP launcher opens the native GPUI window. The desktop application uses Laravel Rust for the project workspace and commands. It communicates directly with Claude Code and Codex.
-
-The first launch builds the application locally with Cargo and stores it in the installed package. Install Rust 1.99 or later and the [GPUI platform dependencies](https://github.com/zed-industries/zed/tree/main/crates/gpui) first. Building downloads crates and can take several minutes. Later launches reuse the compiled binary. Developers can build directly with `cargo build --locked --release --manifest-path desktop/Cargo.toml` and run `cargo test --locked --release --workspace --manifest-path desktop/Cargo.toml` with PHP on PATH.
-
-The macOS Dock and Windows executable use the Cockpit icon. For Linux desktops that match running windows by application ID, install the icon and desktop metadata once from the package directory. The launcher stays project-specific.
-
-```sh
-xdg-icon-resource install --mode user --novendor --size 512 desktop/assets/cockpit.png cz.pekral.Cockpit
-xdg-desktop-menu install --mode user --novendor desktop/assets/cz.pekral.Cockpit.desktop
-```
-
-Choose Claude Code or Codex. Cockpit uses the model and effort declared by each installed agent. It ignores old manual model overrides. The provider settings are stored in `~/.ai-olympus/tui-provider` or `$AI_OLYMPUS_HOME/tui-provider` for compatibility with existing preferences. Clear the saved choice in settings to select again on next launch.
-
-Use the mouse or arrow keys and Enter to open a task. Escape goes back. Search the catalog for skills, agents and workflows. Review the prompt and choose **Spustit** to start. Work only in projects you trust.
-
-- **Vyřešit úkol** lists up to 100 unfinished Jira tickets assigned to the active `acli` account and 100 open issues assigned to the active `gh` account in the current repository. Set **Nastavení projektu → Projekt → Jira** using an HTTPS project or issue link. Cockpit saves the site and project key in `extra.ai-olympus.jira.project`, scopes the query to that key and verifies each returned site and project. Without a valid setting it skips the Jira query. Each list loads independently. You can also enter a task directly. Select a GitHub issue or Jira ticket, or paste its link. Confirm **Vyřešit úkol** to analyze that issue and run `resolve-issue` up to a pull request ready for review, without merging. Cockpit requests a separate Git worktree when enabled. Plain text and other links use `do-it`, which can create GitHub issues and prepare pull requests.
-- **Kontrola PR** lets you search open issues and pull requests using GitHub CLI or choose assigned tickets from the configured Jira project. Add links or click rows, change the order with the arrows and confirm the queue. Cockpit embeds the installed workflow instructions and the selected reference in each opening message. Each entry starts a fresh provider session. A successful provider turn advances to the next item. A provider error or Stop ends the queue. The review list stays visible until you close it. Click a running or completed review to read its own conversation. Asking a follow-up on a finished review resumes its provider session when the provider supplied a session ID. Pending items start only when their turn arrives. The workflow can rebase a stale branch and publish a review.
-- **Nastavení projektu → MCP** saves trusted local programs (one argument per line) and Streamable HTTP endpoints separately on this device. Use HTTPS or loopback HTTP. Enter secrets only in **Token**, never in addresses or arguments. Remote servers use Bearer authentication. For local programs enter a distinct token variable such as SERVICE_API_KEY. The provider process receives credentials in its environment, so trust the provider, project and tools running with that account. The encrypted file in `~/.ai-olympus/cockpit-mcp` is scoped to the canonical project path. Its key requires macOS Keychain, Windows Credential Manager or Linux Secret Service. Moving a project or losing the key requires reconfiguration.
-- **Nastavení projektu** edits local project preferences in a form. Select **Uložit změny** to save project preferences together. Under **Agenti**, disabling Git worktrees sets `extra.ai-olympus.git-worktrees` to false. New Cockpit sessions instruct the provider to stay in the current checkout and reject recognized worktree approval requests. This preference does not sandbox commands or grant permission to create worktrees. Cockpit preserves custom checks and hidden environment values. Workflows read the manifest from the default branch. After a change to Composer metadata, refresh the lock file as described in the [installation guide](docs/installation.md#project-manifest). The sidebar also offers statistics, knowledge graph queries, review memory and connection checks for GitHub and Jira.
-
-The timeline separates tool calls, public progress summaries, and final answers. Each agent has one tool row per turn. Its eight most recent distinct labels rotate every two seconds for up to 30 seconds after a call. Drag the scrollbar or click **Na konec** to follow the latest output. Activity shows the time since the last provider update and changes color after 30 seconds of silence. The work timer pauses for questions, approvals, and completed replies. The timeline groups messages by speaker and shows parallel agents with their portraits. Type during a response to ask a question in the same session. Claude uses streaming input with `claude -p`. Codex uses `codex app-server` and `turn/steer`. A tool already running may finish before the provider answers. Approve an action with `y` or deny it with `n`. Use `/exit` to return to **Vyřešit úkol**. Ctrl+C closes Cockpit and prints a copyable resume command when the provider supplied a session ID.
-
-### Optional browser for local tests
-
-To let Claude or Codex interact with a trusted local app, install the optional Playwright MCP package with Node.js 20 or later and its Chromium build once. Run these setup commands inside `vendor/pekral/ai-olympus`, then launch from the project root.
-
-```sh
-npm ci --prefix browser
-npm run install-browser --prefix browser
-```
-
-Launch `vendor/bin/cockpit --browser=http://localhost:8000` and ask the agent to use the Cockpit browser to open that address, click a named button and check the result. Each provider process receives a temporary MCP configuration. Chromium opens on demand with an isolated profile. Its cookies are discarded on close and resuming the provider does not restore the browser. The origin filter limits requests to the configured local origin. It is not a security sandbox. Use test data and respect project browser policies.
-
-
-Claude Code starts agents with `--agent`. Codex receives a request to use the named subagent. For Krang, the request keeps the role in the root session.
-
-The launcher needs the selected CLI on PATH and the project files installed by `vendor/bin/ai-olympus install`. After provider selection, Cockpit opens **Vyřešit úkol**. Press Esc there to open the exit confirmation.
-
 ## What it does
 
 | Layer | What it is | Installed into |

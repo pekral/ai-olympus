@@ -73,8 +73,7 @@
     }
   },
   "bin": [
-    "bin/ai-olympus",
-    "bin/cockpit"
+    "bin/ai-olympus"
   ],
   "archive": {
     "exclude": [
@@ -90,9 +89,6 @@
       "/assets/logo.webp",
       "/assets/social-preview.png",
       "/assets/social-preview.svg",
-      "/browser/node_modules",
-      "/desktop/runtime",
-      "/desktop/target",
       "/docs",
       "/install-instruction-checker.sh",
       "/instruction-checker.toml",

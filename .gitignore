@@ -44,7 +44,3 @@ composer.lock
 build/
 
 coverage.xml
-
-/desktop/target/
-/browser/node_modules/
-/desktop/runtime/
