@@ -61,14 +61,11 @@ source "$HERE/cr-header.sh"
 MAX_INPUT_BYTES=1048576
 MAX_DEFERRALS=200
 
-# The `Raised by` values that name the independent security view are spelled by the command that owns the roster,
-# so the pattern comes from its helper. Without that helper every non-empty value counts as a security view: a
-# false positive keeps a finding blocking, a false negative would let it be dismissed.
-SECURITY_VIEW_RE='.'
-SECURITY_VIEW_ORIGINS='{}'
-if security_view_helper="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" security-view.sh)"; then
-  # shellcheck source=../../commands/_shared/security-view.sh
-  source "$security_view_helper"
+# Fall back to treating any reviewer as a security reviewer if the roster is unavailable.
+if ! IFS=$'\t' read -r SECURITY_VIEW_RE SECURITY_VIEW_ORIGINS < <("$HOME/.local/bin/ai-team" security-view 2>/dev/null) ||
+  [[ -z "$SECURITY_VIEW_RE" || -z "$SECURITY_VIEW_ORIGINS" ]]; then
+  SECURITY_VIEW_RE='.'
+  SECURITY_VIEW_ORIGINS='{}'
 fi
 
 record_jq() {
@@ -1352,7 +1349,7 @@ self_test_checks() {
   check 'round: ordinary words and security surface names get their own security mark' "$(jq -es --argjson count "$((n + 4))" '
       length == $count and all(.[]; .security == (.file | startswith("docs/true/")))' "$tmp/surface-words.out" >/dev/null && echo 0 || echo 1)"
   # S1 and an exploit path: an exploit-path evidence and every security lens make a finding security-relevant,
-  # whatever words its rule and title carry. The security view itself is `security_lens` (security-view.sh).
+  # whatever words its rule and title carry. The security view itself is `security_lens` (ai-team security-view).
   local HIST="@skills/git-history-exposure-audit/SKILL.md"
   { head_of "$SHA1" 2026-10-01T10:00:00Z; finding Moderate 'Copied step' 'src/Foo/Exp.php:3' "$STRUCT" 'exploit-path — the step runs twice'; } >"$tmp/q11.md"
   "$script" --round --repo acme/shop --pr 7 --input "$tmp/q11.md" >"$tmp/q11.out"
@@ -1403,10 +1400,9 @@ self_test_checks() {
   check 'round: a finding raised by another reviewer has no security-view provenance' "$(jq -e --arg origin "not-$view_one" '.security == false and .splinter_provenance == $origin' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"
   jq -c '.status = "known"' "$tmp/q13.out" >"$tmp/known-non-attribution.jsonl"
   run_case 'round: a known ordinary non-security Moderate still passes --validate' 0 no -- --validate "$tmp/known-non-attribution.jsonl"
-  # Without the command tree the helper is unavailable: every non-empty value counts as the security view.
-  mkdir -p "$tmp/no-commands/skills"
-  cp -R "$HERE" "$tmp/no-commands/skills/_shared"
-  "$tmp/no-commands/skills/_shared/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q14.out"
+  # An isolated HOME has no installed roster. Keep findings pending verification.
+  mkdir -p "$tmp/no-team"
+  HOME="$tmp/no-team" "$HERE/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q14.out"
   check 'round: unavailable roster attribution remains ungraded and requires reassessment' "$(jq -e '.security == false and .status == "needs-verification" and (has("splinter_provenance") | not) and (has("security_assessment") | not)' "$tmp/q14.out" >/dev/null && echo 0 || echo 1)"
 
   # An explicitly evidenced security-view Moderate is one valid non-security not-met record. Each S1-S3 condition retains
@@ -1426,7 +1422,7 @@ self_test_checks() {
       and .s2 == {result: "not-met", evidence: "absent: no S2 condition applies."}
       and .s3 == {result: "not-met", evidence: "absent: no S3 condition applies."}' "$tmp/attribution-not-met.out" >/dev/null && echo 0 || echo 1)"
   local missing_map_status=0
-  "$tmp/no-commands/skills/_shared/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/attribution-not-met.md" >"$tmp/no-owner-record" || missing_map_status=$?
+  HOME="$tmp/no-team" "$HERE/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/attribution-not-met.md" >"$tmp/no-owner-record" || missing_map_status=$?
   check 'a typed round without a mapping is refused before emitting findings' "$([[ "$missing_map_status" -eq 3 && ! -s "$tmp/no-owner-record" ]] && echo 0 || echo 1)"
   run_case 'round: a fully evidenced non-security security-view Moderate passes --validate' 0 no -- --validate "$tmp/attribution-not-met.out"
   jq -c 'del(.s1)' "$tmp/attribution-not-met.out" >"$tmp/attribution-missing.jsonl"

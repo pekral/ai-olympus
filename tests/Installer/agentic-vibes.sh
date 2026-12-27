@@ -79,11 +79,11 @@ printf '\0binary' > image.bin
 git add image.bin
 git commit -qm binary
 assert_ignored_test
-node "$shared/agent-telemetry.cjs" record <<'JSON'
+"$HOME/.local/bin/ai-team" record <<'JSON'
 {"run":"fixture","id":"a","agent":"donatello","model":"small","phase":"implementation","iteration":1,"attempt":1,"start":1,"end":10,"outcome":"passed"}
 JSON
 bash "$shared/record-metrics.sh" --initial-tier FAST --final-tier FAST --status success --agent-dispatches 1
-node "$shared/agent-telemetry.cjs" table fixture | grep -F 'Wall time (ms)   9'
+"$HOME/.local/bin/ai-team" summary -- fixture | "$HOME/.local/bin/ai-team" table | grep -F 'Wall time (ms)   9'
 run stats > "$work/first"
 run stats > "$work/second"
 cmp "$work/first" "$work/second"

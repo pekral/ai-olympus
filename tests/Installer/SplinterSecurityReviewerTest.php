@@ -5,10 +5,8 @@ declare(strict_types = 1);
 test(
     'security findings keep their protections for inline and historical reviewers (issue #712)',
     function (): void {
-        $helper = packageSource('commands/_shared/security-view.sh');
-    
-        $found = preg_match('/^SECURITY_VIEW_RE=\'([^\']+)\'$/m', $helper, $pattern);
-        $values = $found === 1 ? $pattern[1] : '';
+        $roster = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'security-view']))->mustRun();
+        [$values] = explode("\t", $roster->getOutput(), 2);
         $security = '/' . $values . '/';
     
         expect(preg_match($security, 'leonardo-security'))->toBe(1)

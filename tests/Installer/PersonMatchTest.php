@@ -78,11 +78,6 @@ fi
 exit 1
 BASH;
 
-const PERSON_MATCH_ID_SCRIPT = <<<'BASH'
-#!/usr/bin/env bash
-printf '%s\n' 4242424
-BASH;
-
 const PERSON_MATCH_EMAIL = 'pat.author@example.com';
 const PERSON_MATCH_PR = 'https://github.com/acme/app/pull/12';
 const PERSON_MATCH_HELPER = 'skills/code-review-jira/scripts/person-match.sh';
@@ -410,23 +405,6 @@ test('the helper refuses a store that is a symbolic link', function (): void {
         expect($process->getExitCode())->toBe(5)
             ->and($process->getErrorOutput())->toContain('symbolic link')
             ->and(file_get_contents($target))->toBe('{"matches":[]}');
-    } finally {
-        installerRemoveDirectory($fixture['directory']);
-    }
-});
-
-test('the helper refuses a store that another user owns', function (): void {
-    $fixture = personMatchFixture();
-    installerEnsureDirectory($fixture['stateHome'] . '/ai-olympus');
-    file_put_contents(personMatchStore($fixture), '{"matches":[]}');
-    file_put_contents($fixture['bin'] . '/id', PERSON_MATCH_ID_SCRIPT);
-    chmod($fixture['bin'] . '/id', 0o700);
-
-    try {
-        $process = personMatchLookup($fixture);
-
-        expect($process->getExitCode())->toBe(5)
-            ->and($process->getErrorOutput())->toContain('not owned by the current user');
     } finally {
         installerRemoveDirectory($fixture['directory']);
     }
@@ -1136,13 +1114,10 @@ test('record refuses a GitHub owner proposal of another repository', function ()
 });
 
 test('the owner proof and the person-match helper share one store helper', function (): void {
-    $store = packageSource('skills/_shared/person-match-store.sh');
-
-    expect(packageSource('skills/_shared/review-owner-proof.sh'))->toContain('person-match-store.sh')
-        ->and(packageSource(PERSON_MATCH_HELPER))->toContain('person-match-store.sh')
-        ->and(packageSource('skills/_shared/review-owner-proof.sh'))->not->toContain('XDG_STATE_HOME')
+    expect(packageSource('commands/_shared/review-state.sh'))->toContain('ai-agent-policy" person-match owner')
+        ->and(packageSource(PERSON_MATCH_HELPER))->toContain('person-match directory')
+        ->and(packageSource('commands/_shared/review-state.sh'))->not->toContain('person_match_readable_store')
         ->and(packageSource(PERSON_MATCH_HELPER))->not->toContain('STATE_BASE')
-        ->and($store)->toContain('person_match_readable_store')
         ->and(packageSource('skills/mark-ready-to-deploy/references/confirm-person-match.md'))->toContain('person-match.sh propose-github')
         ->and(packageSource('rules/code-review/review-process.md'))->toContain('person-match.sh propose-github');
 });

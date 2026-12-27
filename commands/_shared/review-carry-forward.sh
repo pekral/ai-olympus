@@ -1870,7 +1870,7 @@ self_test_context() {
 
 main() {
   case "${1:-}" in
-    report-mode) shift; exec python3 -B "$HERE/review-report-mode.py" "$SKILL_ROOT/_shared" "$@" ;;
+    report-mode) shift; exec "$HOME/.local/bin/ai-review-engine" report-mode "$@" ;;
   --self-test) require_tools; self_test "${2:-}"; return $? ;;
   --self-test-parts) self_test_list_parts; return 0 ;;
   decide) shift; require_tools; cmd_decide "$@" ;;
