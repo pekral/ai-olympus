@@ -17,7 +17,7 @@
 # cannot resolve refuses the delete. The merged review comment and the target must both be that account's and
 # carry this actor's $MARKER_NAMESPACE marker, and the target only that agent marker. The target is refused when a
 # later comment points at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a node
-# the operator added that the merged comment does not carry verbatim (skills/_shared/operator-lines.sh). A
+# the operator added that the merged comment does not carry verbatim (ai-team operator-lines). A
 # view that embeds fewer comments than the issue carries refuses the delete, as an unreadable list does.
 #
 # Inputs:
@@ -73,7 +73,7 @@
 #
 # Exit codes:
 #   1  usage / argument error
-#   2  missing required tool (acli, jq, php)
+#   2  missing required tool (acli, jq, ai-team)
 #   3  JIRA call failed, or the deletion could not be verified
 #   4  ownership or protection check refused the deletion
 set -euo pipefail
@@ -147,7 +147,7 @@ if [[ -z "$KEY" ]]; then
   exit 1
 fi
 
-for bin in acli jq php; do
+for bin in acli jq "$HOME/.local/bin/ai-team"; do
   if ! command -v "$bin" >/dev/null 2>&1; then
     printf '%s\n' "$PROG: required tool not found: $bin" >&2
     exit 2
@@ -273,14 +273,12 @@ if [[ "$REVIEW_MERGE" -eq 1 ]]; then
     printf '%s\n' "$PROG: a comment that has a reply, or that carries another agent marker, is never deleted (check: $REVIEW_VERDICT)" >&2
     exit 4
   fi
-  # shellcheck source=../../_shared/operator-lines.sh
-  source "$SCRIPT_DIR/../../_shared/operator-lines.sh"
   LINES_DIR="$(mktemp -d)"
   trap 'rm -rf "$LINES_DIR"' EXIT
   for pair in "target:$COMMENT_ID" "merged:$FINAL_TLDR_ID"; do
     printf '%s' "$COMMENTS" | jq -c --arg id "${pair#*:}" 'map(select(((.id // "") | tostring) == $id)) | first | .body' >"$LINES_DIR/${pair%%:*}.json"
   done
-  if ! MISSING_LINES="$(operator_lines adf "$LINES_DIR/target.json" "$LINES_DIR/merged.json")"; then
+  if ! MISSING_LINES="$("$HOME/.local/bin/ai-team" operator-lines adf "$LINES_DIR/target.json" "$LINES_DIR/merged.json")"; then
     printf '%s\n' "$PROG: the operator lines of comment $COMMENT_ID could not be read; nothing is deleted" >&2
     exit 3
   fi

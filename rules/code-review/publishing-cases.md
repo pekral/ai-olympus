@@ -30,7 +30,7 @@ The run may still edit text that already exists: the pull-request body (for exam
 3. The helper prints `carried_lines=<n>` and one `carried: <line>` per carried line on stderr.
 4. The run that called the helper states every carried line, verbatim, in its report and its handoff.
 
-`<skills>/_shared/carry-operator-lines.php` implements the carry for both trackers. A previous version without a fingerprint, written before this rule, carries nothing and the helper says `reason=no-fingerprint`. `agent-note` comments and comments published with `--create` are never rewritten, so they carry nothing.
+`ai-team carry-lines` implements the carry for both trackers. A previous version without a fingerprint, written before this rule, carries nothing and the helper says `reason=no-fingerprint`. `agent-note` comments and comments published with `--create` are never rewritten, so they carry nothing.
 
 ## The last round publishes in its own run
 

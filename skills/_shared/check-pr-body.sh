@@ -128,9 +128,8 @@ FOLD_PLAN_FILE=''
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# json_string comes from the one shared definition.
-# shellcheck source=json-string.sh
-source "$HERE/json-string.sh"
+TEAM_BIN="$HOME/.local/bin/ai-team"
+[[ -x "$TEAM_BIN" ]] || { echo 'ai-team is required' >&2; exit 2; }
 # The fence line rule comes from the one shared parser.
 # shellcheck source=cr-header.sh
 source "$HERE/cr-header.sh"
@@ -240,7 +239,7 @@ emit() {
   for problem in "$@"; do
     [[ "$first" -eq 1 ]] || printf ','
     first=0
-    printf '\n    "%s"' "$(json_string "$problem")"
+    printf '\n    "%s"' "$(printf '%s' "$problem" | "$TEAM_BIN" json-string)"
   done
   [[ "$first" -eq 1 ]] || printf '\n  '
   printf ']\n'

@@ -57,7 +57,7 @@
 #      comment, so a lookup matching on the marker alone could PATCH a
 #      stranger's comment.
 #   4. Carry every line the operator added to the matched comment into the new
-#      body verbatim (`skills/_shared/carry-operator-lines.php`). The operator
+#      body verbatim (`ai-team carry-lines`). The operator
 #      posts under the same account, so a line counts as the operator's when the
 #      previous version's hidden `<!-- <MARKER_KEY>:lines=... -->` fingerprint of
 #      agent-written lines does not know it. Every published body records that
@@ -206,7 +206,7 @@ AUDIT_TRAIL="$(resolve_command_helper audit-trail.sh)" || {
   exit 3
 }
 
-for bin in gh jq php; do
+for bin in gh jq "$HOME/.local/bin/ai-team"; do
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "upsert-comment.sh: required tool not found: $bin" >&2
     exit 2
@@ -364,7 +364,7 @@ if [[ "$MARKER_KEY" != "agent-note" ]]; then
     CARRY_ARGS+=("$PREVIOUS_BODY_FILE")
   fi
   printf '%s' "$BODY" > "$NEW_BODY_FILE"
-  if ! BODY="$(php "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared/carry-operator-lines.php" "${CARRY_ARGS[@]}")"; then
+  if ! BODY="$("$HOME/.local/bin/ai-team" carry-lines "${CARRY_ARGS[@]}")"; then
     echo "upsert-comment.sh: carrying the operator lines failed on ${NWO}#${NUMBER}, nothing was published" >&2
     exit 3
   fi

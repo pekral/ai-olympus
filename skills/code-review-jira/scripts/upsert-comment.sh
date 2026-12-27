@@ -93,7 +93,7 @@
 #      rather than against the whole comment object.
 #   5. Carry every top-level ADF node (every child of a collapsed `expand`
 #      section) the operator added to the matched comment
-#      into the new body verbatim (`skills/_shared/carry-operator-lines.php`),
+#      into the new body verbatim (`ai-team carry-lines`),
 #      mentions and formatting included. The operator posts under the same
 #      account, so a node counts as the operator's when the fingerprint of
 #      agent-written nodes the previous version recorded does not know it. Every
@@ -596,7 +596,7 @@ fi
 
 if [[ "$SUMMARY" == 1 ]]; then
   if [[ "$MERGE_READINESS" == 1 ]]; then
-    if ! php "$SCRIPT_DIR/../../_shared/carry-operator-lines.php" adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
+    if ! "$HOME/.local/bin/ai-team" carry-lines adf "$MARKER_NAMESPACE" "$ADF_FILE_TMP" > "$CARRIED_ADF_TMP"; then
       echo "upsert-comment.sh: fingerprinting the Jira merge-readiness summary failed on $KEY, nothing was published" >&2
       exit 3
     fi
@@ -651,7 +651,7 @@ if [[ "$MODE" != "agent-note" && "$OPERATOR_DECISION" == 0 ]]; then
       | jq -c --arg id "$EXISTING_ID" '[.[] | select(((.id? // "") | tostring) == $id)] | last | .body // null' > "$PREVIOUS_BODY_TMP"
     CARRY_ARGS+=("$PREVIOUS_BODY_TMP")
   fi
-  if ! php "$SCRIPT_DIR/../../_shared/carry-operator-lines.php" "${CARRY_ARGS[@]}" > "$CARRIED_ADF_TMP"; then
+  if ! "$HOME/.local/bin/ai-team" carry-lines "${CARRY_ARGS[@]}" > "$CARRIED_ADF_TMP"; then
     echo "upsert-comment.sh: carrying the operator lines failed on $KEY, nothing was published" >&2
     exit 3
   fi

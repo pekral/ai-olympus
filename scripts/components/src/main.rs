@@ -11,14 +11,14 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-router",
         "057b875ef66074e61e4bfaec9276d80ea19a39c3",
     ),
-    ("ai-team", "2de92f3f78aead51e8d64ae80e12fd58be6ea241"),
+    ("ai-team", "cc61b583bc4cea30add24beac330515b84517ef9"),
     (
         "ai-agent-policy",
         "4e8fa192328608a29d33bb7ed4e877c72b36d8da",
     ),
     (
         "ai-review-engine",
-        "06289709474592a70afb1c7bbffd9975989d4b95",
+        "271301a3ba1cf8d6f6ed3f8ac09e04e85e3f7910",
     ),
 ];
 

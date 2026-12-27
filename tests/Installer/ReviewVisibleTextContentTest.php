@@ -24,7 +24,7 @@ test('one rule section owns the visible review text, its allowed names, and its 
         ->and($section)->toContain('the reviewed project\'s own commands, as the project runs them (`vendor/bin/pest --coverage`, `composer build`)')
         ->and($section)->toContain('a path or a file name that the reviewed repository holds')
         ->and($section)->toContain('the hidden machine record of a GitHub review')
-        ->and($section)->toContain('`<skills>/_shared/check-visible-review-text.php`')
+        ->and($section)->toContain('`ai-review-engine visible-text`')
         ->and($section)->toContain('**Claude Code and Codex follow the same rule.**');
 });
 
@@ -57,7 +57,7 @@ test('the review body template and the wrapper contract point to the rule and th
 test('the wrapper checks the visible text against the reviewed repository and never the hidden record', function (): void {
     $script = reviewVisibleTextSource('commands/_shared/code-review-github/post-inline-review.sh');
 
-    expect($script)->toContain('CHECK_VISIBLE="$SKILL_ROOT/_shared/check-visible-review-text.php"')
+    expect($script)->toContain('ENGINE="$HOME/.local/bin/ai-review-engine"')
         ->and($script)->toContain('gh api --hostname github.com "repos/${NWO}/git/trees/${commit}?recursive=1"')
         ->and($script)->toContain(
             'visible_text: ([$summary, $scenario_exception, $walk.tldr, $risk.independence, $risk.sentence,'
@@ -65,5 +65,5 @@ test('the wrapper checks the visible text against the reviewed repository and ne
             . ' + $entries + $walk.external_fixes + $walk.tracked + $walk.discussed + $walk.refuted'
             . ' | map(select(. != null)) | join("\n\n"))',
         )
-        ->and($script)->toContain('php "$CHECK_VISIBLE" --text "$TMP_ROOT/visible.md" --repo-paths "$TMP_ROOT/repo-paths.txt"');
+        ->and($script)->toContain('"$ENGINE" visible-text --skills-root "$SKILL_ROOT" --commands-root "$HERE/../.." --text "$TMP_ROOT/visible.md" --repo-paths "$TMP_ROOT/repo-paths.txt"');
 });

@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 function runCheckVisibleReviewText(string $text, ?array $repoPaths = null, ?string $diffText = null): Process
 {
     $packageDir = dirname(__DIR__, 3);
-    $arguments = ['php', $packageDir . '/skills/_shared/check-visible-review-text.php', '--text', '-'];
+    $arguments = [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'visible-text', '--skills-root', $packageDir . '/skills', '--commands-root', $packageDir . '/commands', '--text', '-'];
     $pathsFile = null;
 
     if ($repoPaths !== null) {
@@ -159,27 +159,27 @@ test('without the reviewed repository paths every package name is refused', func
 
 test('a missing --text is a usage error and an unreadable input is refused', function (): void {
     $packageDir = dirname(__DIR__, 3);
-    $script = $packageDir . '/skills/_shared/check-visible-review-text.php';
+    $script = [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'visible-text', '--skills-root', $packageDir . '/skills', '--commands-root', $packageDir . '/commands'];
 
-    $usage = new Process(['php', $script], $packageDir);
+    $usage = new Process($script, $packageDir);
     $usage->run();
 
-    $missingText = new Process(['php', $script, '--text', $packageDir . '/does-not-exist.md'], $packageDir);
+    $missingText = new Process([...$script, '--text', $packageDir . '/does-not-exist.md'], $packageDir);
     $missingText->run();
 
-    $missingPaths = new Process(['php', $script, '--text', '-', '--repo-paths', $packageDir . '/does-not-exist.txt'], $packageDir);
+    $missingPaths = new Process([...$script, '--text', '-', '--repo-paths', $packageDir . '/does-not-exist.txt'], $packageDir);
     $missingPaths->setInput('text');
     $missingPaths->run();
 
     expect($usage->getExitCode())->toBe(1)
         ->and($usage->getOutput())->toBe('')
-        ->and($usage->getErrorOutput())->toContain('Usage: check-visible-review-text.php')
+        ->and($usage->getErrorOutput())->toContain('Usage: ai-review-engine visible-text')
         ->and($missingText->getExitCode())->toBe(1)
         ->and($missingText->getOutput())->toBe('')
-        ->and($missingText->getErrorOutput())->toBe("check-visible-review-text.php: cannot read the visible text\n")
+        ->and($missingText->getErrorOutput())->toBe("visible-text: cannot read the visible text\n")
         ->and($missingPaths->getExitCode())->toBe(1)
         ->and($missingPaths->getOutput())->toBe('')
-        ->and($missingPaths->getErrorOutput())->toBe("check-visible-review-text.php: cannot read the repository paths\n");
+        ->and($missingPaths->getErrorOutput())->toBe("visible-text: cannot read the repository paths\n");
 });
 
 test('a text file given by path is read', function (): void {
@@ -187,7 +187,7 @@ test('a text file given by path is read', function (): void {
     $file = (string) tempnam(sys_get_temp_dir(), 'ai-olympus-visible-');
     file_put_contents($file, 'It runs `run-gate.sh`.');
 
-    $process = new Process(['php', $packageDir . '/skills/_shared/check-visible-review-text.php', '--text', $file], $packageDir);
+    $process = new Process([dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'visible-text', '--skills-root', $packageDir . '/skills', '--commands-root', $packageDir . '/commands', '--text', $file], $packageDir);
     $process->run();
     unlink($file);
 

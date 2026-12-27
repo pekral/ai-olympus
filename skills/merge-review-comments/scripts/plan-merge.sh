@@ -19,7 +19,7 @@
 #   skill reads it and decides whether it is a review. Everything else is `other` and never changes. Bugsnag has no account
 #   lookup, so the caller names the operator's resolved collaborator name with --author; Bugsnag comments carry no id and no
 #   marker, so nothing there is updated or deleted.
-#   `operatorLines` of a review comment lists the lines the operator added to it (skills/_shared/operator-lines.sh). It is
+#   `operatorLines` of a review comment lists the lines the operator added to it (ai-team operator-lines). It is
 #   null when the JIRA document body of the comment could not be read; such a comment is never in `delete`.
 #   The plan fails closed. A `stop` text, with exit 5, replaces every list when the comment list may be shorter than the
 #   thread, when the actor cannot be resolved, or when fewer than two review comments exist. A GitHub item is planned only
@@ -51,8 +51,6 @@ PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="$(cd "$HERE/../.." && pwd)"
 JQ_LIB="$SKILLS/_shared"
-# shellcheck source=../../_shared/operator-lines.sh
-source "$JQ_LIB/operator-lines.sh"
 
 usage() {
   cat >&2 <<EOF
@@ -120,7 +118,7 @@ load_item() {
 
   case "$tracker" in
     github)
-      command -v php >/dev/null 2>&1 || { printf '%s\n' "$PROG: required tool not found: php" >&2; exit 2; }
+      command -v "$HOME/.local/bin/ai-team" >/dev/null 2>&1 || { printf '%s\n' "$PROG: required tool not found: ai-team" >&2; exit 2; }
       github_issue_only "$item"
       "$SKILLS/code-review-github/scripts/load-issue.sh" "$item" >"$raw" 2>"$TMP_DIR/loader.err" || {
         printf '%s\n' "$PROG: the GitHub loader failed; nothing is planned" >&2
@@ -134,7 +132,7 @@ load_item() {
       add_operator_lines github
       ;;
     jira)
-      for bin in acli php; do
+      for bin in acli "$HOME/.local/bin/ai-team"; do
         command -v "$bin" >/dev/null 2>&1 || { printf '%s\n' "$PROG: required tool not found: $bin" >&2; exit 2; }
       done
       "$SKILLS/code-review-jira/scripts/load-issue.sh" "$item" >"$raw" 2>"$TMP_DIR/loader.err" || {
@@ -203,7 +201,7 @@ add_operator_lines() {
     fi
     if [[ "$found" -eq 0 ]]; then
       jq -n -c --arg id "$id" '{id: $id, lines: null}' >>"$lines"
-    elif ! operator_lines "$([[ "$tracker" == "github" ]] && printf markdown || printf adf)" "$file" >"$file.lines"; then
+    elif ! "$HOME/.local/bin/ai-team" operator-lines "$([[ "$tracker" == "github" ]] && printf markdown || printf adf)" "$file" >"$file.lines"; then
       printf '%s\n' "$PROG: the operator lines of comment $id could not be read; nothing is planned" >&2
       exit 3
     else
