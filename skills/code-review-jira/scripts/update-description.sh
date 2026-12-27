@@ -658,9 +658,9 @@ STUB
   chmod +x "$tmp/nonorm/.local/bin/ai-team"
   setup ok "$p_legacy"
   take_fingerprint
-  REAL_AI_TEAM="$HOME/.local/bin/ai-team" FAIL_PHASE=prepare HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
+  REAL_AI_TEAM="$TEAM" FAIL_PHASE=prepare HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
   expect 'a failed normalization exits 3 and nothing is written' '[[ $rc -eq 3 && "$(edits)" == 0 && "$out" == *"normalise"* ]]'
-  REAL_AI_TEAM="$HOME/.local/bin/ai-team" FAIL_PHASE=fold HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
+  REAL_AI_TEAM="$TEAM" FAIL_PHASE=fold HOME="$tmp/nonorm" run_script write ACME-1 en "$fp" "$good_en"
   expect 'a provider without case-folded NFKC reports the missing capability and leaves JIRA untouched' \
     '[[ $rc -eq 3 && "$(edits)" == 0 && -z "$sout" && "$out" == *"case-folded NFKC is unavailable"* ]]'
   setup ok "$p_legacy"

@@ -384,7 +384,7 @@ suppress:
   - id: SEC_DYNAMIC_COMMAND
     path: skills/code-review-jira/scripts/update-description.sh
     line: 424
-    fingerprint: a967acdeacc986cb721ec4fa973de7615f07bb33c59552830d62bed18ef37fff
+    fingerprint: 63ffcb6aa4fc83ac33fd92e239e769531f250dc85cddf368e50a23c109951d3f
     reason: "The Jira self-test evaluates fixed assertion expressions supplied by its own expect calls. Ticket data is read as values inside those expressions."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
@@ -1169,12 +1169,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/update-description.sh
     line: 201
-    fingerprint: 35ad9d6fbeb01773489934aa120a26e40668509f87b7e628ed4c73c254d0cf35
+    fingerprint: 5967dde4f73c8100d7e230a8b4ce946f8c4150c6924d6cd3bf71448ef26bafa5
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/update-description.sh
     line: 307
-    fingerprint: e69d92ad88bec110653baffca9cb4eb0d35d72fec21ee8074c991005e4791d5e
+    fingerprint: bf67afaa1696eeacabbd85eaf6eab924fb00b7fee13020da07f5d28854085215
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
