@@ -28,22 +28,31 @@ test -s .agents/skills/ai-contracts/references/handoff.md
 run contracts install "$work/project" codex >/dev/null
 printf '/.agents/\n/.agentic-vibes/\n' >> .git/info/exclude
 bash "$shared/plan-route.sh" --tier FAST --tracker no | jq -e '.plan_id and (.stages | length == 3)'
-jq -nc --arg rev "$head" --arg plan "$(bash "$shared/plan-route.sh" --tier FAST --tracker no | jq -r .plan_id)" '
+run event-context "$base" --tier FAST --tracker no > "$work/context"
+jq -e --arg rev "$head" --arg base "$base" '.revision==$rev and .output.base==$base and .output.version==1 and .output.plan_id' "$work/context"
+jq -nc --slurpfile context "$work/context" '
   ["implementation","classification","scoped-validation","complete"] | to_entries[] |
-  {seq:(.key+1),run:"fixture",task:"olympus",source:"runner",role:(if .key==0 then "donatello" else "krang" end),
-   action:.value,output:{plan_id:$plan},revision:$rev,outcome:"ok",elapsed_ms:.key}' > "$work/traces/olympus.jsonl"
+  $context[0] + {seq:(.key+1),run:"fixture",source:"runner",role:(if .key==0 then "donatello" else "krang" end),
+   action:.value,outcome:"ok",elapsed_ms:.key}' > "$work/traces/olympus.jsonl"
 run replay "$base" "$work/traces" --tier FAST --tracker no > "$work/result"
 jq -e '.verdict == "valid" and .data.fresh_passed' "$work/result"
 cp "$work/traces/olympus.jsonl" "$work/trusted"
-jq -nc --arg rev "$head" --arg plan "$(bash "$shared/plan-route.sh" --tier STANDARD --tracker no | jq -r .plan_id)" '
+run event-context "$base" --tier STANDARD --tracker no > "$work/context"
+jq -e --arg rev "$head" --arg base "$base" '.revision==$rev and .output.base==$base and .output.version==1 and .output.plan_id' "$work/context"
+jq -nc --slurpfile context "$work/context" '
   ["implementation","classification","review","scoped-validation","complete"] | to_entries[] |
-  {seq:(.key+1),run:"standard",task:"olympus",source:"runner",
+  $context[0] + {seq:(.key+1),run:"standard",source:"runner",
    role:(["donatello","krang","leonardo","krang","krang"][.key]),
-   action:.value,output:{plan_id:$plan},revision:$rev,outcome:"ok",elapsed_ms:.key}' > "$work/traces/olympus.jsonl"
+   action:.value,outcome:"ok",elapsed_ms:.key}' > "$work/traces/olympus.jsonl"
 run replay "$base" "$work/traces" --tier STANDARD --tracker no | jq -e '.verdict == "valid"'
-jq -c '.output.plan_id="stale"' "$work/trusted" > "$work/traces/olympus.jsonl"
-if run replay "$base" "$work/traces" --tier FAST --tracker no > "$work/result"; then exit 1; fi
-jq -e '.reason == "fresh_check_failed"' "$work/result"
+# A correct final event cannot vouch for a stage from another plan or base.
+for field in plan_id base version; do
+  jq -c --arg field "$field" 'if .seq == 2 then .output[$field]="stale" else . end' "$work/trusted" > "$work/traces/olympus.jsonl"
+  if run replay "$base" "$work/traces" --tier FAST --tracker no 2> "$work/error"; then exit 1; fi
+  grep -q 'event context' "$work/error"
+done
+jq -c 'if .action == "complete" then .output.plan_id="stale" else . end' "$work/trusted" > "$work/traces/olympus.jsonl"
+if run replay "$base" "$work/traces" --tier FAST --tracker no; then exit 1; fi
 sed 's/donatello/april/' "$work/trusted" > "$work/traces/olympus.jsonl"
 if run replay "$base" "$work/traces" --tier FAST --tracker no; then exit 1; fi
 cp "$work/trusted" "$work/traces/olympus.jsonl"

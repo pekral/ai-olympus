@@ -101,7 +101,15 @@ sh install-skill-checker.sh
 bash tests/Installer/agentic-vibes.sh
 ```
 
-Krang reads the stage IDs and role assignments from `plan-route.sh`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for a replay. A trusted runner records one event per observed stage in `olympus.jsonl`, then records `complete` with the original router ID in `output.plan_id`. Use the [Evals event format](https://github.com/agentic-vibes/ai-agent-evals), task `olympus`, one opaque run ID and the full HEAD commit. Keep the trace outside the clean checkout. Only a single pass on one revision fits this format. See the integration test for an example.
+Krang reads the stage IDs and role assignments from `plan-route.sh`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for recording and replay.
+
+#### Shared events v1
+
+Run `bash commands/_shared/agentic-vibes.sh event-context origin/master --tier STANDARD` once at the start of a single-revision pass. Keep the JSON outside the checkout. Copy its `task`, `revision` and `output` into every observation, including completion. The output binds `version` (1), `base` (full commit) and `plan_id`. Start a new run when any binding changes. Never reconstruct observations from a plan.
+
+`~/.local/bin/ai-agent-evals schema | jq .event` defines the record. The runner supplies `run` (use the same ID in Metrics), increasing `seq` from 1, `source`, `role`, `action`, `outcome` and cumulative `elapsed_ms`. Keep prompts, credentials and raw payloads out of traces. Only a trusted process may write runner evidence. A matching JSON structure alone cannot authenticate its producer.
+
+A trusted runner records one event per observed stage in `olympus.jsonl`, then records `complete` with the original router ID in `output.plan_id`. Use the [Evals event format](https://github.com/agentic-vibes/ai-agent-evals), task `olympus`, one opaque run ID and the full HEAD commit. Keep the trace outside the clean checkout. Only a single pass on one revision fits this format. See the integration test for an example.
 
 ```bash
 bash commands/_shared/agentic-vibes.sh replay origin/master /private/path/to/traces --tier STANDARD
