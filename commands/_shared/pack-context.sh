@@ -126,9 +126,9 @@ PROG="${0##*/}"
 
 usage() {
   cat >&2 <<'EOF'
-Usage: pack-context.sh pack   --request <file> --candidates <file> --output <file>
+Usage: pack-context.sh pack   [--native] --request <file> --candidates <file> --output <file>
                               [--cache-dir <dir>] [--started-at <epoch>] [--graph-slice <file>]... [--run-dir <dir>]
-       pack-context.sh lookup --request <file> --cache-dir <dir> --output <file>
+       pack-context.sh lookup [--native] --request <file> --cache-dir <dir> --output <file>
                               [--started-at <epoch>]
        pack-context.sh --self-test
 EOF
@@ -399,9 +399,11 @@ run() {
   local mode="$1"
   shift
   local request="" candidates="" output="" cache_dir="" started_at="" run_dir="" graph_slices=()
+  local native=no
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
+    --native) native=yes; shift ;;
     --request | --candidates | --output | --cache-dir | --started-at | --graph-slice | --run-dir)
       [[ $# -ge 2 ]] || { usage; return 1; }
       case "$1" in
@@ -437,6 +439,11 @@ run() {
   fi
 
   scratch_path_ok --output "$output" "$output" || return 1
+  # A pre-retrieval lookup cannot verify the native packer's candidate and slice inputs.
+  if [[ "$native" == yes && "$mode" == lookup ]]; then
+    printf '%s\n' '{"status":"miss","cache":"bypass"}'
+    return 3
+  fi
 
   local seconds=""
   if [[ -n "$started_at" ]]; then
@@ -451,7 +458,7 @@ run() {
   # The cache key, or "bypass" when the repository state cannot key one.
   local cache="off" key="" tree canonical tmp dependency_evidence
   dependency_evidence="$(installed_dependency_evidence)"
-  if [[ -n "$cache_dir" ]]; then
+  if [[ -n "$cache_dir" && "$native" == no ]]; then
     scratch_path_ok --cache-dir "$cache_dir" "$cache_dir/0.json" || return 1
     cache="bypass"
     if tree="$(gate_tree_of HEAD)" && [[ -z "$(git status --porcelain --untracked-files=all)" ]]; then
@@ -499,7 +506,16 @@ run() {
     scratch_path_ok --graph-slice "$slice" "$slice" || return 1
   done
 
-  if ! package="$(jq -c --slurpfile req "$request" --slurpfile graph <(graph_input ${graph_slices[@]+"${graph_slices[@]}"}) \
+  if [[ "$native" == yes ]]; then
+    local helper native_args=(pack --request "$request" --candidates "$candidates")
+    helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/context-tools.sh"
+    if [[ -n "$started_at" ]]; then native_args+=(--started-at "$started_at"); fi
+    if [[ ${#graph_slices[@]} -gt 0 ]]; then
+      gate_scratch_path graph "$GRAPH_PATH" "$GRAPH_PATH" || return 1
+      for slice in "${graph_slices[@]}"; do native_args+=(--graph-slice "$slice"); done
+    fi
+    package="$(bash "$helper" "${native_args[@]}")" || return 1
+  elif ! package="$(jq -c --slurpfile req "$request" --slurpfile graph <(graph_input ${graph_slices[@]+"${graph_slices[@]}"}) \
     --arg cache "$cache" --arg key "$key" --arg seconds "$seconds" --argjson dependencies "$dependency_evidence" \
     '$req[0] as $req | '"$PACK_FILTER" "$candidates")"; then
     echo "$PROG: the package could not be built" >&2

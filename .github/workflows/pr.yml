@@ -167,9 +167,24 @@ jobs:
       - name: Install project-local AI Instruction Checker
         run: sh install-instruction-checker.sh
       - name: Verify installed AI Instruction Checker
-        run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.1.0"
+        run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.2.0"
       - name: Check instructions and agents
         run: ./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github
+
+  context-tools:
+    name: AI Code Graph and AI Context Packer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned native context tools
+        run: bash commands/_shared/context-tools.sh install
+      - name: Exercise retrieval and rejection paths
+        run: bash tests/Installer/context-tools.sh
 
   installer-compatibility:
     name: "Installer (PHP ${{ matrix.php }})"
@@ -217,6 +232,8 @@ jobs:
           composer olympus -- install --force
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
+          test -f .codex/commands/_shared/context-tools.sh
+          test -f .claude/command-support/_shared/context-tools.sh
           test -f .agents/skills/resolve-issue/SKILL.md
           test -f .cursor/rules/php/core-standards.mdc
           test -f .cursor/agents/krang.md

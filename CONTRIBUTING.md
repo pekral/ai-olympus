@@ -33,7 +33,7 @@ This is the authoritative gate — see the `scripts` section of `composer.json` 
    - `shellcheck` — shell script analysis (enforced in CI; skipped locally when ShellCheck is unavailable).
    - `test:coverage` — the Pest test suite with **100% code coverage required** (`--min=100`, via PCOV).
 
-Run `composer instruction-check` to install AI Instruction Checker 0.1.0 when missing and check the source tree. The installer verifies the downloaded binary against a pinned SHA-256 digest. Use `sh install-instruction-checker.sh --replace` to upgrade. The standalone GitHub Actions job uses the same warning threshold. For the full report, run `./.tools/ai-instruction-checker check . --config instruction-checker.toml --format json`.
+Run `composer instruction-check` to install AI Instruction Checker 0.2.0 when missing and check the source tree. The installer verifies the downloaded binary against a pinned SHA-256 digest. Use `sh install-instruction-checker.sh --replace` to upgrade. The standalone GitHub Actions job uses the same warning threshold. For the full report, run `./.tools/ai-instruction-checker check . --config instruction-checker.toml --format json`.
 
 The individual commands are defined in `composer.json` (`composer check`, `composer fix`, `composer phpcs-check`, …). Run `sh install-skill-checker.sh` at the repository root (Git Bash on Windows), then `./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/`. The installer verifies the pinned archive before installing into `.tools/`. Use `--replace` after updating the installer. The shortcut `composer skill-check` installs it if missing. Errors and warnings fail the check. Verify each finding against its source before editing. For an intentional operation, document the evidence with the exact path, line and fingerprint in `skill-checker.yaml`. Recheck it when the source changes.
 
@@ -73,3 +73,20 @@ Do **not** open a public issue for a security vulnerability — see [SECURITY.md
 ## Code of Conduct
 
 This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold it.
+
+## Native context tools
+
+AI Code Graph and AI Context Packer 0.1.0 support Linux x86-64, Apple silicon and Windows x86-64 with Git Bash. Install with Bash, Git, curl, unzip and sha256sum or shasum. Retrieval also uses jq. Run the following from the project root.
+
+```sh
+bash commands/_shared/context-tools.sh install
+bash commands/_shared/context-tools.sh status
+bash commands/_shared/context-tools.sh graph build
+bash commands/_shared/context-tools.sh graph query GraphQuery --limit 5
+```
+
+In a consuming project, use the installed helper under `.codex/commands/_shared/` or `.claude/command-support/_shared/`. Ignore `/.tools/` first. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to replace existing binaries. Remove the two local executables to return to built-in retrieval.
+
+Krang verifies both binaries before using them. Only installation needs the network. The native graph stores a separate SQLite index per checkout under `$XDG_CACHE_HOME/ai-olympus/code-graph` or `~/.cache/ai-olympus/code-graph`. It can contain private paths and symbols. Use a private cache outside the repository. A failed graph build falls back to search.
+
+The Olympus gate still decides whether retrieval runs. The shared packer accepts `--native` after `pack` or `lookup`. It checks the request, sources and ignored scratch paths before packing. Native lookup returns a cache miss (exit 3) because the early lookup has no candidates or graph slices. Native packing skips that cache. The existing packer retains its cache when called without the flag.
