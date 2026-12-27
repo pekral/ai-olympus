@@ -70,7 +70,6 @@
 2 skills/_shared/check-cr-header.sh scenarios
 2 skills/_shared/count-assignment.sh
 2 skills/_shared/order-work-queue.sh
-1 commands/_shared/check-install-current.sh
 1 commands/_shared/gate-context.sh
 1 commands/_shared/implementation-handoff.sh
 1 commands/_shared/render-report.sh

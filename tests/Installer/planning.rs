@@ -334,3 +334,83 @@ fn diagnostic_json_has_a_single_native_encoder() {
     assert!(result.status.success());
     assert_eq!(result.stdout, b"a\xffb\\\"c\\\\\\t");
 }
+
+#[test]
+fn the_approved_marked_png_survives_sanitization_byte_for_byte() {
+    let dir = Project(std::env::temp_dir().join(format!("capture-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin");
+    // Solid white 160 x 90 RGB fixture.
+    let white: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 160, 0, 0, 0, 90, 8,
+        2, 0, 0, 0, 176, 164, 202, 5, 0, 0, 0, 159, 73, 68, 65, 84, 120, 218, 237, 209, 1, 13, 0,
+        0, 8, 195, 48, 66, 240, 111, 249, 248, 128, 78, 194, 58, 73, 74, 119, 107, 11, 0, 11, 176,
+        0, 11, 176, 0, 11, 176, 0, 3, 22, 96, 1, 22, 96, 1, 22, 96, 1, 6, 44, 192, 2, 44, 192, 2,
+        44, 192, 2, 44, 192, 128, 5, 88, 128, 5, 88, 128, 5, 88, 128, 1, 11, 176, 0, 11, 176, 0,
+        11, 176, 0, 3, 22, 96, 1, 22, 96, 1, 22, 96, 1, 22, 96, 192, 2, 44, 192, 2, 44, 192, 2, 44,
+        192, 128, 5, 88, 128, 5, 88, 128, 5, 88, 128, 1, 11, 176, 0, 11, 176, 0, 11, 176, 0, 11,
+        48, 96, 1, 22, 96, 1, 22, 96, 1, 22, 96, 192, 2, 44, 192, 2, 44, 192, 2, 44, 192, 2, 12,
+        88, 128, 5, 88, 128, 5, 88, 128, 5, 248, 87, 11, 133, 125, 3, 180, 125, 159, 6, 187, 0, 0,
+        0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    fs::write(dir.0.join("page.png"), white).unwrap();
+    let mark = Command::new(bin.join("ai-team"))
+        .current_dir(&dir.0)
+        .args([
+            "mark-defect",
+            "page.png",
+            "marked.png",
+            "120,4,20,10",
+            "Chyba.",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        mark.status.success(),
+        "{}",
+        String::from_utf8_lossy(&mark.stderr)
+    );
+    let marked = fs::read(dir.0.join("marked.png")).unwrap();
+    assert_ne!(marked, white);
+    let sanitize = |input: &str, output: &str| {
+        Command::new(bin.join("ai-agent-policy"))
+            .current_dir(&dir.0)
+            .args(["sanitize-png", "-", output])
+            .stdin(fs::File::open(dir.0.join(input)).unwrap())
+            .output()
+            .unwrap()
+    };
+    assert!(sanitize("marked.png", "safe.png").status.success());
+    assert_eq!(fs::read(dir.0.join("safe.png")).unwrap(), marked);
+    assert_eq!(sanitize("page.png", "safe.png").status.code(), Some(1));
+    assert_eq!(fs::read(dir.0.join("safe.png")).unwrap(), marked);
+    fs::write(dir.0.join("bad.png"), [white, b"trailing"].concat()).unwrap();
+    assert_eq!(sanitize("bad.png", "refused.png").status.code(), Some(1));
+    assert!(!dir.0.join("refused.png").exists());
+}
+
+#[test]
+fn the_installed_command_tree_must_match_the_package() {
+    let dir = Project(std::env::temp_dir().join(format!("current-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let package = dir.0.join("vendor/pekral/ai-olympus/commands/_shared");
+    let installed = dir.0.join(".codex/commands/_shared");
+    for path in [&package, &installed] {
+        fs::create_dir_all(path).unwrap();
+        fs::write(path.join("step.inc"), "v2").unwrap();
+    }
+    let run = || {
+        Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .current_dir(&installed)
+            .args(["install-current", "--commands", ".."])
+            .output()
+            .unwrap()
+    };
+    let result = run();
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("1 command files match"));
+    fs::write(installed.join("step.inc"), "v1").unwrap();
+    let stale = run();
+    assert_eq!(stale.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("composer olympus -- install --force"));
+}

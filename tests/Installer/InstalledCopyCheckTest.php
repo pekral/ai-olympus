@@ -21,34 +21,13 @@ test('every public command checks the installed copy before any other step', fun
         }
 
         expect($text)->toContain(
-            '**Installed copy check.** Before any other step, run `<commands>/_shared/check-install-current.sh` from the project root.',
+            '**Installed copy check.** Before any other step, run `~/.local/bin/ai-team install-current --commands <commands>` from the project root.',
         );
     }
 
     expect(packageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('0. **Check the installed copy.** Run `<commands>/_shared/check-install-current.sh`')
-        ->toContain('`<commands>/_shared/check-install-current.sh` (the installed copy against the vendor package; reads files, writes nothing)');
-});
-
-test('the installed copy check is executable and its self-test runs in the gate', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = packageSource('commands/_shared/check-install-current.sh');
-
-    expect(is_executable($packageDir . '/commands/_shared/check-install-current.sh'))->toBeTrue();
-
-    foreach ([
-        'an older shared workflow stops the command',
-        'a missing public command stops the command',
-        'a missing Codex helper stops the command',
-        'a project without the vendor package is skipped',
-    ] as $scenario) {
-        expect($script)->toContain($scenario);
-    }
-
-    /** @var array{scripts: array<string, array<int, string>>} $manifest */
-    $manifest = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(implode(' ', $manifest['scripts']['shell-self-tests']))->toContain(' commands/_shared/check-install-current.sh');
+        ->toContain('0. **Check the installed copy.** Run `~/.local/bin/ai-team install-current --commands <commands>`')
+        ->toContain('`~/.local/bin/ai-team install-current --commands <commands>` (the installed copy against the vendor package; reads files, writes nothing)');
 });
 
 test('the publish dispatch waits for the findings check and review-only records the currentness proof', function (): void {

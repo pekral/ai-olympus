@@ -15,7 +15,7 @@
 #   inside `.claude/run/<slug>.artifacts/` (or `.codex/run/`) of the PHYSICAL git toplevel, and that directory is no
 #   symbolic link either; its name matches `^[a-z0-9-]{1,100}\.png$`; it starts with the PNG signature; and it is
 #   1 to 2097152 bytes. It writes the decoded, opaque static raster to a new <dir>/<name> through
-#   sanitize-png.php and prints that path. Every refusal prints one reason on stderr and exits 1.
+#   ai-agent-policy sanitize-png and prints that path. Every refusal prints one reason on stderr and exits 1.
 #
 # manifest
 #   Reads the screenshot manifest, a JSON array, and prints on stdout {"accepted":[...],"skipped":[{finding_id,reason}]}.
@@ -26,7 +26,7 @@
 #   absolute; a bare name is refused with that shape in the reason); finding_id is `r-` or `f-` and 16 hex digits; finding_type is one of bug, tests, refactor, performance,
 #   documentation (a `security` finding never gets a screenshot, and neither does a missing type);
 #   do_not_file_publicly is false; state is `head` or `base`; default_branch matches `^[A-Za-z0-9._/-]{1,100}$` for
-#   `base` and is null for `head`; masking is `none`; crop is `page` (the whole visible page, marked with mark-defect.php);
+#   `base` and is null for `head`; masking is `none`; crop is `page` (the whole visible page, marked with ai-team mark-defect);
 #   own_data_only and not_error_page are true, and masked_in_capture_session is false. `observed` (the language of the
 #   tracker comment) and `observed_review` (the language of the GitHub review) each hold the one sentence that says what
 #   the screen shows: one line of 1 to 160 characters of letters, digits, spaces and `.,;:'"%-`, no digit run of 6 or
@@ -79,7 +79,7 @@ die() {
 
 require_tools() {
   local bin
-  for bin in jq php git "$HOME/.local/bin/ai-agent-policy"; do
+  for bin in jq git "$HOME/.local/bin/ai-agent-policy"; do
     command -v "$bin" >/dev/null 2>&1 || die 2 "required tool not found: $bin"
   done
 }
@@ -106,7 +106,7 @@ cmd_file() {
   [[ -d "$out" && ! -L "$out" ]] || die 1 "the output directory does not exist or is a symbolic link"
   name="$(basename -- "$file")"
   [[ ! -e "$out/$name" && ! -L "$out/$name" ]] || die 1 "the output file already exists"
-  if ! read_artifact "$slug" png "$file" | php "$HERE/sanitize-png.php" php://stdin "$out/$name" 2>/dev/null; then
+  if ! read_artifact "$slug" png "$file" | "$HOME/.local/bin/ai-agent-policy" sanitize-png - "$out/$name" 2>/dev/null; then
     die 1 "the screenshot path or PNG raster was refused"
   fi
   printf '%s\n' "$out/$name"
