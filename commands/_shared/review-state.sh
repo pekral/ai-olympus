@@ -2034,7 +2034,7 @@ cmd_known() {
   review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, each in a fresh copy of the fixtures, and
 # `--self-test-parts` lists them.
 SELF_TEST_PARTS=(state known-surface known-owners known-marking known-rows-1 known-rows-2 known-pair known-marked known-cap broad)
@@ -4298,25 +4298,17 @@ self_test_isolated() {
 # self_test [<part>] - one part, or every part, each in a subshell of its own.
 self_test() {
   local only="${1:-}" failures=0
-  self_test_check_part "$only" || return 2
-  self_test_run_parts "$only" self_test_isolated
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
+  while IFS= read -r part <&9; do self_test_isolated "$part"; done 9<<<"$selected"
   if [[ "$failures" -gt 0 ]]; then
     echo "review-state self-test: $failures part(s) failed" >&2
     return 4
   fi
 }
 
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=../../skills/_shared/self-test-parts.sh
-  source "$SKILL_ROOT/_shared/self-test-parts.sh"
-  ;;
-esac
-
 if [[ "${1:-}" == '--self-test-parts' ]]; then
-  self_test_list_parts
-  exit 0
+  exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}"
 fi
 
 if [[ "${1:-}" == '--self-test' ]]; then

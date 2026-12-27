@@ -75,7 +75,7 @@ a security known point carries more than its link.
 EOF
 }
 
-# The independent parts of the self-test, in the order they run (skills/_shared/self-test-parts.sh owns the contract).
+# The independent parts of the self-test, in the order they run (ai-team self-tests --parts owns the contract).
 # The two timing parts are the slow ones.
 SELF_TEST_PARTS=(scenarios timing-ascii timing-multibyte)
 
@@ -346,7 +346,8 @@ check() {
 # shellcheck disable=SC2329
 self_test() {
   local failures=0 script tmp only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$PROG"
   OLYMPUS_EXIT_DIR="$(mktemp -d)"
   trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
@@ -383,7 +384,7 @@ self_test() {
     fi
   }
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "check-cr-header self-test: $failures failure(s)" >&2
@@ -593,17 +594,8 @@ linear_time_check() {
 self_test_timing_ascii() { linear_time_check ascii; }
 self_test_timing_multibyte() { linear_time_check 'é'; }
 
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=self-test-parts.sh
-  source "$HERE/self-test-parts.sh"
-  ;;
-esac
-
 if [[ "${1:-}" == "--self-test-parts" ]]; then
-  self_test_list_parts
-  exit 0
+  exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}"
 fi
 
 if [[ "${1:-}" == "--self-test" ]]; then

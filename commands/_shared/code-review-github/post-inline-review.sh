@@ -1472,7 +1472,7 @@ cmd_resolve() {
 
 # --- self-test ------------------------------------------------------------------------------------------
 
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(posting failures screenshots)
 
@@ -1480,7 +1480,8 @@ SELF_TEST_PARTS=(posting failures screenshots)
 # shellcheck disable=SC2329
 self_test() {
   local script tmp bin failures=0 checks=0 only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   script="$HERE/$(basename "${BASH_SOURCE[0]}")"
   tmp="$(mktemp -d)"
   TMP_ROOT="$tmp"
@@ -1707,7 +1708,7 @@ The value reaches the page unescaped.
 **Fix in this PR:** The fix is quick and no follow-up task is proposed.'
 
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "self-test: $failures of $checks checks failed" >&2
@@ -3142,8 +3143,7 @@ main() {
       return 0
       ;;
     --self-test-parts)
-      self_test_list_parts
-      return 0
+      exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}"
       ;;
     check-mirror)
       shift
@@ -3179,13 +3179,5 @@ main() {
     cmd_resolve "$@"
   fi
 }
-
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=../../../skills/_shared/self-test-parts.sh
-  source "$SKILL_ROOT/_shared/self-test-parts.sh"
-  ;;
-esac
 
 main "$@"

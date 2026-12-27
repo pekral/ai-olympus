@@ -257,7 +257,7 @@ self_test() {
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/bin" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
   cp "$HERE"/{feedback-loop,collect-findings,propose-prevention}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/feedback-loop.sh"
 
   # The loader returns the payload of the pull request, with the repository spelled as the URL spells it.

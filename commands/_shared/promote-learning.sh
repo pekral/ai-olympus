@@ -65,8 +65,9 @@ SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exi
 LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 # shellcheck source=gate-record.sh
 . "$HERE/gate-record.sh"
-# shellcheck source=../../skills/_shared/proposal-identity.sh
-. "$SKILL_ROOT/_shared/proposal-identity.sh"
+TEAM="$HOME/.local/bin/ai-team"
+patterns="$("$TEAM" proposal patterns)" || exit 3
+IFS=$'\t' read -r REPO_RE _ _ KEY_PATTERN <<<"$patterns"
 
 MAX_REASON=500
 ISSUE_URL_RE="^https://github\\.com/${REPO_RE}/issues/[1-9][0-9]{0,8}\$"
@@ -113,7 +114,7 @@ def timeok: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9
 def exactly($k): (keys | sort) == ($k | sort);
 def base: ["schema", "event", "key", "time"];
 def factok: (.fact == "instruction" and .approver == "user" and .issue == "")
-  or (.fact == "tracker" and .approver == "tracker" and (.issue | type == "string" and test("^https://github\\.com/" + proposal_repo_re + "/issues/[1-9][0-9]*$")));
+  or (.fact == "tracker" and .approver == "tracker" and (.issue | type == "string" and test("^https://github\\.com/" + $repo_re + "/issues/[1-9][0-9]*$")));
 def shape:
   type == "object" and .schema == 1 and (.key | keyok) and (.time | timeok)
   and (if .event == "candidate" then
@@ -196,7 +197,7 @@ load_history() {
   fi
   [[ -f "$HISTORY" && ! -L "$HISTORY" ]] || fail 3 'the promotion history is not a regular file'
   jq -n -c '[inputs]' "$HISTORY" >"$tmp/history.json" 2>/dev/null || fail 3 'the promotion history is not JSON Lines'
-  errors="$(jq -r --arg key_re "$KEY_PATTERN" --argjson max_reason "$MAX_REASON" "$JQ_PROPOSAL$JQ_HISTORY"$'\n''history_errors | .[]' "$tmp/history.json")"
+  errors="$(jq -r --arg repo_re "$REPO_RE" --arg key_re "$KEY_PATTERN" --argjson max_reason "$MAX_REASON" "$JQ_HISTORY"$'\n''history_errors | .[]' "$tmp/history.json")"
   if [[ -n "$errors" ]]; then
     while IFS= read -r line; do
       echo "$PROG: promotion history: $line" >&2
@@ -208,8 +209,8 @@ load_history() {
 # append_event <tmp> <json> — append one record to the history, replacing the file atomically.
 append_event() {
   local tmp="$1" event="$2" staged
-  printf '%s\n' "$event" | jq -e -s --arg key_re "$KEY_PATTERN" --argjson max_reason "$MAX_REASON" \
-    --slurpfile h "$tmp/history.json" "$JQ_PROPOSAL$JQ_HISTORY"$'\n''($h[0] + .) | history_errors | length == 0' >/dev/null \
+  printf '%s\n' "$event" | jq -e -s --arg repo_re "$REPO_RE" --arg key_re "$KEY_PATTERN" --argjson max_reason "$MAX_REASON" \
+    --slurpfile h "$tmp/history.json" "$JQ_HISTORY"$'\n''($h[0] + .) | history_errors | length == 0' >/dev/null \
     || fail 3 'refused to write a record that breaks the promotion history'
   staged="$(mktemp "$HISTORY.XXXXXX")" || fail 3 'the promotion history cannot be written'
   [[ ! -e "$HISTORY" ]] || cat "$HISTORY" >"$staged"
@@ -419,11 +420,9 @@ load() {
   [[ "$rc" -eq 0 ]] || fail 3 "$3 cannot be loaded: $(safe_display "$(head -n 1 "$2.err")")"
 }
 
-# is_proposal <file> <key> [url] — the loaded issue is the proposal of the key (proposal-identity.sh), at the URL when given.
+# is_proposal <file> <key> [url] — the loaded issue is the proposal of the key (ai-team proposal), at the URL when given.
 is_proposal() {
-  jq -e --arg key "$2" --arg url "${3:-}" "$JQ_PROPOSAL"'
-      type == "object" and .kind == "issue" and ($url == "" or (.url | ascii_downcase) == ($url | ascii_downcase))
-      and ({url, association: .authorAssociation, body} | proposal_of($key))' "$1" >/dev/null
+  "$TEAM" proposal verify "$2" "${3:-}" <"$1" 2>/dev/null
 }
 
 # tracker_fact <tmp> <key> <url> <decision> — load the proposal issue and confirm the human act on it.
@@ -628,7 +627,7 @@ self_test() {
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
   cp "$HERE"/{promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

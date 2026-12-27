@@ -973,7 +973,7 @@ cmd_answer() {
     '. + {repository_public: ($private | not), github_allowed: ((.restricted | not) or $private)}' <<<"$found"
 }
 
-# The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:
+# The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
 # `--self-test <part>` runs one part, `--self-test` runs them all, and `--self-test-parts` lists them.
 SELF_TEST_PARTS=(decide header body context)
 
@@ -982,7 +982,8 @@ SELF_TEST_PARTS=(decide header body context)
 # shellcheck disable=SC2016,SC2329
 self_test() {
   local failures=0 checks=0 tmp out rc only="${1:-}"
-  self_test_check_part "$only" || return 2
+  local selected part
+  selected="$("$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "$only" "${SELF_TEST_PARTS[@]}")" || return 2
   OLYMPUS_EXIT_DIR="$(mktemp -d)"
   trap 'rm -rf -- "$OLYMPUS_EXIT_DIR"' EXIT
   tmp="$OLYMPUS_EXIT_DIR"
@@ -1168,7 +1169,7 @@ EOF
   local HI
   HI="$(round_with 'header invalid')"
 
-  self_test_run_parts "$only"
+  while IFS= read -r part <&9; do "self_test_${part//-/_}"; done 9<<<"$selected"
 
   if [[ "$failures" -gt 0 ]]; then
     echo "review-carry-forward self-test: $failures failure(s) of $checks" >&2
@@ -1872,7 +1873,7 @@ main() {
   case "${1:-}" in
     report-mode) shift; exec "$HOME/.local/bin/ai-review-engine" report-mode "$@" ;;
   --self-test) require_tools; self_test "${2:-}"; return $? ;;
-  --self-test-parts) self_test_list_parts; return 0 ;;
+  --self-test-parts) exec "$HOME/.local/bin/ai-team" self-tests --parts "${0##*/}" "" "${SELF_TEST_PARTS[@]}" ;;
   decide) shift; require_tools; cmd_decide "$@" ;;
   assignment-fingerprint) shift; require_tools; cmd_assignment_fingerprint "$@" ;;
   comments) shift; require_tools; cmd_comments "$@" ;;
@@ -1881,13 +1882,5 @@ main() {
   *) die_usage "unknown mode: $(safe_display "${1:-}")" ;;
   esac
 }
-
-# The part contract of the self-test is loaded for a self-test run only.
-case "${1:-}" in
---self-test | --self-test-parts)
-  # shellcheck source=../../skills/_shared/self-test-parts.sh
-  source "$SKILL_ROOT/_shared/self-test-parts.sh"
-  ;;
-esac
 
 main "$@"

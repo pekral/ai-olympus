@@ -59,9 +59,10 @@ PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 
-# The three parts of a defect class, the dedupe key, the marker, and the issue check are written once there.
-# shellcheck source=../../skills/_shared/proposal-identity.sh
-. "$SKILL_ROOT/_shared/proposal-identity.sh"
+# The native command owns the class patterns, marker and issue identity.
+TEAM="$HOME/.local/bin/ai-team"
+patterns="$("$TEAM" proposal patterns)" || exit 3
+IFS=$'\t' read -r REPO_RE CATEGORY_RE CAUSE_RE KEY_PATTERN <<<"$patterns"
 
 MAX_TEXT=2000
 MAX_BODY=60000
@@ -262,7 +263,6 @@ $rec[0] as $r
 | ($r.occurrences | map($byid[.finding])) as $occ
 | ($m.level) as $level
 | (($m.skipped // []) | sort_by(.level)) as $skipped
-| "\($r.repo):\($r.category):\($r.cause_key)" as $key
 | (if ($occ | map(.pr) | unique | length) >= 2 then "Prevent the recurring defect class" else "Prevent the defect class" end) as $head
 | "\($head) \($r.cause_key) (\($r.category)) in \($r.repo)" as $title
 | [
@@ -335,18 +335,8 @@ $rec[0] as $r
      else empty end),
     "## Approval",
     "No agent changes a project safeguard, a rule, or a configuration because of this proposal. A human approves the proposal first, and a separate task implements it.",
-    proposal_marker($key)
+    $marker
   ] | join("\n\n")
-EOF
-
-JQ_MARKER_FIND=''
-IFS= read -r -d '' JQ_MARKER_FIND <<'EOF' || true
-[ .items[]
-  | select((.pull_request // null) == null)
-  | select({url: .html_url, association: .author_association, body} | proposal_of($key)) ]
-| sort_by(.number)
-| .[0]
-| if . == null then {action: "create"} else {action: "update", number, url: .html_url, state} end
 EOF
 
 # report_problems <messages> — print one stderr line per problem.
@@ -471,8 +461,10 @@ cmd_propose() {
     exit 4
   fi
 
-  jq -r --slurpfile rec "$tmp/rec.json" --slurpfile ana "$tmp/analysis.json" --slurpfile st "$tmp/records.json" \
-    "$JQ_TEXT"$'\n'"$JQ_PROPOSAL"$'\n'"$JQ_RENDER" -n >"$tmp/body.md"
+  local marker
+  marker="$("$TEAM" proposal marker "$key")" || exit 4
+  jq -r --arg marker "$marker" --slurpfile rec "$tmp/rec.json" --slurpfile ana "$tmp/analysis.json" --slurpfile st "$tmp/records.json" \
+    "$JQ_TEXT"$'\n'"$JQ_RENDER" -n >"$tmp/body.md"
   if [[ "$(wc -c <"$tmp/body.md" | tr -d '[:space:]')" -gt "$MAX_BODY" ]]; then
     echo "$PROG: the proposal is longer than $MAX_BODY bytes; shorten the analysis" >&2
     exit 4
@@ -506,10 +498,8 @@ cmd_find() {
 
   # A search that did not finish, or that returned only one page of its matches, may hide the proposal. Creating
   # a second issue then would break the one-issue-per-class rule, so the lookup stops here.
-  jq -e -s 'length == 1 and (.[0] | type == "object" and (.items | type) == "array" and .incomplete_results == false and .total_count == (.items | length))' "$results" >/dev/null 2>&1 \
+  "$TEAM" proposal find "$key" <"$results" 2>/dev/null \
     || { echo "$PROG: the search result is malformed or incomplete; the existing proposal cannot be ruled out" >&2; exit 3; }
-
-  jq -c -s --arg key "$key" "$JQ_PROPOSAL"$'\n'".[0] | $JQ_MARKER_FIND" "$results"
 }
 
 # The fixtures below are Markdown and JSON that carry backticks and dollar signs; none of it is meant to expand.
