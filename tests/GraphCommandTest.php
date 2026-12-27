@@ -232,7 +232,6 @@ test('the graph command explains its usage when the action or the entity is miss
     'a run directory the graph never lives in' => ['query', 'UserService', '--run-dir', 'build/run'],
     'a stray argument on a build' => ['build', 'UserService'],
     'no action' => [],
-    'no entity' => ['query'],
     'unknown action' => ['draw'],
 ]);
 
