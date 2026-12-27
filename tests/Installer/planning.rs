@@ -1046,3 +1046,114 @@ fn console_metrics_deduplicate_retries_and_redact_prompts() {
         ".total.microUSD==null",
     );
 }
+
+#[test]
+fn krang_runs_queue_order_and_selection_with_the_installed_team() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for action in ["order", "select"] {
+        let result = Command::new(&team)
+            .args(["queue", action, "--self-test"])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{:?}", result.stderr);
+    }
+    let mut order = Command::new(&team)
+        .args(["queue", "order"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let items = "fix|critical|FAST|3|files-and-criteria|base|existing:23|confirmed\nbase|low|STANDARD|8|files-and-criteria||new|searched\n";
+    order
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(items.as_bytes())
+        .unwrap();
+    let result = order.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let output = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        output.starts_with("order=base,fix\ncreate=base\nreuse=fix\n"),
+        "{output}"
+    );
+    assert!(output.contains("depends=base issue=existing:#23"));
+}
+
+#[test]
+fn completion_report_uses_the_assignment_language_and_real_run_data() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for (lang, heading, steps) in [
+        ("cs", "## Hotovo", "### Dávkové kroky"),
+        ("en", "## Completed", "### Batched steps"),
+        ("de", "", ""),
+    ] {
+        let mut cmd = Command::new(&team)
+            .args(["render-report", "--data", "-", "--language", lang])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        cmd.stdin.take().unwrap().write_all(br#"{"status":"passed","summary":"OK","validation":"passed","batch_steps":["batch"],"how_to_test":["first","second"]}"#).unwrap();
+        let result = cmd.wait_with_output().unwrap();
+        if lang == "de" {
+            assert_eq!(result.status.code(), Some(1));
+            assert!(result.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&result.stderr).contains("april"));
+            continue;
+        }
+        assert!(result.status.success());
+        let report = String::from_utf8(result.stdout).unwrap();
+        assert!(report.starts_with(heading) && report.contains(steps));
+        assert!(report.contains("- batch\n") && report.contains("1. first\n2. second\n"));
+        assert!(!report.contains("Pull request"));
+    }
+}
+
+#[test]
+fn security_preflight_requires_the_same_revision_and_complete_proof() {
+    let dir = Project(std::env::temp_dir().join(format!("preflight-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let base = "a".repeat(40);
+    let head = "b".repeat(40);
+    let fp = "c".repeat(40);
+    let fingerprint = dir.0.join("diff");
+    let artifact = dir.0.join("map.json");
+    let run = || {
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/share/ai-olympus/bin/ai-agent-router"),
+        )
+        .args([
+            "security-preflight",
+            "--tier",
+            "CRITICAL",
+            "--forced",
+            "auth-security-secrets",
+            "--base",
+            &base,
+            "--head",
+            &head,
+            "--fingerprint",
+        ])
+        .arg(&fingerprint)
+        .arg("--artifact")
+        .arg(&artifact)
+        .output()
+        .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    fs::write(&fingerprint, &fp).unwrap();
+    assert!(run().contains("action=dispatch\n"));
+    let map=r#"{"base":"BASE","head":"HEAD","diff_fingerprint":"FP","classification":{"tier":"CRITICAL","forced":"auth-security-secrets"},"threats":[{"id":"T","safe_invariant":"owner","implementation":["guard.rs:5"],"proof":["test.rs:21"]}]}"#.replace("BASE",&base).replace("HEAD",&head).replace("FP",&fp);
+    fs::write(&artifact, map).unwrap();
+    assert_eq!(
+        run(),
+        "applicable=yes\naction=reuse\nreason=current-artifact\n"
+    );
+    fs::write(&fingerprint, "d".repeat(40)).unwrap();
+    assert!(run().contains("action=dispatch\n"));
+}

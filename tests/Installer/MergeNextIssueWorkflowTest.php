@@ -6,21 +6,12 @@ use Pekral\AiOlympus\Installer;
 use Symfony\Component\Process\Process;
 
 test('the unattended issue workflow selects safely and binds the accepted revision', function (): void {
-    $selector = packageSource('commands/_shared/select-next-issue.sh');
     $workflow = packageSource('commands/_shared/orchestration/merge-next-issue.inc');
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
     $binding = packageSource('skills/merge-github-pr/references/interactive-acceptance-binding.md');
 
-    expect(str_contains($selector, '|| true'))->toBeFalse();
-    expect($selector)
-        ->toContain('exec "$HOME/.local/bin/ai-team" queue select')
-        ->toContain('Resolve_by_AI:in-progress')
-        ->toContain('collaborators/*/permission')
-        ->toContain('SELECT_NEXT_FIXTURE=untrusted')
-        ->toContain('SELECT_NEXT_FIXTURE=permission-failure')
-        ->toContain('SELECT_NEXT_FIXTURE=malformed')
-        ->toContain('SELECT_NEXT_FIXTURE=failure');
+    expect($workflow)->toContain('~/.local/bin/ai-team queue select');
     expect($workflow)
         ->toContain('helper-agents.inc')
         ->toContain('--merge --interactive-acceptance')
@@ -92,10 +83,9 @@ test('the installed selector keeps its safe fixture contract', function (): void
 
         expect($exitCode)->toBe(0);
 
-        $selector = $root . '/.codex/commands/_shared/select-next-issue.sh';
-        expect(is_file($selector))->toBeTrue();
-
-        $process = new Process(['bash', $selector, '--self-test'], $root);
+        expect(file_get_contents($root . '/.codex/commands/_shared/orchestration/merge-next-issue.inc'))
+            ->toContain('~/.local/bin/ai-team queue select');
+        $process = new Process([TEST_AI_TEAM_BINARY, 'queue', 'select', '--self-test'], $root);
         $process->run();
 
         expect($process->getExitCode())->toBe(0, $process->getErrorOutput())

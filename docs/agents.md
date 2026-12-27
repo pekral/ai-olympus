@@ -359,7 +359,7 @@ Three stages used to be agent dispatches whose whole job was to run commands and
 |---|---|---|
 | Validation | `commands/_shared/run-validation.sh` | a check failed and the failure needs interpreting, or the manifest is invalid, stale, or refused |
 | Route planning | `~/.local/bin/ai-team route` | never — it emits the stage list the tier implies |
-| Completion report | `commands/_shared/render-report.sh` | the audience needs real writing, or the language is one it does not carry |
+| Completion report | `~/.local/bin/ai-team render-report` | the audience needs real writing, or the language is one it does not carry |
 
 `donatello` writes a **validation manifest** (`head_sha` plus the `tests` / `static_analysis` / `lint` commands covering its own diff) as part of its handoff. `krang` runs it and dispatches a session only on the runner's own `escalate` verdict. The manifest is never passed to a shell: commands are split into an argv array, matched against an allow-list of project-local tools, and refused outright if they carry a shell metacharacter — the manifest is written by an agent whose context includes tracker text anyone can write, so it is data to execute, never a script.
 

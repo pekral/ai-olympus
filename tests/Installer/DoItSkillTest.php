@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
  */
 function runWorkQueueHelper(string $script, string $input, ?string $workingDirectory = null): array
 {
-    $command = $script === 'parallel' ? [TEST_AI_ROUTER_BINARY, 'parallel'] : ['bash', dirname(__DIR__, 2) . '/skills/_shared/' . $script];
+    $command = $script === 'parallel' ? [TEST_AI_ROUTER_BINARY, 'parallel'] : [TEST_AI_TEAM_BINARY, 'queue', $script];
     $process = new Process($command, $workingDirectory);
     $process->setInput($input);
     $process->run();
@@ -41,7 +41,7 @@ test('the queue is ordered by priority, then difficulty, then duration, and a de
         workQueueItem('item-6', 'low', 'CRITICAL', 99),
     ]);
 
-    $result = runWorkQueueHelper('order-work-queue.sh', $items . "\n");
+    $result = runWorkQueueHelper('order', $items . "\n");
 
     expect($result['exit'])->toBe(0)
         ->and(workQueueLines($result['output'])[0])->toBe('order=item-6,item-5,item-4,item-3,item-2,item-1')
@@ -55,7 +55,7 @@ test('an item that has an issue reuses it and is never in the list of items that
         workQueueItem('item-2', 'medium', 'FAST', 3, '', 'existing:41'),
     ]);
 
-    $result = runWorkQueueHelper('order-work-queue.sh', $items . "\n");
+    $result = runWorkQueueHelper('order', $items . "\n");
     $lines = workQueueLines($result['output']);
 
     expect($result['exit'])->toBe(0)
@@ -66,10 +66,10 @@ test('an item that has an issue reuses it and is never in the list of items that
 });
 
 test('the helper refuses a reused issue without evidence and a duration without a method', function (): void {
-    $noEvidence = runWorkQueueHelper('order-work-queue.sh', "item-1|medium|FAST|2|files-and-criteria||existing:41|\n");
-    $noMethod = runWorkQueueHelper('order-work-queue.sh', "item-1|medium|FAST|2|||new|search found no open issue\n");
+    $noEvidence = runWorkQueueHelper('order', "item-1|medium|FAST|2|files-and-criteria||existing:41|\n");
+    $noMethod = runWorkQueueHelper('order', "item-1|medium|FAST|2|||new|search found no open issue\n");
     $cycleItems = [workQueueItem('item-1', 'low', 'FAST', 1, 'item-2'), workQueueItem('item-2', 'low', 'FAST', 1, 'item-1')];
-    $cycle = runWorkQueueHelper('order-work-queue.sh', implode("\n", $cycleItems) . "\n");
+    $cycle = runWorkQueueHelper('order', implode("\n", $cycleItems) . "\n");
 
     expect($noEvidence['exit'])->toBe(1)
         ->and($noEvidence['error'])->toContain('has no evidence')
@@ -89,8 +89,8 @@ test('the helper refuses two items that reuse one issue and names both of them',
         workQueueItem('item-2', 'medium', 'FAST', 3, '', 'existing:8'),
     ]);
 
-    $repeat = runWorkQueueHelper('order-work-queue.sh', $items . "\n");
-    $accepted = runWorkQueueHelper('order-work-queue.sh', $distinct . "\n");
+    $repeat = runWorkQueueHelper('order', $items . "\n");
+    $accepted = runWorkQueueHelper('order', $distinct . "\n");
 
     expect($repeat['exit'])->toBe(1)
         ->and($repeat['error'])->toContain('items item-1 and item-2 reuse the same issue 7')
@@ -141,8 +141,9 @@ test('the parallel planner reads its limit from the default-branch manifest and 
 
 test('the queue script keeps its self-test and the native planner is installed', function (): void {
     expect(is_executable(TEST_AI_ROUTER_BINARY))->toBeTrue();
-    expect(is_executable(dirname(__DIR__, 2) . '/skills/_shared/order-work-queue.sh'))->toBeTrue();
-    expect(packageSource('composer.json'))->toContain(' skills/_shared/order-work-queue.sh');
+    expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
+    expect((new Process([TEST_AI_TEAM_BINARY, 'queue', 'order', '--self-test']))->mustRun()->getOutput())
+        ->toContain('order-work-queue self-test: PASS');
 });
 
 test('the manifest row owns the one limit of concurrent pipelines and every other file only names the key', function (): void {
@@ -200,7 +201,7 @@ test('the skill reuses an existing issue, creates a flat issue only for the rest
 test('the skill orders and batches only through the two helpers and publishes no number without a method', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `~/.local/share/ai-olympus/bin/ai-agent-router parallel`.')
+    expect($skill)->toContain('Order and batch only through `~/.local/bin/ai-team queue order` and `~/.local/share/ai-olympus/bin/ai-agent-router parallel`.')
         ->and($skill)->toContain('Never order or overlap items by your own judgement.')
         ->and($skill)->toContain('Publish no number that this run did not derive by a stated method.')
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('Method `files-and-criteria`')
@@ -378,7 +379,7 @@ test('the Bash boundary of krang says what both helpers read and stays under the
     expect($krang)->toContain(
         '`~/.local/share/ai-olympus/bin/ai-agent-router parallel` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)',
     )
-        ->and($krang)->toContain('`<skills>/_shared/order-work-queue.sh` (queue order; reads stdin, writes nothing)')
+        ->and($krang)->toContain('`~/.local/bin/ai-team queue order` (queue order; reads stdin, writes nothing)')
         ->and($krang)->not->toContain('both reading stdin only')
         ->and(strlen((string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/krang-workflow.inc')))->toBeLessThan(135_000);
 });

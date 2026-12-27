@@ -67,13 +67,9 @@
 3 skills/code-review-jira/scripts/load-issue.sh
 2 commands/_shared/check-handoff.sh
 2 skills/_shared/check-cr-header.sh scenarios
-2 skills/_shared/order-work-queue.sh
 1 commands/_shared/implementation-handoff.sh
-1 commands/_shared/render-report.sh
 1 skills/_shared/contribution-policy.sh
 1 skills/_shared/cr-header.sh
 1 skills/_shared/scan-attachments.sh
-0 commands/_shared/security-threat-preflight.sh
-0 commands/_shared/select-next-issue.sh
 0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh
 0 skills/page-redesign/scripts/render-previews.sh
