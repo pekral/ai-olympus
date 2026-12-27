@@ -229,7 +229,7 @@ test('the round cap and the blocking threshold come only from the default-branch
 
     expect(reviewQualityGateFile('commands/_shared/review-state.sh'))
         ->toContain(
-            'manifest="$("$HERE/read-manifest.sh" 2>/dev/null)" || { [[ $? -ne 3 ]] || "$HERE/read-manifest.sh" >/dev/null || true; manifest=\'{}\'; }',
+            'manifest="$("$HOME/.local/bin/ai-agent-policy" manifest 2>/dev/null)" || { [[ $? -ne 3 ]] || "$HOME/.local/bin/ai-agent-policy" manifest >/dev/null || true; manifest=\'{}\'; }',
         )
         ->toContain('DEFAULT_CAP=2')
         ->toContain('NO_CI_CAP=3')

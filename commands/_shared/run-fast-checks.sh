@@ -12,7 +12,7 @@
 #   They never replace CI or the pre-merge quality gate.
 #
 # What it runs
-#   `fast-checks` from the default-branch manifest, read through read-manifest.sh. A branch under
+#   `fast-checks` from the default-branch manifest, read through ai-agent-policy manifest. A branch under
 #   review proposes a manifest and never decides what runs here. Each entry is one of:
 #     "<command>"                                  runs as written, once
 #     {"command": "<command>", "files": "<ERE>"}   runs with every changed file whose path matches the
@@ -24,7 +24,7 @@
 #
 # The changed files
 #   `git diff -z --relative --name-only --no-renames --diff-filter=ACMRT <merge base> HEAD`, run in the
-#   project directory (the directory whose composer.json read-manifest.sh reads): the files the push
+#   project directory (the directory whose composer.json ai-agent-policy manifest reads): the files the push
 #   carries inside that directory, as paths relative to it, deleted files excluded and a renamed or
 #   copied file listed under its new path. A `files` ERE is matched against that relative form. The
 #   base ref is the default branch, or `--base <ref>` for a branch that starts from another branch. A file path is never part of a command string: it is
@@ -178,10 +178,10 @@ main() {
   HEAD_SHA="$(git rev-parse --verify --quiet HEAD 2>/dev/null)" || stop refused 3 'no HEAD commit in the current directory'
 
   # Without a default-branch ref the manifest reads as empty, so the declared checks would be skipped.
-  default_ref="$(bash "$SCRIPT_DIR/read-manifest.sh" --default-ref 2>/dev/null)" \
+  default_ref="$("$HOME/.local/bin/ai-agent-policy" manifest --default-ref 2>/dev/null)" \
     || stop refused 3 'no default-branch ref; run: git remote set-head origin --auto'
 
-  bash "$SCRIPT_DIR/read-manifest.sh" >/dev/null 2>&1 \
+  "$HOME/.local/bin/ai-agent-policy" manifest >/dev/null 2>&1 \
     || stop refused 3 'the default-branch composer.json cannot be read as a manifest; the declared fast checks are unknown'
   load_project_manifest || stop refused 3 "$PROJECT_REFUSAL"
   printf '%s' "$PROJECT_MANIFEST" | jq -e 'has("fast-checks")' >/dev/null 2>&1 \

@@ -58,7 +58,7 @@ function agentVoiceFilesContaining(string $needle): array
 
 function agentVoiceResolve(string $manifest): string
 {
-    $process = new Process([dirname(__DIR__, 2) . '/skills/agent-voice/scripts/resolve-voice.sh', '--stdin']);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'voice', '--stdin']);
     $process->setInput($manifest);
     $process->run();
 
@@ -75,7 +75,7 @@ test('the skill ships with both voices and the selection order', function (): vo
         ->and($skill)->toContain('Otherwise, when the user instructed a voice in this session, use that voice.')
         ->and($skill)->toContain('The instruction overrides the manifest')
         ->and(agentVoiceSource('commands/_shared/krang-workflow.inc'))->toContain('Record `## Voice` in the brief and name it in every dispatch prompt.')
-        ->and($skill)->toContain('skills/agent-voice/scripts/resolve-voice.sh')
+        ->and($skill)->toContain('~/.local/bin/ai-team voice')
         ->and($skill)->toContain('`@rules/writing/general.md`')
         ->and($skill)->toContain('*Verified statements only* unchanged in every voice');
 });
@@ -204,10 +204,10 @@ test('the voice reaches a dispatched agent through the brief and the resolver si
 
     expect($krang)->toContain('## Voice             <relaxed/technical>')
         ->and($krang)->toContain('Record `## Voice` in the brief and name it in every dispatch prompt.')
-        ->and($krang)->toContain('`skills/agent-voice/scripts/resolve-voice.sh` (the voice name; reads the manifest, writes nothing)');
+        ->and($krang)->toContain('`~/.local/bin/ai-team voice` (the voice name; reads the manifest, writes nothing)');
 
     foreach (agentVoiceGlob('agents/*.md') as $path) {
-        expect(installedRoleInstructions(basename($path, '.md')))->toContain('skills/agent-voice/scripts/resolve-voice.sh');
+        expect(installedRoleInstructions(basename($path, '.md')))->toContain('~/.local/bin/ai-team voice');
     }
 });
 
@@ -243,9 +243,9 @@ test('the resolver selects the manifest voice and falls back to relaxed', functi
 ]);
 
 test('the resolver self-test passes and an unknown option is a usage error', function (): void {
-    $selfTest = new Process([dirname(__DIR__, 2) . '/skills/agent-voice/scripts/resolve-voice.sh', '--self-test']);
+    $selfTest = new Process([TEST_AI_TEAM_BINARY, 'voice', '--self-test']);
     $selfTest->run();
-    $usage = new Process([dirname(__DIR__, 2) . '/skills/agent-voice/scripts/resolve-voice.sh', '--bogus']);
+    $usage = new Process([TEST_AI_TEAM_BINARY, 'voice', '--bogus']);
     $usage->run();
 
     expect($selfTest->getExitCode())->toBe(0)

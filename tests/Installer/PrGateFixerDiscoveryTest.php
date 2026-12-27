@@ -27,7 +27,7 @@ test('the discovery script proves every acceptance scenario in its self-test', f
         'a tool the recorded project script already covers is current',
         'a refresh keeps a recorded fixer outside the tables and adds the new tool in run order',
         'a refresh drops only the command of the removed tool',
-        'a manifest read-manifest.sh cannot read exits 3',
+        'an unreadable manifest exits 3',
     ] as $label) {
         expect($script)->toContain('check \'' . $label . '\'');
     }
@@ -40,8 +40,8 @@ test('the discovery script reads git, never the working tree, and builds command
     $end = strpos($script, 'self_test() {');
     $code = (string) preg_replace('/^\s*#.*$/m', '', $end === false ? $script : substr($script, 0, $end));
 
-    expect($code)->toContain('"$SCRIPT_DIR/read-manifest.sh" --ref "$1" --raw')
-        ->and($code)->toContain('"$SCRIPT_DIR/read-manifest.sh" --ref "$1" 2>/dev/null')
+    expect($code)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" --raw')
+        ->and($code)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" 2>/dev/null')
         ->and($code)->toContain('git show "$1:./package.json"')
         ->and($code)->toContain('{package: "eslint", command: "npx --no eslint --fix ."}')
         ->and($code)->toContain('{package: "prettier", command: "npx --no prettier --write ."}')
@@ -54,7 +54,7 @@ test('the discovery script reads git, never the working tree, and builds command
         ->and($code)->not->toContain('eval ')
         ->and($code)->not->toContain('sh -c')
         ->and($code)->not->toContain('cat composer.json');
-    expect($script)->toContain('"$SCRIPT_DIR/read-manifest.sh" --default-ref');
+    expect($script)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --default-ref');
     expect($script)->toContain('A script name or a package name from'
         . "\n#   the file never becomes command text, so a hostile dependency file cannot plant a command.");
 });
@@ -139,7 +139,7 @@ test('claude code and codex both carry the pr-gate rule', function (): void {
     );
     $donatello = packageSource('agents/donatello.md');
     expect($donatello)
-        ->toContain('Before each push, run the `pr-gate` fixers on every repository: read the key with `<commands>/_shared/read-manifest.sh`')
+        ->toContain('Before each push, run the `pr-gate` fixers on every repository: read the key with `~/.local/bin/ai-agent-policy manifest`')
         ->toContain('The checks run as `<commands>/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($donatello)->not->toContain('--tier pr --actor donatello');
     expect(packageSource('rules/general/general.md'))->toContain('| `pr-gate` | string[] | The project\'s fixers, and fixers only.');

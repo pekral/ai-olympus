@@ -23,10 +23,12 @@ jobs:
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
       - name: Verify Krang component handoffs
         run: |
-          bash commands/_shared/agentic-vibes.sh install
+          ~/.local/bin/ai-team install
           "$HOME/.local/bin/ai-team" olympus . --check
           "$HOME/.local/bin/ai-team" list | jq -e '[.[] | select(.role == "orchestrator") | .name] == ["krang"]'
           "$HOME/.local/bin/ai-team" verify-routes
+          rustc --edition 2024 --test tests/Installer/planning.rs -o "$RUNNER_TEMP/planning"
+          "$RUNNER_TEMP/planning"
           test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
           ~/.local/bin/ai-team project-tools skill-checker
           bash tests/Installer/agentic-vibes.sh
@@ -65,7 +67,7 @@ jobs:
       - name: Restore the pinned Agentic Vibes profile
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
       - name: Install Agentic Vibes tools
-        run: bash commands/_shared/agentic-vibes.sh install
+        run: ~/.local/bin/ai-team install
       - name: Run the shard
         env:
           SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}

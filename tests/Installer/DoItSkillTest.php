@@ -10,8 +10,8 @@ use Symfony\Component\Process\Process;
  */
 function runWorkQueueHelper(string $script, string $input, ?string $workingDirectory = null): array
 {
-    $directory = $script === 'plan-parallel.sh' ? 'commands' : 'skills';
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/' . $directory . '/_shared/' . $script], $workingDirectory);
+    $command = $script === 'parallel' ? [TEST_AI_ROUTER_BINARY, 'parallel'] : ['bash', dirname(__DIR__, 2) . '/skills/_shared/' . $script];
+    $process = new Process($command, $workingDirectory);
     $process->setInput($input);
     $process->run();
 
@@ -120,7 +120,7 @@ test('the parallel planner reads its limit from the default-branch manifest and 
             (new Process(['git', '-C', $repository, '-c', 'user.name=t', '-c', 'user.email=t@t', ...$command]))->mustRun();
         }
 
-        return runWorkQueueHelper('plan-parallel.sh', $units, $repository)['output'];
+        return runWorkQueueHelper('parallel', $units, $repository)['output'];
     };
 
     try {
@@ -139,27 +139,10 @@ test('the parallel planner reads its limit from the default-branch manifest and 
     expect($limit4)->not->toContain('max_concurrent=4');
 });
 
-test('both helpers carry a self-test that the shell self-test gate runs', function (): void {
-    $composer = (string) file_get_contents(dirname(__DIR__, 2) . '/composer.json');
-    $planner = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/plan-parallel.sh');
-
-    foreach (['plan-parallel' => 'commands', 'order-work-queue' => 'skills'] as $helper => $directory) {
-        expect(is_executable(dirname(__DIR__, 2) . '/' . $directory . '/_shared/' . $helper . '.sh'))->toBeTrue()
-            ->and($composer)->toContain(' ' . $directory . '/_shared/' . $helper . '.sh');
-    }
-
-    $labels = [
-        'a limit of 1 runs every unit alone',
-        'a limit of 2 keeps the default fan-out',
-        'a limit of 3 puts three units in one batch',
-        'a wide limit never joins units whose files overlap',
-        'a wide limit never joins a unit to the unit it depends on',
-        'a wide limit never joins a CRITICAL unit to another unit',
-    ];
-
-    foreach ($labels as $label) {
-        expect(substr_count($planner, '\'' . $label))->toBeGreaterThanOrEqual(1);
-    }
+test('the queue script keeps its self-test and the native planner is installed', function (): void {
+    expect(is_executable(TEST_AI_ROUTER_BINARY))->toBeTrue();
+    expect(is_executable(dirname(__DIR__, 2) . '/skills/_shared/order-work-queue.sh'))->toBeTrue();
+    expect(packageSource('composer.json'))->toContain(' skills/_shared/order-work-queue.sh');
 });
 
 test('the manifest row owns the one limit of concurrent pipelines and every other file only names the key', function (): void {
@@ -170,10 +153,10 @@ test('the manifest row owns the one limit of concurrent pipelines and every othe
 
     expect($manifest)->toContain('| `parallel.max-units` | int | The one limit of units that run at the same time.')
         ->and($manifest)->toContain('1 to 3, where 3 is the cap of that batch file; any other value falls back to the default.')
-        ->and($manifest)->toContain('Absent: 2 for `plan-parallel.sh` and 3 for the cap of the batch file.')
+        ->and($manifest)->toContain('Absent: 2 for `~/.local/share/ai-olympus/bin/ai-agent-router parallel` and 3 for the cap of the batch file.')
         ->and($manifest)->toContain('The gate locks stay per resource: a command that declares none waits for every other heavy job.')
         ->and($concurrency)->toContain(
-            'The limit is the manifest key `parallel.max-units`, which `plan-parallel.sh` reads through `<commands>/_shared/read-manifest.sh`.',
+            'The limit is the manifest key `parallel.max-units`, which `~/.local/share/ai-olympus/bin/ai-agent-router parallel` reads through `~/.local/bin/ai-agent-policy manifest`.',
         )
         ->and($concurrency)->toContain('The row of *Project manifest* in `@rules/general/general.md` owns its range and defaults.')
         ->and($concurrency)->not->toContain('An absent key gives **2**.')
@@ -217,7 +200,7 @@ test('the skill reuses an existing issue, creates a flat issue only for the rest
 test('the skill orders and batches only through the two helpers and publishes no number without a method', function (): void {
     $skill = normalizedPackageSource('commands/_shared/orchestration/do-it.inc');
 
-    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `<commands>/_shared/plan-parallel.sh`.')
+    expect($skill)->toContain('Order and batch only through `<skills>/_shared/order-work-queue.sh` and `~/.local/share/ai-olympus/bin/ai-agent-router parallel`.')
         ->and($skill)->toContain('Never order or overlap items by your own judgement.')
         ->and($skill)->toContain('Publish no number that this run did not derive by a stated method.')
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('Method `files-and-criteria`')
@@ -393,7 +376,7 @@ test('the Bash boundary of krang says what both helpers read and stays under the
     $krang = normalizedPackageSource('commands/_shared/krang-workflow.inc');
 
     expect($krang)->toContain(
-        '`<commands>/_shared/plan-parallel.sh` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)',
+        '`~/.local/share/ai-olympus/bin/ai-agent-router parallel` (which units may overlap; reads stdin and the default-branch manifest, writes nothing)',
     )
         ->and($krang)->toContain('`<skills>/_shared/order-work-queue.sh` (queue order; reads stdin, writes nothing)')
         ->and($krang)->not->toContain('both reading stdin only')

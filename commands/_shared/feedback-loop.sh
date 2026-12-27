@@ -257,7 +257,7 @@ self_test() {
   # The scripts are copied into a temporary tree, so the loader and the search can be replaced without a seam.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/bin" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{skill-path,feedback-loop,collect-findings,propose-prevention,read-manifest}.sh "$tmp/commands/_shared/"
+  cp "$HERE"/{skill-path,feedback-loop,collect-findings,propose-prevention}.sh "$tmp/commands/_shared/"
   cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/feedback-loop.sh"
 

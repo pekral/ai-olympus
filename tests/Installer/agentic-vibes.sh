@@ -20,7 +20,7 @@ echo 'example' > README.md
 git add README.md
 git commit -qm docs
 head="$(git rev-parse HEAD)"
-run() { bash "$shared/agentic-vibes.sh" "$@"; }
+run() { "$HOME/.local/bin/ai-team" "$@"; }
 
 run contracts install "$work/project" codex >/dev/null
 test -s .agents/skills/ai-contracts/references/handoff.md
@@ -92,9 +92,10 @@ jq -e '.data | .calls==1 and .agent_ms==9 and .legacy_summaries.all.completions=
 # Use a private home so native evidence never enters the operator's store.
 mkdir -p "$work/home/.local/bin"
 ln -s "$HOME/.local/bin/ai-quality-gate" "$work/home/.local/bin/ai-quality-gate"
+ln -s "$HOME/.local/bin/ai-agent-policy" "$work/home/.local/bin/ai-agent-policy"
 export HOME="$work/home" AI_OLYMPUS_LOCK_DIR="$work/locks"
 printf '/.claude/run/\n' >> .gitignore
-printf '%s\n' '{"extra":{"ai-olympus":{"gate":["php --version"],"gate-fresh":["php --version"]}}}' > composer.json
+printf '%s\n' '{"extra":{"ai-olympus":{"gate":["make --version"],"gate-fresh":["make --version"]}}}' > composer.json
 git add composer.json .gitignore
 git commit -qm manifest
 git update-ref refs/remotes/origin/master HEAD
@@ -105,7 +106,7 @@ bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" | jq -e '.stat
 mv "$HOME/.ai-quality-gate" "$work/old-store"
 if bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" > "$work/verify"; then exit 1; fi
 jq -e '.status=="stale"' "$work/verify"
-sed 's/"gate-fresh":\["php --version"\]/"gate-fresh":[]/' composer.json > next.json
+sed 's/"gate-fresh":\["make --version"\]/"gate-fresh":[]/' composer.json > next.json
 mv next.json composer.json
 git commit -qam no-fresh
 git update-ref refs/remotes/origin/master HEAD

@@ -14,13 +14,11 @@ test('every deterministic orchestration helper is shipped, executable, and self-
 
     $helpers = [
         'run-validation',
-        'plan-parallel',
         'check-handoff',
         'implementation-handoff',
         'memory-read',
         'render-report',
         'record-metrics',
-        'read-manifest',
         'run-gate',
         'verify-gate',
         'gate-context',
@@ -101,12 +99,11 @@ test('the validation runner extends its allow-list only from the default-branch 
     $packageDir = dirname(__DIR__, 2);
     $runner = (string) file_get_contents($packageDir . '/commands/_shared/run-validation.sh');
     $commands = (string) file_get_contents($packageDir . '/commands/_shared/project-commands.sh');
-    $reader = (string) file_get_contents($packageDir . '/commands/_shared/read-manifest.sh');
 
     expect($runner)->toContain('load_project_manifest || refuse "$PROJECT_REFUSAL"');
-    expect($commands)->toContain('reader="$PROJECT_COMMANDS_DIR/read-manifest.sh"');
-    expect($commands)->toContain('"$reader" --env');
-    expect($reader)->toContain('PROTECTED_ENV_RE');
+    expect($commands)->toContain('reader="$HOME/.local/bin/ai-agent-policy"');
+    expect($commands)->toContain('"$reader" manifest --env');
+    expect(is_executable(TEST_AI_POLICY_BINARY))->toBeTrue();
     expect($commands)->toContain('^vendor/bin/[A-Za-z0-9_][A-Za-z0-9._-]*$');
 
     foreach ([
@@ -121,17 +118,6 @@ test('the validation runner extends its allow-list only from the default-branch 
         expect($runner)->toContain('\'' . $label . '\'');
     }
 
-    expect($reader)->toContain('git show "$ref:$(git rev-parse --show-prefix 2>/dev/null)composer.json"');
-
-    foreach ([
-        'without a default-branch ref the manifest is empty',
-        'the working tree never overrides the default branch',
-        'invalid composer.json yields {} and exit 3',
-        'composer.json resolves relative to the current directory',
-        '--env prints validated NAME=value lines',
-    ] as $label) {
-        expect($reader)->toContain('\'' . $label . '\'');
-    }
 });
 
 test('the validation runner separates a pass, a failure, and an undeterminable scope', function (): void {
@@ -350,68 +336,10 @@ test('the context relevance gate decides cheaply and defaults to false', functio
     expect(krangContractText())->toContain('`--context-gate-executed`, `--context-requested`, `--context-skipped`');
 });
 
-test('the parallel planner pins the rule that lets two units overlap', function (): void {
-    $planner = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/plan-parallel.sh');
+test('the installed ordered planner honours live blockers and takes the gate lock', function (): void {
+    $process = new Symfony\Component\Process\Process([TEST_AI_ROUTER_BINARY, 'parallel', '--step']);
+    $process->setInput("step|a|heavy|tree-a|||\nlive|b|heavy|tree-b||\n");
+    $process->mustRun();
 
-    foreach ([
-        'two units with disjoint files run in parallel',
-        'two units that change the same file run one after the other',
-        'a directory entry covers every file below it',
-        'a directory entry without the trailing slash covers every file below it',
-        'a file below a directory entry without the trailing slash is a collision from the other side',
-        'a dependency keeps the dependent in a later batch',
-        'a CRITICAL unit never runs beside another unit',
-        'a unit without file evidence never runs beside another unit',
-        'without a manifest key at most two units run at the same time',
-        'a limit of 1 runs every unit alone',
-        'a limit of 3 puts three units in one batch',
-        'a unit never moves ahead of an earlier unit',
-        'a dependency on a later unit is refused',
-        'a file entry with a leading dot segment is refused',
-        'a file entry with a doubled slash is refused',
-        'a file entry with an inner dot segment is refused',
-    ] as $label) {
-        expect(substr_count($planner, '\'' . $label . '\''))->toBe(1);
-    }
-
-    expect($planner)->toContain('DEFAULT_MAX_UNITS=2');
-    expect($planner)->toContain('read-manifest.sh');
-});
-
-test('the parallel planner decides one step against the live runs and the memory, and pins every blocker', function (): void {
-    $planner = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/plan-parallel.sh');
-
-    foreach ([
-        'a step with no live run starts',
-        'a gate in its own worktree starts beside a writer on the shared tree and in another worktree',
-        'a gate never runs beside a live heavy run, whatever its tree',
-        'a gate never runs in a tree that a live writer uses',
-        'a write step never takes the tree of a live gate run',
-        'a write step on the shared tree never runs beside a live writer on it',
-        'a gate holder in an unknown tree counts as using the shared tree',
-        'a gate holder in an unknown tree does not block a write step in a worktree',
-        'a write step beside a live writer in another worktree with disjoint files starts',
-        'a write step never changes a file that a live writer changes',
-        'a write step never takes the branch of a live run',
-        'a step waits for the live run it depends on',
-        'a read step starts beside a live writer on the same tree',
-        'a live read run blocks no write step',
-        'a write step without file evidence never runs beside a live writer',
-        'a live writer without file evidence blocks a write step',
-        'a shared resource that the memory records serialises two write steps',
-        'a shared resource that the memory records does not block a gate in its own worktree',
-        'the first live run that blocks the step is the blocker',
-        'one run that holds a tree and the gate lock is two live lines',
-        'a step input without a step line is refused',
-        'two step lines are refused',
-        'a step that is also a live run is refused',
-        'a step in an unknown tree is refused',
-        'a branch that climbs out is refused',
-        'a shared line with a bad slug is refused',
-    ] as $label) {
-        expect(substr_count($planner, '\'' . $label . '\''))->toBe(1);
-    }
-
-    expect($planner)->toContain('plan-parallel.sh --step < evidence');
-    expect($planner)->toContain('reason=<why>               only when the decision is wait:');
+    expect($process->getOutput())->toBe("step=a\ndecision=wait\nlock=gate\nblocker=b\nreason=heavy-job:b\n");
 });

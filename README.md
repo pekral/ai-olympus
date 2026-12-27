@@ -25,7 +25,7 @@ This needs PHP 8.2 or newer, Composer 2 and a current stable Rust toolchain with
 
 Krang uses AI Agent Router for stage selection. Install the six [Agentic Vibes](https://github.com/agentic-vibes) CLIs once per account from a trusted checkout. The installer verifies the release archives and leaves existing tools in place. It requires Bash, curl, unzip and SHA-256 support. The adapters use jq.
 
-Run `bash vendor/pekral/ai-olympus/commands/_shared/agentic-vibes.sh install`.
+Run `~/.local/bin/ai-team install`.
 
 In this repository, omit `vendor/pekral/ai-olympus/`. See [Krang component tests](CONTRIBUTING.md#krang-component-tests) for contracts, replay and metrics.
 
@@ -58,7 +58,7 @@ Build the complete plugin locally from a trusted checkout. A GitHub-only checkou
 git clone https://github.com/pekral/ai-olympus.git
 cd ai-olympus
 cargo run --locked --manifest-path scripts/components/Cargo.toml
-bash commands/_shared/agentic-vibes.sh install
+~/.local/bin/ai-team install
 ```
 
 Open Claude Code in that directory and register the local marketplace.

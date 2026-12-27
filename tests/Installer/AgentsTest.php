@@ -3019,7 +3019,7 @@ test('krang decides each step against the runs in progress through the one plann
 
     $rule = $read('rules/compound-engineering/concurrency.md');
     expect($rule)->toContain('## Parallel steps against the runs in progress');
-    expect($rule)->toContain('The decision has one owner: `<commands>/_shared/plan-parallel.sh --step`.');
+    expect($rule)->toContain('The decision has one owner: `~/.local/share/ai-olympus/bin/ai-agent-router parallel --step`.');
     expect($rule)->toContain('`krang` never judges alone that a step may overlap another run.');
     expect($rule)->toContain('one `live|<id>|<kind>|<tree>|<branch>|<files>` line per run in progress, never one for its own run');
     expect($rule)->toContain(
@@ -3043,7 +3043,7 @@ test('krang decides each step against the runs in progress through the one plann
 
     $krang = krangContractText();
     expect($krang)->toContain('**Decide each step against the runs in progress.**');
-    expect($krang)->toContain('`<commands>/_shared/plan-parallel.sh --step`');
+    expect($krang)->toContain('`~/.local/share/ai-olympus/bin/ai-agent-router parallel --step`');
     expect($krang)->toContain('`@rules/compound-engineering/concurrency.md` *Parallel steps against the runs in progress* owns the evidence');
     expect($krang)->toContain('On `decision=wait` never dispatch the step.');
     expect($krang)->not->toContain('over the live runs and the project memory');
@@ -3053,7 +3053,7 @@ test('krang decides each step against the runs in progress through the one plann
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/docs/agents.md'))->not->toContain('shared-resource entries of the project memory');
     expect($krang)->toContain('**Decide this step first**');
 
-    expect($read('codex/agents/krang.toml'))->toContain('`plan-parallel.sh` in its batch mode and its `--step` mode');
+    expect($read('codex/agents/krang.toml'))->toContain('`~/.local/share/ai-olympus/bin/ai-agent-router parallel` for batches and add `--step` for a live step');
     expect($read('agents/donatello.md'))->toContain('**A dispatch that names a gate worktree** runs the pre-push gate there');
     expect($read('rules/git/general.md'))->toContain('*Parallel steps against the runs in progress*');
     expect($read('CHANGELOG.md'))->toContain('(#369)');
@@ -3089,7 +3089,7 @@ test('krang treats unreadable evidence as a wait and gives every wait one end', 
 
     $krang = krangContractText();
     expect($krang)->toContain('owns the evidence, the input, the checks, the wait, and the gate worktree');
-    expect($krang)->toContain('Before you dispatch a step, run `<commands>/_shared/plan-parallel.sh --step`');
+    expect($krang)->toContain('Before you dispatch a step, run `~/.local/share/ai-olympus/bin/ai-agent-router parallel --step`');
     expect($krang)->not->toContain('a step that writes or runs a heavy job');
     expect($read('docs/agents.md'))->toContain('Before it dispatches a step, `krang` also decides');
 });
@@ -3141,7 +3141,7 @@ test(
     
         $krang = krangContractText();
         expect($krang)->toContain('*Plan parallel batches*');
-        expect($krang)->toContain('<commands>/_shared/plan-parallel.sh');
+        expect($krang)->toContain('~/.local/share/ai-olympus/bin/ai-agent-router parallel');
         expect($krang)->toContain('a unit with no named file stays empty, which keeps it out of every parallel batch');
         expect($krang)->toContain('dispatch the step-5 `donatello` runs as blocking `Task` calls in **one** message');
         expect($krang)->toContain('**A unit in a `mode.<k>=parallel` batch takes no write-lock**');

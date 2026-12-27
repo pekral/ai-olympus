@@ -426,8 +426,8 @@ assignment_items() {
     actor="$(jira_actor_account_id 2>/dev/null || true)"
     read_done 'acli: the marker of the operator (jira-actor.sh)'
     actor_digest="$(jira_current_actor_digest)"
-    read_done 'default-branch manifest (read-manifest.sh)'
-    manifest="$(bash "$HERE/read-manifest.sh")" || { reason 'project decision-makers unverified'; return 1; }
+    read_done 'default-branch manifest (ai-agent-policy manifest)'
+    manifest="$("$HOME/.local/bin/ai-agent-policy" manifest)" || { reason 'project decision-makers unverified'; return 1; }
     product_owner="$(jq -r '.jira["product-owner"]? | strings' <<<"$manifest")"
     jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --arg product_owner "$product_owner" 'include "review-trust";
       def assignment_comments:

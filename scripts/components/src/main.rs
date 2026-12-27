@@ -7,10 +7,14 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-metrics",
         "f36a5e39d135f6ed04f93cd564e6534c26c0074e",
     ),
-    ("ai-team", "aed547ec11353c42c11d8eb26bd55a2b356b9aa6"),
+    (
+        "ai-agent-router",
+        "057b875ef66074e61e4bfaec9276d80ea19a39c3",
+    ),
+    ("ai-team", "bf1b3ef4229358048c1368c57d8329766044579e"),
     (
         "ai-agent-policy",
-        "f8858476a2c3db81ea70515c8b8047c5ceb876f0",
+        "0c47a7f6d0943bb9c9d7ecb0b93f9809a5da7832",
     ),
     (
         "ai-review-engine",
@@ -50,7 +54,7 @@ fn main() -> io::Result<()> {
             _ => name,
         };
         // Keep this source build separate from the release managed by ai-team.
-        let install_root = if name == "ai-agent-metrics" {
+        let install_root = if matches!(name, "ai-agent-metrics" | "ai-agent-router") {
             local.join("share/ai-olympus")
         } else {
             local.clone()

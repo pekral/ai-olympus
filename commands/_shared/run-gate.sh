@@ -18,8 +18,8 @@
 #
 # What it does
 #   1. Reads the tier's commands (`gate` for full, `pr-gate` for pr) and
-#      `gate-fresh` from the default-branch manifest through read-manifest.sh,
-#      and exports only `read-manifest.sh --env`. In --tier mode it never derives a
+#      `gate-fresh` from the default-branch manifest through ai-agent-policy manifest,
+#      and exports only `ai-agent-policy manifest --env`. In --tier mode it never derives a
 #      command from the working tree; --exclusive runs the caller's commands under
 #      the same validation. Every command is validated before anything runs, and
 #      runs as an argv without a shell (project-commands.sh).

@@ -60,12 +60,10 @@
 5 skills/_shared/quiet-run-check.sh
 4 commands/_shared/documentation-sync-guard.sh
 4 commands/_shared/memory-read.sh
-4 commands/_shared/plan-parallel.sh
 4 skills/_shared/branch-worktree.sh
 4 skills/merge-github-pr/scripts/wide-merge-preflight.sh
 3 commands/_shared/discover-fixers.sh
 3 commands/_shared/feedback-loop.sh
-3 commands/_shared/read-manifest.sh
 3 commands/_shared/record-metrics.sh
 3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh

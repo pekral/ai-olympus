@@ -9,6 +9,9 @@ use Tests\Support\StderrCapture;
 // A fixture can change HOME without changing the location of the installed executable.
 define('TEST_AI_TEAM_BINARY', (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE')) . '/.local/bin/ai-team');
 
+define('TEST_AI_POLICY_BINARY', dirname(TEST_AI_TEAM_BINARY) . '/ai-agent-policy');
+define('TEST_AI_ROUTER_BINARY', dirname(TEST_AI_TEAM_BINARY, 2) . '/share/ai-olympus/bin/ai-agent-router');
+
 function installerEnsureDirectory(string $directory): void
 {
     if (is_dir($directory)) {

@@ -370,7 +370,7 @@ cmd_propose() {
 
   # The existing-knowledge check reads the default branch. A file that only the working tree holds covers nothing.
   local ref path
-  ref="$("$HERE/read-manifest.sh" --default-ref 2>/dev/null)" || ref=''
+  ref="$("$HOME/.local/bin/ai-agent-policy" manifest --default-ref 2>/dev/null)" || ref=''
   cp "$TMP/analysis.json" "$TMP/effective.json"
   while IFS= read -r path; do
     if [[ -n "$ref" && "$path" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ ]] && git cat-file -e "$ref:$path" 2>/dev/null; then
@@ -580,7 +580,7 @@ cmd_promote() {
   load "$pr" "$TMP/pr.json" 'the pull request'
   jq -e --arg url "$pr" 'type == "object" and .kind == "pr" and (.url | ascii_downcase) == ($url | ascii_downcase) and .state == "MERGED"' \
     "$TMP/pr.json" >/dev/null || fail 4 'the pull request is not merged: the candidate stays approved'
-  ref="$("$HERE/read-manifest.sh" --default-ref 2>/dev/null)" || fail 3 'no default-branch ref'
+  ref="$("$HOME/.local/bin/ai-agent-policy" manifest --default-ref 2>/dev/null)" || fail 3 'no default-branch ref'
   commit="$(jq -r '.mergeCommit | strings' "$TMP/pr.json")"
   [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail 4 'the pull request names no merge commit'
   full="$(git rev-parse --verify --quiet "$commit^{commit}")" || fail 4 'the merge commit is not in this clone: fetch the default branch first'
@@ -628,7 +628,7 @@ self_test() {
   # The scripts are copied into a temporary tree, so the tracker loader is a fixture and not the network.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{skill-path,promote-learning,propose-prevention,read-manifest,gate-record,project-commands}.sh "$tmp/commands/_shared/"
+  cp "$HERE"/{skill-path,promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
   cp "$SKILL_ROOT"/_shared/{resolve-command-helper.sh,cr-header.sh,extract-findings.sh,analyze-recurrence.sh,proposal-identity.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF

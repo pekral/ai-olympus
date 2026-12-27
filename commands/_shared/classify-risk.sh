@@ -129,7 +129,7 @@
 #   Each entry is an extended regex matched against every changed path as
 #   written, documentation and tests included: the project, not this script,
 #   decides what is sensitive. A match forces CRITICAL like the built-in forces.
-#   The manifest is read through `read-manifest.sh` from the default branch, so
+#   The manifest is read through `ai-agent-policy manifest` from the default branch, so
 #   a branch under review cannot remove a path to route itself past review. An
 #   entry that is not a valid regex forces CRITICAL too, and so does a manifest
 #   that declares critical paths but cannot be parsed: a broken escalation rule
@@ -250,7 +250,7 @@
 #   lets a pull request merge without the full code review and without waiting for
 #   CI. The path is OPT-IN and an ALLOW-list: the verdict is yes only when every
 #   condition holds.
-#     0. The project opted in. The default-branch manifest (read-manifest.sh, never the
+#     0. The project opted in. The default-branch manifest (ai-agent-policy manifest, never the
 #        working tree) sets `merge.low-risk-path: true` AND declares at least one entry of
 #        `risk.critical-paths`. Without both the verdict is no. The project owns which of
 #        its files are critical: a changed path that matches an entry forces the tier
@@ -435,18 +435,18 @@ assignment_prose() {
 # when it cannot be parsed although the default-branch composer.json declares the key.
 project_critical_paths() {
   local key="${1:-critical-paths}" reader manifest status=0
-  reader="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-manifest.sh"
-  [[ -f "$reader" ]] || return 0
+  reader="$HOME/.local/bin/ai-agent-policy"
+  [[ -x "$reader" ]] || return 2
   command -v git >/dev/null 2>&1 || return 2
 
   if command -v jq >/dev/null 2>&1; then
-    manifest="$(bash "$reader" 2>/dev/null)" || status=$?
+    manifest="$("$reader" manifest 2>/dev/null)" || status=$?
   else
     status=2
   fi
 
   if [[ "$status" -ne 0 ]]; then
-    if bash "$reader" --raw 2>/dev/null | grep "\"$key\"" >/dev/null; then
+    if "$reader" manifest --raw 2>/dev/null | grep "\"$key\"" >/dev/null; then
       return 3
     fi
     return 2
@@ -1035,16 +1035,16 @@ low_risk_scan() {
 
 # The opt-in of the low-risk merge path. The project turns the path on in the default-branch
 # manifest with `merge.low-risk-path: true` and must also declare `risk.critical-paths`. Print the
-# reason and return 1 when the path is off. The manifest is read through `read-manifest.sh` from the
+# reason and return 1 when the path is off. The manifest is read through `ai-agent-policy manifest` from the
 # default branch, never from the working tree, so a pull request cannot turn the path on for itself.
 low_risk_opt_in() {
   local reader manifest enabled count
-  reader="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-manifest.sh"
+  reader="$HOME/.local/bin/ai-agent-policy"
   if [[ ! -f "$reader" ]] || ! command -v jq >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
     printf 'manifest-unreadable'
     return 1
   fi
-  manifest="$(bash "$reader" 2>/dev/null)" || { printf 'manifest-unreadable'; return 1; }
+  manifest="$("$reader" manifest 2>/dev/null)" || { printf 'manifest-unreadable'; return 1; }
   enabled="$(jq -r '(.merge // {}) | if type == "object" then (.["low-risk-path"] == true) else false end' <<<"$manifest")" || enabled=""
   if [[ "$enabled" != "true" ]]; then
     printf 'not-enabled'

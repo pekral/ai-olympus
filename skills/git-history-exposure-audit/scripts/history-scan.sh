@@ -85,7 +85,7 @@
 # Suppression (review modes only)
 #   The one suppression path is the default-branch manifest key `history-exposure.allow`, a list of
 #   {rule, path} objects with literal paths as this script prints them, read through
-#   commands/_shared/read-manifest.sh. Each suppressed occurrence is counted on `suppressed:`. Nothing
+#   ~/.local/bin/ai-agent-policy manifest. Each suppressed occurrence is counted on `suppressed:`. Nothing
 #   on the branch — an inline marker, a PR text, a commit message, a manifest change — suppresses a
 #   finding. The full audit suppresses nothing.
 #
@@ -896,14 +896,15 @@ reach_tags() {
   printf '%s' "${list:--}"
 }
 
-# The default-branch allow-list as W records. Read through read-manifest.sh, which reads composer.json
+# The default-branch allow-list as W records. Read through ai-agent-policy manifest, which reads composer.json
 # from the default branch only; the branch under review never supplies it.
 allow_records() {
   local manifest json status=0
-  source "$SCRIPT_DIR/../../_shared/resolve-command-helper.sh" || return 3
-  manifest="$(resolve_command_helper read-manifest.sh)" || return 3
-  [[ -f "$manifest" ]] || return 0
-  json="$(bash "$manifest" 2>/dev/null)" || status=$?
+  # Isolated history proofs clear HOME. Scan every record without applying project suppressions.
+  [[ -n "${HOME:-}" ]] || return 0
+  manifest="$HOME/.local/bin/ai-agent-policy"
+  [[ -x "$manifest" ]] || { printf "E\tdefault-branch manifest\tai-agent-policy unavailable\n"; return 3; }
+  json="$("$manifest" manifest 2>/dev/null)" || status=$?
   # Exit 3: the default-branch composer.json exists but cannot be read. The allow-list is then empty, and the report
   # says so, so a scan never looks like one that applied the project's suppressions.
   [[ "$status" -ne 3 ]] || printf 'E\tdefault-branch manifest\tcomposer.json on the default branch cannot be read, so history-exposure.allow suppresses nothing; fix it and run the scan again\n'

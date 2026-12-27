@@ -41,8 +41,14 @@ function repositoryWithManifest(string $state): string
 function runInRepository(string $dir, string $script, string $arguments = '', string $input = ''): Process
 {
     $input = str_replace('%HEAD%', manifestRepositoryGit($dir, 'rev-parse', 'HEAD'), $input);
+    $command = match ($script) {
+        'voice' => [TEST_AI_TEAM_BINARY, 'voice'],
+        'manifest' => [TEST_AI_POLICY_BINARY, 'manifest'],
+        'parallel' => [TEST_AI_ROUTER_BINARY, 'parallel'],
+        default => ['bash', dirname(__DIR__, 3) . '/' . $script],
+    };
     $process = new Process(
-        ['bash', dirname(__DIR__, 3) . '/' . $script, ...($arguments === '' ? [] : explode(' ', $arguments))],
+        [...$command, ...($arguments === '' ? [] : explode(' ', $arguments))],
         $dir,
         input: $input,
     );
@@ -53,8 +59,8 @@ function runInRepository(string $dir, string $script, string $arguments = '', st
 
 test('a composer.json that git cannot read is reported by the reader and by a caller that falls back to the default', function (): void {
     $dir = repositoryWithManifest('unreadable');
-    $reader = runInRepository($dir, 'commands/_shared/read-manifest.sh');
-    $voice = runInRepository($dir, 'skills/agent-voice/scripts/resolve-voice.sh');
+    $reader = runInRepository($dir, 'manifest');
+    $voice = runInRepository($dir, 'voice');
 
     expect($reader->getExitCode())->toBe(3)
         ->and($reader->getOutput())->toBe("{}\n")
@@ -66,8 +72,8 @@ test('a composer.json that git cannot read is reported by the reader and by a ca
 
 test('a project with no composer.json keeps the built-in behaviour without a report', function (): void {
     $dir = repositoryWithManifest('absent');
-    $reader = runInRepository($dir, 'commands/_shared/read-manifest.sh');
-    $voice = runInRepository($dir, 'skills/agent-voice/scripts/resolve-voice.sh');
+    $reader = runInRepository($dir, 'manifest');
+    $voice = runInRepository($dir, 'voice');
 
     expect($reader->getExitCode())->toBe(0)
         ->and($reader->getOutput())->toBe("{}\n")
@@ -77,7 +83,7 @@ test('a project with no composer.json keeps the built-in behaviour without a rep
 });
 
 /**
- * Every script that reads the manifest through read-manifest.sh and carries on after exit 3. Each row is the script,
+ * Every script that reads the manifest through ai-agent-policy manifest and carries on after exit 3. Each row is the script,
  * its arguments, its standard input, the stream that carries the report, and the text the report holds.
  *
  * @return array<string, array{0: string, 1: string, 2: string, 3: string, 4: string}>
@@ -88,7 +94,7 @@ function manifestCallers(): array
     $diff = "diff --git a/src/a.php b/src/a.php\n--- a/src/a.php\n+++ b/src/a.php\n@@ -1 +1 @@\n-a\n+b\n";
 
     return [
-        'analyze-recurrence' => ['skills/_shared/analyze-recurrence.sh', '--store /dev/null', '', 'stderr', 'read-manifest.sh'],
+        'analyze-recurrence' => ['skills/_shared/analyze-recurrence.sh', '--store /dev/null', '', 'stderr', 'composer.json on'],
         'classify-risk' => ['commands/_shared/classify-risk.sh', '--merge-risk --diff -', $diff, 'stdout', 'project-paths=unavailable'],
         'discover-fixers' => ['commands/_shared/discover-fixers.sh', '', '', 'stderr', 'discover-fixers.sh: composer.json on'],
         'history-scan text' => [
@@ -98,17 +104,17 @@ function manifestCallers(): array
             'stdout',
             'not-verified: default-branch manifest',
         ],
-        'plan-parallel' => ['commands/_shared/plan-parallel.sh', '', "a|STANDARD||f\n", 'stderr', 'read-manifest.sh'],
-        'resolve-interactive-testing' => ['skills/_shared/resolve-interactive-testing.sh', '', '', 'stderr', 'read-manifest.sh'],
-        'resolve-project-switch helper-agents' => ['skills/_shared/resolve-project-switch.sh', '--key helper-agents', '', 'stderr', 'read-manifest.sh'],
-        'resolve-voice' => ['skills/agent-voice/scripts/resolve-voice.sh', '', '', 'stderr', 'read-manifest.sh'],
+        'plan-parallel' => ['parallel', '', "a|STANDARD||f\n", 'stderr', 'composer.json on'],
+        'resolve-interactive-testing' => ['skills/_shared/resolve-interactive-testing.sh', '', '', 'stderr', 'composer.json on'],
+        'resolve-project-switch helper-agents' => ['skills/_shared/resolve-project-switch.sh', '--key helper-agents', '', 'stderr', 'composer.json on'],
+        'resolve-voice' => ['voice', '', '', 'stderr', 'composer.json on'],
         'run-fast-checks' => ['commands/_shared/run-fast-checks.sh', '', '', 'stdout', 'cannot be read as a manifest'],
         'run-validation (project-commands)' => [
             'commands/_shared/run-validation.sh',
             '--manifest - --dry-run',
             '{"tests":["vendor/bin/pest tests/x.php"],"head_sha":"%HEAD%"}',
             'stderr',
-            'read-manifest.sh',
+            'composer.json on',
         ],
     ];
 }

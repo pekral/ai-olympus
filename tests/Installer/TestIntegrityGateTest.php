@@ -191,7 +191,7 @@ test('the scan reads the one test definition of the classifier from the trusted 
         ->and(packageSource('commands/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
         ->and(str_contains(packageSource('commands/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
         ->and(packageSource('skills/test-audit/references/test-integrity.md'))
-        ->toContain('`<commands>/_shared/read-manifest.sh`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php`');
+        ->toContain('`~/.local/bin/ai-agent-policy manifest`, `<skills>/_shared/domain-vocabulary.sh`, and `<skills>/_shared/junit-results.php`');
 });
 
 test('the trusted copy verifies every package file the script sources or runs', function (): void {

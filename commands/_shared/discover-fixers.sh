@@ -21,7 +21,7 @@
 #   composer.json  `scripts` and `require-dev`
 #   package.json   `scripts` and `devDependencies`
 #   Both from a git ref, never from the working tree: the default branch by default, the same ref
-#   read-manifest.sh resolves. composer.json and its manifest come through read-manifest.sh (`--raw`
+#   ai-agent-policy manifest resolves. composer.json and its manifest come through ai-agent-policy manifest (`--raw`
 #   and the manifest JSON), so this script reads `pr-gate` exactly as run-gate.sh does.
 #
 # What it prints
@@ -75,7 +75,7 @@
 #   1  usage error, or a ref that is not a valid commit
 #   2  missing required tool (git or jq)
 #   3  a dependency file or the manifest on the ref is not valid
-#   5  no default-branch ref (read-manifest.sh --default-ref found none)
+#   5  no default-branch ref (ai-agent-policy manifest --default-ref found none)
 set -euo pipefail
 
 PROG="${0##*/}"
@@ -192,17 +192,17 @@ json_object() {
   printf '%s' "$content" | jq -c .
 }
 
-# composer.json on the ref, read by read-manifest.sh, the one owner of that read.
+# composer.json on the ref, read by ai-agent-policy manifest, the one owner of that read.
 read_composer() {
   local content
-  content="$("$SCRIPT_DIR/read-manifest.sh" --ref "$1" --raw 2>/dev/null)" || {
+  content="$("$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" --raw 2>/dev/null)" || {
     echo "$PROG: composer.json on $1 exists but cannot be read, so the manifest is unknown" >&2
     return 3
   }
   json_object "$1" composer.json "$content"
 }
 
-# package.json on the ref. read-manifest.sh reads composer.json only.
+# package.json on the ref. ai-agent-policy manifest reads composer.json only.
 read_package() {
   local content
   content="$(git show "$1:./package.json" 2>/dev/null)" || content=''
@@ -211,7 +211,7 @@ read_package() {
 
 # The manifest on the ref, exactly as run-gate.sh reads it: `{}` when the ref has no composer.json.
 read_manifest_json() {
-  "$SCRIPT_DIR/read-manifest.sh" --ref "$1" 2>/dev/null || {
+  "$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" 2>/dev/null || {
     echo "$PROG: the manifest of composer.json on $1 is not readable" >&2
     return 3
   }
@@ -423,10 +423,10 @@ self_test() {
   run --compare "$curated" "$grown"
   check 'a refresh drops only the command of the removed tool' "$([[ "$(printf '%s' "$out" | jq -c '[.status, .commands]')" == '["propose",["vendor/bin/twig-cs-fixer","vendor/bin/pint"]]' ]] && echo pass)"
 
-  # read-manifest.sh is the one reader of the manifest: a manifest it refuses is refused here too.
+  # ai-agent-policy manifest is the one reader of the manifest: a manifest it refuses is refused here too.
   commit_files '{"extra": "not an object", "require-dev": {"laravel/pint": "^1"}}' - >/dev/null
   run --ref HEAD
-  check 'a manifest read-manifest.sh cannot read exits 3' "$([[ "$code" -eq 3 ]] && echo pass)"
+  check 'an unreadable manifest exits 3' "$([[ "$code" -eq 3 ]] && echo pass)"
 
   # A composer.json that exists but that git cannot read is refused with a reason, never read as an absent manifest.
   # The unreadable blob is made by deleting its loose object.
@@ -519,7 +519,7 @@ main() {
   fi
 
   if [[ -z "$ref" ]]; then
-    ref="$("$SCRIPT_DIR/read-manifest.sh" --default-ref 2>/dev/null)" || {
+    ref="$("$HOME/.local/bin/ai-agent-policy" manifest --default-ref 2>/dev/null)" || {
       echo "$PROG: no default-branch ref; run: git remote set-head origin --auto" >&2
       return 5
     }

@@ -1138,11 +1138,7 @@ test('migrate never guesses the default branch and refuses a repository whose or
 
     expect($exitCode)->toBe(1);
     expect($output)->toBe('');
-    expect($error)->toBe(
-        'Cannot resolve the default branch of the project, so the memory source cannot be read: '
-        . 'read-manifest.sh: origin/HEAD does not name the default branch; run: git remote set-head origin --auto '
-        . 'read-manifest.sh: no default-branch ref' . PHP_EOL,
-    );
+    expect($error)->toContain('Cannot resolve the default branch of the project', 'no default-branch ref', 'git remote set-head origin --auto');
     expect(is_file($root . '/.claude/run/code-review-memory.sqlite'))->toBeFalse();
 
     installerRemoveDirectory($root);

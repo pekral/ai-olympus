@@ -11,8 +11,8 @@ test('preparation selects a bug path only from native tracker fields', function 
     string $reason,
 ): void {
     $process = new Process([
-        'bash',
-        dirname(__DIR__, 2) . '/commands/_shared/classify-preparation-source.sh',
+        TEST_AI_TEAM_BINARY,
+        'prepare-source',
         $tracker,
         '-',
     ], input: json_encode($fields, JSON_THROW_ON_ERROR));
@@ -54,10 +54,10 @@ test('only the default branch configures GitHub bug labels during preparation', 
         }
 
         installerWriteFile($manifest, '{"extra":{"ai-olympus":{"bug":{"labels":["changed label"]}}}}');
-        $classifier = dirname(__DIR__, 2) . '/commands/_shared/classify-preparation-source.sh';
-        $configured = new Process(['bash', $classifier, 'github', '-'], $root, input: '{"kind":"issue","labels":["Defect Report"]}');
+        $classifier = TEST_AI_TEAM_BINARY;
+        $configured = new Process([$classifier, 'prepare-source', 'github', '-'], $root, input: '{"kind":"issue","labels":["Defect Report"]}');
         $other = new Process(
-            ['bash', $classifier, 'github', '-'],
+            [$classifier, 'prepare-source', 'github', '-'],
             $root,
             input: '{"kind":"issue","labels":["changed label","bug"],"issueTypeComplete":true}',
         );
@@ -76,7 +76,7 @@ test('only the default branch configures GitHub bug labels during preparation', 
 
 test('an unavailable GitHub issue type cannot silently select the standard path', function (): void {
     $process = new Process(
-        ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-preparation-source.sh', 'github', '-'],
+        [TEST_AI_TEAM_BINARY, 'prepare-source', 'github', '-'],
         input: '{"kind":"issue","labels":["enhancement"],"issueType":null,"issueTypeComplete":false}',
     );
 
