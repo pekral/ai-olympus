@@ -518,3 +518,184 @@ fn jira_summary_keeps_the_opening_only_when_requested() {
         assert!(body.contains("✅ Nálezy z kontroly kódu"));
     }
 }
+
+#[test]
+fn review_state_guard_rejects_tracked_files_links_and_escaping_paths() {
+    let root = std::env::temp_dir().join(format!("olympus-run-state-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let project = Project(root);
+    project.git(&["init", "-q"]);
+    let bin = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let check = |path: &str, create: bool, problem: &str| {
+        let mut cmd = Command::new(&bin);
+        cmd.current_dir(&project.0).arg("state-path");
+        if create {
+            cmd.arg("--create");
+        }
+        let result = cmd.args(["--", path]).output().unwrap();
+        assert_eq!(
+            result.status.code(),
+            Some(i32::from(!problem.is_empty())),
+            "{result:?}"
+        );
+        if problem.is_empty() {
+            assert!(result.stdout.is_empty());
+        } else {
+            assert!(
+                String::from_utf8_lossy(&result.stdout).contains(problem),
+                "{result:?}"
+            );
+        }
+    };
+    check(".codex/run/new/state", true, "");
+    assert!(!project.0.join(".codex").exists());
+    check(".codex/run/new/state", false, "directory does not exist");
+    check(".codex/run/../state", true, "component");
+    check("outside/state", true, "must live under");
+    for base in [".claude/run", ".codex/run"] {
+        fs::create_dir_all(project.0.join(base)).unwrap();
+        check(&format!("{base}/state"), false, "");
+    }
+    fs::write(project.0.join(".claude/run/state"), "tracked").unwrap();
+    project.git(&["add", "-f", ".claude/run/state"]);
+    check(".claude/run/state", false, "tracked by git");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("missing", project.0.join(".codex/run/link")).unwrap();
+        check(".codex/run/link", true, "symbolic link");
+    }
+    let display = Command::new(bin)
+        .args(["state-display", "--", &format!("a\nb{}", "x".repeat(200))])
+        .output()
+        .unwrap();
+    assert!(display.status.success());
+    assert_eq!(display.stdout, format!("ab{}", "x".repeat(158)).as_bytes());
+}
+
+#[test]
+fn krang_refreshes_only_the_managed_brief_and_preserves_the_archive() {
+    let root = std::env::temp_dir().join(format!("olympus-brief-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let project = Project(root);
+    let brief = project.0.join("task.md");
+    let archive = project.0.join("task.archive.md");
+    let state = project.0.join("state.json");
+    let prefix = "# Assignment\nASSIGNMENT-724\n<!-- ai-olympus:current-state -->\n";
+    fs::write(&brief, prefix).unwrap();
+    let run = || {
+        Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .arg("brief-snapshot")
+            .arg("--brief")
+            .arg(&brief)
+            .arg("--state")
+            .arg(&state)
+            .output()
+            .unwrap()
+    };
+    let mut previous = 0;
+    for i in 1..=2 {
+        let bodies = (1..=i)
+            .map(|round| format!("R{round}-BEBOP-BODY\nR{round}-LEONARDO-BODY\n"))
+            .collect::<String>();
+        fs::write(&archive, &bodies).unwrap();
+        let data=r####"{"current_state":"head ROUND","open_findings":["F-ROUND"],"open_decisions":["D-1","D-2"],"decided_before_merge":["M-1"],"latest_verdicts":[{"role_mode":"bebop:cr","status":"clean","archive_heading":"### bebop — View done"},{"role_mode":"leonardo:cr","status":"open F-ROUND","archive_heading":"### leonardo — CR done"}]}"####.replace("ROUND",&i.to_string());
+        fs::write(&state, data).unwrap();
+        assert!(run().status.success());
+        let snapshot = fs::read_to_string(&brief).unwrap();
+        assert!(snapshot.starts_with(prefix));
+        assert_eq!(snapshot.matches("ASSIGNMENT-724").count(), 1);
+        assert!(snapshot.contains(&format!("head {i}")));
+        assert!(snapshot.contains(&format!("open F-{i}")));
+        assert!(snapshot.contains(
+            "- role: `\"bebop:cr\"` | status: `\"clean\"` | archive: `\"### bebop — View done\"`"
+        ));
+        assert!(!snapshot.contains("BODY"));
+        assert_eq!(fs::read_to_string(&archive).unwrap(), bodies);
+        if i == 2 {
+            assert!(!snapshot.contains("F-1"));
+            assert!(snapshot.len() <= previous + 200);
+        }
+        previous = snapshot.len();
+    }
+    let before = fs::read(&brief).unwrap();
+    fs::write(&state, "{}").unwrap();
+    assert_eq!(run().status.code(), Some(2));
+    assert_eq!(fs::read(&brief).unwrap(), before);
+}
+
+#[test]
+fn task_scope_and_effort_share_criteria_and_the_loaded_classifier() {
+    let root = std::env::temp_dir().join(format!("olympus-effort-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let project = Project(root);
+    let input = project.0.join("assignment.md");
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let call = |action: &str, extra: &[&str]| {
+        let output = Command::new(&bin)
+            .args([action, "--assignment"])
+            .arg(&input)
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    fs::write(&input,"# Pravidla\n- Úprava src/main.rs\n- Test src/main.rs\n~~~\n- src/hidden.rs\n~~~\n# Původní zadání\n- src/old.rs\n").unwrap();
+    assert_eq!(
+        call("count-assignment", &[]),
+        "method=files-and-criteria\nfiles=1\ncriteria=2\ncriteria-source=sections\ncount=3\n"
+    );
+    let derived = call(
+        "derive-effort",
+        &["--origin", "skills/github-issue-triage/SKILL.md"],
+    );
+    assert!(derived.contains("tier-source=classify-risk\n"));
+    assert!(derived.contains("count=3\n"));
+    for (count, tier, size) in [
+        (5, "FAST", "small"),
+        (5, "CRITICAL", "medium"),
+        (6, "STANDARD", "medium"),
+        (10, "STANDARD", "medium"),
+        (10, "CRITICAL", "large"),
+        (11, "STANDARD", "large"),
+    ] {
+        fs::write(&input, "- item\n".repeat(count)).unwrap();
+        let effort = call("derive-effort", &["--tier", tier]);
+        assert!(effort.starts_with(&format!("label=effort: {size}\n")));
+        assert!(effort.contains(if size == "large" {
+            "split-candidate=yes"
+        } else {
+            "split-candidate=no"
+        }));
+    }
+}
+
+#[test]
+fn shared_patterns_preserve_request_order_and_reject_partial_results() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let query = |keys: &[&str]| {
+        Command::new(&bin)
+            .arg("vocabulary")
+            .args(keys)
+            .output()
+            .unwrap()
+    };
+    let pattern = |key| {
+        let output = query(&[key]);
+        assert!(output.status.success());
+        let value = String::from_utf8(output.stdout).unwrap();
+        assert!(!value.trim().is_empty());
+        value.trim_end().to_owned()
+    };
+    let tests = pattern("TEST_RE");
+    let format = pattern("FORMAT_RE");
+    assert_ne!(tests, format);
+    let both = query(&["TEST_RE", "FORMAT_RE"]);
+    assert!(both.status.success());
+    assert_eq!(both.stdout, format!("{tests}\t{format}\n").as_bytes());
+    let missing = query(&["TEST_RE", "UNKNOWN"]);
+    assert!(!missing.status.success());
+    assert!(missing.stdout.is_empty());
+}

@@ -15,7 +15,7 @@ function runAssignmentScript(string $script, string $assignment, string ...$opti
     $filesystem->mkdir($directory);
     $filesystem->dumpFile($directory . '/assignment.md', $assignment);
 
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/' . $script, '--assignment', $directory . '/assignment.md', ...$options]);
+    $process = new Process([TEST_AI_TEAM_BINARY, $script, '--assignment', $directory . '/assignment.md', ...$options]);
     $process->run();
     $filesystem->remove($directory);
 
@@ -36,7 +36,7 @@ function runAssignmentScript(string $script, string $assignment, string ...$opti
  */
 function countAssignment(string $assignment): array
 {
-    return runAssignmentScript('skills/_shared/count-assignment.sh', $assignment);
+    return runAssignmentScript('count-assignment', $assignment);
 }
 
 /**
@@ -44,7 +44,7 @@ function countAssignment(string $assignment): array
  */
 function deriveEffort(string $assignment, ?string $tier): array
 {
-    return runAssignmentScript('skills/github-issue-triage/scripts/derive-effort.sh', $assignment, ...($tier === null ? [] : ['--tier', $tier]));
+    return runAssignmentScript('derive-effort', $assignment, ...($tier === null ? ['--origin', __DIR__ . '/../../skills/github-issue-triage/SKILL.md'] : ['--tier', $tier]));
 }
 
 /**
@@ -52,12 +52,12 @@ function deriveEffort(string $assignment, ?string $tier): array
  */
 function effortThresholds(): array
 {
-    $script = packageSource('skills/github-issue-triage/scripts/derive-effort.sh');
-    $read = static fn (string $name): int => preg_match('/^' . $name . '=(\d+)$/m', $script, $match) === 1
-        ? (int) $match[1]
-        : throw new RuntimeException($name . ' is not defined in derive-effort.sh');
+    $limits = deriveEffort('- one', 'FAST')['values']['thresholds'];
+    if (preg_match('/^small<=(\d+) medium<=(\d+) large>=(\d+)$/', $limits, $match) !== 1) {
+        throw new RuntimeException('Invalid native effort thresholds');
+    }
 
-    return ['small' => $read('SMALL_MAX'), 'medium' => $read('MEDIUM_MAX')];
+    return ['small' => (int) $match[1], 'medium' => (int) $match[2]];
 }
 
 function effortAssignment(int $criteria, string $extra = ''): string
@@ -115,11 +115,7 @@ test('the helper takes the tier from the risk classifier when the caller gives n
 test('the helper refuses an unknown tier and an unreadable assignment', function (): void {
     $unknown = deriveEffort(effortAssignment(1), 'HUGE');
     $process = new Process(
-        ['bash', dirname(
-            __DIR__,
-            2,
-        ) . '/skills/github-issue-triage/scripts/derive-effort.sh', '--assignment', '/nonexistent/assignment.md', '--tier', 'FAST',
-        ],
+        [TEST_AI_TEAM_BINARY, 'derive-effort', '--assignment', '/nonexistent/assignment.md', '--tier', 'FAST'],
     );
     $process->run();
 
@@ -143,20 +139,15 @@ test('the counter ignores an unclosed fence, a tilde fence, and a mixed fence th
 });
 
 test('the fence rule has one owner that both the counter and the risk classifier call', function (): void {
-    $vocabulary = packageSource('skills/_shared/domain-vocabulary.sh');
-    $counter = packageSource('skills/_shared/count-assignment.sh');
     $classifier = packageSource('commands/_shared/classify-risk.sh');
 
-    expect($vocabulary)->toContain('strip_assignment_fences() {')
-        ->and($counter)->toContain('strip_assignment_fences |')
-        ->and($classifier)->toContain('strip_assignment_fences | awk')
-        ->and($counter)->not->toContain('buffer[')
+    expect($classifier)->toContain('"$HOME/.local/bin/ai-team" strip-assignment-fences | awk')
         ->and($classifier)->not->toContain('(```|~~~)')
-        ->and($counter)->not->toMatch('/fence\s*=\s*1/');
+        ->and($classifier)->not->toContain('strip_assignment_fences()');
 });
 
 test('the business headings are one set, in English and Czech, that the classifier and the counter share', function (): void {
-    $vocabulary = packageSource('skills/_shared/domain-vocabulary.sh');
+    $vocabulary = (new Process([TEST_AI_TEAM_BINARY, 'assignment-headings']))->mustRun()->getOutput();
     $classifier = packageSource('commands/_shared/classify-risk.sh');
     $details = static fn (string $title, string ...$bullets): string => "<details open>\n<summary><strong>" . $title . "</strong></summary>\n\n"
         . implode("\n", array_map(static fn (string $bullet): string => '- ' . $bullet, $bullets)) . "\n\n</details>\n\n";
@@ -164,7 +155,8 @@ test('the business headings are one set, in English and Czech, that the classifi
         $details('Co musí uživatel umět', 'a') . $details('Pravidla', 'b', 'c') . $details('Co teď neděláme', 'd', 'e', 'f', 'g'),
     );
 
-    expect($vocabulary)->toContain('ASSIGNMENT_BUSINESS_HEADINGS_RE=\'the rules|what the user must be able to do|pravidla|co musí uživatel umět\'')
+    expect(trim($vocabulary))->toBe('the rules|what the user must be able to do|pravidla|co musí uživatel umět')
+        ->and($classifier)->toContain('"$HOME/.local/bin/ai-team" assignment-headings')
         ->and($classifier)->toContain('$ASSIGNMENT_BUSINESS_HEADINGS_RE')
         ->and($classifier)->not->toContain('(the rules|what the user must be able to do|pravidla|co musí uživatel umět)')
         ->and($czech['values']['criteria'])->toBe('3')
@@ -238,30 +230,20 @@ test('a named file adds to the count once and a URL is no file', function (): vo
 test('do-it and the triage read the one count, and the counter owns the method', function (): void {
     $doIt = normalizedPackageSource('skills/do-it/SKILL.md');
     $triage = normalizedPackageSource('skills/github-issue-triage/SKILL.md');
-    $derive = packageSource('skills/github-issue-triage/scripts/derive-effort.sh');
-    $counter = packageSource('skills/_shared/count-assignment.sh');
 
-    expect($doIt)->toContain('the `count=` line of `<skills>/_shared/count-assignment.sh --assignment <a file holding the text of the item>`')
+    expect($doIt)->toContain('the `count=` line of `~/.local/bin/ai-team count-assignment --assignment <a file holding the text of the item>`')
         ->and($doIt)->toContain('`@skills/github-issue-triage/SKILL.md` *Effort derivation* reads the same line')
-        ->and($triage)->toContain('the `count=` line of `<skills>/_shared/count-assignment.sh --assignment <file>`')
+        ->and($triage)->toContain('the `count=` line of `~/.local/bin/ai-team count-assignment --assignment <file>`')
         ->and($triage)->toContain('the one owner of the method `files-and-criteria`')
-        ->and($derive)->toContain('count-assignment.sh')
-        ->and($derive)->not->toContain('match(rest')
-        ->and($counter)->toContain('the one owner of the method `files-and-criteria`')
-        ->and($counter)->toContain('--self-test');
+        ->and($triage)->toContain('~/.local/bin/ai-team derive-effort')
+        ->and(deriveEffort('- one', 'FAST')['values']['method'])->toBe(countAssignment('- one')['values']['method']);
 });
 
 test('the thresholds are stated once, as the constants, and no other text carries them', function (): void {
-    $script = packageSource('skills/github-issue-triage/scripts/derive-effort.sh');
-    $header = substr($script, 0, (int) strpos($script, 'set -euo pipefail'));
     $skill = normalizedPackageSource('skills/github-issue-triage/SKILL.md');
     $pending = normalizedPackageSource('skills/github-issue-triage/references/pending-analysis.md');
 
-    expect(substr_count($script, 'SMALL_MAX=5'))->toBe(1)
-        ->and(substr_count($script, 'MEDIUM_MAX=10'))->toBe(1)
-        ->and($header)->not->toMatch('/\d+\s*-\s*\d+|(?:<=|>=|<|>)\s*\d+|\b(?:up to|over|above|below)\s+\d+/')
-        ->and($header)->toContain('SMALL_MAX and MEDIUM_MAX below are the only statement of them')
-        ->and($script)->toContain('--self-test')
+    expect(effortThresholds())->toBe(['small' => 5, 'medium' => 10])
         ->and($skill)->not->toMatch('/small<=|medium<=|large>=|\b(?:1-5|6-10)\b/')
         ->and($skill)->toContain('never a time')
         ->and($pending)->toContain('It states no hours or days');
@@ -289,7 +271,7 @@ test('the pending-analysis pass derives the effort from the assignment it produc
     expect($pending)->toContain('Derive it from the assignment text this pass produced for the issue, when it produced one')
         ->and($pending)->toContain('Only when the pass produced no assignment text, save the issue body instead')
         ->and($pending)->toContain('An issue that is only a link then gets its size from the assignment the analysis settled, never from the link')
-        ->and($pending)->toContain('skills/github-issue-triage/scripts/derive-effort.sh --assignment <assignment-file>')
+        ->and($pending)->toContain('~/.local/bin/ai-team derive-effort --origin <skills>/github-issue-triage/SKILL.md --assignment <assignment-file>')
         ->and($pending)->toContain('Add an **Effort:** field after the **Priority:** field of section 11 of the report')
         ->and($pending)->toContain('the count with its method')
         ->and($pending)->toContain('and remove the other effort labels the issue carries')
@@ -297,19 +279,9 @@ test('the pending-analysis pass derives the effort from the assignment it produc
         ->and($pending)->toContain('An issue labelled `effort: large` is named as a split candidate; the pass never splits it');
 });
 
-test('both effort self-tests run as part of the project build', function (): void {
-    $composer = (array) json_decode(
-        packageSource('composer.json'),
-        associative: true,
-        depth: 512,
-        flags: JSON_THROW_ON_ERROR,
-    );
+test('the project integration suite exercises both native effort commands', function (): void {
+    $planning = packageSource('tests/Installer/planning.rs');
 
-    /** @var array<string, array<int, string>> $scripts */
-    $scripts = $composer['scripts'];
-
-    foreach (['skills/github-issue-triage/scripts/derive-effort.sh', 'skills/_shared/count-assignment.sh'] as $script) {
-        expect(is_executable(dirname(__DIR__, 2) . '/' . $script))->toBeTrue()
-            ->and(implode(' ', $scripts['shell-self-tests']))->toContain(' ' . $script);
-    }
+    expect($planning)->toContain('"derive-effort"')
+        ->and($planning)->toContain('"count-assignment"');
 });

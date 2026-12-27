@@ -124,12 +124,12 @@
 #   authenticity (see TRUST MODEL).
 #
 # Test-side paths
-#   One definition: TEST_RE of `domain-vocabulary.sh`, matched on the lower-cased path, which `classify-risk.sh`
+#   One definition: TEST_RE of `ai-team vocabulary`, matched on the lower-cased path, which `classify-risk.sh`
 #   reads for its `tests-only` signal. It covers a `test/`, `tests/`, or `spec/` directory at any depth, a
 #   `*Test.php` file, a `.test.*`, `.spec.*`, or `_test.*` file, a `test_*.py` file, and the PHPUnit and Pest
 #   configuration, a pytest doctest file (`test*.txt`) and `conftest.py`, a Jest `__tests__` directory, and a Go
 #   `testdata` directory. Every subcommand classifies a path with it, so the scan never sees fewer tests than the
-#   classifier counts. The trusted copy reads `domain-vocabulary.sh` beside this script.
+#   classifier counts. The scanner and classifier use the same installed `ai-team vocabulary`.
 #
 # TRUST MODEL — what a record proves, and what it does not
 #   A record is a local cache of one account, like the gate record (gate-record.sh). The tests it ran are the
@@ -183,8 +183,13 @@ TI_CMD_DIR="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" gate
 TI_CMD_DIR="$(dirname -- "$TI_CMD_DIR")"
 # shellcheck source=../../commands/_shared/gate-record.sh
 . "$TI_CMD_DIR/gate-record.sh"
-# shellcheck source=domain-vocabulary.sh
-. "$TI_DIR/domain-vocabulary.sh"
+IFS=$'\t' read -r TEST_RE TOOL_LIST_RE RUNNER_COLLECTED_RE FORMAT_RE < <("$HOME/.local/bin/ai-team" vocabulary TEST_RE TOOL_LIST_RE RUNNER_COLLECTED_RE FORMAT_RE) || {
+  if [[ "${1:-}" == scan ]]; then
+    echo 'scan-verdict=incomplete reason=missing-tool'
+    exit 7
+  fi
+  exit 3
+}
 
 TI_DEPENDENCY_RE='(^|/)(composer\.json|composer\.lock|package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$'
 TI_OID_RE='^[0-9a-f]{40}([0-9a-f]{24})?$'
@@ -210,7 +215,7 @@ ti_lower() {
   printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'
 }
 
-# A path the classifier counts as a test (TEST_RE of domain-vocabulary.sh).
+# A path the classifier counts as a test (TEST_RE of ai-team vocabulary).
 ti_is_test_side() {
   [[ "$(ti_lower "$1")" =~ $TEST_RE ]]
 }
@@ -2183,7 +2188,9 @@ ti_selftest_scan_stop() {
   mkdir -p "$TI_ROOT/stoplib/skills/_shared" "$TI_ROOT/stoplib/commands/_shared"
   cp "$TI_DIR"/*.sh "$TI_ROOT/stoplib/skills/_shared/"
   cp "$TI_CMD_DIR"/*.sh "$TI_ROOT/stoplib/commands/_shared/"
-  printf 'unset FORMAT_RE\n' >>"$TI_ROOT/stoplib/skills/_shared/domain-vocabulary.sh"
+  sed '/^TI_DEPENDENCY_RE=/i\
+unset FORMAT_RE
+' "$TI_SELF" >"$TI_ROOT/stoplib/skills/_shared/test-integrity.sh"
   TI_REPO="$TI_ROOT/shared"
   ti_run bash "$TI_ROOT/stoplib/skills/_shared/test-integrity.sh" scan --base "$(ti_git rev-parse master)" \
     --head "$(ti_git rev-parse shapes)" --without-review

@@ -177,7 +177,7 @@ test('the do-it difficulty key passes the files key and the risk classifier reco
 
     expect($doIt)->toContain('with `--files` from the item\'s *files* key when it is non-empty')
         ->and($classifier)->toContain('(#|\\*\\*)[[:space:]]*(\'"$ASSIGNMENT_BUSINESS_HEADINGS_RE"\')')
-        ->and(normalizedPackageSource('skills/_shared/domain-vocabulary.sh'))->toContain(
+        ->and((new \Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'assignment-headings']))->mustRun()->getOutput())->toContain(
             'the rules|what the user must be able to do|pravidla|co musí uživatel umět',
         )
         ->and($classifier)->toContain('expect_line \'prose that mentions the rules keeps the clarity point\'')

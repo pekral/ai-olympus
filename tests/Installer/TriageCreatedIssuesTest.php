@@ -30,7 +30,7 @@ test('the tracker rule owns the triage of a created issue once, and runs the scr
         ->and($rule)->toContain('Triage those issues only, with the same rules as a manual run:')
         ->and($rule)->toContain('Run `skills/github-issue-triage/scripts/assign-priorities.sh --issue <number>` once, with one `--issue` for each')
         ->and($rule)->toContain('writes its audit line for each label write through `audit-trail.sh run`. It never assigns `priority: critical`.')
-        ->and($rule)->toContain('`skills/github-issue-triage/scripts/derive-effort.sh` and writes exactly one `effort:` label in the same write')
+        ->and($rule)->toContain('`~/.local/bin/ai-team derive-effort` and writes exactly one `effort:` label in the same write')
         ->and($rule)->toContain('Never run the triage script without `--issue` for this.')
         ->and($rule)->toContain('drops a derived label the repository lacks, names it in its output, and still writes the labels that exist.')
         ->and($rule)->not->toContain('gh issue edit <URL>')

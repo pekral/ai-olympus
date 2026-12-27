@@ -181,17 +181,17 @@ test('leonardo scans every review and donatello states a reason for every candid
 test('the scan reads the one test definition of the classifier from the trusted copy', function (): void {
     $script = packageSource('skills/_shared/test-integrity.sh');
 
-    expect($script)->toContain('. "$TI_DIR/domain-vocabulary.sh"')
+    expect($script)->toContain('"$HOME/.local/bin/ai-team" vocabulary TEST_RE')
         ->and($script)->toContain('\'scan --without-review: the shared shapes complete with candidates\'')
         ->and(str_contains($script, 'TI_TEST_SIDE_RE'))->toBeFalse()
         ->and($script)->toContain('"$(ti_lower "$1")" =~ $FORMAT_RE ]]')
         ->and($script)->toContain('never documentation')
         ->and($script)->toContain('\'scan: a stop before the verdict exits 7\'')
-        ->and(packageSource('skills/_shared/domain-vocabulary.sh'))->toContain('(^|/)test[^/]*\.txt$|(^|/)conftest\.py$')
+        ->and((new \Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', 'TEST_RE']))->mustRun()->getOutput())->toContain('(^|/)test[^/]*\.txt$|(^|/)conftest\.py$')
         ->and(packageSource('commands/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
         ->and(str_contains(packageSource('commands/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
         ->and(packageSource('skills/test-audit/references/test-integrity.md'))
-        ->toContain('`~/.local/bin/ai-agent-policy manifest`, `<skills>/_shared/domain-vocabulary.sh`, and `~/.local/bin/ai-test-checks junit`');
+        ->toContain('`~/.local/bin/ai-agent-policy manifest`, `~/.local/bin/ai-team vocabulary`, and `~/.local/bin/ai-test-checks junit`');
 });
 
 test('the trusted copy verifies every package file the script sources or runs', function (): void {

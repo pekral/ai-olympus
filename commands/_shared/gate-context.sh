@@ -59,7 +59,7 @@
 #
 # Vocabulary
 #   The auth, data-loss, and concurrency word lists are shared with
-#   classify-risk.sh through domain-vocabulary.sh. Inputs are lower-cased and
+#   classify-risk.sh through ai-team vocabulary. Inputs are lower-cased and
 #   matched one path or one line at a time. Words only the gate needs stay below.
 #
 # Exit codes
@@ -69,8 +69,7 @@
 set -euo pipefail
 
 PROG="${0##*/}"
-# shellcheck source=domain-vocabulary.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/domain-vocabulary.sh"
+IFS=$'\t' read -r AUTH_RE DATA_RE QUEUE_RE < <("$HOME/.local/bin/ai-team" vocabulary AUTH_RE DATA_RE QUEUE_RE) || exit 2
 DEFAULT_MAX_ITEMS=5
 DEFAULT_MAX_TOKENS=1500
 

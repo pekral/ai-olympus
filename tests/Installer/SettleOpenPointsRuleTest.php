@@ -115,7 +115,7 @@ test('the settle scratch directory is refused when a symbolic link could move it
         )
         ->toContain('Before the reviewer creates it, and before each later use, it runs `pwd -P` in the nearest existing directory of the path.')
         ->toContain('so no component of the path is a symbolic link.')
-        ->toContain('The check is stricter than the guard of `<skills>/_shared/state-path.sh`')
+        ->toContain('The check is stricter than the guard of `~/.local/bin/ai-agent-policy state-path`')
         ->toContain('every point that needs the directory stays not verified with the reason `scratch directory refused`.');
 });
 
