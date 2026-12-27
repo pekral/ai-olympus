@@ -16,7 +16,7 @@
 #               the repository calls it differently. It replaces the fixed names below; the exact
 #               match and the workflow check still apply.
 #   --email     The pull-request author's e-mail address, only as the operator stated it in the chat
-#               for this assignment. It reaches only assign-to-pr-author.sh and is never printed.
+#               for this assignment. It reaches only ~/.local/bin/ai-team jira-assign <skills> and is never printed.
 #   --use-confirmed-match  Assign each JIRA issue through the match the operator confirmed
 #               (skills/code-review-jira/scripts/person-match.sh). Never together with --email.
 #
@@ -45,7 +45,7 @@
 #     that merge commit is missing or cannot be read.
 #   - GitHub assignee: the pull-request author, added through `--add-assignee`; an existing
 #     assignee is never removed, and a bot author gets no write.
-#   - JIRA: ~/.local/bin/ai-team jira-transition ready-to-deploy <skills>, then assign-to-pr-author.sh, one key per call.
+#   - JIRA: ~/.local/bin/ai-team jira-transition ready-to-deploy <skills>, then ~/.local/bin/ai-team jira-assign <skills>, one key per call.
 #   Every GitHub write runs through `commands/_shared/audit-trail.sh run --` and is followed by a
 #   loader re-read. A write the re-read does not show is reported as not done. A failed write never
 #   rolls back another one. This script merges nothing, deploys nothing, promotes no Draft, sets no
@@ -499,7 +499,7 @@ ASSIGN_ARGS=(--pr-author "$AUTHOR")
 while IFS= read -r key; do
   [[ -n "$key" ]] || continue
   rc=0
-  "$HOME/.local/bin/ai-team" jira-transition ready-to-deploy "$SKILLS_DIR" "$key" "${JIRA_STATUS[@]:-}" </dev/null >/dev/null || rc=$?
+  "$HOME/.local/bin/ai-team" jira-transition ready-to-deploy "$SKILLS_DIR" -- "$key" "${JIRA_STATUS[@]:-}" </dev/null >/dev/null || rc=$?
   case "$rc" in
     0) report "JIRA $key" "status" "$("$JIRA_DIR/load-issue.sh" "$key" </dev/null 2>/dev/null | jq -r '.status // "ready to deploy"'), confirmed by a re-read" ;;
     1) report "JIRA $key" "status" "not done — the target is not a ready-to-deploy status" ;;
@@ -514,7 +514,7 @@ while IFS= read -r key; do
     continue
   fi
   rc=0
-  "$JIRA_DIR/assign-to-pr-author.sh" "$key" "${ASSIGN_ARGS[@]}" </dev/null >/dev/null || rc=$?
+  "$HOME/.local/bin/ai-team" jira-assign "$SKILLS_DIR" "$key" "${ASSIGN_ARGS[@]}" </dev/null >/dev/null || rc=$?
   case "$rc" in
     0) report "JIRA $key" "assignee" "$("$JIRA_DIR/load-issue.sh" "$key" </dev/null 2>/dev/null | jq -r '.assignee // "the pull-request author"'), confirmed by a re-read" ;;
     6) report "JIRA $key" "assignee" "unchanged — no verified e-mail and no confirmed match for the pull-request author" ;;

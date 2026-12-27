@@ -1777,12 +1777,17 @@ fn jira_transitions_refuse_invalid_targets_without_contacting_the_tracker() {
     ] {
         let run = |target: &str| {
             Command::new(&team)
-                .args(["jira-transition", phase, "skills", "AB-123", target])
+                .args(["jira-transition", phase, "skills", "--", "AB-123", target])
                 .env_clear()
                 .env("PATH", "")
                 .output()
                 .unwrap()
         };
+        for target in ["--help", "-h", "--version", "--"] {
+            let refused = run(target);
+            assert_eq!(refused.status.code(), Some(1), "{phase} {target}");
+            assert!(refused.stdout.is_empty());
+        }
         let refused = run("Done");
         assert_eq!(refused.status.code(), Some(1), "{phase}");
         assert!(refused.stdout.is_empty());
@@ -1798,4 +1803,32 @@ fn jira_transitions_refuse_invalid_targets_without_contacting_the_tracker() {
             "missing acli must block {phase}"
         );
     }
+}
+
+#[test]
+fn jira_author_assignment_rejects_bots_and_ambiguous_intent_offline() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let run = |args: &[&str]| {
+        Command::new(&team)
+            .args(["jira-assign", "skills", "AB-123", "--pr-author"])
+            .args(args)
+            .env_clear()
+            .env("PATH", "")
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run(&["app/ci"]).status.code(), Some(6));
+    assert_eq!(run(&["--help"]).status.code(), Some(1));
+    let out = run(&[
+        "alice",
+        "--email",
+        "user@example.invalid",
+        "--use-confirmed-match",
+        "--pr",
+        "https://github.com/acme/app/pull/42",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        out.stdout.is_empty() && !String::from_utf8_lossy(&out.stderr).contains("@example.invalid")
+    );
 }

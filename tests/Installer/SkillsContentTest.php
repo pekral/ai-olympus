@@ -613,7 +613,6 @@ test('tracker skills use the installed comment projector', function (string $tra
 test('new JIRA agent scripts are shipped, executable, and documented', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $scripts = [
-        'assign-to-pr-author.sh' => 'Usage: assign-to-pr-author.sh <KEY> --pr-author <login> [--email <address>]',
     ];
 
     foreach ($scripts as $name => $usage) {
