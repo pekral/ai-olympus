@@ -2,7 +2,7 @@
 use std::{env, io, path::PathBuf, process::Command};
 
 const TOOLS: &[(&str, &str)] = &[
-    ("ai-test-checks", "3a37d74b4fa037a67e4e287884f198c65399735e"),
+    ("ai-test-checks", "665cc947b6465729d1a27fb0fd01dba4122dd1d4"),
     (
         "ai-agent-metrics",
         "f36a5e39d135f6ed04f93cd564e6534c26c0074e",
@@ -11,10 +11,10 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-router",
         "b3d6abc9e7fe8aeeeb270362a93d631ecc5a4846",
     ),
-    ("ai-team", "b00a6ba200d56cb641384333680a16e816249ebc"),
+    ("ai-team", "027d064c2718ca73c1a111fe2e5830f42d5d6c77"),
     (
         "ai-agent-policy",
-        "9b3cad395c675f9dfa205bcd4963618cb80c410f",
+        "a45de0621e974e86043c60f180374679b2bbc33b",
     ),
     (
         "ai-review-engine",

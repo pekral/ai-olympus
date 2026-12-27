@@ -61,10 +61,13 @@ if [[ -z "$REF" ]]; then usage; exit 1; fi
 . "${SHARED_DIR}/attachments.sh"
 att_require_tools
 
-# --- resolve auth token + email without ever exposing them in argv/logs ---
-# shellcheck source=jira-rest.sh
-. "${SCRIPT_DIR}/jira-rest.sh"
-jira_rest_resolve_auth "$TOKEN_FILE" || exit 2
+# Resolve credentials before loading the issue. Keep the header off the command line.
+CFG="$(mktemp)"
+trap 'rm -f "$CFG"' EXIT
+chmod 600 "$CFG"
+auth_args=(jira-attachment-auth curl)
+if [[ -n "$TOKEN_FILE" ]]; then auth_args+=(--token-file "$TOKEN_FILE"); fi
+"$HOME/.local/bin/ai-agent-policy" "${auth_args[@]}" >"$CFG" || exit 2
 
 # --- load the attachment inventory via the deterministic loader (issue + subtasks) ---
 # stderr suppressed: the loader's own diagnostics are noise; its result is validated on the next line.
@@ -103,11 +106,5 @@ COUNT="$(printf '%s' "$INVENTORY" | jq 'length')"
 if [[ "$COUNT" -eq 0 ]]; then
   echo "${PROG}: no attachments on $REF (nothing to download)." >&2
 fi
-
-# --- write the 0600 curl auth config (token stays out of argv) ---
-CFG="$(mktemp)"
-trap 'rm -f "$CFG"' EXIT
-chmod 600 "$CFG"
-jira_rest_write_config "$CFG"
 
 att_run "$INVENTORY" "$CFG" "$DEST" "jira" "$REF"

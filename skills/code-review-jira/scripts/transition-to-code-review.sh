@@ -87,10 +87,9 @@ INPUT="$1"
 TARGET="${2:-${JIRA_CODE_REVIEW_STATUS:-Code Review}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
-KEY="$(jira_extract_key "$INPUT")"
+KEY="$("$HOME/.local/bin/ai-team" jira-guard key "$INPUT")"
 
 if [[ -z "$KEY" ]]; then
   echo "transition-to-code-review.sh: could not extract JIRA key from input: $INPUT" >&2
@@ -104,7 +103,7 @@ target_lower="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
 is_review=false
 if [[ "$target_lower" == *review* ]]; then
   is_review=true
-elif jira_name_in_list "$target_lower" "${JIRA_CODE_REVIEW_SYNONYMS:-}"; then
+elif "$HOME/.local/bin/ai-team" jira-guard name "$target_lower" "${JIRA_CODE_REVIEW_SYNONYMS:-}"; then
   is_review=true
 fi
 

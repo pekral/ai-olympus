@@ -1413,8 +1413,9 @@ test('attachment scripts never disable TLS validation and keep the token out of 
         expect($content)->toContain('chmod 600 "$CFG"');
 
         if ($tracker === 'jira') {
-            expect($content)->toContain('jira_rest_write_config "$CFG"');
-            $content = (string) file_get_contents($packageDir . '/skills/code-review-jira/scripts/jira-rest.sh');
+            expect($content)->toContain('jira-attachment-auth curl')
+                ->toContain('>"$CFG" || exit 2');
+            continue;
         }
 
         expect($content)->toContain('header = "Authorization:');

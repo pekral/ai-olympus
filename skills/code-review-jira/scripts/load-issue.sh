@@ -75,7 +75,7 @@
 #     top-level expand as its title and its content, in order. A reader takes no requirement from
 #     `descriptionOriginalText`.
 #   - `authorAccountId` and `mentionAccountIds` carry the JIRA account IDs a rule can compare against
-#     `jira_actor_account_id` without a display-name match: `authorAccountId` is the comment
+#     `ai-team jira-actor account-id` without a display-name match: `authorAccountId` is the comment
 #     author's account ID (comment-list `author.accountId`, or the view-embedded one as a
 #     fallback); `mentionAccountIds` is every `mention` node's `attrs.id` found in the comment's ADF
 #     body (deduplicated). A comment carries neither field when acli exposes no `accountId` for it —
@@ -115,8 +115,8 @@
 #   - The Atlassian CLI `--paginate` flag emits a JSON stream (one document per
 #     page) instead of a single document. We slurp with `jq -s` to merge pages.
 #   - `descriptionTrusted` is true only when the operator's own account wrote the description and no other account
-#     changed it: the reporter and the creator are the account that `jira_actor_account_id` resolves
-#     (skills/code-review-jira/scripts/jira-actor.sh), and every history of the view's change log that changes the
+#     changed it: the reporter and the creator are the account that `ai-team jira-actor account-id` resolves
+#     (ai-team jira-actor), and every history of the view's change log that changes the
 #     description or the reporter is that account's own. A view without a change log, a change log that is cut
 #     (`total` above the histories it returns), and one that cannot be read make it false. `acli jira workitem view`
 #     has no option that asks for the change log, so a view without one makes the description untrusted. JIRA carries
@@ -945,12 +945,11 @@ fi
 # a change to it reaches this list too. Keys the issue already links as its parent, a subtask, or an issue link are
 # left out, so the list holds only what the native links do not.
 SHARED_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared"
-# shellcheck source=jira-actor.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/jira-actor.sh"
+
 if [[ -n "$KNOWN_PROOF" ]]; then
   ACTOR_ID="$(jq -r '.knownActor' <<<"$VIEW_JSON")"
 else
-  ACTOR_ID="$(jira_actor_account_id || true)"
+  ACTOR_ID="$("$HOME/.local/bin/ai-team" jira-actor account-id || true)"
 fi
 # Who wrote and who changed the description: the creator and the change log of the view, when the view carries them.
 DESCRIPTION_META="$(printf '%s' "$VIEW_JSON" | jq -c '{creator: (.fields.creator.accountId? // null), changelog: (.changelog? // null)}' 2>/dev/null || true)"

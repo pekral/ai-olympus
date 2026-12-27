@@ -38,7 +38,7 @@ fi
 exit 1
 BASH;
 
-// `acli` stands in for the real CLI for the JIRA loader and the account lookup of jira-actor.sh.
+// `acli` stands in for the real CLI for the JIRA loader and the account lookup of ai-team jira-actor.
 const MERGE_PLAN_ACLI_SCRIPT = <<<'BASH'
 #!/usr/bin/env bash
 set -euo pipefail

@@ -224,8 +224,8 @@ test('the JIRA publisher and the delete helper derive the actor digest from one 
     foreach (['upsert-comment.sh', 'delete-owned-comment.sh'] as $script) {
         $content = (string) file_get_contents($scripts . $script);
 
-        expect($content)->toContain('source "$SCRIPT_DIR/jira-actor.sh"');
-        expect($content)->toContain('jira_actor_digest "$EMAIL"');
+        expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor email');
+        expect($content)->toContain('"$HOME/.local/bin/ai-team" jira-actor digest');
     }
 });
 

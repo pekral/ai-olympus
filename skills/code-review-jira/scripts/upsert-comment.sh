@@ -72,7 +72,7 @@
 #   1. Detect the site and the account e-mail from `acli jira auth status`.
 #      That status output carries no account ID, and no `acli` subcommand
 #      returns one for the current user, so the account ID is resolved through
-#      JQL `currentUser()` (`jira_actor_account_id` in jira-actor.sh).
+#      JQL `currentUser()` (`ai-team jira-actor account-id`).
 #   2. Derive the actor digest from that e-mail and write the marker line
 #      `_<namespace>:actor=<actor-digest>_` into the Wiki Markup source (only when
 #      the source does not already carry it): in place of the last `{agent-marker}`
@@ -386,12 +386,11 @@ AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" aud
   echo 'upsert-comment.sh: command-owned audit helper is not installed' >&2
   exit 3
 }
-# shellcheck source=jira-actor.sh
-source "$SCRIPT_DIR/jira-actor.sh"
+
 
 
 AUTH_STATUS="$(acli jira auth status 2>/dev/null || true)"
-SITE="$(jira_auth_status_field "$AUTH_STATUS" site)"
+SITE="$("$HOME/.local/bin/ai-team" jira-actor site <<<"$AUTH_STATUS")"
 if [[ -z "$SITE" ]]; then
   echo "upsert-comment.sh: failed to resolve JIRA site — is acli authenticated? (run: acli jira auth status)" >&2
   exit 3
@@ -401,8 +400,8 @@ fi
 # publishes a digest of it rather than the address: JIRA has no hidden-comment
 # syntax, so every reader of the issue can open the marker line, even when it
 # sits in a collapsed block. The shared helper uses ai-team for this digest.
-EMAIL="$(jira_auth_status_field "$AUTH_STATUS" email)"
-ACTOR_ID="$(jira_actor_digest "$EMAIL")"
+EMAIL="$("$HOME/.local/bin/ai-team" jira-actor email <<<"$AUTH_STATUS")"
+ACTOR_ID="$(printf '%s' "$EMAIL" | "$HOME/.local/bin/ai-team" jira-actor digest)"
 
 # An unresolvable identity is fatal: no marker can be built, and a comment
 # published without one is indistinguishable from the operator's own.
@@ -546,7 +545,7 @@ read_comments() {
 # The account ID carries the author match wherever Jira Cloud hides
 # `author.emailAddress`, which it does whenever the account restricts its e-mail
 # visibility.
-ACCOUNT_ID="$(jira_actor_account_id)"
+ACCOUNT_ID="$("$HOME/.local/bin/ai-team" jira-actor account-id)"
 if [[ "$OPERATOR_DECISION" == 1 && ( -z "$ACCOUNT_ID" || ( "$INPUT" != "$KEY" && "$INPUT" != "https://${SITE}/browse/${KEY}" ) ) ]]; then
   echo 'upsert-comment.sh: a decision needs the authenticated account ID and a canonical Jira target' >&2
   exit 3

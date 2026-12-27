@@ -26,7 +26,7 @@ if [[ "$3" == "view" ]]; then
   exit 0
 fi
 
-# `jira_actor_account_id` resolves the operator account through a search; FAKE_ACLI_SEARCH_JSON answers it.
+# `ai-team jira-actor account-id` resolves the operator account through a search; FAKE_ACLI_SEARCH_JSON answers it.
 if [[ "$3" == "search" ]]; then
   [[ -n "${FAKE_ACLI_SEARCH_JSON:-}" ]] || exit 1
   printf '%s\n' "$FAKE_ACLI_SEARCH_JSON"

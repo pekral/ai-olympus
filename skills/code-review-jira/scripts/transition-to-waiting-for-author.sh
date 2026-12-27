@@ -16,10 +16,9 @@ INPUT="$1"
 TARGET="$2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
-KEY="$(jira_extract_key "$INPUT")"
+KEY="$("$HOME/.local/bin/ai-team" jira-guard key "$INPUT")"
 [[ -n "$KEY" ]] || { usage; exit 1; }
 LOWER_TARGET="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
 if [[ "$LOWER_TARGET" == *done* || "$LOWER_TARGET" == *closed* || "$LOWER_TARGET" == *resolved* || "$LOWER_TARGET" == *deployed* || "$LOWER_TARGET" == *released* || "$LOWER_TARGET" == *cancel* || "$LOWER_TARGET" == *merged* || "$LOWER_TARGET" == *hotovo* || "$LOWER_TARGET" == *nasazeno* ]]; then
@@ -29,7 +28,7 @@ fi
 case "$LOWER_TARGET" in
   'waiting for feedback' | 'waiting for author' | 'awaiting feedback' | 'awaiting author' | 'čeká na zpětnou vazbu' | 'ceka na zpetnou vazbu') ;;
   *)
-    if ! jira_name_in_list "$LOWER_TARGET" "${JIRA_WAITING_FOR_AUTHOR_SYNONYMS:-}"; then
+    if ! "$HOME/.local/bin/ai-team" jira-guard name "$LOWER_TARGET" "${JIRA_WAITING_FOR_AUTHOR_SYNONYMS:-}"; then
       echo "transition-to-waiting-for-author.sh: refused — '$TARGET' is not a verified waiting-for-author status." >&2
       exit 1
     fi
