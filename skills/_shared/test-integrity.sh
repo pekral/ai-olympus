@@ -2056,10 +2056,10 @@ ti_selftest_scan() {
   ti_assert 'admission: a deleted PNG remains an explicit removal candidate' \
     ti_equals "$TI_OUT" "$(printf 'candidate\ttest-file-removed\ttests/Fixtures/ProductionDossier/visual/synthetic-scenario/page-002.png\t-\nscan-verdict=complete')"
   ti_assert 'admission: deleted PNG exits with candidates' ti_equals "$TI_RC" 5
-  mkdir -p "$TI_ROOT/nocoderlib/skills/_shared" "$TI_ROOT/nocoderlib/commands/_shared"
-  cp "$TI_DIR"/*.sh "$TI_ROOT/nocoderlib/skills/_shared/"
-  cp "$TI_CMD_DIR"/*.sh "$TI_ROOT/nocoderlib/commands/_shared/"
-  ti_run bash "$TI_ROOT/nocoderlib/skills/_shared/test-integrity.sh" scan \
+  # Keep the installed command resolver available, but omit the native PNG decoder.
+  mkdir -p "$TI_ROOT/nocoderlib/.local/bin"
+  ln -s "$HOME/.local/bin/ai-team" "$TI_ROOT/nocoderlib/.local/bin/ai-team"
+  ti_run env HOME="$TI_ROOT/nocoderlib" bash "$TI_SELF" scan \
     --base "$(ti_git rev-parse 'png-fixture~1')" --head "$(ti_git rev-parse png-fixture)"
   ti_assert 'admission: a missing PNG decoder stays incomplete' ti_equals "$TI_RC" 7
   ti_assert 'admission: missing decoder names binary-diff' ti_contains "$TI_OUT" 'scan-verdict=incomplete reason=binary-diff'
