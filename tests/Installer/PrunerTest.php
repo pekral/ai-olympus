@@ -166,7 +166,7 @@ test('reportInstallSummary places each counter in its own distinct message (PR #
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install']);
+        Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         ob_end_clean();
 
         // A stale target file makes the orphan count exactly 1, distinct from the pruned count
@@ -177,7 +177,7 @@ test('reportInstallSummary places each counter in its own distinct message (PR #
         installerWriteFile($root . '/.claude/skills/orphaned-skill/SKILL.md', 'orphaned content');
 
         ob_start();
-        Installer::run(['ai-olympus', 'install', '--allow-bundled-scripts']);
+        Installer::run(['ai-olympus', 'install', '--allow-bundled-scripts'], TEST_AI_TEAM_BINARY);
         $output = ob_get_clean();
 
         expect($output)->toContain('0 pruned');

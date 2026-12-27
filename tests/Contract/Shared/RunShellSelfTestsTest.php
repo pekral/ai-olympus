@@ -35,13 +35,7 @@ function runShellSelfTestsRunner(array $scripts, ?string $shard = null, array $d
     file_put_contents($durationsFile, durationsFileText($dir, array_keys($scripts), $durations));
 
     $process = new Process(
-        [
-            (string) getenv('HOME') . '/.local/bin/ai-team',
-            'self-tests',
-            '--durations',
-            $durationsFile,
-            ...$paths,
-        ],
+        [(string) getenv('HOME') . '/.local/bin/ai-team', 'self-tests', '--durations', $durationsFile, ...$paths],
         $packageDir,
         [
             'SHELL_SELF_TESTS_DURATIONS' => $durationsFile,

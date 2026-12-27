@@ -13,9 +13,7 @@ use Pekral\AiOlympus\Installer;
  */
 function nativeInstallerSettingsRun(string $root, array $arguments = []): array
 {
-    // The PHP bridge resolves its trusted binary through $_SERVER['HOME']; the
-    // test runner gives it the isolated binary installation. `putenv()` changes
-    // only the child-process home, where ai-team writes the fixture settings.
+    // Keep the installed executable separate from the fixture home used for settings.
     $previousHome = getenv('HOME');
     putenv('HOME=' . $root);
     $cwd = getcwd();
@@ -23,7 +21,7 @@ function nativeInstallerSettingsRun(string $root, array $arguments = []): array
     try {
         chdir($root);
         ob_start();
-        $exit = Installer::run(['ai-olympus', 'install', ...$arguments]);
+        $exit = Installer::run(['ai-olympus', 'install', ...$arguments], TEST_AI_TEAM_BINARY);
 
         return ['exit' => $exit, 'output' => (string) ob_get_clean()];
     } finally {
@@ -65,7 +63,8 @@ test('the native installer applies opted-in settings without overwriting user en
     );
     installerWriteFile(
         $root . '/.claude/settings.local.json',
-        '{"foreign":{},"permissions":{"allow":["Bash(status:*)"],"deny":["Bash(rm:*)"]},"hooks":{"PreToolUse":[{"hooks":[{"command":"/project/vendor/bin/agent-skills bash-guard"},{"command":"project-guard bash-guard"}]}]}}',
+        '{"foreign":{},"permissions":{"allow":["Bash(status:*)"],"deny":["Bash(rm:*)"]}'
+            . ',"hooks":{"PreToolUse":[{"hooks":[{"command":"/project/vendor/bin/agent-skills bash-guard"},{"command":"project-guard bash-guard"}]}]}}',
     );
 
     try {
@@ -134,7 +133,8 @@ test('the native installer adds the helper-agents default without changing canon
             ->and($run['output'])->toContain('Added "helper-agents": true to extra.ai-olympus')
             ->and($run['output'])->toContain('composer.lock is now out of date')
             ->and((string) file_get_contents($root . '/composer.json'))->toBe(
-                "{\n  \"name\": \"acme/app\",\n  \"extra\": {\n    \"ai-olympus\": {\n      \"voice\": \"technical\",\n      \"helper-agents\": true\n    }\n  }\n}\n",
+                "{\n  \"name\": \"acme/app\",\n  \"extra\": {\n    \"ai-olympus\": {\n      \"voice\": \"technical\",\n"
+                    . "      \"helper-agents\": true\n    }\n  }\n}\n",
             );
     } finally {
         installerRemoveDirectory($root);

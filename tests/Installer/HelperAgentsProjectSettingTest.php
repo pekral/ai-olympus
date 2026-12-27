@@ -589,7 +589,7 @@ test('Codex gates its agent spawn by the owner file, and both installed outputs 
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install']);
+        Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         ob_end_clean();
 
         expect(is_file($root . '/.claude/command-support/_shared/orchestration/helper-agents.inc'))->toBeTrue()

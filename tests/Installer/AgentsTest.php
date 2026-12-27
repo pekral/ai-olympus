@@ -20,7 +20,7 @@ test('install copies the leonardo agent to .claude/agents', function (): void {
     try {
         chdir($root);
         ob_start();
-        Installer::run(['ai-olympus', 'install']);
+        Installer::run(['ai-olympus', 'install'], TEST_AI_TEAM_BINARY);
         ob_end_clean();
 
         expect(is_file($root . '/.claude/agents/leonardo.md'))->toBeTrue();
