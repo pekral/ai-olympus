@@ -94,6 +94,7 @@ jobs:
           cargo fmt --manifest-path scripts/components/Cargo.toml --check
           cargo clippy --locked --manifest-path scripts/components/Cargo.toml -- -D warnings
           "$HOME/.local/bin/ai-team" olympus . --check
+          "$HOME/.local/bin/ai-team" list | jq -e '[.[] | select(.role == "orchestrator") | .name] == ["krang"]'
           test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
           sh install-skill-checker.sh
           bash tests/Installer/agentic-vibes.sh

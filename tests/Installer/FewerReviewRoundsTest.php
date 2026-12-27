@@ -137,8 +137,8 @@ test('the review state records the security rounds past the cap and never weaken
     expect($script)
         ->toContain('$HOME/.local/bin/ai-review-engine')
         ->toContain('review_engine_settle')
-        ->not->toContain('def security_rounds:')
         ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
+    expect($script)->not->toContain('def security_rounds:');
     expect($script)->not->toContain('[[ "$iteration" -lt "$cap" ]] || fail 5');
 });
 

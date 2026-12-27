@@ -86,11 +86,11 @@ test('a finding that two fix rounds did not close asks the operator, and an olde
     expect(judgeRoundsFile('commands/_shared/review-state.sh'))
         ->toContain('review_engine_settle')
         ->toContain('.escalation_reason == "fix-rounds-spent" and .counts.remaining_blocking == 1')
-        ->not->toContain('def fix_rounds_limit:')
         ->toContain('def retired_escalation_reasons:')
         ->toContain('a finding open after two fix rounds that targeted it asks the operator and keeps blocking')
         ->toContain('a retired escalation reason is history only: the loop is open again')
         ->toContain('the old deferral reads as a follow-up and the Moderate stays deferred');
+    expect(judgeRoundsFile('commands/_shared/review-state.sh'))->not->toContain('def fix_rounds_limit:');
 
     expect(judgeRoundsFile('commands/_shared/orchestration/review-review-state.inc'))
         ->toContain('a finding is still open after two fix rounds that targeted it (`fix-rounds-spent`)');
