@@ -215,7 +215,8 @@ test('the graph command explains its usage when the action or the entity is miss
     expect($exitCode)->toBe(1);
     expect($stdout)->toBe('');
     expect($stderr)->toBe(
-        'Usage: composer olympus -- graph build [--run-dir <dir>] | composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
+        'Usage: composer olympus -- graph build [--run-dir <dir>] | '
+        . 'composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]' . PHP_EOL,
     );
 
     installerRemoveDirectory($root);

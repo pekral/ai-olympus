@@ -324,7 +324,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 11b12768940f13e1423a9fbf3bd3ac2db194b5c1eea876d78a576e6cd817325f
+    fingerprint: ff467ca09015940dedef7b30021689ff8f55624f6a6194ad2b14fb360b827d2d
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -524,7 +524,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
     line: 3
-    fingerprint: c376a5958a9c9982f761ed130314d3d37c3eb663f9d86ec1d885331cb2997e23
+    fingerprint: fb3e2c7e7955504d8c47839ea4e7de37bc557993cb039ad37a5565ce46717b03
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: QUALITY_NAVIGATION
     path: rules/api/general.md
@@ -569,12 +569,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
     line: 1
-    fingerprint: 93a73354e87296afb2cc01562ce7cf3e866185492c71de51b9f6be80612d1f55
+    fingerprint: f8c486c894cf30ef075b21b838b16b81cf8778e34116259a128853a1a0999a00
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 68e39fe5f31b917c3f0ccdcac0c249d65bb6f0b17c9a778e2d6b4bd52a2da444
+    fingerprint: 12406b99169866560cb8c4b417dfdd8cef3d37945c73dba36cd30a905021662a
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -729,7 +729,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 472
-    fingerprint: 38b9be0373dc21181ad1b29a15d36381c3103644e8536951ba9889dd813fdd0e
+    fingerprint: ed1a92c97bab76c336ef5563796189b42ae128abc57502a09d025a9f6a29903f
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -954,7 +954,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh
     line: 1846
-    fingerprint: 6b054e9f8dadf2d9dc69efe8f84a117851b99bf6742afa70b1a44657bb86f550
+    fingerprint: f62e107eb2474c2e1c50ebc2252a1e277c74945ddf7b94e8d770de288d03bfbc
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/collect-findings.sh
@@ -988,13 +988,13 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/memory-read.sh
-    line: 386
-    fingerprint: f2cb66a6f08380b52100895f160aa1bffaa069acefd37717ab6a8859e07fbb05
+    line: 456
+    fingerprint: a73b6cc5ce8e44cfeb35aa448168c01762a07a260704a15fbfdd0c2d0712d9c6
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/pack-context.sh
     line: 528
-    fingerprint: 8346bf8e61c4c603b4e96847a23e66a2b9d0b298db8417e35e2ef1ea2540b5db
+    fingerprint: a54a506fb7e52fb1cf8e879a46c056d4178397a205a590101e68876667d7c2a2
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/plan-parallel.sh
@@ -1004,12 +1004,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 247
-    fingerprint: fb55186d7232ecaebd6042c0c5004ffed386e5ee4ef8448b36cd02d91533a0ff
+    fingerprint: 3ca8dca316a7e8c437e73583913258ac0c6f48b2aa9c756396dc2269e0cb3102
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 616
-    fingerprint: 76f56302b50a2276744191f520653e64f920431e668fedce8e7f0ddf372a5bc4
+    fingerprint: 8b28bb7fb2951905a06584f7b2b10c89065230957847c5cb4df0c579abdcef3c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
