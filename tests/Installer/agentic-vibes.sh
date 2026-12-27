@@ -82,7 +82,6 @@ assert_ignored_test
 "$HOME/.local/bin/ai-team" record <<'JSON'
 {"run":"fixture","id":"a","agent":"donatello","model":"small","phase":"implementation","iteration":1,"attempt":1,"start":1,"end":10,"outcome":"passed"}
 JSON
-node "$shared/verification-cases.cjs"
 run record-metrics "$shared" --initial-tier FAST --final-tier FAST --status success --agent-dispatches 1
 "$HOME/.local/bin/ai-team" summary -- fixture | "$HOME/.local/bin/ai-team" table | grep -F 'Wall time (ms)   9'
 run stats > "$work/first"

@@ -5,8 +5,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash,randomBytes} = require('node:crypto');
 const {github,history,fingerprint,unavailable} = require('./review-context.cjs');
-const template = require('../artifact-template.cjs');
-const {approved} = require('../pr-artifacts.cjs');
+const {execFileSync} = require('node:child_process');
+const team = path.join(require('node:os').homedir(),'.local/bin/ai-team');
+const shared = path.resolve(__dirname,'..');
+function verification(mode,argument,data) {
+  return execFileSync(team,['verification',shared,mode,argument],
+    {encoding:'utf8',input:JSON.stringify(data),stdio:['pipe','pipe','pipe']});
+}
+const template = (kind,fields) => verification('template',kind,fields);
+const approved = (data,dir) => JSON.parse(verification('approved',dir,data));
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = file => JSON.parse(fs.readFileSync(file,'utf8'));

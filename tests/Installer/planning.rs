@@ -1575,3 +1575,35 @@ fn orchestration_metrics_store_only_typed_counts_and_verified_review_totals() {
             .success()
     );
 }
+
+#[test]
+fn verification_report_uses_installed_layout_and_public_fields_only() {
+    let dir = Project(std::env::temp_dir().join(format!("verification-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let input = dir.0.join("qa.json");
+    fs::write(&input, r#"{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Tests":"passed","Acceptance":"failed","Review":"<script>","prompt":"PRIVATE"}"#).unwrap();
+    let tool = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let run = || {
+        Command::new(&tool)
+            .args(["verification", "commands/_shared", "render"])
+            .arg(&input)
+            .arg(&dir.0)
+            .output()
+            .unwrap()
+    };
+    let result = run();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    let md = fs::read_to_string(dir.0.join("verification.md")).unwrap();
+    let svg = fs::read_to_string(dir.0.join("overview.svg")).unwrap();
+    assert!(md.contains("| Review | unavailable |") && md.contains("](./overview.svg)"));
+    for report in [&md, &svg] {
+        assert!(report.contains("Changes needed"));
+        assert!(!report.contains("PRIVATE") && !report.contains("<script>"));
+    }
+    fs::write(&input, r#"{"sha":"stale"}"#).unwrap();
+    assert!(!run().status.success());
+    assert_eq!(
+        fs::read_to_string(dir.0.join("verification.md")).unwrap(),
+        md
+    );
+}
