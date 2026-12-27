@@ -104,6 +104,8 @@ Composer uses distribution archives by default; `--prefer-dist` selects them exp
 
 After you allow the plugin, `composer require`, `composer install`, `composer update` and `composer olympus -- install` check AI Code Graph and AI Context Packer in the project's `.tools/` directory. A matching pair needs no download. Otherwise the plugin downloads and verifies both tools before replacing them. It creates a local `.tools/.gitignore` if missing. If you already maintain one, ignore the two binaries there.
 
+Outside Git, the installer records a successful installation in `.tools/.olympus-context-tools`. Without that record it refuses to replace unknown files. In Git, tracked binaries or binaries that Git would include in a commit block replacement.
+
 The releases support Linux x86-64, Apple silicon and Windows x86-64 with Git Bash. Installation needs Bash, Git, curl, unzip and sha256sum or shasum. With `COMPOSER_DISABLE_NETWORK=1`, the installer skips downloads. An unavailable tool produces a warning and leaves the built-in retrieval available. Retry with `composer olympus -- install`. Composer's `--no-scripts` skips the automatic install and update hooks.
 
 By default, the Composer plugin does **not** auto-install rules on `composer install` or `composer update`. To enable automatic installation, add the following to your project's `composer.json`:
