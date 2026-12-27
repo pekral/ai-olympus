@@ -12,7 +12,7 @@ Thank you for your interest in improving this project. This guide covers how to 
 
 Run `make rust-fmt` before pushing. Use `make rust-check` for rustfmt, Clippy and the component installer tests. Run `composer shellcheck` and `composer shell-self-tests` to exercise the remaining scripts. Set `SHELL_SELF_TESTS_SHARD=1/4` through `4/4` to reproduce a single CI shard. The runner uses `scripts/shell-self-test-durations.txt` to balance work.
 
-GitHub Actions verifies Rust and Krang handoffs, ShellCheck, all four shell shards, skill and instruction checks, and context tools. The installer matrix exercises Composer distribution installation and updates on PHP 8.2 through 8.6. Shell helpers for screenshots still require PHP with GD. PHP lint, static analysis, dependency audit and coverage are available locally and do not gate migration PRs.
+GitHub Actions verifies Rust and Krang handoffs, ShellCheck, all four shell shards, skill and instruction checks, and context tools. The installer matrix exercises Composer distribution installation and updates on PHP 8.2 through 8.6. Shell helpers for screenshots still require PHP with GD. The network proxy self-test launches PHPUnit and remains available through `composer test:network-proxy` with development dependencies installed. PHP lint, static analysis, dependency audit and coverage are available locally and do not gate migration PRs.
 
 ## Adding or changing a skill
 
