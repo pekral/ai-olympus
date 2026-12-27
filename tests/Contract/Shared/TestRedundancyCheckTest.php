@@ -11,18 +11,14 @@ use Symfony\Component\Process\Process;
  */
 function runTestRedundancyCheck(string $report, int $toolExit = 0, array $paths = []): array
 {
-    $packageDir = dirname(__DIR__, 3);
     $root = sys_get_temp_dir() . '/ai-olympus-redundancy-' . bin2hex(random_bytes(6));
-    mkdir($root . '/scripts', 0o700, recursive: true);
     mkdir($root . '/vendor/bin', 0o700, recursive: true);
-    copy($packageDir . '/scripts/check-test-redundancy.php', $root . '/scripts/check-test-redundancy.php');
-    file_put_contents($root . '/vendor/autoload.php', '<?php require ' . var_export($packageDir . '/vendor/autoload.php', return: true) . ';');
     file_put_contents($root . '/vendor/bin/test-redundancy', '<?php '
         . 'file_put_contents(dirname(__DIR__, 2) . "/arguments.json", json_encode(array_slice($argv, 1), JSON_THROW_ON_ERROR));'
         . 'fwrite(STDERR, "native diagnostic\\n"); echo ' . var_export($report, return: true) . '; exit(' . $toolExit . ');');
 
     try {
-        $process = new Process([PHP_BINARY, $root . '/scripts/check-test-redundancy.php', ...$paths], $root);
+        $process = new Process([getenv('HOME') . '/.local/bin/ai-test-checks', 'composer', ...$paths], $root);
         $process->run();
         /** @var list<string> $arguments */
         $arguments = json_decode((string) file_get_contents($root . '/arguments.json'), associative: true, flags: JSON_THROW_ON_ERROR);

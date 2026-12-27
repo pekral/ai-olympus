@@ -20,7 +20,7 @@
 #   extract-findings.sh --self-test-parts
 #
 #   --self-test runs the checks of every part, or of the one part that is named. The parts are independent, so
-#   scripts/run-shell-self-tests.sh runs them as separate jobs; --self-test-parts prints their names.
+#   ai-team self-tests runs them as separate jobs; --self-test-parts prints their names.
 #   --input    the review report (the technical `cr-comment` body, or the findings report a review
 #              round returns). Default: standard input. At most 1 MiB.
 #   --store    a JSON Lines file of records. The extracted records are merged into it by `id`, so one

@@ -625,7 +625,7 @@ test('the lens runs the trusted installed checker with only the two SHAs and map
     $skill = packageSource('skills/mysql-patterns/SKILL.md');
     $section = installerDocsSection($skill, '## Identifier length check');
 
-    expect($section)->toContain('php <skills>/mysql-patterns/scripts/check-identifier-length.php --base <base SHA> --head <head SHA>')
+    expect($section)->toContain('~/.local/bin/ai-team mysql-identifiers --base <base SHA> --head <head SHA>')
         ->and($section)->toContain('of the loaded installation, from the project root')
         ->and($section)->toContain('never a copy in the review worktree or on the branch under review')
         ->and($section)->toContain('Pass no other value')
@@ -640,14 +640,14 @@ test('the lens runs the trusted installed checker with only the two SHAs and map
 
 test('the reviewer Bash boundary allows the checker once, with --base and --head only, on both platforms', function (): void {
     $boundary = installerDocsSection(packageSource('agents/leonardo.md'), '## Bash boundary');
-    $entry = 'run `php <skills>/mysql-patterns/scripts/check-identifier-length.php` of the loaded installation from the project root, '
+    $entry = 'run `~/.local/bin/ai-team mysql-identifiers` from the project root, '
         . 'only with `--base <SHA> --head <SHA>`';
 
     expect($boundary)->toContain($entry)
-        ->and(substr_count($boundary, 'check-identifier-length.php'))->toBe(1)
+        ->and(substr_count($boundary, 'mysql-identifiers'))->toBe(1)
         ->and($boundary)->toContain('which reads git blobs, executes nothing, and writes nothing;')
         ->and(packageSource('codex/agents/leonardo.toml'))->toContain(
-            'Run `check-identifier-length.php` below `.agents/skills/mysql-patterns/scripts/` from the loaded installation in the existing project, '
+            'Run `~/.local/bin/ai-team mysql-identifiers` from the existing project, '
             . 'only with `--base` and `--head`.',
         );
 });

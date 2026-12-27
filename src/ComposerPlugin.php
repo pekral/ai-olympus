@@ -61,7 +61,10 @@ final class ComposerPlugin implements Capable, CommandProvider, EventSubscriberI
         }
 
         self::restoreTeam();
-        Installer::run(['ai-olympus', 'install', '--force']);
+
+        if (Installer::run(['ai-olympus', 'install', '--force']) !== 0) {
+            throw new RuntimeException('AI Team could not install the Olympus profile.');
+        }
     }
 
     public static function restoreTeam(): void

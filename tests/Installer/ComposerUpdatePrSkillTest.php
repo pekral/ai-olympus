@@ -25,8 +25,8 @@ function runLockDiff(array $oldPackages, array $newPackages, array $oldDevPackag
     file_put_contents($root . '/new.lock', json_encode(['packages' => $newPackages, 'packages-dev' => $newDevPackages], JSON_THROW_ON_ERROR));
 
     $process = new Process([
-        'php',
-        dirname(__DIR__, 2) . '/skills/composer-update-pr/scripts/lock-diff.php',
+        getenv('HOME') . '/.local/bin/ai-team',
+        'lock-diff',
         $root . '/old.lock',
         $root . '/new.lock',
     ]);
@@ -196,20 +196,20 @@ test('lock-diff lists updated, added, and removed packages with the level of eac
 test('lock-diff prints no change for identical locks and exits 1 for an unreadable lock', function (): void {
     $same = runLockDiff([['name' => 'a/same', 'version' => '1.0.0']], [['name' => 'a/same', 'version' => '1.0.0']]);
     $missing = new Process([
-        'php',
-        dirname(__DIR__, 2) . '/skills/composer-update-pr/scripts/lock-diff.php',
+        getenv('HOME') . '/.local/bin/ai-team',
+        'lock-diff',
         '/nonexistent/old.lock',
         '/nonexistent/new.lock',
     ]);
     $missing->run();
-    $usage = new Process(['php', dirname(__DIR__, 2) . '/skills/composer-update-pr/scripts/lock-diff.php']);
+    $usage = new Process([getenv('HOME') . '/.local/bin/ai-team', 'lock-diff']);
     $usage->run();
 
     expect($same['output'])->toBe('{"changes":[]}')
         ->and($missing->getExitCode())->toBe(1)
         ->and($missing->getErrorOutput())->toContain('cannot read a composer.lock')
         ->and($usage->getExitCode())->toBe(1)
-        ->and($usage->getErrorOutput())->toContain('Usage: lock-diff.php');
+        ->and($usage->getErrorOutput())->toContain('Usage: ai-team lock-diff');
 });
 
 test('lock-diff reports a package whose version stays but whose source reference changes', function (): void {

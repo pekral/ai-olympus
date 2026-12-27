@@ -2,7 +2,7 @@
 # self-test-parts.sh — the one contract of a self-test that is split into independent parts. Sourced, never run.
 #
 # Why this exists
-#   A long self-test sets the wait of the CI step that runs it. scripts/run-shell-self-tests.sh runs each part of a
+#   A long self-test sets the wait of the CI step that runs it. ai-team self-tests runs each part of a
 #   split self-test as its own job, so the parts of one script run beside each other. Every split script follows the
 #   same contract, so the contract is written here once and each script only names its parts.
 #

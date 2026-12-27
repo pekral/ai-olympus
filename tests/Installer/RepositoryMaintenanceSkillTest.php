@@ -14,7 +14,7 @@ function maintenanceGit(string $root, string ...$arguments): string
  */
 function maintenancePackage(string $root, array $plan, string ...$arguments): Process
 {
-    $process = new Process(['python3', $root . '/.agents/skills/repository-maintenance/scripts/package.py', ...$arguments], $root);
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'maintenance', ...$arguments], $root);
     $process->setInput(json_encode($plan, JSON_THROW_ON_ERROR));
     $process->run();
 

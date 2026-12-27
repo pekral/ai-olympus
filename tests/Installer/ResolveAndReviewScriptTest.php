@@ -2,67 +2,42 @@
 
 declare(strict_types = 1);
 
-// The pipeline template that guarantees the canonical task-resolution order.
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh, so
-// these guards pin the script's behaviour in its source rather than running it.
+use Symfony\Component\Process\Process;
 
-test('resolve-and-review pipeline script is shipped and executable', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/scripts/resolve-and-review.sh';
+function resolutionPlan(string ...$arguments): Process
+{
+    // An empty search path makes calls to external tracker clients fail.
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'resolve-and-review', ...$arguments], env: ['PATH' => '']);
+    $process->run();
 
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
+    return $process;
+}
 
-    $content = (string) file_get_contents($script);
-    // A robust bash wrapper: fail fast on errors, unset vars, and pipe failures.
-    expect($content)->toContain('set -euo pipefail');
-});
+test(
+    'the installed pipeline prints the ordered skills without executing a tracker client',
+    function (string $input, string $tracker, string $review): void {
+        $plan = resolutionPlan($input);
+        expect($plan->getExitCode())->toBe(0);
+        expect($plan->getOutput())->toContain('Tracker    : ' . $tracker, '1. /resolve-issue ' . $input, '2. /code-review-' . $review)
+            ->toContain('3. /process-code-review <PR>', 'merge step skipped');
+        expect($plan->getOutput())->not->toContain('4. /merge-github-pr');
+        $merge = resolutionPlan('--merge', $input);
+        expect($merge->getExitCode())->toBe(0);
+        expect($merge->getOutput())->toMatch('#1\. /resolve-issue[\s\S]*2\. /code-review-[\s\S]*3\. /process-code-review[\s\S]*4\. /merge-github-pr#');
+    },
+)->with([
+    ['https://github.com/acme/a/issues/1', 'github', 'github <PR>'],
+    ['#123', 'github', 'github <PR>'],
+    ['ABC-42', 'jira', 'jira ABC-42'],
+    ['https://a.atlassian.net/browse/A-1', 'jira', 'jira https://a.atlassian.net/browse/A-1'],
+    ['https://app.bugsnag.com/a', 'bugsnag', 'bugsnag https://app.bugsnag.com/a'],
+    ['fix an upload', 'text', 'github <PR>'],
+]);
 
-test('resolve-and-review script sequences the four pipeline skills in order', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/scripts/resolve-and-review.sh');
-
-    // All three tracker-matching code-review wrappers are offered for step 2.
-    expect($content)->toContain('/code-review-github');
-    expect($content)->toContain('/code-review-jira');
-    expect($content)->toContain('/code-review-bugsnag');
-
-    // The printed plan lists the four numbered steps in the fixed order 1 -> 2 -> 3 -> 4
-    // (step 2 renders the tracker-matching wrapper via the ${cr_skill} placeholder).
-    expect($content)->toMatch('#1\. /resolve-issue[\s\S]*2\. \$\{cr_skill\}[\s\S]*3\. /process-code-review[\s\S]*4\. /merge-github-pr#');
-});
-
-test('resolve-and-review script detects the source tracker from the assignment reference', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/scripts/resolve-and-review.sh');
-
-    // The detection maps the reference to one of the four supported source kinds.
-    expect($content)->toContain('detect_tracker');
-    expect($content)->toContain('atlassian.net');
-    expect($content)->toContain('bugsnag.com');
-    expect($content)->toContain('github.com');
-});
-
-test('resolve-and-review script gates the merge step behind an opt-in --merge flag', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/scripts/resolve-and-review.sh');
-
-    // Merge is opt-in: the flag exists and the merge step is printed only when it is set.
-    expect($content)->toContain('--merge');
-    expect($content)->toContain('merge is opt-in');
-});
-
-test('resolve-and-review script is a print-only template that never invokes claude or a tracker CLI', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/scripts/resolve-and-review.sh');
-
-    // The wrapper only prints the steps; it must never run the Claude binary in
-    // headless mode, nor drive the tracker CLIs that would mutate state.
-    expect($content)->not->toContain('claude -p');
-    expect($content)->not->toContain('claude --print');
-    expect($content)->not->toContain('gh pr ');
-    expect($content)->not->toContain('gh issue ');
-    expect($content)->not->toContain('acli ');
-    // And it documents that print-only contract explicitly.
-    expect($content)->toContain('does NOT invoke');
+test('the pipeline rejects invalid invocations without printing a plan', function (): void {
+    foreach ([[], ['--merge'], ['--unknown'], ['first', 'second']] as $arguments) {
+        $result = resolutionPlan(...$arguments);
+        expect($result->getExitCode())->toBe(1);
+        expect($result->getOutput())->toBe('');
+    }
 });

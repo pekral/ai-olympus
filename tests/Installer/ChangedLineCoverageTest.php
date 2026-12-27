@@ -4,8 +4,6 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-const CHANGED_LINE_COVERAGE_SCRIPT = 'commands/_shared/changed-line-coverage.sh';
-
 /**
  * @param array<string, string> $baseFiles
  * @param array<string, string> $headFiles
@@ -53,8 +51,8 @@ function changedLineCoverageFixture(array $baseFiles, array $headFiles): array
 function changedLineCoverageRun(array $fixture): Process
 {
     $process = new Process([
-        'bash',
-        dirname(__DIR__, 2) . '/' . CHANGED_LINE_COVERAGE_SCRIPT,
+        getenv('HOME') . '/.local/bin/ai-test-checks',
+        'coverage',
         '--base',
         $fixture['base'],
         '--clover',

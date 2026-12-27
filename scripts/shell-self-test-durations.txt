@@ -1,4 +1,4 @@
-# Seconds per shell self-test job, read by scripts/run-shell-self-tests.sh to fill the CI shards.
+# Seconds per shell self-test job, read by ai-team self-tests to fill the CI shards.
 # One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
 # The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6; the two
 # check-cr-header.sh timing parts come from run 51914342016, after their bodies reach both walks again.
