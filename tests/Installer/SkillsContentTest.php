@@ -798,8 +798,9 @@ test('the installed native context command uses the matching loader', function (
 })->with(['github', 'jira', 'bugsnag']);
 
 test('Bugsnag context lists linked issues without following them into another tracker', function (): void {
-    expect(trackerContextFixture('bugsnag'))->toContain('## Linked issues', '## Latest event metadata')
-        ->not->toContain('Linked item');
+    $context = trackerContextFixture('bugsnag');
+    expect($context)->toContain('## Linked issues', '## Latest event metadata');
+    expect($context)->not->toContain('Linked item');
 });
 
 test('GitHub context-consuming skills offer ai-team issue-context', function (): void {
