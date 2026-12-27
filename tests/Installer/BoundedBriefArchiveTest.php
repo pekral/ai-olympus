@@ -47,12 +47,9 @@ test('archive lifecycle follows the same stale recovery and cleanup ownership ga
 
 test('context packing and cache helpers remain outside the bounded-brief change (issue #724)', function (): void {
     $root = dirname(__DIR__, 2);
-    $snapshot = (string) file_get_contents($root . '/commands/_shared/brief-snapshot.sh');
+    $snapshot = (string) file_get_contents($root . '/commands/_shared/orchestration/stale-run-recovery.inc');
 
     expect(file_get_contents($root . '/commands/_shared/pack-context.sh'))->not->toBeFalse()
         ->and(file_get_contents($root . '/commands/_shared/gate-context.sh'))->not->toBeFalse()
-        ->and($snapshot)->toContain('ASSIGNMENT-724')
-        ->and($snapshot)->toContain('R1-BEBOP-BODY')
-        ->and($snapshot)->toContain('R2-BEBOP-BODY')
-        ->and($snapshot)->toContain('brief-snapshot.sh: self-test passed');
+        ->and($snapshot)->toContain('~/.local/bin/ai-team brief-snapshot --brief "$BRIEF" --state "${BRIEF%.md}.snapshot-state.json"');
 });

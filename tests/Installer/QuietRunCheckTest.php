@@ -153,17 +153,11 @@ test('every quiet review path calls the check and reports its result', function 
 test('record writes its state only where review-state.sh writes its own, through one shared guard', function (): void {
     $script = quietRunCheckSource('skills/_shared/quiet-run-check.sh');
     $reviewState = quietRunCheckSource('commands/_shared/review-state.sh');
-    $guard = quietRunCheckSource('skills/_shared/state-path.sh');
 
-    expect(substr_count($script, 'problem="$(state_path_problem "$state" create)" || die "$problem" 2'))->toBe(1)
-        ->and(substr_count($script, '. "$HERE/state-path.sh"'))->toBe(1)
-        ->and(substr_count($reviewState, 'problem="$(state_path_problem "$1")" || fail 3 "$problem"'))->toBe(1)
-        ->and(substr_count($reviewState, '. "$HERE/state-path.sh"'))->toBe(1)
-        ->and($guard)->toContain('the state file is a symbolic link')
-        ->and($guard)->toContain('the state must live under .claude/run/ or .codex/run/ of the git toplevel')
-        ->and($guard)->toContain('the state file is tracked by git')
+    expect(substr_count($script, 'problem="$("$HOME/.local/bin/ai-agent-policy" state-path --create -- "$state")" || die "$problem" 2'))->toBe(1)
+        ->and(substr_count($reviewState, 'problem="$("$HOME/.local/bin/ai-agent-policy" state-path -- "$1")" || fail 3 "$problem"'))->toBe(1)
+        ->and($reviewState)->toContain('"$HOME/.local/bin/ai-agent-policy" state-display --')
         ->and($reviewState)->not->toContain('git -C "$top" ls-files --error-unmatch')
-        ->and(substr_count($guard, 'state_path_display() {'))->toBe(1)
         ->and($reviewState)->not->toContain('safe_display');
 });
 

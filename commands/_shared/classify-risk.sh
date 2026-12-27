@@ -305,8 +305,7 @@ set -euo pipefail
 PROG="${0##*/}"
 # AUTH_RE, DATA_RE, and QUEUE_RE are shared with gate-context.sh. DATA_PATH_RE is
 # the path form of DATA_RE.
-# shellcheck source=domain-vocabulary.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/domain-vocabulary.sh"
+IFS=$'\t' read -r AUTH_RE DATA_PATH_RE DATA_RE QUEUE_RE RUNNER_COLLECTED_RE TEST_RE DOC_RE TOOL_LIST_RE FORMAT_RE < <("$HOME/.local/bin/ai-team" vocabulary AUTH_RE DATA_PATH_RE DATA_RE QUEUE_RE RUNNER_COLLECTED_RE TEST_RE DOC_RE TOOL_LIST_RE FORMAT_RE) || exit 2
 
 usage() {
   cat >&2 <<'EOF'
@@ -333,7 +332,7 @@ EOF
 # so every pattern here is written in lower case and needs no case folding of
 # its own.
 
-# DOC_RE and FORMAT_RE come from domain-vocabulary.sh, which test-integrity.sh reads too.
+# DOC_RE and FORMAT_RE come from ai-team vocabulary, which test-integrity.sh reads too.
 
 PAY_RE='payment|billing|invoice|subscription|checkout|stripe|paypal|braintree|adyen|gopay|refund|pricing|currency'
 API_RE='(^|/)routes/api|(^|/)api/|api[a-z0-9_-]*controller|openapi|swagger|graphql|\.proto$'
@@ -350,11 +349,12 @@ CORE_RE="$INFRA_RE"'|serviceprovider|(^|/)bootstrap/|(^|/)routes/|kernel\.php$|(
 # assignment as unclear. The business-only headings of
 # rules/compound-engineering/assignment.md count only as a heading ('#' or bold
 # before them), so ordinary prose such as "breaks the rules" keeps the point.
+ASSIGNMENT_BUSINESS_HEADINGS_RE="$("$HOME/.local/bin/ai-team" assignment-headings)" || exit 2
 AC_RE='acceptance criteria|acceptance-criteria|expected behaviou?r|expected result|definition of done|akceptačn|očekávan|kritéria|(#|\*\*)[[:space:]]*('"$ASSIGNMENT_BUSINESS_HEADINGS_RE"')|- \[ \]'
 
 # Rollback signals of the merge-risk mode. They are matched against the lower-cased
 # added lines of a unified diff, one line at a time, in documentation and test
-# files never. DATA_PATH_RE (domain-vocabulary.sh) decides which files are migrations.
+# files never. DATA_PATH_RE (ai-team vocabulary) decides which files are migrations.
 # WRITE_RE and EFFECT_RE read PHP calls, so they run on .php files only. SQL_WRITE_RE
 # reads SQL statements, so it runs on .php files (raw DB::statement, DB::update) and
 # .sql files. Other languages carry the same
@@ -396,10 +396,10 @@ LOW_RISK_GUARD_RE='\.claude|\.codex|\.agents|settings(\.local)?\.json|permission
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 # Print the lower-cased assignment text without the parts that only quote or
-# illustrate a word (see *Assignment text* above). `strip_assignment_fences`
-# (domain-vocabulary.sh) removes the fenced blocks first and keeps an unclosed fence as text.
+# illustrate a word (see *Assignment text* above). ai-team strip-assignment-fences
+# removes the fenced blocks first and keeps an unclosed fence as text.
 assignment_prose() {
-  printf '%s\n' "$1" | strip_assignment_fences | awk '
+  printf '%s\n' "$1" | "$HOME/.local/bin/ai-team" strip-assignment-fences | awk '
     BEGIN { marker = "^(examples?|e\\.g\\.|for example|for instance|např\\.|například|příklad|ukázka)([^a-z]|$)" }
     function prose(raw,    line, title, out, rest, span) {
       if (raw ~ /^[[:space:]]*>/) { return }

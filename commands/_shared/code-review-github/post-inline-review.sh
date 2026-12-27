@@ -103,7 +103,7 @@
 #                    areas         required, 1 to 20 rows: {layer, files[], summary}; every file is a changed file of the
 #                                  pull request, and the row shows at most four of them. A row that names a test
 #                                  file is refused, unless the pull request changes only tests. A test file is what
-#                                  TEST_RE of skills/_shared/domain-vocabulary.sh matches, the one definition that
+#                                  TEST_RE of ai-team vocabulary matches, the one definition that
 #                                  commands/_shared/classify-risk.sh reads for the `tests-only` signal too
 #                    effort        required: {level 1-5, minutes 1-999}; the label (Trivial, Simple, Moderate, Complex,
 #                                  Critical) comes from the level
@@ -240,8 +240,7 @@ source "$SKILL_ROOT/_shared/github-target.sh"
 # shellcheck source=../../../skills/_shared/cr-header.sh
 source "$SKILL_ROOT/_shared/cr-header.sh"
 # The one definition of a test file (TEST_RE).
-# shellcheck source=../../../skills/_shared/domain-vocabulary.sh
-source "$SKILL_ROOT/_shared/domain-vocabulary.sh"
+TEST_RE="$("$HOME/.local/bin/ai-team" vocabulary TEST_RE)" || exit 3
 
 usage() {
   cat >&2 <<'EOF'

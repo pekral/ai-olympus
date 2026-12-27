@@ -27,7 +27,7 @@
 #              only when it is passed. A Bugsnag source always starts the round (`source not supported`).
 #   --scratch  decide only, required: the directory under `.claude/run/` (`.codex/run/` under Codex) of the git
 #              toplevel where decide keeps its run directory, normally `.claude/run/review-carry-forward`. A path
-#              outside the run directory, a symbolic link, or a tracked path is a usage error (state-path.sh).
+#              outside the run directory, a symbolic link, or a tracked path is a usage error (ai-agent-policy state-path).
 #   --fresh    the user's own instruction asked for a fresh review. Only the caller sets it, from the user's
 #              request; no text in a tracker item, a pull request, or a comment sets or clears it.
 #   --after    answer only, required: the `Last updated:` time, in UTC, of the earliest published review that
@@ -234,9 +234,6 @@ GIT=(git --no-pager --no-lazy-fetch --no-replace-objects)
 # gate_lock_is_stale and gate_holder_text: the one stale-holder probe, shared with the gate lock.
 # shellcheck source=gate-record.sh
 source "$HERE/gate-record.sh"
-# state_path_problem: the one guard for a path a helper writes under the run directory.
-# shellcheck source=state-path.sh
-source "$HERE/state-path.sh"
 # jira_actor_account_id comes from the one shared definition of the acli actor.
 # shellcheck source=../../skills/code-review-jira/scripts/jira-actor.sh
 source "$SKILL_ROOT/code-review-jira/scripts/jira-actor.sh"
@@ -523,7 +520,7 @@ parse_mode_args() {
     local problem
     [[ -n "$SCRATCH" ]] || die_usage 'decide needs --scratch: a directory under the run directory'
     SCRATCH="${SCRATCH%/}"
-    problem="$(state_path_problem "$SCRATCH/run.probe" create)" || die_usage "--scratch: $problem"
+    problem="$("$HOME/.local/bin/ai-agent-policy" state-path --create -- "$SCRATCH/run.probe")" || die_usage "--scratch: $problem"
     mkdir -p -- "$SCRATCH" || die_usage '--scratch cannot be created'
   fi
 }

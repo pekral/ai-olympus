@@ -14,7 +14,7 @@
 #                exactly those of the full walk, and no other issue is read or
 #                written. A named issue that is not open is reported as skipped.
 #                With --issue the run also derives the effort size of each issue
-#                from its body with `derive-effort.sh` and writes exactly one
+#                from its body with `ai-team derive-effort` and writes exactly one
 #                `effort:` label in the same `gh issue edit` call: the derived
 #                label is added and any other `effort:` label is removed. A
 #                failed derivation is named in the output and leaves the effort
@@ -88,7 +88,6 @@ set -euo pipefail
 # actually reaches the cap is reported, never silently truncated.
 OPEN_ISSUE_LIMIT=500
 
-DERIVE_EFFORT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/derive-effort.sh"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
 
 # Types that a title prefix can derive. `security` and `question` are topic
@@ -511,7 +510,7 @@ STUB
     '#7  bug (title) — applied: +bug +effort: small (kept the existing priority — human decision)' \
     '7|--add-label|bug|--add-label|effort: small'
 
-  # The effort size comes from derive-effort.sh on the body: a body naming six files is medium, and it
+  # The effort size comes from ai-team derive-effort on the body: a body naming six files is medium, and it
   # replaces the other effort label the issue carries. An issue that already has the derived label gets no write.
   e2e '--issue — the derived effort replaces an earlier effort label' \
     '[{"number":9,"title":"feat(core): nine","body":"Change rules/a.md, rules/b.md, rules/c.md, skills/d/SKILL.md, skills/e/SKILL.md, and tests/f.php.","labels":[{"name":"enhancement"},{"name":"priority: medium"},{"name":"effort: large"}]}]' '--issue 9' \
@@ -551,19 +550,18 @@ STUB
   E2E_LABELS=''
 
   # A failed effort derivation is named and leaves the effort labels unchanged. The copy of this script
-  # sits next to a derive-effort.sh stub that fails, so no override of the real path exists.
+  # uses an isolated package that lacks the classifier required by ai-team.
   local real_script="$script"
   local fixture="$SELF_TEST_TMP/failing"
   local scripts="$fixture/skills/github-issue-triage/scripts"
   mkdir -p "$scripts" "$fixture/skills/_shared" "$fixture/commands/_shared"
   cp "$AUDIT_TRAIL" "$fixture/commands/_shared/"
   cp "$script" "$scripts/assign-priorities.sh"
-  printf '#!/usr/bin/env bash\necho "derive-effort.sh: boom" >&2\nexit 1\n' >"$scripts/derive-effort.sh"
-  chmod +x "$scripts/assign-priorities.sh" "$scripts/derive-effort.sh"
+  chmod +x "$scripts/assign-priorities.sh"
   script="$scripts/assign-priorities.sh"
   e2e '--issue — a failed effort derivation is named and the effort label stays' \
     '[{"number":11,"title":"feat(core): eleven","body":"","labels":[{"name":"effort: large"}]}]' '--issue 11' \
-    '#11  enhancement (title) — applied: +enhancement +priority: medium (effort not derived: derive-effort.sh: boom)' \
+    '#11  enhancement (title) — applied: +enhancement +priority: medium (effort not derived: Error: missing command helper)' \
     '11|--add-label|enhancement|--add-label|priority: medium'
   script="$real_script"
 
@@ -1052,7 +1050,7 @@ while IFS= read -r -d '' number <&3 &&
     printf '%s' "$body" >"$EFFORT_FILE"
     effort_label=''
 
-    if effort_out="$("$DERIVE_EFFORT" --assignment "$EFFORT_FILE" 2>&1)"; then
+    if effort_out="$("$HOME/.local/bin/ai-team" derive-effort --origin "${BASH_SOURCE[0]}" --assignment "$EFFORT_FILE" 2>&1)"; then
       effort_label="$(sed -n 's/^label=//p' <<<"$effort_out" | head -n 1)"
     else
       priority_note="$priority_note (effort not derived: $(head -n 1 <<<"$effort_out"))"

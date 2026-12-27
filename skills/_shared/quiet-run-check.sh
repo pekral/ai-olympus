@@ -16,7 +16,7 @@
 #
 #   record  reads the state and writes it to <file> (the directory is created). Run it before the review starts.
 #           <file> must live under `.claude/run/` or `.codex/run/` of the git toplevel, must not be a symbolic
-#           link, and must not be tracked by git (the guard review-state.sh uses, from state-path.sh); any other
+#           link, and must not be tracked by git (the guard review-state.sh uses, from ai-agent-policy state-path); any other
 #           path is a usage error, exit 2, and nothing is written.
 #           The issues the pull request closes (`closingIssues[]`) are linked automatically. Pass --linked for
 #           every other tracker item the run may publish to: a JIRA key or URL, or another tracker's URL.
@@ -68,8 +68,6 @@ set -euo pipefail
 PROG="${0##*/}"
 tmp=''
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=state-path.sh
-. "$HERE/state-path.sh"
 
 # The loaders are plain variables, never read from the environment. The self-test replaces them with stubs.
 GITHUB_LOADER="$HERE/../code-review-github/scripts/load-issue.sh"
@@ -234,7 +232,7 @@ cmd_record() {
   [[ "$pr" =~ ^https?://(www\.)?github\.com/[^/]+/[^/]+/pull/[0-9]+ ]] || die "--pr must be a github.com pull request URL" 2
   require_tools
 
-  problem="$(state_path_problem "$state" create)" || die "$problem" 2
+  problem="$("$HOME/.local/bin/ai-agent-policy" state-path --create -- "$state")" || die "$problem" 2
   doc="$(snapshot "$pr" ${linked_items[@]+"${linked_items[@]}"})" || die "a read failed; no state was recorded" 4
 
   state_dir="$(dirname "$state")"

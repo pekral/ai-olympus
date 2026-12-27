@@ -166,8 +166,6 @@ set -euo pipefail
 PROG="${0##*/}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
-# shellcheck source=state-path.sh
-. "$HERE/state-path.sh"
 # shellcheck source=../../skills/_shared/review-owner-proof.sh
 . "$SKILL_ROOT/_shared/review-owner-proof.sh"
 # shellcheck source=../../skills/_shared/whole-project-proof.sh
@@ -669,31 +667,31 @@ manifest_config() {
 }
 
 # check_writable <file> — refuse a state path outside the git-ignored run directory of the git toplevel
-# (the guard `state-path.sh` shares with `quiet-run-check.sh`).
+# (the guard `ai-agent-policy state-path` shares with `quiet-run-check.sh`).
 check_writable() {
   local problem
-  problem="$(state_path_problem "$1")" || fail 3 "$problem"
+  problem="$("$HOME/.local/bin/ai-agent-policy" state-path -- "$1")" || fail 3 "$problem"
 }
 
 # Validate persisted state and a proposed replacement against the same state and finding schemas.
 validate_state() {
   local file="$1" findings="$TMP/validate-findings.jsonl" problems
-  [[ -f "$file" && -r "$file" ]] || fail 3 "the review state is missing or unreadable; the loop is not converged: $(state_path_display "$file")"
+  [[ -f "$file" && -r "$file" ]] || fail 3 "the review state is missing or unreadable; the loop is not converged: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$file")"
   if ! jq -e -s 'length == 1' "$file" >/dev/null 2>&1; then
     fail 3 "the review state is not one JSON document; the loop is not converged"
   fi
   if ! problems="$(jq -r -L "$SKILL_ROOT/_shared" "$JQ_STATE"' state_errors[]' "$file" 2>&1)"; then
-    fail 3 "the state validator failed: $(state_path_display "$problems")"
+    fail 3 "the state validator failed: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$problems")"
   fi
   if [[ -z "$problems" ]]; then
     jq -c '.findings[]' "$file" >"$findings"
     if [[ -s "$findings" ]] && ! problems="$("$SKILL_ROOT/_shared/extract-findings.sh" --validate "$findings" 2>&1 >/dev/null)"; then
-      fail 3 "the finding validator refused the state: $(state_path_display "$problems")"
+      fail 3 "the finding validator refused the state: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$problems")"
     fi
   fi
   if [[ -n "$problems" ]]; then
     while IFS= read -r line; do
-      echo "$PROG: invalid review state: $(state_path_display "$line")" >&2
+      echo "$PROG: invalid review state: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$line")" >&2
     done <<<"$problems"
     fail 3 "the review state is invalid; the loop is not converged"
   fi
@@ -736,7 +734,7 @@ read_paths() {
   if [[ "$input" == '-' ]]; then
     head -n "$MAX_CHANGED_FILES" >"$out.raw"
   else
-    [[ -f "$input" ]] || fail 3 "changed-files list not found: $(state_path_display "$input")"
+    [[ -f "$input" ]] || fail 3 "changed-files list not found: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$input")"
     head -n "$MAX_CHANGED_FILES" <"$input" >"$out.raw"
   fi
   jq -R -s -c 'split("\n") | map(gsub("[\\x00-\\x1f\\x7f]"; "") | sub("^(\\./)+"; "") | .[0:300]) | map(select(. != "" and . != ".")) | unique' "$out.raw" >"$out"
@@ -755,12 +753,12 @@ cmd_init() {
     --repo) [[ $# -ge 2 ]] || die_usage '--repo needs a value'; repo="$2"; shift 2 ;;
     --pr) [[ $# -ge 2 ]] || die_usage '--pr needs a value'; pr="$2"; shift 2 ;;
     --no-ci) no_ci=true; shift ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
-  [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die_usage "--repo must be owner/name, got: $(state_path_display "$repo")"
-  [[ "$pr" =~ ^[1-9][0-9]{0,8}$ ]] || die_usage "--pr must be a positive integer, got: $(state_path_display "$pr")"
+  [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die_usage "--repo must be owner/name, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$repo")"
+  [[ "$pr" =~ ^[1-9][0-9]{0,8}$ ]] || die_usage "--pr must be a positive integer, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$pr")"
   check_writable "$state"
 
   local config cap threshold
@@ -806,7 +804,7 @@ cmd_record() {
     --input) [[ $# -ge 2 ]] || die_usage '--input needs a value'; input="$2"; shift 2 ;;
     --changed-files) [[ $# -ge 2 ]] || die_usage '--changed-files needs a value'; changed="$2"; shift 2 ;;
     --operator-round) operator_round=true; shift ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
@@ -893,7 +891,7 @@ cmd_late() {
     case "$1" in
     --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
     --input) [[ $# -ge 2 ]] || die_usage '--input needs a value'; input="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
@@ -948,7 +946,7 @@ cmd_evaluate() {
     case "$1" in
     --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
     --final) final=true; shift ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
@@ -985,7 +983,7 @@ cmd_scope() {
     --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
     --changed-files) [[ $# -ge 2 ]] || die_usage '--changed-files needs a value'; changed="$2"; shift 2 ;;
     --numstat) [[ $# -ge 2 ]] || die_usage '--numstat needs a value'; numstat="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
@@ -1008,7 +1006,7 @@ cmd_scope() {
     if [[ "$numstat" == '-' ]]; then
       head -n "$MAX_CHANGED_FILES" >"$TMP/numstat.raw"
     else
-      [[ -f "$numstat" ]] || fail 3 "numstat list not found: $(state_path_display "$numstat")"
+      [[ -f "$numstat" ]] || fail 3 "numstat list not found: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$numstat")"
       head -n "$MAX_CHANGED_FILES" <"$numstat" >"$TMP/numstat.raw"
     fi
     lines="$(jq -R -s --slurpfile changed "$TMP/changed.json" '[split("\n")[] | select(test("\\S")) | split("\t")] as $rows
@@ -1065,7 +1063,7 @@ trusted_comment() {
   "$LOADER" "https://github.com/$repo/pull/$pr" >"$TMP/pr.json" 2>"$TMP/pr.err"
   rc=$?
   set -e
-  [[ "$rc" -eq 0 ]] || fail 4 "the comment cannot be verified: the pull request cannot be loaded ($(state_path_display "$(head -n 1 "$TMP/pr.err")")); the state is unchanged"
+  [[ "$rc" -eq 0 ]] || fail 4 "the comment cannot be verified: the pull request cannot be loaded ($("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/pr.err")")); the state is unchanged"
   verdict="$(jq -r -L "$SKILL_ROOT/_shared" --arg url "$url" --arg pattern "$pattern" --arg what "$what" --arg repo "$repo" --argjson pr "$pr" 'include "review-trust";
     if type != "object" or .kind != "pr" or .number != $pr
        or ((.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
@@ -1081,7 +1079,7 @@ trusted_comment() {
     end' "$TMP/pr.json" 2>/dev/null)" || verdict='refused:the loader payload is not JSON'
   case "$verdict" in
   trusted:OWNER | trusted:MEMBER | trusted:COLLABORATOR) printf '%s\n' "${verdict#trusted:}" ;;
-  *) fail 4 "only a trusted author $purpose: $(state_path_display "${verdict#refused:}"); the state is unchanged" ;;
+  *) fail 4 "only a trusted author $purpose: $("$HOME/.local/bin/ai-agent-policy" state-display -- "${verdict#refused:}"); the state is unchanged" ;;
   esac
 }
 
@@ -1113,7 +1111,7 @@ owner_drop_proof() {
     "$LOADER" "https://github.com/$repo/pull/$pr" >"$TMP/drop-pr.json" 2>"$TMP/drop-pr.err"
     rc=$?
     set -e
-    [[ "$rc" -eq 0 ]] || fail 4 "the owner drop cannot be verified: the pull request cannot be loaded ($(state_path_display "$(head -n 1 "$TMP/drop-pr.err")")); the state is unchanged"
+    [[ "$rc" -eq 0 ]] || fail 4 "the owner drop cannot be verified: the pull request cannot be loaded ($("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/drop-pr.err")")); the state is unchanged"
     proof="$(jq -c -e -L "$SKILL_ROOT/_shared" --arg url "$url" --arg id "$id" --arg revision "$revision" --arg repo "$repo" --argjson pr "$pr" '
       include "review-trust"; include "finding-defs";
       ("\\A[ \\t]*Disposition:[ \\t]*drop[ \\t]+" + $id + "[ \\t]+at[ \\t]+" + $revision + "[ \\t]*[-–—][ \\t]*(?<reason>[^\\r\\n\\x00-\\x1f\\x7f][^\\r\\n\\x00-\\x1f\\x7f]{0,299})[ \\t]*\\z") as $format
@@ -1130,7 +1128,7 @@ owner_drop_proof() {
           else ($matches[0].body | capture($format).reason) as $reason
             | {actor: $matches[0].author, association: $matches[0].authorAssociation, url: $url, finding_id: $id, reason: $reason, revision: $revision}
           end
-        end' "$TMP/drop-pr.json" 2>"$TMP/drop-proof.err")" || fail 4 "only one trusted owner disposition can drop a finding: $(state_path_display "$(head -n 1 "$TMP/drop-proof.err")"); the state is unchanged"
+        end' "$TMP/drop-pr.json" 2>"$TMP/drop-proof.err")" || fail 4 "only one trusted owner disposition can drop a finding: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/drop-proof.err")"); the state is unchanged"
   fi
   digest="$(jq -cS . <<<"$proof" | known_sha256)" || fail 4 'the owner-drop proof could not be digested'
   jq -c --arg digest "$digest" 'del(.body) + {proof_digest: $digest}' <<<"$proof"
@@ -1143,11 +1141,11 @@ cmd_dismiss() {
     --state) [[ $# -ge 2 ]] || die_usage '--state needs a value'; state="$2"; shift 2 ;;
     --finding) [[ $# -ge 2 ]] || die_usage '--finding needs a value'; id="$2"; shift 2 ;;
     --comment) [[ $# -ge 2 ]] || die_usage '--comment needs a value'; comment="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
-  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
+  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$id")"
   [[ "$comment" =~ $COMMENT_URL_RE ]] \
     || die_usage '--comment must be the URL of a comment on the pull request (https://github.com/<owner>/<name>/pull/<n>#issuecomment-<id>)'
   check_writable "$state"
@@ -1187,11 +1185,11 @@ cmd_discussed() {
     --comment) [[ $# -ge 2 ]] || die_usage '--comment needs a value'; comment="$2"; shift 2 ;;
     --after) [[ $# -ge 2 ]] || die_usage '--after needs a value'; after="$2"; shift 2 ;;
     --source) [[ $# -ge 2 ]] || die_usage '--source needs a value'; source="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
-  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
+  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$id")"
   [[ "$comment" =~ $DISCUSSION_COMMENT_RE ]] \
     || die_usage '--comment must be a GitHub comment URL of the pull request or a JIRA comment id'
   [[ "$after" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]] \
@@ -1221,7 +1219,7 @@ cmd_discussed() {
   rc=$?
   set -e
   if [[ "$rc" -ne 0 ]] || ! jq -e '(.url | type) == "string"' "$TMP/answer.json" >/dev/null 2>&1; then
-    fail 4 "the discussion cannot be verified: $(state_path_display "$(head -n 1 "$TMP/answer.err")"); the state is unchanged"
+    fail 4 "the discussion cannot be verified: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/answer.err")"); the state is unchanged"
   fi
 
   local config cap threshold
@@ -1259,11 +1257,11 @@ cmd_defer() {
     --url) [[ $# -ge 2 ]] || die_usage '--url needs a value'; url="$2"; shift 2 ;;
     --reason) [[ $# -ge 2 ]] || die_usage '--reason needs a value'; reason="$2"; shift 2 ;;
     --outside-assignment) outside=true; shift ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
-  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
+  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$id")"
   if [[ "$outside" == true ]]; then
     [[ -z "$url" ]] || die_usage '--outside-assignment files no sub-issue, so it takes no --url'
   else
@@ -1308,7 +1306,7 @@ cmd_owner_drop() {
     --finding) [[ $# -ge 2 ]] || die_usage '--finding needs a value'; id="$2"; shift 2 ;;
     --comment) [[ $# -ge 2 ]] || die_usage '--comment needs a value'; comment="$2"; shift 2 ;;
     --session-source) [[ $# -ge 2 ]] || die_usage '--session-source needs a value'; session_source="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   if [[ -n "$session_source" ]]; then
@@ -1747,7 +1745,7 @@ reverify_known() {
     verdict="$(known_entry_verdict "$repo" "$pr" "$head" "$entry")"
     if ! known_entry_ok "$verdict"; then
       ids="$(jq -c --arg id "$id" '. + [$id]' <<<"$ids")"
-      echo "$PROG: known point $id is open again: $(state_path_display "${verdict#refused:}")" >&2
+      echo "$PROG: known point $id is open again: $("$HOME/.local/bin/ai-agent-policy" state-display -- "${verdict#refused:}")" >&2
     fi
   done < <(jq -c '.known_points[]' "$file")
   [[ "$ids" != '[]' ]] || return 0
@@ -1917,7 +1915,7 @@ cmd_known() {
     --pr) [[ $# -ge 2 ]] || die_usage '--pr needs a value'; pr_url="$2"; shift 2 ;;
     --head) [[ $# -ge 2 ]] || die_usage '--head needs a value'; match_head="$2"; shift 2 ;;
     --record) [[ $# -ge 2 ]] || die_usage '--record needs a value'; record="$2"; shift 2 ;;
-    *) die_usage "unknown argument: $(state_path_display "$1")" ;;
+    *) die_usage "unknown argument: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$1")" ;;
     esac
   done
   [[ -n "$state" ]] || die_usage '--state is required'
@@ -1931,7 +1929,7 @@ cmd_known() {
     verify_known "$state" "$pr_url" "$match_head" "$record" "$require_converged"
     return
   fi
-  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $(state_path_display "$id")"
+  [[ "$id" =~ ^r-[0-9a-f]{16}$ ]] || die_usage "--finding must be a finding_id, got: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$id")"
   if [[ "$reopen" -eq 1 ]]; then
     [[ -z "$source$issue$covers$snapshot$owner_comment$fix_pr$fix_path$base_entry$head_entry$base_impact$head_impact" && "$referenced_owner" -eq 0 && "$inspect" -eq 0 && "$tracked" -eq 0 ]] || die_usage '--reopen takes only --state and --finding'
   else
@@ -2009,7 +2007,7 @@ cmd_known() {
       fi
     fi
     [[ "$verdict" != refused:* ]] \
-      || fail 4 "the link is not a trusted linked issue: $(state_path_display "${verdict#refused:}"); the state is unchanged"
+      || fail 4 "the link is not a trusted linked issue: $("$HOME/.local/bin/ai-agent-policy" state-display -- "${verdict#refused:}"); the state is unchanged"
     if [[ "$category" == owned-security && "$referenced_owner" -eq 0 ]]; then
       pr_diff_reach "$(jq -r '.base' <<<"$verdict")" "$head" "$(jq -r '.file' <<<"$finding")" "$(jq -r '.line // ""' <<<"$finding")" \
         || fail 4 'a security finding on a line that the pull request adds or changes, or whose reach the diff of the pull request cannot bound, always blocks'
@@ -2177,8 +2175,8 @@ self_test_part() {
   mkdir -p "$tmp/pkg/commands/_shared"
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
-  cp "$HERE"/{review-state,state-path,classify-risk,domain-vocabulary,security-view}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,state-path.sh,domain-vocabulary.sh,review-owner-proof.sh,person-match-store.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$HERE"/{review-state,classify-risk,security-view}.sh "$tmp/pkg/commands/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,review-owner-proof.sh,person-match-store.sh,known-record.sh,whole-project-proof.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
@@ -4346,5 +4344,5 @@ known) cmd_known "$@" ;;
 defer) cmd_defer "$@" ;;
 owner-drop) cmd_owner_drop "$@" ;;
 -h | --help) usage ;;
-*) die_usage "unknown command: $(state_path_display "$command")" ;;
+*) die_usage "unknown command: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$command")" ;;
 esac

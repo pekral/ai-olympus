@@ -317,18 +317,18 @@ test('the context relevance gate decides cheaply and defaults to false', functio
 
     // One vocabulary for the sensitive domains: the gate and the risk classifier source the same
     // word lists, so a word added for one verdict cannot silently miss the other.
-    $vocabulary = (string) file_get_contents($packageDir . '/skills/_shared/domain-vocabulary.sh');
     $classifier = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
 
     foreach (['AUTH_RE', 'DATA_PATH_RE', 'DATA_RE', 'QUEUE_RE'] as $name) {
         $definition = '/^' . $name . '=/m';
-        expect($vocabulary)->toMatch($definition);
+        $pattern = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', $name]))->mustRun()->getOutput();
+        expect(trim($pattern))->not->toBe('');
         expect($gate)->not->toMatch($definition);
         expect($classifier)->not->toMatch($definition);
     }
 
     foreach ([$gate, $classifier] as $script) {
-        expect($script)->toContain('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/domain-vocabulary.sh"');
+        expect($script)->toContain('"$HOME/.local/bin/ai-team" vocabulary AUTH_RE');
     }
 
     $recorder = (string) file_get_contents($packageDir . '/commands/_shared/record-metrics.sh');

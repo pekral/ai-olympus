@@ -234,10 +234,7 @@ test('the round cap and the blocking threshold come only from the default-branch
         ->toContain('DEFAULT_CAP=2')
         ->toContain('NO_CI_CAP=3')
         ->toContain('MAX_CAP=10')
-        ->toContain('problem="$(state_path_problem "$1")" || fail 3 "$problem"');
-
-    expect(reviewQualityGateFile('skills/_shared/state-path.sh'))
-        ->toContain('"$top/.claude/run/"* | "$top/.codex/run/"*) ;;');
+        ->toContain('problem="$("$HOME/.local/bin/ai-agent-policy" state-path -- "$1")" || fail 3 "$problem"');
 });
 
 test('process-code-review drives its loop through the review state and keeps comments away from the cap', function (): void {
