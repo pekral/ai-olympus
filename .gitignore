@@ -44,3 +44,15 @@ composer.lock
 build/
 
 coverage.xml
+
+# Restored by the pinned ai-team Olympus profile. Edit these in agentic-vibes/ai-team.
+/agents/*.md
+/codex/agents/*.toml
+/skills/**/*.md
+/skills/**/agents/openai.yaml
+/skills/**/schemas/*.json
+/commands/*.md
+/commands/_shared/*.inc
+/commands/_shared/artifact-templates/*.inc
+/commands/_shared/orchestration/*.inc
+/scripts/components/target/

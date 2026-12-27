@@ -227,6 +227,25 @@ require_tools() {
   done
 }
 
+# The engine owns the pure convergence decision. This adapter retains the
+# project-specific state storage, trusted tracker checks and state mutations.
+review_engine_evaluate() {
+  local state="$1" cap="$2" threshold="$3" carried="${4:-[]}" engine="$HOME/.local/bin/ai-review-engine"
+  [[ -x "$engine" ]] || fail 3 'AI Review Engine is missing; run cargo run --locked --manifest-path scripts/components/Cargo.toml'
+  printf '%s\n' "$carried" >"$TMP/review-engine-carried.json"
+  "$engine" --state "$state" --cap "$cap" --threshold "$threshold" --carried "$TMP/review-engine-carried.json" \
+    || fail 3 'AI Review Engine refused the validated review state'
+}
+
+review_engine_settle() {
+  local state="$1" cap="$2" threshold="$3" final="$4" refresh="$5" output="$6" engine="$HOME/.local/bin/ai-review-engine"
+  [[ -x "$engine" ]] || fail 3 'AI Review Engine is missing; run cargo run --locked --manifest-path scripts/components/Cargo.toml'
+  local -a args=(--state "$state" --cap "$cap" --threshold "$threshold" --settle)
+  [[ "$final" == true ]] && args+=(--final-round)
+  [[ "$refresh" == true ]] && args+=(--refresh-round)
+  "$engine" "${args[@]}" >"$output" || fail 3 'AI Review Engine refused the validated review state'
+}
+
 # The jq definitions every command shares. They are program text this script ships; no input contributes to them.
 # finding-defs.jq holds the ones extract-findings.sh shares.
 JQ_STATE=''
@@ -234,10 +253,6 @@ IFS= read -r -d '' JQ_STATE <<'EOF' || true
 include "finding-defs";
 
 def isint($v; $min): ($v | type) == "number" and ($v | floor) == $v and $v >= $min;
-# The rounds after the cap round for a security finding: they fix only the security findings.
-def security_rounds: 2;
-# A finding that two fix rounds targeted and that is still open: the orchestrator found no path, so the operator decides.
-def fix_rounds_limit: 2;
 # The escalation reasons a version before the judge wrote. They stay loadable as history: `load_state` reopens such a
 # loop, because nothing asks the operator for them any more.
 def retired_escalation_reasons: ["cap-reached-hard-blockers", "cap-reached-undeferred-blockers", "cap-spent-after-convergence"];
@@ -466,97 +481,6 @@ def state_errors:
       ]
     end;
 
-# The verdict of the state under the effective configuration. A state without a review round never converges.
-# From the cap round on, the orchestrator judges every blocking finding. A hard blocker that is not security-relevant
-# (a Critical, or a severity at or above the threshold) is never deferred: it is fixed (`fix-round`). No fixed round
-# limit applies, but a finding still open after `fix_rounds_limit` fix rounds that targeted it escalates to the operator
-# (`fix-rounds-spent`) and keeps blocking. A security finding gets up to `security_rounds` more rounds, whose fix is limited to the
-# security findings and whose review runs at full depth, and escalates to the operator when they are spent. Every
-# other blocking finding is deferrable: the orchestrator decides each one first (`deferral-required`), and what it
-# leaves open is fixed in the next round (`fix-round`). `judged` is the round whose decisions are complete.
-def verdict($cap; $threshold):
-  . as $s
-  | ([$s.deferrals[] | . as $d | select(.decision == "drop" or
-       (any($s.findings[]; .finding_id == $d.finding_id and (.splinter_provenance | IN("splinter", "leonardo-security"))) | not) or
-       (.decision == "follow-up" and .revision == $s.revision)) | .finding_id]) as $deferred
-  | [ $s.findings[] | select(is_blocking)
-      | select(is_hard($threshold) or (.finding_id as $id | $deferred | index([$id])) == null) ] as $open
-  | ($open | map(select(is_hard($threshold) and (security_blocker | not)))) as $hard
-  | ($open | map(select(security_blocker))) as $sec
-  | ($open | map(select(is_hard($threshold) | not))) as $deferrable
-  | ($open | any(($s.fix_targets // {})[.finding_id] // 0 | . >= fix_rounds_limit)) as $spent_fix
-  | (if $s.status == "escalated" then "escalated"
-     elif $s.iteration == 0 then "continue"
-     elif ($open | length) == 0 then "converged"
-     elif $s.iteration < $cap then "continue"
-     elif ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "escalated"
-     elif $spent_fix then "escalated"
-     elif ($deferrable | length) > 0 and ($s.judged // 0) != $s.iteration then "deferral-required"
-     elif ($hard | length) > 0 or ($deferrable | length) > 0 then "fix-round"
-     else "security-round" end) as $v
-  | {
-      verdict: $v,
-      escalation_reason: (if $s.status == "escalated" then $s.escalation_reason
-                          elif $v == "escalated" and ($sec | length) > 0 and $s.iteration >= $cap + security_rounds then "security-rounds-spent"
-                          elif $v == "escalated" then "fix-rounds-spent" else null end),
-      open: $open,
-      security: $sec,
-      deferrable: $deferrable
-    };
-
-def brief: {finding_id, severity, security, splinter_provenance: (.splinter_provenance // "unknown"), security_assessment: (.security_assessment // "unknown"), eligibility, status, file, line};
-
-def output($cap; $threshold; $carried):
-  . as $s
-  | verdict($cap; $threshold) as $v
-  | ($v.open | map(select(($s.fix_targets // {})[.finding_id] // 0 | . >= fix_rounds_limit))) as $fix_open
-  | {
-      verdict: $v.verdict,
-      status: $s.status,
-      escalation_reason: $s.escalation_reason,
-      iteration: $s.iteration,
-      max_iterations: $cap,
-      blocking_threshold: $threshold,
-      reason: (if $v.verdict == "converged" then "no blocking finding is left"
-               elif $v.verdict == "continue" and $s.iteration == 0 then "no review round is recorded yet"
-               elif $v.verdict == "continue" then "\($v.open | length) blocking finding(s) are left after round \($s.iteration) of \($cap)"
-               elif $v.verdict == "deferral-required" then "the round cap of \($cap) is reached; \($v.deferrable | length) blocking finding(s) are left that are neither security-relevant nor at or above the blocking threshold: the orchestrator decides each one (defer it as a follow-up, judge it outside the assignment, or leave it to be fixed), then evaluates with --final"
-               elif $v.verdict == "fix-round" then "the round cap of \($cap) is reached and \($v.open | length) blocking finding(s) are left: round \($s.iteration + 1) fixes them and is reviewed at full depth"
-               elif $v.verdict == "security-round" then "the round cap of \($cap) is reached and \($v.security | length) security finding(s) are left: round \($s.iteration + 1) of at most \($cap + security_rounds) fixes only them and is reviewed at full depth"
-               elif $s.escalation_reason == "security-rounds-spent" then "the round cap of \($cap) and the \(security_rounds) security rounds after it are spent, and \($v.security | length) security finding(s) are left: the operator decides"
-               elif $s.escalation_reason == "fix-rounds-spent" then "\($fix_open | length) blocking finding(s) are still open after \(fix_rounds_limit) fix rounds that targeted them: the orchestrator found no path, so the operator decides"
-               else "the loop is escalated" end),
-      counts: {
-        new: ($s.rounds | map(.new) | add // 0),
-        confirmed: ($s.findings | map(select(.status == "confirmed")) | length),
-        resolved: ($s.findings | map(select(.status == "resolved")) | length),
-        dismissed: ($s.findings | map(select(.status == "dismissed")) | length),
-        reopened: ($s.rounds | map(.reopened) | add // 0),
-        needs_verification: ($s.findings | map(select(.status == "needs-verification")) | length),
-        deferred: ($s.deferrals | length),
-        known: ([($s.known_points // [])[] | select(.category != "tracked-old")] | length),
-        tracked_old: ([($s.known_points // [])[] | select(.category == "tracked-old")] | length),
-        security_reported: ([$s.findings[] | select(.security and (.status == "known" or is_open))] | length),
-        security_blocking: ($v.security | length),
-        remaining_blocking: ($v.open | length)
-      },
-      rounds: ($s.rounds | map({iteration, new, resolved, reopened, remaining_blocking, verdict})),
-      blocking: ($v.open | map(brief)),
-      deferrable: ($v.deferrable | map(brief)),
-      decisions: ($s.deferrals | map(if .decision == "drop" then {finding_id, decision, actor, association, reason, url, revision, proof_digest} else {finding_id, decision, reason, url} end)),
-      carried: $carried
-    };
-
-# Apply a verdict to the state's own status. Escalation is terminal; nothing reopens an escalated loop. The final
-# evaluation of a round closes the decisions of the orchestrator: what it left open is fixed in the next round.
-def settle($cap; $threshold; $final):
-  (if $final and .status != "escalated" and verdict($cap; $threshold).verdict == "deferral-required" then .judged = .iteration else . end)
-  | verdict($cap; $threshold) as $v
-  | if .status == "escalated" then .
-    elif $v.verdict == "converged" then .status = "converged" | .escalation_reason = null
-    elif $v.verdict == "escalated" then .status = "escalated" | .escalation_reason = $v.escalation_reason
-    else .status = "open" | .escalation_reason = null end;
-
 # A first report of a finding is a new finding, and a second report with evidence confirms it.
 def lift: if . == "new" then "confirmed" else . end;
 
@@ -637,10 +561,6 @@ def reopen_known($ids):
       | .findings = (.findings | map(if .finding_id == $id then .status = $to else . end))
       | .known_points = ((.known_points // []) | map(select(.finding_id != $id))));
 
-# The entry of the last round shows its verdict after the orchestrator's comparison of that round.
-def refresh_round($cap; $threshold):
-  verdict($cap; $threshold) as $v
-  | if (.rounds | length) > 0 then .rounds[-1] |= (.remaining_blocking = ($v.open | length) | .verdict = $v.verdict) else . end;
 EOF
 
 # Merge one round into the state. Reads the state; $cur is the round's records, $changed the delta's paths or
@@ -657,8 +577,8 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
 | ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
 | (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
 | (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope
-| ($s | verdict($cap; $threshold)) as $before
-| (reduce (if $before.verdict == "fix-round" then $before.open[] else empty end) as $f
+| ($before[0]) as $before
+| (reduce (if $before.verdict == "fix-round" then $before.blocking[] else empty end) as $f
     (($s.fix_targets // {}); .[$f.finding_id] = ((.[$f.finding_id] // 0) + 1))) as $targets
 | ($s | discussed_ids) as $discussed
 | [ $cur[] | merge_reported($prev; $marks; true; $discussed) ]
@@ -679,9 +599,7 @@ IFS= read -r -d '' JQ_RECORD <<'EOF' || true
   | keep_known_points($merged; .iteration)
   | .transitions += $moves
   | . as $next
-  | verdict($cap; $threshold) as $v
-  | .rounds += [{iteration: $n, revision: $rev} + round_counts($moves; $next) + {remaining_blocking: ($v.open | length), verdict: $v.verdict}]
-  | settle($cap; $threshold; false)
+  | .rounds += [{iteration: $n, revision: $rev} + round_counts($moves; $next) + {remaining_blocking: 0, verdict: "continue"}]
   | {state: ., carried: ($merged | map(select(.carried) | .rec.finding_id))}
 EOF
 
@@ -706,7 +624,6 @@ IFS= read -r -d '' JQ_LATE <<'EOF' || true
 | keep_known_points($merged; .iteration)
 | .transitions += $moves
 | . as $next
-| verdict($cap; $threshold) as $v
 | round_counts($moves; $next) as $c
 | .rounds[-1] |= (
     .new += $c.new
@@ -714,9 +631,8 @@ IFS= read -r -d '' JQ_LATE <<'EOF' || true
     | .confirmed = $c.confirmed
     | .dismissed = $c.dismissed
     | .needs_verification = $c.needs_verification
-    | .remaining_blocking = ($v.open | length)
-    | .verdict = $v.verdict)
-| settle($cap; $threshold; false)
+    | .remaining_blocking = 0
+    | .verdict = "continue")
 EOF
 
 # effective_config [<state file>] — the round cap and the blocking threshold of the default-branch manifest, as
@@ -916,7 +832,7 @@ cmd_record() {
     # round, or the round of a loop that converged and then changed. While the orchestrator has still to decide the
     # deferrable findings of the last round, no round starts. The verdict decides it, never the caller.
     local current
-    current="$(jq -r -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' verdict($cap; $threshold).verdict' "$TMP/state.json")"
+    current="$(review_engine_evaluate "$TMP/state.json" "$cap" "$threshold" | jq -r '.verdict')"
     [[ "$current" == 'security-round' || "$current" == 'fix-round' ]] \
       || fail 5 "the round cap of $cap is reached and the verdict is $current, not fix-round or security-round; decide the deferrable findings and run evaluate --final first"
   fi
@@ -960,15 +876,16 @@ cmd_record() {
     paths="$(cat "$TMP/changed.json")"
   fi
 
-  jq -c -s -L "$SKILL_ROOT/_shared" --slurpfile s "$TMP/state.json" --argjson changed "$paths" \
+  review_engine_evaluate "$TMP/state.json" "$cap" "$threshold" >"$TMP/before.json"
+  jq -c -s -L "$SKILL_ROOT/_shared" --slurpfile s "$TMP/state.json" --slurpfile before "$TMP/before.json" --argjson changed "$paths" \
     --arg rev "$(jq -r '.revision' "$TMP/header.json")" --arg time "$(jq -r '.time' "$TMP/header.json")" \
     --argjson cap "$cap" --arg threshold "$threshold" \
     "$JQ_STATE"$'\n'". as \$cur | \$s[0] | $JQ_RECORD" "$TMP/round.jsonl" >"$TMP/merged.json"
   jq -c --argjson cap "$cap" '.state | .max_iterations = $cap' "$TMP/merged.json" \
     | jq -c --arg t "$threshold" '.blocking_threshold = $t' >"$TMP/next.json"
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" --argjson carried "$(jq -c '.carried' "$TMP/merged.json")" \
-    "$JQ_STATE"' output($cap; $threshold; $carried)' "$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false true "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold" "$(jq -c '.carried' "$TMP/merged.json")"
 }
 
 cmd_late() {
@@ -1021,8 +938,9 @@ cmd_late() {
   jq -c -s -L "$SKILL_ROOT/_shared" --slurpfile s "$TMP/state.json" --argjson cap "$cap" --arg threshold "$threshold" \
     "$JQ_STATE"$'\n'". as \$cur | \$s[0] | $JQ_LATE" "$TMP/round.jsonl" >"$TMP/next.json"
   jq -c --argjson cap "$cap" --arg t "$threshold" '.max_iterations = $cap | .blocking_threshold = $t' "$TMP/next.json" >"$TMP/next2.json"
-  write_state "$TMP/next2.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next2.json"
+  review_engine_settle "$TMP/next2.json" "$cap" "$threshold" false true "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 cmd_evaluate() {
@@ -1052,14 +970,13 @@ cmd_evaluate() {
   fi
   if [[ "$final" == true ]]; then
     check_writable "$state"
-    jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' settle($cap; $threshold; true)' \
-      "$TMP/state.json" >"$TMP/next.json"
+    review_engine_settle "$TMP/state.json" "$cap" "$threshold" true false "$TMP/next.json"
     if ! cmp -s <(jq -c . "$TMP/state.json") "$TMP/next.json"; then
       write_state "$TMP/next.json" "$state"
     fi
     cp "$TMP/next.json" "$TMP/state.json"
   fi
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/state.json"
+  review_engine_evaluate "$TMP/state.json" "$cap" "$threshold"
 }
 
 cmd_scope() {
@@ -1253,13 +1170,13 @@ cmd_dismiss() {
   config="$(effective_config "$TMP/state.json")"
   cap="${config%% *}"
   threshold="${config#* }"
-  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg actor "trusted:$association" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg actor "trusted:$association" "$JQ_STATE"'
     (.findings[] | select(.finding_id == $id)) as $f
     | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "dismissed", actor: $actor}]
-    | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))
-    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+    | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))' "$TMP/state.json" >"$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false false "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 cmd_discussed() {
@@ -1312,13 +1229,13 @@ cmd_discussed() {
   config="$(effective_config "$TMP/state.json")"
   cap="${config%% *}"
   threshold="${config#* }"
-  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" "$JQ_STATE"'
     (.findings[] | select(.finding_id == $id)) as $f
     | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "dismissed", actor: "discussed"}]
-    | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))
-    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+    | .findings = (.findings | map(if .finding_id == $id then .status = "dismissed" else . end))' "$TMP/state.json" >"$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false false "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 # Verify the filed issue through the canonical loader at the recording and merge boundaries.
@@ -1364,8 +1281,8 @@ cmd_defer() {
   cap="${config%% *}"
   threshold="${config#* }"
   [[ "$(jq -r '.iteration' "$TMP/state.json")" -ge "$cap" ]] || fail 4 "a finding is deferred only at the cap round ($cap)"
-  jq -e -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
-    verdict($cap; $threshold).deferrable | any(.finding_id == $id)' "$TMP/state.json" >/dev/null \
+  review_engine_evaluate "$TMP/state.json" "$cap" "$threshold" >"$TMP/decision.json"
+  jq -e --arg id "$id" '.deferrable | any(.finding_id == $id)' "$TMP/decision.json" >/dev/null \
     || fail 4 "finding $id is not deferrable: it requires reassessment, is blocking, or is at or above the blocking threshold"
   local filing_revision=''
   if jq -e --arg id "$id" 'any(.findings[]; .finding_id == $id and (.splinter_provenance | IN("splinter", "leonardo-security")))' "$TMP/state.json" >/dev/null; then
@@ -1374,13 +1291,12 @@ cmd_defer() {
     fi
     filing_revision="$(jq -er '.revision | select(test("^[0-9a-f]{40}$"))' "$TMP/state.json")" || fail 4 'filing requires an exact head'
   fi
-  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg url "$url" --arg reason "$reason" --argjson outside "$outside" --arg filing_revision "$filing_revision" \
-    --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg url "$url" --arg reason "$reason" --argjson outside "$outside" --arg filing_revision "$filing_revision" "$JQ_STATE"'
     .deferrals += [{finding_id: $id, decision: (if $outside then "outside-assignment" else "follow-up" end), reason: $reason,
-                    url: (if $outside then null else $url end)} + (if $filing_revision != "" then {revision:$filing_revision} else {} end)]
-    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+                    url: (if $outside then null else $url end)} + (if $filing_revision != "" then {revision:$filing_revision} else {} end)]' "$TMP/state.json" >"$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false false "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 # owner-drop is intentionally narrower than ordinary cap-round autonomy: it needs
@@ -1411,21 +1327,20 @@ cmd_owner_drop() {
   local config cap threshold proof
   config="$(effective_config "$TMP/state.json")"; cap="${config%% *}"; threshold="${config#* }"
   [[ "$(jq -r '.iteration' "$TMP/state.json")" -ge "$cap" ]] || fail 4 "an owner drop is allowed only at the cap round ($cap)"
-  jq -e -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
-    verdict($cap; $threshold).deferrable | any(.finding_id == $id)' "$TMP/state.json" >/dev/null \
+  review_engine_evaluate "$TMP/state.json" "$cap" "$threshold" >"$TMP/decision.json"
+  jq -e --arg id "$id" '.deferrable | any(.finding_id == $id)' "$TMP/decision.json" >/dev/null \
     || fail 4 "finding $id is not an eligible fully assessed non-security Moderate"
   proof="$(owner_drop_proof "$comment" "$id" "$(jq -r '.revision' "$TMP/state.json")" "$state")"
-  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson proof "$proof" \
-    --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+  jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson proof "$proof" "$JQ_STATE"'
     (.findings[] | select(.finding_id == $id)) as $f
     | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: $f.status, decision: "drop",
                         actor: $proof.actor, association: $proof.association, url: $proof.url, reason: $proof.reason,
                         revision: $proof.revision, proof_digest: $proof.proof_digest}]
     | .deferrals += [{finding_id: $id, decision: "drop", actor: $proof.actor, association: $proof.association,
-                      url: $proof.url, reason: $proof.reason, revision: $proof.revision, proof_digest: $proof.proof_digest}]
-    | settle($cap; $threshold; false)' "$TMP/state.json" >"$TMP/next.json"
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+                      url: $proof.url, reason: $proof.reason, revision: $proof.revision, proof_digest: $proof.proof_digest}]' "$TMP/state.json" >"$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false false "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 # The shapes of a task and of a linked issue. A GitHub URL captures the repository, a JIRA key its project, and a
@@ -1837,9 +1752,11 @@ reverify_known() {
     fi
   done < <(jq -c '.known_points[]' "$file")
   [[ "$ids" != '[]' ]] || return 0
-  jq -c -L "$SKILL_ROOT/_shared" --argjson ids "$ids" --argjson cap "$cap" --arg threshold "$threshold" --argjson current "$current" "$JQ_STATE"'
-    reopen_known($ids) | settle($cap; $threshold; false) | if $current then refresh_round($cap; $threshold) else . end' \
-    "$file" >"$file.reverified"
+  jq -c -L "$SKILL_ROOT/_shared" --argjson ids "$ids" "$JQ_STATE"'reopen_known($ids)' "$file" >"$file.reverified"
+  if [[ "$current" == true ]]; then
+    review_engine_settle "$file.reverified" "$cap" "$threshold" false true "$file.settled"
+    mv -f "$file.settled" "$file.reverified"
+  fi
   mv -f "$file.reverified" "$file"
 }
 
@@ -1908,7 +1825,8 @@ verify_known() {
     ([$after[0].findings[]|select(.status=="known")|.finding_id]|sort)' >/dev/null ||
     fail 4 'a previously known point requires a new assessment'
   if [[ "$5" == true ]]; then
-    jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' verdict(.max_iterations; .blocking_threshold).verdict == "converged"' "$TMP/state.json" >/dev/null ||
+    review_engine_evaluate "$TMP/state.json" "$(jq -r '.max_iterations' "$TMP/state.json")" "$(jq -r '.blocking_threshold' "$TMP/state.json")" >"$TMP/convergence.json"
+    jq -e '.verdict == "converged"' "$TMP/convergence.json" >/dev/null ||
       fail 4 'a finding requires reassessment or remains blocking; the merge is refused'
   fi
   head="$(jq -r '.revision' "$TMP/state.json")"
@@ -2055,8 +1973,7 @@ cmd_known() {
   threshold="${config#* }"
   if [[ "$reopen" -eq 1 ]]; then
     jq -e '.status == "known"' <<<"$finding" >/dev/null || fail 4 "finding $id is not a known point; the status is unchanged"
-    jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
-      reopen_known([$id]) | settle($cap; $threshold; false) | refresh_round($cap; $threshold)' "$TMP/state.json" >"$TMP/next.json"
+    jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" "$JQ_STATE"'reopen_known([$id])' "$TMP/state.json" >"$TMP/next.json"
   else
     jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
       || fail 4 "finding $id is not open; the status is unchanged"
@@ -2106,7 +2023,7 @@ cmd_known() {
       || fail 4 'the tracker evidence changed since inspection; compare the current text again'
     jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" --arg source "$source" --arg url "$issue" --arg covers "$covers" \
       --arg category "$category" --argjson proof "$verdict" --argjson scan "$scan" --argjson referenced "$referenced_owner" \
-      --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"'
+      "$JQ_STATE"'
       (.findings[] | select(.finding_id == $id)) as $f
       | .transitions += [{iteration: .iteration, finding_id: $id, from: $f.status, to: "known", actor: "orchestrator"}]
       | .findings = (.findings | map(if .finding_id == $id then .status = "known" else . end))
@@ -2115,11 +2032,11 @@ cmd_known() {
                category: $category, iteration: .iteration, digest: $proof.digest, head: $proof.head, base: $proof.base,
                owner: $proof.owner, scan: $scan}
              | if $referenced == 1 then . + {owner_comment: $proof.owner_comment, owner_content_digest: $proof.owner_content_digest, fix_pr: $proof.fix_pr, fix_path: $proof.fix_path,
-                 missing_native_link: $proof.missing_native_link, reach: $proof.reach, fix: $proof.fix} else . end)])
-      | settle($cap; $threshold; false) | refresh_round($cap; $threshold)' "$TMP/state.json" >"$TMP/next.json"
+                 missing_native_link: $proof.missing_native_link, reach: $proof.reach, fix: $proof.fix} else . end)])' "$TMP/state.json" >"$TMP/next.json"
   fi
-  write_state "$TMP/next.json" "$state"
-  jq -c -L "$SKILL_ROOT/_shared" --argjson cap "$cap" --arg threshold "$threshold" "$JQ_STATE"' output($cap; $threshold; [])' "$TMP/next.json"
+  review_engine_settle "$TMP/next.json" "$cap" "$threshold" false true "$TMP/settled.json"
+  write_state "$TMP/settled.json" "$state"
+  review_engine_evaluate "$TMP/settled.json" "$cap" "$threshold"
 }
 
 # The independent parts of the self-test, in the order they run. skills/_shared/self-test-parts.sh owns the contract:

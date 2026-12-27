@@ -21,6 +21,11 @@ final class OlympusCommand extends BaseCommand
                 $arguments = $input->getArgument('arguments');
 
                 $argv = ['ai-olympus', ...$arguments];
+
+                if ((InstallerPath::normalizeCliArguments($argv)[1] ?? null) === 'install') {
+                    ComposerPlugin::restoreTeam();
+                }
+
                 $status = Installer::run($argv);
 
                 if ($status === 0 && (InstallerPath::normalizeCliArguments($argv)[1] ?? null) === 'install') {

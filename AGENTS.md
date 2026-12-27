@@ -10,6 +10,8 @@ AI Olympus integrates and tests the Agentic Vibes components. Krang orchestrates
 
 Use `<commands>/_shared/agentic-vibes.sh` for setup, contract bundles and replay. Preserve the revision, plan and runner observations across handoffs. Run `bash tests/Installer/agentic-vibes.sh` after changing component boundaries. Replay evidence never authorizes publication or merge.
 
+The authoritative team profile lives in `agentic-vibes/ai-team/profiles/olympus`. Restore it with `cargo run --locked --manifest-path scripts/components/Cargo.toml` from a trusted checkout. Never edit generated role, skill or workflow files in Olympus. Implement shared logic in Rust in the owning Agentic Vibes repository, verify parity, update the pinned revision and remove the replaced implementation from Olympus. Never add a second implementation as a fallback.
+
 ## Codex integration
 
 - Before changing files, inspect `.codex/rules/` and read every rule whose `paths` frontmatter matches the files in scope. Rules without `paths` apply to every task.
