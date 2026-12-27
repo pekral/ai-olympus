@@ -127,7 +127,7 @@ By default, the Composer plugin does **not** auto-install rules on `composer ins
 
 If you prefer manual control, call `composer olympus -- install --force` with the desired flags in both your Composer `post-install-cmd` and `post-update-cmd` scripts. A project that runs it only in `post-update-cmd` keeps the old installed copy after a `git pull` and a `composer install`.
 
-Every public command starts with `check-install-current.sh`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte. When they differ, the command stops before it reads a workflow file and names the repair command `composer olympus -- install --force`.
+Every public command starts with `~/.local/bin/ai-team install-current --commands <commands>`. It compares the installed command tree (`.claude/commands`, `.claude/command-support`, `.codex/commands`) with `vendor/pekral/ai-olympus` byte for byte. When they differ, the command stops before it reads a workflow file and names the repair command `composer olympus -- install --force`.
 
 ## Project manifest
 

@@ -359,7 +359,7 @@ SHIM
       bash "$HERE/upload-review-asset.sh" "$@" 2>"$base/err")
   }
   local test_digest approval evidence="$repo/.claude/run/demo.screenshot-evidence.json" canonical="$base/canonical.png"
-  php "$HERE/../../_shared/sanitize-png.php" "$png" "$canonical" 2>/dev/null
+  "$HOME/.local/bin/ai-agent-policy" sanitize-png "$png" "$canonical" 2>/dev/null
   test_digest="$(shasum -a 256 <"$canonical" | cut -d' ' -f1)"
   jq -n --arg pr "$pr" --arg head "$head" --arg id "$finding" --arg file "$png" --arg digest "$test_digest" '
     {target:$pr,reviewed_head:$head,captures:[{finding_id:$id,state:"head",file:$file,sha256:$digest,revision:$head,

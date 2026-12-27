@@ -51,7 +51,7 @@ test('the capture is the whole visible page, marked and never cropped', function
     $reference = defectShotRead('skills/interactive-testing/references/defect-screenshots.md');
 
     expect($reference)->toContain('**The capture is the whole visible page.**')
-        ->and($reference)->toContain('php <skills>/_shared/mark-defect.php');
+        ->and($reference)->toContain('~/.local/bin/ai-team mark-defect');
 });
 
 test('the walkthrough keeps its own test values visible and withholds a crop containing credentials', function (): void {

@@ -2828,7 +2828,7 @@ REPORT
   local POST_RUNS="$tmp/reproducer-runs.json"
   jq -n --argjson public "$f_shot_a" --argjson withheld "$f_shot_priv" '[$public,$withheld | {finding_id,reproducer,exit_code:1,output:"Expected true, got false"}]' >"$POST_RUNS"
   shot_evidence="$shotrepo/.claude/run/demo.screenshot-evidence.json"
-  php "$SKILL_ROOT/_shared/sanitize-png.php" "$shot_png" "$canonical" 2>/dev/null
+  "$HOME/.local/bin/ai-agent-policy" sanitize-png "$shot_png" "$canonical" 2>/dev/null
   shot_digest="$(shasum -a 256 <"$canonical" | cut -d' ' -f1)"
   jq -n --arg head "$sha" --arg id "$shot_id" --arg digest "$shot_digest" --arg dir "$shotrepo/.claude/run/demo.artifacts" '
     {target:"https://github.com/o/r/pull/7",reviewed_head:$head,captures: [

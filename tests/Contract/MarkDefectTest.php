@@ -6,7 +6,7 @@ use Symfony\Component\Process\Process;
 
 function markDefectRun(string $capture, string $output, string $box, string $label): Process
 {
-    $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/skills/_shared/mark-defect.php', $capture, $output, $box, $label]);
+    $process = new Process([TEST_AI_TEAM_BINARY, 'mark-defect', $capture, $output, $box, $label]);
     $process->run();
 
     return $process;

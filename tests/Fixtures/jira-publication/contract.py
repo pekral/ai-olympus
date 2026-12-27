@@ -335,7 +335,7 @@ def build_review(root, captured, legacy, *, include_baseline=True, tweak=None):
         raw.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
                         + chunk(b"IDAT", zlib.compress(bytes([0, index, 100, 225, 24, 56, 78]))) + chunk(b"IEND", b""))
         image = artifact / f"{step.lower()}-{state}.png"
-        subprocess.run(["php", str(SHARED / "sanitize-png.php"), str(raw), str(image)], capture_output=True, check=True)
+        subprocess.run([str(Path.home() / ".local/bin/ai-agent-policy"), "sanitize-png", str(raw), str(image)], capture_output=True, check=True)
         fid = findings[step]
         entry = dict(file=str(image), finding_id=fid, finding_type="bug", state=state, do_not_file_publicly=False)
         observed, observed_review = SENTENCES[(step, state)]

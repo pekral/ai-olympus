@@ -754,14 +754,14 @@ ti_scan_png_fixture() {
   for path in "$old" "$new"; do
     [[ "$path" =~ (^|/)([Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]|[Gg][Oo][Ll][Dd][Ee][Nn][Ss]|[Ss][Nn][Aa][Pp][Ss][Hh][Oo][Tt][Ss])/.+[.]png$ && ! "$path" =~ $RUNNER_COLLECTED_RE ]] || return 1
   done
-  command -v php >/dev/null 2>&1 || return 1
+  command -v "$HOME/.local/bin/ai-agent-policy" >/dev/null 2>&1 || return 1
   directory="$(mktemp -d "$TI_TMP/png.XXXXXX")" || return 1
   local refs=("$TI_SCAN_BASE" "$TI_SCAN_HEAD") paths=("$old" "$new")
   for index in 0 1; do
     mode="$(GIT_LITERAL_PATHSPECS=1 git ls-tree "${refs[index]}" -- "${paths[index]}" 2>/dev/null)" || return 1
     [[ "${mode%% *}" == 100644 ]] || return 1
     if ! git show "${refs[index]}:${paths[index]}" 2>/dev/null \
-      | php "$TI_DIR/sanitize-png.php" php://stdin "$directory/$index.png" >/dev/null 2>&1; then
+      | "$HOME/.local/bin/ai-agent-policy" sanitize-png - "$directory/$index.png" >/dev/null 2>&1; then
       return 1
     fi
   done
