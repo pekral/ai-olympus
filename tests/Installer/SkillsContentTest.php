@@ -594,22 +594,21 @@ test('github-consuming skills route context loading through load-issue.sh', func
     }
 });
 
-test('tracker skills use the installed comment projector', function (string $tracker): void {
+test('tracker skills use the installed comment projector', function (string $tracker, string $key, string $value): void {
     $skill = packageSource('skills/code-review-' . $tracker . '/SKILL.md');
     expect($skill)->toContain('~/.local/bin/ai-team comments ' . $tracker);
 
     $process = new Process([getenv('HOME') . '/.local/bin/ai-team', 'comments', $tracker]);
     $process->setInput('{"comments":[{"body":"č🙂\n","id":"42","email":"a@example.test","url":"link"}]}');
     $process->mustRun();
-    $field = match ($tracker) {
-        'github' => ['url' => 'link'],
-        'jira' => ['id' => '42'],
-        'bugsnag' => ['email' => 'a@example.test'],
-    };
     $rows = json_decode($process->getOutput(), associative: true, flags: JSON_THROW_ON_ERROR);
     assert(is_array($rows));
-    expect($rows[0])->toMatchArray($field + ['index' => 0, 'charCount' => 3, 'lineCount' => 2]);
-})->with(['github', 'jira', 'bugsnag']);
+    expect($rows[0])->toMatchArray([$key => $value, 'index' => 0, 'charCount' => 3, 'lineCount' => 2]);
+})->with([
+    ['github', 'url', 'link'],
+    ['jira', 'id', '42'],
+    ['bugsnag', 'email', 'a@example.test'],
+]);
 
 test('new JIRA agent scripts are shipped, executable, and documented', function (): void {
     $packageDir = dirname(__DIR__, 2);
