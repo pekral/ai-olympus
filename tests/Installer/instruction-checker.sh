@@ -1,7 +1,7 @@
 #!/bin/sh
 # Exercise the installer from an isolated checkout with a local download fixture.
 set -eu
-installer="$PWD/install-instruction-checker.sh"
+installer="$HOME/.local/bin/ai-team"
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 cd "$sandbox"
@@ -23,7 +23,7 @@ echo "ai-instruction-checker wrong-version"
 SH
 
 reject() {
-    if sh "$1" --replace >log 2>&1; then
+    if "$1" project-tools ai-instruction-checker --replace >log 2>&1; then
         echo "Unexpected installation success" >&2
         exit 1
     fi
@@ -38,24 +38,15 @@ reject "$installer" 'Binary SHA-256 mismatch.'
 test -f downloaded
 test ! -e executed
 
-# Pin the harmless fixture in a test copy to reach the version check.
-if command -v sha256sum >/dev/null 2>&1; then
-    digest=$(sha256sum fixture)
-else
-    digest=$(shasum -a 256 fixture)
-fi
-sed "s/expected=[a-f0-9]*/expected=${digest%% *}/" "$installer" > test-installer.sh
-reject test-installer.sh 'Unexpected CLI version.'
-test -f executed
-
+# The native CLI version rejection test lives in ai-team::project_tools.
 rm downloaded "$dest"
 cp original "$dest"
-if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+if "$installer" project-tools ai-instruction-checker --ensure >log 2>&1; then exit 1; fi
 grep -F 'Refusing to overwrite' log
 cmp original "$dest"
 test ! -e downloaded
 rm "$dest"
-if COMPOSER_DISABLE_NETWORK=1 sh "$installer" --ensure >log 2>&1; then exit 1; fi
+if COMPOSER_DISABLE_NETWORK=1 "$installer" project-tools ai-instruction-checker --ensure >log 2>&1; then exit 1; fi
 grep -F 'Composer disabled network access' log
 test ! -e downloaded
 (
@@ -67,17 +58,17 @@ test ! -e downloaded
     echo private >.tools/ai-instruction-checker
     cp ../fixture .
     for _ in 1 2; do
-        if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+        if "$installer" project-tools ai-instruction-checker --ensure >log 2>&1; then exit 1; fi
         grep -F 'Ignore ./.tools/ai-instruction-checker before installation.' log
         if git check-ignore -q .tools/ai-code-graph; then exit 1; fi
         grep -qx private .tools/ai-code-graph
         grep -qx private .tools/ai-instruction-checker
     done
     rm .tools/ai-code-graph
-    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    if "$installer" project-tools ai-instruction-checker --ensure >log 2>&1; then exit 1; fi
     git check-ignore -q .tools/ai-code-graph
     rm .tools/ai-instruction-checker
-    if sh "$installer" --ensure >log 2>&1; then exit 1; fi
+    if "$installer" project-tools ai-instruction-checker --ensure >log 2>&1; then exit 1; fi
     grep -F 'Binary SHA-256 mismatch.' log
     git check-ignore -q .tools/ai-instruction-checker
 )

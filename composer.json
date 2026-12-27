@@ -197,8 +197,8 @@
       "echo \"✅ All fixes completed!\""
     ],
     "instruction-check": [
-      "sh install-instruction-checker.sh --ensure",
-      "test \"$(./.tools/ai-instruction-checker --version)\" = \"ai-instruction-checker 0.2.0\" || { echo \"Run sh install-instruction-checker.sh --replace to upgrade AI Instruction Checker.\" >&2; exit 1; }",
+      "~/.local/bin/ai-team project-tools ai-instruction-checker --ensure",
+      "test \"$(./.tools/ai-instruction-checker --version)\" = \"ai-instruction-checker 0.2.0\" || { echo \"Run ~/.local/bin/ai-team project-tools ai-instruction-checker --replace to upgrade AI Instruction Checker.\" >&2; exit 1; }",
       "./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github"
     ],
     "olympus": "Pekral\\AiOlympus\\OlympusCommand",
@@ -240,8 +240,8 @@
       "if ! command -v shellcheck > /dev/null 2>&1; then echo '⏭️  shellcheck is not installed locally — skipped here; the CI step enforces it.'; exit 0; fi; git ls-files -z '*.sh' | xargs -0 -P 4 -n 8 shellcheck -x -P SCRIPTDIR"
     ],
     "skill-check": [
-      "sh install-skill-checker.sh --ensure",
-      "test \"$(./.tools/skill-checker --version)\" = \"skill-checker 0.1.0\" || { echo \"Run sh install-skill-checker.sh --replace to upgrade Skill Checker.\" >&2; exit 1; }",
+      "~/.local/bin/ai-team project-tools skill-checker --ensure",
+      "test \"$(./.tools/skill-checker --version)\" = \"skill-checker 0.1.0\" || { echo \"Run ~/.local/bin/ai-team project-tools skill-checker --replace to upgrade Skill Checker.\" >&2; exit 1; }",
       "./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/"
     ],
     "test-redundancy": [

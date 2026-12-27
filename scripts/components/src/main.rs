@@ -3,7 +3,11 @@ use std::{env, io, path::PathBuf, process::Command};
 
 const TOOLS: &[(&str, &str)] = &[
     ("ai-test-checks", "5180795a3a29ebc436f73cd7e3c51ac54735584e"),
-    ("ai-team", "492a1fe831128ab164c7eff3bc8f0e9a827c865b"),
+    (
+        "ai-agent-metrics",
+        "ecb1e4966ffe3e98ec11d83be2da04215ddac973",
+    ),
+    ("ai-team", "1fe9ab5438a7685152354d6038eea9a49fce8ce4"),
     (
         "ai-agent-policy",
         "d18579189b05cdf1af524ab94534c53dcb8e3870",
@@ -28,14 +32,28 @@ fn main() -> io::Result<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let local = env::home_dir()
+    let tools_only = env::args().nth(1).as_deref() == Some("--project-tools");
+    let local = ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(env::var_os)
+        .find(|path| !path.is_empty())
+        .map(PathBuf::from)
         .ok_or_else(|| io::Error::other("missing home"))?
         .join(".local");
     let offline = env::var("COMPOSER_DISABLE_NETWORK").is_ok_and(|s| s == "1");
     for &(name, revision) in TOOLS {
+        if tools_only && !matches!(name, "ai-team" | "ai-agent-metrics") {
+            continue;
+        }
         let repository = match name {
             "ai-test-checks" => "ai-test-integrity",
             _ => name,
+        };
+        // Keep this source build separate from the release managed by ai-team.
+        let install_root = if name == "ai-agent-metrics" {
+            local.join("share/ai-olympus")
+        } else {
+            local.clone()
         };
         let mut cargo = Command::new(env!("CARGO"));
         cargo
@@ -49,14 +67,30 @@ fn main() -> io::Result<()> {
                 revision,
                 "--root",
             ])
-            .arg(&local)
+            .arg(&install_root)
             .arg(name);
         if offline {
             cargo.arg("--offline");
         }
         run(&mut cargo)?;
     }
-    run(Command::new(local.join("bin/ai-team"))
-        .arg("olympus")
-        .arg(&root))
+    let team = local.join("bin/ai-team");
+    if tools_only {
+        let mut failed = false;
+        for (name, mode) in [
+            ("ai-instruction-checker", "--ensure"),
+            ("context", "ensure"),
+            ("skill-checker", "--ensure"),
+        ] {
+            if let Err(error) = run(Command::new(&team).args(["project-tools", name, mode])) {
+                eprintln!("{name} unavailable: {error}");
+                failed = true;
+            }
+        }
+        if failed {
+            return Err(io::Error::other("Some project tools were unavailable."));
+        }
+        return Ok(());
+    }
+    run(Command::new(team).arg("olympus").arg(&root))
 }

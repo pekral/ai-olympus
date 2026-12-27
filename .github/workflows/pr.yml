@@ -96,7 +96,7 @@ jobs:
           "$HOME/.local/bin/ai-team" olympus . --check
           "$HOME/.local/bin/ai-team" list | jq -e '[.[] | select(.role == "orchestrator") | .name] == ["krang"]'
           test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
-          sh install-skill-checker.sh
+          ~/.local/bin/ai-team project-tools skill-checker
           bash tests/Installer/agentic-vibes.sh
           bash tests/Installer/agent-policy-parity.sh
 
@@ -170,7 +170,7 @@ jobs:
       - name: Verify safe Skill Checker upgrades
         run: sh tests/Installer/skill-checker.sh
       - name: Install project-local Skill Checker
-        run: sh install-skill-checker.sh
+        run: ~/.local/bin/ai-team project-tools skill-checker
       - name: Verify installed Skill Checker
         run: test "$(./.tools/skill-checker --version)" = "skill-checker 0.1.0"
       - name: Check skills
@@ -192,7 +192,7 @@ jobs:
       - name: Test installer rejection paths offline
         run: sh tests/Installer/instruction-checker.sh
       - name: Install project-local AI Instruction Checker
-        run: sh install-instruction-checker.sh
+        run: ~/.local/bin/ai-team project-tools ai-instruction-checker
       - name: Verify installed AI Instruction Checker
         run: test "$(./.tools/ai-instruction-checker --version)" = "ai-instruction-checker 0.2.0"
       - name: Check instructions and agents
@@ -208,8 +208,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Restore the pinned Agentic Vibes profile
+        run: cargo run --locked --manifest-path scripts/components/Cargo.toml
       - name: Install pinned native context tools
-        run: bash commands/_shared/context-tools.sh install
+        run: ~/.local/bin/ai-team project-tools context install
       - name: Exercise retrieval and rejection paths
         run: bash tests/Installer/context-tools.sh
 
@@ -253,12 +255,12 @@ jobs:
           PHP
           cd "$RUNNER_TEMP/ai-olympus-consumer"
           composer install --no-dev --prefer-dist --no-interaction --no-progress
-          tools=vendor/pekral/ai-olympus/commands/_shared/context-tools.sh
+          tools=("$HOME/.local/bin/ai-team" project-tools context)
           checker=./.tools/ai-instruction-checker
           skill=./.tools/skill-checker
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           test "$("$skill" --version)" = "skill-checker 0.1.0"
-          bash "$tools" status
+          "${tools[@]}" status
           if [[ "${{ matrix.php }}" == 8.4 ]]; then
             echo '/custom' >.tools/.gitignore
             printf 'stale' >.tools/ai-context-packer
@@ -267,17 +269,16 @@ jobs:
             composer update --lock --no-dev --no-interaction --no-progress
             test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
             test "$("$skill" --version)" = "skill-checker 0.1.0"
-            bash "$tools" status
+            "${tools[@]}" status
             test "$(cat .tools/.gitignore)" = /custom
             printf '/ai-code-graph\n/ai-context-packer\n/ai-instruction-checker\n/skill-checker\n' >>.tools/.gitignore
           fi
           (
-            helper="$PWD/$tools"
             cd "$(mktemp -d)"
             mkdir .tools
             touch .tools/.gitignore
             echo private >.tools/ai-code-graph
-            if bash "$helper" ensure; then exit 1; fi
+            if "${tools[@]}" ensure; then exit 1; fi
             grep -qx private .tools/ai-code-graph
             test ! -e .tools/ai-context-packer
           )
@@ -292,7 +293,7 @@ jobs:
             composer install --no-dev --no-interaction --no-progress
             test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
             test "$("$skill" --version)" = "skill-checker 0.1.0"
-            bash "$tools" status
+            "${tools[@]}" status
             printf 'stale' >.tools/ai-context-packer
             printf 'stale' >"$checker"
             printf stale >"$skill"
@@ -303,11 +304,11 @@ jobs:
           composer olympus -- install --force
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           test "$("$skill" --version)" = "skill-checker 0.1.0"
-          bash "$tools" status
+          "${tools[@]}" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test -f .codex/agents/krang.toml
-          test -f .codex/commands/_shared/context-tools.sh
-          test -f .claude/command-support/_shared/context-tools.sh
+          test -f .codex/commands/_shared/pack-context.sh
+          test -f .claude/command-support/_shared/pack-context.sh
           test -f .agents/skills/resolve-issue/SKILL.md
           test -f .cursor/rules/php/core-standards.mdc
           test -f .cursor/agents/krang.md
@@ -333,6 +334,6 @@ jobs:
           composer update --lock --no-dev --no-interaction --no-progress
           test "$("$checker" --version)" = "ai-instruction-checker 0.2.0"
           test "$("$skill" --version)" = "skill-checker 0.1.0"
-          bash "$tools" status
+          "${tools[@]}" status
           test -f .claude/skills/resolve-issue/SKILL.md
           test ! -f "$HOME/.claude/settings.json"

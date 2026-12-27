@@ -40,8 +40,8 @@ test('Composer keeps the built-in tools available when installing offline', func
         ob_end_clean();
 
         expect($status)->toBe(0)
-            ->and($stderr)->toContain('Built-in tools remain available', 'AI Instruction Checker unavailable', 'Skill Checker unavailable')
-            ->and($root . '/.codex/commands/_shared/context-tools.sh')->toBeFile()
+            ->and($stderr)->toContain('Project tools unavailable', 'Built-in tools remain available')
+            ->and($root . '/.codex/commands/_shared/pack-context.sh')->toBeFile()
             ->and($root . '/.tools')->not->toBeDirectory();
     } finally {
         putenv($network === false ? 'COMPOSER_DISABLE_NETWORK' : 'COMPOSER_DISABLE_NETWORK=' . $network);

@@ -508,13 +508,13 @@ run() {
 
   if [[ "$native" == yes ]]; then
     local helper native_args=(pack --request "$request" --candidates "$candidates")
-    helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/context-tools.sh"
+    helper="$HOME/.local/bin/ai-team"
     if [[ -n "$started_at" ]]; then native_args+=(--started-at "$started_at"); fi
     if [[ ${#graph_slices[@]} -gt 0 ]]; then
       gate_scratch_path graph "$GRAPH_PATH" "$GRAPH_PATH" || return 1
       for slice in "${graph_slices[@]}"; do native_args+=(--graph-slice "$slice"); done
     fi
-    package="$(bash "$helper" "${native_args[@]}")" || return 1
+    package="$("$helper" project-tools context "${native_args[@]}")" || return 1
   elif ! package="$(jq -c --slurpfile req "$request" --slurpfile graph <(graph_input ${graph_slices[@]+"${graph_slices[@]}"}) \
     --arg cache "$cache" --arg key "$key" --arg seconds "$seconds" --argjson dependencies "$dependency_evidence" \
     '$req[0] as $req | '"$PACK_FILTER" "$candidates")"; then

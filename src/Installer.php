@@ -22,6 +22,10 @@ final class Installer
                 return self::showHelp();
             }
 
+            if ($command === 'stats') {
+                return self::team(['olympus-stats', ...array_slice($normalizedArgv, 2)], $teamBinary);
+            }
+
             $commandExit = self::runDataCommand($command, $normalizedArgv);
 
             if ($commandExit !== null) {
@@ -34,7 +38,9 @@ final class Installer
                 return 1;
             }
 
-            return self::install(array_slice($normalizedArgv, 2), $teamBinary);
+            $arguments = ['deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...array_slice($normalizedArgv, 2)];
+
+            return self::team($arguments, $teamBinary);
         } catch (InstallerFailure $exception) {
             fwrite(STDERR, $exception->getMessage() . PHP_EOL);
 
@@ -48,7 +54,6 @@ final class Installer
     private static function runDataCommand(string $command, array $argv): ?int
     {
         return match ($command) {
-            'stats' => MetricsCommand::run($argv),
             'graph' => GraphCommand::run($argv),
             'memory' => MemoryCommand::run($argv),
             default => null,
@@ -99,11 +104,15 @@ final class Installer
     /**
      * @param list<string> $arguments
      */
-    private static function install(array $arguments, ?string $binary): int
+    private static function team(array $arguments, ?string $binary): int
     {
         $binary ??= (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE')) . '/.local/bin/ai-team';
-        $command = [$binary, 'deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...$arguments];
-        $process = new Process($command, env: ['HOME' => getenv('HOME'), 'USERPROFILE' => getenv('USERPROFILE')], timeout: null);
+        $environment = [
+            'AI_OLYMPUS_HOME' => getenv('AI_OLYMPUS_HOME'),
+            'HOME' => getenv('HOME'),
+            'USERPROFILE' => getenv('USERPROFILE'),
+        ];
+        $process = new Process([$binary, ...$arguments], env: $environment, timeout: null);
         $status = $process->run();
         echo $process->getOutput();
         fwrite(STDERR, $process->getErrorOutput());
