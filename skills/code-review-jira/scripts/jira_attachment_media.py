@@ -1,5 +1,4 @@
 """Resolve the ADF media identity of an issue-owned PNG through Jira's public attachment routes."""
-import base64
 import hashlib
 import http.client
 import json
@@ -60,15 +59,14 @@ def attachment_identity(site, authorization, item, expected):
 
 
 def authorization_for(email):
-    provider = Path(__file__).resolve().with_name("jira-rest.sh")
-    # The existing attachment credential provider sends its result over a private pipe.
-    program = 'source "$1"; jira_rest_resolve_auth || exit 2; printf "%s\\n%s" "$JIRA_REST_EMAIL" "$JIRA_REST_TOKEN"'
-    resolved = subprocess.run(["bash", "-c", program, "jira-attachment-media", str(provider)], capture_output=True, timeout=10)
+    policy = Path.home() / ".local/bin/ai-agent-policy"
+    resolved = subprocess.run([str(policy), "jira-attachment-auth", "header"],
+                              input=email.encode(), capture_output=True, timeout=10)
     if resolved.returncode:
+        if b"account mismatch" in resolved.stderr:
+            raise Unconfirmed("mismatch: configure the same account for acli and the attachment helper")
         raise Unconfirmed("missing: configure JIRA_API_EMAIL and JIRA_API_TOKEN or an email:token line in ~/.config/acli/jira_api_token (chmod 600)")
-    token_email, token = resolved.stdout.decode().split("\n", 1)
-    require(token_email.casefold() == email.casefold() and token and not any(x.isspace() for x in token), "mismatch: configure the same account for acli and the attachment helper")
-    return "Basic " + base64.b64encode((token_email + ":" + token).encode()).decode()
+    return resolved.stdout.decode()
 
 
 def run_bytes(*args, data=None):
@@ -102,8 +100,7 @@ def authenticated_identity(expected_site=None, expected_actor=None):
     email = re.findall(r"^\s*Email:\s*(\S+@\S+)\s*$", auth, re.M)
     require(len(site) == len(email) == 1, "cannot establish the authenticated Jira Cloud site and account")
     require(expected_site is None or expected_site == site[0], "the Jira site changed", DestinationChanged)
-    actor_file = Path(__file__).resolve().with_name("jira-actor.sh")
-    account = run_cli("bash", "-c", 'source "$1"; jira_actor_account_id', "jira-attachment-media", str(actor_file)).strip()
+    account = run_cli(str(Path.home() / ".local/bin/ai-team"), "jira-actor", "account-id").strip()
     require(account and not any(c.isspace() for c in account), "cannot establish the acli account ID")
     require(expected_actor is None or expected_actor == account, "the Jira account changed", DestinationChanged)
     header = authorization_for(email[0])
@@ -116,7 +113,7 @@ def actor_digest():
     auth = run_cli("acli", "jira", "auth", "status")
     email = re.findall(r"^\s*Email:\s*(\S+@\S+)\s*$", auth, re.M)
     require(len(email) == 1, "cannot establish the authenticated Jira account")
-    return hashlib.sha256(email[0].encode()).hexdigest()[:16]
+    return run_bytes(str(Path.home() / ".local/bin/ai-team"), "jira-actor", "digest", data=email[0].encode()).decode()
 
 
 def check_api_actor(site, actor, header):

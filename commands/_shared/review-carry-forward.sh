@@ -234,9 +234,9 @@ GIT=(git --no-pager --no-lazy-fetch --no-replace-objects)
 # gate_lock_is_stale and gate_holder_text: the one stale-holder probe, shared with the gate lock.
 # shellcheck source=gate-record.sh
 source "$HERE/gate-record.sh"
-# jira_actor_account_id comes from the one shared definition of the acli actor.
-# shellcheck source=../../skills/code-review-jira/scripts/jira-actor.sh
-source "$SKILL_ROOT/code-review-jira/scripts/jira-actor.sh"
+# Local delegates allow the offline self-test to substitute its fixture operator.
+jira_actor_account_id() { "$HOME/.local/bin/ai-team" jira-actor account-id; }
+jira_current_actor_digest() { "$HOME/.local/bin/ai-team" jira-actor current-digest; }
 
 PR_URL_SHAPE='^https://(www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+/?$'
 ISSUE_URL_SHAPE='^https://(www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+/?$'
@@ -418,9 +418,9 @@ assignment_items() {
       || { reason 'context unreadable'; return 1; }
     jq -e '.commentsComplete == true and all((.subtasks // [])[]; .commentsComplete == true)' "$TMP/jira.json" >/dev/null 2>&1 \
       || { reason 'comments unverified'; return 1; }
-    read_done 'acli: the account of the operator (jira-actor.sh)'
+    read_done 'acli: the account of the operator (ai-team jira-actor)'
     actor="$(jira_actor_account_id 2>/dev/null || true)"
-    read_done 'acli: the marker of the operator (jira-actor.sh)'
+    read_done 'acli: the marker of the operator (ai-team jira-actor)'
     actor_digest="$(jira_current_actor_digest)"
     read_done 'default-branch manifest (ai-agent-policy manifest)'
     manifest="$("$HOME/.local/bin/ai-agent-policy" manifest)" || { reason 'project decision-makers unverified'; return 1; }
@@ -872,9 +872,9 @@ cmd_comments() {
     [[ ! -f "$file" ]] || payloads[${#payloads[@]}]="$file"
   done
   if [[ -f "$TMP/jira.json" ]]; then
-    read_done 'acli: the account of the operator (jira-actor.sh)'
+    read_done 'acli: the account of the operator (ai-team jira-actor)'
     actor="$(jira_actor_account_id 2>/dev/null || true)"
-    read_done 'acli: the marker of the operator (jira-actor.sh)'
+    read_done 'acli: the marker of the operator (ai-team jira-actor)'
     actor_digest="$(jira_current_actor_digest)"
   fi
   local reads

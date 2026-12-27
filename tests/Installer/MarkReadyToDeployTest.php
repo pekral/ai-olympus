@@ -1524,7 +1524,7 @@ test('a write that exits 0 but does not land is reported as not done', function 
 });
 
 test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes to Bugsnag', function (): void {
-    $scripts = [READY_TO_DEPLOY_DRIVER, READY_TO_DEPLOY_TRANSITION, READY_TO_DEPLOY_ASSIGN, 'skills/code-review-jira/scripts/jira-write-guards.sh'];
+    $scripts = [READY_TO_DEPLOY_DRIVER, READY_TO_DEPLOY_TRANSITION, READY_TO_DEPLOY_ASSIGN];
 
     foreach ($scripts as $script) {
         $code = implode("\n", array_filter(explode("\n", packageSource($script)), static fn (string $line): bool => !str_starts_with(ltrim($line), '#')));
@@ -1557,23 +1557,18 @@ test('the JIRA write helpers share one key normaliser, synonym match, and JQL ch
     foreach ($helpers as $helper) {
         $source = packageSource('skills/code-review-jira/scripts/' . $helper);
 
-        expect($source)->toContain('source "$SCRIPT_DIR/jira-write-guards.sh"')
+        expect($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard ')
             ->and($source)->not->toContain('IFS=\',\' read -ra')
             ->and($source)->not->toContain('sed -nE \'s#.*/browse/');
     }
 });
 
 test('the driver and the assign helper share one bot test and one operator-account test', function (): void {
-    $guards = packageSource('skills/code-review-jira/scripts/jira-write-guards.sh');
-
-    expect($guards)->toContain('github_login_is_bot() {')
-        ->and($guards)->toContain('github_login_is_operator() {');
-
     foreach ([READY_TO_DEPLOY_DRIVER, READY_TO_DEPLOY_ASSIGN] as $script) {
         $source = packageSource($script);
 
-        expect($source)->toContain('github_login_is_bot "$AUTHOR"')
-            ->and($source)->toContain('github_login_is_operator "$AUTHOR"')
+        expect($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard bot "$AUTHOR"')
+            ->and($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard operator "$AUTHOR"')
             ->and($source)->not->toContain('== app/*')
             ->and($source)->not->toContain('gh api user --jq');
     }

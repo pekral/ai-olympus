@@ -1419,6 +1419,8 @@ fn installed_network_scan_rejects_and_redacts_a_loopback_request() {
         assert!(url.starts_with("http://127.0.0.1:"));
         let mut client =
             std::net::TcpStream::connect(url.strip_prefix("http://").unwrap()).unwrap();
+        // Exercise the gap between accept and the first request bytes on macOS.
+        std::thread::sleep(std::time::Duration::from_millis(120));
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
@@ -1694,4 +1696,72 @@ fn prevention_proposal_matching_refuses_copies_and_incomplete_searches() {
         r#"{"items":[],"total_count":1,"incomplete_results":false}"#,
     );
     assert!(!missing.status.success() && missing.stdout.is_empty());
+}
+
+#[test]
+fn jira_actor_and_attachment_auth_agree_without_reading_operator_credentials() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin");
+    let run = |tool: &str, args: &[&str], input: &str| {
+        let mut child = Command::new(bin.join(tool))
+            .args(args)
+            .env_clear()
+            .env("JIRA_API_EMAIL", "user@example.invalid")
+            .env("JIRA_API_TOKEN", "sample-only")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let email = run(
+        "ai-team",
+        &["jira-actor", "email"],
+        "Site: example.atlassian.net\nEmail: user@example.invalid\n",
+    );
+    assert!(email.status.success());
+    let email = String::from_utf8(email.stdout).unwrap();
+    assert_eq!(email, "user@example.invalid");
+    let digest = run("ai-team", &["jira-actor", "digest"], &email);
+    assert_eq!(digest.stdout, b"34657fd697457c69");
+    let args = ["jira-attachment-auth", "header"];
+    let result = run("ai-agent-policy", &args, &email);
+    assert!(
+        result.status.success() && result.stdout.starts_with(b"Basic ") && result.stderr.is_empty()
+    );
+    let rejected = run("ai-agent-policy", &args, "other@example.invalid");
+    assert!(!rejected.status.success() && rejected.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&rejected.stderr).contains("sample-only"));
+}
+
+#[test]
+fn jira_guards_check_references_synonyms_and_bot_accounts_offline() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let guard = |args: &[&str]| {
+        Command::new(&team)
+            .arg("jira-guard")
+            .args(args)
+            .env_clear()
+            .output()
+            .unwrap()
+    };
+    let key = guard(&["key", "https://example.invalid/browse/AB-123?x=1"]);
+    assert!(key.status.success());
+    assert_eq!(key.stdout, b"AB-123");
+    assert!(guard(&["key", "ab-123"]).stdout.is_empty());
+    assert!(guard(&["name", "ready", "Go, READY "]).status.success());
+    assert_eq!(guard(&["name", "ready", "Already"]).status.code(), Some(1));
+    for login in ["", "app/test", "actions[bot]"] {
+        assert!(guard(&["bot", login]).status.success());
+    }
+    assert_eq!(guard(&["bot", "alice"]).status.code(), Some(1));
+    let invalid = guard(&["matches", "invalid", "assignee = currentUser()"]);
+    assert_eq!(invalid.status.code(), Some(3));
+    assert!(invalid.stdout.is_empty() && invalid.stderr.is_empty());
 }

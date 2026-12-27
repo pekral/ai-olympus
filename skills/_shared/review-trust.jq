@@ -62,7 +62,7 @@ def trusted_github_comment:
   (.body | type) == "string" and (.body | agent_marker | not) and (.authorAssociation | write_access);
 
 # trusted_jira_comment($actor; $assignee) — the input is one JIRA loader comment. True when it carries no agent
-# marker and its author is the operator's account ($actor, the account ID jira-actor.sh resolves) or the issue's
+# marker and its author is the operator's account ($actor, the account ID ai-team jira-actor resolves) or the issue's
 # assignee ($assignee, a display name: the weaker fallback rules/compound-engineering/tracker.md names).
 # jira_summary — the retired byline of an older summary. A summary now carries the `cr-comment:actor=` marker, which agent_marker finds; this read-only test keeps the older ones machine output.
 def jira_summary: type == "string" and (sub("^([ \\t\\u0000]*\\R)+"; "") | ltrimstr("🤖 ") | startswith("AI Olympus · "));

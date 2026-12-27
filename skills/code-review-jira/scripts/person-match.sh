@@ -164,8 +164,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
 # --- The store: per user, outside every git work tree, owned by the user, never a link. ---
 
@@ -222,7 +221,7 @@ done
 current_site() {
   local site
   command -v acli >/dev/null 2>&1 || fail 2 "required tool not found: acli"
-  site="$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" site | tr '[:upper:]' '[:lower:]')"
+  site="$({ acli jira auth status 2>/dev/null || true; } | "$HOME/.local/bin/ai-team" jira-actor site | tr '[:upper:]' '[:lower:]')"
   site="${site#https://}"
   site="${site%%/*}"
   [[ "$site" =~ ^[a-z0-9.-]+$ ]] || fail 3 "the JIRA site of the acli account could not be read."
@@ -269,7 +268,7 @@ fi
 
 if [[ "$SUBCOMMAND" == propose-github ]]; then
   REPO_ID="$(repository_id "$NWO")"
-  if github_login_is_bot "$LOGIN_ARG"; then
+  if "$HOME/.local/bin/ai-team" jira-guard bot "$LOGIN_ARG"; then
     fail 6 "the account is a bot or an app — nothing matched."
   fi
   USER_JSON="$(gh api "users/$LOGIN_ARG" 2>/dev/null)" || fail 3 "the GitHub account could not be read."
@@ -328,7 +327,7 @@ fi
 LOGIN="$(jq -r '.author // empty' <<<"$PR_JSON")"
 ASSOCIATION="$(jq -r '.authorAssociation // "not available"' <<<"$PR_JSON")"
 PR_NUMBER="$(jq -r '.number' <<<"$PR_JSON")"
-if github_login_is_bot "$LOGIN"; then
+if "$HOME/.local/bin/ai-team" jira-guard bot "$LOGIN"; then
   fail 6 "the pull-request author is a bot account — nothing matched."
 fi
 [[ "$LOGIN" =~ ^[A-Za-z0-9-]{1,39}$ ]] || fail 3 "the pull-request author is not a GitHub login."

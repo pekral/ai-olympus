@@ -91,8 +91,6 @@ AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" aud
 LOADER="$SCRIPT_DIR/load-issue.sh"
 TEAM="$HOME/.local/bin/ai-team"
 
-# shellcheck source=jira-actor.sh
-source "$SCRIPT_DIR/jira-actor.sh"
 
 # The fixed titles and the test for the preserved original live in description-shape.jq, which
 # load-issue.sh includes too, so the writer and the reader share one definition.
@@ -130,7 +128,7 @@ resolve_key() {
   if [[ "$input" =~ ^https://([a-z0-9.-]+)/browse/([A-Z][A-Z0-9_]+-[0-9]+)$ ]]; then
     host="${BASH_REMATCH[1]}"
     key="${BASH_REMATCH[2]}"
-    site="$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" site | tr '[:upper:]' '[:lower:]')"
+    site="$({ acli jira auth status 2>/dev/null || true; } | "$HOME/.local/bin/ai-team" jira-actor site | tr '[:upper:]' '[:lower:]')"
     site="${site#https://}"
     site="${site%%/*}"
     [[ -n "$site" && "$host" == "$site" ]] || die 1 "refused — the URL host is not the JIRA site of the acli account"

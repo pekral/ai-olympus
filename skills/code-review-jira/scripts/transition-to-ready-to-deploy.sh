@@ -84,10 +84,9 @@ TARGET="${2:-${JIRA_READY_TO_DEPLOY_STATUS:-Ready to Deploy}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
-KEY="$(jira_extract_key "$INPUT")"
+KEY="$("$HOME/.local/bin/ai-team" jira-guard key "$INPUT")"
 if [[ -z "$KEY" ]]; then
   echo "transition-to-ready-to-deploy.sh: could not extract JIRA key from input: $INPUT" >&2
   exit 1
@@ -119,7 +118,7 @@ fi
 case "$target_lower" in
   'ready to deploy' | 'ready for deploy' | 'připraveno k nasazení' | 'pripraveno k nasazeni') ;;
   *)
-    if ! jira_name_in_list "$target_lower" "${JIRA_READY_TO_DEPLOY_SYNONYMS:-}"; then
+    if ! "$HOME/.local/bin/ai-team" jira-guard name "$target_lower" "${JIRA_READY_TO_DEPLOY_SYNONYMS:-}"; then
       echo "transition-to-ready-to-deploy.sh: refused — '$TARGET' is not a ready-to-deploy status. Every other transition is human-only (rules/jira/general.md)." >&2
       exit 1
     fi

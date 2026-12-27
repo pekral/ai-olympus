@@ -90,10 +90,9 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
-if github_login_is_bot "$AUTHOR"; then
+if "$HOME/.local/bin/ai-team" jira-guard bot "$AUTHOR"; then
   echo "$PROG: the pull-request author of $KEY is a bot account — assignee unchanged." >&2
   exit 6
 fi
@@ -115,7 +114,7 @@ for bin in acli jq gh; do
   fi
 done
 
-if github_login_is_operator "$AUTHOR" && jira_account_email_is_operator_email; then
+if "$HOME/.local/bin/ai-team" jira-guard operator "$AUTHOR" && "$HOME/.local/bin/ai-team" jira-guard verified-email; then
   ASSIGNEE='@me'
   PREDICATE='assignee = currentUser()'
 elif [[ -n "$EMAIL" ]]; then
@@ -161,7 +160,7 @@ else
 fi
 
 MATCH_RC=0
-jira_issue_matches_jql "$KEY" "$PREDICATE" || MATCH_RC=$?
+"$HOME/.local/bin/ai-team" jira-guard matches "$KEY" "$PREDICATE" || MATCH_RC=$?
 if [[ "$MATCH_RC" -eq 0 ]]; then
   echo "$KEY"
   echo "action=noop key=$KEY assignee=the pull-request author (already assigned)" >&2
@@ -177,7 +176,7 @@ if [[ "$ASSIGN_RC" -ne 0 ]]; then
 fi
 
 VERIFY_RC=0
-jira_issue_matches_jql "$KEY" "$PREDICATE" || VERIFY_RC=$?
+"$HOME/.local/bin/ai-team" jira-guard matches "$KEY" "$PREDICATE" || VERIFY_RC=$?
 if [[ "$VERIFY_RC" -ne 0 ]]; then
   echo "$PROG: acli reported success but the re-read does not show $KEY assigned to the pull-request author — not confirmed." >&2
   exit 3

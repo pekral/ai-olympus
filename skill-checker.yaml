@@ -114,32 +114,32 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 300
-    fingerprint: 7671e1923a380386347923a77713dc73ce5b380036d3defa3f0a4c778e6d2179
+    fingerprint: ac76c7e14a8bfbba7571c6ca807be9eedac2020f7894fb221fff2fda2c206353
     reason: "RUN_DIR is created by mktemp below validated scratch, and the cleanup handler requires a nonempty value."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 315
-    fingerprint: 8965a963d522a2767d222f00ec517372ebb564c5c965540d63c289bd73d19371
+    fingerprint: d8653cb527999f44a4fbff9a91851db0eef02203e89910b2b1aed31e5be79cc7
     reason: "The scratch sweep skips symlinks and restricts run.* removal to stale holders or headless directories older than a minute."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 808
-    fingerprint: 3b66d74f317f3463ec3a83d809549f436b1a9b835e14ec100ca985478c06f0bc
+    fingerprint: 631c0df5c50b940992b14ef6a85d201e0ffc897536a5268355f4c1417a8376e1
     reason: "The retry removes the current mktemp run directory below validated scratch and immediately clears RUN_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 1644
-    fingerprint: a6375ccea637f555c3f4cb06d177ee37b972d69265c9144be99896cb7e21cace
+    fingerprint: f455e93bd2e9da6216ccd6879b078ca63d599a466de6d6fd5f95f89bb6b5c459
     reason: "The carry-forward self-test cleans live holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 1652
-    fingerprint: 4b0e0f992cf53af5b4a6fbd394c2a4bfd220397cf74f4f38e3ab4c460d5406f5
+    fingerprint: 3d1d2c571d9d2c701429478ee59a8faee9b2e85e547986a56d9477ea020427ee
     reason: "The carry-forward self-test cleans recent headless fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 1666
-    fingerprint: 6221344924772b7ba508a5a368dee066b2c2dd5de531929fa10b09d940978580
+    fingerprint: d0be9e4cbf6218ea902063729f297c75406e556b5e90643934c3ad6538f5bbf4
     reason: "The carry-forward self-test cleans unreadable, empty and writing holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
@@ -374,12 +374,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 172
-    fingerprint: 7aeebfca9f179af77f26c911704fc0abf4b38cf1d61ffd058c83f397413c3e08
+    fingerprint: 0564515cad7fe5e21d39265ed5dcd15901a8be8b00e3ba12ad930ade19a0bd35
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: SEC_DYNAMIC_COMMAND
     path: skills/code-review-jira/scripts/update-description.sh
-    line: 424
-    fingerprint: 63ffcb6aa4fc83ac33fd92e239e769531f250dc85cddf368e50a23c109951d3f
+    line: 422
+    fingerprint: a7b1a25d69d9ead075985bde98ca245079093f65625383208f1c2aa8583227d6
     reason: "The Jira self-test evaluates fixed assertion expressions supplied by its own expect calls. Ticket data is read as values inside those expressions."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
@@ -984,12 +984,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
     line: 301
-    fingerprint: e89bb107b454300c60e1bfe8a8fa90297f82400bb4ed5f3976c1629e65c895dd
+    fingerprint: 9a06a56ade90c21875a91fc262de92b156c42bc8c5c7113a08a721b50f8cc80c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
     line: 988
-    fingerprint: b8d8b009ea8b76e3847746585ce31a160f4fb90043999b1a5c5c57ae0c6de680
+    fingerprint: d949b2a3bec5ee62025a73b07b1cb40d1da3cd871b52e8277142597657126c8b
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-dispatch.sh
@@ -1128,18 +1128,18 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/delete-owned-comment.sh
-    line: 276
-    fingerprint: e81adaac8d0dfcb9ee002503fe904857a48b3a160e1ed421aac828864b10246b
+    line: 275
+    fingerprint: 5c65f849360126cfa245884d1042ccb07ee05304026bc5c56c0bd61d108cc0fd
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/update-description.sh
-    line: 201
-    fingerprint: 5967dde4f73c8100d7e230a8b4ce946f8c4150c6924d6cd3bf71448ef26bafa5
+    line: 199
+    fingerprint: abeeff0d749aca8a275d22cfed9ee40669908c63533303e8d9c0ea4bd9f0db4c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/code-review-jira/scripts/update-description.sh
-    line: 307
-    fingerprint: bf67afaa1696eeacabbd85eaf6eab924fb00b7fee13020da07f5d28854085215
+    line: 305
+    fingerprint: 5f12627b5920914b987867602b3d9408b68a653d3c3f92855d711a6691781147
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
@@ -1174,7 +1174,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: skills/merge-review-comments/scripts/plan-merge.sh
     line: 72
-    fingerprint: 59d2421af964a75306305f7bb1ec72281892a4f84aa2b15466d3ae5857af3cf1
+    fingerprint: c2ccdf1732d1c67f71613eedf33de53dc32bcd210ae19df3086512cdd70fad37
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/page-redesign/scripts/render-previews.sh

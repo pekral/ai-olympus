@@ -110,10 +110,9 @@ INPUT="$1"
 TARGET="${2:-${JIRA_IN_PROGRESS_STATUS:-In Progress}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=jira-write-guards.sh
-source "$SCRIPT_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
-KEY="$(jira_extract_key "$INPUT")"
+KEY="$("$HOME/.local/bin/ai-team" jira-guard key "$INPUT")"
 
 if [[ -z "$KEY" ]]; then
   echo "transition-to-in-progress.sh: could not extract JIRA key from input: $INPUT" >&2
@@ -127,7 +126,7 @@ target_lower="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
 is_progress=false
 if [[ "$target_lower" == *progress* || "$target_lower" == "rozpracováno" || "$target_lower" == "rozpracovano" ]]; then
   is_progress=true
-elif jira_name_in_list "$target_lower" "${JIRA_IN_PROGRESS_SYNONYMS:-}"; then
+elif "$HOME/.local/bin/ai-team" jira-guard name "$target_lower" "${JIRA_IN_PROGRESS_SYNONYMS:-}"; then
   is_progress=true
 fi
 
@@ -164,9 +163,9 @@ assign_to_current_user() {
   return 3
 }
 
-# Exit 0 owned, 1 not owned, 3 the search failed (jira-write-guards.sh).
+# Exit 0 owned, 1 not owned, 3 the search failed (ai-team jira-guard).
 current_user_owns_issue() {
-  jira_issue_matches_jql "$KEY" "assignee = currentUser()"
+  "$HOME/.local/bin/ai-team" jira-guard matches "$KEY" "assignee = currentUser()"
 }
 
 # Read current status for the idempotence check and past-In-Progress guard.
@@ -223,7 +222,7 @@ fi
 # sits behind the issue and it is ready to merge into the main branch, so it
 # is refused unconditionally here — like the finished check, before any
 # ownership lookup, transition, or assignment.
-if [[ "$current_lower" == *merge* ]] || jira_name_in_list "$current_lower" "${JIRA_READY_TO_MERGE_SYNONYMS:-}"; then
+if [[ "$current_lower" == *merge* ]] || "$HOME/.local/bin/ai-team" jira-guard name "$current_lower" "${JIRA_READY_TO_MERGE_SYNONYMS:-}"; then
   echo "transition-to-in-progress.sh: $KEY is in '${CURRENT_STATUS}' (Ready to Merge) — never returned to In Progress; a human owns this status." >&2
   exit 4
 fi
@@ -232,7 +231,7 @@ fi
 # uses for its own target, so a board whose review column carries no "review"
 # substring is still recognised here. No agent changes the status once the
 # code review has started: the owner's issue stays in review.
-if [[ "$current_lower" == *review* ]] || jira_name_in_list "$current_lower" "${JIRA_CODE_REVIEW_SYNONYMS:-}"; then
+if [[ "$current_lower" == *review* ]] || "$HOME/.local/bin/ai-team" jira-guard name "$current_lower" "${JIRA_CODE_REVIEW_SYNONYMS:-}"; then
   if current_user_owns_issue; then
     ownership_status=0
   else

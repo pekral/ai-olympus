@@ -13,7 +13,7 @@
 # The `--merge-readiness` form requires this actor's merge-readiness marker on the target and final comment.
 #
 # The `--review-merge` form is the one delete of `skills/merge-review-comments`. The merged review comment is
-# both protected ID. The owner is the account ID of the authenticated user (jira_actor_account_id); a user it
+# both protected ID. The owner is the account ID of the authenticated user (ai-team jira-actor account-id); a user it
 # cannot resolve refuses the delete. The merged review comment and the target must both be that account's and
 # carry this actor's $MARKER_NAMESPACE marker, and the target only that agent marker. The target is refused when a
 # later comment points at it (skills/_shared/comment-reply.jq owns what a reply is), and when it holds a node
@@ -33,7 +33,7 @@
 # Ownership proof — every condition must hold, or nothing is deleted:
 #   1. COMMENT_ID is neither protected ID.
 #   2. The actor digest is derived from the e-mail `acli jira auth status`
-#      reports, through the same jira-actor.sh function upsert-comment.sh uses
+#      reports, through the same ai-team jira-actor function upsert-comment.sh uses
 #      to write the `_cr-comment:actor=<actor-digest>_` marker.
 #   3. Both protected comments exist on this issue. The author `accountId` of
 #      FINAL_TLDR_ID anchors the actor's account: this run published that comment
@@ -156,19 +156,18 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=jira-actor.sh
-source "$SCRIPT_DIR/jira-actor.sh"
+
 
 AUTH_STATUS="$(acli jira auth status 2>/dev/null || true)"
-EMAIL="$(jira_auth_status_field "$AUTH_STATUS" email)"
+EMAIL="$("$HOME/.local/bin/ai-team" jira-actor email <<<"$AUTH_STATUS")"
 if [[ "$MARKER_NAMESPACE" == merge-readiness && "$INPUT" != "$KEY" ]]; then
-  SITE="$(jira_auth_status_field "$AUTH_STATUS" site)"
+  SITE="$("$HOME/.local/bin/ai-team" jira-actor site <<<"$AUTH_STATUS")"
   if [[ -z "$SITE" || "$INPUT" != "https://${SITE}/browse/${KEY}" ]]; then
     printf '%s\n' "$PROG: merge-readiness target must be a key or its canonical URL on the authenticated site" >&2
     exit 4
   fi
 fi
-DIGEST="$(jira_actor_digest "$EMAIL")"
+DIGEST="$(printf '%s' "$EMAIL" | "$HOME/.local/bin/ai-team" jira-actor digest)"
 if [[ -z "$DIGEST" ]]; then
   printf '%s\n' "$PROG: could not resolve the acli account identity; ownership cannot be proven" >&2
   exit 3
@@ -243,7 +242,7 @@ fi
 ANCHOR_ACCOUNT=""
 if [[ "$REVIEW_MERGE" -eq 1 ]]; then
   # The owner is the authenticated account itself, never the author of a comment the caller names.
-  ANCHOR_ACCOUNT="$(jira_actor_account_id)"
+  ANCHOR_ACCOUNT="$("$HOME/.local/bin/ai-team" jira-actor account-id)"
   if [[ -z "$ANCHOR_ACCOUNT" ]]; then
     printf '%s\n' "$PROG: could not resolve the account ID of the acli user; ownership cannot be proven" >&2
     exit 3

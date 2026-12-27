@@ -112,8 +112,7 @@ SKILLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GH_LOADER="$SKILLS_DIR/code-review-github/scripts/load-issue.sh"
 JIRA_DIR="$SKILLS_DIR/code-review-jira/scripts"
 AUDIT="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || exit 3
-# shellcheck source=../../code-review-jira/scripts/jira-write-guards.sh
-source "$JIRA_DIR/jira-write-guards.sh"
+[[ -x "$HOME/.local/bin/ai-team" ]] || { echo "ai-team is required" >&2; exit 3; }
 
 if ! "$HOME/.local/bin/ai-team" github verify "$PR_URL" >/dev/null; then
   echo "$PROG: $PR_URL failed GitHub API/write-access verification — nothing written." >&2
@@ -128,9 +127,9 @@ fi
 AUTHOR="$(jq -r '.author // empty' <<<"$PR_JSON")"
 ASSOCIATION="$(jq -r '.authorAssociation // empty' <<<"$PR_JSON")"
 IS_BOT=false
-github_login_is_bot "$AUTHOR" && IS_BOT=true
+"$HOME/.local/bin/ai-team" jira-guard bot "$AUTHOR" && IS_BOT=true
 TRUSTED=false
-if github_login_is_operator "$AUTHOR" \
+if "$HOME/.local/bin/ai-team" jira-guard operator "$AUTHOR" \
   || [[ " OWNER MEMBER COLLABORATOR " == *" $ASSOCIATION "* && -n "$ASSOCIATION" ]]; then
   TRUSTED=true
 fi
@@ -452,7 +451,7 @@ while IFS= read -r issue_url; do
 done < <(jq -r '.closingIssues[]?.url // empty' <<<"$PR_JSON")
 
 # --- JIRA: the operator's keys, plus the trailing title key and the JIRA-site links of a trusted author. ---
-JIRA_SITE_HOST="$(lower "$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" site | sed -E 's#^https?://##; s#/.*$##')")"
+JIRA_SITE_HOST="$(lower "$({ acli jira auth status 2>/dev/null || true; } | "$HOME/.local/bin/ai-team" jira-actor site | sed -E 's#^https?://##; s#/.*$##')")"
 TITLE="$(jq -r '.title // ""' <<<"$PR_JSON")"
 TITLE_KEY="$(sed -nE 's/.*\(([A-Z][A-Z0-9_]+-[0-9]+)\)[[:space:]]*$/\1/p' <<<"$TITLE")"
 ELIGIBLE_KEYS=()

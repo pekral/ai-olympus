@@ -13,15 +13,14 @@ jira_known_view() (
   set +o xtrace +o verbose
   local key="$1" host="$2" configured="$3" acli_view="$4"
   local auth_status site email raw token basic myself actor issue id
-  # shellcheck source=jira-actor.sh
-  . "$SCRIPT_DIR/jira-actor.sh"
+
   auth_status="$(acli jira auth status 2>/dev/null)" || return 1
-  site="$(jira_auth_status_field "$auth_status" site | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  site="$("$HOME/.local/bin/ai-team" jira-actor site <<<"$auth_status" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   site="${site#https://}"
   site="${site%/}"
   [[ "$site" =~ ^[a-z0-9][a-z0-9-]*\.atlassian\.net$ && "$site" == "$host" && "$site" == "$configured" ]] || return 1
 
-  email="$(jira_auth_status_field "$auth_status" email | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  email="$("$HOME/.local/bin/ai-team" jira-actor email <<<"$auth_status" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   [[ -n "$email" ]] || return 1
   raw="${JIRA_API_TOKEN:-}"
   if [[ -z "$raw" ]]; then

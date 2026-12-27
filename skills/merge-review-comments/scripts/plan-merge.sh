@@ -14,7 +14,7 @@
 #   updateSupported, merge: [ids], carrier, delete: [ids], keep: [{id, reason}], operatorCandidates: [ids],
 #   comments: [{id, pos, author, createdAt, url, class, reason, reply, operatorLines?, body?}], stop }.
 #   A comment is `review` only when the operator's own account wrote it (GitHub: the login that `gh api user` reports plus a
-#   write-access association; JIRA: the account ID that jira-actor.sh resolves), it carries that account's own `cr-comment`
+#   write-access association; JIRA: the account ID that ai-team jira-actor resolves), it carries that account's own `cr-comment`
 #   marker line, and it carries no other agent marker. `operator` is a comment of that account with no agent marker: the
 #   skill reads it and decides whether it is a review. Everything else is `other` and never changes. Bugsnag has no account
 #   lookup, so the caller names the operator's resolved collaborator name with --author; Bugsnag comments carry no id and no
@@ -139,10 +139,8 @@ load_item() {
         printf '%s\n' "$PROG: the JIRA loader failed; nothing is planned" >&2
         exit 3
       }
-      # shellcheck source=/dev/null
-      source "$SKILLS/code-review-jira/scripts/jira-actor.sh"
-      actor="$(jira_actor_account_id)"
-      digest="$(jira_actor_digest "$(jira_auth_status_field "$(acli jira auth status 2>/dev/null || true)" email)")"
+      actor="$("$HOME/.local/bin/ai-team" jira-actor account-id)"
+      digest="$("$HOME/.local/bin/ai-team" jira-actor current-digest)"
       if [[ -z "$actor" || -z "$digest" ]]; then
         printf '%s\n' "$PROG: the JIRA account could not be resolved; nothing is planned" >&2
         exit 3

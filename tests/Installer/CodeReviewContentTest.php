@@ -158,20 +158,14 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
     // line is readable by everyone who can browse the issue, and Jira Cloud
     // hides `author.emailAddress` from its own API responses for that reason.
     expect($jiraScriptBody)->toContain('acli jira auth status');
-    // The e-mail parse and the digest live in the shared `jira-actor.sh`, which the delete helper
-    // sources too, so the marker it writes and the marker a delete proves never diverge.
-    $jiraActorBody = (string) file_get_contents(dirname($jiraScript) . '/jira-actor.sh');
-    expect($jiraScriptBody)->toContain('EMAIL="$(jira_auth_status_field "$AUTH_STATUS" email)"');
-    expect($jiraScriptBody)->toContain('ACTOR_ID="$(jira_actor_digest "$EMAIL")"');
-    expect($jiraActorBody)->toContain('tolower($0) ~ (label ":")');
-    expect($jiraActorBody)->toContain('hash("sha256", (string) stream_get_contents(STDIN)), 0, 16');
+    expect($jiraScriptBody)->toContain('"$HOME/.local/bin/ai-team" jira-actor email <<<"$AUTH_STATUS"');
+    expect($jiraScriptBody)->toContain('"$HOME/.local/bin/ai-team" jira-actor digest');
     expect($jiraScriptBody)->toContain('MARKER_TEXT="${MARKER_NAMESPACE}:actor=${ACTOR_ID}"');
     expect($jiraScriptBody)->not->toContain('cr-comment:actor=${EMAIL}');
     // Jira Cloud commonly omits `author.emailAddress`, so the account ID carries
     // the author match. A marked comment whose author stays undecidable is never
     // duplicated: the helper refuses instead of creating a second comment.
-    expect($jiraScriptBody)->toContain('ACCOUNT_ID="$(jira_actor_account_id)"');
-    expect($jiraActorBody)->toContain('= currentUser() ORDER BY updated DESC');
+    expect($jiraScriptBody)->toContain('ACCOUNT_ID="$("$HOME/.local/bin/ai-team" jira-actor account-id)"');
     expect($jiraScriptBody)->toContain('refusing to create a duplicate');
     expect($jiraScriptBody)->toContain('author identity could not be verified from the acli response');
     expect($jiraScriptBody)->not->toContain('acli jira me --json');
