@@ -32,7 +32,7 @@ SH);
             ]);
             expect($process->run())->toBe($status);
             $calls = file($directory . '/calls', FILE_IGNORE_NEW_LINES);
-            expect($calls)->toBeArray();
+            assert(is_array($calls));
             expect(array_shift($calls))->toBe('repo view --json nameWithOwner --jq .nameWithOwner');
             expect($calls)->toHaveCount($writes);
 

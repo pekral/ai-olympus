@@ -82,6 +82,9 @@ test('the native installer applies opted-in settings without overwriting user en
             flags: JSON_THROW_ON_ERROR,
         );
         assert(is_array($home) && is_array($local));
+        assert(is_array($home['permissions']) && is_array($local['permissions']));
+        assert(is_array($local['permissions']['allow']) && is_array($local['permissions']['deny']));
+        assert(is_array($local['hooks']) && is_array($local['hooks']['PreToolUse']) && is_array($local['hooks']['PreToolUse'][0]));
 
         expect($first['exit'])->toBe(0)
             ->and($first['output'])->toContain('Allowed 2 bundled-script permission(s)')

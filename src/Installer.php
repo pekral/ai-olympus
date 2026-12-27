@@ -101,7 +101,7 @@ final class Installer
      */
     private static function install(array $arguments, ?string $binary): int
     {
-        $binary ??= (getenv('HOME') ?: getenv('USERPROFILE')) . '/.local/bin/ai-team';
+        $binary ??= (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE')) . '/.local/bin/ai-team';
         $command = [$binary, 'deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...$arguments];
         $process = new Process($command, env: ['HOME' => getenv('HOME'), 'USERPROFILE' => getenv('USERPROFILE')], timeout: null);
         $status = $process->run();
