@@ -32,12 +32,16 @@ prepare_checker_ignores() {
         layout=$(tr -d '\r' <"$ignore"; echo end)
         [ "$layout" != end ] || return 0
         remaining=$layout
-        for group in "$(printf '%s\n' /skill-checker /skill-checker.exe '/.install-*/')" \
-            "$(context_ignores)" "$(instruction_ignores)" "$(skill_ignores)"; do
-            remaining=${remaining#"$group
+        # Groups can appear in any order as collisions are resolved.
+        while [ "$remaining" != end ]; do
+            before=$remaining
+            for group in "$(printf '%s\n' /skill-checker /skill-checker.exe '/.install-*/')" \
+                "$(context_ignores)" "$(instruction_ignores)" "$(skill_ignores)"; do
+                remaining=${remaining#"$group
 "}
+            done
+            [ "$remaining" != "$before" ] || return 0
         done
-        [ "$remaining" = end ] || return 0
     fi
     if ! echo "$layout" | grep -Fxq '/ai-code-graph' && safe_to_ignore .tools/ai-code-graph .tools/ai-code-graph.exe .tools/ai-context-packer .tools/ai-context-packer.exe; then
         context_ignores >>"$ignore"
