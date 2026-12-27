@@ -23,8 +23,8 @@ test('every comment write and delete goes through a canonical wrapper and no raw
         ->and($constraints)->toContain('`skills/code-review-jira/scripts/upsert-comment.sh`')
         ->and($constraints)->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh`')
         ->and($constraints)->toContain('`--review-merge`')
-        ->and($constraints)->toContain('`<skills>/_shared/delete-owned-github-comment.sh`')
-        ->and($constraints)->toContain('`skills/code-review-jira/scripts/delete-owned-comment.sh`')
+        ->and($constraints)->toContain('`~/.local/bin/ai-team delete-comment <skills> -- github`')
+        ->and($constraints)->toContain('`~/.local/bin/ai-team delete-comment <skills> -- jira`')
         ->and($constraints)->toContain('No raw `gh`, `acli`, or REST write or delete exists in this skill.')
         ->and($skill)->not->toContain('gh api --method DELETE')
         ->and($skill)->not->toContain('gh issue comment')
@@ -93,17 +93,15 @@ test('each tracker has a template with its own markup, and the JIRA and Bugsnag 
 });
 
 test('the review-merge delete form and the comment-id upsert form are documented where the helpers live', function (): void {
-    $github = packageSource('skills/_shared/delete-owned-github-comment.sh');
-    $jira = packageSource('skills/code-review-jira/scripts/delete-owned-comment.sh');
+    $instructions = packageSource('skills/merge-review-comments/SKILL.md');
     $githubUpsert = packageSource('skills/code-review-github/scripts/upsert-comment.sh');
     $jiraUpsert = packageSource('skills/code-review-jira/scripts/upsert-comment.sh');
 
-    expect($github)->toContain('--review-merge')
-        ->and($github)->toContain('comment-replies github-guard')
-        ->and($jira)->toContain('--review-merge <KEY|URL> <COMMENT_ID> <MERGED_REVIEW_ID>')
+    expect($instructions)->toContain('ai-team delete-comment <skills> -- github --review-merge')
+        ->and($instructions)->toContain('ai-team delete-comment <skills> -- jira --review-merge')
         ->and($githubUpsert)->toContain('--comment-id <ID>')
         ->and($jiraUpsert)->toContain('--comment-id <ID>')
-        ->and($jira)->toContain('comment-replies jira-guard');
+        ->and($instructions)->toContain('the absence of a reply');
 });
 
 test('the orchestration rule names the delete-helper exception and the consent row of the skill', function (): void {

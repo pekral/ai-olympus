@@ -58,7 +58,7 @@
 #     only the fallback for a comment the view did not embed. JIRA may embed fewer comments than
 #     the issue carries (`.fields.comment.total` above the embedded count); the loader says so on
 #     stderr, and the comments past the embedded page keep the flattened text. `id` is the comment
-#     ID, which `delete-owned-comment.sh` and `comment update --id` take.
+#     ID, which `~/.local/bin/ai-team delete-comment <skills> -- jira` and `comment update --id` take.
 #   - The ADF renderer keeps every node a reader needs: a mention as its `@Name`, an emoji as its
 #     text (the character, or the `:shortcode:` when JIRA stores no character), a smart link as its URL, a linked text as `text (url)`, a status or a date as
 #     its value, a list item as `- ` / `1. ` indented two spaces per nesting level, a task as

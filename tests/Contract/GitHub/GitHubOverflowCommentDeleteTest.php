@@ -71,7 +71,7 @@ function runOverflowCommentDelete(string $directory, array $arguments, array $en
     $packageDir = dirname(__DIR__, 3);
     $systemPath = getenv('PATH');
     $process = new Process([
-        $packageDir . '/skills/_shared/delete-owned-github-comment.sh',
+        getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github',
         'https://github.com/pekral/ai-olympus/pull/42',
         ...$arguments,
     ], $packageDir, $environment + [

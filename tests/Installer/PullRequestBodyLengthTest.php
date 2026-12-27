@@ -75,7 +75,7 @@ test('the overflow comment is updated in place, so a changed body never leaves a
         ->and($rule)->toContain(
             'After the publish, `donatello`, the run that published the overflow comment, deletes every older overflow comment of this actor',
         )
-        ->and($rule)->toContain('<skills>/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>')
+        ->and($rule)->toContain('~/.local/bin/ai-team delete-comment <skills> -- github <PR-URL> <comment-id>')
         ->and($helper)->toContain('`pr-body-overflow`');
 });
 
@@ -83,7 +83,6 @@ test('the overflow comment is a durable copy that merge preparation never delete
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-    $helper = (string) file_get_contents($packageDir . '/skills/_shared/delete-owned-github-comment.sh');
     $reports = (string) file_get_contents($packageDir . '/rules/reports/general.md');
 
     expect($rule)->toContain('It is the durable copy of that body content, so merge preparation never deletes it.')
@@ -92,7 +91,7 @@ test('the overflow comment is a durable copy that merge preparation never delete
             . 'it holds the durable copy of the pull-request body\'s verbatim content',
         )
         ->and($skill)->toContain('and the delete helper refuses it unless a newer overflow comment of the same actor supersedes it.')
-        ->and($helper)->toContain('refusing to delete a pull-request body overflow comment');
+        ->and($skill)->toContain('ai-team delete-comment <skills> -- github');
     expect($reports)->toContain('whose description carries them under the length limit of `@rules/git/pull-requests.md` *PR Content Requirements*.')
         ->and($reports)->not->toContain('has no length cap');
 });
@@ -103,7 +102,7 @@ test('the overflow delete is a named exception of the delete-helper boundary, gr
     $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
     $agent = (string) file_get_contents($packageDir . '/agents/donatello.md');
     $codex = (string) file_get_contents($packageDir . '/codex/agents/donatello.toml');
-    $helperCall = '<skills>/_shared/delete-owned-github-comment.sh <PR-URL> <comment-id>';
+    $helperCall = '~/.local/bin/ai-team delete-comment <skills> -- github <PR-URL> <comment-id>';
 
     expect($rule)->toContain('`donatello`, the run that published the overflow comment')
         ->and($rule)->toContain('named exception of `@rules/compound-engineering/orchestration.md` *Bash capability boundary*')
@@ -120,6 +119,6 @@ test('the overflow delete is a named exception of the delete-helper boundary, gr
             'the one named delete is the two-argument form `AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=donatello ' . $helperCall . '`',
         )
         ->and($agent)->toContain('never with the protected-id arguments and never on any other comment')
-        ->and($codex)->toContain('The delete helper `delete-owned-github-comment.sh` that the *Bash boundary* of the source definition names')
+        ->and($codex)->toContain('The delete helper `~/.local/bin/ai-team delete-comment <skills> -- github` that the *Bash boundary* of the source definition names')
         ->and($codex)->toContain('`AUDIT_TRAIL_ROLE=donatello`');
 });

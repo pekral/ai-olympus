@@ -65,25 +65,14 @@ test('verify-merge-readiness consolidates only owned comments and preserves merg
     $packageDir = dirname(__DIR__, 2);
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
     $april = (string) file_get_contents($packageDir . '/agents/april.md');
-    $helperPath = $packageDir . '/skills/_shared/delete-owned-github-comment.sh';
     $inventory = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-
-    expect(is_file($helperPath))->toBeTrue();
-
-    $helper = (string) file_get_contents($helperPath);
 
     expect($skill)->toContain('Publish and read back the final TL;DR before deleting anything');
     expect($skill)->toContain('Never delete another account\'s comment');
     expect($skill)->toContain('Preserve the newest trusted');
     expect($skill)->toContain('report that `@skills/merge-github-pr/SKILL.md` needs as current');
-    expect($skill)->toContain('<skills>/_shared/delete-owned-github-comment.sh');
+    expect($skill)->toContain('~/.local/bin/ai-team delete-comment <skills> -- github');
     expect($skill)->toContain('exactly one current `merge-readiness` comment');
-
-    expect($helper)->toContain('ai-team" github verify');
-    expect($helper)->toContain('gh api user --jq .login');
-    expect($helper)->toContain('--method DELETE');
-    expect($helper)->toContain('protected final comment');
-    expect($helper)->toContain('HTTP 404');
 
     expect($april)->toContain('## Merge-preparation consolidation mode');
     expect($april)->toContain('Preparation report done');
@@ -92,9 +81,9 @@ test('verify-merge-readiness consolidates only owned comments and preserves merg
 
 test('the GitHub comment delete helper protects retained ids before contacting GitHub', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $helper = $packageDir . '/skills/_shared/delete-owned-github-comment.sh';
+    $helper = [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github'];
     $process = new Process([
-        $helper,
+        ...$helper,
         'https://github.com/pekral/ai-olympus/issues/84',
         '123',
         '123',
@@ -109,7 +98,7 @@ test('the GitHub comment delete helper protects retained ids before contacting G
 
 test('the GitHub comment delete helper validates protection, rejects foreign comments, and verifies deletion', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $helper = $packageDir . '/skills/_shared/delete-owned-github-comment.sh';
+    $helper = [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github'];
     $fixtureRoot = installerCreateProjectRoot();
     $fakeBin = $fixtureRoot . '/bin';
     $state = $fixtureRoot . '/deleted';
@@ -144,40 +133,40 @@ fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/123 ]]; then
   printf '%s%s\n' \
-    '{"user":{"login":"'"${FAKE_COMMENT_ACTOR:-pekral}"'"},"issue_url":"' \
+    '{"id":123,"user":{"login":"'"${FAKE_COMMENT_ACTOR:-pekral}"'"},"issue_url":"' \
     'https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"stale"}'
   exit 0
 fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/997 ]]; then
   printf '%s%s\n' \
-    '{"user":{"login":"pekral"},"issue_url":"' \
+    '{"id":997,"user":{"login":"pekral"},"issue_url":"' \
     'https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"<!-- merge-readiness:actor=pekral -->"}'
   exit 0
 fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/996 ]]; then
-  printf '%s\n' '{"user":{"login":"pekral"},"issue_url":"https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"not merge evidence"}'
+  printf '%s\n' '{"id":996,"user":{"login":"pekral"},"issue_url":"https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"not merge evidence"}'
   exit 0
 fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/998 ]]; then
   printf '%s%s\n' \
-    '{"user":{"login":"pekral"},"issue_url":"' \
+    '{"id":998,"user":{"login":"pekral"},"issue_url":"' \
     'https://api.github.com/repos/pekral/ai-olympus/issues/85","body":"<!-- cr-comment:actor=pekral -->"}'
   exit 0
 fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/994 ]]; then
   printf '%s%s\n' \
-    '{"user":{"login":"pekral"},"issue_url":"' \
+    '{"id":994,"user":{"login":"pekral"},"issue_url":"' \
     'https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"<!-- agent-note:actor=pekral -->\n## Pull-request body overflow\n\nAudit lines"}'
   exit 0
 fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/993 ]]; then
   printf '%s%s' \
-    '{"user":{"login":"pekral"},"issue_url":"' \
+    '{"id":993,"user":{"login":"pekral"},"issue_url":"' \
     'https://api.github.com/repos/pekral/ai-olympus/issues/84","body":"<!-- agent-note:actor=pekral -->\n## Pull-request body overflow\n\n'
   head -c 135168 /dev/zero | tr '\0' 'a'
   printf '%s\n' '"}'
@@ -186,7 +175,7 @@ fi
 
 if [[ "$1" == "api" && "$2" == repos/*/issues/comments/995 ]]; then
   printf '%s%s\n' \
-    '{"user":{"login":"pekral"},"issue_url":"' \
+    '{"id":995,"user":{"login":"pekral"},"issue_url":"' \
     'https://api.github.com/repos/pekral/other-repo/issues/85","body":"<!-- cr-comment:actor=pekral -->"}'
   exit 0
 fi
@@ -202,7 +191,7 @@ BASH);
         ];
 
         $unprotected = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '123',
             '996',
@@ -215,7 +204,7 @@ BASH);
         expect(is_file($state))->toBeFalse();
 
         $foreign = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '123',
             '997',
@@ -228,7 +217,7 @@ BASH);
         expect(is_file($state))->toBeFalse();
 
         $otherRepository = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '123',
             '997',
@@ -241,7 +230,7 @@ BASH);
         expect(is_file($state))->toBeFalse();
 
         $overflow = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '994',
             '997',
@@ -254,7 +243,7 @@ BASH);
         expect(is_file($state))->toBeFalse();
 
         $largeOverflow = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '993',
             '997',
@@ -267,7 +256,7 @@ BASH);
         expect(is_file($state))->toBeFalse();
 
         $owned = new Process([
-            $helper,
+            ...$helper,
             'https://github.com/pekral/ai-olympus/issues/84',
             '123',
             '997',

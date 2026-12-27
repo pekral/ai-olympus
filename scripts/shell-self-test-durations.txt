@@ -58,7 +58,6 @@
 4 commands/_shared/documentation-sync-guard.sh
 4 commands/_shared/memory-read.sh
 4 skills/_shared/branch-worktree.sh
-4 skills/merge-github-pr/scripts/wide-merge-preflight.sh
 3 commands/_shared/discover-fixers.sh
 3 commands/_shared/feedback-loop.sh
 3 commands/_shared/review-dispatch.sh
