@@ -66,28 +66,28 @@ suppress:
     reason: "Writing and orchestration rules link to the backlog sweep. Only closing a triage item needs its evidence template."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 1974
-    fingerprint: 8ca1ce6526882f2bb2d534e46af6d78d84e666130ad0c00aa57d8350ef8575ec
+    line: 1740
+    fingerprint: ebacc09f14e9a5c0674d6e52b169f09a1c2b1bc18ddc18c2aefcc0ee8ca4497f
     reason: "The scan assigns SCRATCH from mktemp and aborts on allocation failure before installing cleanup."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2479
-    fingerprint: 1200f0e0920ba20fff1ab424fd6417fea5b9a15cdb9db40bf2e0e1c25f54565b
+    line: 2233
+    fingerprint: c1a0a5a761baa8b9cc3adc052becb9dfc1f74227b4c30faab8b18a064823ee2e
     reason: "The public-files self-test replaces dist/public with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2492
-    fingerprint: e4d6ec65aab084e4a2a029e28b3e1ca105e3237e2b87959745c5fb54e03d53fe
+    line: 2246
+    fingerprint: f22b1bb83b3e3db7bf16f2d7363a8aa744e7cea24fea6fa855ab457a53d135fa
     reason: "The public-files self-test replaces media with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2713
-    fingerprint: 84b48273e81f782b7b09eb59ec2f134612e028d451475f14b89c1b8417a5242b
+    line: 2467
+    fingerprint: 1fb939d54382720eb76c04da1497520558fea3742c548adca07140c4829ca967
     reason: "The public-files self-test replaces media with a project-root symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2827
-    fingerprint: b0955191d2e65fe2d760e0a0320213033b46ae830dd5845eebfb482b71283fe9
+    line: 2581
+    fingerprint: da8be0027982a7e5657979a3df672248e6eb2cfdaf387334ed1beecd560b5daa
     reason: "The public-files self-test replaces storage with a gitlink inside a fixture below ST_TMP."
   - id: REF_DEPTH
     path: skills/merge-github-pr/references/low-risk-observation.md
