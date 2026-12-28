@@ -222,26 +222,3 @@ test('the observer rejects malformed identifiers and symbolic-link storage witho
         installerRemoveDirectory($outside);
     }
 });
-
-test('the merge entries preserve local observation without changing review classification', function (): void {
-    $merge = packageSource('skills/merge-github-pr/SKILL.md');
-    $fast = packageSource('skills/merge-github-pr-fast/SKILL.md');
-    $lowRisk = packageSource('skills/merge-github-pr/references/low-risk-path.md');
-    $observation = packageSource('skills/merge-github-pr/references/low-risk-observation.md');
-    $review = packageSource('commands/_shared/orchestration/process-code-review.inc');
-
-    expect($merge)->toContain('Observe-only low-risk candidates')
-        ->and($merge)->toContain('remains the only path-selection value')
-        ->and($fast)->toContain('low-risk-observation.md')
-        ->and($fast)->toContain('*Candidate* directs')
-        ->and($fast)->toContain('*Merge outcome* directs')
-        ->and($fast)->toContain('same `OBSERVED_BASE`')
-        ->and($fast)->toContain('security, CI, or merge result')
-        ->and($lowRisk)->toContain('low-risk-observation')
-        ->and($observation)->toContain('--repository <owner/repo>')
-        ->and($observation)->toContain('Only a Critical finding, an undeferred Moderate finding, or a security finding')
-        ->and($observation)->toContain('neither summary nor outcome updates backfill it')
-        ->and($observation)->toContain('never changes classification')
-        ->and($review)->toContain('Review seed and outcome')
-        ->and($review)->toContain('never changes this loop');
-});

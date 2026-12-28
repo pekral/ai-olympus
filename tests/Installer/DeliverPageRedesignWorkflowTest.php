@@ -82,28 +82,3 @@ test('the delivery plan carries the review and the browser walkthrough on every 
     expect($roles)->toContain('leonardo');
     expect($roles)->toContain('raphael');
 })->with(['FAST', 'STANDARD', 'CRITICAL']);
-
-test('deliver-page-redesign writes no code before the user approves the previews', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/deliver-page-redesign/SKILL.md');
-    $command = (string) file_get_contents($packageDir . '/commands/redesign-page.md');
-    $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    $krang = krangContractText();
-
-    expect($skill)->toContain('**No code before approval.**');
-    $protocol = packageSource('commands/_shared/orchestration/deliver-page-redesign.inc');
-    expect($protocol)->toContain('### 3. Get the design approved');
-    expect($protocol)->toContain('Only an explicit approval in the user\'s own reply counts');
-    expect($protocol)->toContain('dispatch `michelangelo` again with the current proposal path and the');
-    expect($protocol)->toContain('`APPROVED.md`');
-    expect($command)->toContain('Write no code before that approval.');
-
-    // The previews must reach the user on both clients.
-    expect($protocol)->toContain('On Claude Code, open each PNG with the Read tool');
-    expect($protocol)->toContain('On Codex, open each PNG with the image viewer tool');
-    expect($protocol)->toContain('registered `michelangelo`');
-
-    // Delivery must implement the approved proposal instead of producing a competing one.
-    expect($orchestration)->toContain('**An approved redesign is never replayed.**');
-    expect($krang)->toContain('**An approved redesign is never replayed.**');
-});

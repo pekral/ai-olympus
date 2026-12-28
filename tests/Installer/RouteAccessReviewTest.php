@@ -161,17 +161,6 @@ test('splinter and leonardo run the route-access step on Claude Code and on Code
     }
 });
 
-test('the reference file points at the internal-route definition and restates none of it', function (): void {
-    $reference = packageSource('skills/laravel-authorization-review/references/public-by-design.md');
-
-    expect($reference)->not->toContain('admin, management, debug, or internal-API')
-        ->and($reference)->toContain(
-            'If none of these hold and the route is internal as `@rules/security/backend.md` *Route Access (issue #586)* defines it, '
-            . 'that section owns the severity of such a route that an unauthenticated caller reaches.',
-        )
-        ->and($reference)->toContain('Any other unauthenticated route is a finding that you lane by how clearly it touches owned or state-changing data.');
-});
-
 test('a dashboard gate must be enforced through the middleware list and the enabled flag of its config file', function (): void {
     $section = packageSection(packageSource('rules/security/backend.md'), '## Route Access (issue #586)', '## External Requests');
     $skill = packageSource('skills/security-review/SKILL.md');

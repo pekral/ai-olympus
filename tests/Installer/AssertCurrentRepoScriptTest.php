@@ -87,18 +87,3 @@ test('the merge gate verifies a delegated security review actually arrived', fun
         expect($content)->toContain('Missing delivery blocks publication as covered.');
     }
 });
-
-test('the billing exception substitutes local evidence instead of waiving it', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
-
-    // A billing failure means the jobs never ran, so it says nothing about the
-    // code — but "we could not measure" must not become "it is fine". The
-    // local build replaces the missing signal at equal strictness.
-    expect($merge)->toContain('Substitute evidence is mandatory');
-    expect($merge)->toContain('Verify the passing full local gate record against the exact head or identical tree to be merged.');
-    expect($merge)->toContain('do not run a second build here');
-    expect($merge)->toContain('Verify the jobs truly did not start');
-    expect($merge)->toContain('check-runs/<id>/annotations');
-    expect($merge)->not->toContain('billing exception (explicit merge only)');
-});

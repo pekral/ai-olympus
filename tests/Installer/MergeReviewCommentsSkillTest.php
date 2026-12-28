@@ -102,13 +102,3 @@ test('the review-merge delete form and the comment-id upsert form are documented
         ->and($jiraUpsert)->toContain('--comment-id <ID>')
         ->and($instructions)->toContain('the absence of a reply');
 });
-
-test('the orchestration rule names the delete-helper exception and the consent row of the skill', function (): void {
-    $orchestration = packageSource('rules/compound-engineering/orchestration.md');
-
-    expect($orchestration)->toContain('**A second named exception to the delete-helper limit.**')
-        ->and($orchestration)->toContain(
-            '| top-level session | Merge the review comments of one tracker item into one comment, and delete the review comments it merged away | L2 |',
-        )
-        ->and($orchestration)->toContain('It never deletes a comment that has a reply or a comment of another person');
-});

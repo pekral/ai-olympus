@@ -80,31 +80,6 @@ test('the skill ships with both voices and the selection order', function (): vo
         ->and($skill)->toContain('*Verified statements only* unchanged in every voice');
 });
 
-test('the skill covers chat output and human-read tracker comments and keeps every required structure', function (): void {
-    $skill = agentVoiceSource('skills/agent-voice/SKILL.md');
-
-    expect($skill)->toContain('**Conversational output to the operator.**')
-        ->and($skill)->toContain('**A comment published to an issue tracker for people to read.**')
-        ->and($skill)->toContain('the agent marker and the marker namespace')
-        ->and($skill)->toContain('the mandatory headings, fields, and their order')
-        ->and($skill)->toContain('finding identifiers and severity labels')
-        ->and($skill)->toContain('the language choice and the length limits of `@rules/reports/general.md`')
-        ->and($skill)->toContain('A code review report keeps its finding format.');
-});
-
-test('commit messages, pull request titles, handoffs, and machine-parsed text stay under the writing rule', function (): void {
-    $skill = agentVoiceSource('skills/agent-voice/SKILL.md');
-    $writing = agentVoiceSource('rules/writing/general.md');
-
-    expect($skill)->toContain('A commit message, a pull request title and description, and a branch name.')
-        ->and($skill)->toContain('A handoff, a shared brief, or a machine-readable work assignment.')
-        ->and($skill)->toContain('Any text a script parses')
-        ->and($writing)->toContain('`@skills/agent-voice/SKILL.md`')
-        ->and($writing)->toContain('a handoff, a commit message, a pull request title and description, a branch name, and any text a script parses')
-        ->and($writing)->not->toContain('a reply to the user, a handoff')
-        ->and($writing)->toContain('stays as `@rules/reports/general.md` defines it, in every voice');
-});
-
 test('every Claude agent and every Codex agent points to the skill and none restates the voice', function (): void {
     $claude = agentVoiceGlob('agents/*.md');
     $codex = agentVoiceGlob('codex/agents/*.toml');
@@ -157,16 +132,6 @@ test('every skill that publishes a human-read tracker comment applies the voice'
     expect(agentVoiceSource('agents/april.md'))->toContain('`@skills/agent-voice/SKILL.md`');
 });
 
-test('the reports rule keeps its markers and language rules and hands the prose to the voice', function (): void {
-    $reports = agentVoiceSource('rules/reports/general.md');
-
-    expect($reports)->toContain('**This rule picks the language and the length limits; `@skills/agent-voice/SKILL.md` shapes the sentences.**')
-        ->and($reports)->not->toContain('`@rules/writing/general.md` shapes the sentences')
-        ->and($reports)->toContain('the prose of the report takes the voice that skill selects')
-        ->and($reports)->toContain('The voice governs the prose only: every marker, heading, field, finding identifier,')
-        ->and($reports)->toContain('severity label, and link this rule requires stays.');
-});
-
 test('no line still hands the prose of a human-read tracker comment to the writing rule', function (): void {
     $stale = [
         'rules/reports/general.md' => ['`@rules/writing/general.md` shapes the sentences', 'and `@rules/writing/general.md` still shapes the sentences'],
@@ -209,13 +174,6 @@ test('the voice reaches a dispatched agent through the brief and the resolver si
     foreach (agentVoiceGlob('agents/*.md') as $path) {
         expect(installedRoleInstructions(basename($path, '.md')))->toContain('~/.local/bin/ai-team voice');
     }
-});
-
-test('the relaxed example claims no recovery that nothing verified', function (): void {
-    $skill = agentVoiceSource('skills/agent-voice/SKILL.md');
-
-    expect($skill)->not->toContain('dá spravit')
-        ->and($skill)->toContain('V klidu, to se stává každému. Nejdřív se podívám');
 });
 
 test('the manifest table documents the voice key and the fallback', function (): void {

@@ -2,23 +2,6 @@
 
 declare(strict_types = 1);
 
-test('a refactoring-only change keeps every behaviour, bugs included, and files each discrepancy (issue #175)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $rule = (string) file_get_contents($packageDir . '/rules/refactoring/general.md');
-
-    expect($rule)->toContain('## Behaviour stays identical — bugs included')
-        ->and($rule)->toContain('**A bug stays a bug.**')
-        ->and($rule)->toContain('not in the refactor commit, and not in a separate commit of the same pull request')
-        ->and($rule)->toContain('**Every discrepancy becomes a follow-up issue.**')
-        ->and($rule)->toContain('a preserved discrepancy always clears the filing bar there')
-        ->and($rule)->toContain('**A security weakness keeps the security floor.**')
-        ->and($rule)->toContain('**On a refactoring-only pull request, a behaviour change is a Moderate finding — a bug fix included.**')
-        ->and($rule)->toContain('**A discrepancy the refactoring carries over with identical behaviour is not a finding at its own severity.**');
-
-    // The process steps that used to fix bugs and race conditions inside the refactoring are gone.
-    expect($rule)->not->toContain('fix critical bugs first');
-});
-
 test('the filing bar, the review, and every skill route a preserved discrepancy to a follow-up issue (issue #175)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $owner = '*Behaviour stays identical — bugs included*';

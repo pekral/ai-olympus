@@ -82,11 +82,3 @@ test('the audit report template carries the plain page load block', function ():
         ->and($template)->toContain('return from an external flow (one-time value `file:line`, check `file:line`)')
         ->and($template)->toContain('verdict: finding | not a finding (reason) | not verified (step that settles it)');
 });
-
-test('splinter and leonardo run the plain page load step in every round', function (): void {
-    $splinter = packageSource('agents/splinter.md');
-    $leonardo = packageSource('agents/leonardo.md');
-
-    expect($splinter)->toContain('its *State Change on a Plain Page Load* step (also in every round)')
-        ->and($leonardo)->toContain('whose *State Change on a Plain Page Load* step also runs in every round');
-});

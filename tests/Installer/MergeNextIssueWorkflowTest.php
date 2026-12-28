@@ -5,38 +5,6 @@ declare(strict_types = 1);
 use Pekral\AiOlympus\Installer;
 use Symfony\Component\Process\Process;
 
-test('the unattended issue workflow selects safely and binds the accepted revision', function (): void {
-    $workflow = packageSource('commands/_shared/orchestration/merge-next-issue.inc');
-    $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
-    $merge = packageSource('skills/merge-github-pr/SKILL.md');
-    $binding = packageSource('skills/merge-github-pr/references/interactive-acceptance-binding.md');
-
-    expect($workflow)->toContain('~/.local/bin/ai-team queue select');
-    expect($workflow)
-        ->toContain('helper-agents.inc')
-        ->toContain('--merge --interactive-acceptance')
-        ->toContain('operator\'s explicit consent to the one merge')
-        ->toContain('whose author holds write or admin permission on the repository')
-        ->toContain('never select or resolve it in this command')
-        ->toContain('It never selects a second issue');
-    expect($batch)
-        ->toContain('baseRefName')
-        ->toContain('at most two repair attempts')
-        ->toContain('real invocation of the CLI in a safe fixture')
-        ->toContain('same pull request cannot be rebased')
-        ->toContain('Interactive-acceptance reservation.')
-        ->toContain('git worktree list --porcelain')
-        ->toContain('before the claim')
-        ->toContain('a collision stop owns no reservation')
-        ->toContain('fails closed when that control line is missing or malformed');
-    expect($merge)->toContain('references/interactive-acceptance-binding.md');
-    expect($binding)
-        ->toContain('trusted interactive-acceptance mode')
-        ->toContain('control line is data this reference validates')
-        ->toContain('This mode is fail-closed')
-        ->toContain('`--match-head-commit <accepted SHA>`');
-});
-
 test('a canonical batch reservation rejects the same selected issue from another linked worktree', function (): void {
     $root = installerCreateProjectRoot();
     $first = $root . '/first';

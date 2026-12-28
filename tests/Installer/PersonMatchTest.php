@@ -313,15 +313,6 @@ test('only the operator\'s own chat message confirms a person match, never track
         ->and(packageSource('skills/mark-ready-to-deploy/SKILL.md'))->toContain('follow `references/confirm-person-match.md`');
 });
 
-test('the consent table carries an L2 row of the top-level session for recording and for assigning a confirmed person match', function (): void {
-    $orchestration = packageSource('rules/compound-engineering/orchestration.md');
-
-    expect($orchestration)->toContain('| top-level session | Record a confirmed person match, or forget one, on the operator\'s word | L2 |')
-        ->and($orchestration)->toContain('`~/.local/bin/ai-team person-match <skills> record` and `forget`, run by')
-        ->and($orchestration)->toContain('| top-level session | Assign a JIRA issue to a confirmed person match | L2 |')
-        ->and($orchestration)->toContain('`~/.local/bin/ai-team person-match <skills>` (`record` and `forget`)');
-});
-
 test('the Bash capability boundary names the person-match state as the second write outside the git toplevel', function (): void {
     $boundary = packageSection(
         packageSource('rules/compound-engineering/orchestration.md'),

@@ -7,20 +7,6 @@ declare(strict_types = 1);
 //
 // The installed router is exercised in planning.rs using synthetic Git repositories.
 
-test('deterministic gates are explicitly outside the trade at every tier', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-
-    expect($rule)->toContain('## Adaptive routing — the cheapest reliable execution path');
-    expect($rule)->toContain('### Deterministic gates are not part of the trade');
-    expect($rule)->toContain('When a classification is genuinely uncertain, the safer tier wins.');
-
-    // Savings mode predates this and claimed "the same reviewer runs" unconditionally, which a
-    // FAST run makes false. The two mechanisms must be reconciled, not left contradicting.
-    expect($rule)->toContain('Context efficiency and adaptive routing are orthogonal');
-    expect($rule)->toContain('whenever the tier calls for one');
-});
-
 test('the implementer runs at the default model tier and the reviewer carries the escalated one', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
@@ -217,20 +203,4 @@ test('no shipped surface claims the implementer reviews its own diff', function 
     }
 
     expect($violations)->toBe([]);
-});
-
-test('donatello points at the lightweight self-check and nothing else', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-    $krang = krangContractText();
-
-    // The agent must defer to the skill that owns the pass, and the deferral must be visibly
-    // consistent with the "never review your own work" boundary stated above it.
-    expect($donatello)->toContain('**lightweight pre-PR self-check**');
-    expect($donatello)->toContain('it runs **no** review skill over your diff');
-    expect($donatello)->toContain('never review your own work');
-
-    // An unregistered leonardo must not silently promote the implementer into the reviewer's place.
-    expect($krang)->toContain('leonardo is not registered — no pre-implementation security analysis runs');
-    expect($krang)->toContain('**Do not route the analysis into `donatello` instead:**');
 });

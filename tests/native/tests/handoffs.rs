@@ -1008,3 +1008,42 @@ fn focused_scope_proof_is_bound_to_the_actual_patch_and_head() {
 
 #[path = "handoffs/workflow.rs"]
 mod workflow;
+
+#[test]
+fn profile_restore_respects_local_edits_before_recreating_missing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        invoke(
+            Command::new(bin("ai-team"))
+                .arg("olympus")
+                .arg(dir.path())
+                .args(args),
+            b"",
+        )
+    };
+    let installed = json(&success(run(&[])));
+    assert_eq!(installed["created"], installed["files"]);
+    let missing = dir.path().join("agents/april.md");
+    let edited = dir.path().join("rules/security/backend.md");
+    let original = fs::read(&edited).unwrap();
+    let april = fs::read(&missing).unwrap();
+    fs::remove_file(&missing).unwrap();
+    fs::write(&edited, b"personal rules").unwrap();
+    let conflict = run(&[]);
+    assert!(!conflict.status.success());
+    assert!(
+        String::from_utf8_lossy(&conflict.stderr)
+            .contains("profile conflict: rules/security/backend.md")
+    );
+    assert_eq!(fs::read(&edited).unwrap(), b"personal rules");
+    assert!(!missing.exists());
+
+    fs::write(&edited, original).unwrap();
+    assert!(!run(&["--check"]).status.success());
+    assert!(!missing.exists());
+    let restored = json(&success(run(&[])));
+    assert_eq!(restored["created"], 1);
+    assert_eq!(restored["updated"], 0);
+    assert_eq!(fs::read(&missing).unwrap(), april);
+    assert_eq!(json(&success(run(&["--check"])))["created"], 0);
+}

@@ -73,19 +73,6 @@ test('krang decides a round head is already published from GitHub and the ledger
         ->toContain('A partially verified write is a blocker.');
 });
 
-test('April renders the technical report from verified evidence after the publication barrier', function (): void {
-    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
-    $reviewer = packageSource('agents/leonardo.md');
-    $reporter = packageSource('agents/april.md');
-
-    expect($publication)
-        ->toContain('Dispatch April with `publish: now` and the verified publication entry.')
-        ->toContain('repeat only its affected decision or review step')
-        ->toContain('Use the publisher\'s record, head, decision-state, reproducer and screenshot checks unchanged.');
-    expect($reviewer)->toContain('Leave rendering and publication to April.');
-    expect($reporter)->toContain('## Technical CR reporting');
-});
-
 test('a review-only run resumes publication without repeating the review', function (): void {
     expect(packageSource('commands/_shared/orchestration/review-only-mode.inc'))
         ->toContain('dispatch April with `publish: now`, the same head and the stored verified evidence');

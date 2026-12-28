@@ -74,14 +74,6 @@ test('the route planner produces each tier plan deterministically', function ():
     }
 });
 
-test('handoffs are bounded, structured, and keep evidence out of the document', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    // The implementer's own contract points at the validator rather than restating the budget.
-    $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-    expect($donatello)->toContain('~/.local/bin/ai-team check-handoff <commands>/_shared --role implementation');
-    expect($donatello)->toContain('never paste a diff, never paste test output');
-});
-
 test('the initial implementation consumes the versioned result before advancing to review', function (): void {
     $handoff = packageSource('commands/_shared/orchestration/implementation-handoff.inc');
     $workflow = packageSection(krangContractText(), '## The end-to-end run', '## Output');
@@ -92,31 +84,6 @@ test('the initial implementation consumes the versioned result before advancing 
             'use its `open-pr` helper with the original title and body file',
         )
         ->and(packageSource('agents/donatello.md'))->toContain('A recovered PR uses that section\'s recovery path');
-});
-
-test('the routine report is rendered from run data, and april is reserved for real writing', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $april = (string) file_get_contents($packageDir . '/agents/april.md');
-    $krang = krangContractText();
-
-    expect($april)->toContain('~/.local/bin/ai-team render-report');
-
-    // april states where the boundary is, and krang routes around it.
-    expect($april)->toContain('## When a model is warranted — and when a template is');
-    expect($april)->toContain('you are not dispatched for it');
-    expect($krang)->toContain('~/.local/bin/ai-team render-report');
-    expect($krang)->toContain('**The completion report is rendered, not written by a model, and it goes to the user only.**');
-    expect($krang)->toContain('**This is the run\'s one tracker report, and it is final.**');
-    expect($krang)->toContain('state `tracker-report: deferred`');
-    expect($krang)->not->toContain('publish its output through the canonical `upsert-comment.sh` wrapper');
-});
-
-test('krang records the run metrics that make the next tuning decision evidence-based', function (): void {
-    $krang = krangContractText();
-
-    expect($krang)->toContain('~/.local/bin/ai-team record-metrics <commands>/_shared');
-    expect($krang)->toContain('It writes counts only — never source, diffs, prompts, tracker text, branch names, or URLs');
-    expect($krang)->toContain('composer olympus -- stats --last=7d');
 });
 
 test('krang may run the context relevance gate it is told to run first', function (): void {

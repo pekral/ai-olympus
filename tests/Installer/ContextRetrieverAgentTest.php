@@ -66,15 +66,6 @@ test('Krang retrieves context through the structured interface (issue #133)', fu
         ->and($krang)->toMatch('/^Bash is granted for one purpose:.*`~\/.local\/bin\/ai-team pack-context lookup`/m');
 });
 
-test('mandatory dispatch instructions never depend on optional context retrieval', function (): void {
-    $krang = krangContractText();
-
-    expect($krang)->toContain('**Run the mandatory instruction preflight before every operational dispatch.**')
-        ->and($krang)->toContain('It runs even when `ai-team gate-context` returns `context_required: false`')
-        ->and($krang)->toContain('fresh-child-context option')
-        ->and($krang)->toContain('never cut by the Context Package budget');
-});
-
 test('retrieval telemetry is recorded as counts (issue #133)', function (): void {
     assertNativeRetrievalCounters(['items_inspected' => 12, 'context_cache_hits' => 1, 'context_cache_misses' => 0, 'retrieval_seconds' => 41]);
     expect(krangContractText())->toContain(

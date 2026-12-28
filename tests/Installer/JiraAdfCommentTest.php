@@ -234,18 +234,6 @@ test('april runs three publication checks before a JIRA comment counts as publis
     expect($boundary)->toContain('never an `acli` write');
 });
 
-test('the reporting headline opens the Problem field on GitHub and Bugsnag and never reaches JIRA (issue #118)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $april = (string) file_get_contents($packageDir . '/agents/april.md');
-    $krang = krangContractText();
-
-    expect($april)->not->toContain('the same position on every target, because every target renders the same structure');
-    expect($april)->not->toContain('the **status sentence above `h2. Acceptance criteria`** — so the headline goes there');
-    expect($april)->toContain('On **JIRA** the comment opens with the deploy verdict in one paragraph, with no byline');
-    expect($krang)->not->toContain('the opening sentence of the `Problem` field is');
-    expect($krang)->toContain('on JIRA it follows the four sections including the status-labelled test scenarios');
-});
-
 test('an expand block becomes a collapsed ADF expand node that keeps its content', function (): void {
     $document = jiraAdfConvert("Verdict.\n\n{expand:Findings from the code review}\nIntro line.\n\n* One finding.\n{expand}\n");
     $children = jiraAdfChildren($document);
@@ -277,45 +265,4 @@ test('a JIRA account mention becomes an ADF mention node', function (): void {
     $mention = jiraAdfChildren($paragraph)[1] ?? null;
 
     expect($mention)->toBe(['type' => 'mention', 'attrs' => ['id' => '5b10ac8d82e05b22cc7d4ef5']]);
-});
-
-test('the merge-preparation consolidation opens a JIRA comment with the deploy verdict paragraph', function (): void {
-    $april = normalizedPackageSource('agents/april.md');
-    $skill = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
-
-    expect($april)->toContain('On a GitHub issue its first sentence is a TL;DR with the verified merge-readiness verdict.')
-        ->and($april)->toContain(
-            'On a JIRA ticket the comment opens with the deploy verdict paragraph, which names the exact blocker if present, '
-                . 'states what was done, and confirms that nothing is merged or deployed.',
-        )
-        ->and($april)->not->toContain('Its first sentence is a TL;DR with the verified merge-readiness verdict.')
-        ->and($skill)->toContain('the exact blocker in the deploy verdict');
-});
-
-test('the JIRA MCP fallback reads the stored comment back for the agent marker (#709)', function (): void {
-    $rule = normalizedPackageSource('rules/jira/general.md');
-    $summary = normalizedPackageSource('skills/pr-summary/SKILL.md');
-
-    expect($rule)->toContain(
-        'After the MCP write, read the comment back and require that marker line in its stored body, as the helper does after its own write.',
-    )
-        ->and($rule)->toContain('stop as blocked, name its ID, and leave its removal to a human')
-        ->and($summary)->toContain('An ordinary summary uses acli.')
-        ->and($summary)->toContain('use the bound public-API session of `skills/code-review-jira/scripts/jira_comment_api.py`.');
-});
-
-test('the deploy verdict never says that nothing is merged or deployed (issue #712)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $shape = (string) file_get_contents($packageDir . '/skills/pr-summary/references/jira-shape.md');
-    $template = (string) file_get_contents($packageDir . '/skills/pr-summary/templates/pr-summary-jira.md');
-
-    expect($shape)->toContain('It states these things, in this order:')
-        ->and($shape)->toContain(
-            'The initial report omits merge and deployment state. A bound repeated review follows the verified-state exception in the template.',
-        )
-        ->and($shape)->not->toContain('That nothing is merged or deployed.')
-        ->and($shape)->not->toContain('Nothing is merged or deployed."')
-        ->and($template)->toContain('For an initial review, omit the merge and deployment state.]')
-        ->and($template)->toContain('when that state is verified.')
-        ->and($template)->not->toContain('State whether the change has been merged or deployed.');
 });

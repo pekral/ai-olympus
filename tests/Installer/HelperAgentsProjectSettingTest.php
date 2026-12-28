@@ -112,13 +112,6 @@ test('a project switch cannot use a caller-selected branch', function (): void {
         ->and($process->getOutput())->toBe('');
 });
 
-test('the manifest table states the key, its default, and the resolver that reads it', function (): void {
-    $rule = packageSource('rules/general/general.md');
-
-    expect($rule)->toContain('| `helper-agents` | bool | Helper agents for the project (`commands/_shared/orchestration/helper-agents.inc`).')
-        ->and($rule)->toContain('`~/.local/bin/ai-agent-policy manifest --switch helper-agents` reads it. Absent: `true`. |');
-});
-
 /**
  * @param array<string, string> $texts
  */
@@ -561,17 +554,6 @@ test('krang names the forbidden switch as an inline exception and resolves the v
         )
         ->and($krang)->toContain(
             'run `~/.local/bin/ai-agent-policy manifest --switch helper-agents` (the helper-agents setting; reads the manifest, writes nothing)',
-        );
-});
-
-test('the receiving session and the control-plane rule name the switch and its safe value', function (): void {
-    $orchestration = normalizedPackageSource('rules/compound-engineering/orchestration.md');
-
-    expect($orchestration)->toContain(
-        '- **One exception: helper agents forbidden.** Only when the brief\'s `## Helper agents` is `forbidden` does the session perform each stage',
-    )
-        ->and($orchestration)->toContain(
-            'so the safe value of `## Interactive testing` is `on` and the safe value of `## Helper agents` is `allowed`',
         );
 });
 

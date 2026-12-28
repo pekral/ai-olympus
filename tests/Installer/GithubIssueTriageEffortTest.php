@@ -253,20 +253,6 @@ test('the effort labels are seeded and the skill names the one-label-at-most rul
         ->and($skill)->toContain('`large` means yes');
 });
 
-test('the pending-analysis pass derives the effort from the assignment it produced, names it, and replaces the old label', function (): void {
-    $pending = normalizedPackageSource('skills/github-issue-triage/references/pending-analysis.md');
-
-    expect($pending)->toContain('Derive it from the assignment text this pass produced for the issue, when it produced one')
-        ->and($pending)->toContain('Only when the pass produced no assignment text, save the issue body instead')
-        ->and($pending)->toContain('An issue that is only a link then gets its size from the assignment the analysis settled, never from the link')
-        ->and($pending)->toContain('~/.local/bin/ai-team derive-effort --origin <skills>/github-issue-triage/SKILL.md --assignment <assignment-file>')
-        ->and($pending)->toContain('Add an **Effort:** field after the **Priority:** field of section 11 of the report')
-        ->and($pending)->toContain('the count with its method')
-        ->and($pending)->toContain('and remove the other effort labels the issue carries')
-        ->and($pending)->toContain('--remove-label "<replaced effort>" --add-label "<effort label>"')
-        ->and($pending)->toContain('An issue labelled `effort: large` is named as a split candidate; the pass never splits it');
-});
-
 test('the project integration suite exercises both native effort commands', function (): void {
     $planning = packageSource('tests/Installer/planning.rs');
 

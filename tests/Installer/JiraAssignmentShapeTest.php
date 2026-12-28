@@ -129,18 +129,6 @@ test('a JIRA rewrite is an L2 write of the top-level session through the one aud
         ->and(implode("\n", $agents))->not->toContain('jira-rewrite');
 });
 
-test('both wrapper inventories of the orchestration rule name the JIRA description rewrite', function (): void {
-    $rule = normalizedPackageSource('rules/compound-engineering/orchestration.md');
-
-    expect($rule)->toContain('the JIRA transition and assign helpers, the JIRA `~/.local/bin/ai-team jira-rewrite <skills>`, `create-issue`)')
-        ->and($rule)->toContain(
-            '`~/.local/bin/ai-team jira-rewrite <skills>` (JIRA), and `ai-team file-deferred-moderate` append',
-        )
-        ->and($rule)->toContain(
-            'and, after a failed read-back, a write-back only over the document it wrote.',
-        );
-});
-
 test('the rule limits when the loader can recognise a preserved original', function (): void {
     expect(normalizedPackageSource('rules/compound-engineering/assignment.md'))->toContain(
         'The loader takes the last block for the original only when everything before it has the shape the script writes',

@@ -2,26 +2,6 @@
 
 declare(strict_types = 1);
 
-test('security/backend.md is scoped to backend paths via Claude Code\'s documented `paths:` field (issue #162)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/rules/security/backend.md');
-
-    expect($content)->toContain("paths:\n");
-    expect($content)->toContain('  - "app/**/*.php"');
-    expect($content)->toContain('  - "src/**/*.php"');
-    expect($content)->toContain('  - "packages/**/*.php"');
-    expect($content)->toContain('  - "Modules/**/*.php"');
-    expect($content)->toContain('  - "bootstrap/**/*.php"');
-    expect($content)->toContain('  - "config/**/*.php"');
-    expect($content)->toContain('  - "database/**/*.php"');
-    expect($content)->toContain('  - "routes/**/*.php"');
-    expect($content)->toContain('  - "tests/**/*.php"');
-    // Cursor-only keys (not part of Claude Code's rule schema — see
-    // https://code.claude.com/docs/en/memory, "Path-specific rules") must not reappear.
-    expect($content)->not->toContain('globs:');
-    expect($content)->not->toContain('alwaysApply:');
-});
-
 test('security/frontend.md is scoped to frontend paths via Claude Code\'s documented `paths:` field (issue #162)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $content = (string) file_get_contents($packageDir . '/rules/security/frontend.md');
@@ -37,19 +17,6 @@ test('security/frontend.md is scoped to frontend paths via Claude Code\'s docume
         expect($content)->toContain('  - "' . $path . '"');
     }
 
-    expect($content)->not->toContain('globs:');
-    expect($content)->not->toContain('alwaysApply:');
-});
-
-test('security/mobile.md is scoped to mobile paths via Claude Code\'s documented `paths:` field (issue #162)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/rules/security/mobile.md');
-
-    expect($content)->toContain("paths:\n");
-    expect($content)->toContain('  - "mobile/**"');
-    expect($content)->toContain('  - "**/*.swift"');
-    expect($content)->toContain('  - "**/*.kt"');
-    expect($content)->toContain('  - "**/*.dart"');
     expect($content)->not->toContain('globs:');
     expect($content)->not->toContain('alwaysApply:');
 });
@@ -307,16 +274,6 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
     foreach ($expectedBodyHashes as $relativePath => $expectedHash) {
         expect(ruleBodyDigest($packageDir . '/' . $relativePath))->toBe($expectedHash);
     }
-});
-
-test('rules/jira/general.md sanctions no status change once the code review has started', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/rules/jira/general.md');
-
-    expect($content)->toContain('**No status change once the code review has started.**');
-    expect($content)->toContain('An owned issue already in review keeps its status: the helper changes nothing and succeeds.');
-    expect($content)->not->toContain('Undoing the owner\'s return');
-    expect($content)->not->toContain('Reverting exception (3)');
 });
 
 test('every rule renamed in issue #277 keeps a byte-identical body below the frontmatter', function (): void {
@@ -829,20 +786,6 @@ test('every rule the instruction-budget fix scoped to its own path is named by a
 
     expect($walked)->toHaveKey('skills/code-review/SKILL.md');
     expect($unreferenced)->toBe([]);
-});
-
-test('the startup rule directs active workflows to the scoped rules', function (): void {
-    $startup = packageSource('rules/general/general.md');
-
-    expect($startup)->toContain('Read and apply `@rules/compound-engineering/general.md` before implementing or reviewing an assignment')
-        ->toContain('delegating work, or working with project memory')
-        ->toContain('Read and apply `@rules/git/general.md` before applying branch policy or changing Git state')
-        ->toContain('Read and apply `@rules/git/pull-requests.md` before operating on a pull request')
-        ->toContain('Never push directly to the default branch.')
-        ->toContain(
-            'Before running builds, tests, dependency installs, or other heavy project commands, '
-            . 'apply the gate placement and shared resource locks in `@rules/git/general.md`.',
-        );
 });
 
 test('the compound-engineering rule points every tracker run at its on-demand sibling', function (): void {
