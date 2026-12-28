@@ -6,7 +6,7 @@ declare(strict_types = 1);
 //
 // Per the project's test-isolation rule a Pest test cannot exec a real .sh, so each script's
 // behavioural proof lives in its own `--self-test` (the precedent is
-// `skills/_shared/quiet-run-check.sh`) and the guards below pin the scenarios those self-tests
+// `skills/_shared/check-pr-body.sh`) and the guards below pin the scenarios those self-tests
 // are required to cover, plus the wiring that makes the verdicts actually change what a run does.
 
 test('every deterministic orchestration helper is shipped, executable, and self-testing', function (): void {

@@ -125,10 +125,6 @@ test('the loaders flag incomplete comment, sub-issue, and review-comment reads, 
         ->toContain('subIssuesComplete: (if $kind == "issue" then $subIssuesComplete else null end),')
         ->toContain('reviewCommentsComplete: (if $kind == "pr" then $reviewCommentsComplete else null end),')
         ->toContain('&& printf \'%s\' "$SUBISSUES_JSON" | jq -e \'length < 50\' >/dev/null 2>&1; then');
-    $quiet = reviewCarryForwardSource('skills/_shared/quiet-run-check.sh');
-
-    expect($quiet)->toContain('run_verify \'an unread line-anchored comment list is exit 4\' 4 \'a read failed\'');
-    expect($quiet)->not->toContain('gh api --paginate');
 });
 
 test('review-only mode decides the carry-forward with the script before it dispatches the round', function (): void {

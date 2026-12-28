@@ -425,15 +425,15 @@ test('the memory search is one recorded command, and a dispatch that needs it is
         ->and($memory)->toContain(
             'It never creates, resets, or deletes the database; its only write to it is the offer statistics that `offer` records.',
         )
-        ->and($memory)->toContain('The mandatory `review-dispatch.sh --verify-heads` of every round checks the same record again')
+        ->and($memory)->toContain('The mandatory `~/.local/bin/ai-team review-evidence <commands>/_shared verify-heads` of every round checks the same record again')
         ->and($memory)->toContain('5. **The maintainer sees every search of the run.**')
-        ->and($preventive)->toContain('`<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
+        ->and($preventive)->toContain('`~/.local/bin/ai-team review-evidence <commands>/_shared require-memory "$BRIEF" round1 <run|skip>`')
         ->and($preventive)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
         ->and($critical)->toContain('`~/.local/bin/ai-team memory-read <commands>/_shared require --phase critical --key r<n> --brief "$BRIEF"')
         ->and($critical)->toContain('never dispatch before the check passes')
         ->and($handoff)->toContain('first run the *Preventive memory read* for `donatello`')
         ->and($handoff)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
-        ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
+        ->and($krang)->toContain('then `~/.local/bin/ai-team review-evidence <commands>/_shared require-memory "$BRIEF" round1 <run|skip>`')
         ->and($krang)->toContain('`~/.local/bin/ai-team memory-read <commands>/_shared` (the two memory reads below and their `report`;')
         ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a missing memory search: run it, recorded as late, then verify again.')
         ->and($krang)->toContain('it writes only `${BRIEF%.md}.memory-read*`, its audit line, and through `offer` the memory offer statistics)')
@@ -469,15 +469,10 @@ test('the memory read stays advisory: every failure is a recorded status, never 
 });
 
 test('the mandatory round check and the run report carry the memory searches, and their self-tests prove it (issue #940)', function (): void {
-    $dispatch = codeReviewMemoryFile('commands/_shared/review-dispatch.sh');
-
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
 
-    expect($dispatch)->toContain('"$TEAM" review-evidence "$HERE" verify-heads "$@"')
-        ->and($dispatch)->toContain('a loop state that an earlier run left behind owes no search of this run')
-        ->and($dispatch)->toContain('"$TEAM" review-evidence "$HERE" require-memory "$@"')
-        ->and($memory)->toContain('no offer is recorded for it')
-        ->and($dispatch)->toContain('if [[ $# == 8 && "$1" == --verify-heads ]]')
-        ->and($dispatch)->toContain('a round is accepted only with the memory searches of the first round and of the last Critical fix')
-        ->and($memory)->toContain('prints one line for each search of the record');
+    expect($memory)->toContain('no offer is recorded for it')
+        ->toContain('~/.local/bin/ai-team review-evidence <commands>/_shared require-memory')
+        ->toContain('~/.local/bin/ai-team review-evidence <commands>/_shared verify-heads')
+        ->toContain('prints one line for each search of the record');
 });

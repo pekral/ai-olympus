@@ -664,7 +664,7 @@ manifest_config() {
 }
 
 # check_writable <file> — refuse a state path outside the git-ignored run directory of the git toplevel
-# (the guard `ai-agent-policy state-path` shares with `quiet-run-check.sh`).
+# (the guard `ai-agent-policy state-path` shares with `ai-team quiet-run`).
 check_writable() {
   local problem
   problem="$("$HOME/.local/bin/ai-agent-policy" state-path -- "$1")" || fail 3 "$problem"

@@ -90,19 +90,6 @@ test('the review-state self-test covers every success criterion of the security 
     'one comment dismisses only the finding it names',
 ]);
 
-test('the extractor round mode keys the identity on the cause and the file and enforces the security floor', function (): void {
-    $script = reviewQualityGateFile('skills/_shared/extract-findings.sh');
-
-    expect($script)
-        ->toContain('ai-review-engine" extract-findings')
-        ->toContain('a blocking status without evidence is rejected by --validate')
-        ->toContain('check \'round: two similar defects of one rule section in two files of one subsystem stay two identities\'')
-        ->toContain('check \'round: two records with one identity keep the higher severity and the more blocking status\'')
-        ->toContain('check \'round: evidence with shell metacharacters is stored as inert text and never executed\'')
-        ->toContain('check \'round: evidence and impact are capped at 4000 characters with control characters removed\'')
-        ->toContain('run_case \'a dismissed security (S1-S3) record is rejected by --validate\' 3 yes');
-});
-
 test('review state loads the remaining jq definitions', function (): void {
     $module = dirname(__DIR__, 2) . '/skills/_shared/finding-defs.jq';
     $definitions = reviewQualityGateFile('skills/_shared/finding-defs.jq');
@@ -145,10 +132,6 @@ test(
             ->toContain('elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}')
             ->toContain('elif [[ "$status" != \'converged\' && "$iteration" -ge "$cap" ]]; then')
             ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
-    
-        expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
-            ->toContain('run_case \'round: a finding under Findings without Evidence is refused\' 3 yes')
-            ->toContain('run_case \'store mode still reads a finding without Evidence\' 0 no');
     
         $contract = reviewQualityGateFile('commands/_shared/orchestration/review-review-state.inc');
     

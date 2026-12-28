@@ -6,13 +6,11 @@
 75 commands/_shared/review-state.sh known-rows-2
 70 commands/_shared/review-state.sh known-cap
 67 commands/_shared/code-review-github/post-inline-review.sh screenshots
-66 skills/_shared/extract-findings.sh checks
 64 commands/_shared/review-state.sh known-marking
 62 skills/_shared/test-integrity.sh
 61 commands/_shared/review-state.sh broad
 59 commands/_shared/code-review-github/post-inline-review.sh failures
 56 commands/_shared/code-review-github/post-inline-review.sh posting
-55 skills/_shared/extract-findings.sh timing
 54 commands/_shared/review-state.sh state
 53 commands/_shared/review-carry-forward.sh body
 50 commands/_shared/gate-lock.sh
@@ -46,9 +44,7 @@
 9 skills/code-review-github/scripts/upload-review-asset.sh
 8 commands/_shared/audit-trail.sh
 8 commands/_shared/run-gate.sh manifest
-5 skills/_shared/quiet-run-check.sh
 4 skills/_shared/branch-worktree.sh
-3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh
 1 skills/_shared/cr-header.sh
 0 skills/page-redesign/scripts/render-previews.sh

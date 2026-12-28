@@ -41,7 +41,7 @@ A later round is an iteration of one review-and-fix loop: a round that resolves 
 - **An earlier finding stays tracked until it is fixed or discussed.** *Carry-over is unconditional* above applies at every severity. A finding that an earlier round raised and that is still open is reported again, and so is a resolved finding that returns. The convergence gate (`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4) counts them as before.
 - **A tracked finding keeps its severity.** This section never lowers the severity of a tracked finding, and it never closes one.
 
-The reviewer alone applies this section. `<commands>/_shared/review-state.sh record` and `<skills>/_shared/extract-findings.sh --round` apply no filter: they record every finding a round reports, and a finding the reviewer reports blocks the convergence gate at its own severity.
+The reviewer alone applies this section. `<commands>/_shared/review-state.sh record` and `~/.local/bin/ai-review-engine extract-findings --round` apply no filter: they record every finding a round reports, and a finding the reviewer reports blocks the convergence gate at its own severity.
 
 ### A finding is settled by the reviewer's own re-read, never by a claim
 
@@ -91,7 +91,7 @@ A person sometimes replies on the tracker item or on the pull request to a findi
 - A question of the previous report that a comment answered follows the same rule. The report does not ask it again and lists it in the same section, with its wording, the link, and the date.
 - In a review-and-fix loop, `krang` records the discussion in the loop state: `<commands>/_shared/review-state.sh discussed --state <file> --finding <id> --comment <URL or JIRA id> --after <time> [--source <source>]`. The script runs the same `answer` check and closes the finding as `dismissed`, with the actor `discussed`. It refuses a finding whose S1–S3 assessment is incomplete, so the reviewer completes that assessment first.
 
-**The identity decides what is the same point.** The identity is the `finding_id` that `<skills>/_shared/extract-findings.sh` computes and `<commands>/_shared/review-state.sh` stores (`@skills/code-review/references/finding-records.md`).
+**The identity decides what is the same point.** The identity is the `finding_id` that `~/.local/bin/ai-review-engine extract-findings` computes and `<commands>/_shared/review-state.sh` stores (`@skills/code-review/references/finding-records.md`).
 
 - A finding of the new head with the same `finding_id` as a discussed finding is the discussed point. It is not reported again, and `review-state.sh record` keeps it closed.
 - A finding with another `finding_id` is a new finding. It is reported under the ordinary rules of this file.

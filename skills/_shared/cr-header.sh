@@ -59,7 +59,7 @@
 #     <the record, every `&` written `&amp;`, every `<` written `&lt;`, every `>` written `&gt;`>
 #     -->
 #   The control characters except the tab and the line feed are removed first, the carriage return included
-#   (the `printable` rule of post-inline-review.sh, as extract-findings.sh applies it with `tr`). No raw `<` or `>`
+#   (the `printable` rule of post-inline-review.sh, as the native report parser applies it). No raw `<` or `>`
 #   survives inside the block, so a `-->`, a `--!>`, or a second `<!-- cr-review-meta` in the record cannot end
 #   the block or open another one. The decoding turns `&lt;` and `&gt;` back first and `&amp;` last, so the pair
 #   is a bijection: a literal `&lt;` in the record comes back as `&lt;`.

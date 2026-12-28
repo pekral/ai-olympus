@@ -451,11 +451,7 @@ test('audit-trail verify reads the pull request reviews and review comments, and
 });
 
 test('a published report with an Inline line resolves nothing by absence, and the loop documents it', function (): void {
-    $extractor = inlineReviewSource('skills/_shared/extract-findings.sh');
-
-    expect($extractor)->toContain('a report with an Inline line resolves no open record by absence')
-        ->and($extractor)->toContain('a report whose inline review was not posted still resolves by absence')
-        ->and(inlineReviewSource('commands/_shared/orchestration/feedback-loop.inc'))
+    expect(inlineReviewSource('commands/_shared/orchestration/feedback-loop.inc'))
         ->toContain('resolves no open record in `collect`')
         ->and(inlineReviewSource('skills/code-review/references/finding-records.md'))
         ->toContain('The extractor resolves no record by absence for that legacy comment')

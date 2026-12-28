@@ -38,7 +38,7 @@ test('JIRA reporting for a fresh round waits for verified review and QA from the
     $draft = packageSection($april, '## Review report draft mode', '## Merge-preparation draft mode');
 
     expect($round)->toContain('`raphael` when the selector says `raphael=run`', '`april` in *Review report draft mode*')
-        ->toMatch('/After the join.*--verify-heads.*Consolidate once/s')
+        ->toMatch('/After the join.*verify-heads.*Consolidate once/s')
         ->and($workflow)->toContain('Apply *Code review round* step 3\'s JIRA check')
         ->and($reviewOnly)->toContain('A blocked or stale required result prevents the report dispatch.')
         ->and($merge)->toContain('Krang drives the shared *Code review round*', 'pass its verified review head to April')

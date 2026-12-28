@@ -2,12 +2,6 @@
 
 declare(strict_types = 1);
 
-test('the extractor supplies normalized header time to the native collector', function (): void {
-    expect((string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh'))
-        ->toContain('check \'the header mode prints the revision and the time in UTC\'')
-        ->toContain('run_case \'a report the extraction refuses is refused by --header\' 3 yes');
-});
-
 test('the contract is written once, in the code-review skill', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $reference = workflowWithWorkContract('recurrence-analysis', 'skills/code-review/references/recurrence-analysis.md');
