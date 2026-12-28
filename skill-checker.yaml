@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 265
-    fingerprint: 34cf13a7bd4fed8e5c8542d6fbe5f2b6a0796f8d3df7b28a9f4f7248ccd8104d
+    fingerprint: 3c4278cc24d3ca5718c2c975e9fc32f976fd233f40d303b47ba0dc55ea0040e9
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
@@ -46,21 +46,6 @@ suppress:
     line: 1200
     fingerprint: d518fdd13d7da51d2196941c5420b907d9c522afb16e33eaec4e02516629faf5
     reason: "GATE_HELD_LOCKS records directories only after successful mkdir. Release walks those acquired locks in reverse order."
-  - id: SEC_RISKY_COMMAND
-    path: commands/_shared/review-state.sh
-    line: 2363
-    fingerprint: 1f630cb3e0641064ac4169caad89d6f2267bd9948090511adcab5f72cff4bb14
-    reason: "The history self-test resets hist-fixture under its mktemp directory before constructing a new history."
-  - id: SEC_RISKY_COMMAND
-    path: commands/_shared/review-state.sh
-    line: 2406
-    fingerprint: f73d49a454a7eed67e6dd6e81f7c2200c314be65a29a16d3d2ef8cb6eba885c6
-    reason: "Only the scanner-stub branch removes hfx_skills, after rebinding it to the private hist-stub fixture."
-  - id: SEC_RISKY_COMMAND
-    path: commands/_shared/review-state.sh
-    line: 2428
-    fingerprint: b38a1fd6801f19bf99c9bbc43f48f6c8cfc00dc3111cc8a51ac1d2387523c9a3
-    reason: "The history self-test removes hist-fixture and hist-stub under its own mktemp root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-gate.sh
     line: 677
@@ -174,12 +159,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/concurrency.md
     line: 30
-    fingerprint: 195f36c531eb7ecbd0d4a68320cc3d6adfe74eea9a938489b9513a049474e299
+    fingerprint: cde6cbdb1dea76ef2e2be94a8a8b4e14564e7cc5e35ef24151752fc53871ec29
     reason: "The documented cleanup releases the checkout-specific write lock only for a run that acquired it."
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 5539e755d987846d5196b9d1858d31ae229f6638a460757dcc47c92264bb0e12
+    fingerprint: e6d273b8f1b4da4cbbc5959fdf439c4d867ce542d7425e179d994d344549013e
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -191,21 +176,6 @@ suppress:
     line: 0
     fingerprint: a464d6837f2957e5d62c7da0bb2800fef893e18081a7ab27f91bc6b1a3d56be6
     reason: "The orchestration rules select this template only after a pre-existing issue has been verified and deferred."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/test-integrity.sh
-    line: 393
-    fingerprint: 4ca78725e0d6f6308fda7d3b71a08f1083745415792726e0526968874638995e
-    reason: "The proof cleanup checks TI_TMP, initialized by ti_temp_dir with a private test-integrity mktemp path."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/test-integrity.sh
-    line: 659
-    fingerprint: 8fcf2d3fcc8d8918bd7976b1897c82aa6d16c5b8367c15e2d47fc69e0638dd6d
-    reason: "Verification installs its EXIT handler only after ti_temp_dir allocates the private directory."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/test-integrity.sh
-    line: 1134
-    fingerprint: bb83a7a5842420c2246ba053ef798d9a7498cefe2686c25ae9fb4f75d5d332c8
-    reason: "The self-test replaces src/gone in the private TI_ROOT/repo fixture with a regular file."
   - id: REF_DEPTH
     path: skills/cleanup-local-branches/SKILL.md
     line: 0
@@ -281,41 +251,6 @@ suppress:
     line: 0
     fingerprint: b7468903d6a4f76ba14869bf3466a1921791c454d25f99c8429e5d25ee1daca1
     reason: "Review prevention links to recurrence analysis for repeated findings only. The tracker entry does not require loading that optional procedure."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 1104
-    fingerprint: f78abc20217b42677ebfbf34528a171466c61a37dfde401c5fe7c07ca4f46def
-    reason: "The self-test rebuilds a nonempty fixture directory under its private scratch tree from a profile template."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 1751
-    fingerprint: 7c1eacd40e1f0c710f2c1812b88b14d5da090650c07689c6df84727f3edc6d8e
-    reason: "The self-test resets the input-path fixture inside its temporary security-audit project."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 1873
-    fingerprint: acf6332e6dc8a4cfc98560290d38f0da8f9498d34ebd78dbbed00343ddfaac62
-    reason: "The reuse_all self-test copies a base fixture to a fixed case label below the incremental scratch root."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 1883
-    fingerprint: 90cc5eb9ac36715aabd891d9d44d0b8ce97a61572ac6f1d541618fd3a7b51c9f
-    reason: "The rehunt self-test copies base-run to a fixed case label below the incremental scratch root."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 2010
-    fingerprint: 22780807dc6889fd1e5ebfa969d871595c1e9ce1aca645a74f5ae140311f25b4
-    reason: "The incremental self-test replaces the old-base fixture under the temporary audit root with a copy of base-run."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 2040
-    fingerprint: c4c76278f3aecacee69912d53e28710ef24b1d09883859fb1e0f4b71573016b8
-    reason: "The incremental self-test replaces the unlisted-base fixture under the temporary audit root with a copy of base-run."
-  - id: SEC_RISKY_COMMAND
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 2050
-    fingerprint: 6e297a014d79bb5e6e2b42d9255ed98f846959a7e98cd604dbf39e1632e9bb1e
-    reason: "The incremental self-test replaces the lost-commit fixture under the temporary audit root with a copy of base-run."
   - id: REF_DEPTH
     path: skills/verify-merge-readiness/templates/bug-pull-request-body.md
     line: 0
@@ -349,7 +284,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: f67d8d9dcd3387a90d6f5cbe165239626577a54a0f45e1a484ec1feb5c1fd9a3
+    fingerprint: 79f7d8f621e404a87bebbd05cd63e24e68569d857f1c940a750117c3cb62df0c
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -359,7 +294,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-rounds.md
     line: 1
-    fingerprint: 1d1ab00b8c07bdc5a599c242c83055cb5eef7e5b367661d15f4fb93eb28d1a32
+    fingerprint: 641990038b79691e65a6565ff69e1d6d7d2ce83150fe9a1f0708acca668c844a
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-testing/general.md
@@ -374,7 +309,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/concurrency.md
     line: 1
-    fingerprint: 11d5a5dfc988d62f39adbe23d4bd9e78815640bbef62a3452dc1c62aefb7316c
+    fingerprint: 05e2b9b7a313323445821b876402704b25205566bed9238fc18c5951cd947cd0
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/memory.md
@@ -384,7 +319,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: d1faf0a8e0d5d1086785e153fac902fb49e96d2df14da19741f32796e3e6a4f1
+    fingerprint: 2de258563a3b0fa2b0c9657f98d11c30882e04e85e33c4a0b7dc254b735b5c81
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -394,12 +329,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
     line: 1
-    fingerprint: e061d82d3959238663acd7c4feafb30c006d0b1c72c475aa2c3fd3d64ca7ccba
+    fingerprint: d65616da63bafb5dd51c6042c94449592247e9e9421532929f119f48e2b6edbd
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: e975f8ddefe9432c22918dad283080136f84530fc1ea61ff2c7c16e37e1979ca
+    fingerprint: cff887841066512bdf8546918451360508bec2df649e3d143156ec798ed9081e
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -459,7 +394,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: skills/code-review/templates/review-output.md
     line: 1
-    fingerprint: ef832666fe57decc670b9ddbe75a56f05c19a943cfcf896f2e145ae950fd4ae2
+    fingerprint: 3268ff0fa509dde2dc18c34da9d2eba05bc8e87ff895a65eb40bb734c32e17fc
     reason: "Output template; a contents list would leak."
   - id: QUALITY_NAVIGATION
     path: skills/pr-summary/templates/pr-summary-github.md
@@ -474,27 +409,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: bc3fd5743d22b293ef387d9f1564664f70f1542745da178aa869b9fd800e129b
+    fingerprint: 6a0a0afdd3367d8cf15e7556584fac154eae586a94bcc3dfe64e0a74f2694b0c
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: c67c0a657b151470bcb89d9f4e6b777fe7e37036c34f3b8ebd6b2748aba3d6df
+    fingerprint: b406b5c8fec64af91548d68c5e24b8ced453f0a6b5d87aecc804d35f873060f6
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 185444a9633beefc86c0e8d513ad77bed4260cb4c7280e0b1e6756806738728d
+    fingerprint: ba975d84bca806d70031977f1a57097d4559527b050f0f3fff102944a58f5cef
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: 8d61c36395adf74f7a36632ecafa58bc972bc61dc1627ae4b815483e52439e81
+    fingerprint: 4ed92bf4039a3ffe25570388eb1741d57454c809c2fadc28874ada3007ac9b17
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 987c6ffe2d22362dd4312445f80daaea2de5cb768dd66569d434d5145209860d
+    fingerprint: 4498ee699db3d70e64af45c852afe0b9dcb08da35aca80a7b7d925552fc04a63
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -514,22 +449,22 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 40
-    fingerprint: 3acb92bd3ddf8d3848dc99fe77fefea48d672f93f105f4388cabd4e9ce340ff3
+    fingerprint: 7d4ef8ab022a5dbc99a826db4cfd2f98eeef29c97214c30bb53432a8ef52ec84
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 59
-    fingerprint: 516148175fe6771f675d5c8623a5216c80e1d75fcfae1bde0248582786b68017
+    fingerprint: 85aea232ba6977fd8eb94383934b6de034c9d7651bd663eec26b1597f55aab0f
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 99
-    fingerprint: 0ed840905e1d6d1b4c6c451d5690af4c6a75d2cc82c54262c56959276cec6908
+    fingerprint: d64e92587eef1ddc80b4fd28bb463d34a2e3a8ada29b1034f7953acb8acc492b
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 156
-    fingerprint: 528dc0efd23ed06c87ba2473e9f23cf4959c29ad4e31591154f9a6aab514795e
+    fingerprint: bb1c0f30ceeb98c27e687a4a69d560c005364c52fb47ff286338a4ec75caebc3
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/compound-engineering/general.md
@@ -539,47 +474,47 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 6e6071617cd988232c59dbb05af25792e93baa0774d1f54f70a09c3fb9d4d08f
+    fingerprint: 49a9caed4543986d34b3d7a65b11b1f6efcb572d5975cfc4b7fa21467365bb11
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 0fb4325e08f1a5d5400ff6b15a3acc398ddd455aebef68f282f8a6bca657acdb
+    fingerprint: 05a3013e697bc079928410b29470324bc12a827cc61f666aaa827a1871dacfd9
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 50e96d3a06e16f0697ef9d2050f58214d7b85820dfbceef1bedc560959ef529b
+    fingerprint: 2376a83443df02ae607ff7e5c93f515f8fbbe02f07c9a0d3718390d2945560d5
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: c031ad04268482ae236f64f3abcb809c456aef103a94665e924837579d1748b6
+    fingerprint: b3f5743cce66a7e71a802f13fbd81dabb8515e72ef8d0edc461f41c20340d9f0
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: 31ff18de350715172b08165faaa6e216362dc54dee2f34ecec9bc700edc30a9c
+    fingerprint: 519d51adc0a4f107af3c2b08faa16dd3337ff22b196e94c24c84977307875ed7
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: a117e7de4e8060fc7122a32f72fd88dee40457bebb94085c5a7cecba43b63a6d
+    fingerprint: c3b50f60c5800ca1a849e874c102c8f4c89810ddd11dcd37fc3455a3f0b8181a
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: a23966026d1b6115262e89e94a9f289bc4dab9d5a16aece033abfa16e4a1086d
+    fingerprint: d67ba58faaddba466f99765729371745efcdef2427650d9210d3bd7d42715a56
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 124
-    fingerprint: 5a1ae20a6b2687d4f5d4afd7cb5684de16a687392b866c80ff30ebbe9f7fd836
+    fingerprint: e53e8de66a0ded39fa4548b3d25bd7a75f622f078074c463bd4d027d90bff21d
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: 4868a6f622deeceaa6499fdf7133f49030bf4fae2702a5e00eacc5acd3289135
+    fingerprint: 956666888aaf687ba65e3ed554db615611a175a828bdc09804578f8612a7588f
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
@@ -609,12 +544,12 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 79
-    fingerprint: 71d43beffcbd7611cf282c47761ec90b80ecf05f8c903001fdb4ad8e3d4d4412
+    fingerprint: 2192f5e9594b2268318fbff5f1a217b24a25bdd6929538373ec17f2a453f556f
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 252
-    fingerprint: 3dfa966409f532942c3d1776836a9af09dd0863bd6e2b73ac22225e3e6d02fb7
+    fingerprint: f4b6d22b2a0a97f28c23b6c9c8bc798ee7b060949ce2e57232456caa55f63d48
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/merge-github-pr/references/carried-review.md
@@ -712,16 +647,6 @@ suppress:
     fingerprint: 5973370ffd28bbf3b28ddbdfd3040189ccae084ba8c2c583de23a13e3fe77fda
     reason: "Named as a forbidden pattern."
   - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/review-state.sh
-    line: 334
-    fingerprint: fd55b269778a118beb2d67e97ad131fa0d46d207d3262aa7256178d9f4e8a5f0
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/review-state.sh
-    line: 1550
-    fingerprint: 945a1518c396990c7ea3dd8cda6f596c67f0f04fef3716747fb75375ceb590b3
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-gate.sh
     line: 390
     fingerprint: a346143af9c9f34b5464aa3a9b3545d90d9dfa0d6bbfbb4e4438d1b26d12b17b
@@ -732,22 +657,7 @@ suppress:
     fingerprint: b6226e00a4b56719eb21e313652b16cd9c041dd01eeaee4c8fe4c0a609833f8c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/test-integrity.sh
-    line: 2025
-    fingerprint: 95764e875ed6813eda334ce535344e89028ad59fd4b783088f3a561669b53cb9
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 4102
     fingerprint: c691d35071a57fce81bfe1e7ec88978c634eb18dde965c167e5e3ebeb1735215
     reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/security-audit/scripts/audit-artifacts.sh
-    line: 1032
-    fingerprint: d3977c075a08a031ceebc36190c728308613e2bdd04348bfa8a11c251a874c9f
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEST_DATA
-    path: commands/_shared/review-state.sh
-    line: 3610
-    fingerprint: 2b3821dfe6a3f89bcc3a9562b2bdb900e33f146d334145e9196c25cf09e6d65e
-    reason: "Self-test payload, kept as data."

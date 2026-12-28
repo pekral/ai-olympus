@@ -2,23 +2,11 @@
 # One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
 # The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6.
 # Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
-77 commands/_shared/review-state.sh known-pair
-75 commands/_shared/review-state.sh known-rows-2
-70 commands/_shared/review-state.sh known-cap
 67 commands/_shared/code-review-github/post-inline-review.sh screenshots
-64 commands/_shared/review-state.sh known-marking
-62 skills/_shared/test-integrity.sh
-61 commands/_shared/review-state.sh broad
 59 commands/_shared/code-review-github/post-inline-review.sh failures
 56 commands/_shared/code-review-github/post-inline-review.sh posting
-54 commands/_shared/review-state.sh state
-49 commands/_shared/review-state.sh known-surface
-44 commands/_shared/review-state.sh known-owners
 44 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed
-40 commands/_shared/review-state.sh known-rows-1
 36 commands/_shared/run-gate.sh machine
-33 skills/security-audit/scripts/audit-artifacts.sh
-29 commands/_shared/review-state.sh known-marked
 25 commands/_shared/run-gate.sh resources
 23 commands/_shared/run-gate.sh records
 23 skills/git-history-exposure-audit/scripts/history-scan.sh

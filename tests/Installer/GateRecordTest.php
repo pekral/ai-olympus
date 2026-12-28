@@ -687,7 +687,7 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('gate_lock_enter "$timeout" ${RESOURCES[@]+"${RESOURCES[@]}"} || status=$?');
     expect(gateExecutableCode('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" "${resources[@]}" || lock_status=$?');
     expect(gateExecutableCode('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" || lock_status=$?');
-    expect($read('skills/_shared/test-integrity.sh'))->toContain('gate_lock_acquire "$GATE_LOCK_TIMEOUT" test-services || status=$?');
+    expect(packageSource('rules/compound-engineering/concurrency.md'))->toContain('`~/.local/bin/ai-test-checks olympus-prove` holds the `test-services` lock');
 
     // The headers and the texts the issue names.
     expect(gateScript('run-gate.sh'))

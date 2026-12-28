@@ -129,10 +129,10 @@ test('install rejects --global combined with --prune-global', function (): void 
 test('global skill helpers use the matching home payload outside any checkout', function (): void {
     globalSkillsRunInstall(['--global'], seedHome: null, assert: function (array $result): void {
         foreach (['.agents', '.claude'] as $platform) {
-            $scripts = $result['home'] . '/' . $platform . '/skills/_shared';
+            $scripts = $result['home'] . '/' . $platform . '/skills/security-audit';
             $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/gate-record.sh';
             $process = new Process(
-                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/test-integrity.sh', 'gate-record.sh'],
+                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/SKILL.md', 'gate-record.sh'],
                 $result['home'],
                 ['HOME' => $result['home']],
             );
