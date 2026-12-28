@@ -191,7 +191,7 @@ test('a round after a small delta runs only the lenses the delta can affect (iss
         ->toContain('| `open-security-finding` | A blocking security finding is open, so the next delta is a security fix. |');
 
     expect(fewerRoundsFile('commands/_shared/review-state.sh'))
-        ->toContain("SMALL_DELTA_FILES=5\nSMALL_DELTA_LINES=100\n");
+        ->toContain('scope_args+=(--numstat "$TMP/numstat.raw")');
 
     expect(fewerRoundsFile('commands/_shared/krang-workflow.inc'))
         ->toContain('Pass its `review depth: <depth>`, previous reviewed head, current delta and unresolved findings.');

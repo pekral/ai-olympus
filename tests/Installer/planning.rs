@@ -4217,3 +4217,145 @@ fn installed_templates_match_the_native_body_check() {
     check("resolve-issue", &limit, 0);
     assert!(check("resolve-issue", &format!("{limit}😀"), 3).contains("6501 characters"));
 }
+
+#[test]
+fn comment_prose_uses_installed_parser_without_a_graph_cache() {
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-code-graph");
+    for rule in [
+        "rules/php/core-standards.md",
+        "rules/code-review/core-analysis.md",
+    ] {
+        let text = fs::read_to_string(rule).unwrap();
+        assert_eq!(
+            text.matches("~/.local/share/ai-olympus/bin/ai-code-graph comment-prose --diff -")
+                .count(),
+            1
+        );
+        assert!(text.contains("git diff -U0 --diff-filter=AMR"));
+    }
+    let dir = std::env::temp_dir().join(format!("olympus-comment-prose-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let project = Project(dir);
+    fs::write(
+        project.0.join("example.php"),
+        "<?php\n/**\n * @return array{\n *   id: int,\n * }\n */\n// first\n// second\n",
+    )
+    .unwrap();
+    let read = |path: &str, n: usize, expected: i32| {
+        let mut child = Command::new(&binary)
+            .current_dir(&project.0)
+            .args(["comment-prose", "--diff", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(
+            child.stdin.take().unwrap(),
+            "--- /dev/null\n+++ b/{path}\n@@ -0,0 +{n},1 @@\n+line"
+        )
+        .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(
+        read("example.php", 4, 0).trim(),
+        r#"{"valid":true,"findings":[]}"#
+    );
+    assert_eq!(
+        read("example.php", 8, 3).trim(),
+        r#"{"valid":false,"findings":[{"file":"example.php","line":7}]}"#
+    );
+    assert!(read("../example.php", 1, 1).is_empty());
+    assert_eq!(fs::read_dir(&project.0).unwrap().count(), 1);
+}
+
+#[test]
+fn scope_and_round_share_the_same_blocking_rules() {
+    let dir = std::env::temp_dir().join(format!("olympus-scope-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let project = Project(dir);
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let run = |args: &[&str], code| {
+        let output = Command::new(&binary)
+            .current_dir(&project.0)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let write = |name: &str, data: &str| fs::write(project.0.join(name), data).unwrap();
+    write(
+        "state",
+        r#"{"iteration":1,"scope":"delta","revision":"a","rounds":[{"revision":"a","new":1,"reopened":0}],"transitions":[],"deferrals":[],"findings":[{"finding_id":"r-a","status":"needs-verification","file":"a","security":false,"severity":"low"}]}"#,
+    );
+    write("changed", r#"["b"]"#);
+    write("stats", "50\t50\tb\n");
+    let scope = [
+        "scope",
+        "--state",
+        "state",
+        "--changed",
+        "changed",
+        "--cap",
+        "2",
+        "--numstat",
+        "stats",
+    ];
+    assert!(run(&scope, 0).contains("open-finding-outside-delta"));
+    write(
+        "header",
+        r#"{"revision":"b","time":"2026-01-01T10:00:00Z"}"#,
+    );
+    write("before", r#"{"verdict":"continue"}"#);
+    write("rows", "");
+    let merge = [
+        "merge-round",
+        "--state",
+        "state",
+        "--header",
+        "header",
+        "--records",
+        "rows",
+        "--before",
+        "before",
+        "--changed",
+        "changed",
+    ];
+    assert!(run(&merge, 0).contains(r#""carried":["r-a"]"#));
+    write("changed", r#"["a"]"#);
+    assert!(run(&scope, 0).contains("delta-size-unknown"));
+    write("stats", "50\t50\ta\n");
+    assert!(run(&scope, 0).contains(r#""depth":"light""#));
+    write("stats", "50\t51\ta\n");
+    assert!(run(&scope, 0).contains("large-delta"));
+    assert!(run(&merge, 0).contains(r#""to":"resolved""#));
+    assert!(
+        run(
+            &[
+                "merge-round",
+                "--late",
+                "--state",
+                "state",
+                "--header",
+                "header",
+                "--records",
+                "rows"
+            ],
+            1
+        )
+        .is_empty()
+    );
+    assert!(
+        !fs::read_to_string(project.0.join("state"))
+            .unwrap()
+            .contains("resolved")
+    );
+}
