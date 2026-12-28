@@ -4843,7 +4843,7 @@ fn native_browser_drive_runs_local_scenarios() {
     run(4);
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     server.set_nonblocking(true).unwrap();
-    let addr = server.local_addr().unwrap();
+    let addr = std::net::TcpListener::local_addr(&server).unwrap();
     let request = format!(
         "const assert = require('node:assert/strict'); assert.equal(require('playwright'),'local'); assert.equal(typeof require(process.env.ACCEPTANCE_VIDEO_HELPER).runAttempt,'function'); require('node:http').get('http://{addr}/status', r => {{let body='';r.on('data',d=>body+=d);r.on('end',()=>assert.equal(body,'ready'));}});"
     );
@@ -4939,7 +4939,7 @@ fn native_scan_uses_the_same_signals_as_the_review_adapter() {
         assert!(out.status.success());
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     };
-    let base = commit("fn example(){\n    assert(private_data);\n}\n");
+    let base = commit("fn example(){\n    assert(private_data);\n}\n// Binary files a and b differ\n");
     let head = commit("#[ignore]\nfn example(){\n}\n");
     let adapter = fs::canonicalize("skills/_shared/test-integrity.sh").unwrap();
     for strict in [false, true] {
