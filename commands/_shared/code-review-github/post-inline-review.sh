@@ -1256,7 +1256,7 @@ cmd_post() {
     while IFS= read -r related_task; do
       related_tasks+=("$related_task")
     done < <(jq -r '.assignment_deferred.tasks | unique[]' "$walk_file")
-    bash "$SKILL_ROOT/process-code-review/scripts/file-deferred-moderate.sh" --verify-related \
+    "$HOME/.local/bin/ai-team" file-deferred-moderate "$SKILL_ROOT/process-code-review/SKILL.md" -- --verify-related \
       "https://github.com/$NWO/pull/$NUMBER" "$commit" "$source_task" "${related_tasks[@]}" >/dev/null ||
       die 1 'the deferred task relation could not be verified; nothing was published'
   fi
@@ -3067,7 +3067,7 @@ REPORT
   POST_RUNS="$tmp/wrong-assertion.json" run_post "[$f_shot_a]"
   check 'an unrelated runner failure cannot publish the claim' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
 
-  local relation_helper="$SKILL_ROOT/process-code-review/scripts/file-deferred-moderate.sh"
+  local relation_helper=("$HOME/.local/bin/ai-team" file-deferred-moderate "$SKILL_ROOT/process-code-review/SKILL.md" --)
   local parent_task='https://github.com/o/r/issues/3' child_task='https://github.com/o/r/issues/8'
   local reviewed_pr='https://github.com/o/r/pull/7'
   export GH_ASSIGNMENT_HEAD="$sha"
@@ -3076,13 +3076,13 @@ REPORT
   jq --arg p "$parent_task" --arg c "$child_task" '.assignment_deferred={source:$p,tasks:[$c,$c]}' "$tmp/walk.json" >"$tmp/deferred-walk.json"
   WALK_FILE="$tmp/deferred-walk.json" run_post '[]'
   check 'an unverified deferred task cannot enter the summary' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
-  if env "${relation_env[@]}" GH_DEFER_IGNORE=1 bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null 2>&1; then
+  if env "${relation_env[@]}" GH_DEFER_IGNORE=1 "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null 2>&1; then
     check 'a successful write without a native relation fails its read-back' no
   else
     check 'a successful write without a native relation fails its read-back' "$([[ $? == 4 ]] && echo yes || echo no)"
   fi
-  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
-  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
+  env "${relation_env[@]}" "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
+  env "${relation_env[@]}" "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" "$parent_task" "$child_task" >/dev/null
   WALK_FILE="$tmp/deferred-walk.json" run_post '[]'
   check 'two points in one related task add one summary clause and no finding or repeat write' "$([[ $rc == 0 && $(wc -l <"$GH_DEFER_WRITES") -eq 2 ]] &&
     yes_if review_has '(.body | split("\n\n")[1] | endswith("2 deferred points are linked to related tasks (#8).")) and (.body | contains("Actionable comments (") | not)' || echo no)"
@@ -3092,9 +3092,9 @@ REPORT
   check 'a related task of a different assignment in the same repository is refused' "$([[ $rc == 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
 
   local unrelated='https://github.com/o/r/issues/4'
-  if env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" "$unrelated" "$child_task" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  if env "${relation_env[@]}" "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" "$unrelated" "$child_task" >/dev/null 2>&1; then rc=0; else rc=$?; fi
   check 'an unrelated source is refused before a link write' "$([[ $rc == 4 && $(wc -l <"$GH_DEFER_WRITES") -eq 2 ]] && echo yes || echo no)"
-  if env "${relation_env[@]}" bash "$relation_helper" --file-for-assignment "$reviewed_pr" "$sha" "$unrelated" "Sample task" "$tmp/meta.md" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  if env "${relation_env[@]}" "${relation_helper[@]}" --file-for-assignment "$reviewed_pr" "$sha" "$unrelated" "Sample task" "$tmp/meta.md" >/dev/null 2>&1; then rc=0; else rc=$?; fi
   check 'an unrelated source is refused before filing a task' "$([[ $rc == 4 ]] && echo yes || echo no)"
 
   cat >"$bin/acli" <<'STUB'
@@ -3119,8 +3119,8 @@ STUB
   chmod +x "$bin/acli"
   export JIRA_SITE=example.atlassian.net
   export JIRA_TEST_LINK="$tmp/jira-relation"
-  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
-  env "${relation_env[@]}" bash "$relation_helper" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
+  env "${relation_env[@]}" "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
+  env "${relation_env[@]}" "${relation_helper[@]}" --link-existing "$reviewed_pr" "$sha" DEMO-3 DEMO-8 >/dev/null
   jq '.assignment_deferred = {source:"DEMO-3",tasks:["DEMO-8"]}' "$tmp/walk.json" >"$tmp/jira-walk.json"
   WALK_FILE="$tmp/jira-walk.json" run_post '[]'
   check 'the verified JIRA assignment contributes its related task' "$([[ $rc == 0 ]] && yes_if review_has '.body | contains("1 deferred point is linked to related tasks (DEMO-8).")' || echo no)"

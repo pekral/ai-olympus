@@ -142,9 +142,7 @@ test('the wrapper contract, the skill, and the reviewer name the quick overview,
         ->and($carryForward)->toContain('KNOWN_LABELS=\'|Overview|Status|')
         ->and($carryForward)->toContain(
             'shape_case \'header: an Overview line, a Changed areas table, and a closing fix-all prompt change nothing\'',
-        )
-        ->and(quickOverviewSource('skills/_shared/check-cr-header.sh'))
-        ->toContain('scenario \'a body that opens with an overview and ends with a fix-all prompt is valid\' 0');
+        );
 });
 
 test('the non-technical tracker summary carries none of the three parts', function (string $path): void {

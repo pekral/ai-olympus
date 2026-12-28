@@ -84,6 +84,7 @@ case "$*" in
   echo '{}'
   ;;
 *subIssues*) echo '{"data":{"repository":{"issue":{"subIssues":{"nodes":[{"number":8}]}}}}}' ;;
+*graphql*"n=8") echo '{"data":{"repository":{"issue":{"id":"CHILD"}}}}' ;;
 *graphql*) echo '{"data":{"repository":{"issue":{"id":"NODE"}}}}' ;;
 esac
 BASH;
@@ -225,7 +226,7 @@ test(
         $ledger = auditLedgerCreate();
         $bin = auditWrapperFakeBin($ledger['directory'], ['gh' => AUDIT_WRAPPER_FAKE_GH_FILE]);
         $process = new Process([
-            $packageDir . '/skills/process-code-review/scripts/file-deferred-moderate.sh',
+            getenv('HOME') . '/.local/bin/ai-team', 'file-deferred-moderate', $packageDir . '/skills/process-code-review/SKILL.md', '--',
             'https://github.com/o/r/issues/5',
             'A deferred finding',
             '-',

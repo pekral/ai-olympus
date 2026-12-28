@@ -2,63 +2,6 @@
 
 declare(strict_types = 1);
 
-test('the discovery script proves every acceptance scenario in its self-test', function (): void {
-    $script = packageSource('commands/_shared/discover-fixers.sh');
-
-    foreach ([
-        'without a project script every tool is proposed, in run order',
-        'two packages of one tool give one command',
-        'the output states what was searched',
-        'every proposed command passes the gate allow-list',
-        'the project script wins over the tools it wraps',
-        'package.json tools are proposed, and stylelint without a script is unmapped',
-        'each ecosystem prefers its own script',
-        'a script name outside the fixed list never becomes a command',
-        'a recorded pr-gate is read and nothing is analysed',
-        'no fixer gives none',
-        'no composer.json gives no-manifest',
-        'a composer.json that is not JSON exits 3',
-        'a ref that looks like an option is refused',
-        'a ref with a colon is refused',
-        'the default branch is read by default',
-        'an added fixer tool proposes the updated pr-gate',
-        'a removed fixer tool proposes the updated pr-gate',
-        'a dependency change without a fixer change is unchanged',
-        'a tool the recorded project script already covers is current',
-        'a refresh keeps a recorded fixer outside the tables and adds the new tool in run order',
-        'a refresh drops only the command of the removed tool',
-        'an unreadable manifest exits 3',
-    ] as $label) {
-        expect($script)->toContain('check \'' . $label . '\'');
-    }
-
-    expect(packageSource('composer.json'))->toContain('commands/_shared/discover-fixers.sh');
-});
-
-test('the discovery script reads git, never the working tree, and builds commands only from its fixed tables', function (): void {
-    $script = packageSource('commands/_shared/discover-fixers.sh');
-    $end = strpos($script, 'self_test() {');
-    $code = (string) preg_replace('/^\s*#.*$/m', '', $end === false ? $script : substr($script, 0, $end));
-
-    expect($code)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" --raw')
-        ->and($code)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --ref "$1" 2>/dev/null')
-        ->and($code)->toContain('git show "$1:./package.json"')
-        ->and($code)->toContain('{package: "eslint", command: "npx --no eslint --fix ."}')
-        ->and($code)->toContain('{package: "prettier", command: "npx --no prettier --write ."}')
-        ->and($code)->not->toContain('command: "npx eslint')
-        ->and($code)->not->toContain('command: "npx prettier')
-        ->and($code)->not->toContain('.extra // {}')
-        ->and($code)->toContain('commands: (if $script != null then ["\($runner) \($script)"]')
-        ->and($code)->toContain('{package: "laravel/pint", command: "vendor/bin/pint"}')
-        ->and($code)->toContain('{package: "stylelint", command: null}')
-        ->and($code)->not->toContain('eval ')
-        ->and($code)->not->toContain('sh -c')
-        ->and($code)->not->toContain('cat composer.json');
-    expect($script)->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --default-ref');
-    expect($script)->toContain('A script name or a package name from'
-        . "\n#   the file never becomes command text, so a hostile dependency file cannot plant a command.");
-});
-
 test('the pre-push gate runs the pr-gate fixers on every repository and the checks only where ci cannot check', function (): void {
     $gates = packageSource('skills/resolve-issue/references/quality-gates.md');
 
@@ -98,7 +41,7 @@ test('krang discovers the fixers once, proposes the key through one pull request
 
     expect($krang)->toContain('→ load `commands/_shared/orchestration/pr-gate-discovery.inc`, run its step 1, then proceed to step 4.')
         ->and($krang)->toContain('Then run steps 3 and 4 of `commands/_shared/orchestration/pr-gate-discovery.inc`.')
-        ->and($krang)->toContain('`<commands>/_shared/discover-fixers.sh` (the project\'s fixers; reads dependency files from git, writes nothing)');
+        ->and($krang)->toContain('`~/.local/bin/ai-agent-policy discover-fixers` (the project\'s fixers; reads dependency files from git, writes nothing)');
     expect($discovery)->toContain('- `configured` → the manifest sets `pr-gate`. The script analysed nothing, and you analyse nothing either.')
         ->and($discovery)->toContain('`gh pr list --head chore/ai-olympus-pr-gate --state all --json number,state,url`')
         ->and($discovery)->toContain('A closed or merged one is the owner\'s decision, and a run never reopens it.')
@@ -106,7 +49,7 @@ test('krang discovers the fixers once, proposes the key through one pull request
         ->and($discovery)->toContain('`<commands>/_shared/run-gate.sh --exclusive --command "composer update --lock --no-install"`')
         ->and($discovery)->toContain('The pull request states what the discovery searched (`searched`)')
         ->and($discovery)->toContain('The run does not review or merge the proposal: the owner decides it.')
-        ->and($discovery)->toContain('`<commands>/_shared/discover-fixers.sh --compare <base SHA> <head SHA>`')
+        ->and($discovery)->toContain('`~/.local/bin/ai-agent-policy discover-fixers --compare <base SHA> <head SHA>`')
         ->and($discovery)->toContain('the root session runs steps 1 to 3 once for the whole batch, never once per unit.')
         ->and($discovery)->toContain(
             '**Check again right before the dispatch:** run the `gh pr list` of step 2 and '
@@ -129,9 +72,6 @@ test('krang discovers the fixers once, proposes the key through one pull request
 
 test('claude code and codex both carry the pr-gate rule', function (): void {
     expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('~/.local/bin/ai-team queue order');
-    expect(codexPackageHelper(packageSource('codex/agents/krang.toml'), 'commands/_shared/discover-fixers.sh'))->toBe(
-        '.codex/commands/_shared/discover-fixers.sh',
-    );
     expect(codexPackageHelper(packageSource('codex/agents/krang.toml'), 'commands/_shared/run-validation.sh'))->toBe(
         '.codex/commands/_shared/run-validation.sh',
     );

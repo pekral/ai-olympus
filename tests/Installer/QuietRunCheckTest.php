@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 // The quiet-run check (issue #329). Per the project's test-isolation rule a Pest test cannot exec a real
 // .sh, so the behavioural proof lives in the script's own `--self-test` (the precedent is
-// `skills/_shared/check-cr-header.sh`). The pins below fix the contract that self-test enforces, the wiring
+// `skills/_shared/cr-header.sh`). The pins below fix the contract that self-test enforces, the wiring
 // that makes it run in the build, and every quiet review path that has to call it.
 
 function quietRunCheckSource(string $relativePath): string

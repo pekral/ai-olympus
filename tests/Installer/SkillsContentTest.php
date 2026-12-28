@@ -2087,10 +2087,7 @@ test('the round-3 deferral boundary triages every remaining finding into exactly
     $packageDir = dirname(__DIR__, 2);
     $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/process-code-review.inc');
     $reference = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/review-round-three-deferral.inc');
-    $scriptPath = $packageDir . '/skills/process-code-review/scripts/file-deferred-moderate.sh';
-
-    expect(is_file($scriptPath))->toBeTrue();
-    expect(is_executable($scriptPath))->toBeTrue();
+    expect($reference)->toContain('~/.local/bin/ai-team file-deferred-moderate <skills>/process-code-review/SKILL.md --');
 
     // Round 3 defers instead of failing, but only for a non-security Moderate.
     expect($skill)->toContain('6. **The cap round — the deferral boundary, decided by the orchestrator.**');

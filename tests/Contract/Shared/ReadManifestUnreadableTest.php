@@ -97,7 +97,6 @@ function manifestCallers(): array
     return [
         'analyze-recurrence' => ['recurrence', '--store /dev/null', '', 'stderr', 'composer.json on'],
         'classify-risk' => ['commands/_shared/classify-risk.sh', '--merge-risk --diff -', $diff, 'stdout', 'project-paths=unavailable'],
-        'discover-fixers' => ['commands/_shared/discover-fixers.sh', '', '', 'stderr', 'discover-fixers.sh: composer.json on'],
         'history-scan text' => [
             'skills/git-history-exposure-audit/scripts/history-scan.sh',
             'text',
@@ -148,8 +147,7 @@ test(
     },
 )->with(manifestCallers());
 
-test('the fixer discovery and the history scan stop with exit 3 on a composer.json git cannot read', function (): void {
-    $discovery = runInRepository(repositoryWithManifest('unreadable'), 'commands/_shared/discover-fixers.sh');
+test('the history scan stops with exit 3 on a composer.json git cannot read', function (): void {
     $scan = runInRepository(
         repositoryWithManifest('unreadable'),
         'skills/git-history-exposure-audit/scripts/history-scan.sh',
@@ -157,7 +155,5 @@ test('the fixer discovery and the history scan stop with exit 3 on a composer.js
         manifestCallers()['history-scan text'][2],
     );
 
-    expect($discovery->getExitCode())->toBe(3)
-        ->and($discovery->getOutput())->toBe('')
-        ->and($scan->getExitCode())->toBe(3);
+    expect($scan->getExitCode())->toBe(3);
 });

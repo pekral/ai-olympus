@@ -23,7 +23,7 @@ test('the header check still refuses a broken decision record', function (string
         . "**Reviewed revision:** 0123456789abcdef\n"
         . $tail;
 
-    $process = new Process(['bash', $packageDir . '/skills/_shared/check-cr-header.sh', '--file', '-'], $packageDir, input: $body);
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-review-engine', 'check-header', '--file', '-'], $packageDir, input: $body);
     $process->run();
 
     expect($process->getExitCode())->toBe(3)
@@ -87,7 +87,7 @@ test('a Known points row that holds tracked-old: needs the security counts as be
         . "**Reviewed revision:** 0123456789abcdef\n"
         . $tail;
 
-    $process = new Process(['bash', $packageDir . '/skills/_shared/check-cr-header.sh', '--file', '-'], $packageDir, input: $body);
+    $process = new Process([getenv('HOME') . '/.local/bin/ai-review-engine', 'check-header', '--file', '-'], $packageDir, input: $body);
     $process->run();
 
     expect($process->getExitCode())->toBe($problems === [] ? 0 : 3)

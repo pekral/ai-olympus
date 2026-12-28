@@ -1636,7 +1636,6 @@ fn split_test_scripts_select_only_known_parts_before_setup() {
         ("commands/_shared/review-carry-forward.sh", "decide"),
         ("commands/_shared/review-state.sh", "state"),
         ("commands/_shared/run-gate.sh", "records"),
-        ("skills/_shared/check-cr-header.sh", "scenarios"),
         ("skills/_shared/extract-findings.sh", "checks"),
         (
             "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
@@ -3630,4 +3629,110 @@ fn graph_build_and_query_use_the_project_autoload_roots_and_the_selected_cache()
         p.git(&["add", "-f", ".codex/run/graph.json"]);
         run(&build, 1);
     }
+}
+
+#[test]
+fn discovery_uses_the_same_trusted_commits_as_the_policy_reader() {
+    let path = std::env::temp_dir().join(format!("olympus-discovery-{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let p = Project(path);
+    p.git(&["init", "-q"]);
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let run = |args: &[&str], code: i32, filter: &str| {
+        let out = Command::new(&policy)
+            .current_dir(&p.0)
+            .arg("discover-fixers")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+        if code != 0 {
+            assert!(out.stdout.is_empty());
+            return;
+        }
+        let mut jq = Command::new("jq")
+            .args(["-e", filter])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        jq.stdin.take().unwrap().write_all(&out.stdout).unwrap();
+        assert!(jq.wait().unwrap().success(), "{out:?}");
+    };
+    let save = |composer: &str, package: &str| {
+        for (name, doc) in [("composer.json", composer), ("package.json", package)] {
+            fs::write(p.0.join(name), doc).unwrap();
+        }
+        p.git(&["add", "."]);
+        p.git(&["commit", "-qm", "fixture"]);
+    };
+    save(
+        r#"{"scripts":{"fix && other":"ignored"},"require-dev":{"laravel/pint":"*","phpstan/phpstan":"*","php-cs-fixer/shim":"*","friendsofphp/php-cs-fixer":"*"}} "#,
+        r#"{"devDependencies":{"eslint":"*","stylelint":"*","prettier":"*"}}"#,
+    );
+    run(&[], 5, "");
+    p.git(&["update-ref", "refs/remotes/origin/stable", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/stable",
+    ]);
+    save(
+        r#"{"extra":{"ai-olympus":{"pr-gate":["custom","vendor/bin/pint"]}},"require-dev":{"laravel/pint":"*"}}"#,
+        "{}",
+    );
+    run(
+        &[],
+        0,
+        r#".ref=="refs/remotes/origin/stable" and .commands==["vendor/bin/pint","vendor/bin/php-cs-fixer fix","npx --no eslint --fix .","npx --no prettier --write ."] and .unmapped==["package.json:stylelint"] and (.searched|length)==2"#,
+    );
+    run(
+        &["--key", "fast-checks"],
+        0,
+        r#"[.commands[].command]==["vendor/bin/phpstan analyse --no-progress","npx --no eslint","npx --no stylelint"] and all(.commands[];has("files"))"#,
+    );
+    run(
+        &["--ref", "HEAD"],
+        0,
+        r#".status=="configured" and .pr_gate==["custom","vendor/bin/pint"] and (has("commands")|not)"#,
+    );
+    save(
+        r#"{"require-dev":{"rector/rector":"*","laravel/pint":"*"},"extra":{"ai-olympus":{"pr-gate":["untrusted"]}}}"#,
+        "{}",
+    );
+    run(
+        &["--compare", "HEAD^", "HEAD"],
+        0,
+        r#".status=="propose" and .commands==["custom","vendor/bin/rector process","vendor/bin/pint"] and .added==["composer.json:rector/rector"]"#,
+    );
+    run(&["--compare", "HEAD", "HEAD"], 0, r#".status=="unchanged""#);
+    for invalid in ["--helpful", "HEAD:package.json", "missing"] {
+        run(&["--ref", invalid], 1, "");
+    }
+    run(&["--key", "gate"], 1, "");
+    run(&["--compare", "HEAD"], 1, "");
+    save(r#"{"extra":"invalid"}"#, "{}");
+    run(&["--ref", "HEAD"], 3, "");
+    save(
+        r#"{"scripts":{"fix":"ignored"}}"#,
+        r#"{"scripts":{"format":"ignored"}}"#,
+    );
+    run(
+        &["--ref", "HEAD"],
+        0,
+        r#".commands==["composer fix","npm run format"]"#,
+    );
+    let blob = Command::new("git")
+        .current_dir(&p.0)
+        .args(["rev-parse", "HEAD:composer.json"])
+        .output()
+        .unwrap();
+    assert!(blob.status.success());
+    let id = String::from_utf8(blob.stdout).unwrap();
+    let id = id.trim();
+    assert!(id.bytes().all(|c| c.is_ascii_hexdigit()));
+    fs::remove_file(p.0.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
+    run(&["--ref", "HEAD"], 3, "");
 }

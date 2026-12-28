@@ -107,7 +107,6 @@ test('manual audit entries use the structured helper, never a raw audit redirect
 });
 
 dataset('audit wrappers', [
-    'deferred moderate filing' => ['file-deferred-moderate.sh', 'skills/process-code-review/scripts/file-deferred-moderate.sh'],
     'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
     'person match record and forget' => ['person-match.sh', 'skills/code-review-jira/scripts/person-match.sh'],

@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 // The pull-request body check. Per the project's test-isolation rule a Pest test cannot exec a real .sh,
 // so the behavioural proof lives in the script's own `--self-test` (the precedent is
-// `skills/_shared/check-cr-header.sh`). The pins below fix the section lists against the templates they
+// `skills/_shared/cr-header.sh`). The pins below fix the section lists against the templates they
 // come from, the wiring that makes the self-test run in the build, and the steps that call the script.
 
 function prBodyCheckSource(string $relativePath): string

@@ -134,7 +134,7 @@ test('both wrapper inventories of the orchestration rule name the JIRA descripti
 
     expect($rule)->toContain('the JIRA transition and assign helpers, the JIRA `~/.local/bin/ai-team jira-rewrite <skills>`, `create-issue`)')
         ->and($rule)->toContain(
-            '`~/.local/bin/ai-team jira-rewrite <skills>` (JIRA), and `file-deferred-moderate.sh` append',
+            '`~/.local/bin/ai-team jira-rewrite <skills>` (JIRA), and `ai-team file-deferred-moderate` append',
         )
         ->and($rule)->toContain(
             'and, after a failed read-back, a write-back only over the document it wrote.',
