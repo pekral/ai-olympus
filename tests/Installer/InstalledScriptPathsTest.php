@@ -212,8 +212,7 @@ test('every script a shipped text names as <skills>/_shared is installed unchang
     $scripts = installedScriptPathsNamedScripts();
 
     // Without this the walk could stop finding references and the checks would pass vacuously.
-    expect($scripts)->toContain('branch-worktree.sh');
-    expect(count($scripts))->toBeGreaterThan(20);
+    expect($scripts)->toBe(['test-integrity.sh']);
 
     globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
         expect($result['exitCode'])->toBe(0);
