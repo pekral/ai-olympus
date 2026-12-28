@@ -228,7 +228,6 @@ PROG="post-inline-review.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 AUDIT_TRAIL="$HERE/../audit-trail.sh"
-REVIEW_DISPATCH="$HERE/../review-dispatch.sh"
 TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
@@ -1180,9 +1179,9 @@ cmd_post() {
     die 1 "the review record has an interactive testing scenario that is Blocked; run the required follow-up before publishing, or retain a concrete local limitation as Not verified; nothing was published"
   fi
   if [[ -n "$scenario_plan" ]]; then
-    bash "$REVIEW_DISPATCH" --verify-scenarios-at-head "$commit" "$scenario_plan" "$scenario_report" >"$TMP_ROOT/scenarios.checked" 2>"$TMP_ROOT/scenarios.err" \
+    "$ENGINE" scenarios verify --head="$commit" -- "$scenario_plan" "$scenario_report" >"$TMP_ROOT/scenarios.checked" 2>"$TMP_ROOT/scenarios.err" \
       || die 1 "the accepted scenario pair needs follow-up or is invalid: $(tr '\n' ';' <"$TMP_ROOT/scenarios.err" | head -c 300); nothing was published"
-    bash "$REVIEW_DISPATCH" --verify-rendered-scenarios "$scenario_report" "$TMP_ROOT/meta.md" >"$TMP_ROOT/scenarios.rendered" 2>"$TMP_ROOT/scenarios-rendered.err" \
+    "$ENGINE" scenarios rendered -- "$scenario_report" "$TMP_ROOT/meta.md" >"$TMP_ROOT/scenarios.rendered" 2>"$TMP_ROOT/scenarios-rendered.err" \
       || die 1 "the review record does not match the accepted scenario report: $(tr '\n' ';' <"$TMP_ROOT/scenarios-rendered.err" | head -c 300); nothing was published"
     jq -ce '[.scenarios[] | {scenario, verdict, observation: (if .verdict == "Not verified" then .observation + " Local limitation: " + .exception.reason + ". Unavailable prerequisite: " + .exception.unavailable_prerequisite + "." else .observation end), local_reason: (if .verdict == "Not verified" then .exception.reason else null end)}]' "$scenario_report" >"$TMP_ROOT/scenarios.visible.json" \
       || die 1 "the accepted scenario report cannot be rendered, nothing was published"
