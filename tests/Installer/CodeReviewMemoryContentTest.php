@@ -253,7 +253,7 @@ test(
         $safeguard = codeReviewMemoryFile('skills/resolve-issue/references/safeguard-implementation.md');
     
         expect($loop)->toContain(
-            'The second list** is every class that `<commands>/_shared/promote-learning.sh status --dir <dir>` lists with `memory.eligible` true '
+            'The second list** is every class that `~/.local/bin/ai-team promote-learning status --dir <dir>` lists with `memory.eligible` true '
             . 'and `awaiting: "analysis"`, unless its key',
         )
             ->and($loop)->not->toContain('`eligible` false')
@@ -279,7 +279,7 @@ test(
                 . 'AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail record '
                 . '--target "code-review memory: composer olympus -- memory add <slug>" --status $?`',
             )
-            ->and($loop)->toContain('run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
+            ->and($loop)->toContain('run `~/.local/bin/ai-team promote-learning written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
             ->and($loop)->toContain('A refusal for an existing slug means that an earlier run wrote this text and did not record it')
             ->and($loop)->toContain('then `-`, then the first 8 characters of the digest')
             ->and($loop)->toContain('Never run `promote` for this candidate.')
@@ -300,7 +300,7 @@ test(
             ->and($loop)->toContain('It is **L1** for `krang` and needs no human approval')
             ->and($loop)->toContain('`change` is the TL;DR entry, one line per field')
             ->and($promotion)->toContain('| `written` | `digest`, `slug` |')
-            ->and($promotion)->toContain('until `krang` runs `promote-learning.sh written --dir <dir> --key <key> --digest <digest> --slug <slug>`')
+            ->and($promotion)->toContain('until `krang` runs `~/.local/bin/ai-team promote-learning written --dir <dir> --key <key> --digest <digest> --slug <slug>`')
             ->and($promotion)->toContain('## The write bar')
             ->and($promotion)->toContain('`krang` decides alone, and the bar replaces the human approval.')
             ->and($promotion)->toContain('A `memory` candidate takes no approval.')
@@ -343,11 +343,10 @@ test(
 );
 
 test(
-    'krang closes the proposal issue of a written memory candidate at consent level L1, and the slug rule lives once in promote-learning.sh (issue #372)',
+    'krang closes the proposal issue of a written memory candidate at consent level L1 (issue #372)',
     function (): void {
         $krang = codeReviewMemoryFile('commands/_shared/krang-workflow.inc');
         $orchestration = codeReviewMemoryFile('rules/compound-engineering/orchestration.md');
-        $script = codeReviewMemoryFile('commands/_shared/promote-learning.sh');
 
         expect($krang)->toContain('`gh issue close <N> --reason completed` on the proposal issue of that written `memory` candidate')
             ->and(krangContractText())->toContain(
@@ -355,15 +354,12 @@ test(
             )
             ->and(strlen($krang))->toBeLessThanOrEqual(135_000)
             ->and($orchestration)->toContain(
-                '| `krang` | Close the proposal issue of a `memory` candidate as completed, after `promote-learning.sh written` recorded its write',
+                '| `krang` | Close the proposal issue of a `memory` candidate as completed, after `~/.local/bin/ai-team promote-learning written` recorded its write',
             )
             ->and($orchestration)->toContain('It closes no other issue, never as not planned')
             ->and(codeReviewMemoryFile('CHANGELOG.md'))->toContain(
                 'After `written`, `krang` closes the proposal issue of the written candidate as completed',
-            )
-            ->and(substr_count($script, 'def memory_slug('))->toBe(1)
-            ->and(substr_count($script, 'memory_slug('))->toBe(2)
-            ->and($script)->not->toContain('${cause:0:90}');
+            );
     },
 );
 

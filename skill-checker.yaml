@@ -299,7 +299,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 2f2d1110d95ea0b241fd52c82e074c302b6aefb4c2cdbe766f444e5fa7ce6cac
+    fingerprint: f4816e9c941d8f47b82ed452ccb2ca38d70205b79dfcf4546716e30d1558aadd
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -344,7 +344,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
     line: 0
-    fingerprint: b96b97987e1a5e0dcb7680785aee4586eb0249293405ba1fb43932cf3301f932
+    fingerprint: 69fb7aa64f843c37b862c50db43ec44e25669853aed0d87ecbef8bbe4d5b698b
     reason: "The tracker links to review rounds. Only a review that records a finding needs the feedback procedure."
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
@@ -514,7 +514,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: a93bc84cc101c17eac0b9a9a76e2c547367cc72ffd0700ed9736349610d86d9e
+    fingerprint: a0cbc7269bce8319d275031e468eda282932e7a3be6e225c31da376adf2b6ec1
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -524,7 +524,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
     line: 1
-    fingerprint: 7279f999af570724bf827b71f4da297690e1d04347d9544377ebc621a0a75717
+    fingerprint: 323f55a88ff407743de3990f1a25611aa036b9ec2844f2b3f243bb82d0e454ac
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
@@ -669,42 +669,42 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: a5ec216d877a6533a133cd0b187f2978f770a95637e681312d2fc4b018a7adbc
+    fingerprint: a291b772976d69cf58b1a1f6fa04ed7bf6f1b44c08373a077708cfcef2069a87
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 6f730fda133d752f5a132a4ba081061a9dd2a7f92d1899ccd4ae91f626272362
+    fingerprint: 7d8ea72765508e880e82125e28753443086d285fb2f1372952fe7a29fcf646b4
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 8b4deac766285b5a78dd5d73498e465921e380f1d29354225e3212dfbfa3770e
+    fingerprint: 7dda44032dc600c1ab522cab2942eb5578a1538f60ae89c9810d835f8f3559d9
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: c5e0caa0a687f06ab492bc0855c3b3756c5cb65d2af365985a38d00d0f88f329
+    fingerprint: 87b4e1df824b65ae89dcb03f6caee4b2146965a8fb60d319d616a0d294be599e
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: 01068dae1d3c7b728d66ede041e0597fc648c1971260dd0c1a767a67638144af
+    fingerprint: 5193bcb23d513208570ed7a3aba4e238be69d8cb6daa8e3efb7f018b0e5d9efd
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: 7755a1b1b5807d577e9085ee8133d9f99badc47747857a8bd153cf52ea74f027
+    fingerprint: f555e741f2a28ea4b7609f0e113cb717a31c1d3861b2f2d07a9e1ace0f454eac
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: c2b4e6fa2ee28712c66b4328bb18ce324d4da503b2dae7b7cfd9403201192f2e
+    fingerprint: f8dca70a4ebab10789b54d6679901752fcfaa44a6255cf19e730f855277e2e00
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 124
-    fingerprint: 38a92c4bccc9a197f719bf3e8be2a260a484a23c16e791ede632bda2ab3720e4
+    fingerprint: f042ff4047978cf98e532e73a3ee6cdb68fa4c610dfa114618832f6c1537de89
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
@@ -733,8 +733,8 @@ suppress:
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/references/learning-promotion.md
-    line: 82
-    fingerprint: 6b235721e1e1b2a2055ff072408df85cc69ab076bbd6f756903c375b086f185a
+    line: 81
+    fingerprint: f6bd6da9fa98466e819cb03f9615b425cc7821514a691c9c9b132d77c3c6d57c
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
@@ -850,16 +850,6 @@ suppress:
     path: commands/_shared/gate-lock.sh
     line: 503
     fingerprint: 1338b445d3a7bbb9ac83982c4bc4b90e8d768c7a354ebab49e133d9227a28c67
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/promote-learning.sh
-    line: 247
-    fingerprint: 2fb6e63a81bf2d76ad92fd0be2e1e6712593c2231fffb7866c58fec0ca3371d5
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/promote-learning.sh
-    line: 614
-    fingerprint: deb8c1d90df7dd6ffa9317485ddeadf5e19881d00516cf14389ae2470689aaf9
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh

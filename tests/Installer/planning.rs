@@ -5198,14 +5198,17 @@ fn jira_loader_preserves_account_ids_and_checks_history_before_trusting_mentions
     run("TEST-1", true, true, 3, "");
 }
 
+const PREVENTION_RECORDS: &str = r#"{"schema":1,"id":"f-aaaaaaaa00000007","repo":"acme/shop","pr":7,"revision":"1111111111111111111111111111111111111111","time":"2026-09-01T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}
+{"schema":1,"id":"f-aaaaaaaa00000009","repo":"acme/shop","pr":9,"revision":"1111111111111111111111111111111111111111","time":"2026-09-25T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}"#;
+const PREVENTION_ANALYSIS: &str = r#"{"schema":1,"class":{"repo":"acme/shop","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries"},"root_cause":[{"kind":"static-analysis","analysis":"The analyser has no rule for a relation read inside a loop."},{"kind":"tests","analysis":"No test counts the queries of a list endpoint."}],"safeguards":[{"kind":"phpstan","name":"phpstan.neon level 8","coverage":"partial","note":"It does not know a relation read in a loop."},{"kind":"phpcs","name":"ruleset.xml","coverage":"none","note":"The ruleset has no sniff for queries."},{"kind":"tests","name":"tests/Feature","coverage":"none","note":"No test counts queries."},{"kind":"architecture","name":"Repository layer rule","coverage":"none","note":"The rule forbids a query in an Action but not a lazy relation."}],"mechanism":{"level":2,"name":"A PHPStan rule for a relation read inside a loop","summary":"Extend the existing PHPStan setup with a rule that reports a relation read inside a foreach or a collection callback.","extends":"phpstan.neon level 8","skipped":[{"level":1,"reason":"Eloquent allows a lazy relation read, so no type or API makes it impossible."}]},"affected_files":["phpstan.neon","app/PHPStan/NoRelationInLoopRule.php"],"steps":["Add the rule class.","Register it in phpstan.neon.","Fix the findings it reports."],"verification":["A fixture with a relation read in a loop fails the analyser.","The fixed fixture passes."],"false_positives":["A relation that is eager loaded before the loop can be reported."],"impact":"The class cannot reach a pull request without a failing analyser.","limits":"The rule sees a loop in the same method only."}"#;
+
 #[test]
 fn prevention_uses_real_recurrence_evidence_and_never_changes_the_store() {
     let root = Project(std::env::temp_dir().join(format!("proposal-{}", std::process::id())));
     fs::create_dir(&root.0).unwrap();
     let bin = std::env::home_dir().unwrap().join(".local/bin");
     let store = root.0.join("store.jsonl");
-    let records = r#"{"schema":1,"id":"f-aaaaaaaa00000007","repo":"acme/shop","pr":7,"revision":"1111111111111111111111111111111111111111","time":"2026-09-01T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}
-{"schema":1,"id":"f-aaaaaaaa00000009","repo":"acme/shop","pr":9,"revision":"1111111111111111111111111111111111111111","time":"2026-09-25T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}"#;
+    let records = PREVENTION_RECORDS;
     fs::write(&store, records).unwrap();
     let report = Command::new(bin.join("ai-review-engine"))
         .args(["recurrence", "skills", "--store"])
@@ -5214,7 +5217,7 @@ fn prevention_uses_real_recurrence_evidence_and_never_changes_the_store() {
         .unwrap();
     assert!(report.status.success(), "{report:?}");
     fs::write(root.0.join("report.json"), &report.stdout).unwrap();
-    let source = r#"{"schema":1,"class":{"repo":"acme/shop","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries"},"root_cause":[{"kind":"static-analysis","analysis":"The analyser has no rule for a relation read inside a loop."},{"kind":"tests","analysis":"No test counts the queries of a list endpoint."}],"safeguards":[{"kind":"phpstan","name":"phpstan.neon level 8","coverage":"partial","note":"It does not know a relation read in a loop."},{"kind":"phpcs","name":"ruleset.xml","coverage":"none","note":"The ruleset has no sniff for queries."},{"kind":"tests","name":"tests/Feature","coverage":"none","note":"No test counts queries."},{"kind":"architecture","name":"Repository layer rule","coverage":"none","note":"The rule forbids a query in an Action but not a lazy relation."}],"mechanism":{"level":2,"name":"A PHPStan rule for a relation read inside a loop","summary":"Extend the existing PHPStan setup with a rule that reports a relation read inside a foreach or a collection callback.","extends":"phpstan.neon level 8","skipped":[{"level":1,"reason":"Eloquent allows a lazy relation read, so no type or API makes it impossible."}]},"affected_files":["phpstan.neon","app/PHPStan/NoRelationInLoopRule.php"],"steps":["Add the rule class.","Register it in phpstan.neon.","Fix the findings it reports."],"verification":["A fixture with a relation read in a loop fails the analyser.","The fixed fixture passes."],"false_positives":["A relation that is eager loaded before the loop can be reported."],"impact":"The class cannot reach a pull request without a failing analyser.","limits":"The rule sees a loop in the same method only."}"#;
+    let source = PREVENTION_ANALYSIS;
     let run = |analysis: &str, code: i32| {
         fs::write(root.0.join("analysis.json"), analysis).unwrap();
         let before = fs::read_to_string(&store).unwrap();
@@ -5324,4 +5327,268 @@ fn prevention_search_requires_complete_and_trusted_repository_evidence() {
             assert!(out.stdout.is_empty())
         }
     }
+}
+
+fn learning_fixture(name: &str) -> Project {
+    let root =
+        Project(std::env::temp_dir().join(format!("learning-{name}-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    root.git(&["init", "-q"]);
+    fs::create_dir(root.0.join("feedback")).unwrap();
+    fs::write(root.0.join(".gitignore"), "/feedback/\n").unwrap();
+    fs::write(root.0.join("composer.json"), "{}").unwrap();
+    fs::create_dir(root.0.join("rules")).unwrap();
+    fs::write(root.0.join("rules/test.md"), "Existing rule\n").unwrap();
+    root.git(&["add", "."]);
+    root.git(&["commit", "-qm", "fixture"]);
+    root.git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    root.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/master",
+    ]);
+    root
+}
+fn learning(root: &Project, args: &[&str], code: i32) -> String {
+    let out = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+        .current_dir(&root.0)
+        .arg("promote-learning")
+        .args(args)
+        .args(["--dir", "feedback"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    if code != 0 {
+        assert!(out.stdout.is_empty())
+    }
+    String::from_utf8(out.stdout).unwrap()
+}
+#[test]
+fn promotion_rejects_untrusted_history_and_tracked_files() {
+    let root = learning_fixture("guard");
+    let path = root.0.join("feedback/promotion.jsonl");
+    fs::write(&path, "{}\n").unwrap();
+    learning(&root, &["status"], 3);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
+    fs::write(&path, "").unwrap();
+    root.git(&["add", "-f", "feedback/promotion.jsonl"]);
+    learning(&root, &["status"], 3);
+    root.git(&["rm", "--cached", "feedback/promotion.jsonl"]);
+    fs::remove_file(&path).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("../composer.json", &path).unwrap();
+        learning(&root, &["status"], 3);
+        assert_eq!(
+            fs::read_to_string(root.0.join("composer.json")).unwrap(),
+            "{}"
+        );
+    }
+}
+#[test]
+fn promotion_binds_human_approval_to_text_and_rejection_to_evidence() {
+    let root = learning_fixture("rule");
+    let history = root.0.join("feedback/promotion.jsonl");
+    let store = root.0.join("feedback/merged.jsonl");
+    let analysis = root.0.join("analysis.json");
+    let key = "acme/shop:rules/code-review/core-analysis:n-plus-one-queries";
+    let propose = ["propose", "--analysis", "analysis.json", "--out", "body.md"];
+    let record = PREVENTION_RECORDS
+        .lines()
+        .next()
+        .unwrap()
+        .replace("open", "resolved")
+        .replace("critical", "moderate");
+    let records = (7..10)
+        .map(|id| {
+            record
+                .replace("00000007", &format!("0000000{id}"))
+                .replace("\"pr\":7", &format!("\"pr\":{id}"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&store, &records).unwrap();
+    let target=PREVENTION_ANALYSIS.replacen('{',r#"{"target":{"type":"rule","path":"rules/test.md","change":"Add an example.","knowledge":[{"path":"rules/test.md","coverage":"partial","note":"Needs an example."}]},"#,1);
+    fs::write(&analysis, &target).unwrap();
+    let first = learning(&root, &propose, 0);
+    assert!(first.contains("\"awaiting\":\"approval\""));
+    assert_eq!(learning(&root, &propose, 0), first);
+    assert_eq!(fs::read_to_string(&history).unwrap().lines().count(), 1);
+    let approval = learning(
+        &root,
+        &[
+            "decide",
+            "--key",
+            key,
+            "--decision",
+            "approve",
+            "--fact",
+            "instruction",
+        ],
+        0,
+    );
+    assert!(approval.contains("\"awaiting\":\"merge\""));
+    fs::write(
+        &analysis,
+        target.replace("Add an example.", "Add two examples."),
+    )
+    .unwrap();
+    assert!(learning(&root, &propose, 0).contains("re-approval"));
+    learning(
+        &root,
+        &[
+            "decide",
+            "--key",
+            key,
+            "--decision",
+            "reject",
+            "--fact",
+            "instruction",
+            "--reason",
+            "Not needed",
+        ],
+        0,
+    );
+    fs::remove_file(root.0.join("body.md")).unwrap();
+    fs::write(&analysis, target).unwrap();
+    assert!(learning(&root, &propose, 0).contains("\"reason\":\"rejected\""));
+    assert!(!root.0.join("body.md").exists());
+    assert_eq!(fs::read_to_string(&store).unwrap(), records);
+    root.git(&["diff", "--exit-code", "HEAD"]);
+}
+#[test]
+fn promotion_records_only_resolved_memory_evidence_once() {
+    let root = learning_fixture("memory");
+    let history = root.0.join("feedback/promotion.jsonl");
+    let store = root.0.join("feedback/merged.jsonl");
+    let key = "acme/shop:rules/code-review/core-analysis:n-plus-one-queries";
+    let propose = ["propose", "--analysis", "analysis.json", "--out", "body.md"];
+    let record = PREVENTION_RECORDS.lines().next().unwrap();
+    let target=PREVENTION_ANALYSIS.replacen('{',r#"{"target":{"type":"memory","path":".codex/run/code-review-memory.sqlite","change":"Add the lesson.","knowledge":[{"path":"rules/test.md","coverage":"none","note":"No example."}]},"#,1);
+    fs::write(root.0.join("analysis.json"), target).unwrap();
+    fs::write(&store, record).unwrap();
+    assert!(learning(&root, &propose, 0).contains("unresolved"));
+    assert!(!history.exists());
+    fs::write(&store, record.replace("open", "resolved")).unwrap();
+    let result = learning(&root, &propose, 0);
+    assert!(result.contains("memory-write"));
+    let digest = result
+        .split_once("\"digest\":\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let slug = format!("n-plus-one-queries-{}", &digest[..8]);
+    assert!(learning(&root, &["status"], 0).contains(&slug));
+    learning(
+        &root,
+        &[
+            "decide",
+            "--key",
+            key,
+            "--decision",
+            "approve",
+            "--fact",
+            "instruction",
+        ],
+        4,
+    );
+    learning(
+        &root,
+        &[
+            "promote",
+            "--key",
+            key,
+            "--pr",
+            "https://github.com/acme/shop/pull/42",
+        ],
+        4,
+    );
+    let mut written = [
+        "written", "--key", key, "--digest", digest, "--slug", "wrong",
+    ];
+    learning(&root, &written, 4);
+    written[6] = &slug;
+    assert!(learning(&root, &written, 0).contains("\"state\":\"promoted\""));
+    learning(&root, &written, 4);
+    assert_eq!(fs::read_to_string(history).unwrap().lines().count(), 2);
+    assert!(!root.0.join(".codex").exists());
+}
+
+#[test]
+fn promotion_requires_a_trusted_issue_and_a_merged_change_of_the_target() {
+    let root = learning_fixture("tracker");
+    let history = root.0.join("feedback/promotion.jsonl");
+    let key = "acme/shop:rules/code-review/core-analysis:n-plus-one-queries";
+    let fixture = r#"{"schema":1,"event":"candidate","key":"acme/shop:rules/code-review/core-analysis:n-plus-one-queries","time":"2026-09-10T00:00:00Z","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","evidence":["f-aaaaaaaa00000007"],"suppression":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target_type":"rule","target_path":"rules/test.md","supersedes":[],"occurrences":1,"tasks":1,"confidence":1}"#;
+    fs::write(&history, fixture).unwrap();
+    let stub = root.0.join("fixture.rs");
+    fs::write(&stub,r##"fn main(){
+ let args=std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+ let data=if args.starts_with("issue view 7 --repo acme/shop "){
+ r#"{"url":"https://github.com/acme/shop/issues/7","number":7,"state":"OPEN","labels":[{"name":"Resolve_by_AI"}],"body":"<!-- prevention-proposal:key=acme/shop:rules/code-review/core-analysis:n-plus-one-queries -->"}"#.to_owned()
+ }else if args.starts_with("api graphql "){
+ r#"{"data":{"repository":{"issue":{"authorAssociation":"ROLE","issueType":null}}}}"#.replace("ROLE",&std::env::var("ROLE").unwrap())
+ }else if args.starts_with("pr view 42 --repo acme/shop "){
+ r#"{"url":"https://github.com/acme/shop/pull/42","number":42,"state":"MERGED","files":[{"path":"TARGET"}],"mergeCommit":{"oid":"SHA"},"closingIssuesReferences":[{"url":"https://github.com/acme/shop/issues/7","number":7}]}"#.replace("TARGET",&std::env::var("TARGET").unwrap()).replace("SHA",&std::env::var("SHA").unwrap())
+ }else if args.starts_with("repo view ")||args.starts_with("api --method GET "){std::process::exit(1)}
+ else{std::fs::write("unexpected","unexpected operation").unwrap();std::process::exit(1)};
+ println!("{data}");
+ }"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(stub)
+            .arg("-o")
+            .arg(root.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let head = Command::new("git")
+        .current_dir(&root.0)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(head.status.success());
+    let path = std::env::join_paths([
+        root.0.clone(),
+        PathBuf::from("/usr/bin"),
+        PathBuf::from("/bin"),
+    ])
+    .unwrap();
+    let run = |args: &[&str], role: &str, target: &str, code: i32| {
+        let result = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .current_dir(&root.0)
+            .env("PATH", &path)
+            .env("ROLE", role)
+            .env("TARGET", target)
+            .env("SHA", std::str::from_utf8(&head.stdout).unwrap().trim())
+            .arg("promote-learning")
+            .args(args)
+            .args(["--key", key, "--dir", "feedback"])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+        assert!(!root.0.join("unexpected").exists());
+        String::from_utf8(result.stdout).unwrap()
+    };
+    let approve = [
+        "decide",
+        "--decision",
+        "approve",
+        "--fact",
+        "tracker",
+        "--issue-url",
+        "https://github.com/acme/shop/issues/7",
+    ];
+    let promote = ["promote", "--pr", "https://github.com/acme/shop/pull/42"];
+    run(&approve, "NONE", "", 4);
+    assert_eq!(fs::read_to_string(&history).unwrap(), fixture);
+    assert!(run(&approve, "MEMBER", "", 0).contains("approved"));
+    run(&promote, "OWNER", "rules/other.md", 4);
+    run(&promote, "NONE", "rules/test.md", 4);
+    assert!(run(&promote, "OWNER", "rules/test.md", 0).contains("promoted"));
+    assert_eq!(fs::read_to_string(history).unwrap().lines().count(), 3);
+    root.git(&["diff", "--exit-code", "HEAD"]);
 }
