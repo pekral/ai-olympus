@@ -38,29 +38,6 @@ final class InstallerPath
         return is_array($parts) && $parts !== [] ? $parts : $argv;
     }
 
-    /**
-     * Idempotently create a directory tree. Throws InstallerFailure when the path
-     * is occupied by a regular file or when mkdir cannot complete the tree.
-     */
-    public static function ensureDirectory(string $directory): void
-    {
-        if (is_dir($directory)) {
-            return;
-        }
-
-        if (is_file($directory)) {
-            throw InstallerFailure::directoryCreationFailed($directory);
-        }
-
-        set_error_handler(static fn (): bool => true);
-        $created = mkdir($directory, 0777, recursive: true);
-        restore_error_handler();
-
-        if (!$created && !is_dir($directory)) {
-            throw InstallerFailure::directoryCreationFailed($directory);
-        }
-    }
-
     private static function findProjectRoot(): string
     {
         $dir = getcwd();

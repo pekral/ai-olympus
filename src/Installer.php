@@ -17,45 +17,47 @@ final class Installer
         $normalizedArgv = InstallerPath::normalizeCliArguments($argv);
         $command = $normalizedArgv[1] ?? 'help';
 
-        try {
-            if ($command === 'help') {
-                return self::showHelp();
+        if ($command === 'help') {
+            return self::showHelp();
+        }
+
+        if ($command === 'stats') {
+            return self::native(['olympus-stats', ...array_slice($normalizedArgv, 2)], $teamBinary);
+        }
+
+        if ($command === 'memory') {
+            $binary = self::home() . '/.local/share/ai-olympus/bin/ai-agent-memory';
+
+            if (!is_executable($binary)) {
+                fwrite(STDERR, 'Missing ai-agent-memory. Run composer install. Continue without memory.' . PHP_EOL);
+
+                return 2;
             }
 
-            if ($command === 'stats') {
-                return self::native(['olympus-stats', ...array_slice($normalizedArgv, 2)], $teamBinary);
-            }
+            return self::native(['olympus-store', ...array_slice($normalizedArgv, 2)], $binary, InstallerPath::resolveProjectRoot());
+        }
 
-            if ($command === 'memory') {
-                $binary = self::home() . '/.local/share/ai-olympus/bin/ai-agent-memory';
+        if ($command === 'graph') {
+            $binary = self::home() . '/.local/share/ai-olympus/bin/ai-code-graph';
 
-                if (!is_executable($binary)) {
-                    fwrite(STDERR, 'Missing ai-agent-memory. Run composer install. Continue without memory.' . PHP_EOL);
-
-                    return 2;
-                }
-
-                return self::native(['olympus-store', ...array_slice($normalizedArgv, 2)], $binary, InstallerPath::resolveProjectRoot());
-            }
-
-            if ($command === 'graph') {
-                return GraphCommand::run($normalizedArgv);
-            }
-
-            if ($command !== 'install') {
-                fwrite(STDERR, sprintf('Unknown command: %s%s', $command, PHP_EOL));
+            if (!is_executable($binary)) {
+                fwrite(STDERR, 'Missing ai-code-graph. Run composer install.' . PHP_EOL);
 
                 return 1;
             }
 
-            $arguments = ['deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...array_slice($normalizedArgv, 2)];
+            return self::native(['olympus', ...array_slice($normalizedArgv, 2)], $binary, InstallerPath::resolveProjectRoot());
+        }
 
-            return self::native($arguments, $teamBinary);
-        } catch (InstallerFailure $exception) {
-            fwrite(STDERR, $exception->getMessage() . PHP_EOL);
+        if ($command !== 'install') {
+            fwrite(STDERR, sprintf('Unknown command: %s%s', $command, PHP_EOL));
 
             return 1;
         }
+
+        $arguments = ['deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...array_slice($normalizedArgv, 2)];
+
+        return self::native($arguments, $teamBinary);
     }
 
     private static function home(): string

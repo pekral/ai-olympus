@@ -2,6 +2,7 @@
 use std::{env, io, path::PathBuf, process::Command};
 
 const TOOLS: &[(&str, &str)] = &[
+    ("ai-code-graph", "e5fc527e28ecbcc406840c0ec637f9c91fa41826"),
     ("ai-test-checks", "51ab6ef9f0be5402ef346f67f469688097ec6a9c"),
     (
         "ai-agent-memory",
@@ -15,7 +16,7 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-router",
         "c072375ed66ab0894ab9a78d626dec43a0d3e79e",
     ),
-    ("ai-team", "24644a52de4a8b061c8f3f1378393b68a44ef925"),
+    ("ai-team", "d4a38a0ba6c23727e9f9d67f36df4dc22b11301e"),
     (
         "ai-agent-policy",
         "b5ef81940cd14a9c969748c1f29fb3226eb16117",
@@ -53,7 +54,11 @@ fn main() -> io::Result<()> {
         if tools_only
             && !matches!(
                 name,
-                "ai-team" | "ai-agent-metrics" | "ai-agent-memory" | "ai-agent-policy"
+                "ai-team"
+                    | "ai-agent-metrics"
+                    | "ai-agent-memory"
+                    | "ai-code-graph"
+                    | "ai-agent-policy"
             )
         {
             continue;
@@ -65,7 +70,7 @@ fn main() -> io::Result<()> {
         // Keep this source build separate from the release managed by ai-team.
         let install_root = if matches!(
             name,
-            "ai-agent-metrics" | "ai-agent-router" | "ai-agent-memory"
+            "ai-agent-metrics" | "ai-agent-router" | "ai-agent-memory" | "ai-code-graph"
         ) {
             local.join("share/ai-olympus")
         } else {

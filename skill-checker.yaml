@@ -299,7 +299,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 2ff683e6498d0002d0461c9b3b0ff9be5ff99d70d104f67d97113a88ac5660a8
+    fingerprint: 30e08f25c2feecdcdb17aa79b20bf4af672cd9089d87c0a8ac86024f467e6fa6
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -529,12 +529,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 60772cae33289caed999dc09341781e7461f88d128db69641453f48f7a5aca5d
+    fingerprint: 4c009725d2036cb9166786395ca9be9dc1536950e278a2832533f3414659a70c
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: 31538807ec6acd7258408e45cddccc28d45c62b286d834c1d0702b0151542b58
+    fingerprint: 9decdb72c2bad2cdcb7f74656606ebff258e0f7dea73b9cb99fe0c5cf839f616
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -684,7 +684,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 6bc9c6c443da0ac9d10ceb751ef043a4c2b9ee091d265f8f0e82bc9642c4119d
+    fingerprint: ac1f795128db89382e4775aa2400cc2bc83840f4166757d19b2cc11311895c18
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -1010,16 +1010,6 @@ suppress:
     path: skills/_shared/test-integrity.sh
     line: 2387
     fingerprint: bbb472dd9c28caf29bbb1e15d2c2f34e891de214ae6f79787a1d483084904e5e
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/github-issue-triage/scripts/assign-priorities.sh
-    line: 262
-    fingerprint: b5091733f924c356c782abe28b35a027aa540933a10f6317c17d6ebd5309bf3b
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/github-issue-triage/scripts/collect-sweep-evidence.sh
-    line: 179
-    fingerprint: 6bdffe08f0dedfd2fc9ea6c53ef3a68b7a875288edb9afa219ed47cb1b60c59f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh

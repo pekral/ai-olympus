@@ -28,10 +28,10 @@ test('the tracker rule owns the triage of a created issue once, and runs the scr
         ->and($rule)->toContain('an issue the run only reused or found, or a JIRA issue.')
         ->and($rule)->toContain('A human who creates an issue by hand keeps the manual triage.')
         ->and($rule)->toContain('Triage those issues only, with the same rules as a manual run:')
-        ->and($rule)->toContain('Run `skills/github-issue-triage/scripts/assign-priorities.sh --issue <number>` once, with one `--issue` for each')
+        ->and($rule)->toContain('Run `~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --issue <number>` once, with one `--issue` for each')
         ->and($rule)->toContain('writes its audit line for each label write through `audit-trail.sh run`. It never assigns `priority: critical`.')
         ->and($rule)->toContain('`~/.local/bin/ai-team derive-effort` and writes exactly one `effort:` label in the same write')
-        ->and($rule)->toContain('Never run the triage script without `--issue` for this.')
+        ->and($rule)->toContain('Never run the triage command without `--issue` for this.')
         ->and($rule)->toContain('drops a derived label the repository lacks, names it in its output, and still writes the labels that exist.')
         ->and($rule)->not->toContain('gh issue edit <URL>')
         ->and($rule)->toContain('A withheld item is never triaged.')
@@ -51,9 +51,9 @@ test('the triage write of a created issue is audited and the consent table carri
         ->and($orchestration)->toContain($row)
         ->and($orchestration)->toContain('which records its own audit line, and a failed write never fails the creation |')
         ->and($orchestration)->toContain(
-            '`assign-priorities.sh` writes its own line when `AUDIT_TRAIL_FILE` is set, through `audit-trail.sh run`, so the agent appends none.',
+            '`ai-team assign-priorities` writes its own line when `AUDIT_TRAIL_FILE` is set, through `audit-trail.sh run`, so the agent appends none.',
         )
-        ->and($orchestration)->not->toContain('(`seed-labels.sh`, `assign-priorities.sh`)')
+        ->and($orchestration)->not->toContain('(`seed-labels.sh`, `ai-team assign-priorities`)')
         ->and($orchestration)->toContain('never `priority: critical`, and never a backlog-wide labelling.');
 });
 
@@ -100,7 +100,7 @@ test('do-it records the triage that create-issues-from-text reported and never t
 test('the agents that write the triage labels name the audited script write and the created-issue limit', function (): void {
     foreach (['krang', 'leonardo', 'donatello'] as $agent) {
         $source = (string) preg_replace('/\s+/', ' ', installedRoleInstructions($agent));
-        $call = 'AUDIT_TRAIL_ROLE=' . $agent . ' skills/github-issue-triage/scripts/assign-priorities.sh --issue <number>`, never without `--issue`';
+        $call = 'AUDIT_TRAIL_ROLE=' . $agent . ' ~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --issue <number>`, never without `--issue`';
 
         expect($source)->toContain('the triage write of `@rules/compound-engineering/tracker.md` *Triage every GitHub issue an agent creates')
             ->and($source)->toContain('issue this run created')
@@ -113,37 +113,11 @@ test('the triage skill sends an agent-created issue to the owner rule and the EP
     $tracker = triageCreatedIssuesSource('rules/compound-engineering/tracker.md');
 
     expect($skill)->toContain('After a human opens an issue by hand, run step 3 again.')
-        ->and($skill)->toContain('it runs `scripts/assign-priorities.sh --issue <number>`, never step 3 over the backlog.')
+        ->and($skill)->toContain('it runs `~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --issue <number>`, never step 3 over the backlog.')
         ->and($skill)->not->toContain('After opening an issue (`@skills/create-issue/SKILL.md`')
-        ->and($skill)->toContain('A single issue is triaged with `scripts/assign-priorities.sh --issue <number>`')
+        ->and($skill)->toContain('A single issue is triaged with `~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --issue <number>`')
         ->and($tracker)->not->toContain('a brand-new issue cannot yet carry');
     expect(triageCreatedIssuesSource('skills/create-issues-from-text/SKILL.md'))
         ->toContain('Triage the parent only when step 1 created it, and every sub-issue')
         ->toContain('An existing tracker item that became the parent is not triaged.');
-});
-
-test('assign-priorities.sh limits the walk to the issues named with --issue and records its own writes', function (): void {
-    $script = triageCreatedIssuesSource('skills/github-issue-triage/scripts/assign-priorities.sh');
-
-    expect($script)->toContain('assign-priorities.sh [--dry-run] [--issue <number>]...')
-        ->and($script)->toContain('--issue needs an issue number')
-        ->and($script)->toContain('DERIVE_EFFORT="$(cd')
-        ->and($script)->toContain('trap \'rm -f "$ISSUES_JSON" "$NAMED_JSON" "$EFFORT_FILE"\' EXIT')
-        ->and($script)->not->toContain('effort_file="$(mktemp)"')
-        ->and($script)->toContain('gh label list --limit 1000 --json name')
-        ->and($script)->toContain('write=(bash "$AUDIT_TRAIL" run -- "${write[@]}")')
-        ->and($script)->not->toContain('bash "$AUDIT_TRAIL" record --target "gh issue edit')
-        ->and($script)->toContain('e2e \'--issue — a repository without the effort labels still gets the type and the priority\'')
-        ->and($script)->toContain('e2e \'--issue — a repository without any derived label gets no write and every label is named\'')
-        ->and($script)->toContain('e2e \'--issue — a failed effort derivation is named and the effort label stays\'')
-        ->and($script)->toContain('printf \'%s\\n\' "$gh_error" >&2')
-        ->and($script)->toContain('an unusable ledger hid its hint or blocked the write')
-        ->and($script)->toContain('def clean: explode | map(select(. != 0)) | implode;')
-        ->and($script)->toContain('refusing to write: issue #$number is not one of the issues read')
-        ->and($script)->toContain('e2e \'--issue — a NUL in the body forges no record for another issue\'')
-        ->and($script)->toContain('e2e \'full walk — a NUL in the body forges no record for another issue\'')
-        ->and($script)->toContain('e2e \'--issue — the derived effort replaces an earlier effort label\'')
-        ->and($script)->toContain('e2e \'--issue — only the named issue is written\'')
-        ->and($script)->toContain('e2e \'--issue — an uppercase prefix derives no type\'')
-        ->and($script)->toContain('e2e \'--issue — an existing type label wins over the body\'');
 });

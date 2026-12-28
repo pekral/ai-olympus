@@ -233,7 +233,7 @@ composer security-audit      # dependency audit
 
 Run `composer instruction-check` to check the source instructions and agents. Composer verifies AI Instruction Checker 0.2.0 in `.tools/` and installs or updates it as needed. Both `composer build` and the AI Instruction Checker job in GitHub Actions fail on warnings or errors. Use `~/.local/bin/ai-team project-tools ai-instruction-checker --replace` to upgrade.
 
-In a source checkout, run `~/.local/bin/ai-team project-tools context ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. Krang uses the built-in graph and packer if the verified pair is unavailable.
+In a source checkout, run `~/.local/bin/ai-team project-tools context ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. The Composer fallback runs the pinned Rust binary at `~/.local/share/ai-olympus/bin/ai-code-graph olympus`. Run `composer olympus -- graph build` to replace an older cache. Queries refresh the graph in memory and leave the cache unchanged.
 
 During the Rust migration, run `make rust-fmt` before pushing and `make rust-check` for the native installer. GitHub Actions checks component integration and Composer installation. The legacy PHP suite remains available locally through `composer build`.
 

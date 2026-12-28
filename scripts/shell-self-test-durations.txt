@@ -49,7 +49,6 @@
 9 skills/code-review-github/scripts/upload-review-asset.sh
 8 commands/_shared/audit-trail.sh
 8 commands/_shared/run-gate.sh manifest
-6 skills/github-issue-triage/scripts/assign-priorities.sh
 5 skills/_shared/quiet-run-check.sh
 4 skills/_shared/branch-worktree.sh
 3 commands/_shared/discover-fixers.sh
@@ -57,5 +56,4 @@
 3 skills/code-review-jira/scripts/load-issue.sh
 2 skills/_shared/check-cr-header.sh scenarios
 1 skills/_shared/cr-header.sh
-0 skills/github-issue-triage/scripts/collect-sweep-evidence.sh
 0 skills/page-redesign/scripts/render-previews.sh

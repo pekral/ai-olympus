@@ -205,7 +205,7 @@ test('the skill orders and batches only through the two helpers and publishes no
         ->and($skill)->toContain('Never order or overlap items by your own judgement.')
         ->and($skill)->toContain('Publish no number that this run did not derive by a stated method.')
         ->and(normalizedPackageSource('skills/do-it/SKILL.md'))->toContain('Method `files-and-criteria`')
-        ->and($skill)->not->toContain('assign-priorities.sh');
+        ->and($skill)->not->toContain('ai-team assign-priorities');
 });
 
 test('the queue runs through the one batch mechanism, in worktrees when they are allowed and one unit at a time otherwise', function (): void {

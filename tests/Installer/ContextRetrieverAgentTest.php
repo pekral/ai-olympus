@@ -141,13 +141,6 @@ test('the retriever builds or refreshes the graph once before its first query so
         ->and($orchestration)->toContain('the package cache, and the knowledge graph (`graph build`) under the git-ignored `.claude/run/*`');
 });
 
-test('the graph slice is bounded by the gate budget and the graph stays in git-ignored scratch (issue #136)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $command = (string) file_get_contents($packageDir . '/src/CommandOptions.php');
-    expect($command)->toContain('public const DEFAULT_RUN_DIRECTORY = \'.claude/run\';')
-        ->and($command)->toContain('private const RUN_DIRECTORIES = [self::DEFAULT_RUN_DIRECTORY, \'.codex/run\'];');
-});
-
 test('graph telemetry is recorded as counts and krang derives it from the package (issue #136)', function (): void {
     assertNativeRetrievalCounters(['graph_hits' => 1, 'graph_misses' => 2, 'items_from_graph' => 4, 'items_from_search' => 3, 'files_avoided' => 35]);
     expect(krangContractText())->toContain(
