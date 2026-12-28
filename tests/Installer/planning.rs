@@ -5197,3 +5197,131 @@ fn jira_loader_preserves_account_ids_and_checks_history_before_trusting_mentions
     );
     run("TEST-1", true, true, 3, "");
 }
+
+#[test]
+fn prevention_uses_real_recurrence_evidence_and_never_changes_the_store() {
+    let root = Project(std::env::temp_dir().join(format!("proposal-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin");
+    let store = root.0.join("store.jsonl");
+    let records = r#"{"schema":1,"id":"f-aaaaaaaa00000007","repo":"acme/shop","pr":7,"revision":"1111111111111111111111111111111111111111","time":"2026-09-01T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}
+{"schema":1,"id":"f-aaaaaaaa00000009","repo":"acme/shop","pr":9,"revision":"1111111111111111111111111111111111111111","time":"2026-09-25T10:00:00Z","severity":"critical","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries","fingerprint":"aaaaaaaaaaaaaaaa","subsystem":"app/actions","cause_hypothesis":"Each order loads its items with a separate query.","reproducer":"$orders->each(fn ($o) => $o->items);","expected_behavior":"One query loads every item.","proposed_fix":"$orders->load(\"items\");","disposition":"confirmed","status":"open"}"#;
+    fs::write(&store, records).unwrap();
+    let report = Command::new(bin.join("ai-review-engine"))
+        .args(["recurrence", "skills", "--store"])
+        .arg(&store)
+        .output()
+        .unwrap();
+    assert!(report.status.success(), "{report:?}");
+    fs::write(root.0.join("report.json"), &report.stdout).unwrap();
+    let source = r#"{"schema":1,"class":{"repo":"acme/shop","category":"rules/code-review/core-analysis","cause_key":"n-plus-one-queries"},"root_cause":[{"kind":"static-analysis","analysis":"The analyser has no rule for a relation read inside a loop."},{"kind":"tests","analysis":"No test counts the queries of a list endpoint."}],"safeguards":[{"kind":"phpstan","name":"phpstan.neon level 8","coverage":"partial","note":"It does not know a relation read in a loop."},{"kind":"phpcs","name":"ruleset.xml","coverage":"none","note":"The ruleset has no sniff for queries."},{"kind":"tests","name":"tests/Feature","coverage":"none","note":"No test counts queries."},{"kind":"architecture","name":"Repository layer rule","coverage":"none","note":"The rule forbids a query in an Action but not a lazy relation."}],"mechanism":{"level":2,"name":"A PHPStan rule for a relation read inside a loop","summary":"Extend the existing PHPStan setup with a rule that reports a relation read inside a foreach or a collection callback.","extends":"phpstan.neon level 8","skipped":[{"level":1,"reason":"Eloquent allows a lazy relation read, so no type or API makes it impossible."}]},"affected_files":["phpstan.neon","app/PHPStan/NoRelationInLoopRule.php"],"steps":["Add the rule class.","Register it in phpstan.neon.","Fix the findings it reports."],"verification":["A fixture with a relation read in a loop fails the analyser.","The fixed fixture passes."],"false_positives":["A relation that is eager loaded before the loop can be reported."],"impact":"The class cannot reach a pull request without a failing analyser.","limits":"The rule sees a loop in the same method only."}"#;
+    let run = |analysis: &str, code: i32| {
+        fs::write(root.0.join("analysis.json"), analysis).unwrap();
+        let before = fs::read_to_string(&store).unwrap();
+        let out = Command::new(bin.join("ai-team"))
+            .current_dir(&root.0)
+            .args([
+                "propose-prevention",
+                "--report",
+                "report.json",
+                "--store",
+                "store.jsonl",
+                "--analysis",
+                "analysis.json",
+                "--out",
+                "body.md",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert_eq!(fs::read_to_string(&store).unwrap(), before);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let path = root.0.join("body.md");
+    assert!(run(&source.replace("\"partial\"", "\"full\""), 0).contains("covered"));
+    assert!(!path.exists());
+    assert!(run(&source.replace("\"level\":2", "\"level\":5"), 4).is_empty());
+    assert!(!path.exists());
+    let target = source.replacen('{',r#"{"target":{"type":"rule","path":"rules/test.md","change":"<!-- outside --> @test","knowledge":[{"path":"rules/test.md","coverage":"partial","note":"Needs an example."}]},"#,1);
+    for invalid in [
+        target.replacen("rules/test.md", "rules/other.md", 1),
+        target.replace("rules/test.md", "rules/../test.md"),
+    ] {
+        assert!(run(&invalid, 4).is_empty());
+        assert!(!path.exists());
+    }
+    assert!(run(&target, 0).contains("ready"));
+    let promoted = fs::read_to_string(&path).unwrap();
+    assert!(promoted.contains("## Promotion target"));
+    assert!(promoted.contains("&lt;!-- outside --&gt;"));
+    let result = run(source, 0);
+    assert!(result.contains("ready"));
+    let body = fs::read_to_string(&path).unwrap();
+    assert!(
+        body.contains("https://github.com/acme/shop/pull/7")
+            && body.contains("https://github.com/acme/shop/pull/9")
+    );
+    assert!(body.contains("Extends the existing safeguard"));
+    assert_eq!(
+        body.lines().last(),
+        Some(
+            "<!-- prevention-proposal:key=acme/shop:rules/code-review/core-analysis:n-plus-one-queries -->"
+        )
+    );
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 4);
+    fs::write(
+        root.0.join("report.json"),
+        String::from_utf8(report.stdout)
+            .unwrap()
+            .replace("f-aaaaaaaa00000007", "f-bbbbbbbb00000007"),
+    )
+    .unwrap();
+    assert!(run(source, 3).is_empty());
+    assert_eq!(fs::read_to_string(&path).unwrap(), body);
+    let moderate = records
+        .replace("critical", "moderate")
+        .replace("open", "resolved");
+    fs::write(&store, moderate).unwrap();
+    let report = Command::new(bin.join("ai-review-engine"))
+        .args(["recurrence", "skills", "--store"])
+        .arg(&store)
+        .args(["--patterns", "--min-occurrences", "2"])
+        .output()
+        .unwrap();
+    assert!(report.status.success(), "{report:?}");
+    fs::write(root.0.join("report.json"), report.stdout).unwrap();
+    fs::remove_file(&path).unwrap();
+    assert!(run(source, 0).contains("Prevent the recurring defect class n-plus-one-queries"));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("recurs across independent pull requests")
+    );
+}
+#[test]
+fn prevention_search_requires_complete_and_trusted_repository_evidence() {
+    let dir = Project(std::env::temp_dir().join(format!("proposal-lookup-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let key = "acme/shop:quality:loop";
+    for (repo, role, complete, expected) in [
+        ("acme/other", "MEMBER", true, "create"),
+        ("ACME/Shop", "MEMBER", true, "update"),
+        ("acme/shop", "NONE", true, "create"),
+        ("acme/shop", "OWNER", false, ""),
+    ] {
+        let path = dir.0.join("results.json");
+        fs::write(&path,format!(r#"{{"incomplete_results":{},"total_count":1,"items":[{{"number":7,"state":"closed","html_url":"https://github.com/{repo}/issues/7","author_association":"{role}","body":"<!-- prevention-proposal:key={key} -->"}}]}}"#,!complete)).unwrap();
+        let out = Command::new(&bin)
+            .args(["propose-prevention", "--find", "--key", key, "--results"])
+            .arg(path)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(if complete { 0 } else { 3 }));
+        if complete {
+            assert!(String::from_utf8(out.stdout).unwrap().contains(expected))
+        } else {
+            assert!(out.stdout.is_empty())
+        }
+    }
+}

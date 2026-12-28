@@ -31,8 +31,8 @@
 #   --dir       the store directory of the feedback loop, relative to the project root, git-ignored, and
 #               holding no tracked file. `propose` reads <dir>/merged.jsonl, which `~/.local/bin/ai-team feedback <skills> analyze`
 #               writes. Every command reads and appends <dir>/promotion.jsonl, the promotion history.
-#   --analysis  the analysis file of propose-prevention.sh, with the `target` of the promotion.
-#   --out       the proposal file. propose-prevention.sh renders it; this script stores its SHA-256.
+#   --analysis  the analysis file of ai-team propose-prevention, with the `target` of the promotion.
+#   --out       the proposal file. ai-team propose-prevention renders it; this script stores its SHA-256.
 #   --fact      `instruction`: the user's own instruction names the proposal issue. `tracker`: the proposal
 #               issue at --issue-url, read through the tracker loader, carries the human act.
 #   --reason    the reason of a rejection. It is stored as data and never interpreted.
@@ -384,7 +384,7 @@ cmd_propose() {
 
   local rc=0
   set +e
-  "$HERE/propose-prevention.sh" --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out" --min-pull-requests "$min_prs" >"$TMP/proposal.json"
+  "$TEAM" propose-prevention --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out" --min-pull-requests "$min_prs" >"$TMP/proposal.json"
   rc=$?
   set -e
   [[ "$rc" -eq 0 ]] || exit "$rc"
@@ -626,7 +626,7 @@ self_test() {
   # The scripts are copied into a temporary tree, so the tracker loader is a fixture and not the network.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
+  cp "$HERE"/{promote-learning,gate-record,project-commands}.sh "$tmp/commands/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

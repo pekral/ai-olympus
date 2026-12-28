@@ -34,7 +34,6 @@
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh config
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 21 commands/_shared/review-carry-forward.sh header
-15 commands/_shared/propose-prevention.sh
 13 commands/_shared/verify-gate.sh
 11 commands/_shared/run-fast-checks.sh
 10 commands/_shared/classify-risk.sh routing

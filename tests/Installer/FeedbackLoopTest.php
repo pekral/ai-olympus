@@ -30,12 +30,8 @@ function feedbackFile(string $relativePath): string
 }
 
 test('the lookup refuses a result of another repository and the proposal contract says so', function (): void {
-    $script = feedbackFile('commands/_shared/propose-prevention.sh');
-
-    expect($script)
-        ->toContain('"$TEAM" proposal find "$key" <"$results"')
-        ->toContain('check \'a result that points to another owner or repository is not the proposal of this class\'')
-        ->toContain('check \'the repository of the result is compared without regard to case\'');
+    // The Rust integration test exercises cross-repository lookup with an actual snapshot.
+    expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
 
     expect(workflowWithWorkContract('prevention-proposal', 'skills/code-review/references/prevention-proposal.md'))
         ->toContain('and its URL belongs to the repository of the key (compared without regard to case).')

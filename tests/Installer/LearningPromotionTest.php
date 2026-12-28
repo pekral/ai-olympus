@@ -78,12 +78,6 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         ->toContain('check \'no promotion command writes rules, skills, agents, codex, AGENTS.md, CLAUDE.md, or the project memory\'')
         ->toContain('check \'no promotion command creates a commit, a push, or a merge: HEAD is unchanged\'');
 
-    expect(promotionFile('commands/_shared/propose-prevention.sh'))
-        ->toContain('check \'the proposal names the target type, path, change, and the existing knowledge checked\'')
-        ->toContain('check "a candidate can be promoted into the target type ${kind%%:*}"')
-        ->toContain('check \'a partly covering knowledge file must be extended instead of duplicated\'')
-        ->toContain('check \'a pattern that an existing rule covers reports that rule and writes no proposal\'');
-
     expect(is_executable(TEST_AI_POLICY_BINARY))->toBeTrue();
 });
 
@@ -120,10 +114,6 @@ test('the self-test proves every item of the security plan', function (): void {
         ->toContain('run \'a pull request that closes a copy of the proposal by an author without write access is not a promotion\' 4')
         ->toContain('run \'a pull request that does not change the target file is not a promotion\' 4')
         ->toContain('check \'a pull request merged by rebase whose target change is not in its last commit promotes the candidate\'');
-
-    expect(promotionFile('commands/_shared/propose-prevention.sh'))
-        ->toContain('check "a target path outside the knowledge root of its type is refused: ${bad#*:}"')
-        ->toContain('check \'a mention, a link, a marker, a bidirectional mark, and a fence in a target change stay inert\'');
 });
 
 test('no promotion command writes a tracker, a label, a commit, a push, or a merge', function (): void {
@@ -174,7 +164,7 @@ test('no promotion command writes a tracker, a label, a commit, a push, or a mer
         ->toContain('gate_scratch_path --dir "$1" "$1/promotion.jsonl" "$1/merged.jsonl"')
         ->toContain('"$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$store" --patterns')
         ->toContain(
-            '"$HERE/propose-prevention.sh" --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out"',
+            '"$TEAM" propose-prevention --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out"',
         )
         ->toContain('"$HOME/.local/bin/ai-agent-policy" manifest --default-ref')
         ->toContain('"$TEAM" proposal patterns')
@@ -288,8 +278,7 @@ test(
             ->toContain('| `memory` | `.claude/run/code-review-memory.sqlite`, `.codex/run/code-review-memory.sqlite` |');
         expect($contract)->not->toContain('docs/memory/PROJECT_MEMORY.md `');
 
-        $selfTests = promotionFile('commands/_shared/promote-learning.sh')
-            . promotionFile('commands/_shared/propose-prevention.sh');
+        $selfTests = promotionFile('commands/_shared/promote-learning.sh');
 
         foreach ([
             'a recurring Moderate class still becomes a candidate of the rule target, as before the severity gate',
@@ -300,7 +289,6 @@ test(
             'a memory candidate needs no approval and the refusal says so',
             'a pull request never promotes a memory candidate and the refusal names krang',
             'the Markdown memory file is no write target of the lifecycle',
-            'a recurring Moderate class still gives a proposal that names the recurring defect class',
         ] as $name) {
             expect($selfTests)->toContain($name);
         }

@@ -2,170 +2,13 @@
 
 declare(strict_types = 1);
 
-// Prevention proposals for recurring defect classes (issue #188, phase 3 of #185).
-//
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the behavioural proof
-// lives in the script's own `--self-test` (the precedent is `tests/Installer/RecurrenceAnalysisTest.php`).
-// The pins below fix the contract that self-test enforces, the wiring that makes it run in the build,
-// and the promises that the proposal files nothing, implements nothing, and changes no existing workflow.
-
-test('the proposal script is shipped, executable, self-testing, and run by the build', function (): void {
+// Rendering, sanitization and recurrence decisions run in ai-team and planning.rs.
+test('the installed proposal command replaces the local script and its self-test', function (): void {
     $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/commands/_shared/propose-prevention.sh';
-
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
-
-    expect((string) file_get_contents($script))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('if [[ "${1:-}" == \'--self-test\' ]]; then');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(implode(' ', $composer['scripts']['shell-self-tests']))->toContain(' commands/_shared/propose-prevention.sh ');
-});
-
-test('the self-test covers every acceptance criterion and testing scenario of the assignment', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/propose-prevention.sh');
-
-    expect($script)
-        // Criterion 1 and the happy path: a repeated class gives one proposal with every mandatory field and both occurrences.
-        ->toContain('check \'a repeated class gives one ready proposal with a stable key\'')
-        ->toContain('check \'the proposal links both independent occurrences\'')
-        ->toContain('check \'the proposal carries every mandatory field\'')
-        ->toContain('check \'four occurrences are all linked and three are quoted\'')
-        ->toContain('check "a proposal without $field is refused and writes nothing"')
-        ->toContain('check \'the proposal starts with its title, which the issue creation reads as the title\'')
-        // Criterion 2: the existing safeguards are checked and named, and a partial one is extended.
-        ->toContain('check \'the proposal names every existing safeguard it checked and why it was insufficient\'')
-        ->toContain('check \'every core safeguard kind must be checked\'')
-        ->toContain('check \'the proposal extends the partial safeguard instead of adding a new check beside it\'')
-        ->toContain('check \'a partly covered class must name the check it extends\'')
-        ->toContain('check \'a class that no check covers needs no extension\'')
-        // Criterion 3: a deterministic level is preferred, and a weaker level states why.
-        ->toContain('check \'the proposal states the level and why the stronger level was not chosen\'')
-        ->toContain('check \'a weaker level without a reason for every stronger level is refused\'')
-        ->toContain('check \'a level 3 proposal lists the reason for level 1 and level 2\'')
-        ->toContain('check \'level 1 needs no reason and says no stronger level exists\'')
-        ->toContain('check \'a level outside 1 to 5 is refused with the reason\'')
-        ->toContain('check \'a mechanism of levels 1 to 4 states that automatic enforcement is possible\'')
-        // Criterion 4: a class that cannot be enforced automatically says so and names the strongest alternative.
-        ->toContain('check \'level 5 without a stated limitation and alternative is refused\'')
-        ->toContain('check \'an unenforceable class states the limit and names the strongest alternative\'')
-        ->toContain('check \'a mechanism that enforces only in part states the limit and the alternative\'')
-        // Criterion 5: one defect class is one proposal.
-        ->toContain('check \'a second run gives the same key and a byte-identical proposal\'')
-        ->toContain('check \'a reworded analysis keeps the key, so it updates the same proposal\'')
-        ->toContain('check \'no existing proposal means create\'')
-        ->toContain('check \'an existing proposal for the class means update, not create\'')
-        ->toContain('check \'a proposal of another class is not the proposal of this class\'')
-        ->toContain('check \'a closed proposal still counts as the proposal of the class\'')
-        ->toContain('check \'two proposals of one class resolve to the oldest one\'')
-        ->toContain('check \'a copy of the marker by an author without write access is ignored\'')
-        ->toContain('check \'a pull request and a marker inside a longer line are ignored\'')
-        ->toContain('check \'a marker on its own line is found even with trailing spaces and Windows line breaks\'')
-        ->toContain('check \'an incomplete search result does not allow a second issue\'')
-        ->toContain('run_case \'a search result with more matches than items is refused\' 3')
-        // Criterion 6: a finding that does not recur gets no proposal and no file.
-        ->toContain('check \'a single finding without a recurrence gives no proposal and writes no file\'')
-        ->toContain('check \'two findings of one pull request give no proposal\'')
-        ->toContain('check \'a class that the report does not list gives no proposal\'')
-        ->toContain('check \'the same cause in another repository gives no proposal\'')
-        ->toContain('check \'a recurrence that rests on one pull request gives no proposal\'')
-        // The edge case: a class that an existing check already covers.
-        ->toContain('check \'a class that an existing check already covers gives no proposal\'')
-        ->toContain('check \'a class that a check covers needs no mechanism in the analysis and writes no file\'')
-        // Criterion 7: nothing is implemented, filed, or changed without approval.
-        ->toContain('check \'the proposal states that nothing is implemented without approval\'')
-        ->toContain('check \'a run writes the proposal and no other file\'')
-        // The assignment of phase 1: hidden characters in record text.
-        ->toContain('check \'bidirectional-control, zero-width, and control characters in record text are stripped from the proposal\'')
-        ->toContain('check \'the visible text of the record survives the stripping\'')
-        ->toContain('check \'hidden characters in analysis text are stripped from the proposal\'')
-        // Untrusted text stays inert.
-        ->toContain('check \'a mention, a link, and an instruction in record text stay inside a code fence\'')
-        ->toContain('check \'a fence in record text cannot close the evidence block\'')
-        ->toContain('check \'the marker in record text is neutralised and the real marker appears once\'')
-        ->toContain('check \'instruction-like record text is not executed\'')
-        ->toContain('check \'a mention and an HTML tag in analysis text stay inside a code span or a code fence\'')
-        ->toContain('check \'a step with backticks and a line break stays one code span\'')
-        ->toContain('check \'the analysis cannot forge the marker either\'')
-        // Errors and usage.
-        ->toContain('run_case \'a missing store is refused\' 3')
-        ->toContain('run_case \'a report of a refused store is refused\' 3')
-        ->toContain('run_case \'an occurrence that the store lacks is refused\' 3')
-        ->toContain('run_case \'an occurrence with a repository that breaks out of a link is refused\' 3')
-        ->toContain('check \'a repository that does not match its record writes no proposal\'')
-        ->toContain('run_case \'an occurrence with another pull request than its record is refused\' 3')
-        ->toContain('run_case \'an occurrence whose record belongs to another class is refused\' 3')
-        ->toContain('run_case \'an occurrence with a pull request written as text is refused\' 3')
-        ->toContain('run_case \'an output file that is a symbolic link is refused\' 3')
-        ->toContain('run_case \'a missing --out is a usage error\' 1')
-        ->toContain('check \'a refusal writes no output file\'');
-});
-
-test('the script reuses the extractor, reads no network, files nothing, and writes nothing but its output file', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/propose-prevention.sh');
-
-    expect($script)
-        ->toContain('"$HOME/.local/bin/ai-review-engine" validate-records --history -- "$store"')
-        ->toContain('mv -f "$staged" "$out"')
-        ->toContain('"$TEAM" proposal patterns')
-        ->toContain('"$TEAM" proposal find "$key" <"$results"');
-
-    // The title is read from the body and the marker comes from the shared identity, so each is written once.
-    expect(substr_count($script, 'then "Prevent the recurring defect class" else "Prevent the defect class" end'))->toBe(1);
-    expect(substr_count($script, '"$TEAM" proposal marker "$key"'))->toBe(1);
-    expect($script)->not->toContain('"<!-- prevention-proposal:key=\($key) -->"');
-
-    // The class patterns and the issue check are written once, in the shared identity.
-    expect(substr_count($script, '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'))->toBe(0);
-    expect(substr_count($script, '[a-z0-9_./-]+'))->toBe(1);
-    expect($script)
-        ->toContain('($r.occurrences | map($byid[.finding])) as $occ')
-        ->toContain('--arg repo_re "$REPO_RE"');
-
-    // One needle per call: a negated toContain with several needles passes when any one of them is absent.
-    $forbidden = [
-        'gh ',
-        'git ',
-        'curl',
-        'wget',
-        'eval ',
-        'bash -c',
-        'def record_errors',
-        'def store_errors',
-        'finding-fingerprint',
-        'sha256sum',
-        'shasum',
-    ];
-
-    $code = preg_replace('/^\s*#.*$/m', '', $script) ?? '';
-
-    foreach ($forbidden as $needle) {
-        expect($code)->not->toContain($needle);
-    }
-});
-
-test('the text rules are written once and strip every bidirectional-control and zero-width character', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/propose-prevention.sh');
-
-    expect(substr_count($script, 'def clean:'))->toBe(1);
-    expect(substr_count($script, 'def inline:'))->toBe(1);
-    expect(substr_count($script, 'def block:'))->toBe(1);
-
-    expect($script)
-        ->toContain('gsub("[\u2028\u2029]"; "\n")')
-        ->toContain('\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u061c\u00ad\u034f\ufeff\u180e')
-        ->toContain('\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F')
-        ->toContain('def neutral: gsub("<!--"; "&lt;!--") | gsub("-->"; "--&gt;");')
-        ->toContain('("`" * ([3, $n + 1] | max)) as $f')
-        ->toContain('("`" * ($n + 1)) as $d');
-
-    // The source holds escapes, never the invisible characters themselves.
-    expect(preg_match('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}\x{00AD}\x{061C}]/u', $script))->toBe(0);
+    expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
+    expect(is_file($packageDir . '/commands/_shared/propose-prevention.sh'))->toBeFalse();
+    expect((string) file_get_contents($packageDir . '/composer.json'))->not->toContain('commands/_shared/propose-prevention.sh');
+    expect(packageSource('commands/_shared/promote-learning.sh'))->toContain('"$TEAM" propose-prevention --report');
 });
 
 test('the contract is written once, in the code-review skill', function (): void {
@@ -175,8 +18,8 @@ test('the contract is written once, in the code-review skill', function (): void
     expect($reference)
         ->toContain('This file is the one contract for turning a recurring defect class into a prevention proposal.')
         ->toContain('It adds no record, no fingerprint, no report format, no store, and no agent.')
-        ->toContain('`<commands>/_shared/propose-prevention.sh` is the only implementation.')
-        ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
+        ->toContain('`~/.local/bin/ai-team propose-prevention` is the only implementation.')
+        ->toContain('on both Claude Code and Codex. It runs outside the review and is not an agent binding.')
         ->toContain('It files nothing, comments nothing, and changes no rule, no configuration, and no safeguard of any project.')
         ->toContain('- **A finding that does not recur gets no proposal.**')
         ->toContain('- **A class that a safeguard already covers in full gets no proposal.**')
@@ -242,11 +85,7 @@ test('issue creation and labelling keep their behaviour: no second creation path
     expect($createIssue)->not->toContain('prevention');
     expect($createIssue)->not->toContain('propose-prevention');
 
-    $script = (string) file_get_contents($packageDir . '/commands/_shared/propose-prevention.sh');
-
-    foreach (['issue create', 'issue edit', 'label create', 'pr create'] as $needle) {
-        expect($script)->not->toContain($needle);
-    }
+    expect(packageSource('commands/_shared/promote-learning.sh'))->toContain('"$TEAM" propose-prevention --report');
 });
 
 test('no existing workflow names the proposal script, so an unavailable proposal blocks no pull request', function (): void {
@@ -285,10 +124,10 @@ test('no existing workflow names the proposal script, so an unavailable proposal
     expect(substr_count($skill, 'prevention-proposal'))->toBe(1);
 });
 
-test('the script and its contract are platform-neutral and name no path of one platform\'s install tree', function (string $relativePath): void {
+test('the proposal contract is platform-neutral and names no path of one platform\'s install tree', function (string $relativePath): void {
     $content = packageSource($relativePath);
 
     foreach (['.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
         expect($content)->not->toContain($needle);
     }
-})->with(['commands/_shared/propose-prevention.sh', 'skills/code-review/references/prevention-proposal.md']);
+})->with(['skills/code-review/references/prevention-proposal.md']);
