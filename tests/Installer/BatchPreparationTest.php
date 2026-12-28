@@ -296,7 +296,7 @@ test('the merge step is opt-in, rebases on the latest default branch, re-verifie
             '**With CI, the same pull request.** It runs the `pr-gate` fixers and commits what they change. It runs no fast check: '
             . 'the resolved conflict reopens the code review, and the fast checks run at its convergence. It pushes with `git -C <worktree> push '
             . '--force-with-lease="refs/heads/<branch>:<head SHA confirmed above>" origin "HEAD:refs/heads/<branch>"`, '
-            . 'through `<commands>/_shared/audit-trail.sh run --`, and waits for CI on the new head with no other local checker and no local test.',
+            . 'through `~/.local/bin/ai-agent-policy audit-trail run --`, and waits for CI on the new head with no other local checker and no local test.',
         )
         ->and($batch)->toContain('No pull request is opened or closed, and the bullets below do not apply.')
         ->and($batch)->toContain('**Without CI, a new pull request.**')

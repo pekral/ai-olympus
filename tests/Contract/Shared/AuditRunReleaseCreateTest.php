@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-// `audit-trail.sh run` accepts `gh release create` and no other `gh release` command. The fake `gh`
+// `~/.local/bin/ai-agent-policy audit-trail run` accepts `gh release create` and no other `gh release` command. The fake `gh`
 // records that it ran and prints the release URL, as the real command does.
 
 const AUDIT_RELEASE_FAKE_GH = <<<'BASH'
@@ -29,7 +29,7 @@ function auditRunReleaseOutcome(array $command, int $ghExit = 0): array
 
     try {
         $process = new Process(
-            [dirname(__DIR__, 3) . '/commands/_shared/audit-trail.sh', 'run', '--', ...$command],
+            [getenv('HOME') . '/.local/bin/ai-agent-policy', 'audit-trail', 'run', '--', ...$command],
             env: [
                 ...$ledger['env'],
                 'FAKE_GH_EXIT' => (string) $ghExit,

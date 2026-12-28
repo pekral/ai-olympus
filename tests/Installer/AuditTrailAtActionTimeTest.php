@@ -7,56 +7,11 @@ function auditTrailSource(string $relativePath): string
     return packageSource($relativePath);
 }
 
-test('the audit-trail helper is an executable bash script with a --self-test entry point that the build runs once', function (): void {
-    $helper = dirname(__DIR__, 2) . '/commands/_shared/audit-trail.sh';
-
-    expect(is_executable($helper))->toBeTrue()
-        ->and(auditTrailSource('commands/_shared/audit-trail.sh'))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('--self-test) self_test ;;');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode(auditTrailSource('composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' commands/_shared/audit-trail.sh '))->toBe(1);
-});
-
-test('the helper writes the line shape of the rule: role first, UTC time, class, target, result', function (): void {
-    $source = auditTrailSource('commands/_shared/audit-trail.sh');
-    expect($source)
-        ->toContain('line="${role}|$(now_utc)|${class}|${target}|${result}"')
-        ->toContain('date -u +%Y-%m-%dT%H:%M:%SZ')
-        ->toContain('CLASSES=\'memory-read outbound-request external-write note\'');
-    expect($source)->toContain('until mkdir "${file}.lock"');
-});
-
-test('the helper takes the exit status from the write command itself, never from a pipe stage', function (): void {
-    $source = auditTrailSource('commands/_shared/audit-trail.sh');
-
-    expect($source)
-        ->toContain('"$@" >"$out" || rc=$?')
-        ->toContain('return "$rc"');
-    expect($source)->not->toContain('| tail');
-    expect($source)
-        ->toContain('append_line "$FILE" "$ROLE" note "$target" "write failed (exit $status)')
-        ->toContain('the remote state was not verified');
-    expect($source)->not->toContain('"no action performed"');
-});
-
-test('run accepts exactly the write commands the rule names and refuses every other command', function (): void {
-    $source = auditTrailSource('commands/_shared/audit-trail.sh');
+test('the rule names the native audit command and allowed writes', function (): void {
     $rule = auditTrailSource('rules/compound-engineering/orchestration.md');
     $section = installerDocsSection($rule, '## Audit trail for memory reads, outbound requests, and external writes');
 
-    foreach ([
-        '" create ready edit close merge update-branch reopen "',
-        '" create edit close reopen "',
-        '" create edit delete "',
-        '"git push")',
-        '[[ "$sub2" == create ]] || return 1',
-    ] as $allowed) {
-        expect($source)->toContain($allowed);
-    }
+    expect($section)->toContain('~/.local/bin/ai-agent-policy audit-trail');
 
     foreach ([
         '`git push`',
@@ -67,8 +22,6 @@ test('run accepts exactly the write commands the rule names and refuses every ot
     ] as $named) {
         expect($section)->toContain($named);
     }
-
-    expect($source)->toContain('return 64');
 });
 
 test('the rule makes the package write the line at the moment of the write and names what stays manual', function (): void {
@@ -81,10 +34,10 @@ test('the rule makes the package write the line at the moment of the write and n
         ->toContain('`AUDIT_TRAIL_FILE`')
         ->toContain('`AUDIT_TRAIL_ROLE`')
         ->toContain('Every Bash call is a new shell')
-        ->toContain('`AUDIT_TRAIL_FILE=<absolute path> AUDIT_TRAIL_ROLE=<role> <wrapper or audit-trail.sh run -- command>`')
+        ->toContain('`AUDIT_TRAIL_FILE=<absolute path> AUDIT_TRAIL_ROLE=<role> <wrapper or ~/.local/bin/ai-agent-policy audit-trail run -- command>`')
         ->toContain('`write failed (exit N); the remote state was not verified`')
         ->toContain('`--receive-pack`, `--exec`, `--upload-pack`')
-        ->toContain('audit-trail.sh run -- <command>')
+        ->toContain('~/.local/bin/ai-agent-policy audit-trail run -- <command>')
         ->toContain('The acting role as the **first** field')
         ->toContain('the **real exit status of the write command**')
         ->toContain('never the status of a `tail` or another pipe stage')
@@ -92,7 +45,7 @@ test('the rule makes the package write the line at the moment of the write and n
         ->toContain('A wrapper never changes its interface')
         ->toContain('What stays manual')
         ->toContain('`ai-team seed-labels`, the label command of the backlog tier. `ai-team assign-priorities` writes its own line')
-        ->toContain('audit-trail.sh verify --file <.audit> --branch <branch> --pr <PR>')
+        ->toContain('~/.local/bin/ai-agent-policy audit-trail verify --file <.audit> --branch <branch> --pr <PR>')
         ->toContain('~/.local/bin/ai-team check-handoff <commands>/_shared --audit-file <.audit>');
 });
 
@@ -101,7 +54,7 @@ test('manual audit entries use the structured helper, never a raw audit redirect
     $section = installerDocsSection($rule, '## Audit trail for memory reads, outbound requests, and external writes');
 
     expect($section)
-        ->toContain('audit-trail.sh append --class <class> --target <text> --result <text>')
+        ->toContain('~/.local/bin/ai-agent-policy audit-trail append --class <class> --target <text> --result <text>')
         ->toContain('raw redirection to an `.audit` file is unsupported');
     expect($section)->not->toContain('or with the `cat >>`');
 });
@@ -123,7 +76,7 @@ test('the rule names each wrapper and the wrapper calls the helper at its write'
     $source = auditTrailSource($path);
 
     expect($section)->toContain('`' . $name . '`')
-        ->and($source)->toContain('audit-trail.sh')
+        ->and($source)->toContain('ai-agent-policy')
         ->and($source)->toContain(' record ')
         ->and($source)->toContain('--status');
 })->with('audit wrappers');
@@ -131,7 +84,7 @@ test('the rule names each wrapper and the wrapper calls the helper at its write'
 test('a wrapper never lets a missing ledger block or change the write', function (string $name, string $path): void {
     expect($name)->toEndWith('.sh');
 
-    preg_match_all('/(?:audit-trail\.sh"|"\$AUDIT_TRAIL") record[^\n]*/', auditTrailSource($path), $calls);
+    preg_match_all('/"\$AUDIT_TRAIL" audit-trail record[^\n]*/', auditTrailSource($path), $calls);
 
     expect($calls[0])->not->toBe([])
         ->and(array_filter($calls[0], static fn (string $call): bool => !str_ends_with($call, '|| true')))->toBe([]);
@@ -148,16 +101,16 @@ test('donatello and krang name the helper in their Bash boundary and run the che
     $krang = auditTrailSource('commands/_shared/krang-workflow.inc');
 
     expect($donatello)
-        ->toContain('`<commands>/_shared/audit-trail.sh run -- <write command>`')
-        ->toContain('Before the hand-off run `<commands>/_shared/audit-trail.sh verify --file')
+        ->toContain('`~/.local/bin/ai-agent-policy audit-trail run -- <write command>`')
+        ->toContain('Before the hand-off run `~/.local/bin/ai-agent-policy audit-trail verify --file')
         ->toContain('*Record the line at the moment of the write*')
         ->toContain('`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=donatello`');
     expect($donatello)->not->toContain('exported: it appends');
 
     expect($krang)
-        ->toContain('`<commands>/_shared/audit-trail.sh run -- <write command>`')
+        ->toContain('`~/.local/bin/ai-agent-policy audit-trail run -- <write command>`')
         ->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang`')
-        ->toContain('run `<commands>/_shared/audit-trail.sh` (`run` only for the `gh` writes above');
+        ->toContain('run `~/.local/bin/ai-agent-policy audit-trail` (`run` only for the `gh` writes above');
 });
 
 test('the changelog records the audit line written at the moment of the write', function (): void {
@@ -180,13 +133,13 @@ test('the merge owner activates through the helper and Leonardo labels through t
     expect($leonardo)->toContain('Leonardo never runs `gh pr ready` or `gh pr ready --undo`');
     expect($step)
         ->toContain('Each external write leaves exactly one line, written at the moment of the write by the package and never by hand')
-        ->toContain('Run `audit-trail.sh append` for the reads no wrapper covers');
+        ->toContain('Run `~/.local/bin/ai-agent-policy audit-trail append` for the reads no wrapper covers');
     expect($step)->not->toContain('append one line per action you actually performed');
-    expect($merge)->toContain('When `isDraft == true`, run `gh pr ready <URL>` through `<commands>/_shared/audit-trail.sh run --`')
+    expect($merge)->toContain('When `isDraft == true`, run `gh pr ready <URL>` through `~/.local/bin/ai-agent-policy audit-trail run --`')
         ->and($readiness)->toContain(
-            '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- gh pr ready <URL>`',
+            '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail run -- gh pr ready <URL>`',
         );
-    expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo <commands>/_shared/audit-trail.sh run -- <command>`');
+    expect($signal)->toContain('`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=leonardo ~/.local/bin/ai-agent-policy audit-trail run -- <command>`');
 });
 
 test('krang.md stays under the size limit with the per-call ledger form', function (): void {
@@ -194,16 +147,9 @@ test('krang.md stays under the size limit with the per-call ledger form', functi
 });
 
 test('run refuses a comment path and verify reads only the comments that carry an agent marker', function (): void {
-    $source = auditTrailSource('commands/_shared/audit-trail.sh');
     $rule = auditTrailSource('rules/compound-engineering/orchestration.md');
     $section = installerDocsSection($rule, '## Audit trail for memory reads, outbound requests, and external writes');
 
-    expect($source)->not->toContain('reopen comment review');
-    expect($source)->not->toContain('close reopen comment');
-    expect($source)
-        ->toContain('test("<!-- [a-z][a-z0-9-]*:actor=")')
-        ->toContain('label_recorded "$sign" "$name" "$item_number" "$item_repo" || note_names "label $name"')
-        ->toContain('note_names "comment $id"');
     expect($section)
         ->toContain('`run` refuses `gh pr comment`, `gh pr review`, and `gh issue comment` with exit 64')
         ->toContain('only a comment that carries an agent marker')
@@ -241,7 +187,7 @@ test('no agent or skill appends by hand a line the package already writes', func
     expect($april)->not->toContain('and an authorized publish or deletion. You never run');
     expect($april)->toContain('writes its own `external-write` line, so you append none for it');
     expect($leonardoStep4)
-        ->toContain('`<commands>/_shared/audit-trail.sh run -- gh issue create`')
+        ->toContain('`~/.local/bin/ai-agent-policy audit-trail run -- gh issue create`')
         ->toContain('`run` appends the `external-write` line of this issue itself');
     expect($leonardoStep12)->not->toContain('(or, in analysis mode, the plan-artifact issue from step 4)');
     expect($leonardoStep12)->toContain('In analysis mode, `run -- gh issue create` appends the line for the plan-artifact issue from step 4.');
@@ -259,7 +205,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
     );
     expect($caseyBoundary)->toContain(
         '`AUDIT_TRAIL_FILE=<absolute path of .claude/run/<source-slug>.audit> AUDIT_TRAIL_ROLE=casey '
-            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . '~/.local/bin/ai-agent-policy audit-trail append --class <class> --target <text> --result <text>` '
             . 'for your own memory-read and outbound-request lines',
     );
     expect($caseyBoundary)->toContain(
@@ -274,7 +220,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
 
     expect($aprilBoundary)->toContain(
         '`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=april '
-            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . '~/.local/bin/ai-agent-policy audit-trail append --class <class> --target <text> --result <text>` '
             . 'for your own memory-read, outbound-request, and note lines',
     );
     expect($aprilBoundary)->toContain('`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=april`');
@@ -284,7 +230,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
 
     expect($raphael)->toContain(
         '`AUDIT_TRAIL_FILE=<absolute path of the .audit file> AUDIT_TRAIL_ROLE=raphael '
-            . '<commands>/_shared/audit-trail.sh append --class <class> --target <text> --result <text>` '
+            . '~/.local/bin/ai-agent-policy audit-trail append --class <class> --target <text> --result <text>` '
             . 'for your own memory-read and outbound-request lines',
     );
     expect($raphael)->not->toContain('memory-read, outbound-request and external-write lines');
@@ -292,7 +238,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
     $followUp = auditTrailSource('skills/merge-github-pr/references/interactive-testing-follow-up.md');
 
     expect($followUp)->toContain(
-        '`<commands>/_shared/audit-trail.sh run --`, which appends the `external-write` line of the issue itself; append none by hand',
+        '`~/.local/bin/ai-agent-policy audit-trail run --`, which appends the `external-write` line of the issue itself; append none by hand',
     );
     expect($followUp)->not->toContain('and record an `external-write` line in the run\'s audit ledger');
 });
@@ -303,6 +249,6 @@ test('the consent inventory carries one L2 row for publishing a GitHub release t
 
     expect($inventory)->toContain(
         '| top-level session | Publish a GitHub release (`gh release create`) | L2 | only on the operator\'s explicit request in this run, '
-        . 'only through `<commands>/_shared/audit-trail.sh run --`, which records the line; every other `gh release` write stays refused |',
+        . 'only through `~/.local/bin/ai-agent-policy audit-trail run --`, which records the line; every other `gh release` write stays refused |',
     );
 });

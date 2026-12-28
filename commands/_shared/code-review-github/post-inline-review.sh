@@ -211,7 +211,7 @@
 #
 # Audit trail:
 #   Each write appends its own line to the run's `.audit` file at the moment it happens, through
-#   `commands/_shared/audit-trail.sh record`: an `external-write` line with the review URL (or the resolved thread), or a
+#   `~/.local/bin/ai-agent-policy audit-trail record`: an `external-write` line with the review URL (or the resolved thread), or a
 #   `note` line for a failed attempt, both with the real exit status. The ledger comes from AUDIT_TRAIL_FILE and
 #   AUDIT_TRAIL_ROLE. A missing ledger prints a hint on stderr and never changes the output or the exit code.
 #
@@ -227,7 +227,7 @@ set -euo pipefail
 PROG="post-inline-review.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
-AUDIT_TRAIL="$HERE/../audit-trail.sh"
+AUDIT_TRAIL="$HOME/.local/bin/ai-agent-policy"
 TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
@@ -1362,11 +1362,11 @@ cmd_post() {
       read_head
       [[ "$HEAD_SHA" == "$commit" ]] || exit 4
     elif [[ "$write_rc" != 0 || ! "$review_url" =~ /artifacts/[1-9][0-9]*$ ]]; then
-      bash "$AUDIT_TRAIL" record --target "review artifact on ${NWO}#${NUMBER}" --status 1 || true
+      "$AUDIT_TRAIL" audit-trail record --target "review artifact on ${NWO}#${NUMBER}" --status 1 || true
       die 3 "artifact not confirmed; reconcile the round before retrying"
     else
       review_id="${review_url##*/}"
-      bash "$AUDIT_TRAIL" record --target "$review_url" --status 0 --detail "created review artifact for $commit" || true
+      "$AUDIT_TRAIL" audit-trail record --target "$review_url" --status 0 --detail "created review artifact for $commit" || true
     fi
   fi
   if [[ "$publication" == legacy ]]; then
@@ -1374,11 +1374,11 @@ cmd_post() {
     review_url="$(printf '%s' "$response" | jq -r '.html_url // empty' 2>/dev/null || true)"
     if [[ -z "$review_url" ]]; then
       [[ "$write_rc" -ne 0 ]] || write_rc=1
-      bash "$AUDIT_TRAIL" record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc" || true
+      "$AUDIT_TRAIL" audit-trail record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc" || true
       die 3 "review creation on ${NWO}#${NUMBER} was not confirmed; reconcile existing reviews before retrying: $(printf '%s' "$response" | jq -r '.message // empty' 2>/dev/null || true) $(head -c 300 "$TMP_ROOT/post.err")"
     fi
     review_id="$(printf '%s' "$response" | jq -r '.id // empty')"
-    bash "$AUDIT_TRAIL" record --target "$review_url" --status 0 --detail "created review with ${listed} listed findings and no inline comment" || true
+    "$AUDIT_TRAIL" audit-trail record --target "$review_url" --status 0 --detail "created review with ${listed} listed findings and no inline comment" || true
     if jq -e 'length > 0' "$TMP_ROOT/shots.json" >/dev/null; then
       if ! [[ "$review_id" =~ ^[1-9][0-9]*$ ]] ||
          ! gh api --hostname github.com "repos/${NWO}/pulls/${NUMBER}/reviews/${review_id}" >"$TMP_ROOT/readback.json" ||
@@ -1443,11 +1443,11 @@ cmd_resolve() {
     rc=0
     gh api --hostname github.com graphql -f query="$RESOLVE_MUTATION" -f threadId="$thread_id" >"$TMP_ROOT/resolve.out" 2>"$TMP_ROOT/resolve.err" || rc=$?
     if [[ "$rc" -eq 0 ]] && jq -e '.data.resolveReviewThread.thread.isResolved == true' "$TMP_ROOT/resolve.out" >/dev/null 2>&1; then
-      bash "$AUDIT_TRAIL" record --target "resolve review thread ${finding_id} on ${NWO}#${NUMBER}" --status 0 || true
+      "$AUDIT_TRAIL" audit-trail record --target "resolve review thread ${finding_id} on ${NWO}#${NUMBER}" --status 0 || true
       printf '%s\n' "$i" >>"$TMP_ROOT/resolved.ids"
     else
       [[ "$rc" -ne 0 ]] || rc=1
-      bash "$AUDIT_TRAIL" record --target "resolve review thread ${finding_id} on ${NWO}#${NUMBER}" --status "$rc" || true
+      "$AUDIT_TRAIL" audit-trail record --target "resolve review thread ${finding_id} on ${NWO}#${NUMBER}" --status "$rc" || true
       echo "$PROG: resolving the thread of ${finding_id} failed on ${NWO}#${NUMBER}: $(head -c 300 "$TMP_ROOT/resolve.err")" >&2
       failed=$((failed + 1))
     fi

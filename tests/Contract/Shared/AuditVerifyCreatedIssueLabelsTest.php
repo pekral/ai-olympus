@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-// `audit-trail.sh verify` shows, from the ledger alone, which label writes belong to an issue the run
+// `~/.local/bin/ai-agent-policy audit-trail verify` shows, from the ledger alone, which label writes belong to an issue the run
 // created. The ledger is only read: no line is rewritten, and no write becomes allowed or refused.
 
 const AUDIT_LINK_CREATED = 'donatello|2026-11-11T10:00:00Z|external-write|gh issue create -> https://example.test/o/r/issues/7|ok (exit 0)';
@@ -26,7 +26,7 @@ function auditVerifyLedgerLines(array $lines): array
     file_put_contents($ledger['file'], $content);
 
     try {
-        $process = new Process([dirname(__DIR__, 3) . '/commands/_shared/audit-trail.sh', 'verify', '--file', $ledger['file']]);
+        $process = new Process([getenv('HOME') . '/.local/bin/ai-agent-policy', 'audit-trail', 'verify', '--file', $ledger['file']]);
         $process->run();
 
         return [
