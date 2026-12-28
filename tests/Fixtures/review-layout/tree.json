@@ -1,5 +1,6 @@
 {
   "tree": [
+    { "path": "commands/_shared/project-tool.sh", "type": "blob" },
     {
       "path": "app/Http/Controllers/Workspace/InvitationController.php",
       "type": "blob"

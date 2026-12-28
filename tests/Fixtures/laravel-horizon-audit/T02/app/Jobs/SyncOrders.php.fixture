@@ -1,8 +1,0 @@
-<?php
-
-namespace App\Jobs;
-
-final class SyncOrders
-{
-    public int $timeout = 120;
-}

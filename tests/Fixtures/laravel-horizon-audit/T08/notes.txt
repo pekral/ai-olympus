@@ -1,1 +1,0 @@
-The deployment notes expect the queue order high, default to set a strict priority.

@@ -9,6 +9,23 @@ fn main() {
     assert_eq!(args[..3], ["api", "--hostname", "github.com"]);
     let route = &args[3];
     let answer = match route.as_str() {
+        "repos/o/r/pulls/7/reviews"
+            if env::var("AI_OLYMPUS_PR_ARTIFACTS").as_deref() == Ok("0") =>
+        {
+            assert_eq!(args[4..], ["-X", "POST", "--input", "-"]);
+            fs::write(
+                "legacy-request.json",
+                io::read_to_string(io::stdin()).unwrap(),
+            )
+            .unwrap();
+            let mut records = fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open("writes")
+                .unwrap();
+            writeln!(records, "POST").unwrap();
+            r#"{"html_url":"https://github.com/o/r/pull/7#pullrequestreview-17","id":17}"#.into()
+        }
         "user" => "bot".into(),
         "repos/o/r/pulls/7" if args.len() > 4 => sha,
         "repos/o/r/pulls/7" => format!(r#"{{"head":{{"sha":"{sha}"}}}}"#),
