@@ -42,12 +42,12 @@
 #      (cr-header.sh), and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
 #      Only the newest is read. When it fails a check below, the round runs; the script never falls back to an older one.
 #   3. Its header, in the strict view of `cr_header_canonical` (cr-header.sh, the one header parser), then
-#      check-cr-header.sh, then `ai-review-engine extract-findings --header` (the body must still parse as a review report).
+#      ai-review-engine check-header, then `ai-review-engine extract-findings --header` (the body must still parse as a review report).
 #      A review is carried forward only when its header block holds nothing but canonical lines, every label is
 #      one of KNOWN_LABELS below and stands once, and the lines the decision relies on match their patterns:
 #        Counts                           `Critical <n> · Moderate <m>`, n and m non-negative integers
-#        Merge verdict                    check-cr-header.sh, and its `open Critical` equals the n of Counts
-#        Security assessment              check-cr-header.sh
+#        Merge verdict                    ai-review-engine check-header, and its `open Critical` equals the n of Counts
+#        Security assessment              ai-review-engine check-header
 #        Reviewed revision                40 or 64 lowercase hex
 #        Reviewed diff fingerprint        40 or 64 lowercase hex
 #        Reviewed assignment fingerprint  64 lowercase hex
@@ -56,7 +56,7 @@
 #      does not skip and that matches `^##\s`.
 #      A canonical `**Mode:**` or `**Focused scope:**` line, whatever its value, marks a narrowed review. Either line
 #      in any other shape is not canonical or carries an unknown label, so it gives `header invalid`. A value is never searched for words.
-#      After the block the body check walks the lines with the line rule of cr_header_fence_step (cr-header.sh). A line is
+#      After the block the body check walks the lines with the shared Markdown visibility rule. A line is
 #      skipped only when two rules both skip it: the rule below, which follows GitHub, and the rule from before the
 #      closing-fence fix, so no line that the earlier rule read is skipped:
 #        - a line of 0–3 spaces, then three or more backticks or three or more tildes (after backticks, no further
@@ -165,7 +165,7 @@
 #                                                      label, a look-alike colon), a label is unknown or stands twice,
 #                                                      a line from step 3 is missing or off its pattern, or Counts
 #                                                      disagrees with Merge verdict
-#   security assessment missing                        check-cr-header.sh rejects Merge verdict / Security assessment
+#   security assessment missing                        ai-review-engine check-header rejects Merge verdict / Security assessment
 #   newest review is a carry                           the `Review scope:` line starts with `carried to `: a
 #                                                      `publish: carry` record (review-rounds.md *A rebase decides by
 #                                                      its conflict*) names the head it was carried to and keeps the
@@ -228,7 +228,6 @@ GITHUB=(gh)
 # The one header parser; cr_header_canonical gives the strict view the decision relies on.
 # shellcheck source=../../skills/_shared/cr-header.sh
 source "$SKILL_ROOT/_shared/cr-header.sh"
-CHECK_HEADER="$SKILL_ROOT/_shared/check-cr-header.sh"
 GIT=(git --no-pager --no-lazy-fetch --no-replace-objects)
 
 # gate_lock_is_stale and gate_holder_text: the one stale-holder probe, shared with the gate lock.
@@ -255,14 +254,6 @@ KNOWN_LABELS+='Reviewed revision|Reviewed diff fingerprint|Review scope|Reviewed
 KNOWN_LABELS+='Last updated|Review independence|Quality gate|Gate basis|Settled points|Not verified|Issue tracker summary|Linked-tracker mirror|'
 REQUIRED_LABELS=('Status' 'Counts' 'Merge verdict' 'Security assessment' 'Reviewed revision' 'Reviewed diff fingerprint'
   'Review scope' 'Last updated')
-# The labels a carried review's meaning depends on. After the header block, a line the line rule does not skip that holds
-# one of them and a colon after the steps of the header (step 3) makes the review ambiguous, so the round runs
-# (decision_label_after_block).
-DECISION_LINE='(^|[^a-z0-9])(status|counts|merge[[:space:]]+verdict|security[[:space:]]+assessment|mode|focused[[:space:]]+scope'
-DECISION_LINE+='|review[[:space:]]+scope'
-DECISION_LINE+='|reviewed[[:space:]]+revision|reviewed[[:space:]]+diff[[:space:]]+fingerprint'
-DECISION_LINE+='|reviewed[[:space:]]+assignment[[:space:]]+fingerprint)[[:space:]]*:'
-
 TMP=''
 RUN_DIR=''
 SCRATCH=''
@@ -606,123 +597,6 @@ cmd_decide() {
     --args ${REASONS[@]+"${REASONS[@]}"} "|reads|" ${READS[@]+"${READS[@]}"}
 }
 
-# ref_text <code point> — the text a decoded character reference stands for in the body check (step 5): a digit,
-# a lowercase letter, the colon (U+003A and the look-alikes of step 1), a space (U+0020, the tab, and the space
-# separators of step 1), nothing (the zero-width code points of step 1), or `?` for every other code point. Sets
-# REF_TEXT.
-ref_text() {
-  local n="$1"
-  if ((n == 58 || n == 0xff1a || n == 0xfe55 || n == 0xa789 || n == 0x2236)); then
-    REF_TEXT=':'
-  elif (((n >= 48 && n <= 57) || (n >= 97 && n <= 122))); then
-    printf -v REF_TEXT '%b' "\\0$(printf '%03o' "$n")"
-  elif ((n >= 65 && n <= 90)); then
-    printf -v REF_TEXT '%b' "\\0$(printf '%03o' "$((n + 32))")"
-  elif ((n == 32 || n == 9 || n == 0xa0 || n == 0x1680 || (n >= 0x2000 && n <= 0x200a) || n == 0x202f || n == 0x205f || n == 0x3000)); then
-    REF_TEXT=' '
-  elif ((n == 0xad || (n >= 0x200b && n <= 0x200d) || n == 0x2060 || n == 0xfeff)); then
-    REF_TEXT=''
-  else
-    REF_TEXT='?'
-  fi
-}
-
-# normalize_body_line <line> [nospan] — steps 3 to 8 of the body check (the script header, step 3 of decide), on a
-# line that steps 1 and 2 already normalised. With `nospan`, step 3 removes no span. Sets LINE_NORM, and
-# LINE_RUN_OPEN to 1 when a backtick run stayed text.
-normalize_body_line() {
-  local s="$1" out='' pre run rest scan after found n
-  local span_re="^([^\`]*)(\`+)(.*)\$" dec_re='^(.*)&#([0-9]{1,7});(.*)$' hex_re='^(.*)&#x([0-9a-f]{1,6});(.*)$'
-  local tag_re='^(.*)</?[a-z][^>]*>(.*)$' link_re='^(.*)\[([^]]*)\]\([^)]*\)(.*)$'
-  local ref_re='^(.*)\[([^]]*)\]\[[^]]*\](.*)$'
-  LINE_RUN_OPEN=0
-  s="${s//\\\`/\'}"
-  while [[ "${2:-}" != nospan && "$s" =~ $span_re ]]; do
-    pre="${BASH_REMATCH[1]}" run="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
-    n=${#run} scan="$rest" found=0
-    while [[ "$scan" =~ $span_re ]]; do
-      if [[ ${#BASH_REMATCH[2]} -eq $n ]]; then
-        found=1 after="${BASH_REMATCH[3]}"
-        break
-      fi
-      scan="${BASH_REMATCH[3]}"
-    done
-    if [[ "$found" -eq 1 ]]; then
-      out+="$pre "
-      s="$after"
-    else
-      out+="$pre$run"
-      s="$rest"
-      LINE_RUN_OPEN=1
-    fi
-  done
-  s="$out$s"
-  s="${s//\\/}"
-  s="${s//&colon;/:}"
-  s="${s//&nbsp;/ }" s="${s//&ensp;/ }" s="${s//&emsp;/ }" s="${s//&thinsp;/ }"
-  s="${s//&shy;/}" s="${s//&zwj;/}" s="${s//&zwnj;/}"
-  while [[ "$s" =~ $dec_re ]]; do
-    pre="${BASH_REMATCH[1]}" rest="${BASH_REMATCH[3]}"
-    ref_text "$((10#${BASH_REMATCH[2]}))"
-    s="$pre$REF_TEXT$rest"
-  done
-  while [[ "$s" =~ $hex_re ]]; do
-    pre="${BASH_REMATCH[1]}" rest="${BASH_REMATCH[3]}"
-    ref_text "$((16#${BASH_REMATCH[2]}))"
-    s="$pre$REF_TEXT$rest"
-  done
-  while [[ "$s" =~ $tag_re ]]; do
-    s="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
-  done
-  while [[ "$s" =~ $link_re ]]; do
-    s="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-  done
-  while [[ "$s" =~ $ref_re ]]; do
-    s="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-  done
-  s="${s//\[/}"
-  s="${s//\]/}"
-  LINE_NORM="${s//[*_]/}"
-}
-
-# decision_label_after_block — read a review body on standard input. Succeed when a line after the header block that
-# the line rule of cr_header_fence_step does not skip matches DECISION_LINE once it went through the steps of the
-# script header (step 3 of decide). The block boundary (cr_header_ends_block) and the line rule read the raw line; the
-# steps run on a copy of the line.
-decision_label_after_block() {
-  local LC_ALL=C body norm raw line in_block=1 strip span=''
-  body="$(cat)"
-  norm="$body"
-  for strip in $'\xe2\x80\x8b' $'\xe2\x80\x8c' $'\xe2\x80\x8d' $'\xe2\x81\xa0' $'\xef\xbb\xbf' $'\xc2\xad'; do
-    norm="${norm//$strip/}"
-  done
-  for strip in $'\xef\xbc\x9a' $'\xef\xb9\x95' $'\xea\x9e\x89' $'\xe2\x88\xb6'; do
-    norm="${norm//$strip/:}"
-  done
-  for strip in $'\xc2\xa0' $'\xe1\x9a\x80' $'\xe2\x80\x80' $'\xe2\x80\x81' $'\xe2\x80\x82' $'\xe2\x80\x83' $'\xe2\x80\x84' \
-    $'\xe2\x80\x85' $'\xe2\x80\x86' $'\xe2\x80\x87' $'\xe2\x80\x88' $'\xe2\x80\x89' $'\xe2\x80\x8a' $'\xe2\x80\xaf' \
-    $'\xe2\x81\x9f' $'\xe3\x80\x80' $'\t'; do
-    norm="${norm//$strip/ }"
-  done
-  cr_header_fence_reset
-  while IFS= read -r raw <&3 && IFS= read -r line <&4; do
-    raw="${raw%$'\r'}"
-    ! cr_header_fence_step "$raw" || continue
-    if [[ "$in_block" -eq 1 ]]; then
-      cr_header_ends_block "$raw" || continue
-      in_block=0
-    fi
-    if [[ ! "$raw" =~ [^[:space:]] ]]; then
-      span=''
-      continue
-    fi
-    normalize_body_line "${line%$'\r'}" "$span"
-    [[ ! "$LINE_NORM" =~ $DECISION_LINE ]] || return 0
-    [[ "$LINE_RUN_OPEN" -eq 0 ]] || span=nospan
-  done 3< <(printf '%s\n' "$body") 4< <(printf '%s\n' "$norm" | tr '[:upper:]' '[:lower:]')
-  return 1
-}
-
 # read_review_header — the header checks of the newest trusted review (step 3 of the header). Sets revision,
 # recorded_fp, and recorded_afp only from canonical lines. Every check runs; none of them stops the others.
 read_review_header() {
@@ -768,11 +642,11 @@ read_review_header() {
 
   # The rest of the body: a decision label after the block (the steps of the header), and the Critical headings the lenient
   # parser counts with the same block and fence boundary.
-  ! decision_label_after_block <"$TMP/review.md" || reason 'header invalid'
+  "$EXTRACT" check-decision-body <"$TMP/review.md" || reason 'header invalid'
   cr_header_parse <"$TMP/review.md" || reason 'header invalid'
   [[ "$CR_HEADER_CRITICAL_HEADINGS" -eq 0 || "$critical" != 0 ]] || reason 'header invalid'
 
-  "$CHECK_HEADER" --file "$TMP/review.md" >/dev/null 2>&1 || reason 'security assessment missing'
+  "$EXTRACT" check-header --file "$TMP/review.md" >/dev/null 2>&1 || reason 'security assessment missing'
   "$EXTRACT" extract-findings --header --input "$TMP/review.md" >/dev/null 2>&1 || reason 'newest review unusable: report unreadable'
 }
 
@@ -1458,7 +1332,7 @@ self_test_header() {
   shape_case 'body: a Critical finding heading while Counts says Critical 0 runs the round' "$HI" \
     '{ print } /^## TL;DR/ { print "## Findings"; print "### \360\237\224\264 Critical 1. Unchecked input" }'
   # A security known point carries only its link: in that shape it changes nothing, and a record that describes it is
-  # never carried forward, because check-cr-header.sh refuses it and the round runs.
+  # never carried forward, because ai-review-engine check-header refuses it and the round runs.
   shape_case 'body: a security known point that carries only its link changes nothing' "$CF" \
     '{ print } /^## TL;DR/ { print "## Known points"; print "1. **Security point** \342\200\224 **Linked issue:** https://github.com/o/r/issues/12"; print "" }'
   shape_case 'body: a security known point with a description runs the round' "$(round_with 'security assessment missing')" \
@@ -1538,7 +1412,7 @@ self_test_body() {
     '{ print } /^## TL;DR/ { print "\320\234ode: HOTFIX" }'
   shape_case 'body: a label split over two lines is not covered' "$CF" \
     '{ print } /^## TL;DR/ { print "Merge"; print "verdict: no" }'
-  # The line rule of cr_header_fence_step: a line that only looks like a fence is read.
+  # The shared visibility rule: a line that only looks like a fence is read.
   shape_case 'fence: an opener indented by four spaces does not hide a decision line' "$HI" \
     '{ print } /^## TL;DR/ { print "    ```"; print "**Mode:** HOTFIX" }'
   shape_case 'fence: a backtick info string with a backtick does not hide a decision line' "$HI" \

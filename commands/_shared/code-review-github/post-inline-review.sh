@@ -84,7 +84,7 @@
 #   --language     Optional, `cs` or `en` (default `en`): the language of the review, which selects the caption prefix of a screenshot.
 #   --commit-id    The head SHA the round reviewed. The script refuses a head that is not the current one (exit 4).
 #   --meta-file    The hidden machine record of the round: the text templates/pr-comment-output.md renders, which
-#                  skills/_shared/check-cr-header.sh accepts. It lists every published finding in full and never a
+#                  ai-review-engine check-header accepts. It lists every published finding in full and never a
 #                  finding withheld on a public repository. Its `Merge risk:` line gives the grade and the sentence of the
 #                  visible Merge Risk block: the record is the one owner of both. A record with no `Merge risk:` line, or
 #                  with a suggestion block, is refused. So is a record whose `## Interactive testing` table holds a
@@ -146,7 +146,7 @@
 #                                  finding and count. A row with any other key, a mention, or another URL shape is refused
 #
 # Behavior of post:
-#   1. Validate the findings, the walkthrough, and the record. A bad document, a record that check-cr-header.sh
+#   1. Validate the findings, the walkthrough, and the record. A bad document, a record that ai-review-engine check-header
 #      refuses, a record with no `Merge risk:` line or with a suggestion block, a finding that holds code or an agent
 #      marker after normalisation, and a rendered body that does not hold exactly its own markers publish nothing
 #      (exit 1).
@@ -228,7 +228,6 @@ PROG="post-inline-review.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exit 3
 AUDIT_TRAIL="$HERE/../audit-trail.sh"
-CHECK_HEADER="$SKILL_ROOT/_shared/check-cr-header.sh"
 REVIEW_DISPATCH="$HERE/../review-dispatch.sh"
 TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
@@ -1156,8 +1155,8 @@ cmd_post() {
   [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die 1 "--commit-id must be a full lowercase 40-digit SHA"
   [[ -r "$meta_file" && -s "$meta_file" ]] || die 1 "cannot read the review record: $meta_file"
   cat "$meta_file" >"$TMP_ROOT/meta.md"
-  "$CHECK_HEADER" --file "$TMP_ROOT/meta.md" >"$TMP_ROOT/meta-check.json" 2>/dev/null \
-    || die 1 "the review record was refused by check-cr-header.sh, nothing was published: $(jq -r '.problems // [] | join("; ")' "$TMP_ROOT/meta-check.json" 2>/dev/null | head -c 300)"
+  "$ENGINE" check-header --file "$TMP_ROOT/meta.md" >"$TMP_ROOT/meta-check.json" 2>/dev/null \
+    || die 1 "the review record was refused by ai-review-engine check-header, nothing was published: $(jq -r '.problems // [] | join("; ")' "$TMP_ROOT/meta-check.json" 2>/dev/null | head -c 300)"
   # The merge gate reads a record as focused when the strict header view rejects a line of its header block. A full review
   # that a rendering slip made look focused counts as absent at the merge, so only the canonical focused-scope record
   # (a focused tooling merge run) may carry what the strict view rejects, and every other record is refused here.
@@ -1294,11 +1293,9 @@ cmd_post() {
 
   # The decision rows in the hidden record must agree with what this publisher displays.
   if [[ -n "$decision_state" ]] || jq -e '((.tracked_security_gaps // []) | length > 0) or any((.known_points // [])[]; .fix != null)' "$walk_file" >/dev/null; then
-    # shellcheck source=../../../skills/_shared/known-record.sh
-    . "$SKILL_ROOT/_shared/known-record.sh"
     local actual_decisions expected_decisions
     [[ -n "$decision_state" ]] || die 1 'verified external fixes and tracked security gaps require the private review state'
-    actual_decisions="$(known_record_rows "$TMP_ROOT/meta.md" | LC_ALL=C sort)" || die 1 'invalid review decision rows'
+    actual_decisions="$("$ENGINE" known-record rows "$TMP_ROOT/meta.md" | LC_ALL=C sort)" || die 1 'invalid review decision rows'
     expected_decisions="$(jq -r '((.known_points // [])[] | [(if .security then "owned-security" else "linked" end), .issue] | @tsv),
       ((.tracked_security_gaps // [])[] | ["tracked-old:" + .severity, .fix] | @tsv)' "$walk_file" | LC_ALL=C sort)" \
       || die 1 'invalid walkthrough decision rows'
@@ -1595,7 +1592,7 @@ JSON
   local id5="r-5555555555555555" id6="r-6666666666666666" id7="r-7777777777777777"
   local out rc
 
-  # The hidden record of the round: a header block check-cr-header.sh accepts, and values that hold `-->`, `--!>`,
+  # The hidden record of the round: a header block ai-review-engine check-header accepts, and values that hold `-->`, `--!>`,
   # `&lt;`, and `<!--`, which the wrap must neutralise and the unwrap must give back byte for byte.
   cat >"$tmp/meta.md" <<'MD'
 # Code Review
@@ -2383,7 +2380,7 @@ self_test_failures() {
 
   # 10. an invalid document, walkthrough, or record publishes nothing
   META_FILE="$tmp/meta-bad.md" run_post "[$f_in]"
-  check 'a record that check-cr-header.sh refuses publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'refused by check-cr-header.sh' "$tmp/stderr" && echo yes || echo no)"
+  check 'a record that ai-review-engine check-header refuses publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'refused by ai-review-engine check-header' "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/does-not-exist.md" run_post "[$f_in]"
   check 'a missing record publishes nothing' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && echo yes || echo no)"
   META_FILE="$tmp/meta-norisk.md" run_post "[$f_in]"

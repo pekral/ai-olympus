@@ -35,32 +35,8 @@ test('the check reads both header lines against the values the rule and the temp
     $rule = crHeaderCheckSource('rules/code-review/general.md');
     $template = crHeaderCheckSource('skills/code-review-github/templates/pr-comment-output.md');
 
-    expect(substr_count($script, 'NOT_APPLICABLE=\'not applicable — the diff changes no code\''))->toBe(1)
+    expect($script)->toContain('ai-review-engine" check-header')
         ->and(substr_count($rule, '`not applicable — the diff changes no code`'))->toBe(1)
-        ->and(
-            substr_count(
-                $script,
-                'ASSESSMENT_LABELS=(\'untrusted data:\' \'public exposure:\' \'regression test:\' \'automatic rule:\')',
-            ),
-        )->toBe(
-            1,
-        )
-        ->and(
-            substr_count(
-                $script,
-                'ASSESSMENT_SHAPE=\'^untrusted data: (.+) · public exposure: (.+) · regression test: (.+) · automatic rule: (.+)$\'',
-            ),
-        )->toBe(
-            1,
-        )
-        ->and(
-            substr_count(
-                $script,
-                'VERDICT_SHAPE=\'^(yes|no) — assignment met: (yes|no|no linked issue) · open Critical: ([0-9]+)( · (.+))?$\'',
-            ),
-        )->toBe(
-            1,
-        )
         ->and(
             substr_count(
                 $template,
@@ -85,11 +61,9 @@ test('the check reads both header lines against the values the rule and the temp
 
     preg_match_all('/^\d\. `([a-z ]+:)`/m', $ruleSection, $ruleOrder);
     preg_match_all('/(untrusted data:|public exposure:|regression test:|automatic rule:)/', $templateLine, $templateOrder);
-    preg_match_all('/\'([a-z ]+:)\'/', (string) strstr((string) strstr($script, 'ASSESSMENT_LABELS=('), ')', before_needle: true), $scriptOrder);
 
     expect($ruleOrder[1])->toBe($order)
-        ->and($templateOrder[1])->toBe($order)
-        ->and($scriptOrder[1])->toBe($order);
+        ->and($templateOrder[1])->toBe($order);
 });
 
 test('the self-test covers every scenario of the assignment', function (): void {
@@ -121,15 +95,15 @@ test('the publication step checks the header lines of the record it then publish
         . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> --round-context <round.json> <findings-file>';
 
     expect(substr_count($contract, '- **Check the record before publishing.**'))->toBe(1)
-        ->and(substr_count($contract, '`<skills>/_shared/check-cr-header.sh --file <record-file>`'))->toBe(1)
+        ->and(substr_count($contract, '`~/.local/bin/ai-review-engine check-header --file <record-file>`'))->toBe(1)
         ->and(substr_count($contract, '`META_FILE="$(mktemp "${TMPDIR:-/tmp}/cr-record.XXXXXX")"`, never a fixed name'))->toBe(1)
         ->and(substr_count($contract, 'verifies both the `Merge verdict:` line and the `Security assessment:` line in one pass'))->toBe(1)
         ->and(substr_count($contract, 'Publish only after exit `0`; any other exit code is a refusal.'))->toBe(1)
         ->and(substr_count($contract, 'The wrapper runs the same check again and publishes nothing for a record it refuses.'))->toBe(1)
         ->and(substr_count($contract, $publish))->toBe(1)
         ->and(strpos($contract, '- **Check the record before publishing.**'))->toBeLessThan((int) strpos($contract, $publish))
-        ->and($script)->toContain('"$CHECK_HEADER" --file "$TMP_ROOT/meta.md"')
-        ->and($script)->toContain('the review record was refused by check-cr-header.sh, nothing was published');
+        ->and($script)->toContain('"$ENGINE" check-header --file "$TMP_ROOT/meta.md"')
+        ->and($script)->toContain('the review record was refused by ai-review-engine check-header, nothing was published');
 });
 
 test('the technical review publication applies the canonical record check', function (): void {
@@ -154,10 +128,10 @@ test('the header views and extraction use the shared Rust engine', function (): 
         ->and(substr_count($parser, 'cr_header_parse() {'))->toBe(1)
         ->and(substr_count($parser, 'cr_header_self_test() {'))->toBe(1)
         ->and(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/cr-header.sh '))->toBe(1)
-        ->and(substr_count($check, 'source "$HERE/cr-header.sh"'))->toBe(1)
+        ->and(substr_count($check, 'ai-review-engine" check-header'))->toBe(1)
         ->and($parser)->toContain('ai-review-engine" header-lines fields')
         ->and($parser)->toContain('ai-review-engine" header-lines canonical')
-        ->and(substr_count($check, 'cr_header_parse <<<'))->toBe(1)
+        ->and(substr_count($check, 'cr_header_parse <<<'))->toBe(0)
         ->and($extract)->toContain('ai-review-engine" extract-findings')
         // The header line shape lives in the parser only: neither caller carries a second copy of it.
         ->and(substr_count($check, 'header_values'))->toBe(0)

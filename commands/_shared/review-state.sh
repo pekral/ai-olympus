@@ -1795,11 +1795,9 @@ verify_known() {
       || fail 4 'the review decisions could not be digested'
   fi
   if [[ -n "$4" ]]; then
-    # shellcheck source=../../skills/_shared/known-record.sh
-    . "$SKILL_ROOT/_shared/known-record.sh"
-    published="$(known_record_read "$4")" || fail 4 'the review decision record is malformed'
+    published="$("$HOME/.local/bin/ai-review-engine" known-record digest "$4")" || fail 4 'the review decision record is malformed'
     [[ "$published" == "$digest" ]] || fail 4 'the review decision record differs from the state'
-    known_record_rows_match "$4" "$TMP/state.json" || fail 4 'the published decisions differ from the state'
+    "$HOME/.local/bin/ai-review-engine" known-record match "$4" "$TMP/state.json" || fail 4 'the published decisions differ from the state'
   fi
   while IFS= read -r entry; do
     id="$(jq -r '.finding_id' <<<"$entry")"
@@ -2130,7 +2128,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,known-record.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

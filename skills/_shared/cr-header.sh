@@ -18,7 +18,7 @@
 #   hide its line. It does not judge a label, a value, a duplicate, or a place: the caller decides.
 #
 #   The block has one boundary for every reader: the first line that the line rule of cr_header_fence_step does not
-#   skip and that cr_header_ends_block accepts. Both Rust header views use the same Markdown scanner, so a line
+#   skip and that starts with ## and whitespace. Both Rust header views use the same Markdown scanner, so a line
 #   the lenient view counts as a header-block line is always a line the strict view reads.
 #
 #   The body is untrusted input (rules/security/general.md). It is read as data: no part of it is executed,
@@ -525,12 +525,6 @@ cr_header_html_end() {
   CR_HTML_END="$CR_HTML_NEXT"
 }
 
-# cr_header_ends_block <line> — true when <line>, a line the line rule does not skip, ends the header block: a heading
-# (`## ` or `##` and a tab). The shell boundary remains for carry-forward checks.
-cr_header_ends_block() {
-  [[ "$1" == '##'* && "$1" =~ ^##[[:space:]] ]]
-}
-
 # cr_header_parse — read a comment body on standard input and fill the four arrays above.
 cr_header_parse() {
   local kind label bold block value count=0
@@ -608,54 +602,16 @@ cr_header_focused_marker() {
 }
 
 CR_FOCUSED_CANONICAL=0
-CR_REVIEW_META_OPEN='<!-- cr-review-meta'
-CR_REVIEW_META_CLOSE='-->'
-
-# cr_review_meta_wrap — read a record on standard input and print it as the hidden block of a review body.
-# The trailing line feeds of the record are dropped, so the block always ends with one line feed before `-->`.
+# Encode a review block, or read exactly one trusted visible block. Legacy comments pass through.
 cr_review_meta_wrap() {
-  local encoded
-  encoded="$(LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
-  printf '%s\n%s\n%s\n' "$CR_REVIEW_META_OPEN" "$encoded" "$CR_REVIEW_META_CLOSE"
+  "$HOME/.local/bin/ai-review-engine" review-meta wrap
 }
 
-# cr_review_meta_unwrap <review|comment> — the record of one body (see the header of this file).
 cr_review_meta_unwrap() {
-  local LC_ALL=C
-  local home="${1:-}" line inside=0 blocks=0 record='' markers='' marker_re='^<!-- cr-comment:[a-z]+=[^<>]* -->$'
-  case "$home" in
-  comment)
-    cat
-    return 0
-    ;;
-  review) ;;
+  case "${1:-}" in
+  review|comment) "$HOME/.local/bin/ai-review-engine" review-meta "$1" ;;
   *) return 1 ;;
   esac
-  cr_header_fence_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    if [[ "$inside" -eq 1 ]]; then
-      if [[ "$line" == "$CR_REVIEW_META_CLOSE" ]]; then
-        inside=0
-        cr_header_fence_reset
-      elif [[ "$line" == *'<'* || "$line" == *'>'* ]]; then
-        return 3
-      else
-        record+="$line"$'\n'
-      fi
-      continue
-    fi
-    ! cr_header_fence_step "$line" || continue
-    if [[ "$line" == "$CR_REVIEW_META_OPEN" ]]; then
-      blocks=$((blocks + 1))
-      inside=1
-    elif [[ "$line" =~ $marker_re ]]; then
-      markers+="$line"$'\n'
-    fi
-  done
-  [[ "$inside" -eq 0 && "$blocks" -eq 1 ]] || return 3
-  printf '%s' "$record" | sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g'
-  [[ -z "$markers" ]] || printf '\n%s' "$markers"
 }
 
 # cr_review_meta_report <loader-file> — the newest trusted report of a pull request, unwrapped (--report).
