@@ -341,11 +341,6 @@ suppress:
     line: 0
     fingerprint: c6f529194b1eabd2655a2a7514827e94b2e283459cb3a1d1c3ea14dfb42eaa44
     reason: "The Git policy references the orchestration and tracker policies. Their Jira publishing template is not a step in local branch cleanup."
-  - id: SEC_RISKY_COMMAND
-    path: skills/code-review-jira/scripts/load-issue.sh
-    line: 171
-    fingerprint: 6762cd7703fc2f9dbed16fe7a3fc0bc82d0785f6ac48ca2eb6169be15cdf47f2
-    reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
     line: 0

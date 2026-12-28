@@ -1818,12 +1818,8 @@ test('a JIRA comment addressed to another account is compared by account ID, nev
         ->and($tracker)->toContain('**A display name or `@Name` text never identifies the operator — only an account ID does.**')
         ->and($tracker)->toContain('`authorAccountId` — `skills/code-review-jira/scripts/load-issue.sh` output —');
 
-    expect($loader)->toContain('authorAccountId: ($c.author.accountId? // $v.author.accountId? // null),')
-        ->and($loader)->toContain(
-            'mentionAccountIds: ([($v.body // $c.body) | .. | objects | select(.type == "mention") | .attrs.id? // empty] | unique),',
-        )
-        ->and($loader)->toContain('self_test()')
-        ->and($loader)->toContain('--self-test');
+    // planning.rs exercises author and mention IDs through this installed entry.
+    expect($loader)->toContain('exec "$HOME/.local/bin/ai-team" jira-load "$@"');
 });
 
 test('a shared operator account never suppresses a genuine injection indicator (issue #156)', function (): void {

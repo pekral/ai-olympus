@@ -41,4 +41,3 @@
 10 commands/_shared/review-carry-forward.sh decide
 8 commands/_shared/run-gate.sh manifest
 4 skills/_shared/branch-worktree.sh
-3 skills/code-review-jira/scripts/load-issue.sh
