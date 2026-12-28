@@ -6,6 +6,5 @@
 59 commands/_shared/code-review-github/post-inline-review.sh failures
 56 commands/_shared/code-review-github/post-inline-review.sh posting
 44 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed
-23 skills/git-history-exposure-audit/scripts/history-scan.sh
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh config
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths

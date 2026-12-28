@@ -16,8 +16,8 @@
 # Requirements
 #   bash, find, stat, awk, grep, and the standard shell tools; git for the git status, the .gitignore
 #   check, and the submodule check; curl for the runtime mode. The shared path classifier
-#   ../../git-history-exposure-audit/scripts/history-scan.sh (its classify mode) must sit beside this
-#   skill, as the installer places every skill.
+#   ai-agent-policy history-scan classify is installed by the component installer.
+#   Isolated comparisons receive its absolute path from ai-team.
 #
 # Usage
 #   public-files-scan.sh static  --root <project> [--changed-from <base sha>] [--proof-scope]
@@ -181,12 +181,12 @@
 #
 # Checks (the one owner of the patterns; the skill lists only the check table)
 #   The name checks match the file name in any letter case, first match wins, one finding per path.
-#   env-config-copy        critical  history-scan.sh classify rules env-file, private-key-file,
+#   env-config-copy        critical  ai-agent-policy history-scan classify rules env-file, private-key-file,
 #                                    certificate-file, credentials-file; and *.env, *.conf, *.cnf, .git
-#   dump-archive-backup    critical  history-scan.sh classify rules database-dump, backup-archive; and
+#   dump-archive-backup    critical  ai-agent-policy history-scan classify rules database-dump, backup-archive; and
 #                                    *.sql, *.db, *.zip, *.tar, *.tar.*, *.tgz, *.7z, *.rar, *.old,
 #                                    *.orig, *.save, *.swp, *~
-#   log-debug              high      history-scan.sh classify rule log-file; and *.log.<digit>*,
+#   log-debug              high      ai-agent-policy history-scan classify rule log-file; and *.log.<digit>*,
 #                                    *.log.gz, error_log, php_errors*, *.trace, *.prof,
 #                                    cachegrind.out.*, phpinfo.php, info.php, debug.php
 #   public-storage-script  high      in storage/app/public/ and in each directory or file a links entry
@@ -250,7 +250,8 @@ export LC_ALL=C
 PROG="${0##*/}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_PATH="$SCRIPT_DIR/$PROG"
-CLASSIFIER="$SCRIPT_DIR/../../git-history-exposure-audit/scripts/history-scan.sh"
+CLASSIFIER="${HOME:+$HOME/.local/bin/ai-agent-policy}"
+[[ -n "$CLASSIFIER" ]] || CLASSIFIER="${OLYMPUS_HISTORY_POLICY:-}"
 FINDING_CAP=100
 PROBE_CAP=200
 
@@ -535,7 +536,7 @@ classify_shared() {
   for ((i = 0; i < ${#PATHS[@]}; i++)); do SHARED[i]=''; done
   ((${#PATHS[@]})) || return 0
   local line rule out
-  out="$(for ((i = 0; i < ${#PATHS[@]}; i++)); do printf '%s\n' "${PATHS[i]//$'\n'/?}"; done | bash "$CLASSIFIER" classify)" ||
+  out="$(for ((i = 0; i < ${#PATHS[@]}; i++)); do printf '%s\n' "${PATHS[i]//$'\n'/?}"; done | "$CLASSIFIER" history-scan classify)" ||
     not_verified 'the shared sensitive-name table - the classifier failed, so only the patterns of this script applied; run the scan again'
   while IFS=$'\t' read -r line rule; do
     [[ "$line" =~ ^[0-9]+$ ]] && SHARED[line - 1]="$rule"
@@ -1961,7 +1962,7 @@ main() {
   [[ "$mode" == static || -n "$url" ]] || usage
   [[ -z "$base" || "$base" =~ ^[0-9a-f]{7,64}$ ]] || die 1 '--changed-from takes a commit object id'
   need_tools find stat awk grep sed tr
-  [[ -f "$CLASSIFIER" ]] || die 2 "missing the shared classifier: $CLASSIFIER"
+  [[ "$CLASSIFIER" == /* && -f "$CLASSIFIER" && -x "$CLASSIFIER" ]] || die 2 "missing the shared classifier: $CLASSIFIER"
   if [[ "$mode" == runtime ]]; then
     check_target "$url" || die 4 'refused: the base URL is not shown to be a local or test environment (localhost, *.localhost, *.test, 127.0.0.0/8, [::1]; no user information, path, query, or fragment)'
     need_tools curl

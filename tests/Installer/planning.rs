@@ -275,8 +275,8 @@ fn visible_review_text_checks_command_names_against_project_paths() {
     fs::create_dir(&dir.0).unwrap();
     let text = dir.0.join("text");
     let paths = dir.0.join("paths");
-    fs::write(&text, "Run history-scan&#46;sh").unwrap();
-    for (files, expected) in [("", 3), ("bin/history-scan.sh\n", 0)] {
+    fs::write(&text, "Run public-files-scan&#46;sh").unwrap();
+    for (files, expected) in [("", 3), ("bin/public-files-scan.sh\n", 0)] {
         fs::write(&paths, files).unwrap();
         let out = Command::new(
             std::env::home_dir()
@@ -300,7 +300,7 @@ fn visible_review_text_checks_command_names_against_project_paths() {
         assert_eq!(
             String::from_utf8(out.stdout)
                 .unwrap()
-                .contains("history-scan.sh"),
+                .contains("public-files-scan.sh"),
             expected == 3
         );
     }
@@ -6506,4 +6506,85 @@ fn tracker_permissions_change_only_on_explicit_install_and_remain_stable() {
     let after = install(true);
     assert!(Command::new("jq").args(["-e",r#".permissions == {"allow":["Bash(git:*)","Bash(~/.local/bin/ai-team github-load *)","Bash(~/.local/bin/ai-team jira-load *)"], "deny":["Bash(ssh:*)"]}"#]).arg(&settings).status().unwrap().success());
     assert_eq!(install(true), after);
+}
+
+#[test]
+fn installed_history_policy_supplies_baseline_and_rejects_repeated_exposure() {
+    let dir = Project(std::env::temp_dir().join(format!("history-proof-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "--template="]);
+    let commit = |label: &str| {
+        dir.git(&["add", "."]);
+        dir.git(&["commit", "--allow-empty", "-qm", label]);
+        let out = Command::new("git")
+            .current_dir(&dir.0)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let value = [10, 61, 83, 114].map(|n| n.to_string()).join(".");
+    let base = commit(&value);
+    let check = |head: &str| {
+        let mut child = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .current_dir(&dir.0)
+            .args([
+                "whole-project-proof",
+                "absent-skills",
+                "history",
+                &base,
+                head,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let data=r#"{"file":".","severity":"medium","cause_key":"whole-project-private-ipv4","evidence":"history-baseline: SHA private-ipv4 message -"}"#.replace("SHA",&base);
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        for stream in [&out.stdout, &out.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains(&value));
+        }
+        out
+    };
+    let clean = check(&commit("unrelated change"));
+    assert!(clean.status.success(), "{:?}", clean.stderr);
+    assert_eq!(clean.stdout.len(), 65);
+    let repeated = check(&commit(&value));
+    assert!(!repeated.status.success());
+    assert!(repeated.stdout.is_empty());
+}
+
+#[test]
+fn public_file_scan_uses_the_installed_classifier_in_an_isolated_process() {
+    let dir = Project(std::env::temp_dir().join(format!("shared-paths-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    fs::create_dir(dir.0.join("public")).unwrap();
+    fs::write(dir.0.join("public/backup.SQL.gz"), "").unwrap();
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let result = Command::new("bash")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("OLYMPUS_HISTORY_POLICY", policy)
+        .args([
+            "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
+            "static",
+            "--root",
+        ])
+        .arg(&dir.0)
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("dump-archive-backup"),
+        "{result:?}"
+    );
 }

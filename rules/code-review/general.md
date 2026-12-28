@@ -651,7 +651,7 @@ A published review reads as the review of a person who works in the project. Thi
 - **Package tooling** is a path or a name of this package's own scripts, skills, agents, rules, and installed directories:
   1. a path under the package's `skills/`, `rules/`, `agents/`, or `codex/agents/`, and an `@skills/…` or `@rules/…` reference;
   2. an installed directory: `.claude/`, `.codex/`, or `.agents/`;
-  3. the file name of a package script, for example `post-inline-review.sh`, `history-scan.sh`, or `public-files-scan.sh`;
+  3. the file name of a package script, for example `post-inline-review.sh`, `upsert-comment.sh`, or `public-files-scan.sh`;
   4. the name of a skill or an agent of the package.
 - **Describe the step in plain words instead.** Write *the project's test suite with coverage*, *the merge-risk check*, or *the quality gate ran on `<sha>`*. Keep what the step found.
 - **These stay allowed:**

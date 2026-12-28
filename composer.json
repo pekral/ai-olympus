@@ -213,7 +213,7 @@
     "shell-self-tests": [
       "Composer\\Config::disableProcessTimeout",
       "echo '🧪 Running shell script self-tests...'",
-      "~/.local/bin/ai-team self-tests --durations scripts/shell-self-test-durations.txt commands/_shared/code-review-github/post-inline-review.sh skills/laravel-public-files-audit/scripts/public-files-scan.sh skills/git-history-exposure-audit/scripts/history-scan.sh"
+      "~/.local/bin/ai-team self-tests --durations scripts/shell-self-test-durations.txt commands/_shared/code-review-github/post-inline-review.sh skills/laravel-public-files-audit/scripts/public-files-scan.sh"
     ],
     "shellcheck": [
       "echo \"🐚 Running ShellCheck...\"",
