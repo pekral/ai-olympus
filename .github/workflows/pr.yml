@@ -52,18 +52,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ['1/3', '2/3', '3/3']
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      # Legacy screenshot helpers still need GD until their Rust migration.
-      - name: Supply the runtime for remaining shell helpers
-        uses: shivammathur/setup-php@2.37.1
-        with:
-          php-version: '8.5'
-          extensions: gd, mbstring, sqlite, pdo_sqlite
-          coverage: none
       - name: Restore the pinned Agentic Vibes profile
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
       - name: Install Agentic Vibes tools
@@ -71,7 +64,7 @@ jobs:
       - name: Run the shard
         env:
           SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}
-        run: composer shell-self-tests
+        run: ~/.local/bin/ai-team self-tests --durations scripts/shell-self-test-durations.txt skills/laravel-public-files-audit/scripts/public-files-scan.sh
 
   shell-result:
     name: Shell self-tests

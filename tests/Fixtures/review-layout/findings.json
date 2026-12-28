@@ -2,6 +2,7 @@
   {
     "finding_id": "r-aaaaaaaaaaaaaaaa",
     "behavioral": false,
+    "evidence": "rule-violation — The assignment requires one transaction and the controller issues separate writes.",
     "severity": "Critical",
     "title": "The acceptance controller omits the required transaction",
     "path": "app/Http/Controllers/InvitationAcceptController.php",
@@ -13,6 +14,7 @@
   {
     "finding_id": "r-bbbbbbbbbbbbbbbb",
     "behavioral": false,
+    "evidence": "rule-violation — The required seven-day boundary is absent from the changed tests.",
     "severity": "Critical",
     "title": "The invitation expiry has no test",
     "path": "app/Http/Controllers/InvitationAcceptController.php",
@@ -24,6 +26,7 @@
   {
     "finding_id": "r-cccccccccccccccc",
     "behavioral": false,
+    "evidence": "rule-violation — The API and form do not use the same quota counter.",
     "severity": "Moderate",
     "title": "The daily invitation limit has its own counter",
     "path": "app/Http/Controllers/Workspace/InvitationController.php",
