@@ -19,29 +19,6 @@ test('test-audit ships authoring, cr, and audit modes with the audit on explicit
     expect($skill)->not->toContain('campaign');
 });
 
-test('the network proxy scan is shipped, self-testing, and documented at the test-audit entry point', function (): void {
-    $skill = testAuditRead('skills/test-audit/SKILL.md');
-
-    expect($skill)->toContain('## Network proxy scan')
-        ->toContain('~/.local/bin/ai-test-checks network-proxy --test <test-file>')
-        ->toContain('~/.local/bin/ai-test-checks network-proxy --suite --')
-        ->toContain('AI_OLYMPUS_NETWORK_PROXY_TRACE')
-        ->and($skill)->toContain('network-proxy-suite-scan.php -- vendor/bin/pest')
-        ->toContain('PreparationStarted` and `Finished`')
-        ->toContain('test=unattributed')
-        ->and($skill)->toContain('Exit `4` means the command passed but the proxy recorded a request.');
-});
-
-test('the network proxy scan ships the synchronous queue fixture used by its Composer self-test', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $fixture = $packageDir . '/tests/Fixtures/test-audit-network/sync-queue-outbound.php';
-
-    expect(is_file($fixture))->toBeTrue()
-        ->and((string) file_get_contents($fixture))->toContain('new SyncQueue')
-        ->toContain('crm.invalid')
-        ->toContain('AI_OLYMPUS_NETWORK_PROXY');
-});
-
 test('the authoring gate asks the four questions and refuses coverage as a reason', function (): void {
     $skill = testAuditRead('skills/test-audit/SKILL.md');
 

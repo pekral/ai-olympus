@@ -4810,14 +4810,12 @@ fn native_browser_drive_runs_local_scenarios() {
     let mock = dir.0.join("node_modules/playwright");
     fs::create_dir_all(&mock).unwrap();
     fs::write(mock.join("index.js"), "module.exports = 'local';").unwrap();
-    let helper = fs::canonicalize("commands/_shared/acceptance-video.cjs").unwrap();
     let tool = std::env::home_dir().unwrap().join(".local/bin/ai-team");
     let file = dir.0.join("api scenario.js");
     let run = |code| {
         let result = Command::new(&tool)
             .current_dir(&dir.0)
             .arg("browser-drive")
-            .arg(&helper)
             .arg(&file)
             .output()
             .unwrap();
@@ -4881,11 +4879,44 @@ fn native_browser_drive_runs_local_scenarios() {
 }
 #[test]
 fn acceptance_video_storage_cases() {
-    let out = Command::new("node")
-        .arg("commands/_shared/acceptance-video-cases.cjs")
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    use std::os::unix::fs::PermissionsExt;
+    let project = Project(std::env::temp_dir().join(format!("video-{}", std::process::id())));
+    fs::create_dir(&project.0).unwrap();
+    fs::set_permissions(&project.0, fs::Permissions::from_mode(0o700)).unwrap();
+    project.git(&["init", "-q"]);
+    fs::write(project.0.join(".gitignore"), ".codex/run/\n").unwrap();
+    let tool = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let extract = Command::new(tool).arg("video-helper").arg(&project.0).output().unwrap();
+    assert!(extract.status.success(), "{extract:?}");
+    let module=PathBuf::from(String::from_utf8(extract.stdout).unwrap().trim());
+    assert_eq!(module,project.0.canonicalize().unwrap().join("acceptance-video.node"));
+    // Synthetic Node host for the installed module. All file checks stay in Rust.
+    let fixture = r#"
+const api = require(process.argv[1]);
+const fs = require('node:fs');
+const browser = {newContext({recordVideo}) {
+  const path = recordVideo.dir + '/raw.webm';
+  const page = {video: () => ({path: () => path})};
+  return {on() {}, pages: () => [page], close: () => fs.writeFileSync(path, 'fixture')};
+}};
+api.openAttempt(browser, {criterion:'AC-1',viewport:'mobile',revision:'a'.repeat(40),
+  runDir:'.codex/run',video:'retain-on-failure',attempt:0})
+  .then(session => session.finish(process.argv[2]))
+  .then(result => console.log(result.status, ...result.files));
+"#;
+    let run=|outcome:&str|{
+        let result=Command::new("node").current_dir(&project.0).args(["-e",fixture]).arg(&module).arg(outcome).output().unwrap();
+        assert!(result.status.success(),"{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    let failure=run("failed");
+    let path=failure.trim().strip_prefix("retained ").unwrap();
+    assert!(path.starts_with(".codex/run/acceptance-videos/attempt-") && path.ends_with("/page-1.webm"));
+    let file=project.0.join(path);
+    assert_eq!(file.metadata().unwrap().permissions().mode()&0o777,0o600);
+    assert_eq!(run("passed").trim(),"discarded");
+    assert_eq!(fs::read(file).unwrap(),b"fixture");
+    assert_eq!(fs::read_dir(project.0.join(".codex/run/acceptance-videos")).unwrap().count(),2);
 }
 #[test]
 fn native_preview_rejects_bad_arguments_and_empty_input_before_launch() {
@@ -6638,4 +6669,49 @@ fn jira_publication_binds_the_draft_and_refuses_a_second_dispatch() {
     assert_eq!(retry.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&retry.stderr).contains("prior-attempt"));
     assert!(retry.stdout.is_empty());
+}
+
+#[test]
+fn installed_network_scan_maps_serial_events_and_requires_a_complete_report() {
+    let root = Project(std::env::temp_dir().join(format!("serial-proxy-{}", std::process::id())));
+    fs::create_dir(&root.0).unwrap();
+    let fixture = root.0.join("sync_queue");
+    let build = Command::new("rustc")
+        .args(["--edition=2021", "scripts/components/examples/sync_queue.rs", "-o"])
+        .arg(&fixture)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{build:?}");
+    let scan = Command::new(fixture).output().unwrap();
+    assert!(scan.status.success(), "{scan:?}");
+
+    let missing = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-test-checks"))
+        .args(["network-proxy", "--phpunit", "--", "true"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(3), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("incomplete PHPUnit source mapping"));
+}
+
+#[test]
+fn profile_documents_the_installed_video_and_network_entry_points() {
+    for path in ["agents/raphael.md", "skills/deliver-page-redesign/SKILL.md"] {
+        let doc = fs::read_to_string(path).unwrap();
+        assert!(doc.contains("~/.local/bin/ai-team browser-drive"), "{path}");
+        assert!(!doc.contains("acceptance-video.cjs"), "{path}");
+    }
+    let audit = fs::read_to_string("skills/test-audit/SKILL.md").unwrap();
+    for phrase in [
+        "## Network proxy scan",
+        "~/.local/bin/ai-test-checks network-proxy --test <test-file>",
+        "~/.local/bin/ai-test-checks network-proxy --suite --",
+        "AI_OLYMPUS_NETWORK_PROXY_TRACE",
+        "~/.local/bin/ai-test-checks network-proxy --phpunit -- vendor/bin/pest",
+        "--log-events-text",
+        "--log-junit",
+        "test=unattributed",
+        "Exit `4` means the command passed but the proxy recorded a request.",
+    ] {
+        assert!(audit.contains(phrase), "{phrase}");
+    }
 }
