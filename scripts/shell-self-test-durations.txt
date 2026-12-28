@@ -14,14 +14,11 @@
 54 commands/_shared/review-state.sh state
 50 commands/_shared/gate-lock.sh
 49 commands/_shared/review-state.sh known-surface
-48 commands/_shared/classify-risk.sh low-risk-rules
 44 commands/_shared/review-state.sh known-owners
 44 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed
 40 commands/_shared/review-state.sh known-rows-1
 36 commands/_shared/run-gate.sh machine
-35 commands/_shared/classify-risk.sh merge-risk
 33 skills/security-audit/scripts/audit-artifacts.sh
-32 commands/_shared/classify-risk.sh low-risk-paths
 29 commands/_shared/review-state.sh known-marked
 25 commands/_shared/run-gate.sh resources
 23 commands/_shared/run-gate.sh records
@@ -32,5 +29,4 @@
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 13 commands/_shared/verify-gate.sh
 11 commands/_shared/run-fast-checks.sh
-10 commands/_shared/classify-risk.sh routing
 8 commands/_shared/run-gate.sh manifest

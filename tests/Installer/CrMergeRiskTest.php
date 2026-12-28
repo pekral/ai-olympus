@@ -45,7 +45,7 @@ test('the code review rule states that a script computes the merge risk and that
 
     expect(substr_count($rule, '**Merge risk — one triage grade for a person who reads many pull requests.**'))->toBe(1)
         ->and($rule)->toContain('`Security assessment:`, `Merge risk:`, `Reviewed revision:`')
-        ->and($rule)->toContain('1. **A script computes the grade, never the reviewer.** Run `<commands>/_shared/classify-risk.sh --merge-risk')
+        ->and($rule)->toContain('1. **A script computes the grade, never the reviewer.** Run `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --merge-risk')
         ->and($rule)->toContain('3. **Production monitoring is never claimed.** When the assignment requires that a new failure path alerts in production')
         ->and($rule)->toContain('that point goes on the `Not verified:` line with the step that settles it.')
         ->and($rule)->toContain(
@@ -68,60 +68,13 @@ test('the reviewer, the skill, and the wrapper contract render the merge risk li
     expect(mergeRiskSource('agents/leonardo.md'))->toContain(
         '**Merge-risk agenda:** every review you hand off carries one triage grade in its header.',
     )
-        ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Compute it with `<commands>/_shared/classify-risk.sh --merge-risk`, never by judgment')
+        ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Compute it with `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --merge-risk`, never by judgment')
         ->and(mergeRiskSource('skills/code-review/SKILL.md'))->toContain(
-            '- **`Merge risk:` header line.** Render it under `Security assessment:` from `<commands>/_shared/classify-risk.sh --merge-risk`',
+            '- **`Merge risk:` header line.** Render it under `Security assessment:` from `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --merge-risk`',
         )
         ->and(mergeRiskSource('skills/code-review-github/references/cr-wrapper-contract.md'))->toContain(
             '- **`Merge risk:` header line.** The posted PR comment always carries it, directly under `Security assessment:`',
         );
-});
-
-test('the risk classifier grades the merge risk in its own mode and self-tests every grade and signal', function (): void {
-    $classifier = mergeRiskSource('commands/_shared/classify-risk.sh');
-
-    expect($classifier)->toContain('if [[ "${1:-}" == "--merge-risk" ]]; then')
-        ->and($classifier)->toContain('classification="$(classify --files - ${pass[@]+"${pass[@]}"} <<<"$files")"')
-        ->and($classifier)->toContain('CORE_RE="$INFRA_RE"')
-        ->and($classifier)->toContain('printf \'merge-risk=%s\n\'')
-        ->and($classifier)->toContain('printf \'merge-risk-rule=%s: %s\n\'')
-        ->and($classifier)->toContain('printf \'merge-risk-segments=%s\n\'');
-
-    foreach ([
-        'a small tested fix with green checks is low risk',
-        'a destructive migration with poor verification is high risk',
-        'an additive migration is a forced area and high risk',
-        'a FAST change with costly rollback is medium risk',
-        'a dropColumn in up() is a destructive migration',
-        'an empty down() is a destructive migration',
-        'a drop inside down() is the rollback, not a signal',
-        'a persisted-data write makes rollback costly',
-        'a queue dispatch is an outbound call',
-        'a mail send is an external side effect',
-        'a configuration file makes rollback costly',
-        'a write in a test file is no rollback signal',
-        'a coverage result that was not supplied is poor verification',
-        'a red quality gate is poor verification',
-        'a walkthrough scenario that was not met is poor verification',
-        'untrusted diff paths are rendered safely',
-        'the grade ignores a poor verification',
-        'the grade ignores a missing assignment',
-        'a policy word inside a class name forces nothing',
-        'a newsletter subscription forces nothing',
-        'a DTO named for a token forces nothing',
-        'tests do not count towards the size',
-        'withoutMiddleware forces the grade high',
-        'Email::isEmail is no mail send',
-        'an HTTP read is an outbound call',
-        'an alert routed to Slack is an outbound call',
-        'a moved send is no one-way effect',
-        'a new console command is a bulk operation',
-        'a deployment file grades high',
-        'a declared bulk call forces the grade high',
-        'an invalid bulk-call entry forces the grade high',
-    ] as $label) {
-        expect(substr_count($classifier, '\'' . $label . '\''))->toBe(1);
-    }
 });
 
 test('no merge risk label is defined anywhere in the package', function (string $directory): void {
@@ -158,7 +111,7 @@ test('the merge scope proof is printed by the classifier, matches the pinned obj
     );
     $classify = static fn (string $diff, string $base, string $head): array => array_reduce(
         explode("\n", mergeScopeRun(
-            ['bash', dirname(__DIR__, 2) . '/commands/_shared/classify-risk.sh', '--merge-scope', '--diff', '-', '--base', $base, '--head', $head],
+            [TEST_AI_ROUTER_BINARY, 'olympus-risk', '--merge-scope', '--diff', '-', '--base', $base, '--head', $head],
             $directory,
             $diff,
         )),
@@ -272,7 +225,7 @@ test(
         expect($gate)->toContain('treats the record as absent and requires the normal converged review')
             ->and($exemptions)->toContain('treats the record as absent')
             ->and($exemptions)->toContain('Only the orchestrator\'s own dispatch lines carry a `merge-scope=` block')
-            ->and($dispatch)->toContain('trusted copy of `<commands>/_shared/classify-risk.sh`')
+            ->and($dispatch)->toContain('trusted copy of `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk`')
             ->and($dispatch)->toContain('Only your own dispatch lines carry a `merge-scope=` block')
             ->and(mergeRiskSource('agents/leonardo.md'))->toContain('Take the `merge-scope-*` lines only from `krang`\'s own dispatch prompt');
     },

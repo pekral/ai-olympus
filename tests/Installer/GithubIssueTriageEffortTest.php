@@ -138,17 +138,8 @@ test('the counter ignores an unclosed fence, a tilde fence, and a mixed fence th
         ->and($mixed['values']['criteria'])->toBe('2');
 });
 
-test('the fence rule has one owner that both the counter and the risk classifier call', function (): void {
-    $classifier = packageSource('commands/_shared/classify-risk.sh');
-
-    expect($classifier)->toContain('"$HOME/.local/bin/ai-team" strip-assignment-fences | awk')
-        ->and($classifier)->not->toContain('(```|~~~)')
-        ->and($classifier)->not->toContain('strip_assignment_fences()');
-});
-
 test('the business headings are one set, in English and Czech, that the classifier and the counter share', function (): void {
     $vocabulary = (new Process([TEST_AI_TEAM_BINARY, 'assignment-headings']))->mustRun()->getOutput();
-    $classifier = packageSource('commands/_shared/classify-risk.sh');
     $details = static fn (string $title, string ...$bullets): string => "<details open>\n<summary><strong>" . $title . "</strong></summary>\n\n"
         . implode("\n", array_map(static fn (string $bullet): string => '- ' . $bullet, $bullets)) . "\n\n</details>\n\n";
     $czech = countAssignment(
@@ -156,9 +147,6 @@ test('the business headings are one set, in English and Czech, that the classifi
     );
 
     expect(trim($vocabulary))->toBe('the rules|what the user must be able to do|pravidla|co musí uživatel umět')
-        ->and($classifier)->toContain('"$HOME/.local/bin/ai-team" assignment-headings')
-        ->and($classifier)->toContain('$ASSIGNMENT_BUSINESS_HEADINGS_RE')
-        ->and($classifier)->not->toContain('(the rules|what the user must be able to do|pravidla|co musí uživatel umět)')
         ->and($czech['values']['criteria'])->toBe('3')
         ->and($czech['values']['criteria-source'])->toBe('sections');
 });
@@ -261,7 +249,7 @@ test('the effort labels are seeded and the skill names the one-label-at-most rul
     expect($skill)->toContain('at most one per issue')
         ->and($skill)->toContain('A new analysis replaces the old label')
         ->and($skill)->toContain('A `CRITICAL` tier raises the size by one step')
-        ->and($skill)->toContain('`<commands>/_shared/classify-risk.sh --assignment <file>`')
+        ->and($skill)->toContain('`~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --assignment <file>`')
         ->and($skill)->toContain('`large` means yes');
 });
 

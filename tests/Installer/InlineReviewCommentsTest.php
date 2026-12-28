@@ -142,7 +142,7 @@ dataset('wrapper self-test scenarios', [
     'test-only pull request' => ['a pull request that changes only tests may list its test files'],
     'test file in the walkthrough' => ['a walkthrough row that names a test file is refused and nothing is posted'],
     'tests-only pull request with phpunit.xml' => [
-        'a pull request that changes tests and phpunit.xml only is a tests-only pull request, as classify-risk.sh grades it',
+        'a pull request that changes tests and phpunit.xml only is a tests-only pull request, as ai-agent-router grades it',
     ],
     'visible order' => ['the visible order is the summary, Merge Risk, Walkthrough, Where to test, Actionable comments'],
     'walkthrough beside a changed test' => ['a walkthrough with no test file is published for a pull request that changes a test too'],
