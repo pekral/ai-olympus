@@ -237,234 +237,13 @@ review_engine_settle() {
   "$engine" "${args[@]}" >"$output" || fail 3 'AI Review Engine refused the validated review state'
 }
 
-# The jq definitions every command shares. They are program text this script ships; no input contributes to them.
-# finding-defs.jq holds the state ordering rules.
 JQ_STATE=''
 IFS= read -r -d '' JQ_STATE <<'EOF' || true
-include "finding-defs";
-
-def isint($v; $min): ($v | type) == "number" and ($v | floor) == $v and $v >= $min;
-# The escalation reasons a version before the judge wrote. They stay loadable as history: `load_state` reopens such a
-# loop, because nothing asks the operator for them any more.
-def retired_escalation_reasons: ["cap-reached-hard-blockers", "cap-reached-undeferred-blockers", "cap-spent-after-convergence"];
-def escalation_reasons: ["security-rounds-spent", "fix-rounds-spent"] + retired_escalation_reasons;
-def is_open: .status == "new" or .status == "confirmed" or .status == "needs-verification";
-# Typed S1-S3 evidence is complete only when every current field agrees. A legacy record remains readable, but it
-# cannot use a transition that removes it from the blocker set until a current assessment replaces it.
-def assessment_text: type == "string" and test("\\S") and length <= 4000 and (test("[\\x00-\\x08\\x0b-\\x1f\\x7f]") | not);
-def assessment_condition_ok:
-  type == "object" and keys == ["evidence", "result"] and (.result | IN("met", "unknown", "not-met"))
-  and (if .result == "unknown" then .evidence == null or (.evidence | assessment_text) else (.evidence | assessment_text) end);
-def assessment_fields: ["splinter_provenance", "security_assessment", "s1", "s2", "s3"];
-def has_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has($k));
-def no_assessment_fields: . as $f | all(assessment_fields[]; . as $k | $f | has($k) | not);
-def valid_assessment_fields:
-  has_assessment_fields
-  and (.splinter_provenance | IN("splinter", "leonardo-security", "not-splinter"))
-  and (.security_assessment | IN("met", "unknown", "not-met"))
-  and (.s1 | assessment_condition_ok) and (.s2 | assessment_condition_ok) and (.s3 | assessment_condition_ok);
-def any_s_met: .s1.result == "met" or .s2.result == "met" or .s3.result == "met";
-def all_s_not_met: .s1.result == "not-met" and .s2.result == "not-met" and .s3.result == "not-met";
-# `eligible` is the only result that can leave a non-security finding through an autonomous transition. `block`
-# is a proven S1-S3 finding. `reassess` is fail-closed for absent, malformed, contradictory, or unknown evidence.
-def ordinary_finding:
-  .splinter_provenance == "not-splinter" and .security == false
-  and ([keys[] | select(. == "security_assessment" or . == "s1" or . == "s2" or . == "s3")] | length == 0);
-def eligibility:
-  if .severity == "critical" then "block"
-  elif ordinary_finding then "eligible"
-  elif no_assessment_fields or (has_assessment_fields | not) or (valid_assessment_fields | not) then "reassess"
-  elif any_s_met then (if .security and .security_assessment == "met" then "block" else "reassess" end)
-  elif all_s_not_met then (if (.security | not) and .severity != "critical" and .security_assessment == "not-met" then "eligible" else "reassess" end)
-  elif .security_assessment == "unknown" then "reassess"
-  else "reassess" end;
-# This admits a request for the pre-existing independent proof. It grants no disposition.
-def can_check_known:
-  (eligibility == "eligible" and (.splinter_provenance | IN("splinter", "leonardo-security") | not)) or
-  (.severity != "critical" and .security == true and valid_assessment_fields
-   and .security_assessment == "met" and any_s_met and all(.s1,.s2,.s3; .result != "unknown"));
-def security_blocker:
-  .security or ((.splinter_provenance | IN("splinter", "leonardo-security")) and eligibility == "reassess");
-# A finding a discussion can close (rules/code-review/review-rounds.md *A finding discussed after the previous report is
-# not reported again*): any severity, never a security finding, and never one without a complete non-security assessment.
-def discussable:
-  (.security | not) and (ordinary_finding or (valid_assessment_fields and all_s_not_met and .security_assessment == "not-met"));
-# The findings a verified discussion closed: dismissed, and the last transition of each was written by `discussed`.
-def discussed_ids:
-  . as $s | [$s.findings[] | select(.status == "dismissed") | .finding_id as $id
-    | select(([$s.transitions[] | select(.finding_id == $id)] | last | .actor) == "discussed") | $id];
-# The fields of a finding that a known point stores when it is marked, and that a later report must repeat to keep it
-# known: a report that differs in any of them is another finding of the same identity, or the same one changed.
-def oid: isstr(.; "^[0-9a-f]{40}$");
-def proof_digest: isstr(.; "^[0-9a-f]{64}$");
-def drop_source_ok:
-  isstr(.actor; "^[A-Za-z0-9-]{1,39}$") and
-  (if .association == "SESSION" then isstr(.url; "^chat:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100}$")
-   else (.association | IN("OWNER","MEMBER","COLLABORATOR")) and isstr(.url; "^https://github\\.com/\\S+#issuecomment-[1-9][0-9]{0,19}$") end);
 def whole_project:
   .category | test("^skills/(git-history-exposure-audit|laravel-public-files-audit)(/|$)");
 def marked_view:
   . as $f | {category, cause_key, severity, security, file, line, description, impact, evidence, provenance}
   + (if $f | has("security_assessment") then $f | {splinter_provenance,security_assessment,s1,s2,s3} else {} end);
-def marked_ok: type == "object"
-  and (keys == ["category", "cause_key", "description", "evidence", "file", "impact", "line", "provenance", "security", "severity"]
-       or keys == ["category", "cause_key", "description", "evidence", "file", "impact", "line", "provenance", "s1", "s2", "s3", "security", "security_assessment", "severity", "splinter_provenance"])
-  and (.provenance | IN(null, "regression", "pre-existing")) and (.severity | severity_rank) > 0 and (.security | type) == "boolean" and (.file | type) == "string"
-  and (.line == null or (.line | type) == "number") and (.description | type) == "string" and (.impact | type) == "string"
-  and (.evidence == null or (.evidence | type) == "string");
-
-# Every problem the state has; an empty array means the state is valid.
-def state_errors:
-  . as $s
-  | if ($s | type) != "object" then ["the state is not a JSON object"] else
-    ["schema", "repo", "pr", "iteration", "max_iterations", "blocking_threshold", "status", "escalation_reason",
-     "revision", "scope", "findings", "deferrals", "transitions", "rounds"] as $keys
-    | (($s.findings // []) | if type == "array" then map(.finding_id) else [] end) as $ids
-    | [
-        (($s | keys) - $keys - ["operator_rounds", "known_points", "judged", "ci", "fix_targets"] | .[] | "unknown key \(.)"),
-        (if ($s | has("judged") | not) or isint($s.judged; 1) then empty else "judged must be a positive integer" end),
-        (if ($s | has("ci") | not) or $s.ci == false then empty else "ci must be false when it is set" end),
-        (if ($s | has("fix_targets") | not) or (($s.fix_targets | type) == "object" and all($s.fix_targets | to_entries[]; (.key as $k | $ids | index([$k])) != null and isint(.value; 1)))
-         then empty else "fix_targets must count fix rounds for known findings" end),
-        ($keys - ($s | keys) | .[] | "missing key \(.)"),
-        (if $s.schema == 1 then empty else "schema must be 1" end),
-        (if isstr($s.repo; "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") then empty else "repo must be owner/name" end),
-        (if isint($s.pr; 1) then empty else "pr must be a positive integer" end),
-        (if isint($s.iteration; 0) then empty else "iteration must be a non-negative integer" end),
-        (if ($s.rounds | type) == "array" and ($s.rounds | length) == $s.iteration
-            and ([range(0; $s.rounds | length)] | all(. as $i | $s.rounds[$i].iteration == $i + 1))
-         then empty else "rounds must list every iteration once, in order, up to the iteration count" end),
-        (if ($s.rounds | type) == "array" and all($s.rounds[];
-              type == "object" and (keys == (["confirmed", "dismissed", "iteration", "needs_verification", "new", "remaining_blocking",
-                "reopened", "resolved", "revision", "verdict"]))
-              and all(.new, .confirmed, .resolved, .dismissed, .reopened, .needs_verification, .remaining_blocking; isint(.; 0))
-              and isstr(.revision; "^[0-9a-f]{7,64}$")
-              and (.verdict as $v | ["continue", "converged", "deferral-required", "fix-round", "security-round", "escalated"] | index([$v])) != null)
-         then empty else "a round entry is malformed" end),
-        (if isint($s.max_iterations; 1) and $s.max_iterations <= 10 then empty else "max_iterations must be an integer from 1 to 10" end),
-        (if (["critical", "high", "medium", "low"] | index([$s.blocking_threshold])) != null then empty
-         else "blocking_threshold must be critical, high, medium, or low" end),
-        (if (["open", "converged", "escalated"] | index([$s.status])) != null then empty else "status must be open, converged, or escalated" end),
-        (if ($s.status == "escalated") == ($s.escalation_reason != null) then empty
-         else "escalation_reason must be set exactly when the status is escalated" end),
-        (if $s.escalation_reason == null or (escalation_reasons | index([$s.escalation_reason])) != null
-         then empty else "escalation_reason is not a known reason" end),
-        (if $s.status == "converged" and $s.iteration == 0 then "a state without a review round is never converged" else empty end),
-        # The rounds the operator decided after an escalation; an older state has none, and an entry an older version
-        # wrote still carries the comment and the association it was verified with.
-        (if ($s | has("operator_rounds") | not) or (($s.operator_rounds | type) == "array"
-              and ($s.operator_rounds | map(.iteration?) | unique | length) == ($s.operator_rounds | length)
-              and all($s.operator_rounds[];
-                type == "object" and (keys == ["actor", "after", "iteration"]
-                  or (keys == ["actor", "after", "association", "comment", "iteration"]
-                    and isstr(.association; "^(OWNER|MEMBER|COLLABORATOR)$")
-                    and isstr(.comment; "^\\S+#issuecomment-[1-9][0-9]{0,19}$")
-                    and (.comment | startswith("https://github.com/\($s.repo)/pull/\($s.pr)#"))))
-                and .actor == "operator"
-                and (.after as $a | escalation_reasons | index([$a])) != null
-                and isint(.iteration; 2) and .iteration <= $s.iteration))
-         then empty else "an operator round is malformed" end),
-        (if $s.revision == null or isstr($s.revision; "^[0-9a-f]{7,64}$") then empty else "revision must be null or a commit SHA" end),
-        (if $s.scope == null or $s.scope == "delta" or $s.scope == "full" then empty else "scope must be null, delta, or full" end),
-        (if ($s.findings | type) == "array" and all($s.findings[]; type == "object" and .repo == $s.repo and .pr == $s.pr)
-         then empty else "every finding must belong to the pull request of the state" end),
-        (if ($s.deferrals | type) == "array" and all($s.deferrals[];
-              type == "object" and (.finding_id as $id | $ids | index([$id])) != null
-              and (if keys == ["finding_id", "url"] then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                   else (keys == ["decision", "finding_id", "reason", "url"]
-                         or (keys == ["decision", "finding_id", "reason", "revision", "url"] and .decision == "follow-up" and (.revision | oid))
-                         or (keys == ["actor", "association", "decision", "finding_id", "proof_digest", "reason", "revision", "url"]
-                             and .decision == "drop" and drop_source_ok
-                             and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.revision
-                             and (.proof_digest | proof_digest))
-                         or keys == ["actor", "decision", "finding_id", "reason", "url"])
-                     and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
-                     and (if .decision == "follow-up" then isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                          elif .decision == "outside-assignment" then .url == null
-                          elif .decision == "drop" then drop_source_ok
-                            and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.revision
-                            and (.proof_digest | proof_digest)
-                          else false end) end))
-         then empty else "a deferral is malformed or names an unknown finding" end),
-        # The known points the orchestrator marked; an older state has none. Each names one finding of the state and
-        # the task whose link list holds the issue, so every later round checks the link again. `marked` is the finding
-        # as it was marked; an entry an older version wrote has none, and the next report of its identity opens it.
-        (if ($s | has("known_points") | not) or (($s.known_points | type) == "array"
-              and ($s.known_points | map(.finding_id?) | unique | length) == ($s.known_points | length)
-              and all($s.known_points[];
-                . as $p | type == "object" and (keys == ["base", "category", "covers", "digest", "finding_id", "head", "iteration", "marked", "owner", "scan", "source", "url"]
-                  or keys == ["base", "category", "covers", "digest", "finding_id", "fix", "fix_path", "fix_pr", "head", "iteration", "marked", "missing_native_link", "owner", "owner_comment", "owner_content_digest", "reach", "scan", "source", "url"])
-                and (.category | IN("linked", "owned-security", "tracked-old"))
-                and (.marked | marked_ok)
-                and (.digest | proof_digest) and (.head | oid) and (.base | oid)
-                and .head == $s.revision and .iteration == $s.iteration
-                and (if .category == "tracked-old" then .marked.security and (.marked | whole_project)
-                      and .marked.severity != "critical" and .source == "" and .owner == null
-                      and (.scan | type) == "object" and (.scan | keys) == ["base_tree", "head_tree"]
-                      and all(.scan[]; type == "string")
-                     elif .category == "owned-security" then .marked.security and .marked.severity != "critical"
-                      and .marked.provenance == "pre-existing"
-                      and (.marked | whole_project | not) and isstr(.owner; "^[A-Za-z0-9:_-]{1,100}$") and .scan == null
-                      and (if has("fix_pr") then
-                        (.owner_comment | type) == "object" and (.owner_comment | keys) == ["author", "body", "id", "updated"]
-                        and isstr(.owner_comment.id; "^[1-9][0-9]{0,19}$") and isstr(.owner_comment.author; "^.+$")
-                        and (.owner_comment.updated == null or (.owner_comment.updated | type) == "string") and (.owner_comment.body | type) == "string"
-                        and isstr(.owner_content_digest; "^[0-9a-f]{64}$")
-                        and isstr(.fix_pr; "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}$")
-                        and isstr(.fix_path; "^[A-Za-z0-9_.@/-]{1,500}$") and (.fix_path | contains("..") | not)
-                        and (.missing_native_link | type) == "boolean"
-                        and (.reach | type) == "object" and (.reach | keys) == ["base_entry", "base_impact", "head_entry", "head_impact"]
-                        and isstr(.reach.base_entry; "^[A-Za-z0-9_.:/-]{1,160}$") and .reach.head_entry == .reach.base_entry
-                        and isstr(.reach.base_impact; "^[A-Za-z0-9_.:/,-]{1,500}$") and isstr(.reach.head_impact; "^[A-Za-z0-9_.:/,-]{1,500}$")
-                        and (((.reach.head_impact | split(",")) - (.reach.base_impact | split(","))) | length == 0)
-                        and (.fix | type) == "object" and (.fix | keys) == ["base", "commit", "head", "state"]
-                        and (.fix.head | oid) and (.fix.commit | oid) and (.fix.base | oid) and (.fix.state | IN("OPEN", "MERGED"))
-                      else true end)
-                     else (.marked.security | not) and .owner == null and .scan == null end)
-                and any($s.findings[]; .finding_id == $p.finding_id and .status == "known" and (marked_view == $p.marked))
-                and isstr(.url; "^https://\\S+$") and (.url | length) <= 500
-                and (.category == "tracked-old" or isstr(.source; "^(https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]{0,8}|[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$"))
-                and isstr(.covers; "^[^\\x00-\\x1f\\x7f]{1,300}$")))
-         then empty else "a known point is malformed or names an unknown finding" end),
-        # A finding with the status `known` has exactly one known point, which `known --verify` and every evaluation
-        # check again. A `known` finding with none would pass both without a check.
-        (if ($s.findings | type) == "array" and ($s.known_points // [] | type) == "array" and all($s.findings[];
-              . as $f | .status != "known" or ([($s.known_points // [])[] | select(type == "object" and .finding_id == $f.finding_id)] | length) == 1)
-         then empty else "a known finding has no known point, or more than one" end),
-        (if ($s.transitions | type) == "array" and all($s.transitions[];
-              . as $t | type == "object" and (keys == ["actor", "finding_id", "from", "iteration", "to"]
-                or keys == ["actor", "association", "decision", "finding_id", "from", "iteration", "proof_digest", "reason", "revision", "to", "url"])
-              and (.finding_id as $id | $ids | index([$id])) != null and isint(.iteration; 1) and .iteration <= $s.iteration
-              and (.from == null or (.from | status_rank) > 0) and (.to | status_rank) > 0
-              and (if .decision == "drop" then .from == .to and drop_source_ok
-                    and isstr(.revision; "^[0-9a-f]{40}$") and .revision == $s.rounds[$t.iteration - 1].revision
-                    and (.proof_digest | proof_digest) and isstr(.reason; "^[^\\x00-\\x1f\\x7f]{1,300}$")
-                    and ($t.revision != $s.revision or any($s.deferrals[]; .decision == "drop" and .finding_id == $t.finding_id and .actor == $t.actor
-                      and .association == $t.association and .reason == $t.reason and .url == $t.url
-                      and .revision == $t.revision and .proof_digest == $t.proof_digest))
-                   elif .to == "dismissed" then isstr(.actor; "^(trusted:(OWNER|MEMBER|COLLABORATOR)|discussed)$")
-                   elif .to == "known" then .actor == "orchestrator"
-                   elif .to == "needs-verification" and .actor == "orchestrator" then true
-                   elif .from == "known" then (.actor == "orchestrator" or .actor == "reviewer")
-                   else .actor == "reviewer" end))
-         then empty else "a transition is malformed" end),
-        # Every status is the end of the finding's own history: no status changes without a recorded transition.
-        (if ($s.findings | type) == "array" and ($s.transitions | type) == "array" and all($s.findings[];
-              . as $f | ([$s.transitions[] | select(.finding_id == $f.finding_id)] | last | .to?) == $f.status)
-         then empty else "a finding status has no matching transition" end)
-      ]
-    end;
-
-# A first report of a finding is a new finding, and a second report with evidence confirms it.
-# Move the known points $ids back to an open finding, as the orchestrator: the comparison no longer matches, or the
-# link no longer passes the checks of `known`. A finding with evidence blocks again, one without needs verification.
-def reopen_known($ids):
-  .iteration as $n
-  | reduce $ids[] as $id (.;
-      ((.findings[] | select(.finding_id == $id)) | if eligibility != "reassess" and .evidence != null then "confirmed" else "needs-verification" end) as $to
-      | .transitions += [{iteration: $n, finding_id: $id, from: "known", to: $to, actor: "orchestrator"}]
-      | .findings = (.findings | map(if .finding_id == $id then .status = $to else . end))
-      | .known_points = ((.known_points // []) | map(select(.finding_id != $id))));
 
 EOF
 
@@ -511,21 +290,9 @@ check_writable() {
 
 # Validate persisted state and a proposed replacement against the same state and finding schemas.
 validate_state() {
-  local file="$1" findings="$TMP/validate-findings.jsonl" problems
+  local file="$1" problems
   [[ -f "$file" && -r "$file" ]] || fail 3 "the review state is missing or unreadable; the loop is not converged: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$file")"
-  if ! jq -e -s 'length == 1' "$file" >/dev/null 2>&1; then
-    fail 3 "the review state is not one JSON document; the loop is not converged"
-  fi
-  if ! problems="$(jq -r -L "$SKILL_ROOT/_shared" "$JQ_STATE"' state_errors[]' "$file" 2>&1)"; then
-    fail 3 "the state validator failed: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$problems")"
-  fi
-  if [[ -z "$problems" ]]; then
-    jq -c '.findings[]' "$file" >"$findings"
-    if [[ -s "$findings" ]] && ! problems="$("$HOME/.local/bin/ai-review-engine" validate-records -- "$findings" 2>&1 >/dev/null)"; then
-      fail 3 "the finding validator refused the state: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$problems")"
-    fi
-  fi
-  if [[ -n "$problems" ]]; then
+  if ! problems="$("$HOME/.local/bin/ai-review-engine" validate-state -- "$file" 2>&1)"; then
     while IFS= read -r line; do
       echo "$PROG: invalid review state: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$line")" >&2
     done <<<"$problems"
@@ -537,21 +304,7 @@ validate_state() {
 load_state() {
   local file="$1" out="$2"
   validate_state "$file"
-  # A state that an earlier version wrote loads as history only: a retired escalation reason no longer closes the loop,
-  # and a deferral without a decision reads as a follow-up. A closed decision with incomplete S1-S3 evidence becomes
-  # an auditable needs-verification transition; its finding is retained but can no longer bypass the filing bar.
-  jq -c -L "$SKILL_ROOT/_shared" "$JQ_STATE"'
-    (if .status == "escalated" and (.escalation_reason as $r | retired_escalation_reasons | index([$r])) != null
-     then .status = "open" | .escalation_reason = null else . end)
-    | .deferrals |= map(if has("decision") then . else {decision: "follow-up", finding_id, reason: "recorded before decisions carried a reason", url} end)
-    | discussed_ids as $discussed
-    | [.findings[] | select((.status == "known" and (can_check_known | not))
-         or (.status == "dismissed" and eligibility != "eligible" and ((.finding_id as $id | $discussed | index([$id])) == null or (discussable | not))))
-       | {finding_id, from: .status}] as $reassess
-    | reduce $reassess[] as $r (.;
-        .transitions += [{iteration: .iteration, finding_id: $r.finding_id, from: $r.from, to: "needs-verification", actor: "orchestrator"}]
-        | .findings |= map(if .finding_id == $r.finding_id then .status = "needs-verification" else . end)
-        | .known_points = ((.known_points // []) | map(select(.finding_id != $r.finding_id))))' "$file" >"$out"
+  "$HOME/.local/bin/ai-review-engine" lifecycle normalize <"$file" >"$out" || fail 3 'could not normalize the validated review state'
 }
 
 # write_state <json-file> <file> — replace the state atomically.
@@ -698,8 +451,7 @@ cmd_record() {
     || fail 3 "the round report could not be read; nothing was recorded"
 
   if [[ "$(jq -r '.revision' "$TMP/state.json")" != "$(jq -r '.revision' "$TMP/header.json")" ]]; then
-    jq -c -L "$SKILL_ROOT/_shared" "$JQ_STATE"' reopen_known([(.known_points // [])[].finding_id])' \
-      "$TMP/state.json" >"$TMP/reopened.json"
+    "$HOME/.local/bin/ai-review-engine" lifecycle reopen <"$TMP/state.json" >"$TMP/reopened.json" || fail 3 'could not reopen known points'
     mv -f "$TMP/reopened.json" "$TMP/state.json"
   fi
 
@@ -794,16 +546,19 @@ cmd_evaluate() {
   threshold="${config#* }"
   # Every evaluation checks each known point again, so the verdict never counts a link that no longer holds. A point
   # that is open again is written to the state.
-  jq -c . "$state" >"$TMP/before.json"
+  # Rust and jq can serialize the same object in different key orders.
+  jq -cS . "$state" >"$TMP/before.json"
   reverify_known "$TMP/state.json" "$cap" "$threshold" true
-  if ! cmp -s "$TMP/before.json" "$TMP/state.json"; then
+  jq -cS . "$TMP/state.json" >"$TMP/after.json"
+  if ! cmp -s "$TMP/before.json" "$TMP/after.json"; then
     check_writable "$state"
     write_state "$TMP/state.json" "$state"
   fi
   if [[ "$final" == true ]]; then
     check_writable "$state"
     review_engine_settle "$TMP/state.json" "$cap" "$threshold" true false "$TMP/next.json"
-    if ! cmp -s <(jq -c . "$TMP/state.json") "$TMP/next.json"; then
+    jq -cS . "$TMP/next.json" >"$TMP/final.json"
+    if ! cmp -s "$TMP/after.json" "$TMP/final.json"; then
       write_state "$TMP/next.json" "$state"
     fi
     cp "$TMP/next.json" "$TMP/state.json"
@@ -897,7 +652,7 @@ trusted_comment() {
 # entire trusted human comment is one structured disposition, so quoted, fenced, negated, competing, and agent text
 # cannot become an authority. The proof is canonical loader data, never caller input.
 owner_drop_proof() {
-  local url="$1" id="$2" revision="$3" repo pr rc=0 proof digest
+  local url="$1" id="$2" revision="$3" repo pr rc=0
   repo="$(jq -r '.repo' "$TMP/state.json")"
   pr="$(jq -r '.pr' "$TMP/state.json")"
   if [[ "$url" == chat:* ]]; then
@@ -905,43 +660,17 @@ owner_drop_proof() {
     # Derive the location from the protected state path and finding, never from review or tracker content.
     local receipt="$4.$id.owner-answer.json"
     check_writable "$receipt"
-    proof="$(jq -sce -L "$SKILL_ROOT/_shared" --arg url "$url" --arg id "$id" --arg revision "$revision" --arg repo "$repo" --argjson pr "$pr" '
-      include "review-trust"; include "finding-defs";
-      select(length == 1) | .[0] | select(.role == "user" and .repo == $repo and .pr == $pr
-        and .finding_id == $id and .revision == $revision and .choice == "drop"
-        and isstr(.actor; "^[A-Za-z0-9-]{1,39}$") and isstr(.session; "^[A-Za-z0-9_-]{1,100}$")
-        and isstr(.message; "^[A-Za-z0-9_-]{1,100}$") and "chat:\(.session):\(.message)" == $url
-        and (.body | type == "string" and (agent_marker | not)))
-      | (.body | capture("\\A(?:C|[Dd]rop|Disposition: drop " + $id + " at " + $revision + ") [—–-] (?<reason>[^\\r\\n\\x00-\\x1f\\x7f]{1,300})\\z")) as $choice
-      | select($choice.reason | test("\\S"))
-      | {actor, association:"SESSION",url:$url,finding_id:$id,reason:$choice.reason,revision:$revision,body}
-    ' "$receipt")" || fail 4 'the authenticated owner turn is missing, ambiguous or stale'
+    "$HOME/.local/bin/ai-review-engine" owner-proof -- "$repo" "$pr" "$id" "$revision" "$url" <"$receipt" \
+      || fail 4 'the authenticated owner turn is missing, ambiguous or stale'
   else
     set +e
     "$LOADER" "https://github.com/$repo/pull/$pr" >"$TMP/drop-pr.json" 2>"$TMP/drop-pr.err"
     rc=$?
     set -e
     [[ "$rc" -eq 0 ]] || fail 4 "the owner drop cannot be verified: the pull request cannot be loaded ($("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/drop-pr.err")")); the state is unchanged"
-    proof="$(jq -c -e -L "$SKILL_ROOT/_shared" --arg url "$url" --arg id "$id" --arg revision "$revision" --arg repo "$repo" --argjson pr "$pr" '
-      include "review-trust"; include "finding-defs";
-      ("\\A[ \\t]*Disposition:[ \\t]*drop[ \\t]+" + $id + "[ \\t]+at[ \\t]+" + $revision + "[ \\t]*[-–—][ \\t]*(?<reason>[^\\r\\n\\x00-\\x1f\\x7f][^\\r\\n\\x00-\\x1f\\x7f]{0,299})[ \\t]*\\z") as $format
-      | if type != "object" or .kind != "pr" or .number != $pr or .headRefOid != $revision
-           or ((.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
-        then error("the loader returned another item than the pull request of the state")
-        else [(.comments // [])[] | select(.url == $url)] as $matches
-        | if ($matches | length) != 1 then error("the pull request of the state has no comment with this URL")
-          elif ($matches[0].body | type) != "string" or ($matches[0].body | agent_marker) then error("the comment carries an agent marker; agent output is never a trusted comment")
-          elif ($matches[0].authorAssociation | write_access | not) then error("the author association is not trusted")
-          elif ($matches[0].author | isstr(.; "^[A-Za-z0-9-]{1,39}$") | not) then error("the trusted comment has no canonical human login")
-          elif ($matches[0].body | test($format) | not) then error("the comment is not one unambiguous owner disposition for this finding and revision")
-          elif ($matches[0].body | capture($format).reason | test("\\S") | not) then error("missing reason")
-          else ($matches[0].body | capture($format).reason) as $reason
-            | {actor: $matches[0].author, association: $matches[0].authorAssociation, url: $url, finding_id: $id, reason: $reason, revision: $revision}
-          end
-        end' "$TMP/drop-pr.json" 2>"$TMP/drop-proof.err")" || fail 4 "only one trusted owner disposition can drop a finding: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/drop-proof.err")"); the state is unchanged"
+    "$HOME/.local/bin/ai-review-engine" owner-proof -- "$repo" "$pr" "$id" "$revision" "$url" <"$TMP/drop-pr.json" 2>"$TMP/drop-proof.err" \
+      || fail 4 "only one trusted owner disposition can drop a finding: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/drop-proof.err")"); the state is unchanged"
   fi
-  digest="$(jq -cS . <<<"$proof" | known_sha256)" || fail 4 'the owner-drop proof could not be digested'
-  jq -c --arg digest "$digest" 'del(.body) + {proof_digest: $digest}' <<<"$proof"
 }
 
 cmd_dismiss() {
@@ -966,7 +695,7 @@ cmd_dismiss() {
   local finding
   finding="$(jq -c --arg id "$id" '.findings[] | select(.finding_id == $id)' "$TMP/state.json")"
   [[ -n "$finding" ]] || fail 4 "no finding $id in the review state"
-  jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' eligibility == "eligible"' <<<"$finding" >/dev/null \
+  "$HOME/.local/bin/ai-review-engine" lifecycle dismiss <<<"$finding" >/dev/null \
     || fail 4 "finding $id requires a complete non-security S1-S3 assessment before it can be dismissed"
   jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
     || fail 4 "finding $id is not open; the status is unchanged"
@@ -1013,7 +742,7 @@ cmd_discussed() {
   local finding
   finding="$(jq -c --arg id "$id" '.findings[] | select(.finding_id == $id)' "$TMP/state.json")"
   [[ -n "$finding" ]] || fail 4 "no finding $id in the review state"
-  jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' discussable' <<<"$finding" >/dev/null \
+  "$HOME/.local/bin/ai-review-engine" lifecycle discuss <<<"$finding" >/dev/null \
     || fail 4 "finding $id is a security finding or has no complete non-security assessment; a discussion never closes it"
   jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
     || fail 4 "finding $id is not open; the status is unchanged"
@@ -1502,7 +1231,7 @@ reverify_known() {
     fi
   done < <(jq -c '.known_points[]' "$file")
   [[ "$ids" != '[]' ]] || return 0
-  jq -c -L "$SKILL_ROOT/_shared" --argjson ids "$ids" "$JQ_STATE"'reopen_known($ids)' "$file" >"$file.reverified"
+  "$HOME/.local/bin/ai-review-engine" lifecycle reopen --ids "$ids" <"$file" >"$file.reverified" || fail 3 'could not reopen stale known points'
   if [[ "$current" == true ]]; then
     review_engine_settle "$file.reverified" "$cap" "$threshold" false true "$file.settled"
     mv -f "$file.settled" "$file.reverified"
@@ -1679,14 +1408,14 @@ cmd_known() {
   threshold="${config#* }"
   if [[ "$reopen" -eq 1 ]]; then
     jq -e '.status == "known"' <<<"$finding" >/dev/null || fail 4 "finding $id is not a known point; the status is unchanged"
-    jq -c -L "$SKILL_ROOT/_shared" --arg id "$id" "$JQ_STATE"'reopen_known([$id])' "$TMP/state.json" >"$TMP/next.json"
+    "$HOME/.local/bin/ai-review-engine" lifecycle reopen --ids "$(jq -cn --arg id "$id" '[$id]')" <"$TMP/state.json" >"$TMP/next.json" || fail 3 'could not reopen known point'
   else
     jq -e '.status == "new" or .status == "confirmed" or .status == "needs-verification"' <<<"$finding" >/dev/null \
       || fail 4 "finding $id is not open; the status is unchanged"
     # One record can merge several findings of one identity, and a comparison sees only the text of the first.
     jq -e '.reports == 1' <<<"$finding" >/dev/null \
       || fail 4 "finding $id merges more than one reported finding, or does not say how many; the state is unchanged"
-    jq -e -L "$SKILL_ROOT/_shared" "$JQ_STATE"' can_check_known' <<<"$finding" >/dev/null ||
+    "$HOME/.local/bin/ai-review-engine" lifecycle known <<<"$finding" >/dev/null ||
       fail 4 "finding $id lacks a current assessment that permits the known-point proof"
     local verdict category=linked repo pr head
     if [[ "$tracked" -eq 1 ]]; then
@@ -1885,7 +1614,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{branch-worktree.sh,finding-defs.jq,review-trust.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{branch-worktree.sh,review-trust.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

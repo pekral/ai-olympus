@@ -383,11 +383,7 @@ assignment_items() {
     load_github "$url" "$TMP/issue-$i.json" || { reason 'context unreadable'; return 1; }
     jq -e '.kind == "issue"' "$TMP/issue-$i.json" >/dev/null 2>&1 || { reason 'context unreadable'; return 1; }
     jq -e '.subIssuesComplete == true' "$TMP/issue-$i.json" >/dev/null 2>&1 || { reason 'sub-issues unverified'; return 1; }
-    jq -c -L "$SKILL_ROOT/_shared" 'include "review-trust";
-      {kind: "github-issue", id: .url, title: (.title // ""), body: (.body // ""),
-       sub: ([(.subIssues // [])[] | {id: (.url // ""), title: (.title // ""), body: (.body // "")}] | sort_by(.id)),
-       comments: ([(.comments // [])[] | select(trusted_github_comment) | {id: (.url // ""), body}] | sort_by(.id))}' \
-      "$TMP/issue-$i.json" >>"$TMP/items.jsonl"
+    "$EXTRACT" assignment-input github -- "$TMP/issue-$i.json" >>"$TMP/items.jsonl" 2>/dev/null || { reason 'context unreadable'; return 1; }
   done
 
   if [[ "$kind" == 'jira' ]]; then
@@ -404,18 +400,7 @@ assignment_items() {
     read_done 'default-branch manifest (ai-agent-policy manifest)'
     manifest="$("$HOME/.local/bin/ai-agent-policy" manifest)" || { reason 'project decision-makers unverified'; return 1; }
     product_owner="$(jq -r '.jira["product-owner"]? | strings' <<<"$manifest")"
-    jq -c -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --arg product_owner "$product_owner" 'include "review-trust";
-      def assignment_comments:
-        (.assignee // "") as $assignee
-        | (.assigneeAccountId // "") as $assignee_id
-        | [(.comments // [])[]
-           | select(jira_assignment_comment($actor; $product_owner; $assignee_id; $assignee) or jira_relayed_operator_note($actor; $digest))
-           | {id: ((.id // "") | tostring), body}] | sort_by(.id);
-      {kind: "jira-issue", id: .key, title: (.summary // ""), body: (.descriptionText // ""),
-       sub: ([(.subtasks // [])[] | assignment_comments as $comments
-              | {id: (.key // ""), title: (.summary // ""), body: (.descriptionText // "")}
-              + (if $comments == [] then {} else {comments: $comments} end)] | sort_by(.id)),
-       comments: assignment_comments}' "$TMP/jira.json" >>"$TMP/items.jsonl"
+    "$EXTRACT" assignment-input jira -- "$TMP/jira.json" "$actor" "$actor_digest" "$product_owner" >>"$TMP/items.jsonl" 2>/dev/null || { reason 'context unreadable'; return 1; }
   fi
 
   if [[ ! -s "$TMP/items.jsonl" ]]; then
@@ -428,13 +413,7 @@ assignment_items() {
 # assignment_input — bind the assignment and PR discussion to the same fingerprint.
 assignment_input() {
   assignment_items "$1" || return 1
-  if ! jq -ec -L "$SKILL_ROOT/_shared" 'include "review-trust";
-      select(.reviewCommentsComplete == true)
-      | [((.comments // [])[] | . + {channel: "comment"}),
-         ((.reviews // [])[] | select(.state != "PENDING") | . + {channel: "review"}),
-         ((.reviewComments // [])[] | . + {channel: "thread"})]
-      | map(select(trusted_github_comment and (.body | test("\\S"))) | {channel, id: .url, author, body})
-      | sort_by(.channel, .id, .author, .body)' "$TMP/pr.json" >"$TMP/feedback.json" ||
+  if ! "$EXTRACT" assignment-input feedback -- "$TMP/pr.json" >"$TMP/feedback.json" 2>/dev/null ||
     ! jq -Sc --slurpfile feedback "$TMP/feedback.json" '
       if $feedback[0] == [] then . else . + {pull_request_feedback: $feedback[0]} end
     ' "$TMP/items.json" >"$TMP/assignment.json"; then

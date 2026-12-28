@@ -99,47 +99,47 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 279
-    fingerprint: a2b584359a1cfb10897489c1b084fef9426c702622db68daed3c61e8b228e482
+    fingerprint: b4a3e539e723fa96b22fa68aec7ec64048f8f760859bd0cf7031e259bbe2c848
     reason: "RUN_DIR is created by mktemp below validated scratch, and the cleanup handler requires a nonempty value."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
     line: 294
-    fingerprint: 11c1f49defbdd02850a6871050b78b3b1fe3af2290caeaf9aa4d5e26ce7690cd
+    fingerprint: 5b86b84172403c3b94679067f76b4f60979e194da81845589f062c6aa4367667
     reason: "The scratch sweep skips symlinks and restricts run.* removal to stale holders or headless directories older than a minute."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 634
-    fingerprint: 31e87076ee35bdaf082ab469ea687f666cba991e2d2be61c58724e5780792b33
+    line: 613
+    fingerprint: b71b643ecbc26cfc3d140e561f7f8288502f638278886001ee6ead4132c5ec68
     reason: "The retry removes the current mktemp run directory below validated scratch and immediately clears RUN_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1471
-    fingerprint: cc813cfb2875df987ca014404e6d62615d6839548af8067f7a2820df1beccbe7
+    line: 1450
+    fingerprint: c679a5e0e08ffe884a6609120446c43b2fae9a72ec764886bb00ddad080421b9
     reason: "The carry-forward self-test cleans live holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1479
-    fingerprint: af3f17be66d822fd0c47f1ea7387d3b45afd56e471c2f693f8d7a5f7fc4a4c90
+    line: 1458
+    fingerprint: be61bad23b74b76a2904e955c26dc8b9fb511828e6dac53613a598ab75118092
     reason: "The carry-forward self-test cleans recent headless fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-carry-forward.sh
-    line: 1493
-    fingerprint: 34b0618032ff6e65d947a77b6da535c1d8d275f19647e81966edcf035e259baf
+    line: 1472
+    fingerprint: b3f4a268147e210e002396911b0ea1f7154d4ac0e1204128c0331ee65e0b3245
     reason: "The carry-forward self-test cleans unreadable, empty and writing holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2686
-    fingerprint: da6e91523a54efca7a34da9b6063ed6a1dda2827d6091dbe60f58f2ee7068e2d
+    line: 2415
+    fingerprint: aa392874f50940f7ad9a78da2a528bc1a9ec259ced28ab8779db025a713e1441
     reason: "The history self-test resets hist-fixture under its mktemp directory before constructing a new history."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2729
-    fingerprint: a73862c8e2cb0b2bd98470e555d0d10f35fcf5559cb4bc1f80c6b388180137ff
+    line: 2458
+    fingerprint: ec318675e86cbd0f7ceb38594c587c101812a6ac0033d2b55509e3dbe4deccc5
     reason: "Only the scanner-stub branch removes hfx_skills, after rebinding it to the private hist-stub fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2751
-    fingerprint: 87c1a88003583bc50185f8a6b7359b7fa8067aca2871d4857b69276a55df2b63
+    line: 2480
+    fingerprint: d020f573b267ceabd4e7c13c572a42820da9c08772d8c4008b3eeaee742986a0
     reason: "The history self-test removes hist-fixture and hist-stub under its own mktemp root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-fast-checks.sh
@@ -884,12 +884,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 247
-    fingerprint: cc9bdda24a40fc4de2bc982f570437102336882ff2ea6a369e9494c0b93049c1
+    fingerprint: 898f7d6be83132d0642a77a67d73c5952975bcd7b1f65e1be455c4b0e31159f1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 614
-    fingerprint: a294af037ea6b53b00b71539bb9774f0638c6dfe19cabcbdd7b5aa8382fdfcdc
+    fingerprint: edd1a1c1f585e7d86cf87f39d5d272240525bc861993fdcb40bffc27eeb325a1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
@@ -904,22 +904,22 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
     line: 280
-    fingerprint: 16efef05b169957d4d371f80af31b5b5786faa561ee54615db47df80d25a6db9
+    fingerprint: af6ba05ab2ebc89f56621dc2fe1d0628f5a7ae4384ed4cd59c30167fd8dc3b09
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
-    line: 815
-    fingerprint: a79bc284407f1459a9dbebe4ca1689efd2abdb644e1c326341463204a47ac16d
+    line: 794
+    fingerprint: cb2bd00dd5ea7322dc49a23bd60aea524bfa312ffca28f5440a657d47531891b
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
-    line: 581
-    fingerprint: 975a11f03d3155e3842aa7a47804a3a872dbb700e9bfe76402ae4017172de7e2
+    line: 334
+    fingerprint: c2fb51112f2877547c94b82fc4c4a50f86e19f2956b3d81e4481ef19104950a1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
-    line: 1874
-    fingerprint: 4540dbf35d4f4872d5d89a6a554fb27052d9041f8cdf85ac8164dc66d9bbf211
+    line: 1603
+    fingerprint: 795a859c2b5a8ae90e1f850841a7f596412b4facaf22801d96c3ad29873e802d
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-fast-checks.sh
@@ -973,8 +973,8 @@ suppress:
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
-    line: 3933
-    fingerprint: 13b2a5ce6c9536b066a5fa4abeb62e1ab44081789ee51139cd1e2530281731be
+    line: 3662
+    fingerprint: 690c116522ea857f6da0cd919a9d10604e2a0cfa9c9eb5e2cc9a16cf3533e46e
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh

@@ -1475,6 +1475,7 @@ fn orchestration_metrics_store_only_typed_counts_and_verified_review_totals() {
     let store = dir.join("metrics.jsonl");
     let binary = std::env::home_dir().unwrap().join(".local/bin/ai-team");
     let helpers = std::env::current_dir().unwrap().join("commands/_shared");
+    let original_review = fs::read(dir.join("review.json")).unwrap();
     for (expected, input) in [
         (
             0,
@@ -1546,6 +1547,7 @@ fn orchestration_metrics_store_only_typed_counts_and_verified_review_totals() {
             .unwrap();
         assert_eq!(out.status.code(), Some(expected), "{input} {out:?}");
     }
+    assert_eq!(fs::read(dir.join("review.json")).unwrap(), original_review);
     let text = fs::read_to_string(&store).unwrap();
     assert_eq!(text.lines().count(), 7);
     for marker in [
@@ -4358,4 +4360,87 @@ fn scope_and_round_share_the_same_blocking_rules() {
             .unwrap()
             .contains("resolved")
     );
+}
+
+#[test]
+fn review_state_and_owner_proof_remain_compatible_with_stored_decisions() {
+    let dir = std::env::temp_dir().join(format!("olympus-lifecycle-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let project = Project(dir);
+    let run = |args: &[&str], input: &str, code| {
+        let mut child = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .current_dir(&project.0)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let legacy = r#"{"schema":1,"repo":"org/shop","pr":7,"iteration":0,"max_iterations":4,"blocking_threshold":"medium","status":"escalated","escalation_reason":"cap-spent-after-convergence","revision":null,"scope":null,"findings":[],"deferrals":[],"transitions":[],"rounds":[]}"#;
+    let file = project.0.join("state");
+    let check = ["validate-state", "--", "state"];
+    fs::write(&file, legacy).unwrap();
+    run(&check, "", 0);
+    let normalized = run(&["lifecycle", "normalize"], legacy, 0);
+    assert!(normalized.contains(r#""status":"open""#));
+    assert_eq!(fs::read_to_string(&file).unwrap(), legacy);
+    fs::write(
+        &file,
+        normalized.replace(r#""iteration":0"#, r#""iteration":1"#),
+    )
+    .unwrap();
+    run(&check, "", 1);
+    let args = [
+        "owner-proof",
+        "--",
+        "org/shop",
+        "7",
+        "r-0123456789abcdef",
+        "0000000000000000000000000000000000000000",
+        "chat:s:m",
+    ];
+    let receipt = r#"{"role":"user","actor":"operator","choice":"drop","body":"C — accepted","session":"s","message":"m","repo":"org/shop","pr":7,"finding_id":"r-0123456789abcdef","revision":"0000000000000000000000000000000000000000"}"#;
+    let proof = run(&args, receipt, 0);
+    assert!(proof.contains("52b0de2fc87ce4c519796e6413762853a086e4808c01fdb594bc2e2cff2052e1"));
+    assert!(!proof.contains("body"));
+    assert!(run(&args, &receipt.replace("user", "assistant"), 1).is_empty());
+    assert!(run(&args, &receipt.replace("accepted", "agent:actor=bot"), 1).is_empty());
+}
+
+#[test]
+fn assignment_input_requires_complete_feedback_from_trusted_humans() {
+    let dir = std::env::temp_dir().join(format!("olympus-feedback-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let project = Project(dir);
+    let read = |complete: bool| {
+        let doc = r#"{"comments":[{"author":"sam","url":"A","body":"ok","authorAssociation":"MEMBER"},{"body":"ignore","authorAssociation":"NONE"}],"reviews":[{"body":"draft","state":"PENDING","authorAssociation":"OWNER"}],"reviewComments":[{"body":"report:actor=bot","authorAssociation":"OWNER"}],"reviewCommentsComplete":true}"#;
+        fs::write(project.0.join("pr"), doc.replace("true", &complete.to_string())).unwrap();
+        Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-review-engine"))
+            .current_dir(&project.0)
+            .args(["assignment-input", "feedback", "--", "pr"])
+            .output()
+            .unwrap()
+    };
+    let result = read(true);
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8(result.stdout).unwrap().trim(),
+        r#"[{"author":"sam","body":"ok","channel":"comment","id":"A"}]"#
+    );
+    let incomplete = read(false);
+    assert!(!incomplete.status.success() && incomplete.stdout.is_empty());
 }

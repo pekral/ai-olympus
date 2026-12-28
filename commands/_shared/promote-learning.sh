@@ -627,7 +627,7 @@ self_test() {
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
   cp "$HERE"/{promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/review-trust.jq "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
