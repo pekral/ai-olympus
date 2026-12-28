@@ -42,7 +42,7 @@
 #
 # Output
 #   record, collect, lookup  the one JSON line of the script they run
-#   analyze                  the report of analyze-recurrence.sh, one JSON line
+#   analyze                  the report of ai-review-engine recurrence, one JSON line
 #   stderr                   one line per problem, each prefixed with the script name
 #
 # Exit codes
@@ -161,7 +161,7 @@ cmd_collect() {
   parse_loop_args collect "$@"
   require_tools jq gh
   canonical_pull_request "$PR_URL"
-  "$HERE/collect-findings.sh" --pr-url "https://github.com/$CANONICAL_REPO/pull/$PR_NUMBER" --store "$DIR/$STORE_NAME"
+  "$HOME/.local/bin/ai-review-engine" collect-findings "$SKILL_ROOT" --pr-url "https://github.com/$CANONICAL_REPO/pull/$PR_NUMBER" --store "$DIR/$STORE_NAME"
 }
 
 cmd_analyze() {
@@ -195,7 +195,7 @@ cmd_analyze() {
 
   local rc=0
   set +e
-  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$dir/merged.jsonl" --state "$dir/state.json" ${flags[@]+"${flags[@]}"} >"$tmp/report.json"
+  "$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$dir/merged.jsonl" --state "$dir/state.json" ${flags[@]+"${flags[@]}"} >"$tmp/report.json"
   rc=$?
   set -e
   cat "$tmp/report.json"
@@ -256,8 +256,8 @@ self_test() {
   # The scripts are copied into a temporary tree, so the loader and the search can be replaced without a seam.
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/bin" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
-  cp "$HERE"/{feedback-loop,collect-findings,propose-prevention}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$HERE"/{feedback-loop,propose-prevention}.sh "$tmp/commands/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/feedback-loop.sh"
 
   # The loader returns the payload of the pull request, with the repository spelled as the URL spells it.

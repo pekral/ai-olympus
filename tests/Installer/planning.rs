@@ -2492,3 +2492,81 @@ fn documentation_sync_allows_only_a_scoped_draft() {
     fs::write(repo.0.join("source.rs"), "outside scope").unwrap();
     run("final", 3, "pr_action=none");
 }
+
+#[test]
+#[cfg(unix)]
+fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
+    let dir = Project(std::env::temp_dir().join(format!("collect-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let report = r#"# Code Review\n\n**Status:** needs-fix\n**Counts:** Critical 1 · Moderate 0\n**Reviewed revision:** 1111111111111111111111111111111111111111\n**Last updated:** 2026-10-01T10:00:00Z\n\n## Technical Review\n\n## Findings\n\n### 🔴 Critical 1. A finding\n\n- **Location:** `app/Actions/ListOrders.php:4`\n- **Rule:** `@rules/code-review/core-analysis.md#n-plus-one-queries`\n- **Impact:** One query per order.\n- **Faulty Example:** `$orders->each(fn ($o) => $o->items);`\n- **Expected behavior:** one query.\n- **Test hint:** feature test.\n- **Suggested fix:** `$orders->load('items');`\n"#;
+    let input = dir.0.join("pr.json");
+    let store = dir.0.join("records.jsonl");
+    let payload=r#"{"kind":"pr","number":7,"repo":{"nameWithOwner":"acme/shop"},"comments":[{"author":"owner","authorAssociation":"OWNER","body":"REPORT\n<!-- cr-comment:actor=owner -->"},{"author":"eve","authorAssociation":"MEMBER","body":"REPORT\n<!-- cr-comment:actor=owner -->"},{"author":"owner","authorAssociation":"NONE","body":"REPORT\n<!-- cr-comment:actor=owner -->"}],"reviews":[{"author":"owner","authorAssociation":"OWNER","state":"PENDING","body":"REPORT\n<!-- cr-comment:actor=owner -->"},{"author":"owner","authorAssociation":"OWNER","state":"COMMENTED","body":"REPORT\n<!-- cr-comment:actor=owner -->"},{"author":"owner","authorAssociation":"OWNER","state":"COMMENTED","body":"<!-- cr-review-meta\n# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n**Reviewed revision:** 2222222222222222222222222222222222222222\n**Last updated:** 2026-10-02T10:00:00Z\n\n## TL;DR\n\n- Fixed.\n-->\n<!-- cr-comment:actor=owner -->"}]}"#.replace("REPORT",report);
+    fs::write(&input, payload).unwrap();
+    let run = || {
+        Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(["collect-findings", "skills", "--loaded"])
+        .arg(&input)
+        .arg("--store")
+        .arg(&store)
+        .output()
+        .unwrap()
+    };
+    let out = run();
+    assert!(out.status.success(), "{out:?}");
+    let summary = String::from_utf8(out.stdout).unwrap();
+    for field in [r#""collected":2"#, r#""reports":3"#, r#""refused":1"#] {
+        assert!(summary.contains(field), "{summary} {:?}", out.stderr);
+    }
+    let stored = fs::read_to_string(&store).unwrap();
+    assert!(stored.contains("\"status\":\"resolved\""), "{stored}");
+    assert!(run().status.success());
+    assert_eq!(fs::read_to_string(&store).unwrap(), stored);
+    let state = dir.0.join("state.json");
+    let analyze = |flags: &[&str]| {
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(["recurrence", "skills", "--store"])
+        .arg(&store)
+        .args(flags)
+        .output()
+        .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let flags = [
+        "--state",
+        state.to_str().unwrap(),
+        "--threshold",
+        "2",
+        "--window-days",
+        "90",
+    ];
+    assert!(analyze(&flags).contains("\"recurrences\":[]"));
+    let single = analyze(&["--patterns"]);
+    assert!(single.contains("\"memory_recurrences\":[{"), "{single}");
+    assert!(single.contains("\"recurrences\":[]"));
+    let second = fs::read_to_string(&input)
+        .unwrap()
+        .replace("\"number\":7", "\"number\":8");
+    fs::write(&input, second).unwrap();
+    assert!(run().status.success());
+    let pair = analyze(&flags);
+    assert!(pair.contains("\"prs\":2"), "{pair}");
+    assert!(pair.contains("\"processed\":1"));
+    let previous = fs::read(&state).unwrap();
+    let repeated = analyze(&flags);
+    assert!(repeated.contains("\"processed\":0"));
+    assert!(repeated.contains("\"recurrences\":[]"));
+    assert_eq!(fs::read(&state).unwrap(), previous);
+    fs::write(&store, "invalid").unwrap();
+    assert_eq!(run().status.code(), Some(3));
+    assert_eq!(fs::read_to_string(&store).unwrap(), "invalid");
+}

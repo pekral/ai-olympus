@@ -43,6 +43,7 @@ function runInRepository(string $dir, string $script, string $arguments = '', st
     $input = str_replace('%HEAD%', manifestRepositoryGit($dir, 'rev-parse', 'HEAD'), $input);
     $command = match ($script) {
         'voice' => [TEST_AI_TEAM_BINARY, 'voice'],
+        'recurrence' => [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'recurrence', dirname(__DIR__, 3) . '/skills'],
         'manifest' => [TEST_AI_POLICY_BINARY, 'manifest'],
         'parallel' => [TEST_AI_ROUTER_BINARY, 'parallel'],
         default => ['bash', dirname(__DIR__, 3) . '/' . $script],
@@ -94,7 +95,7 @@ function manifestCallers(): array
     $diff = "diff --git a/src/a.php b/src/a.php\n--- a/src/a.php\n+++ b/src/a.php\n@@ -1 +1 @@\n-a\n+b\n";
 
     return [
-        'analyze-recurrence' => ['skills/_shared/analyze-recurrence.sh', '--store /dev/null', '', 'stderr', 'composer.json on'],
+        'analyze-recurrence' => ['recurrence', '--store /dev/null', '', 'stderr', 'composer.json on'],
         'classify-risk' => ['commands/_shared/classify-risk.sh', '--merge-risk --diff -', $diff, 'stdout', 'project-paths=unavailable'],
         'discover-fixers' => ['commands/_shared/discover-fixers.sh', '', '', 'stderr', 'discover-fixers.sh: composer.json on'],
         'history-scan text' => [

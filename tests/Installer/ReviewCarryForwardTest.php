@@ -82,7 +82,7 @@ test('one shared jq module defines the trust predicates, and the three scripts i
         ->toContain('def trusted_github_comment:')
         ->toContain('def trusted_jira_comment($actor; $assignee):');
 
-    foreach (['commands/_shared/collect-findings.sh', 'commands/_shared/review-state.sh', 'commands/_shared/review-carry-forward.sh'] as $path) {
+    foreach (['commands/_shared/review-state.sh', 'commands/_shared/review-carry-forward.sh'] as $path) {
         $source = reviewCarryForwardSource($path);
 
         expect($source)->toContain('include "review-trust";')

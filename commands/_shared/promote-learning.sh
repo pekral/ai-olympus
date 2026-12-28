@@ -13,7 +13,7 @@
 #   (`below-moderate`, `not-recurring`, or `unresolved`) when the gate does not hold.
 #   A candidate of type `memory` needs no human approval: it awaits `memory-write`, and krang writes the entry with
 #   `composer olympus -- memory add`. A human rejection (the proposal issue closed as not planned) still suppresses it.
-#   Every other target type keeps the recurrence thresholds of analyze-recurrence.sh.
+#   Every other target type keeps the recurrence thresholds of ai-review-engine recurrence.
 #
 #   The states, the history record, the trusted facts, and the limits are written once, in
 #   skills/code-review/references/learning-promotion.md. This header only documents the command line. Change
@@ -225,7 +225,7 @@ key_state() {
   jq -c --arg key "$2" --slurpfile h "$1/history.json" '$h[0] as $history | '"$JQ_STATE"' state_of(history_for($key))' -n
 }
 
-# patterns <tmp> <store> — the pattern report of analyze-recurrence.sh, or an empty one without a store.
+# patterns <tmp> <store> — the pattern report of ai-review-engine recurrence, or an empty one without a store.
 patterns() {
   local tmp="$1" store="$2" rc=0
   if [[ ! -f "$store" ]]; then
@@ -233,7 +233,7 @@ patterns() {
     return 0
   fi
   set +e
-  "$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$store" --patterns >"$tmp/patterns.json" 2>"$tmp/patterns.err"
+  "$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$store" --patterns >"$tmp/patterns.json" 2>"$tmp/patterns.err"
   rc=$?
   set -e
   while IFS= read -r line; do
@@ -627,7 +627,7 @@ self_test() {
   mkdir -p "$tmp/skills/_shared" "$tmp/skills/code-review-github/scripts" "$tmp/fixture"
   mkdir -p "$tmp/commands/_shared"
   cp "$HERE"/{promote-learning,propose-prevention,gate-record,project-commands}.sh "$tmp/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,analyze-recurrence.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,finding-defs.jq,review-trust.jq} "$tmp/skills/_shared/"
   script="$tmp/commands/_shared/promote-learning.sh"
   cat >"$tmp/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
@@ -956,7 +956,7 @@ EOF
   # whose key is not in the `recurrences` list of the report, which the analysis of step 4 handles once.
   second_list() {
     (cd "$proj" && "$script" status --dir "$D3") >"$tmp/status.json"
-    (cd "$proj" && "$tmp/skills/_shared/analyze-recurrence.sh" --store "$D3/merged.jsonl") >"$tmp/report.json"
+    (cd "$proj" && "$HOME/.local/bin/ai-review-engine" recurrence "$tmp/skills" --store "$D3/merged.jsonl") >"$tmp/report.json"
     jq -c --slurpfile r "$tmp/report.json" '[.patterns[] | select(.memory.eligible and .awaiting == "analysis")
       | select(.key as $k | $r[0].recurrences | any("\(.repo):\(.category):\(.cause_key)" == $k) | not) | .key]' "$tmp/status.json"
   }

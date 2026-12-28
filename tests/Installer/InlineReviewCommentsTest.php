@@ -535,7 +535,7 @@ test('the readers read a review record and a legacy cr-comment through one jq de
     $trust = inlineReviewSource('skills/_shared/review-trust.jq');
     $header = inlineReviewSource('skills/_shared/cr-header.sh');
     $readers = [
-        'commands/_shared/collect-findings.sh',
+        'commands/_shared/feedback-loop.sh',
         'commands/_shared/review-carry-forward.sh',
         'commands/_shared/code-review-github/post-inline-review.sh',
     ];
@@ -545,7 +545,7 @@ test('the readers read a review record and a legacy cr-comment through one jq de
         ->and($trust)->toContain('def newest_trusted_report:')
         ->and($header)->toContain('cr_review_meta_wrap() {')
         ->and($header)->toContain('cr_review_meta_unwrap() {')
-        ->and(inlineReviewSource($readers[0]))->toContain('JQ_REPORTS=\'include "review-trust"; [ review_reports[] | select(trusted_review) ]\'')
+        ->and(inlineReviewSource($readers[0]))->toContain('ai-review-engine" collect-findings "$SKILL_ROOT"')
         ->and(inlineReviewSource($readers[1]))->toContain('newest_trusted_report')
         ->and(inlineReviewSource($readers[2]))->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md"');
 

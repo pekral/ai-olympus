@@ -78,16 +78,6 @@ test('the self-test covers every acceptance criterion and testing scenario of th
         ->toContain('check \'no promotion command writes rules, skills, agents, codex, AGENTS.md, CLAUDE.md, or the project memory\'')
         ->toContain('check \'no promotion command creates a commit, a push, or a merge: HEAD is unchanged\'');
 
-    expect(promotionFile('skills/_shared/analyze-recurrence.sh'))
-        ->toContain('check \'three learnings of one class are one eligible pattern whose evidence names all three\'')
-        ->toContain('check \'two occurrences with a threshold of three give no eligible pattern\'')
-        ->toContain('check \'three records of one pull request are one distinct task and no eligible pattern\'')
-        ->toContain('check \'the confidence is the share of resolved records and gates the pattern\'')
-        ->toContain('check \'rewording the text of a learning changes neither its key nor its evidence\'')
-        ->toContain('check \'peer reports in one pull request do not make a Moderate memory candidate\'')
-        ->toContain('check \'a one-off Moderate does not make a memory candidate\'')
-        ->toContain('check \'a finding below Moderate does not make a memory candidate\'');
-
     expect(promotionFile('commands/_shared/propose-prevention.sh'))
         ->toContain('check \'the proposal names the target type, path, change, and the existing knowledge checked\'')
         ->toContain('check "a candidate can be promoted into the target type ${kind%%:*}"')
@@ -130,10 +120,6 @@ test('the self-test proves every item of the security plan', function (): void {
         ->toContain('run \'a pull request that closes a copy of the proposal by an author without write access is not a promotion\' 4')
         ->toContain('run \'a pull request that does not change the target file is not a promotion\' 4')
         ->toContain('check \'a pull request merged by rebase whose target change is not in its last commit promotes the candidate\'');
-
-    expect(promotionFile('skills/_shared/analyze-recurrence.sh'))
-        ->toContain('check \'the default-branch manifest sets the promotion thresholds and a lower working-tree value does not govern\'')
-        ->toContain('check \'a promotion threshold below 2 is ignored and the script says so\'');
 
     expect(promotionFile('commands/_shared/propose-prevention.sh'))
         ->toContain('check "a target path outside the knowledge root of its type is refused: ${bad#*:}"')
@@ -186,7 +172,7 @@ test('no promotion command writes a tracker, a label, a commit, a push, or a mer
         ->toContain('LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"')
         ->toContain('. "$HERE/gate-record.sh"')
         ->toContain('gate_scratch_path --dir "$1" "$1/promotion.jsonl" "$1/merged.jsonl"')
-        ->toContain('"$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$store" --patterns')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$store" --patterns')
         ->toContain(
             '"$HERE/propose-prevention.sh" --report "$TMP/report.json" --store "$dir/merged.jsonl" --analysis "$TMP/effective.json" --out "$out"',
         )
@@ -267,9 +253,9 @@ test('the three thresholds are documented in the manifest table of the rule and 
         ->toContain('| `promotion.min-confidence` | int |');
 
     expect(promotionFile('docs/installation.md'))
-        ->toContain('| `promotion.min-occurrences` | `analyze-recurrence.sh --patterns`, `promote-learning.sh` |')
-        ->toContain('| `promotion.min-distinct-tasks` | `analyze-recurrence.sh --patterns`, `promote-learning.sh` |')
-        ->toContain('| `promotion.min-confidence` | `analyze-recurrence.sh --patterns`, `promote-learning.sh` |');
+        ->toContain('| `promotion.min-occurrences` | `ai-review-engine recurrence <skills> --patterns`, `promote-learning.sh` |')
+        ->toContain('| `promotion.min-distinct-tasks` | `ai-review-engine recurrence <skills> --patterns`, `promote-learning.sh` |')
+        ->toContain('| `promotion.min-confidence` | `ai-review-engine recurrence <skills> --patterns`, `promote-learning.sh` |');
 });
 
 test('filing a promotion proposal reuses the consent row of the feedback run, and a human keeps every decision', function (): void {
@@ -303,7 +289,6 @@ test(
         expect($contract)->not->toContain('docs/memory/PROJECT_MEMORY.md `');
 
         $selfTests = promotionFile('commands/_shared/promote-learning.sh')
-            . promotionFile('skills/_shared/analyze-recurrence.sh')
             . promotionFile('commands/_shared/propose-prevention.sh');
 
         foreach ([
@@ -315,11 +300,6 @@ test(
             'a memory candidate needs no approval and the refusal says so',
             'a pull request never promotes a memory candidate and the refusal names krang',
             'the Markdown memory file is no write target of the lifecycle',
-            'a recurring Moderate class is eligible for the memory target with distinct pull request evidence',
-            'peer reports in one pull request do not make a Moderate memory candidate',
-            'a one-off Moderate does not make a memory candidate',
-            'a finding below Moderate does not make a memory candidate',
-            'one resolved Critical record is a memory candidate at its first occurrence and no candidate for the other targets',
             'a recurring Moderate class still gives a proposal that names the recurring defect class',
         ] as $name) {
             expect($selfTests)->toContain($name);
