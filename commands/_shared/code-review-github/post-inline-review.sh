@@ -1274,7 +1274,7 @@ cmd_post() {
      jq -e 'any(.[]; .security_assessment != null or .disposition != null or .s1 != null or .s2 != null or .s3 != null)' "$TMP_ROOT/public-findings.json" >/dev/null; then
     bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/typed.jsonl" ||
       die 1 'the canonical finding record could not be extracted'
-    bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$TMP_ROOT/typed.jsonl" >/dev/null ||
+    "$HOME/.local/bin/ai-review-engine" validate-records -- "$TMP_ROOT/typed.jsonl" >/dev/null ||
       die 1 'the canonical finding record failed schema validation'
     jq -e --slurpfile records "$TMP_ROOT/typed.jsonl" --arg head "$commit" '
       def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
@@ -1781,7 +1781,7 @@ MD
     if grep -Fq '**(security):** Copied step' "$tmp/typed-visible.md"; then return 1; fi
     if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
     bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
-    bash "$SKILL_ROOT/_shared/extract-findings.sh" --validate "$tmp/typed-records.jsonl" >/dev/null
+    "$HOME/.local/bin/ai-review-engine" validate-records -- "$tmp/typed-records.jsonl" >/dev/null
     jq -es --argjson expected "$f_typed" --arg rev "$sha" '
       def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
       length == 1 and (.[0] | .schema == 2 and .severity == "medium" and .security == false and .revision == $rev and fields == ($expected | fields))

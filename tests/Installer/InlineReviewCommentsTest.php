@@ -535,7 +535,6 @@ test('the readers read a review record and a legacy cr-comment through one jq de
     $trust = inlineReviewSource('skills/_shared/review-trust.jq');
     $header = inlineReviewSource('skills/_shared/cr-header.sh');
     $readers = [
-        'commands/_shared/feedback-loop.sh',
         'commands/_shared/review-carry-forward.sh',
         'commands/_shared/code-review-github/post-inline-review.sh',
     ];
@@ -545,9 +544,8 @@ test('the readers read a review record and a legacy cr-comment through one jq de
         ->and($trust)->toContain('def newest_trusted_report:')
         ->and($header)->toContain('cr_review_meta_wrap() {')
         ->and($header)->toContain('cr_review_meta_unwrap() {')
-        ->and(inlineReviewSource($readers[0]))->toContain('ai-review-engine" collect-findings "$SKILL_ROOT"')
-        ->and(inlineReviewSource($readers[1]))->toContain('newest_trusted_report')
-        ->and(inlineReviewSource($readers[2]))->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md"');
+        ->and(inlineReviewSource($readers[0]))->toContain('newest_trusted_report')
+        ->and(inlineReviewSource($readers[1]))->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md"');
 
     foreach ($readers as $script) {
         expect(inlineReviewSource($script))->not->toContain('include "review-trust"; [(.comments // [])[] | select(trusted_review)]');
@@ -555,10 +553,9 @@ test('the readers read a review record and a legacy cr-comment through one jq de
 
     // The hidden record is encoded by cr-header.sh only. The one `&amp;` of the publisher is the visible encoder `inert`,
     // which never touches the record.
-    $publisher = inlineReviewSource($readers[2]);
+    $publisher = inlineReviewSource($readers[1]);
 
     expect(inlineReviewSource($readers[0]))->not->toContain('&amp;')
-        ->and(inlineReviewSource($readers[1]))->not->toContain('&amp;')
         ->and(substr_count($publisher, 'gsub("&"; "&amp;")'))->toBe(1)
         ->and($publisher)->toContain('def inert_text: gsub("&"; "&amp;")')
         ->and($publisher)->toContain('def inert: printable')

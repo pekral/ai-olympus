@@ -29,88 +29,6 @@ function feedbackFile(string $relativePath): string
     return packageSource($relativePath);
 }
 
-test('the loop script is shipped, executable, self-testing, and run by the build', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/commands/_shared/feedback-loop.sh';
-
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
-
-    expect((string) file_get_contents($script))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('if [[ "${1:-}" == \'--self-test\' ]]; then');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(implode(' ', $composer['scripts']['shell-self-tests']))->toContain(' commands/_shared/feedback-loop.sh ');
-});
-
-test('the self-test covers recording, collecting, analysing, the lookup, and the refusals', function (): void {
-    $script = feedbackFile('commands/_shared/feedback-loop.sh');
-
-    expect($script)
-        // The canonical repository: one spelling, one store, one record.
-        ->toContain('check \'the record carries the canonical repository, whatever the URL spells\'')
-        ->toContain('check \'the store of the pull request is named after the lower-cased canonical repository\'')
-        ->toContain('check \'a renamed repository and a different spelling write one store and one record\'')
-        ->toContain('check \'the collected record carries the canonical repository\'')
-        ->toContain('run_case \'a repository that GitHub does not know is refused\' 3')
-        ->toContain('check \'an unresolved repository writes no store\'')
-        // The records stay data, and a round counts once.
-        ->toContain('check \'instruction-like report text is stored as data and never executed\'')
-        ->toContain('check \'recording the same round again leaves the store identical\'')
-        ->toContain('check \'a refused round leaves the store identical\'')
-        ->toContain('check \'collecting again leaves the store identical\'')
-        ->toContain('check \'the directory is owner-only\'')
-        // The analysis merges the stores of every pull request.
-        ->toContain('check \'the same cause in two pull requests is one recurrence of the canonical repository\'')
-        ->toContain('check \'the merged store holds every record once\'')
-        ->toContain('check \'a second run over unchanged records reports no recurrence\'')
-        ->toContain('check \'a flag reaches the analysis\'')
-        ->toContain('run_case \'a malformed store is refused\' 3')
-        ->toContain('check \'the work files of a run are removed\'')
-        // The lookup reads every page and refuses a search that hides the proposal.
-        ->toContain('check \'a proposal on the second page is found\'')
-        ->toContain('check \'the search is scoped to the repository of the key and to issues\'')
-        ->toContain('run_case \'a search that GitHub cut short is refused\' 3')
-        ->toContain('check \'a cut search does not allow a second issue\'')
-        ->toContain('run_case \'a failed search is refused\' 3')
-        // Usage and links.
-        ->toContain('run_case \'an issue URL is a usage error\' 1')
-        ->toContain('run_case \'a pull request URL with trailing text is a usage error\' 1')
-        ->toContain('run_case \'an owner that starts with a hyphen is a usage error\' 1')
-        ->toContain('run_case \'a directory that is a symbolic link is refused\' 3');
-});
-
-test('the loop script reuses the earlier scripts, reads no network of its own, and names no platform path', function (): void {
-    $script = feedbackFile('commands/_shared/feedback-loop.sh');
-
-    expect($script)
-        ->toContain('gh repo view "$owner/$name" --json nameWithOwner')
-        ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --repo "$CANONICAL_REPO" --pr "$PR_NUMBER" --input "$INPUT" --store "$DIR/$STORE_NAME"')
-        ->toContain('"$HOME/.local/bin/ai-review-engine" collect-findings "$SKILL_ROOT" --pr-url "https://github.com/$CANONICAL_REPO/pull/$PR_NUMBER" --store "$DIR/$STORE_NAME"')
-        ->toContain('"$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$dir/merged.jsonl" --state "$dir/state.json"')
-        ->toContain('"$HERE/propose-prevention.sh" --find --key "$key" --results "$tmp/results.json"')
-        ->toContain('gh api -X GET search/issues --paginate');
-
-    // The store check, the report parser, and the fingerprint stay in the earlier scripts. One needle per call:
-    // a negated toContain with several needles passes when any one of them is absent.
-    $code = preg_replace('/^\s*#.*$/m', '', $script) ?? '';
-    $selfTestStart = strpos($code, 'self_test() {');
-
-    expect($selfTestStart)->not->toBeFalse();
-
-    $production = substr($code, 0, (int) $selfTestStart);
-
-    $forbidden = ['curl', 'wget', 'eval ', 'bash -c', 'finding-fingerprint', 'sha256sum', 'shasum', 'git '];
-
-    foreach ([...$forbidden, '.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
-        expect($production)->not->toContain($needle);
-    }
-});
-
 test('the lookup refuses a result of another repository and the proposal contract says so', function (): void {
     $script = feedbackFile('commands/_shared/propose-prevention.sh');
 
@@ -121,7 +39,7 @@ test('the lookup refuses a result of another repository and the proposal contrac
 
     expect(workflowWithWorkContract('prevention-proposal', 'skills/code-review/references/prevention-proposal.md'))
         ->toContain('and its URL belongs to the repository of the key (compared without regard to case).')
-        ->toContain('3. Run `<commands>/_shared/feedback-loop.sh lookup --key <key>`.')
+        ->toContain('3. Run `~/.local/bin/ai-team feedback <skills> lookup --key <key>`.')
         ->toContain('The number of proposals in the repository therefore never blocks the lookup.');
 });
 
@@ -181,7 +99,7 @@ test('the earlier contracts hand their open points to the wiring contract', func
     expect($proposal)->not->toContain('belongs to the wiring phase (#189)');
 
     expect(feedbackFile('skills/code-review/references/finding-records.md'))
-        ->toContain('Phase 4 wires those steps: `<commands>/_shared/feedback-loop.sh` runs the extractor');
+        ->toContain('Phase 4 wires those steps: `~/.local/bin/ai-team feedback <skills>` runs the extractor');
 });
 
 test('leonardo records each round on instruction, writes the analysis file in a third mode, and stays read-only', function (): void {
@@ -200,7 +118,7 @@ test('leonardo records each round on instruction, writes the analysis file in a 
         ->toContain('`Feedback analysis done` (feedback analysis mode)')
         ->toContain('Record each bound round and the published report for the feedback loop')
         ->toContain('The recording is best effort and gates nothing.')
-        ->toContain('run `<commands>/_shared/feedback-loop.sh` (`record` and `collect`) only as')
+        ->toContain('run `~/.local/bin/ai-team feedback <skills>` (`record` and `collect`) only as')
         ->toContain('write the one analysis file the dispatch names under that directory with `cat >`')
         ->toContain('disallowedTools: Write, Edit');
 

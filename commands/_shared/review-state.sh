@@ -682,7 +682,7 @@ validate_state() {
   fi
   if [[ -z "$problems" ]]; then
     jq -c '.findings[]' "$file" >"$findings"
-    if [[ -s "$findings" ]] && ! problems="$("$SKILL_ROOT/_shared/extract-findings.sh" --validate "$findings" 2>&1 >/dev/null)"; then
+    if [[ -s "$findings" ]] && ! problems="$("$HOME/.local/bin/ai-review-engine" validate-records -- "$findings" 2>&1 >/dev/null)"; then
       fail 3 "the finding validator refused the state: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$problems")"
     fi
   fi

@@ -144,144 +144,6 @@ def norm_time:
         end
     end;
 
-# Every problem one record has against the schema; an empty array means the record is valid.
-def record_errors:
-  . as $r
-  | if ($r | type) != "object" then ["not a JSON object"] else
-    ["schema", "id", "repo", "pr", "revision", "time", "severity", "category", "cause_key", "fingerprint",
-     "subsystem", "cause_hypothesis", "reproducer", "expected_behavior", "proposed_fix", "disposition", "status"] as $keys
-    | [
-        (($r | keys) - $keys | .[] | "unknown key \(.)"),
-        ($keys - ($r | keys) | .[] | "missing key \(.)"),
-        (if $r.schema == 1 then empty else "schema must be 1" end),
-        (if isstr($r.id; "^f-[0-9a-f]{16}$") then empty else "id must be f- followed by 16 hex digits" end),
-        (if isstr($r.repo; "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") then empty else "repo must be owner/name" end),
-        (if ($r.pr | type) == "number" and ($r.pr | floor) == $r.pr and $r.pr > 0 then empty else "pr must be a positive integer" end),
-        (if isstr($r.revision; "^[0-9a-f]{7,64}$") then empty else "revision must be a lowercase commit SHA" end),
-        (if isstr($r.time; "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$") then
-           (if (try ($r.time | fromdateiso8601) catch null) != null then empty else "time is not a valid date and time" end)
-         else "time must be UTC ISO-8601 with a trailing Z" end),
-        (if ($r.severity == "critical" or $r.severity == "moderate") then empty else "severity must be critical or moderate" end),
-        (if isstr($r.category; "^[a-z0-9_./-]+$") then empty else "category must match [a-z0-9_./-]+" end),
-        (if isstr($r.cause_key; "^[a-z0-9-]+$") then empty else "cause_key must match [a-z0-9-]+" end),
-        (if isstr($r.fingerprint; "^[0-9a-f]{16}$") then empty else "fingerprint must be 16 hex digits" end),
-        (if isstr($r.subsystem; "^[a-z0-9_./@+-]+$") then empty else "subsystem must match [a-z0-9_./@+-]+" end),
-        (if isstr($r.cause_hypothesis; "\\S") then empty else "cause_hypothesis must be a non-empty string" end),
-        (if isstr($r.reproducer; "\\S") then empty else "reproducer must be a non-empty string" end),
-        (if isstr($r.expected_behavior; "\\S") then empty else "expected_behavior must be a non-empty string" end),
-        (if isstr($r.proposed_fix; "\\S") then empty else "proposed_fix must be a non-empty string" end),
-        (if ($r.disposition == "confirmed" or $r.disposition == "deferred") then empty else "disposition must be confirmed or deferred" end),
-        (if ($r.status == "open" or $r.status == "resolved") then empty else "status must be open or resolved" end)
-      ]
-    end;
-
-# Every problem a record list has: each record against the schema, and a repeated id.
-def store_errors:
-  [ to_entries[] | .key as $i | .value | record_errors[] | "record \($i + 1): \(.)" ]
-  + [ group_by(.id?)[] | select(length > 1) | "duplicate id \(.[0].id)" ];
-
-# A text field of a review-loop record: non-empty, capped, and free of control characters.
-def textok($v): isstr($v; "\\S") and ($v | length) <= 4000 and ($v | test("[\\x00-\\x08\\x0b-\\x1f\\x7f]") | not);
-
-# A typed S1-S3 assessment retains both the result and the evidence that supports it.
-def assessment_condition_errors($name; $condition):
-  if ($condition | type) != "object" then ["\($name) must be an object"] else
-    [
-      (($condition | keys) - ["result", "evidence"] | .[] | "\($name) has unknown key \(.)"),
-      (["result", "evidence"] - ($condition | keys) | .[] | "\($name) is missing key \(.)"),
-      (if ($condition.result | IN("met", "unknown", "not-met")) then empty else "\($name).result must be met, unknown, or not-met" end),
-      (if $condition.result == "unknown" then
-         (if $condition.evidence == null or textok($condition.evidence) then empty else "\($name).evidence must be null or valid text" end)
-       elif textok($condition.evidence) then empty else "\($name).evidence is required when the result is met or not-met" end)
-    ]
-  end;
-
-# Security assessment fields are all-or-nothing. Legacy records can omit the whole group, but a record that
-# carries any member must keep the typed evidence and the independent review provenance together.
-def security_assessment_errors:
-  . as $r
-  | ["splinter_provenance", "security_assessment", "s1", "s2", "s3"] as $keys
-  | [$keys[] | . as $key | select($r | has($key))] as $present
-  | if ($present | length) == 0 then []
-    elif ($view_origins | (has("raised") and has("other")) | not) then ["the command-owned review provenance mapping is unavailable"]
-    elif $present == ["splinter_provenance"] and $r.splinter_provenance == $view_origins.other and $r.security == false then []
-    elif ($present | length) != ($keys | length) then
-      ["security assessment fields must be present together; missing \(($keys - $present) | join(", "))"]
-    else
-      ($r.s1.result == "met" or $r.s2.result == "met" or $r.s3.result == "met") as $has_met
-       | ($r.s1.result == "not-met" and $r.s2.result == "not-met" and $r.s3.result == "not-met") as $all_not_met
-       | [
-           (if $r.splinter_provenance | IN($view_origins.raised, $view_origins.inline, $view_origins.other) and type == "string" then empty else "invalid independent review provenance" end),
-           (if $r.security_assessment | IN("met", "unknown", "not-met") then empty else "security_assessment must be met, unknown, or not-met" end),
-           assessment_condition_errors("s1"; $r.s1)[],
-           assessment_condition_errors("s2"; $r.s2)[],
-           assessment_condition_errors("s3"; $r.s3)[],
-           (if $r.security_assessment == "not-met" and ($r.security or ($all_not_met | not))
-            then "not-met requires a non-security record with S1, S2, and S3 all not-met" else empty end),
-           (if $all_not_met and $r.security_assessment != "not-met"
-            then "S1, S2, and S3 all not-met require security_assessment not-met" else empty end),
-           (if $has_met and ($r.security_assessment != "met" or ($r.security | not))
-            then "a met S1-S3 condition requires security true and security_assessment met" else empty end),
-           (if $r.security_assessment == "met" and ($r.security | not)
-            then "security_assessment met requires security true" else empty end)
-         ]
-    end;
-
-# Every problem one review-loop record (schema 2) has; an empty array means the record is valid.
-def round_record_errors:
-  . as $r
-  | if ($r | type) != "object" then ["not a JSON object"] else
-    ["schema", "finding_id", "repo", "pr", "revision", "time", "category", "cause_key", "severity", "security",
-     "file", "line", "description", "impact", "evidence", "recommendation", "status"] as $keys
-    | [
-        (($r | keys) - $keys - ["reports", "provenance", "disposition", "splinter_provenance", "security_assessment", "s1", "s2", "s3"] | .[] | "unknown key \(.)"),
-        ($keys - ($r | keys) | .[] | "missing key \(.)"),
-        (if $r.schema == 2 then empty else "schema must be 2" end),
-        # The findings one record merges; a record an older version wrote has none.
-        (if ($r | has("reports") | not) or (($r.reports | type) == "number" and ($r.reports | floor) == $r.reports and $r.reports >= 1) then empty
-         else "reports must be a positive integer" end),
-        # Whether the defect predates the pull request; a record an older version wrote has none.
-        (if ($r | has("provenance") | not) or ($r.provenance | IN(null, "regression", "pre-existing")) then empty
-         else "provenance must be null, regression, or pre-existing" end),
-        (if isstr($r.finding_id; "^r-[0-9a-f]{16}$") then empty else "finding_id must be r- followed by 16 hex digits" end),
-        (if isstr($r.repo; "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") then empty else "repo must be owner/name" end),
-        (if ($r.pr | type) == "number" and ($r.pr | floor) == $r.pr and $r.pr > 0 then empty else "pr must be a positive integer" end),
-        (if isstr($r.revision; "^[0-9a-f]{7,64}$") then empty else "revision must be a lowercase commit SHA" end),
-        (if isstr($r.time; "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$") then
-           (if (try ($r.time | fromdateiso8601) catch null) != null then empty else "time is not a valid date and time" end)
-         else "time must be UTC ISO-8601 with a trailing Z" end),
-        (if isstr($r.category; "^[a-z0-9_./-]+$") then empty else "category must match [a-z0-9_./-]+" end),
-        (if isstr($r.cause_key; "^[a-z0-9-]+$") then empty else "cause_key must match [a-z0-9-]+" end),
-        (if ($r.severity | severity_rank) > 0 then empty else "severity must be critical, high, medium, or low" end),
-        (if ($r.security | type) == "boolean" then empty else "security must be true or false" end),
-        security_assessment_errors[],
-        (if ($r | has("disposition") | not) then empty
-         elif ($r.disposition | type == "object" and keys == ["finding_id","kind","reason","source_revision","url"])
-           and $r.disposition.kind == "follow-up" and $r.disposition.finding_id == $r.finding_id
-           and $r.disposition.source_revision == $r.revision and $r.severity != "critical" and $r.security == false
-           and $r.security_assessment == "not-met" and textok($r.disposition.reason)
-           and isstr($r.disposition.url; "^https://[^[:space:]]+$") then empty else "invalid filed disposition" end),
-        (if isstr($r.file; "^[A-Za-z0-9_./@+-]{1,300}$") then empty else "file must be a path of at most 300 characters" end),
-        (if $r.line == null or (($r.line | type) == "number" and ($r.line | floor) == $r.line and $r.line > 0) then empty
-         else "line must be null or a positive integer" end),
-        (if textok($r.description) then empty else "description must be a non-empty text of at most 4000 characters" end),
-        (if textok($r.impact) then empty else "impact must be a non-empty text of at most 4000 characters" end),
-        (if $r.evidence == null or textok($r.evidence) then empty else "evidence must be null or a non-empty text of at most 4000 characters" end),
-        (if textok($r.recommendation) then empty else "recommendation must be a non-empty text of at most 4000 characters" end),
-        (if ($r.status | status_rank) > 0 then empty else "status must be new, confirmed, resolved, dismissed, known, or needs-verification" end),
-        (if $r.status == "dismissed" and $r.security == true then "a security finding (S1-S3) is never dismissed" else empty end),
-        (if ($r.status == "new" or $r.status == "confirmed") and $r.evidence == null then "status \($r.status) needs evidence" else empty end)
-      ]
-    end;
-
-# Every problem a record file has. A file holds records of one schema, each checked against that schema.
-def file_errors:
-  if length == 0 then []
-  elif (map(if type == "object" then .schema else null end) | unique | length) > 1 then ["the file mixes record schemas"]
-  elif (.[0] | type) == "object" and .[0].schema == 2 then
-    [ to_entries[] | .key as $i | .value | round_record_errors[] | "record \($i + 1): \(.)" ]
-    + [ group_by(.finding_id?)[] | select(length > 1) | "duplicate finding_id \(.[0].finding_id)" ]
-  else store_errors end;
 EOF
 
 # Stage A: read the report as lines and return {revision, time, deferrals, errors, findings}. The report is data
@@ -590,29 +452,9 @@ IFS= read -r -d '' JQ_MERGE <<'EOF' || true
    resolved: ([ range(0; $old | length) as $i | select($old[$i].status == "open" and $kept[$i].status == "resolved") ] | length)}
 EOF
 
-# validate_store <file> — print the problems with a record store (schema 1, one per line). Silent when valid.
-validate_store() {
-  record_jq -n -r "$JQ_COMMON"' [inputs] | store_errors[]' "$1" 2>&1 || true
-}
-
-# validate_file <file> — print the problems with a record file of either schema (one per line). Silent when valid.
-validate_file() {
-  record_jq -n -r "$JQ_COMMON"' [inputs] | file_errors[]' "$1" 2>&1 || true
-}
-
 cmd_validate() {
-  local file="${1:-}" problems count
-  [[ -n "$file" ]] || die_usage '--validate needs a file'
-  [[ -f "$file" ]] || fail_input "record file not found: $(safe_display "$file")"
-  problems="$(validate_file "$file")"
-  if [[ -n "$problems" ]]; then
-    while IFS= read -r line; do
-      echo "$PROG: $(safe_display "$file"): $(safe_display "$line")" >&2
-    done <<<"$problems"
-    exit 3
-  fi
-  count="$(jq -n '[inputs] | length' "$file")"
-  printf '{"valid":true,"records":%s}\n' "$count"
+  [[ -n "${1:-}" ]] || die_usage '--validate needs a file'
+  "$HOME/.local/bin/ai-review-engine" validate-records -- "$1"
 }
 
 # read_report <file|-> <dir> — read one review report and write the parse to <dir>/parsed.json. Exit 3 when
@@ -737,14 +579,7 @@ cmd_extract() {
     "$JQ_BUILD" "$tmp/parsed.json" >"$tmp/new.json"
 
   # The records built here must satisfy the schema before they leave the script.
-  local problems
-  problems="$(record_jq -r "$JQ_COMMON"' store_errors[]' "$tmp/new.json")"
-  if [[ -n "$problems" ]]; then
-    while IFS= read -r line; do
-      echo "$PROG: $(safe_display "$line")" >&2
-    done <<<"$problems"
-    exit 3
-  fi
+  "$HOME/.local/bin/ai-review-engine" validate-records --array --history -- "$tmp/new.json" >/dev/null || exit 3
 
   if [[ -z "$store" ]]; then
     jq -c '.[]' "$tmp/new.json"
@@ -755,13 +590,7 @@ cmd_extract() {
   [[ -d "$(dirname "$store")" ]] || fail_input "record store directory does not exist: $(safe_display "$(dirname "$store")")"
   if [[ -e "$store" ]]; then
     [[ -f "$store" ]] || fail_input "record store is not a regular file: $(safe_display "$store")"
-    problems="$(validate_store "$store")"
-    if [[ -n "$problems" ]]; then
-      while IFS= read -r line; do
-        echo "$PROG: record store $(safe_display "$store"): $(safe_display "$line")" >&2
-      done <<<"$problems"
-      exit 3
-    fi
+    "$HOME/.local/bin/ai-review-engine" validate-records --history -- "$store" >/dev/null || exit 3
     jq -n -c '[inputs]' "$store" >"$tmp/old.json"
   else
     printf '[]\n' >"$tmp/old.json"
@@ -843,14 +672,7 @@ cmd_round() {
     --arg time "$(jq -r '.time' "$tmp/parsed.json")" --argjson ids "$ids" \
     "$JQ_COMMON"$'\n'"$JQ_ROUND" "$tmp/parsed.json" >"$tmp/round.json"
 
-  local problems
-  problems="$(record_jq -r "$JQ_COMMON"' file_errors[]' "$tmp/round.json")"
-  if [[ -n "$problems" ]]; then
-    while IFS= read -r line; do
-      echo "$PROG: $(safe_display "$line")" >&2
-    done <<<"$problems"
-    exit 3
-  fi
+  "$HOME/.local/bin/ai-review-engine" validate-records --array -- "$tmp/round.json" >/dev/null || exit 3
   jq -c '.[]' "$tmp/round.json"
 }
 
@@ -1401,8 +1223,8 @@ self_test_checks() {
   check 'round: a finding raised by another reviewer has no security-view provenance' "$(jq -e --arg origin "not-$view_one" '.security == false and .splinter_provenance == $origin' "$tmp/q13.out" >/dev/null && echo 0 || echo 1)"
   jq -c '.status = "known"' "$tmp/q13.out" >"$tmp/known-non-attribution.jsonl"
   run_case 'round: a known ordinary non-security Moderate still passes --validate' 0 no -- --validate "$tmp/known-non-attribution.jsonl"
-  # An isolated HOME has no installed roster. Keep findings pending verification.
-  mkdir -p "$tmp/no-team"
+  mkdir -p "$tmp/no-team/.local/bin"
+  ln -s "$HOME/.local/bin/ai-review-engine" "$tmp/no-team/.local/bin/ai-review-engine"
   HOME="$tmp/no-team" "$HERE/$PROG" --round --repo acme/shop --pr 7 --input "$tmp/q13.md" >"$tmp/q14.out"
   check 'round: unavailable roster attribution remains ungraded and requires reassessment' "$(jq -e '.security == false and .status == "needs-verification" and (has("splinter_provenance") | not) and (has("security_assessment") | not)' "$tmp/q14.out" >/dev/null && echo 0 || echo 1)"
 

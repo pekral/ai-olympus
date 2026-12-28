@@ -2593,3 +2593,135 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
     assert_eq!(run().status.code(), Some(3));
     assert_eq!(fs::read_to_string(&store).unwrap(), "invalid");
 }
+
+#[cfg(unix)]
+#[test]
+fn feedback_reuses_the_canonical_store_and_refuses_incomplete_searches() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Project(std::env::temp_dir().join(format!("feedback-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let source = dir.0.join("gh.rs");
+    fs::write(&source,r##"
+fn main() {
+    let args:Vec<_>=std::env::args().skip(1).collect();
+    if args==["repo","view","old/name","--json","nameWithOwner","--jq",".nameWithOwner"] {
+        println!("Acme/Shop");
+    } else {
+        assert_eq!(&args[..5],["api","-X","GET","search/issues","--paginate"]);
+        assert!(args.contains(&"q=repo:Acme/Shop is:issue in:body \"prevention-proposal\"".to_string()));
+        print!("{}", std::env::var("PAGES").unwrap());
+    }
+}
+"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(dir.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let store = dir.0.join("records");
+    let run = |args: &[&str], pages: &str| {
+        Command::new(&team)
+            .args(["feedback", "skills"])
+            .args(args)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.0.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PAGES", pages)
+            .output()
+            .unwrap()
+    };
+    let lookup = ["lookup", "--key", "Acme/Shop:quality:repeat"];
+    let first = r#"{"total_count":2,"incomplete_results":false,"items":[{"number":1}]}"#;
+    let second = r#"{"total_count":2,"incomplete_results":false,"items":[{"number":2,"html_url":"https://github.com/Acme/Shop/issues/2","state":"open","author_association":"OWNER","body":"<!-- prevention-proposal:key=Acme/Shop:quality:repeat -->"}]}"#;
+    for pages in [
+        first.to_string(),
+        format!("{first}{first}"),
+        format!("{first}{}", second.replace("false", "true")),
+    ] {
+        let out = run(&lookup, &pages);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert!(out.stdout.is_empty());
+    }
+    let out = run(&lookup, &format!("{first}{second}"));
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains(r#""action":"update""#)
+    );
+    let input = dir.0.join("report.md");
+    fs::write(&input, "# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n**Reviewed revision:** 1111111111111111111111111111111111111111\n**Last updated:** 2026-10-01T10:00:00Z\n\n## Technical Review\n\n## Findings\n\nNo findings.\n").unwrap();
+    let path = store.to_str().unwrap();
+    let out = run(
+        &[
+            "record",
+            "--dir",
+            path,
+            "--pr-url",
+            "https://github.com/old/name/pull/7",
+            "--input",
+            input.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        fs::metadata(&store).unwrap().permissions().mode() & 0o077,
+        0
+    );
+    let pr = store.join("pr-acme--shop--7.jsonl");
+    assert!(pr.is_file());
+    let analyze = ["analyze", "--dir", path];
+    let out = run(&analyze, "");
+    assert!(out.status.success(), "{out:?}");
+    let report = store.join("report.json");
+    assert_eq!(fs::read(&report).unwrap(), out.stdout);
+    fs::write(pr, "invalid").unwrap();
+    assert_eq!(run(&analyze, "").status.code(), Some(3));
+    assert_eq!(fs::read(report).unwrap(), out.stdout);
+}
+
+#[test]
+fn validate_round_security_before_reusing_evidence() {
+    let dir = Project(std::env::temp_dir().join(format!("round-security-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("round.jsonl");
+    let row = r#"{"schema":2,"finding_id":"r-0123456789abcdef","repo":"acme/shop","pr":7.0,"revision":"abcdef0","time":"2026-01-02T03:04:05Z","severity":"medium","category":"quality","cause_key":"repeat","file":"a.rs","line":2,"description":"review","impact":"block","evidence":"proof","recommendation":"fix","security":true,"status":"confirmed","security_assessment":"met","splinter_provenance":"splinter","s1":{"result":"met","evidence":"guard"},"s2":{"result":"unknown","evidence":null},"s3":{"result":"not-met","evidence":"checked"}}"#;
+    let run = |data: &str, flags: &[&str]| {
+        fs::write(&file, data).unwrap();
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .arg("validate-records")
+        .args(flags)
+        .arg("--")
+        .arg(&file)
+        .output()
+        .unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), data);
+        out
+    };
+    let valid = run(row, &[]);
+    assert!(valid.status.success(), "{valid:?}");
+    assert_eq!(valid.stdout, b"{\"valid\":true,\"records\":1}\n");
+    assert_eq!(run(row, &["--history"]).status.code(), Some(3));
+    for data in [
+        format!("{row}\n{row}\n"),
+        row.replace("confirmed", "dismissed"),
+        row.replace("\"guard\"", "null"),
+        row.replace("\"splinter\"", "\"unknown\""),
+        row.replace("\"security\":true", "\"security\":false"),
+    ] {
+        let out = run(&data, &[]);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert!(out.stdout.is_empty());
+    }
+}
