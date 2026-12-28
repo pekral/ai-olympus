@@ -1,0 +1,241 @@
+use super::*;
+
+fn read(path: &str) -> String {
+    fs::read_to_string(root().join(path)).unwrap()
+}
+
+fn job<'a>(workflow: &'a str, name: &str) -> &'a str {
+    let rest = workflow.split_once(&format!("\n  {name}:\n")).unwrap().1;
+    let end = rest
+        .split_inclusive('\n')
+        .take_while(|line| line.trim().is_empty() || line.starts_with("    "))
+        .map(str::len)
+        .sum::<usize>();
+    &rest[..end]
+}
+
+#[test]
+fn the_two_project_checkers_have_matching_local_and_ci_versions() {
+    let workflow = read(".github/workflows/pr.yml");
+    let package = json(read("composer.json").as_bytes());
+    let scripts = &package["scripts"];
+    let installer = read("scripts/components/src/main.rs");
+    let pin = installer
+        .split_once("\"ai-team\", \"")
+        .unwrap()
+        .1
+        .split_once('"')
+        .unwrap()
+        .0;
+    assert_eq!(pin.len(), 40);
+    assert!(
+        pin.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    );
+    assert!(installer.contains("--project-tools"));
+    let ignored = read(".gitattributes");
+    let excluded = package["archive"]["exclude"].as_array().unwrap();
+    for path in [
+        "/.tools",
+        "/skill-checker.yaml",
+        "/instruction-checker.toml",
+    ] {
+        assert!(ignored.contains(&format!("{path} export-ignore")));
+        assert!(excluded.contains(&json!(path)));
+    }
+    assert!(!ignored.contains("/scripts/components/src/main.rs export-ignore"));
+    assert!(!excluded.contains(&json!("/scripts/components/src/main.rs")));
+    assert!(
+        !scripts["fix"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("@skill-check-fix"))
+    );
+    for (id, script, tool, version, command) in [
+        (
+            "skill-checker",
+            "skill-check",
+            "skill-checker",
+            "0.1.0",
+            "./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/",
+        ),
+        (
+            "instruction-checker",
+            "instruction-check",
+            "ai-instruction-checker",
+            "0.2.0",
+            "./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github",
+        ),
+    ] {
+        let ci = job(&workflow, id);
+        let install = format!("~/.local/bin/ai-team project-tools {tool}");
+        let verify = format!(r#"test "$(./.tools/{tool} --version)" = "{tool} {version}""#);
+        assert!(
+            scripts["check"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(format!("@{script}")))
+        );
+        assert_eq!(scripts[script][0], format!("{install} --ensure"));
+        assert!(
+            scripts[script][1]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("{verify} ||"))
+        );
+        assert!(
+            scripts[script]
+                .as_array()
+                .unwrap()
+                .contains(&json!(command))
+        );
+        for step in [
+            "cargo run --locked --manifest-path scripts/components/Cargo.toml",
+            &install,
+            &verify,
+            command,
+        ] {
+            assert!(
+                ci.lines().any(|line| line.trim() == format!("run: {step}")),
+                "{id} {step}"
+            );
+        }
+        for forbidden in ["setup-node", "setup-php", "npm", "continue-on-error"] {
+            assert!(!ci.contains(forbidden));
+        }
+        let tools = read(".tools/.gitignore");
+        for suffix in ["", ".exe"] {
+            assert!(tools.lines().any(|line| line == format!("/{tool}{suffix}")));
+        }
+    }
+}
+
+#[test]
+fn shell_checks_propagate_failure_and_each_shard_runs_the_tracked_owner() {
+    let package = json(read("composer.json").as_bytes());
+    let scripts = &package["scripts"];
+    let workflow = read(".github/workflows/pr.yml");
+    for key in ["@shellcheck", "@shell-self-tests"] {
+        assert!(scripts["check"].as_array().unwrap().contains(&json!(key)));
+    }
+    let lint = scripts["shellcheck"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| line.as_str().unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for term in [
+        "if ! command -v shellcheck",
+        "git ls-files -z '*.sh'",
+        "shellcheck -x -P SCRIPTDIR",
+    ] {
+        assert!(lint.contains(term));
+    }
+    assert!(!lint.contains("|| echo"));
+    let check = job(&workflow, "shellcheck");
+    assert!(check.contains("shellcheck --version") && check.contains("composer shellcheck"));
+    let run = scripts["shell-self-tests"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        run.split_whitespace()
+            .filter(|arg| *arg == "skills/laravel-public-files-audit/scripts/public-files-scan.sh")
+            .count(),
+        1
+    );
+    assert!(job(&workflow, "shell-tests").contains(&format!("run: {run}")));
+    assert!(job(&workflow, "shell-result").contains("test \"$RESULT\" = success"));
+    assert!(
+        read("tests/native/tests/handoffs/policy.rs").contains("policy(dir, &[\"self-test\"])")
+    );
+}
+
+#[test]
+fn long_composer_commands_disable_timeouts_and_keep_worker_flags() {
+    let package = json(read("composer.json").as_bytes());
+    let scripts = &package["scripts"];
+    for script in [
+        "coverage",
+        "shell-self-tests",
+        "test:coverage",
+        "test-redundancy",
+        "test-redundancy:check",
+        "test-redundancy:map",
+        "test-redundancy:verify",
+    ] {
+        assert_eq!(
+            scripts[script][0], "Composer\\Config::disableProcessTimeout",
+            "{script}"
+        );
+    }
+    for script in ["coverage", "test:coverage"] {
+        let line = scripts[script]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .as_str()
+            .unwrap();
+        for flag in [
+            "vendor/bin/pest --parallel",
+            r#"--passthru-php="-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off""#,
+            "--coverage tests",
+            "--min=100",
+        ] {
+            assert!(line.contains(flag), "{script} {flag}");
+        }
+    }
+}
+
+#[test]
+fn project_guidance_agrees_on_pre_push_fixers() {
+    for (path, phrase) in [
+        (
+            "docs/installation.md",
+            "(the `pr-gate` fixers run before a push through `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-run --exclusive` with `--resource cpu` instead, because a fixer rewrite fails `--tier pr`)",
+        ),
+        ("docs/installation.md", "\"pr-gate\": [\"composer fix\"]"),
+        (
+            "CLAUDE.md",
+            "The pre-push gate runs the `pr-gate` fixers on every repository",
+        ),
+        (
+            "AGENTS.md",
+            "- Before each push run the `pr-gate` fixers on every repository",
+        ),
+        ("CHANGELOG.md", "(#555)"),
+    ] {
+        assert!(read(path).contains(phrase), "{path}");
+    }
+}
+
+#[test]
+fn the_project_uses_ci_regardless_of_visibility() {
+    let claude = read("CLAUDE.md");
+    assert!(claude.contains("It is never required before a push: this repository has CI, so CI is the check after a push."));
+    for doc in [claude, read("AGENTS.md")] {
+        assert!(doc.contains("On a repository with CI no local pre-push gate runs"));
+        assert!(!doc.contains("public on GitHub"));
+    }
+    assert!(read("docs/installation.md").contains("Checkers and tests stay with CI and the pre-merge gate on a repository with CI (a `.yml` or `.yaml` workflow under `.github/workflows/` on the default branch)"));
+}
+
+#[test]
+fn restored_krang_fits_the_review_budget_and_keeps_specialist_ownership() {
+    let instructions = read("commands/_shared/krang-workflow.inc");
+    assert!(instructions.len() < 135_000, "{} bytes", instructions.len());
+    for statement in [
+        "Leonardo owns technical review and security analysis",
+        "Donatello implements and validates",
+        "Only April publishes.",
+        "decide whether the reviewed change fulfills it",
+        "wait for their evidence",
+    ] {
+        assert!(instructions.contains(statement), "{statement}");
+    }
+}
