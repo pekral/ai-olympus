@@ -1785,11 +1785,10 @@ test('every comment an agent publishes on GitHub or JIRA carries a marker, and n
         ->and($tracker)->not->toContain('**Limitation:** an agent comment published outside the helper carries no marker')
         ->and($tracker)->not->toContain('Two markers form the agent-marker family');
 
-    // The rule's scope matches the paths the package ships: the Bugsnag publisher carries no marker
-    // by design, and label writes and status transitions carry no comment body at all.
+    // The Bugsnag update marker is separate from the GitHub and JIRA operator test.
     expect($tracker)->toContain(
         'Bugsnag is outside it: the operator test covers only the `acli` and `gh` accounts, '
-        . 'so a Bugsnag comment carries no marker and keeps the platform-gated test below.',
+        . 'so Bugsnag keeps the platform-gated test below. A review report uses its own collaborator marker for updates. Standalone comments carry no marker.',
     )
         ->and($tracker)->toContain('Label writes and status transitions carry no comment body, so they are outside it too.');
 

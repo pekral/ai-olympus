@@ -123,7 +123,7 @@ test(
         $ledger = auditLedgerCreate();
         $bin = auditWrapperFakeBin($ledger['directory'], ['curl' => AUDIT_WRAPPER_FAKE_CURL]);
         $process = new Process([
-            $packageDir . '/skills/code-review-bugsnag/scripts/upsert-comment.sh',
+            TEST_AI_TEAM_BINARY, 'bugsnag-publish', $packageDir . '/skills',
             'o/p/abc123',
             '-',
         ], $packageDir, [
