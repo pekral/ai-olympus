@@ -459,7 +459,7 @@ test('the memory search runs from the installed command on both platforms with t
             '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
         )
         ->and($codex)->toContain('`memory-read.sh` reads the dispatch ledger `.codex/run/<slug>.dispatches` beside the brief to mark a late search')
-        ->and($helper)->toContain('BRIEF_RE=\'^\\.(claude|codex)/run/[A-Za-z0-9._-]{1,64}\\.md$\'')
+        ->and($helper)->toContain('exec "$HOME/.local/bin/ai-team" memory-read "$HERE" "$@"')
         ->and($helper)->toContain('composer olympus --')
         ->and($helper)->not->toContain('memory add');
 });
@@ -475,13 +475,12 @@ test('the mandatory round check and the run report carry the memory searches, an
     $dispatch = codeReviewMemoryFile('commands/_shared/review-dispatch.sh');
     $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
 
-    expect($dispatch)->toContain('verify_memory "$brief" "$state" "$qa_mode" || return $?')
+    expect($dispatch)->toContain('"$TEAM" review-evidence "$HERE" verify-heads "$@"')
         ->and($dispatch)->toContain('a loop state that an earlier run left behind owes no search of this run')
-        ->and($dispatch)->toContain('"$HERE/memory-read.sh" dispatched --phase critical --key "r$iteration" --brief "$brief"')
+        ->and($dispatch)->toContain('"$TEAM" review-evidence "$HERE" require-memory "$@"')
         ->and($helper)->toContain('a search after its dispatch is recorded late, noted, and never offered')
         ->and($dispatch)->toContain('if [[ $# == 8 && "$1" == --verify-heads ]]')
         ->and($dispatch)->toContain('a round is accepted only with the memory searches of the first round and of the last Critical fix')
-        ->and($helper)->toContain('report) shift; cmd_report "$@" ;;')
         ->and($helper)->toContain('the report names each search with its role, paths, and offered slugs or none matched')
         ->and($helper)->toContain('the report of a run with no search says so')
         ->and($helper)->toContain('if [[ "$1" -eq 0 ]]; then printf \'ok    %s\n\' "$CHECK_NAME"');

@@ -23,8 +23,8 @@ suppress:
   # scoped to a reviewed command and the digest of its entire source file.
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
-    line: 269
-    fingerprint: a361f56637ce1ecd6e3c46b94dda54354bb2d6367f3878514102ca3169624c03
+    line: 268
+    fingerprint: 73e2a33fa497a9ecc7f636c71e230b0607620860d3ba3c4bc32ee07c55382e1d
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
@@ -913,8 +913,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/memory-read.sh
-    line: 456
-    fingerprint: ebb2a00fa393baee361ae3eb0d1803e0ab0ebbce6efa5d352f77787cf5706b44
+    line: 76
+    fingerprint: bafe9a33c2f27a4643bffddc9d29d2fd7babfca7e943b4048fd6b422f4d6be09
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
@@ -948,8 +948,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-dispatch.sh
-    line: 351
-    fingerprint: 9f9c6091cbf0d667f75e654688d96f2fa1a3cb44a0b042932f4e758549357bdc
+    line: 44
+    fingerprint: 6789e8ee6057a7f93c7cba2d481bc26ff84e83143f81c2876c0b72ff6d7fd74e
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh

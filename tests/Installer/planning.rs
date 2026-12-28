@@ -3204,3 +3204,178 @@ fn command_policy_checks_the_entire_snapshot_before_emitting_any_arguments() {
         assert!(run(bad, Some("make fmt"), 1).is_empty());
     }
 }
+
+#[test]
+fn dispatch_checks_never_accept_unverified_coverage_or_another_round() {
+    let root = std::env::temp_dir().join(format!("dispatch-evidence-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = Project(root);
+    let home = std::env::home_dir().unwrap().join(".local");
+    let bin = home.join("bin");
+    let head = "1".repeat(40);
+    let stale = "2".repeat(40);
+    let run = |tool: &str, args: &[&str], code: i32| {
+        let out = Command::new(bin.join(tool))
+            .current_dir(&dir.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(if code == 0 { out.stdout } else { out.stderr }).unwrap()
+    };
+    fs::write(
+        dir.0.join("manifest"),
+        r#"{"coverage":{"ci-check":"Lines"}}"#,
+    )
+    .unwrap();
+    let pull=r#"{"kind":"pr","headRefOid":"HEAD","changedFiles":1,"files":[{"path":"src/lib.rs"}],"repo":{"nameWithOwner":"a/b"},"statusCheckRollup":[{"context":"Lines","state":"SUCCESS","targetUrl":"https://github.com/a/b/actions/runs/42/job/21"}]}"#.replace("HEAD",&head);
+    let coverage = |checkout: &str| {
+        run(
+            "ai-test-checks",
+            &["coverage-ci", "manifest", "pull", &head, checkout],
+            0,
+        )
+    };
+    fs::write(dir.0.join("pull"), &pull).unwrap();
+    assert!(coverage("").contains(r#""decision":"verify""#));
+    assert!(coverage(&stale).contains(r#""decision":"local""#));
+    assert!(coverage(&head).contains(r#""decision":"ci""#));
+    fs::write(dir.0.join("pull"), pull.replace("SUCCESS", "FAILURE")).unwrap();
+    assert!(coverage(&head).contains(r#""decision":"failed""#));
+    fs::write(
+        dir.0.join("pull"),
+        pull.replace("src/lib.rs", ".github/workflows/ci.yml"),
+    )
+    .unwrap();
+    assert!(coverage(&head).contains(r#""decision":"local""#));
+    let plan=r#"{"head":"HEAD","round":"r1","scenarios":[{"id":"a","scenario":"Open","input":"page","channel":"browser"}]}"#.replace("HEAD",&head);
+    let report = plan.replace(
+        r#""id":"a""#,
+        r#""id":"a","verdict":"Passed","observation":"Visible","exception":null"#,
+    );
+    fs::write(dir.0.join("plan"), plan).unwrap();
+    fs::write(dir.0.join("report"), &report).unwrap();
+    let verify = |rev: &str, code| {
+        run(
+            "ai-review-engine",
+            &["scenarios", "verify", "--head", rev, "plan", "report"],
+            code,
+        )
+    };
+    assert!(verify(&head, 0).contains("status=verified"));
+    assert!(verify(&stale, 1).contains("publication head"));
+    let record = "## Interactive testing\n\n| Scenario | Viewport | Verdict | Observation |\n|---|---|---|---|\n| Open | desktop | Passed | Visible |\n";
+    let shown = |code| {
+        run(
+            "ai-review-engine",
+            &["scenarios", "rendered", "report", "record"],
+            code,
+        )
+    };
+    fs::write(dir.0.join("record"), record).unwrap();
+    assert!(shown(0).contains("status=rendered"));
+    fs::write(dir.0.join("record"), record.replace("Visible", "Hidden")).unwrap();
+    assert!(shown(1).contains("do not match"));
+    fs::write(dir.0.join("report"), report.replace("Passed", "Blocked")).unwrap();
+    assert!(verify(&head, 1).contains("pending_ids=a"));
+    fs::write(dir.0.join("report"), report.replace("page", "different")).unwrap();
+    assert!(verify(&head, 1).contains("exactly match"));
+}
+#[test]
+fn dispatched_review_requires_matching_memory_and_revision_for_each_role() {
+    let root = std::env::temp_dir().join(format!("review-memory-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = Project(root);
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let head = "a".repeat(40);
+    let brief = ".codex/run/check.md";
+    let check = |revision: &str, code| {
+        let out = Command::new(&team)
+            .current_dir(&dir.0)
+            .args([
+                "review-evidence",
+                ".",
+                "verify-heads",
+                &head,
+                &head,
+                &head,
+                "run",
+                revision,
+                brief,
+                ".codex/run/state",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        if code == 0 {
+            assert_eq!(
+                String::from_utf8(out.stdout).unwrap(),
+                format!("verified-head={head}\n")
+            )
+        }
+    };
+    check(&head, 3);
+    for role in ["leonardo", "raphael"] {
+        let out = Command::new(&team)
+            .current_dir(&dir.0)
+            .args([
+                "memory-read",
+                ".",
+                "read",
+                "--phase",
+                "review",
+                "--brief",
+                brief,
+                "--role",
+                role,
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(
+            String::from_utf8(out.stdout)
+                .unwrap()
+                .contains(r#""status":"no-terms""#)
+        );
+        if role == "leonardo" {
+            check(&head, 3);
+        }
+    }
+    check(&head, 0);
+    check(&"b".repeat(40), 1);
+    fs::write(
+        dir.0.join(".codex/run/check.dispatches"),
+        "donatello:fix|head|1|dispatched|now\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.0.join(".codex/run/state"),
+        r#"{"iteration":1,"findings":[{"severity":"critical","status":"confirmed"}]}"#,
+    )
+    .unwrap();
+    check(&head, 3);
+    let out = Command::new(&team)
+        .current_dir(&dir.0)
+        .args([
+            "memory-read",
+            ".",
+            "read",
+            "--phase",
+            "critical",
+            "--key",
+            "r1",
+            "--brief",
+            brief,
+            "--role",
+            "donatello",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains(r#""late":true"#)
+    );
+    check(&head, 0);
+}
