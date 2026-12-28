@@ -47,6 +47,7 @@ coverage.xml
 
 # Restored by the pinned ai-team Olympus profile. Edit these in agentic-vibes/ai-team.
 /agents/*.md
+/rules/**/*.md
 /codex/agents/*.toml
 /skills/**/*.md
 /skills/**/agents/openai.yaml

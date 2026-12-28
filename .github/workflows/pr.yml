@@ -29,9 +29,10 @@ jobs:
           "$HOME/.local/bin/ai-team" verify-routes
           rustc --edition 2024 --test tests/Installer/planning.rs -o "$RUNNER_TEMP/planning"
           "$RUNNER_TEMP/planning"
-          test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
+          test -z "$(git ls-files -- agents/ codex/agents/ rules/ 'skills/**/SKILL.md' 'commands/*.md')"
           ~/.local/bin/ai-team project-tools skill-checker
           cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs
+          cargo test --locked --manifest-path tests/native/Cargo.toml --test installation
           cargo test --locked --manifest-path tests/native/Cargo.toml --test jira
 
   shellcheck:
