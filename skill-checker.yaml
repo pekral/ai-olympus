@@ -912,11 +912,6 @@ suppress:
     fingerprint: b4ce7cd89886f3fb899b999daba360a134eee18359a40fb8999b7f7dfb2c9fa7
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/memory-read.sh
-    line: 76
-    fingerprint: bafe9a33c2f27a4643bffddc9d29d2fd7babfca7e943b4048fd6b422f4d6be09
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 247
     fingerprint: 705cf58cfd330c60f1b2de32cba683442b7aeddb7618dce5a31b4333d158844d
@@ -948,8 +943,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-dispatch.sh
-    line: 44
-    fingerprint: 6789e8ee6057a7f93c7cba2d481bc26ff84e83143f81c2876c0b72ff6d7fd74e
+    line: 29
+    fingerprint: a8b37cb9305a65b5e4fd7a30ee8264cae4d964dacffe99423463c275c3bd0552
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh

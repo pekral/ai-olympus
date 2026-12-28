@@ -3426,4 +3426,14 @@ fn dispatched_review_requires_matching_memory_and_revision_for_each_role() {
             .contains(r#""late":true"#)
     );
     check(&head, 0);
+    let report = Command::new(&team)
+        .current_dir(&dir.0)
+        .args(["memory-read", ".", "report", "--brief", brief])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let text = String::from_utf8(report.stdout).unwrap();
+    assert!(text.contains("review/round1 leonardo: no-terms"));
+    assert!(text.contains("critical/r1 donatello: no-terms"));
+    assert!(text.contains("late: searched after its dispatch"));
 }

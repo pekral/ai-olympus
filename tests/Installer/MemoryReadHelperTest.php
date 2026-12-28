@@ -50,12 +50,11 @@ function memoryHelperAdd(string $root, string $slug, string $runDirectory, strin
  */
 function memoryHelperRun(string $root, string ...$arguments): array
 {
-    $helper = dirname(__DIR__, 2) . '/commands/_shared/memory-read.sh';
     $binary = $root . '/memory-test';
     $autoload = var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', return: true);
     installerWriteFile($binary, "#!/usr/bin/env php\n<?php require $autoload; exit(Pekral\\AiOlympus\\Installer::run(\$argv));");
     chmod($binary, 0700);
-    $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg($helper) . ' '
+    $command = 'cd ' . escapeshellarg($root) . ' && ~/.local/bin/ai-team memory-read ' . escapeshellarg(dirname(__DIR__, 2) . '/commands/_shared') . ' '
         . implode(' ', array_map('escapeshellarg', $arguments)) . ' --binary ' . escapeshellarg($binary) . ' 2>&1';
     $output = [];
     $exitCode = 0;
@@ -148,7 +147,11 @@ function memoryHelperStats(string $root, string $runDirectory): string
  */
 function memoryHelperShell(string $root, string $script, string ...$arguments): array
 {
-    $command = 'cd ' . escapeshellarg($root) . ' && bash ' . escapeshellarg(dirname(__DIR__, 2) . '/commands/_shared/' . $script) . ' '
+    $shared = dirname(__DIR__, 2) . '/commands/_shared';
+    $entry = $script === 'memory-read'
+        ? '~/.local/bin/ai-team memory-read ' . escapeshellarg($shared)
+        : 'bash ' . escapeshellarg($shared . '/' . $script);
+    $command = 'cd ' . escapeshellarg($root) . ' && ' . $entry . ' '
         . implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
     $output = [];
     $exitCode = 0;
@@ -163,8 +166,8 @@ test('a lesson that reached its dispatch is reported as offered when the offer s
     $read = ['--phase', 'critical', '--key', 'r1', '--brief', '.claude/run/t.md', '--role', 'donatello'];
 
     memoryHelperRun($root, 'read', ...[...$read, '--path', 'src/PathJoin.php']);
-    [$offerExit] = memoryHelperShell($root, 'memory-read.sh', 'offer', ...[...$read, '--binary', $root . '/missing-binary']);
-    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+    [$offerExit] = memoryHelperShell($root, 'memory-read', 'offer', ...[...$read, '--binary', $root . '/missing-binary']);
+    [, $report] = memoryHelperShell($root, 'memory-read', 'report', '--brief', '.claude/run/t.md');
 
     expect($offerExit)->toBe(0)
         ->and($report)->toBe(
@@ -182,7 +185,7 @@ test('a search that runs after its dispatch is recorded late, reported late, and
 
     [$readExit, $record] = memoryHelperRun($root, 'read', ...[...$critical, '--path', 'src/PathJoin.php']);
     [$offerExit] = memoryHelperRun($root, 'offer', ...$critical);
-    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+    [, $report] = memoryHelperShell($root, 'memory-read', 'report', '--brief', '.claude/run/t.md');
 
     expect($readExit)->toBe(0)
         ->and($record)->toContain('"status":"matched"')->toContain('"late":true')
@@ -203,7 +206,7 @@ test('a first-round search after the collect dispatch of the review is recorded 
 
     [, $record] = memoryHelperRun($root, 'read', ...[...$review, '--path', 'src/PathJoin.php']);
     memoryHelperRun($root, 'offer', ...$review);
-    [, $report] = memoryHelperShell($root, 'memory-read.sh', 'report', '--brief', '.claude/run/t.md');
+    [, $report] = memoryHelperShell($root, 'memory-read', 'report', '--brief', '.claude/run/t.md');
 
     expect($record)->toContain('"status":"matched"')->toContain('"late":true')
         ->and(memoryHelperStats($root, '.claude/run'))->toContain('"offered":0,"slug":"unsafe-path-join"')
