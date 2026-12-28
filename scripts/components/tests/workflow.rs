@@ -39,6 +39,7 @@ fn required_native_checks_execute_their_tools() {
             "missing {suite}"
         );
     }
+    assert!(job("context-tools").contains("timeout-minutes: 25"));
     let lint = job("shellcheck");
     assert!(lint.contains("name: ShellCheck"));
     assert!(lint.contains("shellcheck --version"));

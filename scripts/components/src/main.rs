@@ -18,12 +18,12 @@ const TOOLS: &[(&str, &str)] = &[
     ),
     (
         "ai-quality-gate",
-        "6ea106f45f17bc0b30188b40a3e69dba3f147770",
+        "937fd9057c2904b9f252a247b6c13a3caf59602b",
     ),
-    ("ai-team", "513028f0d292f847a17015e5767f3ebcd878c677"),
+    ("ai-team", "a90132dd405765ece3dedc4d50d2a348ba3ce875"),
     (
         "ai-agent-policy",
-        "6d811773e4571407aef47f97b8c50e07a87dc164",
+        "053e956e74b9e5a80afe4e88f76d2199cb794df2",
     ),
     (
         "ai-review-engine",
@@ -107,21 +107,7 @@ fn main() -> io::Result<()> {
     }
     let team = local.join("bin/ai-team");
     if tools_only {
-        let mut failed = false;
-        for (name, mode) in [
-            ("ai-instruction-checker", "--ensure"),
-            ("context", "ensure"),
-            ("skill-checker", "--ensure"),
-        ] {
-            if let Err(error) = run(Command::new(&team).args(["project-tools", name, mode])) {
-                eprintln!("{name} unavailable: {error}");
-                failed = true;
-            }
-        }
-        if failed {
-            return Err(io::Error::other("Some project tools were unavailable."));
-        }
-        return Ok(());
+        return run(Command::new(team).args(["project-tools", "ensure"]));
     }
     run(Command::new(team).arg("olympus").arg(&root))
 }
