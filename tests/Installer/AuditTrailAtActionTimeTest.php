@@ -66,7 +66,6 @@ test('the native identity writer records local changes at the point of action', 
 });
 
 dataset('audit wrappers', [
-    'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
 ]);
 
@@ -90,10 +89,10 @@ test('a wrapper never lets a missing ledger block or change the write', function
         ->and(array_filter($calls[0], static fn (string $call): bool => !str_ends_with($call, '|| true')))->toBe([]);
 })->with('audit wrappers');
 
-test('each wrapper captures the status of the write before it writes the audit line', function (): void {
-    expect(auditTrailSource('skills/code-review-github/scripts/upsert-comment.sh'))
-        ->toContain('--input -)" || WRITE_RC=$?')
-        ->toContain('record --target "$NEW_URL" --status 0');
+test('the native GitHub publisher owns its audit entry', function (): void {
+    expect(auditTrailSource('rules/compound-engineering/orchestration.md'))
+        ->toContain('`~/.local/bin/ai-team github-comment <skills>` (GitHub)');
+    expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
 });
 
 test('donatello and krang name the helper in their Bash boundary and run the check before the hand-off', function (): void {
@@ -158,14 +157,14 @@ test('run refuses a comment path and verify reads only the comments that carry a
         ->toContain('a `note` line whose target is exactly `comment <id>` or `label <name>`');
 });
 
-test('donatello never forges an external-write line and publishes a comment only through upsert-comment.sh', function (): void {
+test('donatello never forges an external-write line and publishes a comment only through canonical publishers', function (): void {
     $donatello = auditTrailSource('agents/donatello.md');
 
     expect($donatello)->not->toContain('append the line for each `problem:` it reports');
     expect($donatello)
         ->toContain('Never append an `external-write` line for a write you did not perform.')
         ->toContain('a `note` line whose target is `comment <id>` or `label <name>`')
-        ->toContain('A comment goes only through `upsert-comment.sh`, never `gh pr comment`, `gh pr review`, or `gh issue comment`');
+        ->toContain('A comment goes only through `~/.local/bin/ai-team github-comment <skills>` (GitHub) or `skills/code-review-jira/scripts/upsert-comment.sh` (JIRA), never `gh pr comment`, `gh pr review`, or `gh issue comment`');
 });
 
 test('no agent or skill appends by hand a line the package already writes', function (): void {
@@ -183,7 +182,7 @@ test('no agent or skill appends by hand a line the package already writes', func
         ->toContain('never a write `run` already records, so each write has one line')
         ->toContain('`run` only for the `gh` writes above');
     expect($proposal)->not->toContain('`external-write` line of the comment, when one was published');
-    expect($proposal)->toContain('Append no line for the comment: `upsert-comment.sh` writes its');
+    expect($proposal)->toContain('Append no line for the comment: `~/.local/bin/ai-team github-comment <skills>` (GitHub) or `skills/code-review-jira/scripts/upsert-comment.sh` (JIRA) writes its');
     expect($april)->not->toContain('and an authorized publish or deletion. You never run');
     expect($april)->toContain('writes its own `external-write` line, so you append none for it');
     expect($leonardoStep4)
@@ -209,7 +208,7 @@ test('no agent or skill hand-appends the external-write line of a write a wrappe
             . 'for your own memory-read and outbound-request lines',
     );
     expect($caseyBoundary)->toContain(
-        '`upsert-comment.sh` writes the `external-write` line of the published `mysql-report` comment; append none for it',
+        '`~/.local/bin/ai-team github-comment <skills>` writes the `external-write` line of the published `mysql-report` comment; append none for it',
     );
     expect($caseyBoundary)->not->toContain('memory-read, outbound-request, and external-write lines');
     expect($caseyBoundary)->not->toContain('is one external-write line');

@@ -39,7 +39,6 @@
 11 commands/_shared/run-fast-checks.sh
 10 commands/_shared/classify-risk.sh routing
 10 commands/_shared/review-carry-forward.sh decide
-9 skills/code-review-github/scripts/upload-review-asset.sh
 8 commands/_shared/run-gate.sh manifest
 4 skills/_shared/branch-worktree.sh
 3 skills/code-review-jira/scripts/load-issue.sh

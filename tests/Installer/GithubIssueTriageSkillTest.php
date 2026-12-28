@@ -133,7 +133,7 @@ test('intake check searches for an existing implementation, reproduces a bug, an
     expect($skill)->toContain('templates/needs-info-comment.md');
     expect($needsInfo)->toContain('**What we already know**');
     expect($needsInfo)->toContain('**What we need from the reporter**');
-    expect($skill)->toContain('skills/code-review-github/scripts/upsert-comment.sh <URL> <comment-file> agent-note');
+    expect($skill)->toContain('~/.local/bin/ai-team github-comment <skills> <URL> <comment-file> agent-note');
     expect($skill)->toContain('never through `gh issue comment`');
     expect($skill)->toContain('Add the existing `question` label');
     expect($skill)->toContain('@rules/reports/general.md');
@@ -244,7 +244,7 @@ test('pending-analysis reference runs analyze-problem read-only and publishes a 
     expect($content)->toContain('never publishes, labels, or edits anything.');
     expect($content)->toContain('returns its report **as text**');
     expect($content)->toContain('never a local branch, uncommitted changes, or the analysing machine\'s working tree');
-    expect($content)->toContain('upsert-comment.sh <URL> <assignment-file> agent-note');
+    expect($content)->toContain('~/.local/bin/ai-team github-comment <skills> <URL> <assignment-file> agent-note');
     expect($content)->toContain('Publish only that assignment body');
     expect($content)->toContain('Never paste the analysis into the issue body.');
 

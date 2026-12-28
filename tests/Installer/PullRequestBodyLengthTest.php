@@ -49,7 +49,7 @@ test('verbatim security and package content moves to an overflow comment instead
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
     $verbatim = '**Verbatim content never shrinks; it moves to an overflow comment.** Shortening never rewrites, merges, or drops '
         . 'an item of the Security acceptance checklist or a package row of a dependency-update body.';
-    $publish = '`skills/code-review-github/scripts/upsert-comment.sh <PR-URL> <file> pr-body-overflow`, '
+    $publish = '`~/.local/bin/ai-team github-comment <skills> <PR-URL> <file> pr-body-overflow`, '
         . 'headed `## Pull-request body overflow`';
 
     expect($rule)->toContain($verbatim)
@@ -61,7 +61,6 @@ test('verbatim security and package content moves to an overflow comment instead
 test('the overflow comment is updated in place, so a changed body never leaves an older copy behind', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = (string) file_get_contents($packageDir . '/rules/git/pull-requests.md');
-    $helper = (string) file_get_contents($packageDir . '/skills/code-review-github/scripts/upsert-comment.sh');
 
     expect($rule)->not->toContain('<PR-URL> <file> agent-note')
         ->and($rule)->toContain('The helper updates the one overflow comment of this actor in place on every later publish')
@@ -70,7 +69,7 @@ test('the overflow comment is updated in place, so a changed body never leaves a
             'After the publish, `donatello`, the run that published the overflow comment, deletes every older overflow comment of this actor',
         )
         ->and($rule)->toContain('~/.local/bin/ai-team delete-comment <skills> -- github <PR-URL> <comment-id>')
-        ->and($helper)->toContain('`pr-body-overflow`');
+        ->and($rule)->toContain('ai-team github-comment <skills> <PR-URL> <file> pr-body-overflow');
 });
 
 test('the overflow comment is a durable copy that merge preparation never deletes', function (): void {

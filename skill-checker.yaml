@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 265
-    fingerprint: 24df85d9578017db9c403349a096aef876a266488365b115202da77d6dbbb376
+    fingerprint: b8542ca3ac1ffa0e383dfa452cd9c1705d508f26d587520bf1bb490b993aeff8
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
@@ -299,12 +299,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 3622415c74bdb45f81e234252e57a2880fc63da6c9d05da404354fa4707f8f54
+    fingerprint: 2f2d1110d95ea0b241fd52c82e074c302b6aefb4c2cdbe766f444e5fa7ce6cac
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
     line: 0
-    fingerprint: b2c1fc98739b877ec9c45b2074ba74f89eaedb9182d12a8c378e64ed43ecc98a
+    fingerprint: dc05f0b82ebb69085e73c81b87f0942f92c28f264ff13239a69ab1ef55fab17b
     reason: "The shared review process delegates multi-PR formatting to the report rules only for reviews spanning several PRs."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/branch-worktree.sh
@@ -341,11 +341,6 @@ suppress:
     line: 0
     fingerprint: c6f529194b1eabd2655a2a7514827e94b2e283459cb3a1d1c3ea14dfb42eaa44
     reason: "The Git policy references the orchestration and tracker policies. Their Jira publishing template is not a step in local branch cleanup."
-  - id: SEC_RISKY_COMMAND
-    path: skills/code-review-github/scripts/upload-review-asset.sh
-    line: 56
-    fingerprint: 46175e3d890ed0ccb7f99e375b80d135efde77ada5fd339bdfae3fb6fd1c8625
-    reason: "The uploader checks TMP_ROOT and removes only its mktemp staging area or its private fixture."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 171
@@ -469,7 +464,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: b6b33592663d1154b5911e9973b5a8a7667f65e09efbb494c8e0b047fd71edb2
+    fingerprint: 67caa27647f4d5cbacc86c97f6b0d81990434a2a1c4d5c0facd4d903a638a0c0
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -524,7 +519,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: b5b863ade30da7de232e3439f5300311f4daee25bd2fe491eb7710aecc0204c6
+    fingerprint: a93bc84cc101c17eac0b9a9a76e2c547367cc72ffd0700ed9736349610d86d9e
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -539,7 +534,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: fb66735656bb5ac38aadd143add65c8265c40eae8218d97e00adfae94accdd22
+    fingerprint: 30182207cf01e7f32160a31b081afab83635dbd2e49294f40751cc22df112c85
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -569,7 +564,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/reports/general.md
     line: 1
-    fingerprint: 64a3027a7b89217b5492cad9800159a5fcfd1ad30503a7d5ca9b6c00dd45cde3
+    fingerprint: 11c61bff4dd345e7dfddd60c256cdd7f84fbc3b8fdb71a436ec76a47ef737ee5
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/security/backend.md
@@ -599,7 +594,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: skills/code-review/templates/review-output.md
     line: 1
-    fingerprint: 1220c3c216b80d3e9399da81d8b2ad14a1a901970686de549622558df6374b90
+    fingerprint: b1e28e79c8b041436f43dc08c585f8920559a2b4f9f0ab7a260be993f8904179
     reason: "Output template; a contents list would leak."
   - id: QUALITY_NAVIGATION
     path: skills/pr-summary/templates/pr-summary-github.md
@@ -679,7 +674,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 451490f36bcb16257fa3723452c3f36291b4e8ecd7e94091acf0df078e7eddcc
+    fingerprint: a5ec216d877a6533a133cd0b187f2978f770a95637e681312d2fc4b018a7adbc
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -719,12 +714,12 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: 20ffa3854da0656156ebc6bf65fd3b263f9424bcabcd35a7d145160ab0aae9c9
+    fingerprint: 7321440e13c8ed09215ca3375be0a144d39a2704290501332b284a7fb9daf6a9
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
     line: 79
-    fingerprint: 1632095d8fe164f6a29110b6646201758d9a166003eb15ba6f7761a409caeba7
+    fingerprint: 78935bf3f0414974b1881d04693d51c9ebd1fbb2e8594565e052dd853e2cdc97
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review-github/references/cr-wrapper-contract.md
@@ -749,12 +744,12 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 79
-    fingerprint: d63d288a4ed748ec11d57b53aebcde09cedc083ec5541e4c18c790d0e38d9e65
+    fingerprint: e7b3036f2e47caee424dc8c22bea7e7740b605f0c149ab74067bbddc78084525
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 252
-    fingerprint: c5d5190c109084952e0c10c1970a028a57840813bb5a9ec6d94bb484848e4ee9
+    fingerprint: 20cac160e8be95c827fad1f0cb72c7890edd7f82120a2577651aa3f9f00917f9
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/merge-github-pr/references/carried-review.md

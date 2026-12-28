@@ -115,7 +115,7 @@ test(
         }
     },
 )->with([
-    'april' => ['april', ['upload-review-asset.sh']],
+    'april' => ['april', ['ai-team review-asset']],
     'raphael' => ['raphael', ['ai-agent-policy local-step', 'ai-agent-policy screenshot-guard']],
 ]);
 
@@ -159,13 +159,13 @@ test('local step labels omit all private URL components and reject invalid input
         ->and($label->getOutput())->toBe('');
 });
 
-test('the self-tests of the new scripts run in the shell self-test command', function (): void {
+test('native screenshot commands stay out of the shell self-test command', function (): void {
     /** @var array{scripts: array{'shell-self-tests': list<string>}} $package */
     $package = json_decode(defectShotRead('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $composer = implode("\n", $package['scripts']['shell-self-tests']);
 
     expect($composer)->not->toContain('skills/_shared/screenshot-guard.sh')
-        ->and($composer)->toContain('skills/code-review-github/scripts/upload-review-asset.sh')
+        ->and($composer)->not->toContain('skills/code-review-github/scripts/upload-review-asset.sh')
         ->and($composer)->not->toContain('skills/code-review-jira/scripts/upload-attachment.sh');
 });
 

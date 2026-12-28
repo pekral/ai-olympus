@@ -197,7 +197,7 @@ test('the contract is written once, in the code-review skill', function (): void
         ->toContain('- **A search that may hide the proposal stops the run.**')
         ->toContain('through `@skills/create-issue/SKILL.md`')
         ->toContain('Phase 3 adds no label and no second issue-creation path.')
-        ->toContain('skills/code-review-github/scripts/upsert-comment.sh <url> <body-file> prevention-proposal')
+        ->toContain('~/.local/bin/ai-team github-comment <skills> <url> <body-file> prevention-proposal')
         ->toContain('where `<url>` is the `url` that the `--find` line prints. A bare number resolves against the current git remote')
         ->toContain(
             '1. Run `~/.local/bin/ai-team github verify <class.repo>`, or reuse its successful API access result.'
@@ -266,7 +266,6 @@ test('no existing workflow names the proposal script, so an unavailable proposal
         'skills/create-issue/SKILL.md',
         'skills/code-review/templates/review-output.md',
         'skills/code-review-github/templates/pr-comment-output.md',
-        'skills/code-review-github/scripts/upsert-comment.sh',
         ...$agentFiles,
     ];
 

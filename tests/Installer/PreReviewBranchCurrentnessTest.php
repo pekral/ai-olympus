@@ -58,7 +58,7 @@ test('a foreign conflicting pull request returns ownership only with verified tr
 
     expect($contract)
         ->toContain('skills/code-review/templates/rebase-required.md')
-        ->toContain('`upsert-comment.sh <PR-URL> <body-file> rebase-required`')
+        ->toContain('`~/.local/bin/ai-team github-comment <skills> <PR-URL> <body-file> rebase-required`')
         ->toContain('`~/.local/bin/ai-team jira-assign <skills> <KEY> --pr <PR-URL> --pr-author <author> --use-confirmed-match`')
         ->toContain('No confirmed match, no exact available status, or a failed read-back blocks the return route and performs no guessed tracker write.')
         ->toContain('Assign that verified login and set an existing configured waiting-for-feedback label')

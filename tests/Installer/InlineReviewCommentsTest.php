@@ -428,15 +428,12 @@ test('the publisher builds a review request with no comments key', function (): 
         ->and($script)->not->toContain('file_anchors');
 });
 
-test('both GitHub wrappers resolve the target and the actor through one shared helper', function (): void {
-    foreach (['skills/code-review-github/scripts/upsert-comment.sh', 'commands/_shared/code-review-github/post-inline-review.sh'] as $wrapper) {
-        $source = inlineReviewSource($wrapper);
-
-        expect($source)->toContain('ai-team" github actor')
-            ->and($source)->toContain('ai-team" github target')
-            ->and($source)->not->toContain('for attempt in 1 2 3; do')
-            ->and($source)->not->toContain('resolve_repo_from_git');
-    }
+test('inline review uses the shared native GitHub resolver', function (): void {
+    $source = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
+    expect($source)->toContain('ai-team" github actor')
+        ->and($source)->toContain('ai-team" github target')
+        ->and($source)->not->toContain('for attempt in 1 2 3; do')
+        ->and($source)->not->toContain('resolve_repo_from_git');
 });
 
 test('the rule names the inline review publisher among the audited wrappers', function (): void {

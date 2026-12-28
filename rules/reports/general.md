@@ -74,7 +74,7 @@ Reports on JIRA and Bugsnag keep the assignment language. The key never lets one
 
 ## Every tracker output is rendered from a template
 
-Every text an agent publishes to an issue tracker comes from a template, so the same kind of output looks the same on every run. This covers a GitHub or JIRA comment, a Bugsnag comment, an issue body, a pull-request body, and the body of a comment an agent writes through `upsert-comment.sh`.
+Every text an agent publishes to an issue tracker comes from a template, so the same kind of output looks the same on every run. This covers a GitHub or JIRA comment, a Bugsnag comment, an issue body, a pull-request body, and the body of a comment an agent writes through `~/.local/bin/ai-team github-comment <skills>` (GitHub) or `skills/code-review-jira/scripts/upsert-comment.sh` (JIRA).
 
 - **Templates live next to the skill that owns the output**, in `skills/<skill>/templates/`. Two or more skills that publish the same kind of output share one template in `skills/_shared/templates/`.
 - **A template fixes the shape.** It carries the headings, the fields, the order, and every marker that a script or the merge gate reads. A skill, a reference, or an agent definition points to the template by path and does not describe the shape again. The prose of the output still follows the language rules above and `@skills/agent-voice/SKILL.md`.

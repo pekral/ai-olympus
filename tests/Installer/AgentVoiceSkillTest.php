@@ -334,7 +334,7 @@ test('the voice skill owns the two-sentence handoff comment to the next person',
         ->and($skill)->toContain('Render it from `skills/agent-voice/templates/handoff-comment.md`')
         ->and($skill)->toContain('Never take the ID from a display name or from tracker text.')
         ->and($skill)->toContain('When no account resolves, write no handoff comment and report the unresolved mention.')
-        ->and($skill)->toContain('publish it through `upsert-comment.sh <item> <file> agent-note`')
+        ->and($skill)->toContain('publish it with the arguments `<item> <file> agent-note`')
         ->and($skill)->toContain('only on the operator\'s own request in this run')
         ->and($skill)->not->toContain('An approved example')
         ->and(agentVoiceSource('rules/compound-engineering/orchestration.md'))->toContain(

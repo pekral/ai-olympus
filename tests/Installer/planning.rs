@@ -4974,3 +4974,129 @@ fn native_scan_uses_the_same_signals_as_the_review_adapter() {
         assert!(!text.contains("private_data"));
     }
 }
+
+#[test]
+fn review_assets_reject_foreign_images_and_unapproved_writes_before_github() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let pr = "https://github.com/o/r/pull/7";
+    let head = "a".repeat(40);
+    let name = "pr-7/aaaaaaaaaaaa-f-0123456789abcdef-head.png";
+    let image = format!("https://github.com/o/r/blob/{head}/{name}?raw=true");
+    let run = |args: &[&str]| {
+        let out = Command::new(&team)
+            .arg("review-asset")
+            .args(args)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+    };
+    for invalid in [
+        image.replace("o/r", "fork/r"),
+        image.replace("pr-7", "pr-8"),
+        image.replace("?raw=true", ""),
+        image.replace("/blob/", "/raw/"),
+    ] {
+        run(&["verify", pr, &invalid]);
+    }
+    run(&[
+        "upload",
+        pr,
+        "--head-sha",
+        &head,
+        "--slug",
+        "demo",
+        "--finding",
+        "f-0123456789abcdef",
+        "--state",
+        "head",
+        "image.png",
+    ]);
+}
+#[test]
+fn github_comments_reject_invalid_ownership_and_unapproved_questions_before_lookup() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let dir = std::env::temp_dir().join(format!("olympus-github-comment-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let p = Project(dir);
+    let source = p.0.join("body.md");
+    let run = |options: &[&str], body: &str, namespace: &str, expected: i32| {
+        fs::write(&source, body).unwrap();
+        let out = Command::new(&team)
+            .args(["github-comment", "skills"])
+            .args(options)
+            .arg("https://github.com/o/r/issues/7")
+            .arg(&source)
+            .arg(namespace)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{out:?}");
+        assert!(out.stdout.is_empty());
+    };
+    run(&["--create", "--comment-id", "72"], "body", "cr-comment", 1);
+    run(&["--comment-id", "72"], "body", "agent-note", 1);
+    run(
+        &["--question-recipient", "bob"],
+        "@bob @someone Ready?",
+        "cr-comment",
+        3,
+    );
+    run(
+        &["--documentation-link", "https://example.test/guide"],
+        "Ready.",
+        "cr-comment",
+        3,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn github_skill_retains_review_authorship_and_marks_partial_reads() {
+    let dir = Project(std::env::temp_dir().join(format!("pr-loader-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let stub = dir.0.join("stub.rs");
+    fs::write(&stub,r##"fn main() {
+        let args = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+        let data = if args.starts_with("pr view 42 --repo acme/widgets ") {
+            r#"{"url":"https://github.com/acme/widgets/pull/42","number":42,"reviews":[{"author":{"login":"maintainer"},"authorAssociation":"MEMBER","state":"APPROVED","submittedAt":"2026-01-02","body":"ok","url":"review"}]}"#
+        } else if args.contains("repos/acme/widgets/pulls/42/comments") {
+            r#"[[{"id":10,"user":{"login":"alex"},"author_association":"OWNER"}]]"#
+        } else {
+            std::process::exit(1)
+        };
+        println!("{data}");
+    }"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(stub)
+            .arg("-o")
+            .arg(dir.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let loader = "skills/code-review-github/scripts/load-issue.sh";
+    let out = Command::new("/bin/bash")
+        .arg(loader)
+        .args([
+            "--report-timeline",
+            "https://github.com/acme/widgets/pull/42",
+        ])
+        .env("PATH", &dir.0)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut jq=Command::new("jq").args(["-e",r#"
+       .reviews[0] == {"author":"maintainer","authorAssociation":"MEMBER","state":"APPROVED","submittedAt":"2026-01-02","body":"ok","url":"review"}
+       and .reviewComments[0].authorAssociation=="OWNER"
+       and .reviewCommentsComplete==true and .commentsComplete==false and .commitsComplete==false"#])
+        .stdin(Stdio::piped()).spawn().unwrap();
+    jq.stdin.take().unwrap().write_all(&out.stdout).unwrap();
+    assert!(jq.wait().unwrap().success());
+}

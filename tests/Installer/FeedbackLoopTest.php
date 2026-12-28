@@ -148,7 +148,7 @@ test('krang runs the feedback analysis as an analysis-only run and never starts 
         ->toContain('`leonardo:cr` / `leonardo:analysis` / `leonardo:feedback`')
         ->toContain(
             'and the one issue or comment that run files, only through `@skills/create-issue/SKILL.md` '
-            . 'and `skills/code-review-github/scripts/upsert-comment.sh`',
+            . 'and `~/.local/bin/ai-team github-comment <skills>`',
         )
         ->toContain('disallowedTools: Write, Edit');
 

@@ -28,6 +28,6 @@ test('test-assignment runs the assignment test through krang, donatello, raphael
     expect($krang)->toContain('## Test mode — `/test-assignment`')
         ->and($krang)->toContain('`Test report done`');
     expect($april)->toContain('## Test report mode')
-        ->and($april)->toContain('upsert-comment.sh <PR> - test-report');
+        ->and($april)->toContain('~/.local/bin/ai-team github-comment <skills> <PR> - test-report');
     expect($raphael)->toContain('when the dispatch asks for a base-branch comparison (`@skills/test-assignment/SKILL.md`)');
 });

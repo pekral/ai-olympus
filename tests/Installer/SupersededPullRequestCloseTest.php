@@ -26,7 +26,7 @@ test('the consent table names krang as the only agent that closes a superseded p
         ->and($row)->toContain('| L1 |')
         ->and($row)->toContain('the one owner of the `-vN` path')
         ->and($row)->toContain('L1 inside an orchestrated run that already owns the work unit')
-        ->and($row)->toContain('The comment goes through `upsert-comment.sh` (`agent-note`)')
+        ->and($row)->toContain('The comment goes through `~/.local/bin/ai-team github-comment <skills>` (`agent-note`)')
         ->and($row)->toContain('the close through `~/.local/bin/ai-agent-policy audit-trail run --`')
         ->and($row)->toContain('It is the only agent that closes a superseded pull request, and it closes no other pull request');
 });

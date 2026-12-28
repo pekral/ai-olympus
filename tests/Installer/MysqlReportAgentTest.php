@@ -23,7 +23,7 @@ test('the inline database report is advisory and never gates convergence or the 
         ->and($reference)->toContain('Every part reports **critical** problems only')
         ->and($reference)->toContain('Its critical items never block convergence or merge.')
         ->and($casey)->toContain('**You advise; you never gate.**')
-        ->and($casey)->toContain('upsert-comment.sh <PR-URL> - mysql-report');
+        ->and($casey)->toContain('~/.local/bin/ai-team github-comment <skills> <PR-URL> - mysql-report');
 });
 
 test('the selected advisory review uses the resolved database engine (issue #180)', function (): void {
@@ -151,7 +151,7 @@ test('the database report heading is renamed on every surface while the mysql-re
         ->toContain('## Database report')
         ->and((string) file_get_contents($packageDir . '/skills/mysql-problem-solver/templates/cr-report.md'))
         ->toContain('## Database report — critical optimizations (advisory)')
-        ->and((string) file_get_contents($packageDir . '/skills/code-review-github/scripts/upsert-comment.sh'))
+        ->and((string) file_get_contents($packageDir . '/agents/casey.md'))
         ->toContain('mysql-report');
 });
 
@@ -753,7 +753,7 @@ test(
         $commentTemplate = caseyReportFile('skills/code-review-github/templates/pr-comment-output.md');
 
         expect($casey)->toContain(
-            'Pipe the whole body, its `TL;DR` included, into `skills/code-review-github/scripts/upsert-comment.sh <PR-URL> - mysql-report`.',
+            'Pipe the whole body, its `TL;DR` included, into `~/.local/bin/ai-team github-comment <skills> <PR-URL> - mysql-report`.',
         )
             ->and($casey)->toContain('with the full report and its `TL;DR`. The publishing `leonardo` renders it as the `## Database report` section')
             ->and($casey)->toContain('and `skills/mysql-problem-solver/SKILL.md` `MODE=cr-report` owns when the report carries a `TL;DR`.')

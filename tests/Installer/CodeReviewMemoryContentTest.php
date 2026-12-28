@@ -284,7 +284,7 @@ test(
             ->and($loop)->toContain('then `-`, then the first 8 characters of the digest')
             ->and($loop)->toContain('Never run `promote` for this candidate.')
             ->and($loop)->toContain('So `krang` closes the issue at the `url` of the lookup as completed')
-            ->and($loop)->toContain('skills/code-review-github/scripts/upsert-comment.sh <url> <comment-file> agent-note`')
+            ->and($loop)->toContain('~/.local/bin/ai-team github-comment <skills> <url> <comment-file> agent-note`')
             ->and($loop)->toContain('gh issue close <number> --reason completed`')
             ->and($loop)->toContain(
                 '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail run -- '

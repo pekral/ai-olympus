@@ -31,7 +31,7 @@ fi
 
 if [[ "$1" == "api" && "$2" == "graphql" ]]; then
   if [[ "$*" == *'headRefOid commits{totalCount}'* ]]; then
-    printf '%s\n' '{"headRefOid":"d4e5f6","count":1}'
+    printf '%s\n' '{"data":{"repository":{"pullRequest":{"headRefOid":"d4e5f6","commits":{"totalCount":1}}}}}'
     exit 0
   fi
   if [[ "${FAKE_GH_SUBISSUES_OK:-1}" != "1" && "$*" == *"subIssues(first"* ]]; then
@@ -57,12 +57,12 @@ fi
 if [[ "$1" == "api" && "$2" == "--method" && "$4" == "--paginate" ]]; then
   if [[ "$5" == */issues/*/comments ]]; then
     [[ "${FAKE_GH_REPORT_COMMENTS_OK:-1}" == 1 ]] || exit 1
-    printf '%s\n' '{"id":"17","author":"maintainer","authorAssociation":"MEMBER","authorKind":"human","body":"Can you check this?","parentId":null}'
+    printf '%s\n' '[[{"id":17,"user":{"login":"maintainer","type":"User"},"author_association":"MEMBER","body":"Can you check this?"}]]'
     exit 0
   fi
   [[ "${FAKE_GH_REVIEW_COMMENTS_OK:-1}" == "1" ]] || exit 1
-  printf '%s' '{"author":"maintainer","authorAssociation":"MEMBER","body":"Rename it.","createdAt":"2026-01-02T00:00:00Z",'
-  printf '%s\n' '"url":"https://github.com/acme/widgets/pull/123#discussion_r1"}'
+  printf '%s' '[[{"user":{"login":"maintainer"},"author_association":"MEMBER","body":"Rename it.","created_at":"2026-01-02T00:00:00Z",'
+  printf '%s\n' '"html_url":"https://github.com/acme/widgets/pull/123#discussion_r1"}]]'
   exit 0
 fi
 
@@ -103,7 +103,7 @@ function githubLoaderIssueJson(): string
 function githubLoaderPullRequestJson(): string
 {
     // Only the fields the assertions read. Every other key the loader projects carries a `// null`
-    // or `// []` fallback in its jq program, so omitting them keeps this fixture at the length the
+    // or `// []` fallback in its native mapper, so omitting them keeps this fixture at the length the
     // test actually needs.
     return (string) json_encode([
         'author' => ['login' => 'contributor'],
@@ -116,6 +116,7 @@ function githubLoaderPullRequestJson(): string
         'files' => [['path' => 'src/Upload.php', 'additions' => 10, 'deletions' => 2]],
         'headRefName' => 'fix/upload',
         'headRefOid' => 'd4e5f6',
+        'reviews' => [['author' => ['login' => 'reviewer'], 'authorAssociation' => 'MEMBER', 'state' => 'APPROVED']],
         // The loader special-cases this field: `$p.isDraft // null` would collapse `false` to
         // `null`, which the merge gate reads as "draft state unknown".
         'isCrossRepository' => false,
@@ -473,6 +474,8 @@ test('a pull request URL is loaded through gh pr view and keeps a non-draft PR r
     // A same-repository PR reports `false`; the fast merge deletes the remote branch only on that value.
     expect(decodedJsonField($output, 'isCrossRepository'))->toBeFalse();
     expect(decodedJsonField($output, 'headRefOid'))->toBe('d4e5f6');
+    expect(decodedJsonField($output, 'reviews.0.author'))->toBe('reviewer');
+    expect(decodedJsonField($output, 'reviews.0.authorAssociation'))->toBe('MEMBER');
     expect(decodedJsonField($output, 'closingIssues.0.number'))->toBe(445);
 });
 
@@ -550,7 +553,7 @@ test('a failed issue fetch exits with the fetch-failure code and emits no partia
     removeGitHubLoaderFixture($fixture);
 
     expect($process->getExitCode())->toBe(3);
-    expect($process->getErrorOutput())->toContain('failed to fetch issue #445');
+    expect($process->getErrorOutput())->toContain('failed to fetch or verify issue #445');
     expect($process->getOutput())->toBe('');
 });
 
@@ -675,6 +678,9 @@ test('GitHub report timeline reads flat comments separately from inline review r
                     'authorKind' => 'human',
                     'body' => 'Can you check this?',
                     'id' => '17',
+                    'createdAt' => null,
+                    'updatedAt' => null,
+                    'url' => null,
                     'parentId' => null,
                 ],
             ] : []);
