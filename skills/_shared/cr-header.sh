@@ -526,7 +526,7 @@ cr_header_html_end() {
 }
 
 # cr_header_ends_block <line> — true when <line>, a line the line rule does not skip, ends the header block: a heading
-# (`## ` or `##` and a tab). The one boundary of the block; This shell boundary remains for carry-forward checks.
+# (`## ` or `##` and a tab). The shell boundary remains for carry-forward checks.
 cr_header_ends_block() {
   [[ "$1" == '##'* && "$1" =~ ^##[[:space:]] ]]
 }
@@ -540,11 +540,16 @@ cr_header_parse() {
   CR_HEADER_VALUES=()
   CR_HEADER_CRITICAL_HEADINGS=0
   while IFS= read -r -d '' kind; do
-    if [[ "$kind" == done ]]; then
-      IFS= read -r -d '' CR_HEADER_CRITICAL_HEADINGS
-      return
+    if [[ "$kind" == "done" ]]; then
+      IFS= read -r -d '' CR_HEADER_CRITICAL_HEADINGS || return 3
+      [[ "$CR_HEADER_CRITICAL_HEADINGS" =~ ^[0-9]+$ ]] || return 3
+      return 0
     fi
-    IFS= read -r -d '' label && IFS= read -r -d '' bold && IFS= read -r -d '' block && IFS= read -r -d '' value || return 3
+    [[ "$kind" == field ]] || return 3
+    IFS= read -r -d '' label || return 3
+    IFS= read -r -d '' bold || return 3
+    IFS= read -r -d '' block || return 3
+    IFS= read -r -d '' value || return 3
     CR_HEADER_LABELS[count]="$label"
     CR_HEADER_BOLD[count]="$bold"
     CR_HEADER_BLOCK[count]="$block"
@@ -565,8 +570,10 @@ cr_header_canonical() {
   CR_CANON_VALUES=()
   CR_CANON_REJECTED=()
   while IFS= read -r -d '' kind; do
-    if [[ "$kind" == done ]]; then return 0; fi
-    IFS= read -r -d '' label && IFS= read -r -d '' value || break
+    if [[ "$kind" == "done" ]]; then return 0; fi
+    [[ "$kind" == field || "$kind" == reject ]] || break
+    IFS= read -r -d '' label || break
+    IFS= read -r -d '' value || break
     if [[ "$kind" == reject ]]; then
       CR_CANON_REJECTED[rejected]="$label"
       rejected=$((rejected + 1))
