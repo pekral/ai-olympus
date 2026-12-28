@@ -29,7 +29,7 @@ def review_language(document):
 def canonical_png(slug, source, expected):
     require(re.fullmatch(r"[0-9a-f]{64}", expected), "invalid capture digest")
     with tempfile.TemporaryDirectory() as out:
-        result = run_cli("bash", str(SHARED / "screenshot-guard.sh"), "file", "--slug", slug, "--out", out, source)
+        result = run_cli(str(Path.home() / ".local/bin/ai-agent-policy"), "screenshot-guard", "file", "--slug", slug, "--out", out, source)
         path = Path(out) / Path(source).name
         require(str(path) == result.strip(), "unexpected canonical PNG path")
         data = path.read_bytes()

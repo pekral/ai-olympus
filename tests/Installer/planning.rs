@@ -2345,3 +2345,150 @@ fn bugsnag_commands_reject_bad_targets_and_missing_credentials_before_io() {
         assert!(out.stdout.is_empty());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn contribution_policy_distinguishes_own_fork_and_unverified_guides() {
+    let dir = Project(std::env::temp_dir().join(format!("contribution-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let source = dir.0.join("gh.rs");
+    fs::write(&source,r##"
+fn main(){
+ let args:Vec<_>=std::env::args().collect();
+ if args[1]=="repo"{
+ match args[3].to_lowercase().as_str(){
+ "mine/repo"=>println!("ADMIN"),"shared/repo"=>println!("WRITE"),"err/repo"=>std::process::exit(1),_=>println!("READ")}
+ return
+ }
+ match args.last().unwrap().as_str(){
+ "repos/upstream/strict/contents/CONTRIBUTING.md"=>println!("# Contributing\n\nRun the tests before you push.\n\nA pull request whose description an AI wrote\nis closed. Write the description yourself."),
+ "repos/upstream/strict/contents/.github/PULL_REQUEST_TEMPLATE.md"=>println!("template"),
+ "repos/upstream/lenient/contents/CONTRIBUTING.md"=>println!("Follow the [Code of Conduct](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)."),
+ "repos/upstream/linked/contents/.github/CONTRIBUTING.md"=>println!("# Contribution Guide\n\nThe contributing guide can be found in the [documentation](https://example.com/docs/contributions)."),
+ s if s.starts_with("repos/upstream/broken/")=>std::process::exit(1),
+ _=>{eprintln!("HTTP 404");std::process::exit(1)}
+ }
+}
+"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(dir.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let run = |repo: &str, options: &[&str], code: i32| {
+        let out = Command::new(&policy)
+            .env_clear()
+            .env("PATH", &dir.0)
+            .current_dir(&dir.0)
+            .args(["contribution-policy", "--base", repo])
+            .args(options)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for repo in ["mine/repo", "shared/repo", "Mine/Repo"] {
+        assert_eq!(
+            run(repo, &["--head", &repo.to_lowercase()], 0),
+            "repository=own\nreason=push-access\nai-policy=not-checked\n"
+        );
+    }
+    assert!(run("shared/repo", &["--fork"], 0).contains("reason=fork-pull-request"));
+    assert_eq!(
+        run("upstream/strict", &["--head", "mine/fork"], 0),
+        "repository=foreign\nreason=fork-pull-request\nai-policy=restricts\npolicy-source=CONTRIBUTING.md:5|A pull request whose description an AI wrote\npr-template=.github/PULL_REQUEST_TEMPLATE.md\n"
+    );
+    assert_eq!(
+        run("upstream/lenient", &[], 0),
+        "repository=foreign\nreason=no-push-access\nai-policy=none\n"
+    );
+    for repo in ["upstream/broken", "upstream/linked"] {
+        assert!(run(repo, &[], 0).contains("ai-policy=unknown\nnot-verified="));
+    }
+    assert!(run("err/repo", &[], 4).is_empty());
+    assert!(run("../repo", &[], 2).is_empty());
+}
+
+#[test]
+#[cfg(unix)]
+fn screenshot_evidence_is_bound_to_approval_and_untracked_run_state() {
+    let dir = Project(std::env::temp_dir().join(format!("shot-{}", std::process::id())));
+    fs::create_dir_all(dir.0.join(".codex/run")).unwrap();
+    dir.git(&["init", "-q"]);
+    let file = ".codex/run/demo.screenshot-evidence.json";
+    let data = r#"{"reviewed_head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","captures":[]}"#;
+    let digest = "2494527a6c3cb5e9e572fe9423d217ab955e3cb006f5e6b62d0ce3a2f3735c21";
+    fs::write(dir.0.join(file), data).unwrap();
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let run = || {
+        Command::new(&policy)
+            .current_dir(&dir.0)
+            .args(["screenshot-guard", "evidence", file, "demo", digest])
+            .output()
+            .unwrap()
+    };
+    let first = run();
+    assert!(first.status.success(), "{first:?}");
+    assert!(
+        String::from_utf8(first.stdout)
+            .unwrap()
+            .contains("\"approved\":[]")
+    );
+    fs::write(dir.0.join(file), format!("{data}\n")).unwrap();
+    assert_eq!(run().status.code(), Some(1));
+    fs::write(dir.0.join(file), data).unwrap();
+    dir.git(&["add", "-f", file]);
+    assert_eq!(run().status.code(), Some(1));
+}
+
+#[test]
+#[cfg(unix)]
+fn documentation_sync_allows_only_a_scoped_draft() {
+    let dir = Project(std::env::temp_dir().join(format!("documentation-{}", std::process::id())));
+    let repo = Project(dir.0.join("repo"));
+    fs::create_dir_all(&repo.0).unwrap();
+    repo.git(&["init", "-q"]);
+    fs::write(repo.0.join("README.md"), "Before").unwrap();
+    repo.git(&["add", "README.md"]);
+    repo.git(&["commit", "-qm", "init"]);
+    let findings = dir.0.join("findings.json");
+    fs::write(&findings,r#"[{"documentation":{"path":"README.md"},"implementation":{"path":"source.rs","line":2}}]"#).unwrap();
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let run = |phase: &str, code: i32, expected: &str| {
+        let out = Command::new(&policy)
+            .current_dir(&repo.0)
+            .args([
+                "documentation-sync",
+                phase,
+                "--base",
+                "HEAD",
+                "--scope",
+                "README.md",
+                "--findings",
+            ])
+            .arg(&findings)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(expected),
+            "{out:?}"
+        );
+    };
+    run("preflight", 0, "status=repair");
+    fs::write(repo.0.join("README.md"), "After").unwrap();
+    run("final", 0, "pr_action=draft");
+    fs::write(repo.0.join("source.rs"), "outside scope").unwrap();
+    run("final", 3, "pr_action=none");
+}

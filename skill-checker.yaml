@@ -24,18 +24,8 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 270
-    fingerprint: 54b037d0558608ed1ce957be78c40fac0ee69dd782d4981b91d779ef4a488369
+    fingerprint: a9092b7d49bb38787d505d618c1737d683fd1ed52ad08c2de1b33cf171243e68
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
-  - id: SEC_RISKY_COMMAND
-    path: commands/_shared/documentation-sync-guard.sh
-    line: 11
-    fingerprint: f9fca8461c89bdcc9ff47902bd0a7752c9fbcf09fb8b7629f463b9eeb5372977
-    reason: "SCAN_DIR is empty until a private mktemp directory is created for the documentation scan."
-  - id: SEC_RISKY_COMMAND
-    path: commands/_shared/documentation-sync-guard.sh
-    line: 12
-    fingerprint: 6c538ad1f7345597f5c98d99424ccb9fb7a2282d63513ecc741fab292a698852
-    reason: "SELF_TEST_TMP holds the mktemp directory of the documentation sync self-test."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/feedback-loop.sh
     line: 184
@@ -331,11 +321,6 @@ suppress:
     line: 677
     fingerprint: 9089e2be4afd19b864e52bac456874a01a462dd26ac5121a3f13c0ff6af5e31a
     reason: "The worktree test releases its mktemp root after the lazy-fetch fixture completes."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/screenshot-guard.sh
-    line: 276
-    fingerprint: c081c6a87077d29057c1d2fc0dc51c6edc21fec6c6bc9ce8c4ceb8623d77f37e
-    reason: "The screenshot guard self-test assigns SELF_TMP from mktemp before registering the EXIT handler."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
     line: 0
@@ -369,7 +354,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-github/scripts/upload-review-asset.sh
     line: 55
-    fingerprint: 6bafef0fbda2cc32f8681219563e3f949ff3d8dbd52af6ec1b26bdedd60fd622
+    fingerprint: 9b019f8d654cd56b639e16e1a9f9711c73830663ac722f79b5ffa5275dec19e5
     reason: "The uploader checks TMP_ROOT and removes only its mktemp staging area or its private fixture."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
@@ -444,7 +429,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/resolve-issue/SKILL.md
     line: 0
-    fingerprint: 6ab45b9d7b2a917f0b5edd18a4b4d6d766f31296295a5ebbf8f8512a4859ff91
+    fingerprint: b7468903d6a4f76ba14869bf3466a1921791c454d25f99c8429e5d25ee1daca1
     reason: "Review prevention links to recurrence analysis for repeated findings only. The tracker entry does not require loading that optional procedure."
   - id: SEC_RISKY_COMMAND
     path: skills/security-audit/scripts/audit-artifacts.sh
@@ -564,7 +549,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: 3390364a48a35efc92c83504fcd15f173389d0d8e2b95e195ef2c16868d61fdf
+    fingerprint: c61bd96d10c33fc713e4042b92aadbdcc584b367d777e1d5ee03d8e9266aeb07
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -744,7 +729,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: 3a7a90437bebabf431c866ae392b2f71e12df1d4798c990835cd73de902d5761
+    fingerprint: d74fbc24a1e1de5dd9fba43f9da201afaf3de88a73fa12f11e7a4c45b0e0466a
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
@@ -909,7 +894,7 @@ suppress:
   - id: SEC_COMMAND_EXAMPLE
     path: skills/resolve-issue/SKILL.md
     line: 91
-    fingerprint: b25530060267690f2f78757ef14bf83c1f3339b70a4c281582458504a0843f87
+    fingerprint: 5973370ffd28bbf3b28ddbdfd3040189ccae084ba8c2c583de23a13e3fe77fda
     reason: "Named as a forbidden pattern."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/audit-trail.sh
@@ -1045,11 +1030,6 @@ suppress:
     path: skills/_shared/check-pr-body.sh
     line: 1468
     fingerprint: 86071d3bc250c93ecb6b09418f92954f88a0210122f05f001711e5978ff481f0
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/contribution-policy.sh
-    line: 221
-    fingerprint: fd9c1bbea22fbf1a8375745590cfe6d2ebc9e245021d9f682dee88a2832f8651
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/cr-header.sh

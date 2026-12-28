@@ -69,14 +69,14 @@
 #                  a title, problem, impact, fix, or existing value that holds a fenced block.
 #   --screenshots  Optional, with --slug and the independently authorized --qa-sha256. The screenshot manifest of skills/interactive-testing/references/defect-screenshots.md.
 #                  After every check below has passed, the script uploads each screenshot that passes
-#                  skills/_shared/screenshot-guard.sh and belongs to a listed finding that is no `security` finding, is not
+#                  ai-agent-policy screenshot-guard and belongs to a listed finding that is no `security` finding, is not
 #                  flagged `do_not_file_publicly`, and has the manifest's type (skills/code-review-github/scripts/upload-review-asset.sh),
 #                  checks the returned URL again, and renders under that finding, for each image, a bold caption line and the image
 #                  whose alternative text is the same caption: the version prefix (`Before the change (BASE)` and `After the
 #                  change (HEAD)` for a regression, base image first; `HEAD` for a defect of the change alone; the Czech forms
 #                  with `--language cs`), ` – `, and the `observed_review` sentence of the capture. The finding text must name
 #                  its area and versions once in a parenthesis, `(<area> · HEAD)` or `(<area> · BASE → HEAD)`
-#                  (skills/_shared/screenshot-guard.sh), otherwise the finding stays text only. A
+#                  (ai-agent-policy screenshot-guard), otherwise the finding stays text only. A
 #                  screenshot that fails any check, or an upload the repository refuses, leaves the finding text only and
 #                  names the reason on stderr; it never fails the review. A post that is refused (exit 1) or whose head moved
 #                  (exit 4) before the upload uploads nothing. The publisher writes the only image of the review: `![` in a
@@ -231,7 +231,7 @@ AUDIT_TRAIL="$HERE/../audit-trail.sh"
 CHECK_HEADER="$SKILL_ROOT/_shared/check-cr-header.sh"
 REVIEW_DISPATCH="$HERE/../review-dispatch.sh"
 TEAM="$HOME/.local/bin/ai-team"
-SCREENSHOT_GUARD="$SKILL_ROOT/_shared/screenshot-guard.sh"
+SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
 ENGINE="$HOME/.local/bin/ai-review-engine"
 # The one encoder of the hidden review record.
@@ -846,13 +846,13 @@ publish_screenshots() {
   local manifest="$1" slug="$2" commit="$3" approval="$4" language="$5" pr_url guard_out ok entry fid state file url n i
   pr_url="https://github.com/${NWO}/pull/${NUMBER}"
   [[ -r "$manifest" ]] || { echo "$PROG: screenshots skipped: the manifest cannot be read; the findings stay text only" >&2; return 0; }
-  guard_out="$(bash "$SCREENSHOT_GUARD" manifest "$manifest" "$slug" 2>"$TMP_ROOT/guard.err")" \
+  guard_out="$("$SCREENSHOT_GUARD" screenshot-guard manifest "$manifest" "$slug" 2>"$TMP_ROOT/guard.err")" \
     || { echo "$PROG: screenshots skipped: the manifest is not a valid screenshot manifest ($(head -c 300 "$TMP_ROOT/guard.err")); the findings stay text only" >&2; return 0; }
   jq -r '.skipped[] | "screenshot skipped for \(.finding_id): \(.reason); the finding stays text only"' <<<"$guard_out" | sed "s/^/$PROG: /" >&2
   # A screenshot belongs to a published finding of the same type that is not withheld.
   local evidence regressions
   evidence="$(dirname -- "$manifest")/$slug.screenshot-evidence.json"
-  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
+  if ! "$SCREENSHOT_GUARD" screenshot-guard evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
     echo "$PROG: screenshots skipped: independent QA evidence does not match the authorized digest ($(head -c 300 "$TMP_ROOT/guard.err")); text only" >&2
     return 0
   fi
@@ -873,7 +873,7 @@ publish_screenshots() {
     {findings: [$reviewed[] | . as $r | {finding_id: $r.finding_id, file: $r.file, line: $r.line,
         text: ([$cls[0][] | select(.f.finding_id == $r.finding_id) | .f.title + " " + .f.problem] | first // "")}],
      failed_steps: [$failed | split("\n")[] | select(length > 0) | split("\t") | {step: .[0], viewport: .[1]}]}' >"$TMP_ROOT/review.json"
-  if ! bash "$SCREENSHOT_GUARD" evidence "$evidence" "$slug" "$approval" --review "$TMP_ROOT/review.json" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
+  if ! "$SCREENSHOT_GUARD" screenshot-guard evidence "$evidence" "$slug" "$approval" --review "$TMP_ROOT/review.json" >"$TMP_ROOT/evidence.json" 2>"$TMP_ROOT/guard.err"; then
     echo "$PROG: the capture record is invalid ($(head -c 300 "$TMP_ROOT/guard.err")); text only" >&2
     return 0
   fi
