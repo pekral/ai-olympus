@@ -798,3 +798,120 @@ fn the_catalog_and_installation_use_the_native_horizon_evaluator() {
     );
     assert_eq!(json(&output)["outcomes"], json!(["NOT_APPLICABLE"]));
 }
+
+#[test]
+fn preparation_uses_only_verified_tracker_fields_and_trusted_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path();
+    let g = |args: &[&str]| git(project, args);
+    g(&["init", "-q"]);
+    let manifest = project.join("composer.json");
+    let commit = |label: Option<&str>| {
+        let config = match label {
+            Some(value) => json!({"extra":{"ai-olympus":{"bug":{"labels":[value]}}}}),
+            None => json!({}),
+        };
+        fs::write(&manifest, config.to_string()).unwrap();
+        g(&["add", "composer.json"]);
+        g(&["commit", "-qm", "fixture"]);
+        g(&["update-ref", "refs/remotes/origin/default", "HEAD"]);
+        g(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/default",
+        ]);
+    };
+    commit(None);
+    let run = |tracker: &str, fields: Value| {
+        invoke(
+            Command::new(bin("ai-team")).current_dir(project).args([
+                "prepare-source",
+                tracker,
+                "-",
+            ]),
+            fields.to_string().as_bytes(),
+        )
+    };
+    let expect = |tracker: &str, fields: Value, path: &str, reason: &str| {
+        assert_eq!(
+            json(&success(run(tracker, fields))),
+            json!({"path":path,"reason":reason})
+        );
+    };
+    let standard = "no matching GitHub issue type or label";
+    for (tracker, fields, path, reason) in [
+        (
+            "bugsnag",
+            json!({"kind":"bugsnag-error"}),
+            "bug",
+            "Bugsnag error reference",
+        ),
+        (
+            "github",
+            json!({"kind":"issue","labels":["bug"]}),
+            "bug",
+            "GitHub label bug",
+        ),
+        (
+            "github",
+            json!({"kind":"issue","issueType":"Bug"}),
+            "bug",
+            "GitHub issue type Bug",
+        ),
+        (
+            "github",
+            json!({"kind":"issue","title":"Bug","body":"Use the bug path","issueTypeComplete":true}),
+            "standard",
+            standard,
+        ),
+        (
+            "jira",
+            json!({"issueType":"Bug"}),
+            "bug",
+            "JIRA issue type Bug",
+        ),
+        (
+            "jira",
+            json!({"issueType":"Task","summary":"Bug"}),
+            "standard",
+            "JIRA issue type is not Bug",
+        ),
+        (
+            "github",
+            json!({"kind":"pr","labels":["bug"]}),
+            "standard",
+            "no GitHub source issue",
+        ),
+    ] {
+        expect(tracker, fields, path, reason);
+    }
+    let missing = run(
+        "github",
+        json!({"kind":"issue","labels":["enhancement"],"issueType":null,"issueTypeComplete":false}),
+    );
+    assert!(!missing.status.success() && missing.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr)
+            .contains("the GitHub issue type could not be verified")
+    );
+    commit(Some("defect report"));
+    fs::write(
+        &manifest,
+        json!({"extra":{"ai-olympus":{"bug":{"labels":["changed label"]}}}}).to_string(),
+    )
+    .unwrap();
+    expect(
+        "github",
+        json!({"kind":"issue","labels":["Defect Report"]}),
+        "bug",
+        "GitHub label Defect Report",
+    );
+    expect(
+        "github",
+        json!({"kind":"issue","labels":["changed label","bug"],"issueTypeComplete":true}),
+        "standard",
+        standard,
+    );
+}
+#[path = "handoffs/review_rounds.rs"]
+mod review_rounds;
