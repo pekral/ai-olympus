@@ -39,12 +39,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: b02eb31a81b135a06e706d8bab8f795e1b0a1ef845a1495aea143efe77e0a3c8
+    fingerprint: b81184d7ed8d06eb63f8bd4e1f34f6ac117adc9f25d81965a05d8c1bc73122b0
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
     line: 0
-    fingerprint: dc05f0b82ebb69085e73c81b87f0942f92c28f264ff13239a69ab1ef55fab17b
+    fingerprint: cb265b06d8d89d3a90fd64ed9abba609ed382bfa851f8e00892e9de425e06c35
     reason: "The shared review process delegates multi-PR formatting to the report rules only for reviews spanning several PRs."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
@@ -64,27 +64,27 @@ suppress:
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
     line: 0
-    fingerprint: dc37394235f97adff77b1644da753dff516a5a7b7fa548f3475b7c54679da1e4
+    fingerprint: 246a91a7973156cf60227f9484ea694f02ccf0e03177bce7120a38acdcbaf55f
     reason: "General project rules link to multi-PR summaries via the review policy. A dependency update does not load all summary variants."
   - id: SEC_RISKY_COMMAND
     path: skills/git-history-exposure-audit/scripts/history-scan.sh
     line: 1068
-    fingerprint: ba0bfb28cac21338782c8bfdf2e4c24d9d69b8ba21dd4f7ae53ea738b48cd9c8
+    fingerprint: 6149cb5bf8e47dd15601560469716f8348b0c1495db001221e40be46c50b481f
     reason: "RUN_DIR is a mktemp run directory below the physically checked and git-ignored audit root."
   - id: SEC_RISKY_COMMAND
     path: skills/git-history-exposure-audit/scripts/history-scan.sh
     line: 1091
-    fingerprint: f419dbecc1ca14e46432dd38b3ad2b6fe32a550b834063e6d0945987814af571
+    fingerprint: 11607463e344708efb9df9dbb92e833a38c57d6993c9ba601c21d3b325a05bc8
     reason: "The history sweep requires a non-symlink run.* directory with a stale holder under the verified audit root."
   - id: SEC_RISKY_COMMAND
     path: skills/git-history-exposure-audit/scripts/history-scan.sh
     line: 1834
-    fingerprint: aca325429acdd5ca2b84b95664f909d9e4e274a2a94e6424eee484adb921eff9
+    fingerprint: e037785d46c8b1ccf9f4841facc9d732126504f3039ec2a1026f055709677883
     reason: "The history self-test recreates its gh fixture directory under ST_TMP, resolved from mktemp."
   - id: SEC_RISKY_COMMAND
     path: skills/git-history-exposure-audit/scripts/history-scan.sh
     line: 2107
-    fingerprint: 5bc037462f879f5b5481f7348619663f6ab9815fc6870750f9cb19b6f3e9cb40
+    fingerprint: e1b3f0d0220e7247c58097cfab140fddb7cfb3403289470da146650a1ab9e3d1
     reason: "The history self-test resolves ST_TMP from its own mktemp directory before registering cleanup."
   - id: REF_DEPTH
     path: skills/github-issue-triage/templates/close-evidence-comment.md
@@ -134,7 +134,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-github-pr-fast/SKILL.md
     line: 3
-    fingerprint: 434ad68af323c00fc20993f5569f5114d2d176d1b1ddeaf04584a2758011078c
+    fingerprint: 81a3e6c68b097ed87f67fa7645e244e4e562f436f43fdcf118b44ab532928b8d
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
@@ -159,7 +159,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: ab15b6795a7ba59ec1ec2c3c207b4c52a30b583758343eea5e63c8492df0ec02
+    fingerprint: 1b71dd445a941ace1bd958c0774d6be2662f8be65e76a5c326fef1fa200ea4ba
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -179,7 +179,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/assignment.md
     line: 1
-    fingerprint: 36d63ebd518dd0a59e80f248cee834b9be3e951c0a30737f918e74004d0af1dd
+    fingerprint: f28071a7b9efcd91e42fe1766c476806c9ba2f93e4da74a13a9ffc8dcc547506
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/concurrency.md
@@ -194,12 +194,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 7a4784b46dd668305f436631577597d3b221c78b7301db41a3e2abc8c473fcd3
+    fingerprint: e77b2dc42b0fc1f5234c5228df6ee0a7c14f109ffa792672d55ce58ac2484bc5
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: 0fab7b5f5acb0748a64c9f7a66059d2ba9763b2f66b7de767e6e0da5209ce97f
+    fingerprint: a418b9aeac9ac65c338fd9aa8c0bb64e6ddd6e9303c1546de941a350f0839e39
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -209,7 +209,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
     line: 1
-    fingerprint: effba2eac0ca73574bd0246f8ab4528d2a79fefdd91551286201c225f4f74e51
+    fingerprint: 1549bf2e8b48844e77297a4d8f0cb0ece66219ddb5fe3901f8047266bc0a4c10
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/laravel/architecture.md
@@ -239,7 +239,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/reports/general.md
     line: 1
-    fingerprint: 11c61bff4dd345e7dfddd60c256cdd7f84fbc3b8fdb71a436ec76a47ef737ee5
+    fingerprint: 6b5a7fd9faf5c60dce16d3f7a716a0f7e3702f5d44ead544e1ddf77d5a6a1907
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/security/backend.md
@@ -284,27 +284,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: 38aff0fdd4b9e13bd3034722a7fbb3d6a5130f848730bc29712959730e343e74
+    fingerprint: 248dd933fdd6afd4b004acbb5171807e2fa70420a3b85a43f3b5c28f3db5ef98
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: e709507a8d5fd7d678e80e7629416d41cfc5ac292e266e581e1364b1eee979da
+    fingerprint: 9dcbd213d174a33d9efd114c77762d092c4fcd85e1bff9fb6a64a245db4c6772
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 3d3d58d8c1ab934731e344a2b9d3a46ae828b25d49ff8da75b730077c4481d66
+    fingerprint: 6ea1882306d93b703a8522a1ab3b8e6ad45b1b064751c560ed276240731db7ba
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: 3a2bf56496fad6f29aaa7289b1c373d9fecae3372b1b1226decc4e4b4c7eec47
+    fingerprint: ba033d28ad594c9daa7a7e85e9ac6ccb3bb7f1dc763e6cd2dcbb11f3e11d28d4
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 6cdd20946051d571963d2837a31e243ad439f5c6b8086d553578ee184ecd0de0
+    fingerprint: 0b0ac8b9125793b657e2a1837d7911e81ec8c65a5f35b85e28436f8c62c4c904
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -349,7 +349,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 1806ecc43e49dbf6d336b8b55061dfe1f103777cf506946d81d3f09f35ed1f00
+    fingerprint: 904819cc446dfce0117007201c2a9fadbf58680131bf804c36966f106bddcc4e
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -389,12 +389,12 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
     line: 104
-    fingerprint: 1cec0f9ed13f685751365c223e778ecb54315b4d8817cb5ec3f1c4f0d3baff16
+    fingerprint: 968a0d2e6c22533fbecb9af9653184b8adb313c89ddfc17b493f401b7c0cce22
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/reports/general.md
     line: 79
-    fingerprint: 78935bf3f0414974b1881d04693d51c9ebd1fbb2e8594565e052dd853e2cdc97
+    fingerprint: 936a0e0c030a49aa7f6e42921b3a85623bdde1a6a446810b4c378e0eac9384a0
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review-github/references/cr-wrapper-contract.md

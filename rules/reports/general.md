@@ -53,7 +53,7 @@ A project can fix the language of everything it publishes to GitHub. It sets `la
 Reports on JIRA and Bugsnag keep the assignment language. The key never lets one artifact mix two languages: a GitHub comment is written wholly in the `language.github` language, and a JIRA or Bugsnag comment wholly in the assignment language. The machine-read tokens of the technical CR comment — the header-line keys (`Status:`, `Counts:`, `Reviewed revision:`), the severity labels, and the reproducer field labels — stay as the template writes them. They are identifiers, like code, so keeping them is not mixing. When the key is absent, the rules above apply unchanged.
 
 ### How to detect the assignment language
-1. Read the issue description and the most recent author-written comment off the deterministic loader (`skills/code-review-github/scripts/load-issue.sh` for GitHub, `skills/code-review-jira/scripts/load-issue.sh` for JIRA). The wording the reporter used there is the canonical signal.
+1. Read the issue description and the most recent author-written comment off the deterministic loader (`~/.local/bin/ai-team github-load` for GitHub, `~/.local/bin/ai-team jira-load` for JIRA). The wording the reporter used there is the canonical signal.
 2. When the issue body is empty or contains only a screenshot, fall back to the language of the linked JIRA ticket, the parent epic, or the PR description written by the same reporter.
 3. When no signal is available, default to English and state in the published report's footer that the assignment language was not verified.
 
