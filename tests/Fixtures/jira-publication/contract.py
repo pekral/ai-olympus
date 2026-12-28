@@ -322,7 +322,7 @@ def build_review(root, captured, legacy, *, include_baseline=True, tweak=None):
 """
     report_path = root / "report.md"
     report_path.write_text(report)
-    records = subprocess.check_output(["bash", str(SHARED / "extract-findings.sh"), "--round", "--repo", "example/project",
+    records = subprocess.check_output([str(Path.home() / ".local/bin/ai-review-engine"), "extract-findings", "--round", "--repo", "example/project",
                                        "--pr", "7", "--input", str(report_path)])
     findings = {Path(record["file"]).stem: record["finding_id"] for record in map(json.loads, records.splitlines())}
     manifest, evidence, assets, images = [], [], {}, []

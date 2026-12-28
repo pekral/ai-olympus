@@ -14,8 +14,8 @@ test(
             ->and(preg_match($security, '`both`'))->toBe(1)
             ->and(preg_match($security, 'leonardo'))->toBe(0)
             ->and(packageSource('skills/_shared/extract-findings.sh'))
-            ->toContain('"level", "raised by", "security assessment", "s1 result"')
-            ->toContain('security_lens: (($v.fields["raised by"] // "") | ascii_downcase | test($security_view))');
+            ->toContain('an inline security candidate retains its origin and requires assessment')
+            ->toContain('either security-view name keeps the same independent provenance');
     },
 );
 

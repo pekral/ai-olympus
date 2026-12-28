@@ -42,7 +42,7 @@
 #      (cr-header.sh), and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
 #      Only the newest is read. When it fails a check below, the round runs; the script never falls back to an older one.
 #   3. Its header, in the strict view of `cr_header_canonical` (cr-header.sh, the one header parser), then
-#      check-cr-header.sh, then `extract-findings.sh --header` (the body must still parse as a review report).
+#      check-cr-header.sh, then `ai-review-engine extract-findings --header` (the body must still parse as a review report).
 #      A review is carried forward only when its header block holds nothing but canonical lines, every label is
 #      one of KNOWN_LABELS below and stands once, and the lines the decision relies on match their patterns:
 #        Counts                           `Critical <n> · Moderate <m>`, n and m non-negative integers
@@ -157,7 +157,7 @@
 #   source not supported                               the source is Bugsnag or not a recognised reference
 #   comments unverified                                a JIRA comment list or a subtask may have degraded to empty
 #   sub-issues unverified                              the GitHub sub-issue read fell back to [] or hit its cap
-#   newest review unusable: report unreadable          extract-findings.sh refuses the newest review, or the newest
+#   newest review unusable: report unreadable          ai-review-engine extract-findings refuses the newest review, or the newest
 #                                                      review body holds no single hidden record
 #   header invalid                                     a header-block line is not canonical (no bold, a colon outside
 #                                                      the bold, extra or trailing whitespace, a list item, a
@@ -223,7 +223,7 @@ SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exi
 # The loaders are plain variables, never read from the environment. The self-test replaces them with stubs.
 GITHUB_LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 JIRA_LOADER="$SKILL_ROOT/code-review-jira/scripts/load-issue.sh"
-EXTRACT="$SKILL_ROOT/_shared/extract-findings.sh"
+EXTRACT="$HOME/.local/bin/ai-review-engine"
 GITHUB=(gh)
 # The one header parser; cr_header_canonical gives the strict view the decision relies on.
 # shellcheck source=../../skills/_shared/cr-header.sh
@@ -727,7 +727,7 @@ decision_label_after_block() {
 # recorded_fp, and recorded_afp only from canonical lines. Every check runs; none of them stops the others.
 read_review_header() {
   local label value seen='|' counts='' verdict='' i=0 required critical=''
-  cr_header_canonical <"$TMP/review.md"
+  cr_header_canonical <"$TMP/review.md" || reason 'header invalid'
   [[ ${#CR_CANON_REJECTED[@]} -eq 0 ]] || reason 'header invalid'
 
   for label in ${CR_CANON_LABELS[@]+"${CR_CANON_LABELS[@]}"}; do
@@ -769,11 +769,11 @@ read_review_header() {
   # The rest of the body: a decision label after the block (the steps of the header), and the Critical headings the lenient
   # parser counts with the same block and fence boundary.
   ! decision_label_after_block <"$TMP/review.md" || reason 'header invalid'
-  cr_header_parse <"$TMP/review.md"
+  cr_header_parse <"$TMP/review.md" || reason 'header invalid'
   [[ "$CR_HEADER_CRITICAL_HEADINGS" -eq 0 || "$critical" != 0 ]] || reason 'header invalid'
 
   "$CHECK_HEADER" --file "$TMP/review.md" >/dev/null 2>&1 || reason 'security assessment missing'
-  "$EXTRACT" --header --input "$TMP/review.md" >/dev/null 2>&1 || reason 'newest review unusable: report unreadable'
+  "$EXTRACT" extract-findings --header --input "$TMP/review.md" >/dev/null 2>&1 || reason 'newest review unusable: report unreadable'
 }
 
 # check_head — recompute the effective-diff fingerprint from the loader's head and compare it. Sets current_fp.

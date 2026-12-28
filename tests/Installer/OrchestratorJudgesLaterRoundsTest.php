@@ -74,7 +74,7 @@ test('an outside-assignment decision has a published form that the extractor and
     }
 
     expect(judgeRoundsFile('skills/_shared/extract-findings.sh'))
-        ->toContain('def outside_assignment:')
+        ->toContain('ai-review-engine" extract-findings')
         ->toContain('a Deferred field with an outside-assignment decision and its reason is accepted without a URL')
         ->toContain('an outside-assignment entry without a reason defers nothing');
 

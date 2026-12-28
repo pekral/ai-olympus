@@ -62,7 +62,7 @@ def current_review(repo, number, head, work):
         report = work / "legacy-review.md"
         report.write_text(selected["body"])
         try:
-            header = json.loads(run_cli("bash", str(SHARED / "extract-findings.sh"), "--header", "--input", str(report)))
+            header = json.loads(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "extract-findings", "--header", "--input", str(report)))
             require(header["revision"] == head, "the latest trusted review is not on this head", StaleReview)
         except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as reason:
             raise StaleReview("the latest legacy review has no verified revision") from reason
@@ -83,7 +83,7 @@ def accepted_records(review, repo, number, work):
     source.write_text(json.dumps({home: [review]}))
     report = work / "review.md"
     report.write_text(run_cli("bash", str(SHARED / "cr-header.sh"), "--report", str(source)))
-    lines = run_cli("bash", str(SHARED / "extract-findings.sh"), "--round", "--repo", repo, "--pr", number, "--input", str(report))
+    lines = run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "extract-findings", "--round", "--repo", repo, "--pr", number, "--input", str(report))
     return [json.loads(line) for line in lines.splitlines()], report.read_text()
 
 
