@@ -39,12 +39,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: b81184d7ed8d06eb63f8bd4e1f34f6ac117adc9f25d81965a05d8c1bc73122b0
+    fingerprint: f7231a25118559c04948ce5c66b16af31fd4cabc8f401757e5cd2b0fdb281dec
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
     line: 0
-    fingerprint: cb265b06d8d89d3a90fd64ed9abba609ed382bfa851f8e00892e9de425e06c35
+    fingerprint: ab0d1324149a7cf07e89cd4b2c82800aeedc798ea45c4b7b1a9a66ce0ad16607
     reason: "The shared review process delegates multi-PR formatting to the report rules only for reviews spanning several PRs."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
@@ -119,7 +119,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: 67caa27647f4d5cbacc86c97f6b0d81990434a2a1c4d5c0facd4d903a638a0c0
+    fingerprint: 661625d07924b5dc1bdfe2cd2a920a600ef0c7612dab65c98df3ed44981001be
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -139,7 +139,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: e85c4e6531a41f2df1b0e234fcf467aa945c9adf9ee14eaf4a8af39916fcd933
+    fingerprint: 5f62a46ef9a000f752af2c66549906d3db6e338c3bc94239fc9f869d6d148324
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -174,12 +174,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: e77b2dc42b0fc1f5234c5228df6ee0a7c14f109ffa792672d55ce58ac2484bc5
+    fingerprint: 163174415bde2839aea527fc43f0be9b86f1791e6f8106a8dc722669d6493508
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: a418b9aeac9ac65c338fd9aa8c0bb64e6ddd6e9303c1546de941a350f0839e39
+    fingerprint: 6a55d61cbc61ddfde4014f7fa8bf3be19eb58218adee4fca6247f24945b551ab
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -219,7 +219,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/reports/general.md
     line: 1
-    fingerprint: 6b5a7fd9faf5c60dce16d3f7a716a0f7e3702f5d44ead544e1ddf77d5a6a1907
+    fingerprint: 188d94ba396a5c858e3e715a6119b977232cd2595e0ec2198d308b319d8ea376
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/security/backend.md
@@ -249,7 +249,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: skills/code-review/templates/review-output.md
     line: 1
-    fingerprint: a2bf9f1d6b3ee2aa09487c03069a7865be9428d10a2677e9b7b17ce019153da3
+    fingerprint: b4dab34fea6cfa9d56aef116b8f46bee6223d71db1d12d188822b930cbe28c82
     reason: "Output template; a contents list would leak."
   - id: QUALITY_NAVIGATION
     path: skills/pr-summary/templates/pr-summary-github.md
@@ -264,27 +264,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: fa4f28fbdcf0efa44d96edced45aa325d167c5cb8cc147603dfc92497e671b0c
+    fingerprint: aac76f170f37c8d20013f28c195d8d9b397c142d7494fec62ee25a8c68337105
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: 80b80f9c8007157e3cacb25f2e73eb5e347d771bc140d8436ed35902762a36e6
+    fingerprint: 275a78671df85906010ff0602fe9d6e83d14a2bd2a174badac8a759072eeec02
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 61f93762a6839cdae8b2be80a21f36fe514deed3c6112bf030fc1fd4a83ecaa0
+    fingerprint: 724da3d8ba04d72a39854195fcfe1e05c20082f53a0ddedc66455e0d1474d4e9
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: cf8332425bed9233964a123ffd646cfd40bde624629ffde9d7d530440c774114
+    fingerprint: d82f0e433661af4f84808e33550d4fa0229f491c0681a64e4f871d7bc8f83ae1
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 36101ba38aea110a6755f5e56c431a20e4c5580af1ab4cb576932797f4ad5d57
+    fingerprint: 841057dded8dcaf6be96cc021166b9d295c984e2b48cd08c8bf27dd8404fe691
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -329,7 +329,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 904819cc446dfce0117007201c2a9fadbf58680131bf804c36966f106bddcc4e
+    fingerprint: c9293354f5b5101ff32044ed9d9071c84d0d71c38aaba1920015138f784bdcc8
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -374,7 +374,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/reports/general.md
     line: 79
-    fingerprint: 936a0e0c030a49aa7f6e42921b3a85623bdde1a6a446810b4c378e0eac9384a0
+    fingerprint: d1b0fa4edc9691300fc60bc468c2f796a3c15576177db91cf40f0767e44f8bf3
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review-github/references/cr-wrapper-contract.md
@@ -399,12 +399,12 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 79
-    fingerprint: 8aa4854d40ef7143d713a0043eaa6637a0ed1c8a732bb2f1e2b8bf631cc18dfa
+    fingerprint: c8a4340ef7dff864bb59527664d1d3584501fbccbf2909b0775c48f28379595b
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
     line: 252
-    fingerprint: ba9d380d6ba696606365b673b84870a6fe21c0f4007bd0a1886546fec4896507
+    fingerprint: 3afec6df6cebe1e78ca59b537d0ef7181a3652c26f13a8a648e61279b934c106
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/merge-github-pr/references/carried-review.md
