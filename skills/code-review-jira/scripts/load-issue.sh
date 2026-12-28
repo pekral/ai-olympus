@@ -406,10 +406,12 @@ STUB
   load_case subtask-list-fails
   check 'a subtask whose comment list failed is reported as incomplete' '.subtasks[0].commentsComplete' 'false'
   check 'subtasks without attachments leave attachmentsFetch null' '.attachmentsFetch' 'null'
+  # Compare the portable trigger literally, without expanding the local home directory.
+  local expected_fetch=\~'/.local/bin/ai-team download-attachments <skills> jira TEST-1'
   load_case attachments
-  check 'an issue attachment sets attachmentsFetch to the fetch of its key' '.attachmentsFetch' '~/.local/bin/ai-team download-attachments <skills> jira TEST-1'
+  check 'an issue attachment sets attachmentsFetch to the fetch of its key' '.attachmentsFetch' "$expected_fetch"
   load_case subtask-attachments
-  check 'a subtask attachment alone sets attachmentsFetch too' '.attachmentsFetch' '~/.local/bin/ai-team download-attachments <skills> jira TEST-1'
+  check 'a subtask attachment alone sets attachmentsFetch too' '.attachmentsFetch' "$expected_fetch"
   check 'a description without an original block has no original text' '.descriptionOriginalText' 'null'
   load_case original
   check 'the last Original assignment block is the original text' '.descriptionOriginalText' 'Old technical text.'

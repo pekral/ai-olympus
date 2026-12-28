@@ -374,7 +374,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
     line: 171
-    fingerprint: d05d5a8fd8e2b1b8fd3eeca5cd110d6e5f2b65a21b8928546c8e96d4888031ed
+    fingerprint: 4b7314793f126872eac3bf880f4e1dfb646e33b0440b84b61e5e7286da6f60f1
     reason: "The Jira loader self-test assigns SELF_TEST_TMP from mktemp and cleans that fixture on exit."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
