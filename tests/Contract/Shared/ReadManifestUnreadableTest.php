@@ -45,6 +45,7 @@ function runInRepository(string $dir, string $script, string $arguments = '', st
         'voice' => [TEST_AI_TEAM_BINARY, 'voice'],
         'recurrence' => [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'recurrence', dirname(__DIR__, 3) . '/skills'],
         'manifest' => [TEST_AI_POLICY_BINARY, 'manifest'],
+        'olympus-validation', 'olympus-fast-checks' => [(string) getenv('HOME') . '/.local/share/ai-olympus/bin/ai-quality-gate', $script],
         'parallel', 'olympus-risk' => [TEST_AI_ROUTER_BINARY, $script],
         default => ['bash', dirname(__DIR__, 3) . '/' . $script],
     };
@@ -108,9 +109,9 @@ function manifestCallers(): array
         'resolve-interactive-testing' => ['manifest', '--switch interactive-testing', '', 'stderr', 'composer.json on'],
         'resolve-project-switch helper-agents' => ['manifest', '--switch helper-agents', '', 'stderr', 'composer.json on'],
         'resolve-voice' => ['voice', '', '', 'stderr', 'composer.json on'],
-        'run-fast-checks' => ['commands/_shared/run-fast-checks.sh', '', '', 'stdout', 'cannot be read as a manifest'],
+        'run-fast-checks' => ['olympus-fast-checks', '', '', 'stdout', 'cannot be read as a manifest'],
         'run-validation (project-commands)' => [
-            'commands/_shared/run-validation.sh',
+            'olympus-validation',
             '--manifest - --dry-run',
             '{"tests":["vendor/bin/pest tests/x.php"],"head_sha":"%HEAD%"}',
             'stderr',

@@ -94,8 +94,8 @@ test('a bare script name of the package is refused, also inside another director
 })->with([
     'shared script' => ['The review state comes from `review-state.sh`.', 'review-state.sh'],
     'vendor copy' => [
-        'It runs vendor/pekral/ai-olympus/commands/_shared/run-validation.sh.',
-        'vendor/pekral/ai-olympus/commands/_shared/run-validation.sh',
+        'It runs vendor/pekral/ai-olympus/commands/_shared/verify-gate.sh.',
+        'vendor/pekral/ai-olympus/commands/_shared/verify-gate.sh',
     ],
     'wrapper script with a line' => ['The publish failed in post-inline-review.sh:42.', 'post-inline-review.sh'],
 ]);

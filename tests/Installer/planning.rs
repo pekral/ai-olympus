@@ -308,9 +308,6 @@ fn visible_review_text_checks_command_names_against_project_paths() {
 
 #[test]
 fn diagnostic_json_has_a_single_native_encoder() {
-    let source = fs::read_to_string("commands/_shared/run-validation.sh").unwrap();
-    assert!(source.contains("\"$TEAM_BIN\" json-string"));
-    assert!(!source.contains("json_string()"));
     let mut child = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
         .arg("json-string")
         .stdin(Stdio::piped())
@@ -6072,4 +6069,109 @@ fn risk_business_headings_and_fenced_examples_use_team_vocabulary() {
             "{text}: {task}"
         );
     }
+}
+
+fn quality_project(label: &str) -> Project {
+    let p = risk_project(label);
+    fs::write(p.0.join("composer.json"), r#"{"extra":{"ai-olympus":{"validation":{"executables":["vendor/bin/check"]},"fast-checks":[{"command":"vendor/bin/check","files":"[.]rs$"}]}}}"#).unwrap();
+    p.git(&["add", "composer.json"]);
+    p.git(&["commit", "-qm", "policy"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    fs::create_dir_all(p.0.join("vendor/bin")).unwrap();
+    std::os::unix::fs::symlink("/bin/echo", p.0.join("vendor/bin/check")).unwrap();
+    p
+}
+fn quality(p: &Project, args: &[&str], code: i32) -> String {
+    let output = Command::new(
+        std::env::home_dir()
+            .unwrap()
+            .join(".local/share/ai-olympus/bin/ai-quality-gate"),
+    )
+    .current_dir(&p.0)
+    .env("AI_OLYMPUS_LOCK_DIR", p.0.join("locks"))
+    .env("AI_OLYMPUS_GATE_LOCK_TIMEOUT", "0")
+    .env_remove("AI_OLYMPUS_LOCK_HELD_BY")
+    .env_remove("AUDIT_TRAIL_FILE")
+    .args(args)
+    .output()
+    .unwrap();
+    assert_eq!(output.status.code(), Some(code), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+#[test]
+fn validation_refuses_the_whole_plan_before_running_trusted_commands() {
+    let p = quality_project("validation");
+    let file = p.0.join("plan.json");
+    let args = ["olympus-validation", "--manifest", "plan.json"];
+    for value in [
+        r#"vendor/bin/check; echo bad"#,
+        r#"vendor/bin/check\nvendor/bin/check"#,
+        "vendor/bin/foreign",
+    ] {
+        fs::write(
+            &file,
+            format!(
+                r#"{{"head_sha":"abc1234","lint":["vendor/bin/check first"],"tests":["{value}"]}}"#
+            ),
+        )
+        .unwrap();
+        assert!(quality(&p, &args, 3).contains("invalid"));
+        assert!(!p.0.join("logs").exists());
+    }
+    fs::write(
+        file,
+        r#"{"head_sha":"abc1234","lint":["vendor/bin/check first","vendor/bin/check second"]}"#,
+    )
+    .unwrap();
+    assert!(quality(&p, &args, 0).contains("passed"));
+    assert_eq!(
+        fs::read_to_string(p.0.join("logs/lint.log")).unwrap(),
+        "first\nsecond\n"
+    );
+}
+#[test]
+fn fast_checks_use_the_default_branch_policy_and_only_changed_matching_files() {
+    let p = quality_project("fast-checks");
+    let args = ["olympus-fast-checks"];
+    assert!(quality(&p, &args, 0).contains("skipped"));
+    fs::write(p.0.join("composer.json"), "{}").unwrap();
+    fs::write(p.0.join("-real file.rs"), "fixture").unwrap();
+    std::os::unix::fs::symlink("-real file.rs", p.0.join("link.rs")).unwrap();
+    p.git(&["add", "--", "composer.json", "-real file.rs", "link.rs"]);
+    p.git(&["commit", "-qm", "change"]);
+    let result = quality(&p, &args, 0);
+    assert!(
+        result.contains("\"files\":1")
+            && result.contains("\"changed\":2")
+            && result.contains("passed"),
+        "{result}"
+    );
+    fs::write(p.0.join("-real file.rs"), "changed").unwrap();
+    assert!(quality(&p, &args, 7).contains("unclean"));
+}
+#[test]
+fn machine_lock_blocks_validation_and_fast_checks_and_repair_needs_an_audit() {
+    let p = quality_project("lock");
+    fs::write(
+        p.0.join("plan.json"),
+        r#"{"head_sha":"abc1234","tests":["vendor/bin/check"]}"#,
+    )
+    .unwrap();
+    fs::write(p.0.join("test.rs"), "fixture").unwrap();
+    p.git(&["add", "test.rs"]);
+    p.git(&["commit", "-qm", "sample"]);
+    let path = p.0.join("locks/ai-olympus-gate.lock");
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.join("holder"), format!("PID={}\n", std::process::id())).unwrap();
+    assert!(quality(&p, &["olympus-lock", "status"], 0).contains("held"));
+    assert!(quality(&p, &["olympus-validation", "--manifest", "plan.json"], 6).contains("locked"));
+    assert!(quality(&p, &["olympus-fast-checks"], 6).contains("locked"));
+    quality(&p, &["olympus-lock", "repair"], 1);
+    assert!(path.exists());
+    assert!(!p.0.join("logs/tests.log").exists());
 }
