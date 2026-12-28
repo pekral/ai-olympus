@@ -147,7 +147,7 @@
 #             "depth_reasons": [...], "delta": {"files", "lines"}}; the scope is also stored for the next
 #             `record`. A `light` depth runs only the lenses the delta can affect
 #             (rules/code-review/general.md *A light round after a small delta*): a later round whose scope is
-#             `delta`, whose delta has at most SMALL_DELTA_FILES files and SMALL_DELTA_LINES changed lines, and
+#             `delta`, whose delta has at most five files and 100 changed lines, and
 #             whose state holds no open security finding, and that is not past the cap. Every other round is `full`.
 #
 # Exit codes
@@ -175,9 +175,6 @@ DEFAULT_CAP=2
 NO_CI_CAP=3
 MAX_CAP=10
 MAX_CHANGED_FILES=20000
-# A small delta: at most this many changed files and changed lines (added plus deleted), both inclusive.
-SMALL_DELTA_FILES=5
-SMALL_DELTA_LINES=100
 # A comment on a pull request: the shape of a rejection.
 COMMENT_URL_RE='^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}#issuecomment-[1-9][0-9]{0,19}$'
 # A reply that discusses a finding: a GitHub comment of the pull request or its issue, or a JIRA comment id.
@@ -296,23 +293,6 @@ def discussable:
 def discussed_ids:
   . as $s | [$s.findings[] | select(.status == "dismissed") | .finding_id as $id
     | select(([$s.transitions[] | select(.finding_id == $id)] | last | .actor) == "discussed") | $id];
-# Every open finding blocks. The eligibility result decides whether it may be deferred, dismissed, or known.
-def is_blocking:
-  .status == "new" or .status == "confirmed" or (.status == "needs-verification" and (.severity == "critical" or (ordinary_finding | not)));
-def is_hard($threshold): eligibility != "eligible" or ((.severity | severity_rank) >= ($threshold | severity_rank));
-def condition_or_unknown: if assessment_condition_ok then . else {result: "unknown", evidence: null} end;
-def reassess_condition($current; $prior; $trusted):
-  if $prior.result == "met" then $prior
-  elif $current.result == "not-met" and $prior.result == "unknown" and ($trusted | not) then $prior
-  else $current end;
-def assessment_from_conditions($security; $conditions):
-  if $security or any($conditions[]; .result == "met") then "met"
-  elif all($conditions[]; .result == "not-met") then "not-met"
-  else "unknown" end;
-# A blocking finding in a file the delta did not change: a delta review cannot show whether it is gone. A finding
-# whose location names no file (".") is outside every delta.
-def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index([$f.file])) == null;
-
 # The fields of a finding that a known point stores when it is marked, and that a later report must repeat to keep it
 # known: a report that differs in any of them is another finding of the same identity, or the same one changed.
 def oid: isstr(.; "^[0-9a-f]{40}$");
@@ -476,75 +456,6 @@ def state_errors:
     end;
 
 # A first report of a finding is a new finding, and a second report with evidence confirms it.
-def lift: if . == "new" then "confirmed" else . end;
-
-# An open finding $p merged with a report $c of its identity: the stronger status and severity, and either security flag.
-def merge_open($c; $p; $fresh):
-  ([($c.status | lift), ($p.status | lift)] | max_by(status_rank)) as $st
-  | $c
-  | .status = $st
-  | .severity = ([$c.severity, $p.severity] | max_by(severity_rank))
-  | if ($c | ordinary_finding) and ($p | ordinary_finding) then .
-    else ($fresh and ($c.splinter_provenance | IN("splinter", "leonardo-security")) and ($c | valid_assessment_fields)
-          and ($p.security_assessment != "met" or ($p | any_s_met))) as $trusted
-      | .s1 = reassess_condition(($c.s1 | condition_or_unknown); ($p.s1 | condition_or_unknown); $trusted)
-      | .s2 = reassess_condition(($c.s2 | condition_or_unknown); ($p.s2 | condition_or_unknown); $trusted)
-      | .s3 = reassess_condition(($c.s3 | condition_or_unknown); ($p.s3 | condition_or_unknown); $trusted)
-      | .security = ($c.security or ($p.security and (($trusted and ($c.security | not) and $c.security_assessment == "not-met"
-                         and ($c | all_s_not_met) and ($p.security_assessment // "unknown") == "unknown") | not))
-                     or any([.s1, .s2, .s3][]; .result == "met"))
-      | .splinter_provenance = (if ($c.splinter_provenance | IN("splinter", "leonardo-security")) then $c.splinter_provenance
-                                else ($p.splinter_provenance // "not-splinter") end)
-      | .security_assessment = assessment_from_conditions(.security; [.s1, .s2, .s3])
-    end
-  | .evidence = (if $st == "confirmed" then ($c.evidence // $p.evidence) else $c.evidence end);
-
-# The provenance a finding has once the state knows it: `regression` is never lost. The label of a later report is
-# relative to the delta of its own round (`pre-existing — carried from round N`), so it never shows that this pull
-# request did not introduce the defect; the first round that called it a regression stays the proof.
-def keep_regression($p):
-  if $p != null and $p.provenance == "regression" then .provenance = "regression" else . end;
-
-# One finding a round report carries, merged with the state's finding of the same identity ($prev maps the
-# identity to the stored finding, $marks maps it to the finding as its known point was marked). A closed finding
-# reopens, an open one keeps the stronger status and severity. A known point stays known only when the report is one
-# finding that repeats the marked one: any other report of the identity (a second defect merged into it, another line
-# or text, a higher severity, another security flag) opens it as the finding it was, merged with the report.
-def merge_reported($prev; $marks; $fresh; $discussed):
-  . as $c0 | $prev[$c0.finding_id] as $p
-  | ($c0 | keep_regression($p)) as $c
-  | if $p == null then {rec: $c, from: null, carried: false}
-    # The same identity as a discussed finding is the discussed point: it stays closed while it is no security finding.
-    elif $p.status == "dismissed" and ($discussed | index([$p.finding_id])) != null and ($c | discussable) then
-      {rec: $p, from: $p.status, carried: false}
-    elif $p.status == "known" and $c.reports == 1 and ($c | marked_view) == $marks[$c.finding_id] then
-      {rec: ($c | .status = "known"), from: $p.status, carried: false}
-    elif $p.status == "known" then
-      {rec: merge_open($c; ($p | .status = (if .evidence == null then "needs-verification" else "confirmed" end)); $fresh), from: $p.status, carried: false}
-    elif ($p.status == "resolved" or $p.status == "dismissed") then
-      {rec: merge_open($c; ($p | .status = $c.status); $fresh), from: $p.status, carried: false}
-    else
-      {rec: merge_open($c; $p; $fresh), from: $p.status, carried: false}
-    end
-  | .rec |= (if is_open and .status != "confirmed" and eligibility == "reassess" then .status = "needs-verification" else . end);
-
-# The counters of one round: what its moves did, and the status mix of the findings after them.
-def round_counts($moves; $next):
-  {
-    new: ($moves | map(select(.from == null)) | length),
-    confirmed: ($next.findings | map(select(.status == "confirmed")) | length),
-    resolved: ($moves | map(select(.to == "resolved")) | length),
-    dismissed: ($next.findings | map(select(.status == "dismissed")) | length),
-    reopened: ($moves | map(select((.from == "resolved" or .from == "dismissed") and (.to | . == "confirmed" or . == "needs-verification"))) | length),
-    needs_verification: ($next.findings | map(select(.status == "needs-verification")) | length)
-  };
-
-# The known points a merge of round records keeps: an entry leaves the list when its finding leaves the status known.
-def keep_known_points($merged; $n):
-  ([$merged[] | select(.rec.status == "known") | .rec.finding_id]) as $kept
-  | if has("known_points") then .known_points |= map(select(.finding_id as $id | $kept | index([$id]) != null)
-    | .iteration = $n) else . end;
-
 # Move the known points $ids back to an open finding, as the orchestrator: the comparison no longer matches, or the
 # link no longer passes the checks of `known`. A finding with evidence blocks again, one without needs verification.
 def reopen_known($ids):
@@ -555,78 +466,6 @@ def reopen_known($ids):
       | .findings = (.findings | map(if .finding_id == $id then .status = $to else . end))
       | .known_points = ((.known_points // []) | map(select(.finding_id != $id))));
 
-EOF
-
-# Merge one round into the state. Reads the state; $cur is the round's records, $changed the delta's paths or
-# null. A finding the round carries keeps its identity; one it no longer carries is resolved by the reviewer's
-# re-read. The one exception is a delta round and a blocking finding whose file is outside the delta: that round
-# never read the file, so the finding stays open. A round counts as a delta round unless `scope` recorded
-# `full` for it, and round 1 is always full. A non-security point that only needed verification may leave on any
-# round: the reviewer's own check settled it.
-JQ_RECORD=''
-IFS= read -r -d '' JQ_RECORD <<'EOF' || true
-. as $s
-| ($s.iteration + 1) as $n
-| ($s.findings | map({key: .finding_id, value: .}) | from_entries) as $prev
-| ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
-| (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
-| (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope
-| ($before[0]) as $before
-| (reduce (if $before.verdict == "fix-round" then $before.blocking[] else empty end) as $f
-    (($s.fix_targets // {}); .[$f.finding_id] = ((.[$f.finding_id] // 0) + 1))) as $targets
-| ($s | discussed_ids) as $discussed
-| [ $cur[] | merge_reported($prev; $marks; true; $discussed) ]
-  + [ $s.findings[] | select($now[.finding_id] == null) | . as $f
-      | if ($f | is_open | not) then {rec: $f, from: $f.status, carried: false}
-        elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}
-        else {rec: ($f | .status = "resolved" | .revision = $rev | .time = $time), from: $f.status, carried: false} end ]
-  | . as $merged
-  | [ $merged[] | select(.from != .rec.status)
-      | {iteration: $n, finding_id: .rec.finding_id, from, to: .rec.status, actor: "reviewer"} ] as $moves
-  | $s
-  | .iteration = $n
-  | .deferrals |= map(select(.revision == null or .revision == $rev))
-  | .revision = $rev
-  | .scope = null
-  | .findings = ($merged | map(.rec) | sort_by(.finding_id))
-  | (if ($targets | length) > 0 then .fix_targets = $targets else . end)
-  | keep_known_points($merged; .iteration)
-  | .transitions += $moves
-  | . as $next
-  | .rounds += [{iteration: $n, revision: $rev} + round_counts($moves; $next) + {remaining_blocking: 0, verdict: "continue"}]
-  | {state: ., carried: ($merged | map(select(.carried) | .rec.finding_id))}
-EOF
-
-# Add the findings of a late report to the last recorded round. Reads the state; $cur is the late report's records.
-# The round count does not move, and no finding the report omits changes: a late view reads only what it
-# reports. A new finding counts as new in the last round, a closed finding it reports again reopens, and the
-# round's own counters and verdict are computed again from the findings, as `record` computes them.
-JQ_LATE=''
-IFS= read -r -d '' JQ_LATE <<'EOF' || true
-. as $s
-| $s.iteration as $n
-| ($s.findings | map({key: .finding_id, value: .}) | from_entries) as $prev
-| ($cur | map({key: .finding_id, value: .}) | from_entries) as $now
-| (($s.known_points // []) | map({key: .finding_id, value: .marked}) | from_entries) as $marks
-| ($s | discussed_ids) as $discussed
-| ([ $cur[] | merge_reported($prev; $marks; false; $discussed) ]
-   + [ $s.findings[] | select($now[.finding_id] == null) | {rec: ., from: .status, carried: false} ]) as $merged
-| [ $merged[] | select(.from != .rec.status)
-    | {iteration: $n, finding_id: .rec.finding_id, from, to: .rec.status, actor: "reviewer"} ] as $moves
-| $s
-| .findings = ($merged | map(.rec) | sort_by(.finding_id))
-| keep_known_points($merged; .iteration)
-| .transitions += $moves
-| . as $next
-| round_counts($moves; $next) as $c
-| .rounds[-1] |= (
-    .new += $c.new
-    | .reopened += $c.reopened
-    | .confirmed = $c.confirmed
-    | .dismissed = $c.dismissed
-    | .needs_verification = $c.needs_verification
-    | .remaining_blocking = 0
-    | .verdict = "continue")
 EOF
 
 # effective_config [<state file>] — the round cap and the blocking threshold of the default-branch manifest, as
@@ -864,17 +703,15 @@ cmd_record() {
     mv -f "$TMP/reopened.json" "$TMP/state.json"
   fi
 
-  local paths='null'
+  local -a merge_args=(merge-round --state "$TMP/state.json" --header "$TMP/header.json"
+    --records "$TMP/round.jsonl" --before "$TMP/before.json")
   if [[ -n "$changed" ]]; then
     read_paths "$changed" "$TMP/changed.json"
-    paths="$(cat "$TMP/changed.json")"
+    merge_args+=(--changed "$TMP/changed.json")
   fi
-
   review_engine_evaluate "$TMP/state.json" "$cap" "$threshold" >"$TMP/before.json"
-  jq -c -s -L "$SKILL_ROOT/_shared" --slurpfile s "$TMP/state.json" --slurpfile before "$TMP/before.json" --argjson changed "$paths" \
-    --arg rev "$(jq -r '.revision' "$TMP/header.json")" --arg time "$(jq -r '.time' "$TMP/header.json")" \
-    --argjson cap "$cap" --arg threshold "$threshold" \
-    "$JQ_STATE"$'\n'". as \$cur | \$s[0] | $JQ_RECORD" "$TMP/round.jsonl" >"$TMP/merged.json"
+  "$HOME/.local/bin/ai-review-engine" "${merge_args[@]}" >"$TMP/merged.json" \
+    || fail 3 'AI Review Engine refused the round; nothing was recorded'
   jq -c --argjson cap "$cap" '.state | .max_iterations = $cap' "$TMP/merged.json" \
     | jq -c --arg t "$threshold" '.blocking_threshold = $t' >"$TMP/next.json"
   review_engine_settle "$TMP/next.json" "$cap" "$threshold" false true "$TMP/settled.json"
@@ -929,8 +766,9 @@ cmd_late() {
   config="$(effective_config "$TMP/state.json")"
   cap="${config%% *}"
   threshold="${config#* }"
-  jq -c -s -L "$SKILL_ROOT/_shared" --slurpfile s "$TMP/state.json" --argjson cap "$cap" --arg threshold "$threshold" \
-    "$JQ_STATE"$'\n'". as \$cur | \$s[0] | $JQ_LATE" "$TMP/round.jsonl" >"$TMP/next.json"
+  "$HOME/.local/bin/ai-review-engine" merge-round --late --state "$TMP/state.json" \
+    --header "$TMP/header.json" --records "$TMP/round.jsonl" >"$TMP/next.json" \
+    || fail 3 'AI Review Engine refused the late report; nothing was recorded'
   jq -c --argjson cap "$cap" --arg t "$threshold" '.max_iterations = $cap | .blocking_threshold = $t' "$TMP/next.json" >"$TMP/next2.json"
   review_engine_settle "$TMP/next2.json" "$cap" "$threshold" false true "$TMP/settled.json"
   write_state "$TMP/settled.json" "$state"
@@ -994,11 +832,7 @@ cmd_scope() {
   config="$(effective_config "$TMP/state.json")"
   cap="${config%% *}"
 
-  # The size of the delta: its changed lines (added plus deleted) from `git diff --no-renames --numstat`. The size
-  # is known only when every line is a well-formed text entry and the entries name exactly the changed paths. An
-  # empty or partial list, a binary entry, a rename (`old => new`), and a line in another shape make it unknown,
-  # because a failed or mismatched diff must never read as small.
-  local lines='null'
+  local -a scope_args=(scope --state "$TMP/state.json" --changed "$TMP/changed.json" --cap "$cap")
   if [[ -n "$numstat" ]]; then
     if [[ "$numstat" == '-' ]]; then
       head -n "$MAX_CHANGED_FILES" >"$TMP/numstat.raw"
@@ -1006,46 +840,25 @@ cmd_scope() {
       [[ -f "$numstat" ]] || fail 3 "numstat list not found: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$numstat")"
       head -n "$MAX_CHANGED_FILES" <"$numstat" >"$TMP/numstat.raw"
     fi
-    lines="$(jq -R -s --slurpfile changed "$TMP/changed.json" '[split("\n")[] | select(test("\\S")) | split("\t")] as $rows
-      | if ($rows | length) > 0
-           and all($rows[]; length == 3 and (.[0] | test("^[0-9]{1,9}$")) and (.[1] | test("^[0-9]{1,9}$"))
-             and (.[2] | contains(" => ") | not))
-           and ($rows | map(.[2] | gsub("[\\x00-\\x1f\\x7f]"; "") | sub("^(\\./)+"; "") | .[0:300]) | unique) == $changed[0]
-        then $rows | map((.[0] | tonumber) + (.[1] | tonumber)) | add else null end' "$TMP/numstat.raw")"
+    scope_args+=(--numstat "$TMP/numstat.raw")
   fi
 
-  # A narrow delta is not enough when it touches a surface whose regressions sit outside the changed lines.
-  # The surfaces are the risk classifier's own, so the two never disagree on what is sensitive.
-  local signals=''
+  # The risk classifier owns surface detection. Never treat a failed classification as a small change.
+  : >"$TMP/signals"
   if [[ "$(jq 'length' "$TMP/changed.json")" -gt 0 ]]; then
     jq -r '.[]' "$TMP/changed.json" >"$TMP/changed.txt"
-    signals="$("$HERE/classify-risk.sh" --files "$TMP/changed.txt" 2>/dev/null | sed -n 's/^signal=[^|]*|\([a-z-]*\)|.*/\1/p' || true)"
+    "$HERE/classify-risk.sh" --files "$TMP/changed.txt" >"$TMP/risk" || fail 3 'cannot classify the review delta'
+    grep -Eq '^tier=(FAST|STANDARD|CRITICAL)$' "$TMP/risk" || fail 3 'missing review risk tier'
+    sed -n 's/^signal=[^|]*|\([a-z-]*\)|.*/\1/p' "$TMP/risk" >"$TMP/signals"
   fi
-  # The next `record` reads the scope stored here: a blocking finding outside a delta round stays open.
-  jq -c -L "$SKILL_ROOT/_shared" --arg signals "$signals" --slurpfile changed "$TMP/changed.json" --argjson lines "$lines" \
-    --argjson max_files "$SMALL_DELTA_FILES" --argjson max_lines "$SMALL_DELTA_LINES" --argjson cap "$cap" "$JQ_STATE"'
-    ($signals | split("\n") | map(select(. != ""))) as $sig
-    | [ (if .iteration == 0 then "first-round" else empty end),
-        (if (.rounds | last | .reopened? // 0) > 0 then "regression" else empty end),
-        (if ($sig | any(. == "auth-security-secrets" or . == "payments-billing" or . == "migrations-data-loss" or . == "project-critical-path"))
-         then "security-surface" else empty end),
-        (if ($sig | any(. == "shared-core-architecture" or . == "public-api")) then "shared-surface" else empty end),
-        (if any(.findings[]; outside_delta($changed[0])) then "open-finding-outside-delta" else empty end) ] as $reasons
-    | ($changed[0] | length) as $files
-    # A light round runs only the lenses the delta can affect. Every reason below runs the full set.
-    | ($reasons
-       + (if $files > $max_files or ($lines != null and $lines > $max_lines) then ["large-delta"] else [] end)
-       + (if $lines == null then ["delta-size-unknown"] else [] end)
-       + (if any(.findings[]; is_blocking and .security) then ["open-security-finding"] else [] end)
-       # A round past the cap is a security round or a round the operator decided: never narrowed.
-       + (if .iteration >= $cap then ["past-the-cap"] else [] end)) as $depth_reasons
-    | .scope = (if ($reasons | length) > 0 then "full" else "delta" end)
-    | {state: ., verdict: {scope, reasons: $reasons, baseline: .revision,
-        depth: (if ($depth_reasons | length) > 0 then "full" else "light" end), depth_reasons: $depth_reasons,
-        delta: {files: $files, lines: $lines}}}' "$TMP/state.json" >"$TMP/scoped.json"
-  jq -c '.state' "$TMP/scoped.json" >"$TMP/next.json"
+  "$HOME/.local/bin/ai-review-engine" "${scope_args[@]}" <"$TMP/signals" >"$TMP/scoped.json" \
+    || fail 3 'AI Review Engine refused the review delta'
+  jq -ec --slurpfile result "$TMP/scoped.json" '
+    if ($result | length) == 1 and ($result[0].scope == "full" or $result[0].scope == "delta")
+    then .scope = $result[0].scope else error("invalid review scope") end' \
+    "$TMP/state.json" >"$TMP/next.json" || fail 3 'missing review scope'
   write_state "$TMP/next.json" "$state"
-  jq -c '.verdict' "$TMP/scoped.json"
+  cat "$TMP/scoped.json"
 }
 
 # trusted_comment <comment-url> <pattern> <what> <purpose> — the author association of a comment on the state's own

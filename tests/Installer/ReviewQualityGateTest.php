@@ -125,11 +125,10 @@ test(
     'a blocking finding outside the delta widens the round, and a change after a cap-round convergence gets a round of the orchestrator',
     function (): void {
         expect(reviewQualityGateFile('commands/_shared/review-state.sh'))
-            ->toContain('def outside_delta($changed): . as $f | ($f | is_blocking) and ($changed | index([$f.file])) == null;')
             ->toContain('map(select(. != "" and . != ".")) | unique\' "$out.raw" >"$out"')
-            ->toContain('(if any(.findings[]; outside_delta($changed[0])) then "open-finding-outside-delta" else empty end) ] as $reasons')
-            ->toContain('| (if $s.iteration == 0 then "full" else ($s.scope // "delta") end) as $scope')
-            ->toContain('elif $scope == "delta" and $changed != null and ($f | outside_delta($changed)) then {rec: $f, from: $f.status, carried: true}')
+            ->toContain('scope --state "$TMP/state.json" --changed "$TMP/changed.json" --cap "$cap"')
+            ->toContain('merge_args+=(--changed "$TMP/changed.json")')
+            ->toContain('then .scope = $result[0].scope')
             ->toContain('elif [[ "$status" != \'converged\' && "$iteration" -ge "$cap" ]]; then')
             ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
     

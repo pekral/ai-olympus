@@ -14,8 +14,8 @@ test('review-state ships a late command that counts a late security finding for 
         ->toContain('review-state.sh late     --state <file> --input <report|->')
         ->toContain('late) cmd_late "$@" ;;')
         ->toContain('cmd_late() {')
-        ->toContain('JQ_LATE=')
-        ->toContain('def merge_reported($prev; $marks; $fresh; $discussed):');
+        ->toContain('ai-review-engine" merge-round --late')
+        ->toContain('--header "$TMP/header.json" --records "$TMP/round.jsonl"');
 });
 
 test('the review-state self-test proves each rule of a late security finding (issue #620)', function (string $label): void {
