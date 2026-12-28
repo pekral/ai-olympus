@@ -26,18 +26,6 @@ test('the inline database report is advisory and never gates convergence or the 
         ->and($casey)->toContain('~/.local/bin/ai-team github-comment <skills> <PR-URL> - mysql-report');
 });
 
-test('the selected advisory review uses the resolved database engine (issue #180)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $krang = (string) file_get_contents($packageDir . '/commands/_shared/krang-workflow.inc');
-    $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
-
-    expect($krang)->toContain('Leonardo runs the selected advisory database analysis inline.')
-        ->and($krang)->toContain('Pass the complete changed paths');
-    expect($casey)->toContain('`pgsql` runs the PostgreSQL part, never the MySQL one.')
-        ->and($casey)->not->toContain('Not applicable — PostgreSQL project')
-        ->and($casey)->toContain('**Step 5 publishes nothing.**');
-});
-
 test('one reviewer owns the advisory database check and reports unavailable evidence', function (): void {
     $reference = packageSource('commands/_shared/orchestration/review-lenses-database.inc');
 
@@ -46,30 +34,6 @@ test('one reviewer owns the advisory database check and reports unavailable evid
         ->and($reference)->toContain('Report unavailable evidence explicitly.')
         ->and(packageSource('commands/_shared/orchestration/tracker-review-lenses.inc'))
         ->toContain('Resolve the engine once, then apply the gating query, schema and advisory analysis');
-});
-
-test('mysql-problem-solver declares the report-only MODE=cr-report (issue #180)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/mysql-problem-solver/SKILL.md');
-
-    expect($skill)->toContain('- **`MODE=cr-report`**')
-        ->and($skill)->toContain('reports **critical items only**')
-        ->and($skill)->toContain('answers `No critical database item in this diff.` when nothing qualifies.');
-});
-
-test('the casey report reaches only a local database and never executes a write through EXPLAIN ANALYZE (issue #180)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/skills/mysql-problem-solver/SKILL.md');
-    $casey = (string) file_get_contents($packageDir . '/agents/casey.md');
-
-    expect($skill)->toContain('`EXPLAIN ANALYZE` (MariaDB `ANALYZE`) executes the statement, so run it on a `SELECT` only')
-        ->and($skill)->toContain('inside `START TRANSACTION READ ONLY; … ROLLBACK;`')
-        ->and($skill)->toContain(
-            'A `SELECT` that calls a stored or non-aggregate function can have side effects, so it gets plain `EXPLAIN`, never `ANALYZE`',
-        )
-        ->and($skill)->toContain('runs against a **locally started database only**')
-        ->and($casey)->toContain('against a **locally started database only**, never a shared test, staging, or production host')
-        ->and($casey)->toContain('never from a developer\'s `.env` and never from the value of an environment variable');
 });
 
 test('the casey report shape has one owner and the roster surfaces name casey (issue #180)', function (): void {

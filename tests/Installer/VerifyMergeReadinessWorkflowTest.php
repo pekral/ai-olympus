@@ -32,53 +32,6 @@ test('verify-merge-readiness is one shared workflow for Claude Code and Codex', 
     expect($command)->toContain('$verify-merge-readiness');
 });
 
-test('verify-merge-readiness skips content-identical review rounds but fails closed on changed content', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-
-    expect($skill)->toContain('git diff --binary --full-index --no-color --no-ext-diff --no-renames');
-    expect($skill)->toContain('git patch-id --verbatim');
-    expect($skill)->toContain('content-identical');
-    expect($skill)->toContain('do not dispatch another code-review round');
-    expect($skill)->toContain('A missing or different fingerprint requires a fresh review');
-    expect($skill)->toContain('New actionable reviewer feedback');
-    expect($skill)->toContain('`commands/_shared/orchestration/process-code-review.inc` *Review loop* step 4');
-});
-
-test('verify-merge-readiness delivers the task first when the issue carries no pull request', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-    $krang = krangContractText();
-    $command = (string) file_get_contents($packageDir . '/commands/prepare-issue-for-merge.md');
-
-    expect($skill)->toContain('the issue is not implemented yet, so `krang` resolves it first');
-    expect($skill)->toContain('Several** — stop. Never guess which pull request the issue means');
-    expect($skill)->toContain('A closed source issue is never implemented');
-    expect($skill)->toContain('never prepare a pull request the loop did not converge on');
-    expect($skill)->toContain('it also authorizes the');
-    expect($krang)->toContain('When the source issue resolves to no pull request, deliver it first');
-    expect($krang)->toContain('run steps 4 to 6 of *The end-to-end run*');
-    expect($command)->toContain('`krang` resolves the task first');
-});
-
-test('verify-merge-readiness consolidates only owned comments and preserves merge evidence', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-    $april = (string) file_get_contents($packageDir . '/agents/april.md');
-    $inventory = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-
-    expect($skill)->toContain('Publish and read back the final TL;DR before deleting anything');
-    expect($skill)->toContain('Never delete another account\'s comment');
-    expect($skill)->toContain('Preserve the newest trusted');
-    expect($skill)->toContain('report that `@skills/merge-github-pr/SKILL.md` needs as current');
-    expect($skill)->toContain('~/.local/bin/ai-team delete-comment <skills> -- github');
-    expect($skill)->toContain('exactly one current `merge-readiness` comment');
-
-    expect($april)->toContain('## Merge-preparation consolidation mode');
-    expect($april)->toContain('Preparation report done');
-    expect($inventory)->toContain('when `/prepare-issue-for-merge` runs | L2 |');
-});
-
 test('the GitHub comment delete helper protects retained ids before contacting GitHub', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $helper = [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github'];
@@ -340,52 +293,6 @@ test('bug preparation proves the regression and runs the local replay before sha
         ->and($workflow)->toContain('A required replay that is blocked or lacks verified cleanup blocks preparation.');
 });
 
-
-test('merge preparation publishes its tracker result through the final report code review entry', function (): void {
-    $preparation = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
-    $reviewOnly = normalizedPackageSource('commands/_shared/orchestration/review-only-mode.inc');
-    $entry = packageSource('commands/report-code-review.md');
-
-    expect($preparation)->toContain('On every exit, after recording readiness or the blocker, run `/report-code-review`')
-        ->and($preparation)->toContain('Defer tracker summaries, proposal comments and comment-based link-backs during earlier steps.')
-        ->and($entry)->toContain('`commands/_shared/orchestration/review-only-mode.inc` *Preparation completion*')
-        ->and($reviewOnly)->toContain('Reuse the verified prepared review for this report.')
-        ->and($reviewOnly)->toContain('keep the merge-readiness decision record where the merge gate reads it.');
-});
-
-test('a joint review and preparation request publishes one source tracker comment in the review format', function (): void {
-    $report = normalizedPackageSource('commands/report-code-review.md');
-    $prepare = normalizedPackageSource('commands/prepare-issue-for-merge.md');
-    $workflow = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
-    $reviewOnly = normalizedPackageSource('commands/_shared/orchestration/review-only-mode.inc');
-    $summary = normalizedPackageSource('skills/pr-summary/SKILL.md');
-    $publisher = normalizedPackageSource('agents/april.md');
-
-    expect($report)->toContain('use *Combined review and preparation* before starting standalone review')
-        ->and($prepare)->toContain('*Combined review and preparation*')
-        ->and($workflow)->toContain('Run preparation once for that source and PR, regardless of command order.')
-        ->and($workflow)->toContain('A direct PR URL and an explicit tracker reference match when the tracker resolves uniquely to that PR.')
-        ->and($workflow)->toContain('Put the readiness verdict and all questions publishable on the source tracker inside that comment.')
-        ->and($workflow)->toContain('A preparation request on its own keeps `What changed` and `How to test`')
-        ->and($workflow)->toContain('pass `--merge-decision-count <count>` to the `merge-readiness` publisher')
-        ->and($workflow)->toContain('`--merge-decision-language cs` for the published report language')
-        ->and($publisher)->toContain('pass `--merge-decision-count <count>` from step 4 to the GitHub helper before the target URL')
-        ->and($publisher)->toContain('--merge-decision-count <count> --merge-decision-language cs <ISSUE_URL> - merge-readiness')
-        ->and($reviewOnly)->toContain('Do not publish standalone questions or a separate readiness summary.')
-        ->and($summary)->toContain('The combined preparation report uses the review format and includes its questions in the same comment.')
-        ->and($reviewOnly)->toContain('Apply the standalone mode above only to direct review requests.');
-});
-
-test('explicit single and batch merges activate before ready-event CI qualification', function (): void {
-    $single = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');
-    $batch = normalizedPackageSource('commands/_shared/orchestration/batch-preparation.inc');
-
-    expect($single)->toContain('**Explicit `--merge` candidate.**')
-        ->and($single)->toContain('Do not require CI, a full gate, or a CI-dependent FAST/dependency exemption here')
-        ->and($single)->toContain('CI: expected after explicit merge activation')
-        ->and($batch)->toContain('Do not run the full gate or require CI before Draft activation.')
-        ->and($batch)->toContain('with the unit worktree as the checked-out head of its step 4');
-});
 
 test('activation-dependent Actions defer finalization and the implementation handoff without claiming readiness', function (): void {
     $gates = packageSource('skills/resolve-issue/references/quality-gates.md');

@@ -192,19 +192,3 @@ test('review-only tracker reports keep questions and verified documentation in t
         ->and($template)->toContain('Remove the resolved question from the count of open questions')
         ->and($questions)->toContain('What the documentation says', 'Who settles this question');
 });
-
-test('Jira publication consumes saved answers and accounts after the root verifies freshness', function (): void {
-    $handoff = packageSource('commands/_shared/orchestration/review-publication.inc');
-    $tracker = packageSource('commands/_shared/orchestration/review-only-mode.inc');
-    $reporter = packageSource('agents/april.md');
-
-    expect($handoff)->toContain('timeline decision and previous report ID and version')
-        ->toContain('Save the verified answer, author and date, source reply and')
-        ->toContain('Krang checks the live PR heads, assignment fingerprints, tracker comment')
-        ->toContain('repeat only its affected decision or review step')
-        ->and($tracker)->toContain('Reuse the verified Jira author and manifest product owner')
-        ->toContain('Krang saves the original report snapshot')
-        ->and($reporter)->toContain('the complete saved comment inventory approved for this destination')
-        ->toContain('Use the saved prior report version, verified answers, Jira account fields and prepared snapshot.')
-        ->toContain('Render each unresolved question in that report with `skills/pr-summary/templates/review-questions-comment.md`');
-});

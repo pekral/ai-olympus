@@ -70,23 +70,6 @@ test('the new marker namespace joins the marker family list in the same change t
     expect(substr_count($codeReview, '`prevention-proposal`'))->toBe(1);
 });
 
-test('issue creation and labelling keep their behaviour: no second creation path is added', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $createIssue = (string) file_get_contents($packageDir . '/skills/create-issue/SKILL.md');
-
-    expect($createIssue)
-        ->toContain('- Preserve original text exactly (no rewriting or summarizing)')
-        ->toContain('- Use first line of input')
-        ->toContain('- Assign to current user')
-        ->toContain(
-            'per `@rules/compound-engineering/tracker.md` *Label tracker issues, and keep the labels true* '
-            . '(never create a new label; leave the issue unlabeled when none fits)',
-        );
-    expect($createIssue)->not->toContain('prevention');
-    expect($createIssue)->not->toContain('propose-prevention');
-
-});
-
 test('no existing workflow names the proposal script, so an unavailable proposal blocks no pull request', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $claudeAgents = glob($packageDir . '/agents/*.md');

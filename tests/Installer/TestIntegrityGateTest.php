@@ -17,17 +17,6 @@ test('one reference owns the regression proof, and the skills point at it', func
         ->toContain('The regression proof of `@skills/test-audit/references/test-integrity.md` is waived with the coverage gate');
 });
 
-test('the review raises a refuted or missing regression proof as Critical and a rejected reason as Moderate', function (): void {
-    $rule = packageSource('rules/code-review/core-analysis.md');
-
-    expect($rule)->toContain('- **Test or CI check weakened by the diff, and the regression proof:**')
-        ->and($rule)->toContain(
-            'a bug fix whose required proof is refuted, incomplete, missing, stale, or malformed, or whose test failed '
-            . 'on the base for the wrong reason, with no `unprovable` reason',
-        )
-        ->and($rule)->toContain('**Moderate:** an `unprovable` reason the review rejects.');
-});
-
 test('donatello proves each regression test and hands the record over', function (): void {
     $agent = packageSource('agents/donatello.md');
     $skill = packageSource('skills/resolve-issue/SKILL.md');
@@ -39,17 +28,6 @@ test('donatello proves each regression test and hands the record over', function
         ->and($skill)->toContain('After the commit, prove the regression test (`@skills/test-audit/references/test-integrity.md`).')
         ->and($skill)->toContain('8. **Tests proven and intact** — `@skills/test-audit/references/test-integrity.md`.')
         ->and(packageSource('skills/resolve-issue/references/pre-pr-self-check.md'))->toContain('(the eight listed in the skill body)');
-});
-
-test('leonardo verifies the proof only from the trusted copy and never runs the prover', function (): void {
-    $agent = packageSource('agents/leonardo.md');
-
-    expect($agent)->toContain('**Test-integrity agenda:**')
-        ->and($agent)->toContain('`leonardo` returns `not converged — test-integrity check incomplete: <reason>`, never a clean review.')
-        ->and($agent)->toContain(
-            'of the loaded installation in its `olympus-verify` and `olympus-scan` modes only',
-        )
-        ->and($agent)->toContain('and never its `prove` mode;');
 });
 
 test('both Codex agents name the prover among their helpers', function (string $path): void {

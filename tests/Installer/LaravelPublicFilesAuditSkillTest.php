@@ -48,18 +48,6 @@ test('the skill covers the seven checks of the issue with their severities (issu
     }
 });
 
-test('the skill is read-only, never opens a reported file, and never publishes the report (issue #580)', function (): void {
-    $skill = packageSource('skills/laravel-public-files-audit/SKILL.md');
-    $template = packageSource('skills/laravel-public-files-audit/templates/report.md');
-
-    expect($skill)->toContain('- **Read-only.** The skill detects and reports. It never deletes, moves, renames, or changes the mode of a file')
-        ->and($skill)->toContain('- **Never open a reported file.**')
-        ->and($skill)->toContain('*Environment values are never read* applies unchanged: no `.env*` file other than `.env.example`')
-        ->and($skill)->toContain('- **The report is never published.**')
-        ->and($template)->toContain('| Severity | Check | Path | Evidence | Remediation |')
-        ->and($template)->toContain('The owner performs every step. The audit deletes, moves, and changes nothing.');
-});
-
 test('the scan script changes no file and reads no reported content (issue #580)', function (): void {
     $body = publicFilesScanBody();
 

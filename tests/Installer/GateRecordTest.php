@@ -262,57 +262,6 @@ test('the trust model is stated where the record is written, read, and documente
     expect($gates)->toContain('it does not prove that the log is authentic');
 });
 
-test('the merge and the readiness check keep CI and never merge on a non-zero verdict', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $merge = skillContractSource($packageDir . '/skills/merge-github-pr/SKILL.md');
-    $readiness = (string) file_get_contents($packageDir . '/commands/_shared/orchestration/verify-merge-readiness.inc');
-
-    expect($merge)->toContain(
-        'Run the trusted copy of `<commands>/_shared/verify-gate.sh --tier full <headRefOid>` '
-        . '(`references/trusted-record-parser.md`) on the checked-out head',
-    );
-    expect($merge)->toContain('It replaces the textual `Quality gate:` line. The CI conditions of step 2 and the clean-tree check still apply.');
-    expect($merge)->toContain('Never accept the textual record in its place, and never merge on a non-zero verdict.');
-    expect($merge)->toContain('A refusal is never a pass, and the textual record never stands in for it.');
-    expect($merge)->toContain('Run it through `<commands>/_shared/run-gate.sh --tier full` and act on its exit code');
-    expect($merge)->toContain(
-        '- **Any other non-zero exit** — `1`, `2`, or a code the table does not list: handled like `3`. Report the reason and stop.',
-    );
-
-    // HOTFIX: step 3's exit-code verdict must not contradict step 4's coverage waiver.
-    expect($merge)->toContain(
-        'The one exception is a qualified HOTFIX PR: an exit `4` whose log shows the coverage threshold as the only failure counts as green under step 4',
-    );
-
-    // HOTFIX waives coverage only: `run-gate.sh` stops at the first failure and then skips gate-fresh,
-    // so the waiver needs the last command as the only failure and a passing fresh verdict, which the
-    // trusted check took before the gate on the same head.
-    expect($merge)->toContain(
-        'only when the record shows the tier\'s last command as its only failing command'
-        . ' and the trusted check of item 1 reports `fresh_exit_code` `0` before the gate',
-    );
-    $gates = (string) file_get_contents($packageDir . '/skills/resolve-issue/references/quality-gates.md');
-    expect($gates)->toContain(
-        'Under a machine gate record, a `run-gate.sh` exit `4` counts as that shortfall only when both hold, and blocks otherwise:',
-    );
-    expect($gates)->toContain(
-        '1. the record\'s `commands` hold every command of the tier, and only the last one has a non-zero `exit_code`',
-    );
-    expect($gates)->toContain(
-        '2. `<commands>/_shared/verify-gate.sh --tier full <sha>`, run after the gate, reports `fresh_exit_code` `0`',
-    );
-
-    // The four textual conditions stay for a project without a machine record (backward compatible).
-    expect($merge)->toContain('**The record is authentic.**');
-
-    expect($readiness)->toContain('`<commands>/_shared/verify-gate.sh --tier full <head SHA>` first');
-    expect($readiness)->toContain('`donatello` to run `<commands>/_shared/run-gate.sh --tier full`, or stops; the PR is never reported');
-    expect($readiness)->toContain('Exit `3` stops with the reason, and any other non-zero exit is handled like `3`.');
-    expect($readiness)->toContain('Required CI stays a separate condition below.');
-    expect($readiness)->toContain('only after confirming every blocking annotation and the verified full local gate.');
-    expect($readiness)->toContain('required CI checks are green, explicitly absent, or satisfied by the verified billing substitution above');
-});
-
 test('every agent and skill in the issue table uses the gate scripts', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);

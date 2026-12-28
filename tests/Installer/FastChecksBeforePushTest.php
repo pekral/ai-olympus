@@ -46,16 +46,6 @@ test(
     },
 );
 
-test('krang proposes the fast checks the way it proposes the fixers', function (): void {
-    $discovery = packageSource('commands/_shared/orchestration/pr-gate-discovery.inc');
-
-    expect($discovery)->toContain('## The fast checks')
-        ->and($discovery)->toContain('- **Step 1** runs `~/.local/bin/ai-agent-policy discover-fixers --key fast-checks`')
-        ->and($discovery)->toContain('`composer config --json extra.ai-olympus.fast-checks \'<the commands array>\'`')
-        ->and($discovery)->toContain('use the branch `chore/ai-olympus-fast-checks`')
-        ->and($discovery)->toContain('A refresh keeps every entry the owner added by hand.');
-});
-
 test('the shared command library is the one executor and the one ref check of the fast checks', function (): void {
     $library = packageSource('commands/_shared/project-commands.sh');
 

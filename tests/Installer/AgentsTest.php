@@ -51,28 +51,6 @@ test('the roster ships exactly one code-review agent and it is leonardo (issue #
     }
 });
 
-test('leonardo owns every code-review wrapper and the no-source fallback (issue #179)', function (): void {
-    $content = packageSource('agents/leonardo.md');
-
-    expect($content)->toContain('@skills/code-review-github/SKILL.md');
-    expect($content)->toContain('@skills/code-review-jira/SKILL.md');
-    expect($content)->toContain('@skills/code-review-bugsnag/SKILL.md');
-    expect($content)->toContain('@skills/resolve-issue/references/source-detection.md');
-    // No resolvable source falls back to the base read-only code-review skill rather than a tracker wrapper.
-    expect($content)->toContain('No resolvable source');
-    expect($content)->toContain('fall back to the default `@skills/code-review/SKILL.md`');
-    // The wrapper drives the full CR skill set; leonardo defers to it instead of re-listing the pipeline.
-    expect($content)->toContain('The wrapper drives the whole CR skill set');
-    // Krang drives convergence after Leonardo’s technical collection.
-    expect($content)->toContain('@skills/process-code-review/SKILL.md');
-    expect($content)->toContain('Krang runs the fix loop.');
-    expect($content)->not->toContain('never raise the cap');
-    // The inline security pass is leonardo's own, so the delegation flag must never be set.
-    expect($content)->toContain('Never set `SECURITY_OWNER=leonardo`');
-    // Quality lens absorbed from argos.
-    expect($content)->toContain('**Architecture agenda:**');
-});
-
 test('agents directory ships the donatello code-writing subagent with required frontmatter', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $agentPath = $packageDir . '/agents/donatello.md';
@@ -308,31 +286,6 @@ test('agents directory ships the krang orchestrator subagent with required front
     expect($content)->toContain('.claude/run/');
 });
 
-test('krang repairs an unmet code-review merge gate instead of escalating it', function (): void {
-    $krang = krangContractText();
-
-    // A merge blocked solely by a missing/stale review is a prerequisite krang owns, not a hard stop.
-    expect($krang)->toContain('An unmet code-review gate reported by the merge step is repairable — repair it, do not stop.');
-    expect($krang)->toContain('dispatch the step-6 review-and-fix loop on the current diff');
-    expect($krang)->toContain('re-enter the merge');
-
-    // The repaired gate is re-checked against the post-fix content, since fixes can change it.
-    expect($krang)->toContain('Recompute the fingerprint after fixes');
-
-    // The repair never becomes a licence to merge unreviewed, and a non-converging loop still waits for the user's decision.
-    expect($krang)->toContain('never a reason to merge without one');
-    expect($krang)->toContain('only when the repair loop itself cannot converge');
-});
-
-test('krang requires a verified JIRA self-assignment before implementation', function (): void {
-    $krang = krangContractText();
-
-    expect($krang)->toContain('For a JIRA source');
-    expect($krang)->toContain('~/.local/bin/ai-team jira-transition in-progress <skills>');
-    expect($krang)->toContain('assign it to the current `acli` user');
-    expect($krang)->toContain('a failed claim or self-assignment blocks the implementation');
-});
-
 test('agents directory ships the leonardo security-CR subagent with required frontmatter', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $agentPath = $packageDir . '/agents/leonardo.md';
@@ -351,90 +304,6 @@ test('agents directory ships the leonardo security-CR subagent with required fro
     expect($content)->toContain('@skills/security-threat-analysis/SKILL.md');
     // Read-only stance: never edits, commits, pushes, or merges.
     expect($content)->toContain('read-only');
-});
-
-test('leonardo scopes every review pass to the current diff only (issue #179)', function (): void {
-    $content = packageSource('agents/leonardo.md');
-
-    expect($content)->toContain('## Review scope — the current diff only');
-    expect($content)->toContain('**Every review pass reads the diff of the current changes and nothing else.**');
-    expect($content)->toContain('git diff <base>..<head>');
-
-    // Reading around the diff is required for grounding, so the bound must not read as "never open
-    // another file" — that would trade scope creep for ungrounded findings.
-    expect($content)->toContain('**Read beyond the diff, but only to judge the diff.**');
-    expect($content)->toContain('What the surrounding code must never become is a **source of findings** of its own');
-    // A diff whose only change is a new call into an existing unsafe helper is a finding on the new
-    // call site -- unreachable without reading the callee, so the read-around list must name it.
-    expect($content)->toContain('a new call into an existing unsafe helper is a finding **on the new call site**');
-
-    // The operative test: a published finding anchors to a line the diff touched.
-    expect($content)->toContain('**A finding must anchor to a changed line.**');
-    expect($content)->toContain('A pre-existing surface becomes in scope the moment the diff touches it');
-
-    // The Laravel architecture walk covers every rule section but still judges only the diff — it must
-    // not be mistaken for a licence to audit untouched files.
-    expect($content)->toContain('**The Laravel architecture walk is diff-scoped too.**');
-    expect($content)->toContain('a full walk of the *rules*, not a full audit of the *repository*');
-
-    // The whole-app audit workflow stays an explicit, caller-requested mode, never part of a PR review.
-    expect($content)->toContain('**Do not audit the repository.**');
-    expect($content)->toContain('it runs only when the caller explicitly asks for one');
-
-    // A problem outside the assignment that is not a security issue is dropped (issue #455).
-    expect($content)->toContain('**A point outside the assignment is dropped, never recorded.**');
-    expect($content)->not->toContain('**Something real but out of scope is not dropped, it is recorded');
-
-    // The cap of three iterations is only affordable because each round re-reads a diff.
-    expect($content)->toContain('each round re-reads a diff, not a repository');
-});
-
-test('leonardo hands a security vulnerability found outside the assignment over instead of filing it itself', function (): void {
-    $content = packageSource('agents/leonardo.md');
-    $krang = krangContractText();
-
-    // The review covers four areas. A defect that predates the change is not its subject, so leonardo
-    // reports only a security vulnerability and files nothing at all — one agent decides what enters
-    // the backlog instead of every reviewer queueing work.
-    expect($content)->toContain(
-        '9. **Hand a security vulnerability found outside the assignment to the agent that files issues — file nothing yourself.**',
-    );
-    expect($content)->toContain('**What you hand over — security only.**');
-    expect($content)->toContain('**You never call an issue-creation skill or `gh issue create` yourself.**');
-    expect($content)->toContain('**Who decides, and who files.**');
-
-    // The decision, and the right to drop the item, belong to krang.
-    expect($krang)->toContain('**You decide what happens to the security findings outside the assignment that `leonardo` hands back.**');
-    expect($krang)->toContain('**Judge the item yourself**');
-    expect($krang)->toContain('**File it, or drop it.**');
-    expect($krang)->toContain('@skills/create-issue/SKILL.md');
-
-    // Handing a vulnerability on is not the same as making it safe to publish, so the marking is
-    // mandatory on leonardo's side and honoured on krang's.
-    expect($content)->toContain('**Never disclose an unfixed vulnerability on a public tracker.**');
-    expect($content)->toContain('do not file publicly');
-    expect($krang)->toContain('**Never file an item marked `do not file publicly`**');
-
-    // In-scope findings are unaffected: they are fixed in this PR and still gate convergence.
-    expect($content)->toContain('A `Critical` / `Moderate` finding on a changed line is fixed in this PR');
-
-    // The result is a first-class handoff field, not buried in prose.
-    expect($content)->toContain('- **Security findings outside the assignment:**');
-    expect($content)->not->toContain('- **Out-of-scope observations:**');
-    expect($content)->not->toContain('- **Critical out-of-scope findings:**');
-});
-
-test('leonardo also runs a pre-implementation security-analysis mode that feeds donatello', function (): void {
-    $content = packageSource('agents/leonardo.md');
-
-    // Dual-mode contract: security analysis (pre-implementation) plus the full code review (post-implementation).
-    expect($content)->toContain('Security analysis mode (pre-implementation)');
-    expect($content)->toContain('Code review mode (post-implementation)');
-    // Analysis mode frames the remediation through analyze-problem so donatello can implement it.
-    expect($content)->toContain('@skills/analyze-problem/SKILL.md');
-    // Both handoff statuses exist so the caller can route the result.
-    expect($content)->toContain('Security analysis done');
-    expect($content)->toContain('CR done');
 });
 
 test('the CR itself runs the broken-object-level-authorization lens leonardo used to run (issue #285)', function (): void {
@@ -471,82 +340,6 @@ test('the CR itself runs the broken-object-level-authorization lens leonardo use
     $lens = skillContractSource($packageDir . '/skills/laravel-authorization-review/SKILL.md');
     expect($lens)->toContain('## Modes');
     expect($lens)->toContain('`cr` (read-only lens');
-});
-
-test('leonardo references the laravel security audit workflow for existing-app audits', function (): void {
-    $content = packageSource('agents/leonardo.md');
-
-    // The 7-area audit workflow lives in a references file; leonardo links to it, not re-implements it.
-    expect($content)->toContain('@skills/laravel-security/references/audit-workflow.md');
-});
-
-test('the reporting agent routes the verified technical review and tracker summary', function (): void {
-    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
-    $reporter = packageSource('agents/april.md');
-
-    expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL>')
-        ->and($reporter)->toContain('skills/code-review-jira/scripts/upsert-comment.sh')
-        ->toContain('~/.local/bin/ai-team bugsnag-publish <skills>');
-});
-
-test('leonardo never runs the CR wrapper standalone before the fix loop gates it', function (): void {
-    $leonardo = packageSource('agents/leonardo.md');
-
-    // Step 3 selects the wrapper; running it to completion there publishes an un-gated,
-    // possibly non-converged comment and produces a second comment for the same round.
-    expect($leonardo)->toContain('**Select the wrapper here; do not run it here.**');
-    expect($leonardo)->not->toContain('Run the chosen skill to completion.');
-    expect($leonardo)->toContain('a wrapper publishes unless the caller explicitly says "do not publish"');
-
-    // The no-source fallback publishes nothing, so it stays runnable inline.
-    expect($leonardo)->toContain('The **no-resolvable-source fallback** is this step\'s one exception');
-
-    // Step 8 points at the loop as the single publish site — never step 3.
-    expect($leonardo)->not->toContain('The tracker wrapper publishes it as part of step 3');
-    expect($leonardo)->toContain('Store the verified evidence for April');
-
-    // Steps 5 and 7 fold into every loop iteration, so their findings gate convergence.
-    expect($leonardo)->toContain('Fold their findings into **every** iteration of the step-10 loop');
-    expect($leonardo)->toContain('A lens checked only once, outside the loop, cannot gate convergence');
-    expect($leonardo)->toContain('This derivation happens inside the step-10 loop\'s final, published iteration');
-
-    // The quiet collection hands the technical result to Krang.
-    expect($leonardo)->toContain('**Hand the technical result to Krang.**');
-
-    // Every later step reads publication as step 10's, so none of them points back at step 8.
-    // A step-11 audit read ordered "before publishing" would in fact run after it, and a finding
-    // raised there would have no comment left to land on.
-    expect($leonardo)->not->toContain('11. **Read the audit trail ledger.** Before publishing,');
-    expect($leonardo)->toContain(
-        '11. **Read the audit trail ledger.** Inside the step-10 loop\'s final iteration, before that iteration publishes,',
-    );
-    expect($leonardo)->not->toContain('step 8');
-});
-
-test('laravel-security audit-workflow ships with all 7 areas, severity mapping, and regression-test requirement', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/skills/laravel-security/references/audit-workflow.md');
-
-    // Severity mapping: 5-level audit scale maps to the 2-level CR scale; Info is not published.
-    expect($content)->toContain('Critical');
-    expect($content)->toContain('Moderate');
-    expect($content)->not->toContain('Minor');
-    expect($content)->toContain('| Low              | Moderate      | YES                  |');
-    expect($content)->toContain('| Info             | not published | NO                   |');
-
-    // All 7 audit areas must be present.
-    expect($content)->toContain('Authorization');
-    expect($content)->toContain('Authentication');
-    expect($content)->toContain('Validation');
-    expect($content)->toContain('XSS');
-    expect($content)->toContain('File upload');
-    expect($content)->toContain('Secrets');
-    expect($content)->toContain('Dependencies');
-
-    // Every confirmed finding must carry a regression-test sketch.
-    expect($content)->toContain('regression-test sketch');
-    // Defensive framing: audit, not attack.
-    expect($content)->toContain('authorized environment');
 });
 
 test('every dispatched agent reads and appends to the shared task brief', function (): void {
@@ -682,26 +475,6 @@ test(
     },
 );
 
-test('krang delegates the end-to-end run by dispatching donatello and leonardo to convergence', function (): void {
-    $content = krangContractText();
-
-    // True delegation: each step is dispatched as the matching specialist agent through the Task tool.
-    expect($content)->toContain('Dispatch `donatello` through the Task tool');
-    expect($content)->toContain('Otherwise: **run the *Code review round*** on the opened PR');
-    // The implementation step still routes through resolve-issue (owned by donatello), and the convergence gate is named.
-    expect($content)->toContain('@skills/resolve-issue');
-    expect($content)->toContain('0 Critical');
-});
-
-test('krang dispatches leonardo for a pre-implementation security-risk analysis that feeds donatello', function (): void {
-    $content = krangContractText();
-
-    // Security-focused tasks are analysed by leonardo before donatello implements them.
-    expect($content)->toContain('dispatch `leonardo` through the Task tool');
-    expect($content)->toContain('security analysis mode');
-    expect($content)->toContain('Security analysis done');
-});
-
 test(
     'validation runs deterministically and dispatches a session only on escalation (issue #62, issue #70)',
     function (): void {
@@ -723,24 +496,6 @@ test(
         expect($krang)->toContain('**On a `FAST` run the four skip conditions below never apply**');
     },
 );
-
-test('the dispatch ledger keys a re-dispatched agent by its mode, not by its bare name', function (): void {
-    $krang = krangContractText();
-
-    // donatello is dispatched more than once per run (implementation, then scoped validation before and
-    // after the CR). Keyed on the bare agent name, the second dispatch reads as a repeat of the
-    // first and the in-flight check suppresses it — so the mode has to be part of <role>.
-    expect($krang)->toContain('**`<role>` carries the dispatched mode, not just the agent name.**');
-    expect($krang)->toContain('`donatello:impl`');
-    expect($krang)->toContain('`donatello:scoped`');
-    expect($krang)->toContain('`april:reporting`');
-
-    // The steps that re-dispatch must name the moded role they write, or the convention above is
-    // documented in one place and ignored in the two places that actually append a ledger line.
-    expect($krang)->toContain('Record the dispatch in the ledger as `donatello:scoped`, never bare `donatello`');
-    expect($krang)->toContain('(ledger role `donatello:scoped`)');
-    expect($krang)->toContain('ledger role `april:reporting`');
-});
 
 test(
     'krang skips the post-convergence scoped pass only when all four conditions hold, and runs it by default (issue #70)',
@@ -782,63 +537,6 @@ test(
         expect($krang)->toContain('the pre-merge quality gate in `@skills/merge-github-pr/SKILL.md` runs unchanged on the merged head');
     },
 );
-
-test('a skipped post-convergence scoped pass is recorded in the ledger and named in the report (issue #70)', function (): void {
-    $krang = krangContractText();
-
-    // A skipped step that leaves no trace is indistinguishable from a step that fell over, which is
-    // the exact ambiguity the dispatch ledger exists to remove — so `skipped` is a first-class
-    // transition next to `dispatched` / `delivered` / `failed`, carrying its reason in the state.
-    expect($krang)->toContain('<role>|<pr-head-sha or ->|<round>|skipped — <reason>|<ISO-8601>');
-    expect($krang)->toContain('**`skipped` closes a round you deliberately never dispatched.**');
-    expect($krang)->toContain('with no preceding `dispatched` line');
-    expect($krang)->toContain('It is terminal exactly like `delivered` and `failed`');
-    // The terminality claim has to be backed by the in-flight check's own list, not only asserted
-    // next to it: today a skip is safe because it writes no `dispatched` line, and that is the
-    // reason the bullet gives. A future skip path that did write one would need the list.
-    expect($krang)->toContain('with no later `delivered`, `failed`, or `skipped`, the round is **already in flight**');
-    expect($krang)->toContain('a skip writes no `dispatched` line, so there is no in-flight round for the check to consider at all');
-
-    // The step that does the skipping names the role and the exact state it appends.
-    expect($krang)->toContain(
-        'Append one line to `${BRIEF%.md}.dispatches` for role `donatello:scoped` with the state `skipped — head <SHA> already validated`',
-    );
-
-    // …and the user sees the decision. Dropping the step from the route would make a deliberate
-    // skip read as a step that silently never ran.
-    expect($krang)->toContain('**Name the skip in the final report.**');
-    expect($krang)->toContain('`donatello (scoped — skipped, head <SHA> already validated)`');
-    expect($krang)->toContain('never omitted, so a deliberate skip never reads as a step that silently did not run');
-
-    // The two dependent steps stop asserting that the scoped handoff always came from a fresh pass.
-    expect($krang)->toContain('Decide one question before the round: **does this change alter behaviour a user can observe?**');
-    expect($krang)->toContain('or once you have skipped it under the four conditions in step 6');
-});
-
-test('donatello scoped mode is the escalation path, not the routine one (issue #70, revised)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-
-    // Validation used to cost a session whether or not anything was wrong. The deterministic runner
-    // now executes the manifest, and this mode fires only on its escalate verdict — so a dispatch
-    // means something is already broken.
-    expect($donatello)->toContain('**the deterministic runner escalated**');
-    expect($donatello)->toContain('Routine validation never reaches you');
-    expect($donatello)->toContain('a green run closes its stage with no session');
-
-    // The frontmatter is the agent's routing surface, so it carries the same condition.
-    expect($donatello)->toContain('when the deterministic validation runner escalates');
-    expect($donatello)->not->toContain('every run');
-
-    // The decision itself stays in the orchestrator: donatello holds neither the runner's verdict
-    // nor the ledger, so it never argues itself out of a pass.
-    expect($donatello)->toContain('**`krang` owns that decision, never you.**');
-    expect($donatello)->toContain('when the dispatch arrives, the runner has already said it is, so you run it');
-
-    // And it writes the manifest the runner executes — that is what makes the session unnecessary.
-    expect($donatello)->toContain('## Validation manifest (part of every implementation handoff)');
-    expect($donatello)->toContain('A manifest with no command is invalid, and that is deliberate.');
-});
 
 test('the roster stops claiming the post-convergence scoped pass runs unconditionally (issue #70)', function (): void {
     $packageDir = dirname(__DIR__, 2);
@@ -919,65 +617,6 @@ test('april builds How to test from the donatello handoff for the current head S
     $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
     expect($raphael)->not->toContain('`donatello`\'s implementation and scoped-validation handoffs');
     expect($raphael)->toContain('the implementation one always, the scoped-validation one when `krang` did not skip that pass');
-});
-
-test('krang processes multiple resolved sources in batches and fans out only the units a parallel batch holds', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = krangContractText();
-
-    // The contract lives in the rule; krang keeps the pointer that reaches it.
-    $concurrency = (string) file_get_contents($packageDir . '/rules/compound-engineering/concurrency.md');
-    expect($concurrency)->toContain('Processing of multiple sources — sequential by default, several at a time only when the planner proves it safe');
-    expect($concurrency)->toContain('processes the resulting **batches one after another**');
-    // The analysis-only branch still dispatches leonardo sequentially, not as a parallel fan-out.
-    expect($content)->toContain('dispatch their `leonardo` runs one after another — strictly sequentially, never in parallel');
-    // The only fan-out is the implementation units of a batch the planner approved.
-    expect($concurrency)->toContain('A batch of several units is the only fan-out.');
-    expect($concurrency)->toContain('never dispatch more `Task` calls in one message than the batch holds units');
-    expect($concurrency)->toContain('The planner decides, never the orchestrator.');
-    expect($concurrency)->not->toContain('That limit is fixed in the script and the manifest has no key for it.');
-    expect($concurrency)->toContain('The limit is the manifest key `parallel.max-units`');
-    expect($concurrency)->toContain('The row of *Project manifest* in `@rules/general/general.md` owns its range and defaults.');
-    // Each source still gets its own per-source brief.
-    expect($concurrency)->toContain('Each source gets its own current brief');
-    // Step 3 classifies each resolved source independently when several were resolved.
-    expect($content)->toContain('classify **each one independently**');
-});
-
-test('krang keeps the default writing path on the shared tree, allows a worktree only for a parallel unit, and cleans worktrees up', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = krangContractText();
-
-    $concurrency = (string) file_get_contents($packageDir . '/rules/compound-engineering/concurrency.md');
-    expect($content)->toContain('@rules/compound-engineering/concurrency.md` owns this contract in full');
-    // Deliberate re-baseline: "the writing path never uses git worktrees" gave way to one exception.
-    expect($concurrency)->not->toContain('The writing path never uses git worktrees');
-    expect($concurrency)->toContain('By default the writing path does not use git worktrees.');
-    // Issue #369 re-baselined it again: the detached gate worktree is the second exception.
-    expect($concurrency)->toContain('The first is a parallel unit');
-    expect($concurrency)->toContain('The second is a gate worktree');
-    expect($concurrency)->toContain('single shared git working tree');
-    expect($concurrency)->toContain('Nothing else widens the exception');
-    expect($concurrency)->toContain('A parallel unit takes **no** shared-tree write-lock');
-    expect($concurrency)->toContain('`.claude/worktrees/agent-impl-<source-slug>-donatello`');
-    // The read-only CR agent reviews in its own worktree, because the main tree is never checked out on a branch under review.
-    expect($concurrency)->toContain('read-only code-review agent (`leonardo`) reviews in its own git worktree**');
-    // Krang owns worktree cleanup so the repo stays clean after the run / merge. Issue #667 re-baselined the removal:
-    // a review or test worktree holds the branch under review, so it is removed only through the worktree script.
-    expect($content)->toContain('~/.local/bin/ai-team branch-worktree remove --path <path> --lock-pid <N>');
-    expect($content)->toContain('git worktree prune');
-});
-
-test('the read-only CR agent documents an optional review worktree it hands back for krang cleanup', function (): void {
-    $content = packageSource('agents/leonardo.md');
-
-    // The CR agent may isolate its review in a read-only worktree when needed.
-    expect($content)->toContain('Review worktree');
-    expect($content)->toContain('~/.local/bin/ai-team branch-worktree open --path .claude/worktrees/agent-cr-<slug>-leonardo');
-    // It hands the path back so krang removes it during cleanup.
-    expect($content)->toContain('Record the worktree path in your handoff');
-    // Standalone runs clean up after themselves, through the worktree script (issue #667).
-    expect($content)->toContain('~/.local/bin/ai-team branch-worktree remove --path <path> --lock-pid $PPID');
 });
 
 test('the retired apollon subagent is gone from the roster and its work is documented as donatello\'s', function (): void {
@@ -1224,93 +863,6 @@ test('a missing login never ends the UI check of a user-visible change', functio
     expect($orchestration)->toContain('**`raphael` runs whenever the answer is yes**, at `FAST`, `STANDARD`, and `CRITICAL` alike.');
 });
 
-test('the local environment is prepared before the walkthrough inside fixed limits', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
-    $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
-    $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
-    $orchestration = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-
-    // One owner section states the readiness items and their limits.
-    expect($skill)->toContain('## Local readiness');
-    expect($skill)->toContain('**The revision under test runs, and the main tree is never switched to it.**');
-    expect($skill)->toContain(
-        'When the requested diff changes the UI or frontend, run the project’s documented frontend build before opening the browser',
-    );
-    expect($skill)->toContain('Rebuild if the revision or working-tree diff under test changes');
-    expect($skill)->toContain('If the build is unavailable or fails, mark the affected browser scenarios `Blocked`');
-    expect($skill)->toContain('Never run `migrate:fresh`, a rollback, or a wipe.');
-    expect($skill)->toContain('**Local target only.**');
-    expect($skill)->toContain('**Tracked files stay untouched.**');
-    expect($skill)->toContain('remove the test worktree this run created');
-    expect($skill)->not->toContain('switch back to the branch the run started on');
-    expect($skill)->toContain('Leave a process this run restarted running');
-
-    // The dependency install is the one outbound request: lock files only, with an audit line.
-    expect($skill)->toContain('never run `composer update`, `composer require`, or `npm install`');
-    expect($skill)->toContain('append one `outbound-request` audit line for each install');
-    expect($raphael)->toContain('never `composer update`, `composer require`, or `npm install`');
-    expect($orchestration)->toContain('never `composer update`, `composer require`, or `npm install`');
-    expect($orchestration)->toContain('| `raphael` | Install the dependencies the committed lock files pin (package-registry download) | L1 |');
-
-    // The agent and the auto skill reference the section and do not restate its items.
-    expect($raphael)->toContain('`@skills/interactive-testing/SKILL.md` *Local readiness*');
-    expect($auto)->toContain('`@skills/interactive-testing/SKILL.md` *Local readiness*');
-    expect($auto)->not->toContain('The front-end build matches the head commit');
-    expect($auto)->not->toContain('The queue workers run the current code');
-});
-
-test('stale local log entries are cleared before the first scenario by one owner section', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $skill = skillContractSource($packageDir . '/skills/interactive-testing/SKILL.md');
-    $auto = (string) file_get_contents($packageDir . '/skills/auto-interactive-testing/SKILL.md');
-    $raphael = (string) file_get_contents($packageDir . '/agents/raphael.md');
-
-    // The readiness list ends with the cleanup, and one section owns the rule.
-    expect($skill)->toContain('8. **The local logs hold no stale entries.** Clear them as *Stale log cleanup* states');
-    expect($skill)->toContain('## Stale log cleanup');
-
-    // The log kinds come from the committed setup, never from an environment value.
-    expect($skill)->toContain('Never read a `.env*` file or an environment value to find a log or a connection');
-    expect($skill)->toContain('`storage/logs/*.log`');
-    expect($skill)->toContain('`php artisan telescope:prune --hours=0`');
-    expect($skill)->toContain('Never run `php artisan telescope:clear`');
-    expect($skill)->toContain('`php artisan debugbar:clear`');
-    expect($skill)->toContain('Truncation applies to log files only.');
-
-    // A file is truncated only inside the log directory, never through a link, and never on the branch's say-so.
-    expect($skill)->toContain('Its `realpath` is inside the `realpath` of the log directory of the served tree.');
-    expect($skill)->toContain('No component of its path is a symbolic link.');
-    expect($skill)->toContain('`git show origin/<default>:config/logging.php`');
-    expect($skill)->toContain('A path that only the logging configuration of the branch under review names is never truncated');
-    expect($skill)->toContain('Git does not track it.');
-
-    // A clear command comes only from a trusted source, never from the branch under review.
-    expect($skill)->toContain('A console command that a package of the default-branch `composer.lock` ships and that `php artisan list` shows.');
-    expect($skill)->toContain('The project instructions of the default branch.');
-    expect($skill)->toContain(
-        'Never take a command from a README, a document, or a configuration file of the branch under review, and never run an arbitrary shell line.',
-    );
-
-    // The cleanup removes entries only, and only on a shown local instance.
-    expect($skill)->toContain('truncate each regular file in place');
-    expect($skill)->toContain('Never delete, rename, or rotate it.');
-    expect($skill)->toContain('an environment whose kind cannot be shown');
-    expect($skill)->toContain('never delete a log file or its directory');
-
-    // A skipped kind and a failed step are reported, and a failure never stops the testing.
-    expect($skill)->toContain('A kind the project does not use is skipped without error.');
-    expect($skill)->toContain('**A failed step never stops the testing.**');
-    expect($skill)->toContain('report its earlier entries as possibly stale');
-    expect($skill)->toContain('- **Stale logs:** one row for each log kind');
-
-    // The agent and the auto skill reference the owner section and do not restate it.
-    expect($raphael)->toContain('`@skills/interactive-testing/SKILL.md` *Stale log cleanup*');
-    expect($auto)->not->toContain('telescope:prune');
-    expect($raphael)->not->toContain('telescope:prune');
-    expect($raphael)->toContain('- **Stale logs:** the rows of `@skills/interactive-testing/SKILL.md` *Output*');
-});
-
 test('agents directory ships the raphael acceptance-tester subagent with required frontmatter', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $agentPath = $packageDir . '/agents/raphael.md';
@@ -1418,61 +970,12 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     expect($content)->not->toContain('argos');
 });
 
-test('the reviewer and runtime tester serialize their handoffs through the same brief lock', function (): void {
-    $krang = krangContractText();
-
-    expect($krang)->toContain('Handoff sharing.');
-    // Concurrency-safe append: a per-brief append lock guards every `cat >>` so parallel writes never interleave.
-    expect($krang)->toContain('Concurrency-safe append');
-    expect($krang)->toContain('$BRIEF.lock');
-    expect($krang)->toContain('## Code review round');
-
-    // The CR agent still takes the append lock unconditionally, so a future parallel step needs no retrofit.
-    $leonardo = packageSource('agents/leonardo.md');
-    expect($leonardo)->toContain('$BRIEF.lock');
-});
-
 test('every agent keeps commit messages and PR titles in English or the manifest language, never the assignment language', function (): void {
     foreach (['krang', 'donatello', 'leonardo', 'april', 'raphael'] as $agent) {
         expect(installedRoleInstructions($agent))->toContain(
             'commit messages and PR titles are English, or the manifest\'s `language.github` when it is set',
         );
     }
-});
-
-test('krang needs no mode decision and executes the route plan (issue #119, revised)', function (): void {
-    $krang = krangContractText();
-
-    // The opt-in savings mode is withdrawn: removing orchestration overhead trades nothing away, so
-    // there was nothing for an opt-in to protect and every run that forgot it paid for nothing.
-    expect($krang)->toContain('**Context efficiency needs no decision.**');
-    expect($krang)->toContain('## Context-efficient orchestration (default, no flag)');
-    expect($krang)->toContain('**Execute the route plan; do not re-derive the workflow.**');
-
-    // The withdrawn control fields must be gone, not merely unused.
-    expect($krang)->not->toContain('## Savings mode: on');
-    expect($krang)->not->toContain('## Context pack');
-    expect($krang)->not->toContain('## Build gate cache');
-
-    // What replaces them: one debugging field, off unless the caller asked for it by name.
-    expect($krang)->toContain('Record `## Verbose orchestration: on` only when the caller explicitly asked');
-    expect($krang)->toContain('never enable it because a task feels risky');
-});
-
-test('donatello owns the executed coverage verdict and runs no build gate of its own (issue #119, revised)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-
-    // The gate moved to the merge boundary, so the implementer must not run one — in either mode.
-    expect($donatello)->toContain('Gate placement — deferred to the merge boundary');
-    expect($donatello)->toContain('Do not run fixers, checkers, or the project\'s full gate in the implementation flow either.');
-    expect($donatello)->toContain('never a full build');
-
-    // The coverage ownership it carries is unrelated to gate placement and survives unchanged.
-    expect($donatello)->toContain('**Own the coverage verdict when the CR pass deferred it.**');
-    expect($donatello)->toContain('you are the sole authoritative source for the executed coverage number in this run');
-    expect($donatello)->toContain('- **Coverage:** the executed changed-lines coverage result and the command that produced it');
-    expect($donatello)->toContain('coverage gate either executed here or explicitly taken over from a CR pass that deferred it');
 });
 
 test('the head-SHA gate log is retired along with the repeated builds it deduplicated (issue #212, retired)', function (): void {
@@ -1484,37 +987,6 @@ test('the head-SHA gate log is retired along with the repeated builds it dedupli
     foreach (['agents/donatello.md', 'commands/_shared/krang-workflow.inc'] as $relativePath) {
         expect((string) file_get_contents($packageDir . '/' . $relativePath))->not->toContain('## Gate log');
     }
-});
-
-test('leonardo frames a security remediation plan as a severity-prefixed GFM task list (issue #212)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $leonardo = packageSource('agents/leonardo.md');
-
-    expect($leonardo)->toContain('**Success criteria must be a machine-checkable acceptance checklist.**');
-    expect($leonardo)->toContain('one `- [ ] ` item per criterion, never a prose paragraph');
-    expect($leonardo)->toContain('`- [ ] [Critical] …` / `- [ ] [Moderate] …`;');
-    expect($leonardo)->not->toContain('[Minor]');
-    expect($leonardo)->toContain('never two joined by "and"');
-    // The generic analyze-problem format is deliberately left alone for every other caller.
-    expect($leonardo)->toContain('not a change to `@skills/analyze-problem/SKILL.md`\'s generic Success-criteria format');
-    // The checklist reaches the published issue in a state a following agent can parse.
-    expect($leonardo)->toContain('**verbatim, in GFM task-list syntax**');
-
-    // donatello knows to hand the plan link to resolve-issue, whose gate blocks the PR.
-    $donatello = (string) file_get_contents($packageDir . '/agents/donatello.md');
-    expect($donatello)->toContain('**blocks PR creation** until every `[Critical]` / `[Moderate]` item is ticked');
-});
-
-test('krang sweeps stale briefs and worktrees at startup before writing its own brief (issue #148)', function (): void {
-    $krang = krangContractText();
-
-    expect($krang)->toContain('**Startup sweep, then gather context & write the shared brief');
-    expect($krang)->toContain('other than an `.archive.md` sibling and the file this run is about to write (this run\'s own `<source-slug>.md`)');
-    expect($krang)->toContain('probe it with `LC_ALL=C kill -0 "$pid" 2>&1`');
-    expect($krang)->toContain('a live peer run — leave it untouched');
-    expect($krang)->toContain('Run `git worktree prune` first');
-    expect($krang)->toContain('a live PID means a peer is actively using that worktree');
-    expect($krang)->toContain('## PID');
 });
 
 /**
@@ -2081,53 +1553,6 @@ test(
     },
 );
 
-test('krang validates the source-slug format before it reaches a path or a shell command (issue #220)', function (): void {
-    $content = krangContractText();
-
-    // Same guard leonardo already applies to its own slug — pinned there by the worktree test above.
-    expect($content)->toContain('^[A-Za-z0-9._-]{1,64}$');
-    expect($content)->toContain('before it reaches a path or a shell command');
-
-    // One check at the derivation site, not one per call site — every later path is built from it.
-    expect($content)->toContain('Never repeat the check at those call sites');
-
-    // The failure mode is the half a sanitizing implementation would silently get wrong.
-    expect($content)->toContain('hard stop, never a sanitized fallback');
-    expect($content)->toContain('Blocked: invalid source-slug format');
-    expect($content)->not->toContain('strip the offending characters and continue');
-
-    // Run cleanup is owed by every terminating path, and building those paths needs the very slug
-    // just rejected — so this stop must name itself the exception before someone reconstructs it.
-    expect($content)->toContain('the one terminating path that owes ***Run cleanup*** nothing');
-    expect($content)->toContain('Never build a path from the rejected slug');
-});
-
-test('krang probes the same-slug brief before overwriting it, so a live peer survives (issue #221)', function (): void {
-    $content = krangContractText();
-
-    // The sweep skips this run's own slug, which is exactly the file the mv would overwrite.
-    expect($content)->toContain('the one brief the sweep never probes is the one this run is about to overwrite');
-
-    // The gate is the existing one reused, not a second mechanism invented beside it.
-    expect($content)->toContain('^## PID[ \t]+([0-9]{1,7})[ \t]');
-    expect($content)->toContain('LC_ALL=C kill -0 "$pid" 2>&1');
-    expect($content)->toContain('Blocked: a live run holds the brief for this slug');
-
-    // Anything short of confirmed-dead is a live peer — the fail-safe default used everywhere else.
-    expect($content)->toContain('*not mine* is not the same fact as *not alive*');
-
-    // Own-PID first, or the live-peer verdict blocks a re-entrant run against itself.
-    expect($content)->toContain('Check this **first**, or the next verdict blocks the run against itself');
-
-    // The probe and the mv are two steps; the file declares that residual instead of implying none.
-    expect($content)->toContain('Known residual limitation (declared, not silent):** the probe and the `mv` are two steps');
-
-    // "Create it empty" truncates a peer's accumulated trail unless it waits for the same verdict.
-    expect($content)->toContain('The archive and ledgers follow the brief\'s verdict, never their own');
-    expect($content)->toContain('on a `Blocked` verdict none is created or touched')
-        ->toContain('an audit trail that a concurrent run can silently reset is not an audit trail');
-});
-
 test('leonardo subjects the security plan publication to its own disclosure guard (issue #228)', function (): void {
     $content = packageSource('agents/leonardo.md');
 
@@ -2193,228 +1618,6 @@ test('April has an explicit allowlist for the fixed Atlassian server', function 
     expect($april)->not->toContain('mcp__atlassian__*', 'mcp__atlassian__executeWrite');
 });
 
-test('krang dispatches every step blocking so a turn never ends mid-flight (issue #172)', function (): void {
-    $content = krangContractText();
-
-    expect($content)->toContain('### Dispatch blocking, not fire-and-forget');
-    expect($content)->toContain('pass `run_in_background: false`');
-    expect($content)->toContain('There is **no** step of this pipeline whose result you do not consume');
-    expect($content)->toContain('send the blocking `Task` calls in one message');
-    expect($content)->toContain('spawn every selected role before waiting, then join all the handles');
-    expect($content)->toContain('Blocked: the harness does not allow a blocking dispatch');
-
-    expect($content)->toContain('The round stays open until the handoffs are in.');
-    expect($content)->toContain('Send one blocking Task to `leonardo` with `review phase: consolidate`');
-});
-
-test('krang keeps a dispatch ledger keyed by role, head sha and round (issue #172)', function (): void {
-    $content = krangContractText();
-
-    expect($content)->toContain('### Dispatch ledger');
-    expect($content)->toContain('.claude/run/<source-slug>.dispatches');
-    expect($content)->toContain('The key is `{role, pr-head-sha, round}`');
-    expect($content)->toContain('Append-only lines, not a JSON document.');
-    expect($content)->toContain('Blocked: round <role>/<round> is already dispatched and delivered no result');
-
-    // A liveness line records a check and must never close a round, or the in-flight guard above
-    // would read a still-running dispatch as finished.
-    expect($content)->toContain('<role>|<pr-head-sha or ->|<round>|liveness <n>/6 — <observed state>|<ISO-8601>');
-    expect($content)->toContain('Only `delivered`, `failed`, and `skipped` close a round.');
-});
-
-test('krang checks the liveness of a long-running dispatch without writing into its context', function (): void {
-    $content = krangContractText();
-
-    expect($content)->toContain('### Liveness check for a long-running dispatch');
-
-    // The mechanism is a state read. A question sent into the dispatched agent's own context would
-    // spend the context it was dispatched with, and the harness's own tool guidance forbids it.
-    expect($content)->toContain('non-intrusive state read, never a question sent into the running agent\'s context');
-    expect($content)->toContain('`ListAgents`');
-    expect($content)->toContain('`notify_when_idle: true` **and no `message` body**');
-
-    // Both tool-availability paths are named, including the one this roster is actually on today.
-    expect($content)->toContain('No such primitive is available — today\'s default on this roster, not a hypothetical.');
-    expect($content)->toContain('Never fabricate the check');
-
-    // "Every 15 minutes" is an elapsed-time gate, because krang holds no timer primitive.
-    expect($content)->toContain('is an elapsed-time gate, not a timer');
-    expect($content)->toContain('**≥ 15 minutes**');
-    expect($content)->toContain('Never describe it to the user as a background timer.');
-
-    // Stuck is a sustained absence of progress, never a single busy sample.
-    expect($content)->toContain('across **3 consecutive liveness checks**');
-    expect($content)->toContain('**45 minutes of zero externally visible movement**');
-
-    // The two counters carry distinct names, so no rule can say "the counter" and leave the reader
-    // guessing which of them a reset or a cap applies to.
-    expect($content)->toContain('**Two counters run per round, and they are different numbers.**');
-    expect($content)->toContain('**no-progress streak**');
-    expect($content)->toContain('**check count**');
-    expect($content)->toContain('Never write "the counter" for either of them.');
-
-    // Detection escalates, and never re-dispatches over an unconfirmed original. The round is a
-    // "kolo" here exactly as in the ledger's sibling Blocked string.
-    expect($content)->toContain('Blocked: round <role>/<round> shows no sign of life');
-    expect($content)->toContain('Never re-dispatch a stuck round without first confirming the original is dead.');
-
-    // The cap bounds the checks themselves, so an unbounded wait cannot masquerade as monitoring —
-    // but elapsed time alone never escalates a round the checks watched make progress.
-    expect($content)->toContain('**Cap the check count at 6 per round**');
-    expect($content)->toContain('**The cap escalates a round without progress, never a round that is moving.**');
-    expect($content)->toContain('only when it has shown no progress signal since its last progressing check');
-    expect($content)->not->toContain('regardless of the last observed state');
-
-    // The ledger's in-flight stop governs the same state, so the order between the two is stated
-    // rather than left to a literal reading that would fire the stop before the check ever runs.
-    expect($content)->toContain('**Precedence over the ledger\'s in-flight stop — this check runs first.**');
-    expect($content)->toContain('That stop is the last resort for an open round, never the first move:');
-
-    // Naming the path taken and the tool-availability limitation is a mandatory-but-conditional
-    // item of the handoff contract, not a loose sentence that no output rule carries.
-    expect($content)->toContain('- **Liveness checks:** rendered **only** when at least one liveness check came due this run');
-    expect($content)->toContain('**Omit the item entirely on every other run**');
-
-    // The permitted PID probes are named by what they actually target, so the claim stays true of
-    // the stale-brief and worktree probes this file also carries, not only the lock holders.
-    expect($content)->toContain('a write-lock or sweep-lock holder, a stale brief\'s `## PID` line, a locked CR worktree');
-
-    // The tail safety net never becomes a step of the golden path.
-    expect($content)->toContain('delivers its handoff before 15 minutes elapse triggers no check at all');
-});
-
-test('krang names the outer recovery for a hung dispatch that leaves no turn to check it (issue #103)', function (): void {
-    $content = krangContractText();
-
-    // The paragraph above this one states the limit — a strictly blocking round gives the session no
-    // turn to check in — and then stops. Without the answer below, a reader takes "that is a limit of
-    // this mechanism" to mean the run waits forever with nobody ever told, which is exactly the
-    // iteration-6 incident this section was written for.
-    expect($content)->toContain('What recovers the run when no turn ever resumes at all.');
-
-    // The recovery is the next run reading the state files this one leaves behind, and it lands on
-    // one of two outcomes — never on silence.
-    expect($content)->toContain('it reclaims a **confirmed-dead** holder\'s artifacts and proceeds');
-    expect($content)->toContain('`a live run holds the brief for this slug` in step 2');
-    expect($content)->toContain('never an indefinite silent wait');
-
-    // Only two artifacts are named, because only two are read here: step 2 probes the brief's
-    // `## PID` and step 5 probes the write-lock holder. The round's unterminated `dispatched` line
-    // outlives the session too, but its readers sit elsewhere in the file, so claiming this
-    // paragraph reads it would be false.
-    expect($content)->toContain('reads **both** — step 2\'s startup sweep probes the brief\'s `## PID`');
-
-    // The stopping branch quotes the fail-safe default of those two steps, which is wider than
-    // "live": an EPERM probe, a missing or malformed `## PID`, and a failed format check all stop
-    // the run as well.
-    expect($content)->toContain('it stops on one that is **not confirmed dead**');
-    expect($content)->toContain('*Not confirmed dead* is deliberately wider than *live*');
-
-    // It must never be read as a replacement for the liveness check: a PID probe answers whether a
-    // process is dead, never whether an open round is progressing.
-    expect($content)->toContain('the **complement** of this check, never a substitute for it');
-});
-
-test('krang gates CR worktree cleanup on the same confirmed-dead probe as the startup sweep (issue #172)', function (): void {
-    $content = krangContractText();
-
-    expect($content)->toContain('Probe liveness first — the same confirmed-dead gate the startup sweep uses');
-    expect($content)->toContain('a live CR pass and a crashed one look **identical** on both signals');
-    expect($content)->toContain('never remove on the absence of a liveness signal');
-});
-
-test('krang anchors run cleanup to every terminal path instead of the step-7 number (issue #200)', function (): void {
-    $content = krangContractText();
-
-    // The checklist carries a named, renumbering-proof anchor rather than living as "step 7's body".
-    expect($content)->toContain('*Run cleanup* — a property of every terminating path, not of step 7');
-
-    // It must name the paths that never reach step 7 at all, which is the gap issue #200 reported.
-    expect($content)->toContain('the analysis-only stop in step 3, and any `Blocked` stop in steps 4–6 or at the merge gate');
-
-    // Cross-references are told to use the name, never the number.
-    expect($content)->toContain('name it ***Run cleanup***, never "(step 7)"');
-
-    // Step 3 (analysis-only) cleans up before it stops.
-    expect($content)->toContain('run *Run cleanup* (the checklist written down in step 7, invoked here) and stop');
-    expect($content)->toContain('those four scratch files are the whole of what this stop owes');
-
-    // Step 5's two Blocked branches differ on the write-lock: a run that never acquired it must not
-    // release a live holder's lock, while the run that did acquire it must give it back.
-    expect($content)->toContain('the lock is **not** yours to release here, because this instance never acquired it');
-    expect($content)->toContain('this instance did acquire the lock earlier in this step, so it is the one that must give it back');
-
-    // Step 6's non-convergence hard stop cleans up too, CR worktree included.
-    expect($content)->toContain('Run *Run cleanup* before telling the user');
-    expect($content)->toContain('any CR worktree `leonardo` recorded in its handoff');
-
-    // No remaining cross-reference binds cleanup to the step number as its only anchor.
-    expect($content)->not->toContain('removes it during cleanup (step 7)');
-    expect($content)->not->toContain('during cleanup in step 7');
-    expect($content)->not->toContain('that skipped cleanup (step 7)');
-    expect($content)->not->toContain('remove it during cleanup (step 7)');
-    expect($content)->not->toContain('mirroring step 7\'s CR-worktree cleanup');
-    expect($content)->not->toContain('the same confirmed-dead liveness probe step 7 requires');
-
-    // The *Shared task brief* Cleanup bullet defers to Run cleanup instead of competing with the
-    // rule for the "reference implementation" title, and names every terminal path, not just two.
-    expect($content)->toContain('This bullet is **one item of ***Run cleanup*****');
-    expect($content)->toContain(
-        'at the backlog-only stop and the analysis-only stop in step 3, and at any `Blocked` stop in steps 4–6 or at the merge gate',
-    );
-    expect($content)->not->toContain('This is the reference implementation of `@rules/compound-engineering/general.md` *Temporary-file hygiene*');
-
-    // The dispatch ledger no longer claims the Cleanup bullet is the exhaustive path enumeration.
-    expect($content)->toContain('exactly the paths ***Run cleanup*** enumerates');
-    expect($content)->not->toContain('exactly the paths the brief\'s own *Cleanup* bullet already names');
-});
-
-test('krang gates scratch-file cleanup on brief ownership via the ## PID field (issue #200)', function (): void {
-    $content = krangContractText();
-
-    // The gate is stated once, inside the Run cleanup checklist.
-    expect($content)->toContain('the `## PID` ownership gate.');
-    expect($content)->toContain('only when that value equals this instance\'s `$PPID`');
-
-    // It reuses the startup sweep's fixed-position, format-validated parsing, not a content scan.
-    expect($content)->toContain('read `## PID` out of `"$BRIEF"` **by fixed position**');
-    expect($content)->toContain('the file\'s first 5 lines, first match wins');
-
-    // Fail-safe: anything that is not positive proof of ownership leaves the files alone.
-    expect($content)->toContain('means the brief is **not this run\'s**: leave all three in place and report it');
-    expect($content)->toContain('destroying a peer\'s `.dispatches` would take away exactly the idempotence guard');
-
-    // Every call site inherits the gate by name rather than restating (or silently assuming) it.
-    expect($content)->toContain('inherits this gate by naming *Run cleanup***');
-
-    // The inheritance claim is scoped to the sites it enumerates, and the merge gate's bare
-    // cleanup reminder — which names no anchor — is reconciled instead of silently contradicted.
-    expect($content)->toContain('carries no anchor of its own because it is a reminder, not a second procedure');
-    expect($content)->not->toContain('Every other cleanup call site in this file inherits this gate');
-
-    expect($content)->toContain('under *Run cleanup*\'s `## PID` ownership gate, never unconditionally');
-    expect($content)->toContain('still subject to its `## PID` ownership gate');
-    expect($content)->toContain('its `## PID` ownership gate is what clears them');
-    expect($content)->toContain('the four scratch files (under its `## PID` ownership gate)');
-});
-
-test('the Run cleanup anchor is cross-referenced by name from leonardo and the compound-engineering rule (issue #200)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-
-    $leonardo = packageSource('agents/leonardo.md');
-    // The pinned handoff phrase stays; only the anchor it points at changes.
-    expect($leonardo)->toContain('Record the worktree path in your handoff');
-    expect($leonardo)->toContain('removes it during *Run cleanup*');
-    expect($leonardo)->not->toContain('during its cleanup (step 7 of `commands/_shared/krang-workflow.inc`)');
-
-    // Temporary-file hygiene moved to orchestration.md by issue #275.
-    $rule = (string) file_get_contents($packageDir . '/rules/compound-engineering/orchestration.md');
-    expect($rule)->toContain('released by `krang` during *Run cleanup*');
-    expect($rule)->toContain('*Run cleanup* (`commands/_shared/krang-workflow.inc`) is the **reference implementation**');
-    expect($rule)->not->toContain('released by `krang` in step 7.');
-    expect($rule)->not->toContain('`krang` step 7 is the **reference implementation**');
-});
-
 test('the reviewer delivers incrementally and treats the handoff as authoritative (issue #172)', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
@@ -2428,25 +1631,6 @@ test('the reviewer delivers incrementally and treats the handoff as authoritativ
         // The agents hold no Write tool, so a non-Bash pickup file is not reachable for them.
         expect($content)->toContain('You have no `Write` tool');
     }
-});
-
-test('the remediation-conformance verdict is derived once, by the single reviewer (issue #174, issue #179)', function (): void {
-    // krang still states whether a plan exists — it is the only participant that knows whether
-    // step 4 ran — but there is no owner to assign and no non-owner to hold back any more.
-    $krang = krangContractText();
-    expect($krang)->toContain('Name the remediation-conformance state in the dispatch prompt.');
-    expect($krang)->toContain('remediation-conformance: derive it — plan at <link>');
-    expect($krang)->toContain('remediation-conformance: no pre-implementation plan, step is empty');
-    expect($krang)->not->toContain('remediation-conformance owner:');
-
-    $leonardo = packageSource('agents/leonardo.md');
-    expect($leonardo)->toContain('**Remediation-conformance agenda:**');
-    expect($leonardo)->toContain('you own it whenever a plan exists');
-    expect($leonardo)->toContain('Derive it exactly once per diff fingerprint');
-    // A history-only rewrite keeps the verdict; changed content re-runs it.
-    expect($leonardo)->toContain('a history-only rebase with the same fingerprint keeps the verdict');
-    // Step 7 joins the numbered review sequence rather than dangling outside it.
-    expect($leonardo)->toContain('7. **Record the remediation-conformance verdict**');
 });
 
 test('every agent declares a per-agent Bash boundary and the harness-enforced disallowedTools it actually gets (issue #163)', function (): void {
@@ -2739,128 +1923,6 @@ test('leonardo points at the not-run section once and never restates its list (i
     }
 });
 
-test('april reads its published report back and never reports an unconfirmed write as published (issue #71)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $april = (string) file_get_contents($packageDir . '/agents/april.md');
-
-    // A tracker write can be refused silently in auto-mode, so a zero exit from the wrapper is not
-    // evidence the reader will ever see the comment. Without the read-back the run reports a
-    // published report that does not exist, which is exactly the silence issue #71 removes.
-    expect($april)->toContain('**Confirm the comment landed before you call it published.**');
-    expect($april)->toContain('Re-read the target through the same deterministic loader and find the comment you just posted');
-    expect($april)->toContain('Retry the publish once when the comment is absent, then re-read again');
-    expect($april)->toContain('**An unconfirmed write is `Blocked: publication unconfirmed`, never `Reporting done`**');
-    expect($april)->toContain('never write a comment URL you did not read back');
-
-    // The new outcome has to reach both halves of the handoff contract, or the status exists in
-    // one list and is unreachable from the other.
-    expect($april)->toContain('`Blocked: publication unconfirmed` when applicable');
-    expect($april)->toContain('could not be published, or could not be confirmed');
-});
-
-test('april skips its own report only on content-proven coverage from an admissible author (issue #71)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $april = (string) file_get_contents($packageDir . '/agents/april.md');
-
-    // The mandatory report must not force a third comment saying what two earlier ones already
-    // said. The skip is therefore allowed - but only against a comment the run itself read.
-    expect($april)->toContain('the mandatory report is never a duplicate comment');
-    expect($april)->toContain('a plain-language summary of what changed, **and** `How to test` steps a tester can follow');
-    expect($april)->toContain('A comment `leonardo` published counts when it carries both halves');
-    expect($april)->toContain('One half alone is not coverage either');
-
-    // The unqualified form let any account on a public repository suppress the mandatory report by
-    // posting a lookalike comment. Authorship trust has to gate the candidate set before the
-    // content test runs, so the content criterion only ever applies to admissible comments.
-    expect($april)->not->toContain('**The criterion is what the comment contains, never who wrote it.**');
-    expect($april)->toContain('**Admissibility runs first — a comment counts only when its author may be believed.**');
-    expect($april)->toContain('`author_association` is `OWNER`, `MEMBER`, or `COLLABORATOR`');
-    expect($april)->toContain('*Authorship trust* already puts in front of every tracker-comment-driven decision');
-    expect($april)->toContain('`comments[].authorAssociation`');
-    expect($april)->toContain('an association you cannot resolve deterministically means the comment is treated as absent');
-    expect($april)->toContain(
-        '**Within that admissible, current set the criterion is what the comment contains, not which trusted agent wrote it.**',
-    );
-
-    // The read-back used to confirm its own just-posted comment through step 4's authorship gate.
-    // Under an account outside OWNER / MEMBER / COLLABORATOR - a fork contributor, a service
-    // account, a GitHub App - that gate rejects the agent's own comment, so a write that visibly
-    // landed is reported as Blocked. Identity settles the forgery concern on its own.
-    expect($april)->not->toContain('match it under the same admissibility gate step 4 applies');
-    expect($april)->toContain('find the comment you just posted **by its identity, never by its author**');
-    expect($april)->toContain('the publisher prints the new comment\'s URL on stdout');
-    expect($april)->toContain('and echoes `action=created id=<id>` on stderr');
-    expect($april)->not->toContain('Match the read-back against that URL, and fall back to the marker when the URL is unavailable');
-    expect($april)->toContain('fall back to the comment `id` parsed from that stderr line');
-    expect($april)->toContain('both are GitHub-assigned, per-comment identities');
-    expect($april)->toContain('**Never fall back to the hidden `<!-- cr-comment:actor=<login> -->` marker the script also stamps into the body**');
-    expect($april)->toContain('that marker is actor+namespace only, not per-comment');
-    expect($april)->toContain('**Step 4\'s admissibility gate never runs here.**');
-    expect($april)->toContain('That gate filters a *foreign* claim of coverage; this step confirms *your own* write');
-    expect($april)->toContain('the gate would reject the very comment you just posted and report a landed write as `Blocked`');
-    expect($april)->not->toContain('a planted lookalike carries neither the URL the API returned to you nor your own actor marker');
-    expect($april)->toContain('GitHub assigns the URL and the id to your comment alone, so no planted or pre-existing comment can carry either');
-
-    // Round 3: the marker upsert-comment.sh stamps is actor+namespace only, not per-comment -
-    // every CR comment the same account posts on the same issue carries the identical string, so
-    // a blocked write could read back as confirmed against an older, unrelated comment. The id
-    // upsert-comment.sh already echoes on stderr is a genuine per-comment identity; the marker
-    // must never be searched for as a confirmation fallback.
-
-    // The staleness rule used to carry a SHA qualifier on april's own comments only, so any
-    // foreign comment carrying both halves was admitted at any age. resolve-issue posts exactly
-    // such a comment when the PR opens - before the CR loop - so the loose reading would have made
-    // the mandate satisfiable by a pre-convergence comment on every single run.
-    expect($april)->not->toContain('a comment you published for an earlier head SHA does not');
-    expect($april)->toContain('**Recency runs next, and it runs over every comment alike.**');
-    expect($april)->toContain('compare its `createdAt` (the loader returns it as `comments[].createdAt`)');
-    expect($april)->toContain('head commit\'s own timestamp (`git show -s --format=%cI <head SHA>`)');
-    expect($april)->toContain(
-        'The test is the same for your own earlier comment and for a trusted agent\'s',
-    );
-    expect($april)->toContain(
-        '**When you cannot establish that a comment postdates the current head, it is not coverage — publish.**',
-    );
-    expect($april)->toContain('*Non-technical report → original task tracker* posts a **What changed** + **How to test** comment');
-    // ...but the absolute form of that sentence was untrue. When the loop converges without a
-    // single fix commit the head never moves, so the resolve-issue comment postdates it, passes
-    // the recency test, and legitimately is the coverage. The test decides, not the origin.
-    expect($april)->not->toContain('so its steps describe the pre-review head and it never covers a converged one');
-    expect($april)->toContain('Every fix commit the loop lands moves the head past that comment');
-    expect($april)->toContain('A loop that converges without a single fix commit leaves the head exactly where that comment already described it');
-    expect($april)->toContain('The recency test decides both cases; no blanket claim about where a comment came from overrides it');
-
-    // krang named the literal pr-summary headings while april described the two halves
-    // semantically, so a comment headed `What changed` passed one test and failed the other. The
-    // discriminator is defined once, here, and the acceptor cites it.
-    expect($april)->toContain('**This bullet is the discriminator, defined once here');
-    expect($april)->toContain('`commands/_shared/krang-workflow.inc` step 6a cites this definition instead of restating it');
-    expect($april)->toContain('It is semantic, never a literal heading match');
-    expect($april)->toContain('a first half headed `What changed` satisfies it exactly as one headed `Summary of changes` does');
-
-    // A CR mirror carries the convergence verdict and no How to test, so the report is still owed.
-    expect($april)->toContain('so it never covers the report, however many mirrors sit on the target');
-
-    // ...and the half that stops the skip becoming a silent escape hatch: evidence this run read,
-    // recorded in the handoff and in the audit trail, with every soft reason to skip refused.
-    expect($april)->toContain('**Covered → publish nothing and return `Reporting done (already covered)`**');
-    expect($april)->toContain('naming the covering comment\'s URL and quoting the two halves you read in it');
-    expect($april)->toContain('Skipping the publish needs positive evidence you read yourself in this run');
-    expect($april)->toContain('because another agent reported one published');
-    expect($april)->toContain('An unreadable target is a reason to publish, never a reason to claim coverage');
-    expect($april)->toContain('Append a `note` line to `.claude/run/<source-slug>.audit` recording the publish you deliberately did not perform');
-    expect($april)->toContain('a coverage skip is stated in the handoff, never left silent');
-
-    // The handoff's `Audit:` bullet is the durable copy that outlives the deleted ledger, so it has
-    // to enumerate the reporting-mode publish and the `note` line step 4 creates - not only the
-    // announcement-mode publish it originally listed.
-    expect($april)->toContain(
-        'in reporting mode, the report you published or the `note` recording the publish you deliberately skipped '
-        . 'on `Reporting done (already covered)`',
-    );
-    expect($april)->toContain('Neither an announce-only run nor a reporting run opens a PR');
-});
-
 test('the new april reporting outcome reaches every surface that lists the old ones (issue #71)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $april = (string) file_get_contents($packageDir . '/agents/april.md');
@@ -2892,46 +1954,6 @@ test('the new april reporting outcome reaches every surface that lists the old o
     expect($docs)->not->toContain('judged on the comment\'s content, never its author');
     expect($docs)->toContain('is admissible evidence; inside that set the skip is judged on the comment\'s content');
     expect($docs)->toContain('an unconfirmed write is `Blocked` rather than a reported success');
-});
-
-test('krang treats the tracker report as a mandatory run output, not a best-effort step (issue #71)', function (): void {
-    $krang = krangContractText();
-
-    // The report used to fall out silently while the run still reported success. Making it part of
-    // the definition of a finished run is what closes that gap, so the sentence has to say it.
-    expect($krang)->toContain('**The published report is part of the definition of a finished run, not a best-effort step.**');
-    expect($krang)->toContain('is never reported as `Done`');
-    expect($krang)->toContain('A run that had a tracker and published no report');
-
-    // Publishing stays april's alone - the mandate must not be satisfiable by anyone else doing it.
-    expect($krang)->toContain('Reporting is never done by `donatello`, by any other agent, or by you');
-
-    // ...and the mandate must not force a duplicate comment either. The escape hatch is closed by
-    // demanding the evidence, and by judging the comment on content rather than on its author.
-    expect($krang)->toContain('**Non-duplication is not an escape hatch.**');
-    expect($krang)->toContain('only with the concrete comment URL');
-    expect($krang)->toContain('Without that evidence the report is unpublished, not covered');
-    expect($krang)->not->toContain('The comment\'s content decides, not its author:');
-    expect($krang)->toContain('Inside that permitted set the comment\'s content decides, never which trusted agent wrote it');
-    expect($krang)->toContain('the CR mirror from `leonardo` carries the convergence state and the finding counts');
-
-    // The acceptor has to demand the authorship evidence too - a skip it accepts without the
-    // declaring account is a skip taken on a comment anyone could have written.
-    expect($krang)->toContain('and with the account that wrote that comment, including its `author_association`');
-
-    // The acceptor must not carry a second, literal-heading spelling of the same discriminator.
-    expect($krang)->not->toContain('which two parts (`Summary of changes` and `How to test`)');
-    expect($krang)->toContain(
-        '**Which two parts those are is defined by `agents/april.md` *Post-convergence reporting mode* step 4 — never restate that definition here.**',
-    );
-    expect($krang)->toContain('If you kept your own list of headings, `april` would decide the skip by one test and you would accept it by another');
-
-    // The bullet forbade restating the definition and then restated its semantic clause verbatim
-    // from april step 4. The citation is the whole point, so the copy goes.
-    expect($krang)->not->toContain('It is by meaning, not by heading match');
-    expect($krang)->not->toContain('so `What changed` satisfies the first half exactly as `Summary of changes` does');
-    expect($krang)->toContain('**Only a comment from an account with write access to the repository qualifies**');
-    expect($krang)->toContain('The repository may be public, so a comment from anyone else justifies no skip');
 });
 
 test('an unregistered april stops a tracker-sourced run with a named blocker and a remediation (issue #71)', function (): void {

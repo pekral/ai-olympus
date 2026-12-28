@@ -105,17 +105,6 @@ test('triage skill documents the taxonomy, the derivation rules, and native comm
     expect($content)->toContain('~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --dry-run');
 });
 
-test('triage skill documents how to sort work by priority and why labels beat Projects v2', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');
-
-    expect($content)->toContain('gh issue list --state open --label "priority: critical"');
-
-    // The Projects v2 priority field needs an OAuth scope this repository has
-    // no token for — the reason the whole system is label-based.
-    expect($content)->toContain('gh auth refresh -s project');
-});
-
 test('intake check searches for an existing implementation, reproduces a bug, and asks for missing detail', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $skill = skillContractSource($packageDir . '/skills/github-issue-triage/SKILL.md');

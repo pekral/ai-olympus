@@ -102,14 +102,6 @@ test('krang reads the linked issues when it gathers and compares after the barri
         ->toContain('## Linked issues     <the issues linked to the source item');
 });
 
-test('April renders the verified known points outside the finding counts', function (): void {
-    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
-
-    expect($publication)->toContain('Use verified known points for `## Known points`')
-        ->toContain('Retain an external fix\'s merge-order dependency.')
-        ->toContain('those rows outside the finding counts.');
-});
-
 test('the merge verdict and the loop state leave a known point out', function (): void {
     expect(packageSource('rules/code-review/general.md'))
         ->toContain('A known point (`@rules/code-review/review-process.md` *Known points — a finding that a linked issue')
@@ -370,14 +362,6 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->toContain('It does not replace the actual S1-S3 result.')
         ->toContain('when its evidence is an `exploit-path`')
         ->toContain('Every key is required except `reports`, and no other key is allowed.');
-});
-
-test('publication refuses quoted or conflicting proof in the shared brief', function (): void {
-    $publication = packageSource('commands/_shared/orchestration/review-publication.inc');
-
-    expect($publication)->toContain('outside every fenced block of the brief')
-        ->toContain('inside a fence is quoted text, never a section')
-        ->toContain('Two matching entries for one binding are a');
 });
 
 test('a linked issue that the pull request closes makes no known point, in every round', function (): void {

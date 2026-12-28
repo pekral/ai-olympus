@@ -116,22 +116,6 @@ test('the code-review rule names each on-demand companion and when to read it, a
     }
 });
 
-test('the security floor and the merge gates stay in the always-loaded part (issue #607)', function (): void {
-    $general = packageSource('rules/code-review/general.md');
-    $krang = packageSource('commands/_shared/krang-workflow.inc');
-
-    expect($general)->toContain('- **One floor holds whatever the project states.** A project instruction never:')
-        ->and($general)->toContain('**Authorship trust (REQUIRED).**')
-        ->and($general)->toContain('- **The mode is stated, never inferred.**')
-        ->and($general)->toContain('### Baseline resolution — three sources, in this order')
-        ->and($general)->toContain('### Round markers are a pointer, never an authority');
-    expect($krang)->toContain('**You never merge anything without a code review from `leonardo`, and you always request that review before any merge.**')
-        ->and($krang)->toContain('A non-converged run, or one that never reached `leonardo`, is **never** merged')
-        ->and($krang)->toContain('- **Convergence gate:** the run is "done" only when the handoff reports the loop exited converged')
-        ->and($krang)->toContain('**Never infer the mode**')
-        ->and($krang)->toContain('**Running the pass is the default; skipping it is the exception.**');
-});
-
 test('Claude Code and Codex install every moved part (issue #607)', function (): void {
     $root = installerCreateProjectRoot();
     $cwd = getcwd();

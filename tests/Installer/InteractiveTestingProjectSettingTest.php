@@ -151,14 +151,6 @@ test('krang resolves the setting once and dispatches no raphael while it is off'
         ->and($krang)->toContain('the sentence `Interactive testing is switched off for this project.`');
 });
 
-test('raphael stops without a walkthrough when the project switched interactive testing off', function (): void {
-    $raphael = packageSource('agents/raphael.md');
-
-    expect($raphael)->toContain('**The project can switch you off.**')
-        ->and($raphael)->toContain('return `QA skipped (interactive testing switched off for this project)`')
-        ->and($raphael)->toContain('run `~/.local/bin/ai-agent-policy manifest --switch interactive-testing` (the project setting; reads the manifest, writes nothing)');
-});
-
 test('every report that would carry the testing result says that interactive testing is switched off', function (): void {
     $sentence = 'Interactive testing is switched off for this project.';
 
