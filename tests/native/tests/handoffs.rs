@@ -1005,3 +1005,6 @@ fn focused_scope_proof_is_bound_to_the_actual_patch_and_head() {
     assert_eq!(stale["merge-scope-reason"], "diff-does-not-match-base-head");
     assert!(!stale.contains_key("merge-scope-fingerprint"));
 }
+
+#[path = "handoffs/workflow.rs"]
+mod workflow;
