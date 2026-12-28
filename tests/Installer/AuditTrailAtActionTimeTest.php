@@ -106,10 +106,15 @@ test('manual audit entries use the structured helper, never a raw audit redirect
     expect($section)->not->toContain('or with the `cat >>`');
 });
 
+test('the native identity writer records local changes at the point of action', function (): void {
+    expect(auditTrailSource('rules/compound-engineering/orchestration.md'))
+        ->toContain('`~/.local/bin/ai-team person-match <skills>` (`record` and `forget`) writes its own line')
+        ->toContain('`forget-github` writes its own line');
+});
+
 dataset('audit wrappers', [
     'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
-    'person match record and forget' => ['person-match.sh', 'skills/code-review-jira/scripts/person-match.sh'],
 ]);
 
 test('the rule names each wrapper and the wrapper calls the helper at its write', function (string $name, string $path): void {

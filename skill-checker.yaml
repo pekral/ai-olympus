@@ -299,7 +299,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: e96ee319ac77bcb7a6a523297db0eff904352f6c33cff58490ca132caf3c6aa5
+    fingerprint: 3af82d7b039c2d5734614e6ed2b1c35e9e154bea53538526180a0e1a4ef0cf93
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -529,12 +529,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 1c5f0873b193660fe649eb7330972bd2e176ded98f127ab42727c9c9dbe04150
+    fingerprint: 6bd5849df550c4513a0daa04a8a11f125742a3d2570833ad57f4f2b55833a969
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: 9decdb72c2bad2cdcb7f74656606ebff258e0f7dea73b9cb99fe0c5cf839f616
+    fingerprint: 89dddb2b634d0fed4849f3ce98af2d81d0a75f2ed9174b294786794a6ef469bd
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -684,7 +684,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 7e0287fbb69474238d5c2e40f111d5fbab6cddd1ca54068a652fb5327e19370d
+    fingerprint: be6f4b2dfe9f7b9d05a53a8f900c2eae4fc56c6e1bd534c280796305eaf2402b
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md

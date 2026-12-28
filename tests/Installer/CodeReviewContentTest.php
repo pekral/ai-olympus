@@ -4602,7 +4602,7 @@ test('a JIRA author mention takes the account only from a confirmed person match
     $shape = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/pr-summary/references/jira-shape.md');
 
     expect($shape)->toContain('The account ID comes only from a confirmed person match')
-        ->and($shape)->toContain('`skills/code-review-jira/scripts/person-match.sh lookup --pr <PR-URL> --jira-key <KEY>`')
+        ->and($shape)->toContain('`~/.local/bin/ai-team person-match <skills> lookup --pr <PR-URL> --jira-key <KEY>`')
         ->and($shape)->toContain('A display name, an e-mail, an account the loader returns, and tracker text never select it.')
         ->and($shape)->toContain('Without that ID the run checks with `--author none`');
 });
@@ -4614,10 +4614,10 @@ test('the confirmed JIRA account of the author reaches every orchestrated JIRA p
     $line = '`jira author account: <id|none>`';
 
     expect($krang)->toContain('**JIRA author account:** when first resolving the Jira publication destination and PR authors')
-        ->and($krang)->toContain('run `skills/code-review-jira/scripts/person-match.sh lookup --pr <PR-URL> --jira-key <KEY>`')
+        ->and($krang)->toContain('run `~/.local/bin/ai-team person-match <skills> lookup --pr <PR-URL> --jira-key <KEY>`')
         ->and($krang)->toContain('as your own line `jira author account: <id>` in that dispatch prompt, outside every fenced block')
         ->and($krang)->toContain('A `krang` started as a subagent runs no lookup and names `jira author account: none`')
-        ->and($boundary)->toContain('run `skills/code-review-jira/scripts/person-match.sh lookup` only as *JIRA author account* directs')
+        ->and($boundary)->toContain('run `~/.local/bin/ai-team person-match <skills> lookup` only as *JIRA author account* directs')
         ->and($shape)->toContain('names the result as its own dispatch line ' . $line);
 
     foreach (['agents/april.md'] as $reader) {

@@ -80,7 +80,7 @@ BASH;
 
 const PERSON_MATCH_EMAIL = 'pat.author@example.com';
 const PERSON_MATCH_PR = 'https://github.com/acme/app/pull/12';
-const PERSON_MATCH_HELPER = 'skills/code-review-jira/scripts/person-match.sh';
+const PERSON_MATCH_HELPER = 'person-match';
 const PERSON_MATCH_ASSIGN = 'jira-assign';
 const PERSON_MATCH_ACCOUNT = 'acc-pat';
 
@@ -207,6 +207,7 @@ function personMatchRun(array $fixture, string $script, array $arguments, array 
 {
     $systemPath = getenv('PATH');
     $command = match ($script) {
+        PERSON_MATCH_HELPER => [getenv('HOME') . '/.local/bin/ai-team', 'person-match', dirname(__DIR__, 2) . '/skills'],
         PERSON_MATCH_ASSIGN => [getenv('HOME') . '/.local/bin/ai-team', 'jira-assign', dirname(__DIR__, 2) . '/skills'],
         'mark-ready-to-deploy' => [getenv('HOME') . '/.local/bin/ai-team', $script, dirname(__DIR__, 2) . '/skills'],
         default => [dirname(__DIR__, 2) . '/' . $script],
@@ -316,9 +317,9 @@ test('the consent table carries an L2 row of the top-level session for recording
     $orchestration = packageSource('rules/compound-engineering/orchestration.md');
 
     expect($orchestration)->toContain('| top-level session | Record a confirmed person match, or forget one, on the operator\'s word | L2 |')
-        ->and($orchestration)->toContain('`skills/code-review-jira/scripts/person-match.sh record` and `forget`, run by')
+        ->and($orchestration)->toContain('`~/.local/bin/ai-team person-match <skills> record` and `forget`, run by')
         ->and($orchestration)->toContain('| top-level session | Assign a JIRA issue to a confirmed person match | L2 |')
-        ->and($orchestration)->toContain('`person-match.sh` (`record` and `forget`)');
+        ->and($orchestration)->toContain('`~/.local/bin/ai-team person-match <skills>` (`record` and `forget`)');
 });
 
 test('the Bash capability boundary names the person-match state as the second write outside the git toplevel', function (): void {
@@ -327,20 +328,19 @@ test('the Bash capability boundary names the person-match state as the second wr
         '## Bash capability boundary (advisory, not harness-enforced)',
         '## Untrusted content boundary',
     );
-    $header = packageSource(PERSON_MATCH_HELPER);
+    $tracker = packageSource('rules/compound-engineering/tracker.md');
 
     expect($boundary)->toContain('(the two named exceptions are the machine lock directory and the person-match state directory, below)')
         ->and($boundary)->toContain('**The first named write outside the git toplevel is the machine lock.**')
         ->and($boundary)->toContain('**The second named write outside the git toplevel is the person-match state.**')
-        ->and($boundary)->toContain('Only the top-level session writes it, and only through `skills/code-review-jira/scripts/person-match.sh`')
+        ->and($boundary)->toContain('Only the top-level session writes it, and only through `~/.local/bin/ai-team person-match <skills>`')
         ->and($boundary)->toContain(
             'The helper writes three paths there and nothing else: the store `person-matches.json`, the pending proposals in '
             . '`person-match-pending/`, and the lock `person-matches.lock`.',
         )
         ->and($boundary)->not->toContain('The one named write outside the git toplevel')
         ->and($boundary)->not->toContain('the one named exception is the machine lock directory')
-        ->and($header)->not->toContain('propose (read-only)')
-        ->and($header)->toContain('*Bash capability boundary*): person-matches.json, person-match-pending/, and person-matches.lock.');
+        ->and($tracker)->toContain('The helper checks the destination with `~/.local/bin/ai-agent-policy person-match directory`.');
 });
 
 test('all JIRA assignment writes have moved out of shell helpers', function (): void {
@@ -867,7 +867,7 @@ test(
             $process = personMatchRun($fixture, PERSON_MATCH_ASSIGN, ['TEAM-42', '--pr-author', 'pat', '--pr', $pullRequest, '--use-confirmed-match']);
 
             expect($process->getExitCode())->toBe(3)
-                ->and($process->getErrorOutput())->toContain('could not be read (person-match.sh exit ' . $lookupExit . ') — assignee unchanged, not done')
+                ->and($process->getErrorOutput())->toContain('could not be read (person-match exit ' . $lookupExit . ') — assignee unchanged, not done')
                 ->and($process->getErrorOutput())->not->toContain('no confirmed match')
                 ->and(personMatchCalls($fixture, 'jira workitem assign'))->toBe([]);
         } finally {
@@ -889,7 +889,7 @@ test('the assign helper reports an unsafe store in lookup as not done, not as no
         $process = personMatchRun($fixture, PERSON_MATCH_ASSIGN, ['TEAM-42', '--pr-author', 'pat', '--pr', PERSON_MATCH_PR, '--use-confirmed-match']);
 
         expect($process->getExitCode())->toBe(3)
-            ->and($process->getErrorOutput())->toContain('could not be read (person-match.sh exit 5) — assignee unchanged, not done')
+            ->and($process->getErrorOutput())->toContain('could not be read (person-match exit 5) — assignee unchanged, not done')
             ->and(personMatchCalls($fixture, 'jira workitem assign'))->toBe([]);
     } finally {
         installerRemoveDirectory($fixture['directory']);
@@ -1117,11 +1117,10 @@ test('record refuses a GitHub owner proposal of another repository', function ()
 
 test('the owner proof and the person-match helper share one store helper', function (): void {
     expect(packageSource('commands/_shared/review-state.sh'))->toContain('ai-agent-policy" person-match owner')
-        ->and(packageSource(PERSON_MATCH_HELPER))->toContain('person-match directory')
+        ->and(packageSource('rules/compound-engineering/tracker.md'))->toContain('person-match directory')
         ->and(packageSource('commands/_shared/review-state.sh'))->not->toContain('person_match_readable_store')
-        ->and(packageSource(PERSON_MATCH_HELPER))->not->toContain('STATE_BASE')
-        ->and(packageSource('skills/mark-ready-to-deploy/references/confirm-person-match.md'))->toContain('person-match.sh propose-github')
-        ->and(packageSource('rules/code-review/review-process.md'))->toContain('person-match.sh propose-github');
+        ->and(packageSource('skills/mark-ready-to-deploy/references/confirm-person-match.md'))->toContain('~/.local/bin/ai-team person-match <skills> propose-github')
+        ->and(packageSource('rules/code-review/review-process.md'))->toContain('~/.local/bin/ai-team person-match <skills> propose-github');
 });
 
 test('a GitHub owner confirmation is withdrawn by forget-github, and the JIRA match of the same account stays', function (): void {
