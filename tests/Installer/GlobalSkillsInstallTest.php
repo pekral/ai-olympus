@@ -132,7 +132,7 @@ test('global skill helpers use the matching home payload outside any checkout', 
             $scripts = $result['home'] . '/' . $platform . '/skills/_shared';
             $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/gate-record.sh';
             $process = new Process(
-                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/branch-worktree.sh', 'gate-record.sh'],
+                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/test-integrity.sh', 'gate-record.sh'],
                 $result['home'],
                 ['HOME' => $result['home']],
             );

@@ -128,18 +128,18 @@ suppress:
     reason: "The carry-forward self-test cleans unreadable, empty and writing holder fixtures below the temporary checkout."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2362
-    fingerprint: 29fcdd7481cdb11ee0dcd9804024d1d401a02fd49a518ffb397617ee4a71c018
+    line: 2361
+    fingerprint: 13ae67c0a732bf75e009373ab7b51224677b4a08fec28ce03b7ab8b3836327bf
     reason: "The history self-test resets hist-fixture under its mktemp directory before constructing a new history."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2405
-    fingerprint: a842e5ad2d7549b5e592a2f4f8edb8be0b4fc73bdddddcb3852578d5781cd027
+    line: 2404
+    fingerprint: 43302bf54b8c84f85d6f3216b19bfb08a548ec07372b9767680857c423a5c833
     reason: "Only the scanner-stub branch removes hfx_skills, after rebinding it to the private hist-stub fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/review-state.sh
-    line: 2427
-    fingerprint: bf506f1b491482ee102414eddd1e663ca2b1c7697753bfa6b6ed6c675920cbd2
+    line: 2426
+    fingerprint: 68c4c4d7129686ced27467da8689f27b7537751079145b9a4ced2a8ba9b8a738
     reason: "The history self-test removes hist-fixture and hist-stub under its own mktemp root."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-fast-checks.sh
@@ -306,16 +306,6 @@ suppress:
     line: 0
     fingerprint: dc05f0b82ebb69085e73c81b87f0942f92c28f264ff13239a69ab1ef55fab17b
     reason: "The shared review process delegates multi-PR formatting to the report rules only for reviews spanning several PRs."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/branch-worktree.sh
-    line: 554
-    fingerprint: 6462ee645b6e28fa4cec917f98757c2e50aa69bc7e245ff7805a018dc03849ce
-    reason: "The failed fixture initialization removes the branch-worktree self-test directory created by mktemp."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/branch-worktree.sh
-    line: 677
-    fingerprint: 9089e2be4afd19b864e52bac456874a01a462dd26ac5121a3f13c0ff6af5e31a
-    reason: "The worktree test releases its mktemp root after the lazy-fetch fixture completes."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
     line: 0
@@ -864,12 +854,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
     line: 334
-    fingerprint: b99c677147922a888574a5c883fb469fcf963f7bc1c5178d6c8b0ded83b2b565
+    fingerprint: 930b1730ddc66aa5c43830982e89fbb88ba635b0558e62c0d6df050c8f90e851
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-state.sh
     line: 1550
-    fingerprint: 3f4cdb9a075b202406141b42cc2519cc3fcf9ec201f0c7f3eb39fb489edbfee0
+    fingerprint: 3dbd8beea5cb86bba3be33a3682d6d4f0e4509b3c72b989b08c8e3b288644cd9
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-fast-checks.sh
@@ -892,11 +882,6 @@ suppress:
     fingerprint: b6226e00a4b56719eb21e313652b16cd9c041dd01eeaee4c8fe4c0a609833f8c
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/branch-worktree.sh
-    line: 277
-    fingerprint: 972c5b8b0efce6b34eedf18e2c185271dca21e456b85e54cb9b313cd500f2873
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: skills/_shared/test-integrity.sh
     line: 2025
     fingerprint: 540b57dc3101b3a148c366e2faca86dd56fb4ca360dacbffb6bbd3ec41ef7a0d
@@ -913,8 +898,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
-    line: 3609
-    fingerprint: 93922ad09cef5ce557ec42544aa556d2a10d013fb92a33a28426f2a8fa7b38bf
+    line: 3608
+    fingerprint: d00056efa625f9809dd01bdf11a5002c64d2d9e27564f968291e543dc71a6e56
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh

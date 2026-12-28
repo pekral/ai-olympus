@@ -436,7 +436,7 @@ fn commands_and_skills_use_the_same_distribution() {
     );
     let refused = resolve(&[
         "command-helper",
-        "skills/_shared/branch-worktree.sh",
+        "skills/_shared/test-integrity.sh",
         "../_shared/run-gate.sh",
     ]);
     assert_eq!(refused.status.code(), Some(1));
@@ -5591,4 +5591,100 @@ fn promotion_requires_a_trusted_issue_and_a_merged_change_of_the_target() {
     assert!(run(&promote, "OWNER", "rules/test.md", 0).contains("promoted"));
     assert_eq!(fs::read_to_string(history).unwrap().lines().count(), 3);
     root.git(&["diff", "--exit-code", "HEAD"]);
+}
+
+#[cfg(unix)]
+fn detached_fixture(label: &str) -> (Project, String) {
+    let p = Project(std::env::temp_dir().join(format!("detached-{label}-{}", std::process::id())));
+    fs::create_dir(&p.0).unwrap();
+    p.git(&["init", "-q", "-b", "main"]);
+    fs::write(p.0.join(".gitignore"), ".claude/\n").unwrap();
+    fs::write(p.0.join("file.txt"), "base\n").unwrap();
+    fs::write(p.0.join(".gitattributes"), "file.txt filter=fixture\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "fixture"]);
+    let output = Command::new("git")
+        .current_dir(&p.0)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    (p, String::from_utf8(output.stdout).unwrap().trim().into())
+}
+#[cfg(unix)]
+fn branch_read(p: &Project, args: &[&str], code: i32) -> String {
+    let output = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+        .current_dir(&p.0)
+        .arg("branch-worktree")
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+#[cfg(unix)]
+#[test]
+fn detached_read_disables_filters_hooks_and_external_diffs() {
+    use std::os::unix::fs::PermissionsExt;
+    let (p, sha) = detached_fixture("read");
+    let path = ".claude/worktrees/agent-review";
+    let marker = p.0.join("unexpected");
+    let hook = p.0.join(".git/hooks/post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    p.git(&[
+        "config",
+        "filter.fixture.smudge",
+        &format!("touch '{}'; cat", marker.display()),
+    ]);
+    p.git(&[
+        "config",
+        "diff.external",
+        &format!("touch '{}'", marker.display()),
+    ]);
+    branch_read(&p, &["open", "--path", path, "--head", &sha], 0);
+    let file = p.0.join(path).join("file.txt");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "base\n");
+    assert_eq!(
+        branch_read(&p, &["git", "--path", path, "--", "rev-parse", "HEAD"], 0).trim(),
+        sha
+    );
+    fs::write(&file, "changed\n").unwrap();
+    assert!(branch_read(&p, &["git", "--path", path, "--", "diff"], 0).contains("+changed"));
+    branch_read(&p, &["git", "--path", path, "--", "diff", "--ext-diff"], 3);
+    branch_read(&p, &["open", "--path", path, "--head", &sha], 3);
+    branch_read(&p, &["remove", "--path", path], 3);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "changed\n");
+    assert_eq!(fs::read_to_string(p.0.join("file.txt")).unwrap(), "base\n");
+    assert!(!marker.exists());
+    p.git(&["symbolic-ref", "--quiet", "HEAD"]);
+}
+#[cfg(unix)]
+#[test]
+fn detached_read_guards_paths_registration_and_lock_owner() {
+    let (p, sha) = detached_fixture("guards");
+    let path = ".claude/worktrees/agent-review";
+    branch_read(&p, &["open", "--path", "../other", "--head", &sha], 1);
+    branch_read(&p, &["git", "--path", path, "--", "checkout", "HEAD"], 1);
+    branch_read(&p, &["git", "--path", path, "--", "status"], 3);
+    let link = p.0.join(".claude");
+    std::os::unix::fs::symlink(&p.0, &link).unwrap();
+    branch_read(&p, &["open", "--path", path, "--head", &sha], 3);
+    fs::remove_file(link).unwrap();
+    let attrs = p.0.join(".git/info/attributes");
+    fs::create_dir_all(attrs.parent().unwrap()).unwrap();
+    fs::write(&attrs, "*.txt filter=fixture\n").unwrap();
+    branch_read(&p, &["open", "--path", path, "--head", &sha], 3);
+    fs::remove_file(attrs).unwrap();
+    branch_read(&p, &["open", "--path", path, "--head", &sha], 0);
+    p.git(&["worktree", "lock", "--reason", "review pid 12345", path]);
+    branch_read(&p, &["remove", "--path", path, "--lock-pid", "123"], 3);
+    assert!(p.0.join(path).is_dir());
+    assert!(
+        branch_read(&p, &["remove", "--path", path, "--lock-pid", "12345"], 0)
+            .contains("removed=yes")
+    );
+    assert!(branch_read(&p, &["remove", "--path", path], 0).contains("removed=absent"));
 }
