@@ -531,20 +531,17 @@ test('the inline comment template is gone and the review body template owns the 
         ->and($template)->not->toContain('```suggestion');
 });
 
-test('the readers read a review record and a legacy cr-comment through one jq definition and one unwrap', function (): void {
-    $trust = inlineReviewSource('skills/_shared/review-trust.jq');
+test('the readers share native review selection and metadata handling', function (): void {
     $header = inlineReviewSource('skills/_shared/cr-header.sh');
     $readers = [
         'commands/_shared/review-carry-forward.sh',
         'commands/_shared/code-review-github/post-inline-review.sh',
     ];
 
-    expect($trust)->toContain('def review_reports:')
-        ->and($trust)->toContain('map(select(.state != "PENDING") | . + {home: "review", createdAt: (.createdAt // .submittedAt)})')
-        ->and($trust)->toContain('def newest_trusted_report:')
+    expect($header)->toContain('ai-review-engine" trusted-report body')
         ->and($header)->toContain('cr_review_meta_wrap() {')
         ->and($header)->toContain('cr_review_meta_unwrap() {')
-        ->and(inlineReviewSource($readers[0]))->toContain('newest_trusted_report')
+        ->and(inlineReviewSource($readers[0]))->toContain('trusted-report newest')
         ->and(inlineReviewSource($readers[1]))->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md"');
 
     foreach ($readers as $script) {

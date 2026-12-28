@@ -33,7 +33,7 @@ test(
             . 'or of the `review` section of the shared brief',
         )
             ->toContain(
-                'Trusted means the `trusted_review` test of `<skills>/_shared/review-trust.jq`: '
+                'Trusted means the check in `~/.local/bin/ai-review-engine trusted-report newest`: '
                     . 'the author holds write access (`OWNER`, `MEMBER`, or `COLLABORATOR`), '
                     . 'and the review or comment carries the `cr-comment` marker that names that author.',
             )

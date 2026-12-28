@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from jira_attachment_media import DestinationChanged, Unconfirmed, require, run_bytes, run_cli
-from jira_review_media import HERE, SHARED, canonical_png, find_item, finding_text, review_language
+from jira_review_media import HERE, canonical_png, find_item, finding_text, review_language
 
 GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
@@ -54,7 +54,7 @@ def current_review(repo, number, head, work):
                  "authorAssociation": c["author_association"]} for page in pages for c in page]
     source = work / "pull.json"
     source.write_text(json.dumps({"reviews": reviews, "comments": comments}))
-    selected = json.loads(run_cli("jq", "-ec", "-L", str(SHARED), 'include "review-trust"; newest_trusted_report', str(source)))
+    selected = json.loads(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "trusted-report", "newest", str(source)))
     if selected["home"] == "review":
         require(selected["state"] in ("APPROVED", "COMMENTED", "CHANGES_REQUESTED") and selected["commit"] == head,
                 "the latest trusted review is not active on this head", StaleReview)
@@ -82,7 +82,7 @@ def accepted_records(review, repo, number, work):
     home = "comments" if review.get("home") == "comment" else "reviews"
     source.write_text(json.dumps({home: [review]}))
     report = work / "review.md"
-    report.write_text(run_cli("bash", str(SHARED / "cr-header.sh"), "--report", str(source)))
+    report.write_text(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "trusted-report", "body", str(source)))
     lines = run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "extract-findings", "--round", "--repo", repo, "--pr", number, "--input", str(report))
     return [json.loads(line) for line in lines.splitlines()], report.read_text()
 

@@ -2941,3 +2941,126 @@ fn review_metadata_keeps_escaped_labels_and_refuses_ambiguous_decisions() {
         run(&["check-decision-body"], &modified, 3);
     }
 }
+
+#[test]
+fn separate_fix_requires_a_trusted_open_link_and_complete_pr_text() {
+    let dir = Project(std::env::temp_dir().join(format!("known-tracker-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let task = dir.0.join("task.json");
+    let linked = dir.0.join("linked.json");
+    let pr = dir.0.join("current.json");
+    let source = "https://github.com/acme/shop/issues/10";
+    let fix = "https://github.com/acme/shop/issues/12";
+    fs::write(&task,r#"{"kind":"issue","url":"https://github.com/acme/shop/issues/10","linkedIssuesComplete":true,"linkedIssues":[{"url":"https://github.com/acme/shop/issues/12"}]}"#).unwrap();
+    let issue = r#"{"kind":"issue","url":"https://github.com/acme/shop/issues/12","state":"OPEN","authorAssociation":"OWNER","knownProof":{"association":"OWNER","bodyTrusted":true,"authorType":"User"}}"#;
+    fs::write(&linked, issue).unwrap();
+    let review = r#"{"url":"https://github.com/acme/shop/pull/7","kind":"pr","number":7,"repo":{"nameWithOwner":"acme/shop"},"closingIssues":[{"url":"https://github.com/acme/shop/issues/10"}],"knownProof":{"pullComplete":true},"title":"Export","body":"References #12","headRefName":"feat/export","commits":[{"messageHeadline":"check","messageBody":"total"}]}"#;
+    let check = |data: &str, expected: &str| {
+        fs::write(&pr, data).unwrap();
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(["known-tracker", "acme/shop", "7", fix])
+        .arg(&linked)
+        .arg(&pr)
+        .args(["--source", source, "--task"])
+        .arg(&task)
+        .output()
+        .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
+    };
+    check(review, "ok");
+    for (from, to, reason) in [
+        (
+            "issues/10",
+            "issues/11",
+            "the pull request does not close the task",
+        ),
+        (
+            "Export",
+            "Fixes gh-012",
+            "the title of the pull request closes the linked issue",
+        ),
+        (
+            "References #12",
+            "Closes the total, then fixes#12",
+            "the body of the pull request closes the linked issue",
+        ),
+        (
+            "feat/export",
+            "fix/12-export",
+            "the branch name of the pull request names a closing keyword and the linked issue",
+        ),
+        (
+            "total",
+            "Fixes #12",
+            "a commit of the pull request closes the linked issue",
+        ),
+        (
+            "true",
+            "false",
+            "the loader may have cut the commit list at its page size of 100",
+        ),
+    ] {
+        check(&review.replace(from, to), &format!("refused:{reason}"));
+    }
+    fs::write(&linked, issue.replace("true", "false")).unwrap();
+    check(
+        review,
+        "refused:the author or editor of the linked issue is not trusted",
+    );
+}
+
+#[test]
+fn trust_selection_stops_at_the_latest_published_authorized_report() {
+    let dir = Project(std::env::temp_dir().join(format!("trusted-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("loader.json");
+    let row = dir.0.join("selected.json");
+    let engine = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let payload = r#"{
+        "comments":[{"author":"owner","authorAssociation":"OWNER","createdAt":"2026-01-01","body":"Earlier\n<!-- cr-comment:actor=owner -->"}],
+        "reviews":[
+          {"author":"peer","authorAssociation":"MEMBER","submittedAt":"2026-01-02","body":"<!-- cr-review-meta\nApproved\n-->\n<!-- cr-comment:actor=peer -->"},
+          {"author":"guest","authorAssociation":"NONE","submittedAt":"2026-01-03","body":"<!-- cr-comment:actor=guest -->"},
+          {"author":"peer","authorAssociation":"OWNER","submittedAt":"2026-01-04","body":"<!-- cr-comment:actor=owner -->"},
+          {"author":"owner","authorAssociation":"OWNER","state":"PENDING","submittedAt":"2026-01-05","body":"<!-- cr-comment:actor=owner -->"}
+        ]}"#;
+    fs::write(&file, payload).unwrap();
+    let read = |action| {
+        Command::new(&engine)
+            .args(["trusted-report", action])
+            .arg(&file)
+            .output()
+            .unwrap()
+    };
+    let latest = read("newest");
+    assert!(latest.status.success());
+    fs::write(&row, latest.stdout).unwrap();
+    let body = read("body");
+    assert!(body.status.success());
+    assert_eq!(body.stdout, b"Approved\n\n<!-- cr-comment:actor=peer -->\n");
+    for (author, actor, expected) in [
+        ("PEER", "peer", "pull-request-author"),
+        ("other", "owner", "other-account"),
+        ("other", "PEER", "authenticated-actor"),
+    ] {
+        let out = Command::new(&engine)
+            .args(["trusted-report", "carry", "--"])
+            .arg(&row)
+            .args([author, actor])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
+    }
+    fs::write(&file, payload.replace("Approved", "<invalid>")).unwrap();
+    let bad = read("body");
+    assert_eq!(bad.status.code(), Some(3));
+    assert!(bad.stdout.is_empty());
+}

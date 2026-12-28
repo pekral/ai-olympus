@@ -1343,9 +1343,6 @@ GH_PR_RE='^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9
 GH_ISSUE_RE='^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[1-9][0-9]{0,8}$'
 JIRA_KEY_RE='^([A-Z][A-Z0-9_]*)-[1-9][0-9]{0,8}$'
 JIRA_URL_RE='^https://([A-Za-z0-9.-]+)/browse/(([A-Z][A-Z0-9_]*)-[1-9][0-9]{0,8})$'
-# The commits that `gh pr view --json commits` returns at most (one page; it does not page).
-COMMIT_PAGE=100
-
 lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 
 # linked_issue_verdict <repo> <pr> <source> <issue> — the checks of `known` on the link itself, read from the loaders
@@ -1366,7 +1363,7 @@ lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 #   refused when it holds a keyword and the number. The pull request must close the task.
 #   The loader cuts a commit headline of 74 or more characters at 69 and puts the rest at the start of the message
 #   body, behind an ellipsis, so the check joins the headline and the body the ways that the cut can have split them
-#   (with nothing, a space, or a line break between), and tests every join. A commit list of COMMIT_PAGE or more
+#   (with nothing, a space, or a line break between), and tests every join. A commit list of 100 or more
 #   entries is a refusal: `gh pr view --json commits` returns no more than one page of 100 and does not page.
 #   A missing title, body, branch name, or commit message is a refusal.
 #   Not covered: a title or message that a person edits in the merge dialog of a squash or a merge commit. A closing
@@ -1389,26 +1386,6 @@ linked_issue_verdict() {
     rc=$?
     set -e
     [[ "$rc" -eq 0 ]] || { echo 'refused:the pull request cannot be loaded'; return 0; }
-    verdict="$(jq -r -n -L "$SKILL_ROOT/_shared" --slurpfile src "$TMP/source.json" --slurpfile lnk "$TMP/linked.json" \
-      --slurpfile prq "$TMP/closing.json" --arg source "$source" --arg issue "$issue" --arg repo "$repo" \
-      --argjson pr "$pr" --argjson page "$COMMIT_PAGE" --arg n "${issue##*/}" 'include "known-tracker";
-      ($src[0] // null) as $t | ($lnk[0] // null) as $l | ($prq[0] // null) as $q
-      | if ($t | type) != "object" or $t.kind != "issue" or $t.url != $source then "refused:the loader returned another item than the task"
-        elif $t.linkedIssuesComplete != true then "refused:the task link list is incomplete"
-        elif ([($t.linkedIssues // [])[] | .url] | index([$issue])) == null then "refused:the issue is not in the link list of the task"
-        elif ($l | type) != "object" or $l.kind != "issue" or $l.url != $issue then "refused:the loader returned another item than the linked issue"
-        elif $l.state != "OPEN" then "refused:the linked issue is not open"
-        elif ($l | github_trusted_issue | not)
-        then "refused:the author or editor of the linked issue is not trusted"
-        elif ($q | type) != "object" or $q.kind != "pr" or $q.number != $pr
-             or ((($q.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase))
-             or ($q.closingIssues | type) != "array" or ($q.commits | type) != "array"
-        then "refused:the loader returned another item than the pull request of the state"
-        elif ([$q.closingIssues[] | (.url // "") | ascii_downcase] | index([$source | ascii_downcase])) == null
-        then "refused:the pull request does not close the task"
-        elif ([$q.closingIssues[] | (.url // "") | ascii_downcase] | index([$issue | ascii_downcase])) != null
-        then "refused:the pull request closes the linked issue"
-        else known_pr_closure($q; $repo; $n; $page) end' 2>/dev/null)" || verdict='refused:the loader payload is not JSON'
   elif [[ "$source" =~ $JIRA_KEY_RE ]]; then
     local project="${BASH_REMATCH[1]}" host key
     tracker=jira
@@ -1424,29 +1401,12 @@ linked_issue_verdict() {
     rc=$?
     set -e
     [[ "$rc" -eq 0 ]] || { echo 'refused:the task or the linked issue cannot be loaded'; return 0; }
-    verdict="$(jq -r -n -L "$SKILL_ROOT/_shared" --slurpfile src "$TMP/source.json" --slurpfile lnk "$TMP/linked.json" \
-      --slurpfile prq "$TMP/closing.json" --arg repo "$repo" --argjson pr "$pr" --argjson page "$COMMIT_PAGE" \
-      --arg source "$source" --arg key "$key" --arg issue "$issue" --arg host "$host" '
-      include "known-tracker";
-      ($src[0] // null) as $t | ($lnk[0] // null) as $l | ($prq[0] // null) as $q
-      | if ($t | type) != "object" or $t.key != $source then "refused:the loader returned another item than the task"
-        elif $t.sessionSite != $host or $l.sessionSite != $host or $t.url != "https://\($host)/browse/\($source)"
-        then "refused:the linked issue is not on the authenticated JIRA site of the task"
-        elif ([($t.parent.key // empty), ($t.subtasks // [])[].key, ($t.issueLinks // [])[].linkedKey,
-                 (if $t.mentionedKeysComplete == true then ($t.mentionedKeys // [])[] else empty end)]
-              | index([$key])) == null then "refused:the issue is not in the link list of the task"
-        elif ($l | type) != "object" or $l.key != $key or $l.url != $issue then "refused:the loader returned another item than the linked issue"
-        elif $l.resolution != null or ($l.statusCategory | IN("new", "indeterminate") | not)
-        then "refused:the linked issue is not open"
-        elif $l.descriptionTrusted != true then "refused:the description of the linked issue is not the text of the operator account alone"
-        elif $q.url != "https://github.com/\($repo)/pull/\($pr)" then "refused:the loader returned another pull request"
-        elif ([$q.title, $q.body, $q.headRefName, $q.commits[]? | if type == "object" then .messageHeadline, .messageBody else . end]
-          | any(type == "string" and test("(?<![a-z0-9_])" + $source + "(?![a-z0-9_])"; "i")) | not)
-          then "refused:the pull request does not name the JIRA task"
-        else known_pr_closure($q; $repo; $key; $page) end' 2>/dev/null)" || verdict='refused:the loader payload is not JSON'
   else
-    verdict='refused:the task is neither a GitHub issue URL nor a JIRA key'
+    echo 'refused:the task is neither a GitHub issue URL nor a JIRA key'
+    return 0
   fi
+  verdict="$("$HOME/.local/bin/ai-review-engine" known-tracker "$repo" "$pr" "$issue" "$TMP/linked.json" "$TMP/closing.json" \
+    --source "$source" --task "$TMP/source.json" 2>/dev/null)" || verdict='refused:tracker evidence could not be read'
   case "$verdict" in
   ok)
     local snapshot
@@ -1463,7 +1423,7 @@ linked_issue_verdict() {
 
 # A whole-project finding uses an independent, open fix. The current PR cannot close it.
 tracked_fix_verdict() {
-  local repo="$1" pr="$2" issue="$3" head="$4" finding="$5" scan="$6" tracker=github host='' key='' kind result baseline proof
+  local repo="$1" pr="$2" issue="$3" head="$4" finding="$5" scan="$6" tracker=github host='' kind result baseline proof
   local pr_url="https://github.com/$repo/pull/$pr"
   if [[ "$issue" == "$pr_url" ]]; then
     echo 'refused:the pull request cannot be its own fix'
@@ -1472,7 +1432,6 @@ tracked_fix_verdict() {
   if [[ "$issue" =~ $JIRA_URL_RE ]]; then
     tracker=jira
     host="${BASH_REMATCH[1]}"
-    key="${BASH_REMATCH[2]}"
     if ! "$JIRA_LOADER" "$issue" --known-proof </dev/null >"$TMP/linked.json" 2>/dev/null; then
       echo 'refused:the JIRA fix cannot be loaded'
       return 0
@@ -1483,7 +1442,6 @@ tracked_fix_verdict() {
       echo 'refused:the fix cannot be verified in this repository'
       return 0
     fi
-    key="${issue##*/}"
   else
     echo 'refused:use an exact tracker issue or pull request URL for the fix'
     return 0
@@ -1492,21 +1450,7 @@ tracked_fix_verdict() {
     echo 'refused:the current pull request cannot be loaded'
     return 0
   fi
-  result="$(jq -nr -L "$SKILL_ROOT/_shared" --arg tracker "$tracker" --arg url "$issue" --arg pr "$pr_url" \
-    --arg repo "$repo" --arg key "$key" --argjson page "$COMMIT_PAGE" \
-    --slurpfile target "$TMP/linked.json" --slurpfile current "$TMP/closing.json" '
-    include "known-tracker";
-    $target[0] as $t | $current[0] as $c
-    | if $c.url != $pr or $t.url != $url or $t.url == $c.url then "refused:the tracker returned another item"
-      elif $tracker == "jira" then
-        if $t.sessionSite == null or $t.descriptionTrusted != true or $t.resolution != null
-          or ($t.statusCategory | IN("new", "indeterminate") | not) then "refused:the JIRA fix is closed or unverified"
-        else known_pr_closure($c; $repo; $key; $page) end
-      elif $t.state != "OPEN" or ($t | github_trusted_issue | not) then "refused:the fix is closed or untrusted"
-      elif ($t.kind | IN("issue", "pr") | not) or ($t.kind == "pr" and ($t.knownProof.pullComplete != true
-        or ($t.headRefOid | type) != "string")) then "refused:the open fix has incomplete metadata"
-      elif any($c.closingIssues[]?; .url == $url) then "refused:merging this pull request would close the fix"
-      else known_pr_closure($c; $repo; $key; $page) end' 2>/dev/null)" || result=''
+  result="$("$HOME/.local/bin/ai-review-engine" known-tracker "$repo" "$pr" "$issue" "$TMP/linked.json" "$TMP/closing.json" 2>/dev/null)" || result=''
   if [[ "$result" != ok ]]; then
     printf '%s\n' "${result:-refused:tracker evidence could not be read}"
     return 0
@@ -2128,7 +2072,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
