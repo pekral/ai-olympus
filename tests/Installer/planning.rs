@@ -1946,11 +1946,10 @@ fn main() {
     )
     .unwrap();
     fs::write(dir.0.join("body"),"Opening\n{expand:✅ Acceptance criteria}\none\n{expand}\n{expand:⚠️ Findings from the code review}\ntwo\n{expand}\n{expand:Technical marker for AI agents}\n{agent-marker}\n{expand}\n").unwrap();
-    let script = fs::canonicalize("skills/code-review-jira/scripts/upsert-comment.sh").unwrap();
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
     for code in [0, 3] {
-        let out = Command::new("bash")
-            .arg(&script)
-            .args(["--summary", "--create", "AB-42", "body"])
+        let out = Command::new(&team)
+            .args(["jira-upsert", "--summary", "--create", "AB-42", "body"])
             .current_dir(&dir.0)
             .env_clear()
             .env("PATH", &path)
@@ -6587,4 +6586,56 @@ fn public_file_scan_uses_the_installed_classifier_in_an_isolated_process() {
         String::from_utf8_lossy(&result.stdout).contains("dump-archive-backup"),
         "{result:?}"
     );
+}
+
+#[test]
+fn jira_publication_binds_the_draft_and_refuses_a_second_dispatch() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Project(std::env::temp_dir().join(format!("jira-draft-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "--template="]);
+    let root = dir.0.canonicalize().unwrap();
+    let run = root.join(".codex/run");
+    fs::create_dir_all(&run).unwrap();
+    let ledger = run.join("case.audit");
+    let file = run.join("case.jira-publication.json");
+    for (name, body) in [
+        ("case.audit", ""),
+        ("draft", "Approved summary"),
+        ("snapshot", r#"{"issue":"https://example.atlassian.net/browse/QA-7","issue_id":"41","actor":"writer","comment_id":"17","previous_updated":"2026-11-20T10:02:00.000+0000"}"#),
+        ("review", r#"{"repository":"example/team","pull_requests":["7"],"revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","criteria":"present","review_author":"none"}"#),
+    ] {
+        let path = run.join(name);
+        fs::write(&path, body).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let call = |args: &[&str]| {
+        Command::new(&bin)
+            .current_dir(&run)
+            .env_clear()
+            .env("HOME", std::env::home_dir().unwrap())
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("AUDIT_TRAIL_FILE", &ledger)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let prepare = ["jira-comment-api", "--prepare-edit", "snapshot", "draft", "review"];
+    let send = ["jira-upsert", "--summary", "--operator-edit", "--comment-id", "17", "QA-7", "draft"];
+    let first = call(&prepare);
+    assert!(first.status.success(), "{first:?}");
+    let saved = fs::read(&file).unwrap();
+    assert!(call(&prepare).status.success());
+    fs::write(run.join("draft"), "Changed summary").unwrap();
+    assert_eq!(call(&prepare).status.code(), Some(3));
+    assert_eq!(fs::read(&file).unwrap(), saved);
+    let rejected = call(&send);
+    assert_eq!(rejected.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("approved-wiki"));
+    fs::write(&ledger, "t|r|note|jira summary publication example.atlassian.net/QA-7/41/edit/17/2026-11-20T10:02:00.000+0000|publication reserved; check\n").unwrap();
+    let retry = call(&send);
+    assert_eq!(retry.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&retry.stderr).contains("prior-attempt"));
+    assert!(retry.stdout.is_empty());
 }
