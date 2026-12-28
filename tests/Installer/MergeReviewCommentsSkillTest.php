@@ -21,7 +21,7 @@ test('every comment write and delete goes through a canonical wrapper and no raw
 
     expect($constraints)->toContain('`skills/code-review-github/scripts/upsert-comment.sh`')
         ->and($constraints)->toContain('`skills/code-review-jira/scripts/upsert-comment.sh`')
-        ->and($constraints)->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh`')
+        ->and($constraints)->toContain('`~/.local/bin/ai-team bugsnag-publish <skills>`')
         ->and($constraints)->toContain('`--review-merge`')
         ->and($constraints)->toContain('`~/.local/bin/ai-team delete-comment <skills> -- github`')
         ->and($constraints)->toContain('`~/.local/bin/ai-team delete-comment <skills> -- jira`')

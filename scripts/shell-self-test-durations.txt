@@ -50,7 +50,6 @@
 9 skills/code-review-github/scripts/upload-review-asset.sh
 8 commands/_shared/audit-trail.sh
 8 commands/_shared/run-gate.sh manifest
-7 skills/code-review-bugsnag/scripts/load-issue.sh
 6 skills/_shared/screenshot-guard.sh
 6 skills/github-issue-triage/scripts/assign-priorities.sh
 5 commands/_shared/collect-findings.sh

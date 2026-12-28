@@ -156,10 +156,10 @@ test('review-only mode routes technical and tracker publication through April', 
         )
         ->toContain('Apply the bound timeline decision in *Tracker report publication* when a write is required.')
         ->toContain('**A Bugsnag target.**')
-        ->toContain('`skills/code-review-bugsnag/scripts/upsert-comment.sh --review-report <URL|TRIPLE> -`')
+        ->toContain('`~/.local/bin/ai-team bugsnag-publish <skills> --review-report <URL|TRIPLE> -`')
         ->toContain(
             'which a *Review-only reporting* dispatch is for its tracker report '
-            . '(L1, on a Bugsnag target through `skills/code-review-bugsnag/scripts/upsert-comment.sh`)',
+            . '(L1, on a Bugsnag target through `~/.local/bin/ai-team bugsnag-publish <skills>`)',
         )
         ->toContain('Follow the bound `report` decision')
         ->toContain('*Tracker report publication*')

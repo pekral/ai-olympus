@@ -172,15 +172,15 @@ test('each owner states a rule once and its users point at it (round 1, M5)', fu
         ->and($routing)->toContain('`commands/_shared/orchestration/proposal-review.inc` owns it.');
 });
 
-test('the Bugsnag wrapper takes two arguments, so the namespace and --create are GitHub and JIRA only (round 1, M6)', function (): void {
+test('the Bugsnag proposal uses the standalone publisher without a marker (round 1, M6)', function (): void {
     $owner = normalizedPackageSource('commands/_shared/orchestration/proposal-review.inc');
 
-    expect($owner)->toContain('Run `skills/code-review-bugsnag/scripts/upsert-comment.sh <ref> -`.')
-        ->and($owner)->toContain('The wrapper takes no namespace and no `--create`, and it always creates a new comment.')
+    expect($owner)->toContain('Run `~/.local/bin/ai-team bugsnag-publish <skills> <ref> -`.')
+        ->and($owner)->toContain('This invocation creates a standalone comment without a namespace or a review marker.')
         ->and($owner)->not->toContain('or the Bugsnag equivalent');
 
     expect(normalizedPackageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('(`--create` on GitHub and JIRA, and the two-argument form on Bugsnag)')
+        ->toContain('`upsert-comment.sh --create` on GitHub and JIRA or `~/.local/bin/ai-team bugsnag-publish <skills> <ref> -` on Bugsnag')
         ->and(normalizedPackageSource('commands/_shared/krang-workflow.inc'))->not->toContain('source tracker with `--create`;');
 });
 

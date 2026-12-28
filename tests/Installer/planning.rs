@@ -2294,3 +2294,54 @@ fn attachment_gate_promotes_only_the_verified_image() {
     );
     assert!(!scan.status().unwrap().success());
 }
+
+#[test]
+fn bugsnag_commands_reject_bad_targets_and_missing_credentials_before_io() {
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for (args, expected) in [
+        (&["bugsnag-load", "org/project/abcd"][..], 2),
+        (&["bugsnag-load", "--events", "0", "org/project/abcd"], 1),
+        (
+            &[
+                "bugsnag-load",
+                "https://example.invalid/org/project/errors/abcd",
+            ],
+            1,
+        ),
+        (
+            &[
+                "bugsnag-publish",
+                "skills",
+                "--comment-id",
+                "../other",
+                "org/project/abcd",
+                "-",
+            ],
+            1,
+        ),
+        (
+            &[
+                "bugsnag-publish",
+                "skills",
+                "--review-report",
+                "org/project/abcd",
+                "-",
+            ],
+            2,
+        ),
+        (
+            &["issue-context", "bugsnag", "native", "org/project/abcd"],
+            3,
+        ),
+    ] {
+        let out = Command::new(&bin)
+            .env_clear()
+            .env("PATH", "")
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{args:?} {out:?}");
+        assert!(out.stdout.is_empty());
+    }
+}

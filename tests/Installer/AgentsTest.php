@@ -486,7 +486,7 @@ test('the reporting agent routes the verified technical review and tracker summa
 
     expect($publication)->toContain('post-inline-review.sh post <PR-NUMBER|URL>')
         ->and($reporter)->toContain('skills/code-review-jira/scripts/upsert-comment.sh')
-        ->toContain('skills/code-review-bugsnag/scripts/upsert-comment.sh');
+        ->toContain('~/.local/bin/ai-team bugsnag-publish <skills>');
 });
 
 test('leonardo never runs the CR wrapper standalone before the fix loop gates it', function (): void {

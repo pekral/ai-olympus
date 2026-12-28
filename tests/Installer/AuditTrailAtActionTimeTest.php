@@ -107,7 +107,6 @@ test('manual audit entries use the structured helper, never a raw audit redirect
 });
 
 dataset('audit wrappers', [
-    'bugsnag comment publisher' => ['upsert-comment.sh', 'skills/code-review-bugsnag/scripts/upsert-comment.sh'],
     'deferred moderate filing' => ['file-deferred-moderate.sh', 'skills/process-code-review/scripts/file-deferred-moderate.sh'],
     'github comment publisher' => ['upsert-comment.sh', 'skills/code-review-github/scripts/upsert-comment.sh'],
     'jira comment publisher' => ['upsert-comment.sh', 'skills/code-review-jira/scripts/upsert-comment.sh'],
@@ -138,7 +137,6 @@ test('each wrapper captures the status of the write before it writes the audit l
     expect(auditTrailSource('skills/code-review-github/scripts/upsert-comment.sh'))
         ->toContain('--input -)" || WRITE_RC=$?')
         ->toContain('record --target "$NEW_URL" --status 0');
-    expect(auditTrailSource('skills/code-review-bugsnag/scripts/upsert-comment.sh'))->toContain('exit "$POST_RC"');
 });
 
 test('donatello and krang name the helper in their Bash boundary and run the check before the hand-off', function (): void {

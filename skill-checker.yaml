@@ -314,7 +314,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 9cfc3c912c300457e8fe6140b0e113ff4414ef4152ead2c2577627a823b7eb16
+    fingerprint: 2ff683e6498d0002d0461c9b3b0ff9be5ff99d70d104f67d97113a88ac5660a8
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -494,7 +494,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
     line: 3
-    fingerprint: 573df57f2434fc8ef288fde3c3f5711ee9e34cfef75769e9affbdb8ba9dca01a
+    fingerprint: badb5aa242f6bf919b9dc4f7e7cf50bc3f8f9ac71679b6712d3b90358344519f
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
@@ -549,12 +549,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 5631ff106025b02b6cf072eb01e7260188436d4c3aa670525175f2ab7e02df51
+    fingerprint: 60772cae33289caed999dc09341781e7461f88d128db69641453f48f7a5aca5d
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: 06fa4e9c0c505618a9ff1123909929734152979d3b632ee030576b54503d52a0
+    fingerprint: 31538807ec6acd7258408e45cddccc28d45c62b286d834c1d0702b0151542b58
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -704,7 +704,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: 8f1c6ea293f57f1b7c033499893311cae83dae3f326946f2e53ba3ba9e21dc69
+    fingerprint: 6bc9c6c443da0ac9d10ceb751ef043a4c2b9ee091d265f8f0e82bc9642c4119d
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -1085,31 +1085,6 @@ suppress:
     path: skills/_shared/test-integrity.sh
     line: 2387
     fingerprint: bbb472dd9c28caf29bbb1e15d2c2f34e891de214ae6f79787a1d483084904e5e
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-bugsnag/scripts/_lib.sh
-    line: 65
-    fingerprint: b23e1528eee893c5bef6a98c837c2f979c50d27bc52b8f1d44a4a86208836aa9
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-bugsnag/scripts/_lib.sh
-    line: 142
-    fingerprint: ebadd26c344f86d634f075368dcee62d6c4751d36c8a0d60c09a590c74429aa1
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-bugsnag/scripts/_lib.sh
-    line: 197
-    fingerprint: 3eb2ec64470268985a7bbe2c34de26f5da408b9c2943f4d9a40caa43ec1fb623
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-bugsnag/scripts/load-issue.sh
-    line: 122
-    fingerprint: 5e7fc324d16d4950abc760a81f9e35ee6823654f16f7668eb0400b1459c420e1
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/code-review-bugsnag/scripts/load-issue.sh
-    line: 671
-    fingerprint: fd082d8b55416ffb41fd132b44bc9102a274a040b87295bd768c8f68509ab86f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/github-issue-triage/scripts/assign-priorities.sh
