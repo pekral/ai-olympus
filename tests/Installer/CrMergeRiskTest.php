@@ -299,7 +299,7 @@ test('a focused review derives its scope from the trusted classifier and marks i
         'commands/_shared/orchestration/merge-request.inc',
     ] as $consumer) {
         expect(mergeRiskSource($consumer))->toContain('`' . $marker . '`')
-            ->and(mergeRiskSource($consumer))->toContain('`<skills>/_shared/cr-header.sh --focused-marker <loader-file>`')
+            ->and(mergeRiskSource($consumer))->toContain('`~/.local/bin/ai-review-engine trusted-report focused <loader-file>`')
             ->and(mergeRiskSource($consumer))->toContain('`focused-marker=yes`')
             ->and(mergeRiskSource($consumer))->toContain('in any shape')
             ->and(mergeRiskSource($consumer))->not->toContain('a focused dispatch of the routing ledger')
@@ -315,7 +315,7 @@ test('the orchestrator refuses to converge a focused dispatch whose record lacks
         ->and($dispatch)->toContain('Keep the merge blocked until the published record passes.')
         ->and($dispatch)->toContain('Then the merge step never needs this ledger')
         ->and(mergeRiskSource('skills/merge-github-pr/references/merge-exemptions.md'))->toContain('The ledger of a run is not read at the merge')
-        ->and(mergeRiskSource('skills/_shared/cr-header.sh'))->toContain('focused-marker-canonical=yes|no');
+        ->and(mergeRiskSource('commands/_shared/code-review-github/post-inline-review.sh'))->toContain('header-lines focused', 'focused-marker-canonical=yes');
 });
 
 test('the focused review binds each changed lock reference to the upstream release commit', function (): void {
@@ -340,7 +340,7 @@ test('the code review rule renders the merge risk line with the error detection 
 });
 
 test('the rule and both review templates describe the marker as the canonical form, never as the gate\'s only trigger', function (): void {
-    $reader = '`<skills>/_shared/cr-header.sh --focused-marker <loader-file>`';
+    $reader = '`~/.local/bin/ai-review-engine trusted-report focused <loader-file>`';
 
     foreach ([
         'rules/code-review/general.md',

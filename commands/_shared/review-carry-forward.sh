@@ -38,8 +38,8 @@
 #   2. The newest trusted review: `ai-review-engine trusted-report newest`, the newest pull-request review or
 #      legacy `cr-comment` comment that passes `trusted_review` (write-access association and a `cr-comment` marker
 #      that names its own author). `gh api user --jq .login` must name the candidate author, and neither its author
-#      nor its marker may name the pull-request author. A review is read through `cr_review_meta_unwrap`
-#      (cr-header.sh), and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
+#      nor its marker may name the pull-request author. A review is read through `ai-review-engine review-meta`
+#      and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
 #      Only the newest is read. When it fails a check below, the round runs; the script never falls back to an older one.
 #   3. Its header, in the strict view of `cr_header_canonical` (cr-header.sh, the one header parser), then
 #      ai-review-engine check-header, then `ai-review-engine extract-findings --header` (the body must still parse as a review report).
@@ -544,7 +544,7 @@ cmd_decide() {
         pull-request-author) reason 'newest review is authored by pull-request author' ;;
         authenticated-actor)
           operator_candidate=1
-          if jq -j '.body' "$TMP/review.json" | cr_review_meta_unwrap "$(jq -r '.home' "$TMP/review.json")" >"$TMP/review.md"; then
+          if jq -j '.body' "$TMP/review.json" | "$EXTRACT" review-meta "$(jq -r '.home' "$TMP/review.json")" >"$TMP/review.md"; then
             read_review_header
           else
             reason 'newest review unusable: report unreadable'
@@ -1111,13 +1111,13 @@ self_test_decide() {
       '.reviews += [{author: $a, authorAssociation: "OWNER", state: $s, body: $b, submittedAt: $t, url: null}]' \
       "$fx/pr.json" >"$fx/pr.next" && mv "$fx/pr.next" "$fx/pr.json"
   }
-  { review "$head" "$fp" "$afp" | cr_review_meta_wrap; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-good.md"
-  { review "$head" "$(printf '%040d' 0)" "$afp" | cr_review_meta_wrap; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-old.md"
+  { review "$head" "$fp" "$afp" | "$EXTRACT" review-meta wrap; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-good.md"
+  { review "$head" "$(printf '%040d' 0)" "$afp" | "$EXTRACT" review-meta wrap; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-old.md"
   { review "$head" "$fp" "$afp"; printf '\n<!-- cr-comment:actor=leonardo-bot -->\n'; } >"$fx/review-bare.md"
   pr_fixture "$head" /dev/null
   with_review "$fx/review-good.md" 2026-10-02T11:00:00Z
   decide_case 'the hidden record of a pull-request review carries the review forward' "$CF and (.review_url // \"\") == \"\"" -- --pr-url "$pr_url"
-  { review "$head" "$fp" "$afp" | cr_review_meta_wrap; printf '\n<!-- cr-comment:actor=author -->\n'; } >"$fx/review-author.md"
+  { review "$head" "$fp" "$afp" | "$EXTRACT" review-meta wrap; printf '\n<!-- cr-comment:actor=author -->\n'; } >"$fx/review-author.md"
   pr_fixture "$head" /dev/null
   with_review "$fx/review-author.md" 2026-10-02T11:00:00Z COMMENTED author
   decide_case 'a pull-request review by the pull-request author never carries the review forward' \

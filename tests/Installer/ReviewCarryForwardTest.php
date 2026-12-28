@@ -311,7 +311,7 @@ test('the strict header view, the Counts-against-verdict check, and the 22 heade
 
     expect($parser)
         ->toContain('cr_header_canonical() {')
-        ->toContain('canonical \'a colon outside the bold is rejected\' $\'rejected:1\\n\' \'**Mode**: HOTFIX\'');
+        ->toContain('ai-review-engine" header-lines canonical');
     expect($script)
         ->toContain('cr_header_canonical <"$TMP/review.md"')
         ->toContain('[[ ! "$verdict" =~ $VERDICT_SHAPE || "${BASH_REMATCH[3]}" == "$critical" ]] || reason \'header invalid\'');
@@ -398,7 +398,7 @@ test('both header views use the native scanner and the mode comes from the canon
 
     expect($parser)->toContain('ai-review-engine" header-lines fields')
         ->and($parser)->toContain('ai-review-engine" header-lines canonical')
-        ->and($parser)->toContain('ai-review-engine" review-meta "$1"');
+        ->and($script)->toContain('"$EXTRACT" review-meta');
     expect($parser)->not->toContain('CR_CANON_LINES');
     expect($script)->not->toContain('names_mode');
     expect($script)
@@ -555,9 +555,7 @@ test('the shell fence fixtures and the native body check cover the same fence ca
         ->toContain('CR_OPEN_RE=\'^( {0,3})(`{3,}|~{3,})(.*)$\'')
         ->toContain('CR_CLOSE_RE=\'^ {0,3}(`+|~+)[[:blank:]]*$\'')
         ->toContain('cr_header_base_step() {')
-        ->toContain('expect \'fence: an opener indented by four spaces is not a fence\'')
-        ->toContain('expect \'fence: a backtick info string that holds a backtick is not a fence\'')
-        ->toContain('expect \'fence: a three-backtick line inside a four-backtick fence does not close it\'');
+        ->toContain('reads \'fence: a fence on the marker line is bound by its item\'');
     expect($parser)->not->toContain('cr_header_is_fence');
     expect($script)->not->toContain('cr_header_is_fence');
     expect(substr_count($script, '"$EXTRACT" check-decision-body <'))->toBe(1);
@@ -581,11 +579,8 @@ test(
         expect($parser)
             ->toContain('cr_header_fence_reset() {')
             ->toContain('cr_header_html_open() {')
-            ->toContain('expect \'fence: a closer followed by a tab closes the fence\'')
-            ->toContain('expect \'fence: a line indented less than the opener is read as before the fix, and the header line after the fence too\'')
-            ->toContain('expect \'fence: no fence opens inside an HTML comment\'')
-            ->toContain('expect \'fence: no fence opens inside a pre block across a blank line\'');
-        expect(substr_count($script, 'cr_header_fence_reset'))->toBe(1);
+            ->toContain('reads \'fence: a tag that continues a paragraph opens no HTML region\'');
+        expect(substr_count($script, 'cr_header_parse <"$TMP/review.md"'))->toBe(1);
         expect($script)
             ->toContain('body_label_case \'a reference-style link\' \'[Mode][r]: HOTFIX\'')
             ->toContain('body_label_case \'a collapsed reference link\' \'[Mode][]: HOTFIX\'')

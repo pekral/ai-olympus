@@ -29,7 +29,7 @@ test(
 
         expect($reference)->toContain(
             'the newest trusted code-review report of this pull request that is current for the head under test '
-            . '(`<skills>/_shared/cr-header.sh --report <loader-file>`: the hidden record of a pull-request review, or a legacy `cr-comment` comment), '
+            . '(`~/.local/bin/ai-review-engine trusted-report body <loader-file>`: the hidden record of a pull-request review, or a legacy `cr-comment` comment), '
             . 'or of the `review` section of the shared brief',
         )
             ->toContain(

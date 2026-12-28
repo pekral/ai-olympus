@@ -381,65 +381,14 @@ ${MARKER}"
 fi
 
 if [[ -n "$MERGE_DECISION_COUNT" ]]; then
-  # shellcheck source=../../_shared/cr-header.sh
-  source "$SCRIPT_DIR/../../_shared/cr-header.sh"
   template="$SCRIPT_DIR/../../verify-merge-readiness/templates/decisions-before-merge"
   if [[ "$MERGE_DECISION_LANGUAGE" == cs ]]; then
-    template="${template}.cs"
+    set -- "${template}.cs.md" "$MERGE_DECISION_COUNT" --czech
+  else
+    set -- "${template}.md" "$MERGE_DECISION_COUNT"
   fi
-  section="$(sed -n '1p' "${template}.md")" || exit 3
-  options="$(awk '/^(Options|Možnosti): / { print }' "${template}.md")" || exit 3
   validation_status=0
-  cr_header_fence_reset
-  while IFS= read -r line; do
-    if ! cr_header_fence_step "$line"; then printf '%s\n' "$line"; fi
-  done <<<"$BODY" | awk -v section="$section" -v options="$options" -v expected="$MERGE_DECISION_COUNT" -v language="$MERGE_DECISION_LANGUAGE" '
-    function finish_decision() {
-      if (in_decision && option_rows != 1) invalid = 1
-      in_decision = option_rows = 0
-    }
-    function finish_answered() {
-      if (in_answered && !answer_rows) invalid_czech = 1
-      in_answered = answer_rows = 0
-    }
-    language == "cs" && /^[[:blank:]]*#+[[:blank:]]+(\*\*)?Přehled([[:space:]*#]|$)/ { invalid_czech = 1 }
-    /^## / {
-      finish_decision()
-      finish_answered()
-      in_section = ($0 == section)
-      in_changes = ($0 == "## Co se změnilo")
-      sections += in_section
-      next
-    }
-    /^### / {
-      finish_answered()
-      if (language == "cs" && /^### Už rozhodnuto([[:space:]]|$)/) {
-        in_answered = 1
-        if (!in_section || ++answered_sections != 1) invalid_czech = 1
-      }
-      if (!in_section) next
-      finish_decision()
-      in_decision = ($0 ~ /^### [1-9][0-9]*[.] /)
-      decisions += in_decision
-      if (in_decision && $2 != (decisions ".")) invalid = 1
-      next
-    }
-    /^[[:space:]]*(\*\*)?(Options|Možnosti)(\*\*)?:/ {
-      if (!in_decision || $0 != options) invalid = 1
-      option_rows++
-    }
-    language == "cs" && in_changes && /^\*\*Příčina:\*\*/ {
-      causes++
-      if ($0 !~ /^\*\*Příčina:\*\*[[:blank:]]+[^[:space:]<]/) invalid_czech = 1
-    }
-    in_answered && /^[-*] .+ — ([ABC]|\*\*[ABC]\*\*) — .+ — .*https:\/\/github[.]com\/[^[:space:]]+#(issuecomment-|discussion_r|pullrequestreview-)[0-9]+/ { answer_rows++ }
-    END {
-      finish_decision()
-      finish_answered()
-      if (invalid || options == "" || sections != 1 || decisions != expected) exit 1
-      if (language == "cs" && (invalid_czech || causes != 1)) exit 4
-    }
-  ' || validation_status=$?
+  "$HOME/.local/bin/ai-review-engine" merge-decisions "$@" <<<"$BODY" || validation_status=$?
   case "$validation_status" in
     0) ;;
     4) echo 'upsert-comment.sh: Czech report needs one visible Příčina, no Přehled heading, and an Už rozhodnuto subsection only with a linked answer' >&2; exit 3 ;;

@@ -2970,6 +2970,25 @@ fn review_metadata_keeps_escaped_labels_and_refuses_ambiguous_decisions() {
         assert_eq!(out.status.code(), Some(code));
         out.stdout
     };
+    let scope = |input: &[u8]| run(&["header-lines", "focused"], input, 0);
+    assert_eq!(
+        scope(b"**Status:** clean\n## Body\nFocused scope: x"),
+        b"focused-marker=no\nfocused-marker-canonical=no\n"
+    );
+    assert_eq!(
+        scope(b"**Focused scope:** dependency/configuration/security"),
+        b"focused-marker=yes\nfocused-marker-canonical=yes\n"
+    );
+    for malformed in [
+        "**Mode**: HOTFIX",
+        "**FOCUSED-scope:** different",
+        "focused-marker=no",
+    ] {
+        assert_eq!(
+            scope(malformed.as_bytes()),
+            b"focused-marker=yes\nfocused-marker-canonical=no\n"
+        );
+    }
     let comment = b"Status: clean\n\n## Body\n~~~\nMode: narrow\n~~~\n&amp; -->\n";
     let block = run(&["review-meta", "wrap"], comment, 0);
     assert_eq!(block, b"<!-- cr-review-meta\nStatus: clean\n\n## Body\n~~~\nMode: narrow\n~~~\n&amp;amp; --&gt;\n-->\n");
@@ -3107,6 +3126,9 @@ fn trust_selection_stops_at_the_latest_published_authorized_report() {
         assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
     }
     fs::write(&file, payload.replace("Approved", "<invalid>")).unwrap();
+    let scope = read("focused");
+    assert_eq!(scope.status.code(), Some(3));
+    assert!(scope.stdout.is_empty());
     let bad = read("body");
     assert_eq!(bad.status.code(), Some(3));
     assert!(bad.stdout.is_empty());
@@ -3913,6 +3935,60 @@ fn review_selection_uses_the_installed_router_for_complete_and_unknown_inputs() 
                 "raphael-reason",
                 "interactive testing switched off for this project",
             );
+        }
+    }
+}
+
+#[test]
+fn visible_merge_decisions_require_template_options_and_linked_czech_answers() {
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    for language in ["en", "cs"] {
+        let czech = language == "cs";
+        let suffix = if czech { ".cs" } else { "" };
+        let path =
+            format!("skills/verify-merge-readiness/templates/decisions-before-merge{suffix}.md");
+        let template = fs::read_to_string(&path).unwrap();
+        let section = template.lines().next().unwrap();
+        let options = template
+            .lines()
+            .find(|line| line.starts_with(if czech { "Možnosti: " } else { "Options: " }))
+            .unwrap();
+        let body =
+            format!("## Co se změnilo\n**Příčina:** oprava\n{section}\n### 1. Test\n{options}");
+        let check = |text: &str, expected| {
+            let mut command = Command::new(&binary);
+            command.args(["merge-decisions", &path, "1"]);
+            if czech {
+                command.arg("--czech");
+            }
+            let mut child = command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(text.as_bytes())
+                .unwrap();
+            let out = child.wait_with_output().unwrap();
+            assert_eq!(out.status.code(), Some(expected), "{text}");
+            assert!(out.stdout.is_empty());
+        };
+        check(&body, 0);
+        check(&body.replace("### 1.", "### 2."), 1);
+        check(&format!("{body}\n{options}"), 1);
+        check(&format!("~~~\n{body}\n~~~"), 1);
+        if czech {
+            let answer = format!(
+                "{body}\n### Už rozhodnuto\n- Test — **B** — autor — https://github.com/acme/demo/issues/1#issuecomment-2"
+            );
+            check(&answer, 0);
+            check(&answer.replace("issuecomment-2", "unknown"), 4);
+            check(&body.replace("oprava", "<placeholder>"), 4);
         }
     }
 }

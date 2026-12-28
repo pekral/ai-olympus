@@ -171,7 +171,7 @@
 #   5. Publish one fresh artifact per round. Only if unavailable POST one review (`event` COMMENT, `commit_id` the reviewed head, and no
 #      `comments` key: the review carries no inline comment). Every published finding, on a changed line or not, is one
 #      entry of the Actionable comments block. The body is the visible layout, the record wrapped by
-#      `cr_review_meta_wrap` (skills/_shared/cr-header.sh), the `<!-- cr-comment:lines=… -->` fingerprint that
+#      `ai-review-engine review-meta wrap`, the `<!-- cr-comment:lines=… -->` fingerprint that
 #      ai-team carry-lines writes, and `<!-- cr-comment:actor=<login> -->`.
 #   An Actionable comments entry is `<icon> **(<type>):** <title> · <file:line>`, the problem, `**How to fix:** …`, and
 #   one decision line (`**Fix in this PR:** …` or `**Follow-up task:** …`); a `dry` finding's fix names the existing
@@ -232,9 +232,6 @@ TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
 UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
 ENGINE="$HOME/.local/bin/ai-review-engine"
-# The one encoder of the hidden review record.
-# shellcheck source=../../../skills/_shared/cr-header.sh
-source "$SKILL_ROOT/_shared/cr-header.sh"
 # The one definition of a test file (TEST_RE).
 TEST_RE="$("$HOME/.local/bin/ai-team" vocabulary TEST_RE)" || exit 3
 
@@ -1159,9 +1156,12 @@ cmd_post() {
   # The merge gate reads a record as focused when the strict header view rejects a line of its header block. A full review
   # that a rendering slip made look focused counts as absent at the merge, so only the canonical focused-scope record
   # (a focused tooling merge run) may carry what the strict view rejects, and every other record is refused here.
-  if cr_header_focused_marker <"$TMP_ROOT/meta.md" && [[ "$CR_FOCUSED_CANONICAL" -ne 1 ]]; then
-    die 1 "the review record reads as a focused record (focused-marker=yes) but is not the canonical focused-scope record, a header line is rejected by the strict view of cr-header.sh or carries the label Focused scope, nothing was published"
-  fi
+  local scope
+  scope="$("$ENGINE" header-lines focused <"$TMP_ROOT/meta.md")" || die 1 "cannot verify the review scope"
+  case "$scope" in
+    $'focused-marker=no\nfocused-marker-canonical=no'|$'focused-marker=yes\nfocused-marker-canonical=yes') ;;
+    *) die 1 "the review record reads as a focused record (focused-marker=yes) but is not the canonical focused-scope record, nothing was published" ;;
+  esac
   if grep -Eq '^[[:space:]]*(```|~~~)[[:space:]]*suggestion' "$TMP_ROOT/meta.md"; then
     die 1 "the review record holds a suggestion block: a review carries no code, nothing was published"
   fi
@@ -1320,7 +1320,7 @@ cmd_post() {
      ($listed[0][] | (.reproducer.code // empty), (del(.reproducer) | .. | strings))]' >"$TMP_ROOT/projections.json"
   check_public_text "$TMP_ROOT/projections.json"
 
-  cr_review_meta_wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"
+  "$ENGINE" review-meta wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"
   printf '[]' >"$TMP_ROOT/shots.json"
   render_passes "$commit"
   jq --arg commit "$commit" --rawfile body "$TMP_ROOT/body.md" "$JQ_REVIEW" "$TMP_ROOT/draft.json" >"$TMP_ROOT/payload.json" 2>"$TMP_ROOT/payload.err" \
@@ -1690,7 +1690,7 @@ MD
   local bt='```'
   review_has() { jq -e --arg bt "$bt" "$1" "$tmp/review.json" >/dev/null 2>&1; }
   out_has() { printf '%s' "$out" | jq -e "$1" >/dev/null 2>&1; }
-  record_of() { jq -j '.body' "$tmp/review.json" | cr_review_meta_unwrap review; }
+  record_of() { jq -j '.body' "$tmp/review.json" | "$ENGINE" review-meta review; }
   # The visible part of the review body: everything above the hidden record.
   visible_of() { jq -j '.body | split("\n\n<!-- cr-review-meta\n")[0]' "$tmp/review.json"; }
 
