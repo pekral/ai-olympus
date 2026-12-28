@@ -6390,3 +6390,86 @@ fn gate_record_requires_unchanged_evidence_and_an_ignored_directory() {
     fs::write(record, "{}").unwrap();
     assert!(quality(&p, &verify, 12).contains("stale"));
 }
+
+#[test]
+fn native_gate_propagates_manifest_env_and_held_service_lock() {
+    let p = risk_project("native-environment");
+    fs::write(p.0.join("composer.json"), r#"{"extra":{"ai-olympus":{"env":{"APP_ENV":"testing"},"gate":["make outer"],"gate-fresh":["make fresh"]}}}"#).unwrap();
+    fs::write(p.0.join(".gitignore"), "/.claude/run/\n/locks/\n").unwrap();
+    p.git(&["add", ".gitignore", "composer.json"]);
+    p.git(&["commit", "-qm", "policy"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    let home = Project(p.0.with_extension("home"));
+    fs::create_dir(&home.0).unwrap();
+    let installed = std::env::home_dir().unwrap();
+    for tool in ["ai-team", "ai-agent-policy", "ai-quality-gate"] {
+        let path = PathBuf::from(".local/bin").join(tool);
+        fs::create_dir_all(home.0.join(".local/bin")).unwrap();
+        std::os::unix::fs::symlink(installed.join(&path), home.0.join(&path)).unwrap();
+    }
+    fs::write(home.0.join("make.rs"),r#"
+fn main() {
+    assert_eq!(std::env::var("APP_ENV").unwrap(),"testing");
+    if std::env::args().nth(1).as_deref()==Some("outer") {
+        assert!(std::process::Command::new(std::env::var_os("RUNNER").unwrap())
+            .args(["olympus-run","--exclusive","--resource","test-services","--command","make nested"])
+            .status().unwrap().success());
+    }
+}"#).unwrap();
+    assert!(
+        Command::new("rustc")
+            .current_dir(&home.0)
+            .args(["make.rs", "-o", "make"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let bin = installed.join(".local/share/ai-olympus/bin/ai-quality-gate");
+    let path = std::env::join_paths(
+        std::iter::once(home.0.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let run = |args: &[&str], expect: &str| {
+        let output = Command::new(&bin)
+            .current_dir(&p.0)
+            .env("HOME", &home.0)
+            .env("PATH", &path)
+            .env("RUNNER", &bin)
+            .env("AI_OLYMPUS_LOCK_DIR", p.0.join("locks"))
+            .env("AI_OLYMPUS_GATE_LOCK_TIMEOUT", "0")
+            .env_remove("AI_OLYMPUS_LOCK_HELD_BY")
+            .env_remove("AUDIT_TRAIL_FILE")
+            .env("APP_ENV", "outside")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(expect),
+            "{output:?}"
+        );
+    };
+    let args = ["olympus-run", "--tier", "full"];
+    run(&args, "passed");
+    run(&args, "taken-over");
+    let sha = Command::new("git")
+        .current_dir(&p.0)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    run(
+        &[
+            "olympus-verify",
+            "--tier",
+            "full",
+            std::str::from_utf8(&sha.stdout).unwrap().trim(),
+        ],
+        "valid",
+    );
+}
