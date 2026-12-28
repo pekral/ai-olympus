@@ -6083,7 +6083,20 @@ fn quality_project(label: &str) -> Project {
         "refs/remotes/origin/main",
     ]);
     fs::create_dir_all(p.0.join("vendor/bin")).unwrap();
-    std::os::unix::fs::symlink("/bin/echo", p.0.join("vendor/bin/check")).unwrap();
+    // Keep the command independent of the host's multicall utilities and argv[0].
+    fs::write(
+        p.0.join("vendor/check.rs"),
+        r#"fn main() { println!("{}", std::env::args().skip(1).collect::<Vec<_>>().join(" ")); }"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new("rustc")
+            .current_dir(&p.0)
+            .args(["vendor/check.rs", "-o", "vendor/bin/check"])
+            .status()
+            .unwrap()
+            .success()
+    );
     p
 }
 fn quality(p: &Project, args: &[&str], code: i32) -> String {
