@@ -718,3 +718,5 @@ fn tracker_failures_leave_no_scratch_and_only_local_jira_images_reach_policy() {
             .contains("not on the configured site acme.atlassian.net")
     );
 }
+#[path = "handoffs/manifest.rs"]
+mod manifest;
