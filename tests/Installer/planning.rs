@@ -4548,3 +4548,60 @@ fn ready_workflow_policy_requires_a_known_filter_before_labeling() {
         assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn native_person_match_refuses_stale_linked_or_out_of_scope_proposals() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(format!("olympus-person-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let project = Project(root);
+    let work = project.0.join("private");
+    let store = work.join("ai-olympus");
+    let pending = store.join("person-match-pending");
+    let bin = project.0.join("bin");
+    fs::create_dir_all(&pending).unwrap();
+    fs::create_dir(&bin).unwrap();
+    // The dependency check sees names, but no real API client is on PATH.
+    for name in ["gh", "jq"] {
+        fs::write(bin.join(name), b"").unwrap();
+    }
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|d| d.join("git"))
+        .find(|p| p.is_file())
+        .unwrap();
+    symlink(git, bin.join("git")).unwrap();
+    let run = |id: &str, code: i32| {
+        let result = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .args(["person-match", "skills", "record", "--proposal", id])
+            .env("XDG_STATE_HOME", &work)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+        assert!(result.stdout.is_empty());
+    };
+    let id = "123456789abc";
+    let proposal = pending.join(format!("{id}.json"));
+    fs::write(
+        &proposal,
+        r#"{"proposal":"123456789abc","created_epoch":1}"#,
+    )
+    .unwrap();
+    fs::set_permissions(&proposal, fs::Permissions::from_mode(0o600)).unwrap();
+    run("../other", 1);
+    assert!(proposal.exists());
+    run(id, 6);
+    assert!(!proposal.exists());
+    let outside = project.0.join("untouched");
+    fs::write(&outside, "sentinel").unwrap();
+    symlink(&outside, &proposal).unwrap();
+    run(id, 5);
+    assert_eq!(fs::read_to_string(outside).unwrap(), "sentinel");
+    assert!(!store.join("person-matches.json").exists());
+    project.git(&["init", "-q"]);
+    run(id, 5);
+}

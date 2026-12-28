@@ -465,7 +465,7 @@ test(
         $codexAgents = glob($packageDir . '/codex/agents/*.toml');
         $roster = [...($claudeAgents === false ? [] : $claudeAgents), ...($codexAgents === false ? [] : $codexAgents)];
 
-        $krangWithoutLookup = (string) preg_replace('/person-match\.sh lookup\b/', '', installedRoleInstructions('krang'));
+        $krangWithoutLookup = (string) preg_replace('/ai-team person-match <skills> lookup\b/', '', installedRoleInstructions('krang'));
 
         expect(count($roster))->toBeGreaterThan(10);
 
@@ -476,7 +476,7 @@ test(
                 expect(str_contains($definition, $helper))->toBeFalse();
             }
 
-            expect(str_contains($definition, 'person-match.sh'))->toBeFalse();
+            expect(str_contains($definition, 'ai-team person-match'))->toBeFalse();
         }
 
         expect(installedRoleInstructions('krang'))->toContain('only as the top-level session, and never its `propose`, `record`, or `forget`');
