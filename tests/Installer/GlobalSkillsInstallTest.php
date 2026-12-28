@@ -57,14 +57,14 @@ test('install --prune-global removes only the unchanged package copies of the gl
         installerWriteFile($support . '/skill-entry.inc', (string) file_get_contents($package . '/skill-entry.inc'));
         installerWriteFile($support . '/gate-record.sh', 'a local edit');
         installerWriteFile($support . '/local-note.txt', 'not from the package');
-        symlink($package . '/classify-risk.sh', $support . '/classify-risk.sh');
+        symlink($package . '/run-gate.sh', $support . '/run-gate.sh');
     };
 
     globalSkillsRunInstall(['--prune-global'], $seed, function (array $result): void {
         $support = $result['home'] . '/.claude/ai-olympus-commands/_shared';
 
         expect(file_exists($support . '/skill-entry.inc'))->toBeFalse()
-            ->and(is_link($support . '/classify-risk.sh'))->toBeFalse()
+            ->and(is_link($support . '/run-gate.sh'))->toBeFalse()
             ->and((string) file_get_contents($support . '/gate-record.sh'))->toBe('a local edit')
             ->and(is_file($support . '/local-note.txt'))->toBeTrue()
             ->and($result['exitCode'])->toBe(0);

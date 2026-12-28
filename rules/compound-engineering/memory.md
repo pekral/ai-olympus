@@ -47,7 +47,7 @@ The database holds these fields in a table plus an FTS5 index over `trigger`, `l
 
 ### Read protocol (prevention and Critical remediation)
 
-A run reads the memory only for two narrow purposes: prevention before the initial implementation and first review round, or remediation when a code review in that run opens a **Critical** finding. A task that `<commands>/_shared/classify-risk.sh` classifies as `CRITICAL` does not trigger a read on its own.
+A run reads the memory only for two narrow purposes: prevention before the initial implementation and first review round, or remediation when a code review in that run opens a **Critical** finding. A `CRITICAL` tier from `ai-agent-router olympus-risk` alone never triggers a read.
 
 #### Preventive dispatch read
 

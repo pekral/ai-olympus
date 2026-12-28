@@ -290,7 +290,7 @@ The `krang` run carries a request all the way to a clean, reviewed result. `kran
 user → krang                                         (top-level; resolves source, then dispatches via Task tool)
          │  resolve source (oldest-open-issue selection / resolve-issue source-detection); classify, never execute here
          │  gather context → shared brief .claude/run/<slug>.md   (written before any branch below runs)
-         │  classify-risk.sh → FAST | STANDARD | CRITICAL  (deterministic; decides who runs below and on which model)
+         │  ai-agent-router olympus-risk → FAST | STANDARD | CRITICAL  (deterministic; decides who runs below and on which model)
          │  backlog request (triage / prioritise), or the source classified too broad for one PR? ── yes ─→ run the backlog tier inline, no PR:
          │       github-issue-triage → Triage done (ordered queue)  |  create-issues-from-text → Breakdown done (created issues, re-run per piece)
          │     │ no
@@ -330,7 +330,7 @@ The convergence gate is **0 Critical with no undeferred Moderate** (`commands/_s
 
 The pipeline above is the `CRITICAL` shape of the run. Most tasks do not need it, and paying for it anyway is where the bulk of a run's tokens used to go: a README typo bought the same agent sessions, the same expensive models, and the same review passes as an authorization rewrite.
 
-`commands/_shared/classify-risk.sh` decides how much pipeline a task gets. It is a shell script rather than another agent, because a router that asks a model how risky a task is adds an LLM call to save LLM calls and answers differently on every run. Its verdict prints the score and every signal that produced it, so a routing decision can be argued with rather than only obeyed.
+`~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk` decides how much pipeline a task gets. The Rust router computes the tier without a model call. Its verdict prints the score and every signal that produced it, so a routing decision can be argued with rather than only obeyed.
 
 | Tier | Who runs | Typical change |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ Four properties are what make it safe to route this way:
 - **The tier is recomputed against the real diff** after implementation, carrying the first verdict as a floor. A task that grew into an authorization change is reviewed like one; a tier never falls.
 - **Deterministic gates are untouched at every tier.** Tests, static analysis, linting, CI, and the pre-merge quality gate run on a `FAST` change exactly as on a `CRITICAL` one. What the tier buys is LLM reasoning, and only that.
 - **The decisions are recorded.** `.claude/run/<slug>.routing` carries the initial and final tier with their signals, every stage executed or skipped with its reason, and every model escalation with its reason — so *"why was `leonardo` executed?"*, *"why was the expensive model used?"* and *"why was this `CRITICAL`?"* are answerable from the record.
-- **It is platform-neutral.** The classifier is a shell script, and the tiers are roles rather than model names, so a Codex / OpenAI session routes the same task the same way. `codex/agents/*.toml` binds the two tiers to that platform's controls, and a session that cannot change the model for one step records what it applied instead rather than claiming an override.
+- **It is platform-neutral.** The classifier runs in Rust, and the tiers are roles rather than model names, so a Codex / OpenAI session routes the same task the same way. `codex/agents/*.toml` binds the two tiers to that platform's controls, and a session that cannot change the model for one step records what it applied instead rather than claiming an override.
 
 A caller who disagrees overrides it: `--thorough` runs the complete pipeline regardless of the classification, and `--fast` / `--standard` / `--critical` name a tier directly. An escalating override always applies; a de-escalating one is refused when a sensitive-area force fired, and the refusal is printed rather than silent.
 

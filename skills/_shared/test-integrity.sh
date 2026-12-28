@@ -96,7 +96,7 @@
 #   tests caught and how many survived, with the location and the mutation of each survivor. The check
 #   only observes. No verdict of it is a reason to stop a pull request, and no exit status of it is a gate.
 #   1. Ends `not-run` (exit 4) before it starts the tool when: the risk tier is not CRITICAL (the script runs
-#      `classify-risk.sh --files -` over the changed paths, with --floor as the floor; the caller passes the
+#      `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --files -` over the changed paths, with --floor as the floor; the caller passes the
 #      tier of the assignment), --head is not HEAD, the working tree has a change to a tracked file, the change
 #      adds or modifies no production PHP file, the command is not `vendor/bin/infection` or is refused by
 #      `validate_command` (the executable is allowed only when the default-branch manifest lists it under
@@ -124,7 +124,7 @@
 #   authenticity (see TRUST MODEL).
 #
 # Test-side paths
-#   One definition: TEST_RE of `ai-team vocabulary`, matched on the lower-cased path, which `classify-risk.sh`
+#   One definition: TEST_RE of `ai-team vocabulary`, matched on the lower-cased path, which `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk`
 #   reads for its `tests-only` signal. It covers a `test/`, `tests/`, or `spec/` directory at any depth, a
 #   `*Test.php` file, a `.test.*`, `.spec.*`, or `_test.*` file, a `test_*.py` file, and the PHPUnit and Pest
 #   configuration, a pytest doctest file (`test*.txt`) and `conftest.py`, a Jest `__tests__` directory, and a Go
@@ -758,7 +758,7 @@ ti_mutate() {
   git diff --name-only -z --no-renames --diff-filter=AM "$base" "$head" >"$TI_TMP/changed" 2>/dev/null \
     || ti_mutate_stop 4 not-run 'git diff failed'
   [[ -z "$floor" ]] || floor_args=(--floor "$floor")
-  reason="$(tr '\0' '\n' <"$TI_TMP/changed" | bash "$TI_CMD_DIR/classify-risk.sh" --files - ${floor_args[@]+"${floor_args[@]}"} 2>/dev/null)" \
+  reason="$(tr '\0' '\n' <"$TI_TMP/changed" | "$HOME/.local/share/ai-olympus/bin/ai-agent-router" olympus-risk --files - ${floor_args[@]+"${floor_args[@]}"} 2>/dev/null)" \
     || ti_mutate_stop 4 not-run 'the risk classifier did not run'
   tier="$(awk -F= '$1 == "tier" { print $2; exit }' <<<"$reason")"
   [[ "$tier" == CRITICAL ]] || ti_mutate_stop 4 not-run "the risk tier is ${tier:-unknown}: the check runs for CRITICAL only"
@@ -1767,7 +1767,7 @@ TI_SHARED_NAME_PATHS=(src/bin/license-check src/notice-handler app/Authors)
 # the only change. With a signal name as the second argument, only that signal counts.
 ti_classifier_discounts() {
   local out signals="${2:-tests-only|formatting-metadata-only|documentation-only}"
-  out="$(printf '%s\n' "$1" | bash "$TI_CMD_DIR/classify-risk.sh" --files - 2>/dev/null)" || return 1
+  out="$(printf '%s\n' "$1" | "$HOME/.local/share/ai-olympus/bin/ai-agent-router" olympus-risk --files - 2>/dev/null)" || return 1
   grep -qE "^signal=-[0-9]+\\|($signals)\\|" <<<"$out"
 }
 

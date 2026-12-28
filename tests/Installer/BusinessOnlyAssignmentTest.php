@@ -173,15 +173,11 @@ test('the skills point at the never-contains list instead of restating it', func
 
 test('the do-it difficulty key passes the files key and the risk classifier recognises the business-only shape', function (): void {
     $doIt = normalizedPackageSource('skills/do-it/SKILL.md');
-    $classifier = normalizedPackageSource('commands/_shared/classify-risk.sh');
 
     expect($doIt)->toContain('with `--files` from the item\'s *files* key when it is non-empty')
-        ->and($classifier)->toContain('(#|\\*\\*)[[:space:]]*(\'"$ASSIGNMENT_BUSINESS_HEADINGS_RE"\')')
         ->and((new \Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'assignment-headings']))->mustRun()->getOutput())->toContain(
             'the rules|what the user must be able to do|pravidla|co musí uživatel umět',
-        )
-        ->and($classifier)->toContain('expect_line \'prose that mentions the rules keeps the clarity point\'')
-        ->and($classifier)->toContain('expect_no_line \'a business-only assignment scores no clarity point\'');
+        );
 });
 
 test('a security requirement of the source stays a requirement, restated as a business rule', function (): void {

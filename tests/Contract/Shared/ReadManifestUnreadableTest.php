@@ -45,7 +45,7 @@ function runInRepository(string $dir, string $script, string $arguments = '', st
         'voice' => [TEST_AI_TEAM_BINARY, 'voice'],
         'recurrence' => [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'recurrence', dirname(__DIR__, 3) . '/skills'],
         'manifest' => [TEST_AI_POLICY_BINARY, 'manifest'],
-        'parallel' => [TEST_AI_ROUTER_BINARY, 'parallel'],
+        'parallel', 'olympus-risk' => [TEST_AI_ROUTER_BINARY, $script],
         default => ['bash', dirname(__DIR__, 3) . '/' . $script],
     };
     $process = new Process(
@@ -96,7 +96,7 @@ function manifestCallers(): array
 
     return [
         'analyze-recurrence' => ['recurrence', '--store /dev/null', '', 'stderr', 'composer.json on'],
-        'classify-risk' => ['commands/_shared/classify-risk.sh', '--merge-risk --diff -', $diff, 'stdout', 'project-paths=unavailable'],
+        'classify-risk' => ['olympus-risk', '--merge-risk --diff -', $diff, 'stdout', 'project-paths=unavailable'],
         'history-scan text' => [
             'skills/git-history-exposure-audit/scripts/history-scan.sh',
             'text',

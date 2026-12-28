@@ -602,7 +602,7 @@ cmd_scope() {
   : >"$TMP/signals"
   if [[ "$(jq 'length' "$TMP/changed.json")" -gt 0 ]]; then
     jq -r '.[]' "$TMP/changed.json" >"$TMP/changed.txt"
-    "$HERE/classify-risk.sh" --files "$TMP/changed.txt" >"$TMP/risk" || fail 3 'cannot classify the review delta'
+    "$HOME/.local/share/ai-olympus/bin/ai-agent-router" olympus-risk --files "$TMP/changed.txt" >"$TMP/risk" || fail 3 'cannot classify the review delta'
     grep -Eq '^tier=(FAST|STANDARD|CRITICAL)$' "$TMP/risk" || fail 3 'missing review risk tier'
     sed -n 's/^signal=[^|]*|\([a-z-]*\)|.*/\1/p' "$TMP/risk" >"$TMP/signals"
   fi
@@ -1560,7 +1560,7 @@ self_test_part() {
   mkdir -p "$tmp/pkg/commands/_shared"
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
-  cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
+  cp "$HERE/review-state.sh" "$tmp/pkg/commands/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   # Redirect only the copied answer check to the offline fixture.
   sed 's|"$HOME/.local/bin/ai-review-engine" carry-forward answer|"$HERE/answer-fixture" answer|' "$HERE/$PROG" >"$script"

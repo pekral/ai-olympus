@@ -104,7 +104,7 @@
 #                                  pull request, and the row shows at most four of them. A row that names a test
 #                                  file is refused, unless the pull request changes only tests. A test file is what
 #                                  TEST_RE of ai-team vocabulary matches, the one definition that
-#                                  commands/_shared/classify-risk.sh reads for the `tests-only` signal too
+#                                  ai-agent-router olympus-risk reads for the `tests-only` signal too
 #                    effort        required: {level 1-5, minutes 1-999}; the label (Trivial, Simple, Moderate, Complex,
 #                                  Critical) comes from the level
 #                    change_type   required: Feature, Bug fix, Refactor, Performance, Security, Tests, Documentation, Chore
@@ -2456,7 +2456,7 @@ STUB
   check 'a pull request that changes only tests may list its test files' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
   printf '[{"filename":"tests/Feature/ATest.php","patch":"@@ -1 +1 @@\\n+x"},{"filename":"phpunit.xml","patch":"@@ -1 +1 @@\\n+x"}]' >"$tmp/files.tests-and-config.json"
   GH_FILES_FILE="$tmp/files.tests-and-config.json" WALK_FILE="$tmp/walk-only-test.json" run_post "[]"
-  check 'a pull request that changes tests and phpunit.xml only is a tests-only pull request, as classify-risk.sh grades it' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
+  check 'a pull request that changes tests and phpunit.xml only is a tests-only pull request, as ai-agent-router grades it' "$([[ $rc -eq 0 ]] && echo yes || echo no)"
   # 10b. a walkthrough with since covers the changes since the previous published review only
   local since_sha="cccccccccccccccccccccccccccccccccccccccc"
   printf '{"status":"ahead","files":[{"filename":"src/A.php"}]}' >"$tmp/compare.ahead"

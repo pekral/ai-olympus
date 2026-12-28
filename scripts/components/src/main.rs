@@ -14,9 +14,9 @@ const TOOLS: &[(&str, &str)] = &[
     ),
     (
         "ai-agent-router",
-        "c072375ed66ab0894ab9a78d626dec43a0d3e79e",
+        "0995f9d551e912a1b003615d1c4b961952e1e230",
     ),
-    ("ai-team", "90d1a534760f8c6e117ad6cc9060203b90010865"),
+    ("ai-team", "2d1c7e22345bb9082891edb47f1a250f399cdc65"),
     (
         "ai-agent-policy",
         "45e7954eeb4cbff8190513bb062f5cf32e637e45",
@@ -55,6 +55,7 @@ fn main() -> io::Result<()> {
             && !matches!(
                 name,
                 "ai-team"
+                    | "ai-agent-router"
                     | "ai-agent-metrics"
                     | "ai-agent-memory"
                     | "ai-code-graph"

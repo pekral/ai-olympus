@@ -179,21 +179,6 @@ test('the security-only check is the step of merge-github-pr-fast by pointer and
 });
 
 test('the allow-list has one owner and every other file points to it', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
-
-    expect($script)->toContain('LOW_RISK_ALLOWED_RE=\'^(src|app|tests|resources)/.\'')
-        ->and($script)->toContain('LOW_RISK_EXCLUDED_RE=\'^src/(install|composerplugin|commandoptions|memory|graph|slice|metrics)|')
-        ->and($script)->toContain('|\.gitattributes|\.mcp\.json|')
-        ->and($script)->toContain('LOW_RISK_GUARD_RE=')
-        ->and(substr_count($script, 'LOW_RISK_ALLOWED_RE='))->toBe(1)
-        ->and(substr_count($script, 'LOW_RISK_EXCLUDED_RE='))->toBe(1)
-        ->and($script)->toContain('src/**  app/**  tests/**  resources/**')
-        ->and($script)->toContain('The path is OPT-IN and an ALLOW-list')
-        ->and($script)->toContain('(rules/**, agents/**, skills/**,')
-        ->and($script)->toContain('no mode 120000')
-        ->and($script)->toContain('`Binary files` or')
-        ->and($script)->toContain('is the target of a symlink of the BASE tree');
-
     foreach ([
         'rules/git/pull-requests.md',
         'rules/general/general.md',
@@ -212,7 +197,6 @@ test('the allow-list has one owner and every other file points to it', function 
 });
 
 test('the project opts in through the default-branch manifest and this repository does not', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
     $general = lowRiskSource('rules/general/general.md');
     $installation = lowRiskSource('docs/installation.md');
     $composer = lowRiskSource('composer.json');
@@ -221,151 +205,25 @@ test('the project opts in through the default-branch manifest and this repositor
         ->and($general)->toContain('It needs `risk.critical-paths` too. Absent, `false`, or not the boolean `true`: every merge takes the full path.')
         ->and($installation)->toContain('| `merge.low-risk-path` |')
         ->and($installation)->toContain('The low-risk merge path needs at least one.')
-        ->and($script)->toContain('low_risk_opt_in()')
-        ->and($script)->toContain('`merge.low-risk-path: true` AND declares at least one entry of')
-        ->and($script)->toContain('read through `ai-agent-policy manifest` from the')
         ->and($composer)->not->toContain('low-risk-path');
 });
 
 test('the issue text never enters the verdict', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
     $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
     $general = lowRiskSource('rules/general/general.md');
 
     expect($path)->toContain('Pass no `--assignment`.')
         ->and($path)->toContain('the issue text never enters the call')
         ->and($path)->not->toContain('can only raise the tier')
-        ->and($script)->toContain('low_classification="$(classify --files - --ignore-assignment <<<"$low_files")"')
-        ->and($script)->toContain('--ignore-assignment)')
         ->and($general)->toContain('never an issue text or an agent');
 });
 
 test('the content guard is stated as a literal heuristic and not as the boundary', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
     $rule = lowRiskSource('rules/git/pull-requests.md');
 
-    expect($script)->toContain('It is defence in depth and NOT the boundary: it matches literal')
-        ->and($script)->toContain('tokens only, so a path assembled from string parts passes it.')
-        ->and($rule)->toContain('- **The content guard is literal and is not the boundary.**')
+    expect($rule)->toContain('- **The content guard is literal and is not the boundary.**')
         ->and($rule)->toContain('It matches literal tokens only, so a path that code assembles from string parts passes it.')
-        ->and($rule)->toContain('The security-only check below is the control.')
-        ->and($script)->not->toContain('is excluded by content as well as by name');
-});
-
-test('the classifier self-test pins every branch of the low-risk verdict and each reproduced bypass', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
-
-    foreach ([
-        'a tested fix inside the allowed set merges on the low-risk path',
-        'the low-risk verdict states its rule',
-        'a tests-only change takes the low-risk path',
-        'a changed classifier on the pull request takes the full path',
-        'an excluded path beside an ordinary one takes the full path',
-        'a rename out of the allowed set takes the full path',
-        'a rename into the allowed set from an excluded path takes the full path',
-        'a rename with a space on both sides reads its rename lines',
-        'a symlink inside the allowed set takes the full path',
-        'a symlink at an excluded directory name takes the full path',
-        'a submodule bump inside the allowed set takes the full path',
-        'a submodule at an excluded directory name takes the full path',
-        'a mode change inside the allowed set takes the full path',
-        'a mode-only change on an excluded path takes the full path',
-        'a binary file in an excluded path takes the full path',
-        'an added line that writes agent configuration takes the full path',
-        'a removed line that wrote agent configuration takes the full path',
-        'a quoted header takes the full path',
-        'a diff header without the a/ b/ prefixes takes the full path',
-        'an empty diff takes the full path',
-        'a medium grade takes the full path',
-        'a high grade takes the full path',
-        'a gate that is not green takes the full path',
-        'a coverage gap takes the full path',
-        'a missing gate fact takes the full path',
-        'a costly rollback takes the full path',
-        'an assignment without a marker leaves the low-risk verdict at yes',
-        'an assignment with a marker leaves the low-risk verdict at yes',
-        'an assignment never moves a blocked path to yes',
-        'a changed target of a base symlink at an instruction name takes the full path',
-        'a changed file under the target directory of a base symlink takes the full path',
-        'a changed target reached through a chain of base symlinks takes the full path',
-        'a file no base symlink points to stays on the low-risk path',
-        'a diff without a base takes the full path',
-        'a base that is not in the repository takes the full path',
-        'a base that is not a commit id is a usage error',
-        'a project critical path takes the full path',
-        'a project critical path on the old side of a rename takes the full path',
-        'a binary entry inside the allowed set takes the full path',
-        'a new binary entry inside the allowed set takes the full path',
-        'a git binary patch inside the allowed set takes the full path',
-        'the content guard is literal tokens only and an assembled path passes it',
-        'a project that has not opted in takes the full path',
-        'the working tree cannot opt a project in',
-        'a false opt-in takes the full path',
-        'an opt-in that is not the boolean true takes the full path',
-        'an opt-in without critical paths takes the full path',
-        'an opt-in with an empty critical-paths list takes the full path',
-        'a base symlink loop takes the full path',
-        'outside a project the path is off',
-    ] as $label) {
-        expect($script)->toContain('\'' . $label . '\'');
-    }
-
-    foreach ([
-        'docs/x y/CLAUDE.md',
-        'packages/my app/AGENTS.md',
-        '.mcp.json',
-        'commands/do-it.md',
-        '.agents/skills/x/SKILL.md',
-        'CLAUDE.local.md',
-        'GEMINI.md',
-        '.github/copilot-instructions.md',
-        'phpstan.neon',
-        'phpunit.xml',
-        'rector.php',
-        'ruleset.xml',
-        'pint.json',
-        'tests/Pest.php',
-        'src/InstallerProjectSettings.php',
-        'src/InstallOptions.php',
-        'src/InstallSummary.php',
-        'src/CommandOptions.php',
-        'src/MemoryStore.php',
-        'src/GraphQuery.php',
-        'src/SliceBuilder.php',
-        'src/MetricsRecorder.php',
-        'src/.gitattributes',
-        'tests/.gitattributes',
-        'src/ComposerPlugin.php',
-        'bin/example',
-        '.claude-plugin/marketplace.json',
-        'docs/agent-guide.md',
-    ] as $path) {
-        expect($script)->toContain('\'' . $path . '\'');
-    }
-
-    expect($script)->toContain('an ordinary file $allowed_path stays on the low-risk path')
-        ->and($script)->toContain('a path outside the allowed set ($blocked_path) takes the full path')
-        ->and($script)->toContain('an excluded path inside the allowed set ($blocked_path) takes the full path');
-});
-
-test('every src class that feeds the installer or the agents stays outside the allow-list', function (): void {
-    $script = lowRiskSource('commands/_shared/classify-risk.sh');
-    $line = (string) current(array_filter(explode("\n", $script), static fn (string $row): bool => str_starts_with($row, 'LOW_RISK_EXCLUDED_RE=')));
-    $pattern = '~' . substr($line, strlen('LOW_RISK_EXCLUDED_RE=\''), -1) . '~';
-    $classes = [
-        'Installer', 'InstallOptions', 'InstallSummary', 'ComposerPlugin', 'CommandOptions',
-        'MemoryCommand', 'MemoryStore', 'GraphCommand', 'SliceCommand',
-    ];
-    $existing = array_values(array_filter(
-        array_map(static fn (string $class): string => 'src/' . $class . '.php', $classes),
-        static fn (string $path): bool => file_exists(dirname(__DIR__, 2) . '/' . $path),
-    ));
-
-    expect($existing)->not->toBe([]);
-
-    foreach ($existing as $path) {
-        expect(preg_match($pattern, strtolower($path)))->toBe(1);
-    }
+        ->and($rule)->toContain('The security-only check below is the control.');
 });
 
 test('the rules state the low-risk path once and the floor names it as the second exception', function (): void {
@@ -449,9 +307,9 @@ test('every caller of the classifier on the merge path names the trusted copy', 
     expect(lowRiskSource('skills/merge-github-pr/references/low-risk-path.md'))
         ->toContain('`references/merge-exemptions.md` *The trusted classifier*')
         ->and(lowRiskSource('skills/merge-github-pr/SKILL.md'))
-        ->toContain('the trusted copy of `<commands>/_shared/classify-risk.sh` over the PR\'s own file list')
+        ->toContain('the trusted copy of `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk` over the PR\'s own file list')
         ->and(lowRiskSource('rules/git/pull-requests.md'))
-        ->toContain('re-runs the trusted copy of `<commands>/_shared/classify-risk.sh --files -`');
+        ->toContain('re-runs the trusted copy of `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --files -`');
 });
 
 test('no template or contract still calls the merge risk line informational only', function (): void {

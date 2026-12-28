@@ -5,125 +5,7 @@ declare(strict_types = 1);
 // Adaptive routing: a deterministic classifier decides how much pipeline a task gets, the
 // implementer and the reviewer default to sonnet, and the duplicate pre-PR LLM review is gone.
 //
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the classifier's
-// behavioural proof lives in its own `--self-test` (the precedent is
-// `skills/_shared/test-integrity.sh`) and the guards below pin the scenarios that self-test
-// is required to cover, plus the wiring that makes the verdict actually change what a run does.
-
-test('the deterministic risk classifier is shipped and executable', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/commands/_shared/classify-risk.sh';
-
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
-
-    $content = (string) file_get_contents($script);
-    expect($content)->toStartWith('#!/usr/bin/env bash');
-    expect($content)->toContain('set -euo pipefail');
-    expect($content)->toContain('--self-test');
-});
-
-test('the classifier emits a tier, a score, and one attributable signal per point', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
-
-    // The whole point of a deterministic router over an LLM one is that the verdict can be argued
-    // with. A tier with no printed reason is as unauditable as a model's opinion.
-    foreach (['printf \'tier=%s', 'printf \'score=%s', 'printf \'basis=%s', 'printf \'forced=%s', 'printf \'floor=%s'] as $line) {
-        expect($content)->toContain($line);
-    }
-
-    expect($content)->toContain('signal=${sign}${delta}|${name}|${evidence}');
-});
-
-test('classifier self-test covers every routing scenario the contract names', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
-
-    // One label per required scenario. Without the self-test actually asserting these, a mutation
-    // to a single regex silently re-routes a whole class of change and nothing notices.
-    $scenarios = [
-        'README typo is FAST',
-        'tests-only change is FAST',
-        'small fix with its test is FAST',
-        'ordinary feature is STANDARD',
-        'authorization middleware is CRITICAL',
-        'a migration is CRITICAL',
-        'a payment path is CRITICAL',
-        'grown diff re-classifies to CRITICAL',
-        'floor is never lowered by a later small diff',
-        '--thorough forces the full pipeline',
-        '--fast is refused on an auth change',
-        'assignment text alone can force CRITICAL',
-    ];
-
-    foreach ($scenarios as $label) {
-        expect($content)->toContain('\'' . $label . '\'');
-    }
-});
-
-test('quoted text and a class only named for a migration force no tier', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
-
-    // The assignment mode reads prose without its quoted and example parts, and the diff mode
-    // reads the migration signal on the path. The false positives of #564 and #414 stay pinned,
-    // and so do the true positives that must still force CRITICAL.
-    expect($content)->toContain('haystack="$(assignment_prose "$assignment_text")"');
-    expect($content)->toContain('[[ "$basis" == "diff" ]] && data_re="$DATA_PATH_RE"');
-    expect($content)->toContain('MR_DATA_RE="$DATA_PATH_RE"');
-
-    foreach ([
-        'an auth word inside a fenced code block forces nothing',
-        'a tilde fence hides its words as well',
-        'an auth word inside inline code forces nothing',
-        'an admin word inside a block quote forces nothing',
-        'an auth word on an example line forces nothing',
-        'an auth word under an example heading forces nothing',
-        'an assignment with only quoted sensitive words is not CRITICAL',
-        'prose after a closed fence still forces auth',
-        'a heading ends the example section',
-        'a migration named in prose still forces data',
-        'a class named Migration outside the migration paths forces nothing',
-        'a timestamped migration file outside a migrations directory forces data',
-        'a file in a migration directory forces data',
-        'an unclosed fence hides nothing',
-        'inline code that names code still forces auth',
-        'a deeper heading ends an example section',
-        'a Doctrine migration directory forces data',
-        'a compound migration directory forces data',
-        'a git-quoted migration path forces data',
-        'an empty down() outside a migration path is no signal',
-        'an empty down() in a timestamped migration file is a signal',
-        'a destructive Doctrine migration is a signal',
-    ] as $label) {
-        expect($content)->toContain('\'' . $label . '\'');
-    }
-});
-
-test('a sensitive area forces CRITICAL and a lower override is refused, not applied', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $content = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
-
-    // A force an override can silence is not a force — it would let `--fast` route an
-    // authorization change past every reviewer the tier exists to summon.
-    expect($content)->toContain('override_refused="$(tier_name "$override_rank")"');
-    expect($content)->toContain('\'a refused override is recorded\'');
-    expect($content)->toContain('forced=\'auth-security-secrets\'');
-    expect($content)->toContain('forced=\'migrations-data-loss\'');
-    expect($content)->toContain('forced=\'payments-billing\'');
-    expect($content)->toContain('forced=\'project-critical-path\'');
-
-    foreach ([
-        'a project critical path is CRITICAL',
-        'the working tree cannot remove a project critical path',
-        'an invalid project regex fails towards CRITICAL',
-        'without a manifest a deploy descriptor is STANDARD',
-        'an unparsable manifest with critical paths fails towards CRITICAL',
-    ] as $label) {
-        expect($content)->toContain('\'' . $label . '\'');
-    }
-});
+// The installed router is exercised in planning.rs using synthetic Git repositories.
 
 test('deterministic gates are explicitly outside the trade at every tier', function (): void {
     $packageDir = dirname(__DIR__, 2);
@@ -257,8 +139,7 @@ test('every agent declares its own model tiers, per platform, in its own definit
         expect($toml)->toContain('- Default tier:');
         expect($toml)->toContain('- Escalated tier:');
 
-        // The bare script paths the classifier is referenced by — `@skills/<path>` never covered those.
-        expect(codexPackageHelper($toml, 'commands/_shared/classify-risk.sh'))->toBe('.codex/commands/_shared/classify-risk.sh');
+        expect($toml)->toContain('~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk');
     }
 
     // The two roles that derive no new fact must say they never escalate, not leave it open.
@@ -287,7 +168,7 @@ test('the routing contract is documented for humans, not only for agents', funct
     $readme = (string) file_get_contents($packageDir . '/README.md');
 
     expect($docs)->toContain('## Adaptive routing (always on)');
-    expect($docs)->toContain('classify-risk.sh');
+    expect($docs)->toContain('~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk');
     expect($readme)->toContain('### Adaptive routing — how much pipeline a task gets');
     expect($readme)->toContain('`--thorough`');
 

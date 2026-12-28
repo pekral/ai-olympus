@@ -245,16 +245,10 @@ test('the context relevance gate decides cheaply and defaults to false', functio
         ->and($verdict['domains'])->toBe([])
         ->and($verdict['classifier'])->toBe('deterministic');
 
-    $classifier = (string) file_get_contents($packageDir . '/commands/_shared/classify-risk.sh');
-
     foreach (['AUTH_RE', 'DATA_PATH_RE', 'DATA_RE', 'QUEUE_RE'] as $name) {
-        $definition = '/^' . $name . '=/m';
         $pattern = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', $name]))->mustRun()->getOutput();
         expect(trim($pattern))->not->toBe('');
-        expect($classifier)->not->toMatch($definition);
     }
-
-    expect($classifier)->toContain('"$HOME/.local/bin/ai-team" vocabulary AUTH_RE');
 
     expect(krangContractText())->toContain('`--context-gate-executed`, `--context-requested`, `--context-skipped`');
 });

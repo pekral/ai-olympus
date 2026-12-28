@@ -187,7 +187,7 @@ printable() {
 # --- budget ---------------------------------------------------------------------------------------
 
 # profile_params <profile> — sets DEFAULT_TOTAL, VERIFIER_PCT, and CRITIC_PCT. The profiles are audit
-# depths. They are not the risk tiers FAST, STANDARD, and CRITICAL of classify-risk.sh.
+# depths. They are not the risk tiers FAST, STANDARD, and CRITICAL of ~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk.
 profile_params() {
   case "$1" in
   quick)

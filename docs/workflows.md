@@ -118,7 +118,7 @@ The normative contracts live in [`rules/compound-engineering/orchestration.md`](
 
 ## Adaptive routing — how much pipeline a task gets
 
-Every `krang` run classifies the task before it dispatches anything, using `commands/_shared/classify-risk.sh` — a deterministic shell script, not another model call. The verdict decides the pipeline:
+Every `krang` run classifies the task before it dispatches anything, using `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk` — a deterministic Rust command, not another model call. The verdict decides the pipeline:
 
 | Tier | Who runs | Typical change |
 |------|----------|----------------|

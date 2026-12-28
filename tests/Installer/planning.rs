@@ -1624,7 +1624,6 @@ fn verification_report_uses_installed_layout_and_public_fields_only() {
 #[test]
 fn split_test_scripts_select_only_known_parts_before_setup() {
     for (script, first) in [
-        ("commands/_shared/classify-risk.sh", "routing"),
         (
             "commands/_shared/code-review-github/post-inline-review.sh",
             "posting",
@@ -5828,4 +5827,249 @@ fn carry_forward_verifies_isolated_refs_and_discards_stale_evidence() {
     assert!(run("decide", &scratch, 0).contains("head unverified"));
     run("decide", &["--scratch", "../outside"], 1);
     assert!(!dir.0.join("outside").exists());
+}
+fn risk_project(label: &str) -> Project {
+    let p = Project(std::env::temp_dir().join(format!("risk-{label}-{}", std::process::id())));
+    fs::create_dir(&p.0).unwrap();
+    p.git(&["init", "-q", "-b", "main"]);
+    p
+}
+fn risk(p: &Project, args: &[&str], input: &str) -> String {
+    let mut proc = Command::new(
+        std::env::home_dir()
+            .unwrap()
+            .join(".local/share/ai-olympus/bin/ai-agent-router"),
+    )
+    .current_dir(&p.0)
+    .arg("olympus-risk")
+    .args(args)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .unwrap();
+    proc.stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = proc.wait_with_output().unwrap();
+    assert!(output.status.success(), "{args:?} {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+fn risk_git(p: &Project, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .current_dir(&p.0)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap()
+}
+#[test]
+fn risk_tier_preserves_forces_floors_and_evidence() {
+    let p = risk_project("tier");
+    let args = ["--files", "-", "--override", "fast"];
+    let doc = risk(&p, &args, "README.md\n");
+    assert!(
+        doc.starts_with("tier=FAST\nscore=-1\nbasis=diff\nfiles=1\n")
+            && doc.contains("signal=-2|documentation-only|")
+    );
+    for (path, force) in [
+        ("app/Auth/Login.php", "auth-security-secrets"),
+        ("app/Payment.php", "payments-billing"),
+    ] {
+        let out = risk(&p, &args, path);
+        assert!(
+            out.starts_with("tier=CRITICAL\n")
+                && out.contains(&format!("override-refused=FAST\nforced={force}\n")),
+            "{out}"
+        );
+    }
+    assert!(
+        risk(&p, &["--files", "-", "--floor", "standard"], "README.md\n")
+            .starts_with("tier=STANDARD\n")
+    );
+}
+#[test]
+fn risk_low_path_requires_trusted_configuration_and_verification() {
+    let p = risk_project("merge");
+    let config = p.0.join("composer.json");
+    fs::write(&config,r#"{"extra":{"ai-olympus":{"merge":{"low-risk-path":true},"risk":{"critical-paths":["^src/Billing/"]}}}}"#).unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "policy"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    fs::write(&config, "{}").unwrap();
+    let base = risk_git(&p, &["rev-parse", "HEAD"]);
+    let args = [
+        "--merge-risk",
+        "--diff",
+        "-",
+        "--base",
+        base.trim(),
+        "--ignore-assignment",
+        "--coverage",
+        "ok",
+        "--gate",
+        "green",
+    ];
+    let patch = |path: &str, line: &str| {
+        format!(
+            "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+{line}\n"
+        )
+    };
+    let tests = patch("tests/Unit/OrderTest.php", "$this->assertTrue(true);");
+    let good = risk(&p, &args, &tests);
+    assert!(good.contains("low-risk-merge=yes\n"), "{good}");
+    assert!(risk(&p, &args[..6], &tests).contains("low-risk-merge=no\n"));
+    for path in [
+        "src/Installer.php",
+        "src/InstallerPath.php",
+        "src/ComposerPlugin.php",
+        "src/CommandOptions.php",
+        "src/GraphCommand.php",
+        "src/MemoryStore.php",
+        "src/SliceCommand.php",
+        "tests/.gitattributes",
+        "tests/phpunit.xml",
+        "tests/AGENTS.md",
+        ".github/workflows/check.yml",
+    ] {
+        let out = risk(&p, &args, &patch(path, "plain"));
+        assert!(
+            out.contains("low-risk-merge=no\n") && out.contains("low-risk-excluded="),
+            "{path}: {out}"
+        );
+    }
+    let write = risk(
+        &p,
+        &args,
+        &patch(
+            "app/Repositories/UserRepository.php",
+            "return DB::update('update users set active = 0');",
+        ),
+    );
+    assert!(
+        write.contains("rollback=costly\n")
+            && write.contains("rollback-signal=persisted-data-write|")
+            && write.contains("low-risk-merge=no\n"),
+        "{write}"
+    );
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "disable"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert!(risk(&p, &args, &tests).contains("low-risk-merge=no\n"));
+}
+#[test]
+fn risk_scope_binds_dependency_review_to_the_exact_patch() {
+    let p = risk_project("scope");
+    let dir = p.0.join("build/phpstan");
+    fs::create_dir_all(&dir).unwrap();
+    for version in ["1.0.0", "1.0.1"] {
+        fs::write(
+            p.0.join("composer.json"),
+            r#"{"require":{"vendor/tool":"^VERSION"},"scripts":{}}"#.replace("VERSION", version),
+        )
+        .unwrap();
+        fs::write(
+            p.0.join("composer.lock"),
+            r#"{"packages":[{"name":"vendor/tool","version":"VERSION"}],"packages-dev":[]}"#
+                .replace("VERSION", version),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("baseline.neon"),
+            if version == "1.0.0" {
+                "parameters:\n    ignoreErrors: []\n"
+            } else {
+                "parameters:\n    ignoreErrors:\n        - message: rule\n"
+            },
+        )
+        .unwrap();
+        p.git(&["add", "."]);
+        p.git(&["commit", "-qm", version]);
+    }
+    let base = risk_git(&p, &["rev-parse", "HEAD^"]);
+    let head = risk_git(&p, &["rev-parse", "HEAD"]);
+    let diff = risk_git(
+        &p,
+        &[
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--text",
+            "HEAD^",
+            "HEAD",
+        ],
+    );
+    let args = [
+        "--merge-scope",
+        "--diff",
+        "-",
+        "--base",
+        base.trim(),
+        "--head",
+        head.trim(),
+    ];
+    let scope = risk(&p, &args, &diff);
+    assert!(
+        scope.contains("merge-scope-full-application-review=no\n")
+            && scope.contains("merge-scope-role=leonardo:focused-dependency-config-security\n"),
+        "{scope}"
+    );
+    assert!(
+        risk(&p, &args, &diff.replace("1.0.1", "1.0.2"))
+            .contains("merge-scope-full-application-review=yes\n")
+    );
+}
+
+#[test]
+fn risk_business_headings_and_fenced_examples_use_team_vocabulary() {
+    let p = risk_project("heading");
+    for (text, unclear, force) in [
+        (
+            "The new import breaks the rules we agreed on, please fix it.",
+            true,
+            "none",
+        ),
+        (
+            "## Pravidla\nJméno má nejvýše 50 znaků.\n~~~\nmigration secret\n~~~\n",
+            false,
+            "none",
+        ),
+        (
+            "## The rules\nUse the full name.\n```\nsecret\n```\n",
+            false,
+            "none",
+        ),
+        (
+            "## The rules\nUse the full name.\n```\nsecret\n",
+            false,
+            "auth-security-secrets",
+        ),
+    ] {
+        fs::write(p.0.join("assignment"), text).unwrap();
+        let out = risk(
+            &p,
+            &["--files", "-", "--assignment", "assignment"],
+            "src/Formatter.php\ntests/Unit/FormatterTest.php\n",
+        );
+        assert_eq!(
+            out.contains("unclear-acceptance-criteria"),
+            unclear,
+            "{text}: {out}"
+        );
+        assert!(out.contains("forced=none\n"), "{text}: {out}");
+        let task = risk(&p, &["--assignment", "assignment"], "");
+        assert!(
+            task.contains(&format!("forced={force}\n")),
+            "{text}: {task}"
+        );
+    }
 }

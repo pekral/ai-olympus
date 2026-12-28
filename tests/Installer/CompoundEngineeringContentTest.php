@@ -92,7 +92,7 @@ test('the merge-risk refresh reads the classifier output from a file and compose
     )
         ->and($step)->toContain('ending in `> "$risk"`')
         ->and($step)->toContain('It reads `$risk` first and builds the heading, the Door line, and the Blast radius line itself')
-        ->and($step)->toContain('No `-v` value and no value from `classify-risk.sh` is ever part of a command text')
+        ->and($step)->toContain('No `-v` value and no value from `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk` is ever part of a command text')
         ->and($step)->toContain('Delete `$risk` and `$file.new` together with `$file`')
         ->and($pullRequest)->not->toContain('awk -v')
         ->and($pullRequest)->not->toContain('<Door line>')
@@ -162,11 +162,11 @@ test('the pull request body states the merge danger from the merge-risk script a
         ->and($pullRequest)->toContain('so the heading never reads `low` when the pull request opens.')
         ->and($pullRequest)->not->toContain('at most `medium`')
         ->and($pullRequest)->toContain('Read the `headRefOid` of the pull request.');
-    expect($pullRequest)->toContain('renders the output of `<commands>/_shared/classify-risk.sh --merge-risk` and never grades the change itself');
+    expect($pullRequest)->toContain('renders the output of `~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --merge-risk` and never grades the change itself');
     expect($pullRequest)->toContain('`one-way` when the script prints `rollback=costly`, `two-way` when it prints `rollback=cheap`');
     expect($pullRequest)->toContain('`**Blast radius:**` — the `tier=` value followed by every `signal=` name');
     expect($pullRequest)->toContain(
-        '| <commands>/_shared/classify-risk.sh --merge-risk --diff - --base "$BASE_SHA" --head "$HEAD_SHA" --assignment <file>',
+        '| ~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk --merge-risk --diff - --base "$BASE_SHA" --head "$HEAD_SHA" --assignment <file>',
     );
     expect($pullRequest)->toContain('`two-way` means only that the script found no rollback signal; it does not prove that a revert restores the state');
     expect($pullRequest)->toContain('The signals are the ones in the script header, *Merge-risk mode*');

@@ -188,8 +188,7 @@ test('the scan reads the one test definition of the classifier from the trusted 
         ->and($script)->toContain('never documentation')
         ->and($script)->toContain('\'scan: a stop before the verdict exits 7\'')
         ->and((new \Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', 'TEST_RE']))->mustRun()->getOutput())->toContain('(^|/)test[^/]*\.txt$|(^|/)conftest\.py$')
-        ->and(packageSource('commands/_shared/classify-risk.sh'))->toContain('! "$lowered" =~ $RUNNER_COLLECTED_RE ]]')
-        ->and(str_contains(packageSource('commands/_shared/classify-risk.sh'), 'FORMAT_RE=\''))->toBeFalse()
+        ->and($script)->toContain('"$HOME/.local/share/ai-olympus/bin/ai-agent-router" olympus-risk --files -')
         ->and(packageSource('skills/test-audit/references/test-integrity.md'))
         ->toContain('`~/.local/bin/ai-agent-policy manifest`, `~/.local/bin/ai-team vocabulary`, and `~/.local/bin/ai-test-checks junit`');
 });
