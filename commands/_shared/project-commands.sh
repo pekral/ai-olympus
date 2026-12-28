@@ -4,8 +4,8 @@
 # project-commands.sh — shared library: validate a project command and run it
 # without a shell, under the environment the project manifest declares.
 #
-# Sourced, not executed. `run-validation.sh`, `run-gate.sh`, and `verify-gate.sh`
-# all run commands an agent or a manifest names, and all three must refuse the
+# Sourced, not executed. `run-gate.sh` and `verify-gate.sh`
+# all run commands an agent or a manifest names, and both must refuse the
 # same things the same way. Before this library each would have carried its own
 # copy of the checks; a fix to one copy would not reach the others.
 #

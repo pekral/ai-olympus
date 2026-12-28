@@ -38,7 +38,7 @@ $merge-next-issue
 
 For a scheduler, invoke the matching non-interactive client from the repository root and lock below Git's common directory, so every worktree shares the same lock without requiring `.codex/run` to exist. Set the cron `PATH` or use the absolute path to the client executable. For example on Linux, put this in a small executable wrapper called by cron: `common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"; /usr/bin/flock -n "$common_dir/merge-next-issue.lock" /absolute/path/to/codex exec '$merge-next-issue' >> "$common_dir/merge-next-issue.log" 2>&1`. On macOS, use `lockf -k -s -t 0 "$common_dir/merge-next-issue.lock"` before the same client invocation. The workflow uses only the repository's existing GitHub authority; it does not request wider permissions.
 
-To prepare a batch, pass several references. The root session holds the `krang` role for every issue and runs one pipeline for each, each in its own git worktree, at most 3 at a time. A blocker on one issue never stops the others. The optional `--merge` flag merges each prepared pull request through `merge-github-pr` after it rebases onto the latest default branch. Every gate, install, and test command runs through `commands/_shared/run-gate.sh` (a validation manifest through `commands/_shared/run-validation.sh --exclusive`), so two worktrees never run a heavy job at the same time. The session publishes one aggregated report.
+To prepare a batch, pass several references. The root session holds the `krang` role for every issue and runs one pipeline for each, each in its own git worktree, at most 3 at a time. A blocker on one issue never stops the others. The optional `--merge` flag merges each prepared pull request through `merge-github-pr` after it rebases onto the latest default branch. Every gate, install, and test command runs through `commands/_shared/run-gate.sh` (a validation manifest through `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation --exclusive`), so two worktrees never run a heavy job at the same time. The session publishes one aggregated report.
 
 ```text
 # Claude Code
@@ -137,7 +137,7 @@ Every `krang` run classifies the task before it dispatches anything, using `~/.l
 
 | Stage | Helper | A model runs only when |
 |-------|--------|------------------------|
-| Validation | `run-validation.sh` | a check failed and needs interpreting, or the manifest was invalid or refused |
+| Validation | `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation` | a check failed and needs interpreting, or the manifest was invalid or refused |
 | Route planning | `~/.local/bin/ai-team route` | never — the plan is the tier's stage list |
 | Completion report | `~/.local/bin/ai-team render-report` | the audience needs real writing (announcement, changelog prose, a language the renderer does not carry) |
 

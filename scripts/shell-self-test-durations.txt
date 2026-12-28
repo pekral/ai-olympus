@@ -12,7 +12,6 @@
 59 commands/_shared/code-review-github/post-inline-review.sh failures
 56 commands/_shared/code-review-github/post-inline-review.sh posting
 54 commands/_shared/review-state.sh state
-50 commands/_shared/gate-lock.sh
 49 commands/_shared/review-state.sh known-surface
 44 commands/_shared/review-state.sh known-owners
 44 skills/laravel-public-files-audit/scripts/public-files-scan.sh fail-closed
@@ -24,9 +23,7 @@
 23 commands/_shared/run-gate.sh records
 23 skills/git-history-exposure-audit/scripts/history-scan.sh
 22 commands/_shared/run-gate.sh exclusive
-22 commands/_shared/run-validation.sh
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh config
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 13 commands/_shared/verify-gate.sh
-11 commands/_shared/run-fast-checks.sh
 8 commands/_shared/run-gate.sh manifest

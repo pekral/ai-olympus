@@ -16,7 +16,11 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-router",
         "0995f9d551e912a1b003615d1c4b961952e1e230",
     ),
-    ("ai-team", "2d1c7e22345bb9082891edb47f1a250f399cdc65"),
+    (
+        "ai-quality-gate",
+        "5a8b862c346fea6186e1edf50476ba1a66b494ef",
+    ),
+    ("ai-team", "fa2d4ee6150a4d62a68f222664fb6f316f102c65"),
     (
         "ai-agent-policy",
         "45e7954eeb4cbff8190513bb062f5cf32e637e45",
@@ -55,6 +59,7 @@ fn main() -> io::Result<()> {
             && !matches!(
                 name,
                 "ai-team"
+                    | "ai-quality-gate"
                     | "ai-agent-router"
                     | "ai-agent-metrics"
                     | "ai-agent-memory"
@@ -71,7 +76,11 @@ fn main() -> io::Result<()> {
         // Keep this source build separate from the release managed by ai-team.
         let install_root = if matches!(
             name,
-            "ai-agent-metrics" | "ai-agent-router" | "ai-agent-memory" | "ai-code-graph"
+            "ai-quality-gate"
+                | "ai-agent-metrics"
+                | "ai-agent-router"
+                | "ai-agent-memory"
+                | "ai-code-graph"
         ) {
             local.join("share/ai-olympus")
         } else {

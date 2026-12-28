@@ -268,7 +268,7 @@ test(
             ->and($skill)->toContain('The root session implements, reviews, and tests nothing.')
             ->and($skill)->toContain(
                 'Run every gate, dependency install, full test suite, and test run of the diff through '
-                . '`<commands>/_shared/run-gate.sh` or `<commands>/_shared/run-validation.sh --exclusive`.',
+                . '`<commands>/_shared/run-gate.sh` or `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation --exclusive`.',
             );
     },
 );

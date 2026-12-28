@@ -13,7 +13,6 @@ test('every deterministic orchestration helper is shipped, executable, and self-
     $packageDir = dirname(__DIR__, 2);
 
     $helpers = [
-        'run-validation',
         'memory-read',
         'run-gate',
         'verify-gate',
@@ -40,96 +39,6 @@ test('every deterministic orchestration helper is shipped, executable, and self-
     foreach ($helpers as $helper) {
         expect($selfTests)->toContain(' commands/_shared/' . $helper . '.sh');
     }
-});
-
-test('the validation manifest is executed without a shell and against an allow-list', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $runner = (string) file_get_contents($packageDir . '/commands/_shared/run-validation.sh');
-    // The command checks and the executor are shared with the gate scripts (issue #169), so the
-    // runner sources them rather than carrying its own copy.
-    $commands = (string) file_get_contents($packageDir . '/commands/_shared/project-commands.sh');
-
-    // The manifest is written by an agent whose context carries tracker text anyone can write. A
-    // manifest reaching a shell would be arbitrary code execution in the one step no human reviews.
-    expect($runner)->toContain('SECURITY — why the manifest is not a shell script');
-    expect($runner)->toContain('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project-commands.sh"');
-    expect($runner)->toContain('run_command "$command" "$log"');
-    expect($commands)->toContain('ai-agent-policy" project-command -- "$1"');
-    expect($commands)->toContain('parsed="$(validate_command "$command" 2>/dev/null)" || return 126');
-
-    // No shell: the command is split into argv and executed directly. Measured on the executable
-    // half only — the self-test below legitimately carries `/bin/sh -c uname` as a payload it is
-    // required to refuse, and a pin that matched it would fail on the very case it wants covered.
-    $executable = substr($runner, 0, (int) strpos($runner, 'self_test() {')) . $commands;
-    $code = (string) preg_replace('/^\s*#.*$/m', '', $executable);
-    expect($code)->not->toContain('eval ');
-    expect($code)->not->toContain('sh -c');
-    expect($code)->not->toContain('bash -c');
-    expect($code)->toContain('"${argv[@]}"');
-
-    // Each of these is a real injection shape the self-test is required to refuse.
-    foreach ([
-        'a chained command is refused',
-        'a piped command is refused',
-        'command substitution is refused',
-        'a backgrounded command is refused',
-        'a redirect is refused',
-        'a non-allow-listed executable is refused',
-        'rm is refused however it is spelled',
-        'an absolute path is refused',
-        'traversal out of the project is refused',
-        'a quoted argument is refused rather than mis-split',
-    ] as $label) {
-        expect($runner)->toContain('\'' . $label . '\'');
-    }
-
-    // A refused manifest must refuse the whole run, before anything executes: half-executed
-    // validation is a state nobody can act on.
-    expect($runner)->toContain('one bad command refuses the whole manifest');
-    expect($runner)->toContain('refusal happens before execution');
-});
-
-test('the validation runner extends its allow-list only from the default-branch project manifest', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $runner = (string) file_get_contents($packageDir . '/commands/_shared/run-validation.sh');
-    $commands = (string) file_get_contents($packageDir . '/commands/_shared/project-commands.sh');
-
-    expect($runner)->toContain('load_project_manifest || refuse "$PROJECT_REFUSAL"');
-    expect($commands)->toContain('reader="$HOME/.local/bin/ai-agent-policy"');
-    expect($commands)->toContain('"$reader" project-command');
-    expect(is_executable(TEST_AI_POLICY_BINARY))->toBeTrue();
-    expect($commands)->toContain('"$PROJECT_MANIFEST" | "$HOME/.local/bin/ai-agent-policy" project-command');
-
-    foreach ([
-        'a manifest executable runs with the manifest env',
-        'without the manifest env the same command fails',
-        'an executable only the working tree lists is refused',
-        'a manifest executable outside vendor/bin refuses the run',
-        'a manifest env that redirects PATH refuses the run',
-        'a manifest env value with a space refuses the run',
-        'a manifest env that injects git configuration refuses the run',
-    ] as $label) {
-        expect($runner)->toContain('\'' . $label . '\'');
-    }
-
-});
-
-test('the validation runner separates a pass, a failure, and an undeterminable scope', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $runner = (string) file_get_contents($packageDir . '/commands/_shared/run-validation.sh');
-
-    // The escalate verdict is the contract: it is the script, not the orchestrator's judgment, that
-    // decides whether a model is needed.
-    expect($runner)->toContain('"escalate"');
-    expect($runner)->toContain('\'a passing manifest passes\'');
-    expect($runner)->toContain('\'a failing command fails and escalates\'');
-
-    // An empty manifest must escalate, never pass: "nothing to run" and "I could not work out what
-    // to run" are indistinguishable to the reader, and the second is the dangerous one.
-    expect($runner)->toContain('\'an empty manifest is invalid, never a pass\'');
-    expect($runner)->toContain('validation scope could not be determined');
-
-    expect(substr_count($runner, '\'an uncreatable logs directory still reports\''))->toBe(1);
 });
 
 test('the route planner produces each tier plan deterministically', function (): void {
@@ -221,7 +130,7 @@ test('the deterministic helpers are mapped for Codex, not only for Claude Code',
 
     foreach (['krang', 'donatello', 'leonardo', 'raphael', 'april'] as $agent) {
         $toml = (string) file_get_contents($packageDir . '/codex/agents/' . $agent . '.toml');
-        expect($toml)->toContain('run-validation.sh');
+        expect($toml)->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation');
         // The shared machine gate record (issue #169) runs through the same helpers on Codex.
         expect(codexPackageHelper($toml, 'commands/_shared/run-gate.sh'))->toBe('.codex/commands/_shared/run-gate.sh');
         expect(codexPackageHelper($toml, 'commands/_shared/verify-gate.sh'))->toBe('.codex/commands/_shared/verify-gate.sh');

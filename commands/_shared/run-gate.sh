@@ -42,7 +42,7 @@
 #      live holder up to AI_OLYMPUS_GATE_LOCK_TIMEOUT seconds (default 3600, long enough for a
 #      full gate to finish ahead of it) and never fails fast. It says which lock and which holder
 #      it waits for (PID, project, command, start, resource). Each holder writes a heartbeat, and
-#      `gate-lock.sh` repairs a holder that is stuck, lock by lock.
+#      `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock` repairs a holder that is stuck, lock by lock.
 #   3. Refuses a tree with any uncommitted or untracked change, on both tiers.
 #   4. When a valid record for this tree and tier already exists — a run that
 #      finished while this one waited — takes its result over through the same
@@ -863,9 +863,9 @@ self_test_machine() {
   check 'two different projects share one lock and never overlap' \
     "$([[ "$first_code" -eq 0 && "$second_code" -eq 0 && "$spans" == 'span-start span-end span-start span-end ' && ! -e "$plain/.git/ai-olympus-gate.lock" && ! -e "$project/.git/ai-olympus-gate.lock" ]] && echo pass)"
 
-  # A targeted check is a heavy command too: run-validation.sh waits for a running gate.
+  # A targeted check is a heavy command too: ~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation waits for a running gate.
   local validator manifest_file="$tmp/targeted.json"
-  validator="$(dirname "$script")/run-validation.sh"
+  validator="$HOME/.local/share/ai-olympus/bin/ai-quality-gate"
   printf '{"head_sha":"%s","tests":["vendor/bin/gate-span"]}\n' "$(git -C "$project" rev-parse HEAD)" >"$manifest_file"
   : >"$GATE_SELFTEST_CALLS"
   export AI_OLYMPUS_GATE_LOCK_TIMEOUT=30
@@ -873,7 +873,7 @@ self_test_machine() {
   (cd "$plain" && GATE_SELFTEST_SLEEP=2 "$script" --exclusive --command 'vendor/bin/gate-span' >/dev/null 2>&1) &
   first=$!
   sleep 0.5
-  (cd "$project" && GATE_SELFTEST_SLEEP=2 "$validator" --manifest "$manifest_file" --logs "$tmp/targeted-logs" >/dev/null 2>&1) &
+  (cd "$project" && GATE_SELFTEST_SLEEP=2 "$validator" olympus-validation --manifest "$manifest_file" --logs "$tmp/targeted-logs" >/dev/null 2>&1) &
   second=$!
   wait "$first" || first_code=$?
   wait "$second" || second_code=$?
@@ -885,7 +885,7 @@ self_test_machine() {
   mkdir -p "$MLOCK"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\n' "$$" "$(gate_now)" "$(date +%s)" >"$MLOCK/holder"
   : >"$GATE_SELFTEST_CALLS"
-  code=0; (cd "$project" && "$validator" --manifest "$manifest_file" --logs "$tmp/targeted-logs" >"$tmp/targeted.out" 2>/dev/null) || code=$?
+  code=0; (cd "$project" && "$validator" olympus-validation --manifest "$manifest_file" --logs "$tmp/targeted-logs" >"$tmp/targeted.out" 2>/dev/null) || code=$?
   check 'a targeted check behind a live holder exits 6 as locked and runs nothing' \
     "$([[ "$code" -eq 6 && "$(gate_selftest_calls span-start)" -eq 0 && "$(jq -r .status "$tmp/targeted.out")" == locked ]] && echo pass)"
   rm -rf "$MLOCK"

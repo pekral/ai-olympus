@@ -41,12 +41,9 @@ test('the regression prover proves every acceptance scenario of the proof in its
 
 test('the prover and the record reader are part of the shell self-tests and the lock repair', function (): void {
     expect(packageSource('composer.json'))->toContain(
-        'skills/_shared/test-integrity.sh commands/_shared/gate-lock.sh',
+        'skills/_shared/test-integrity.sh commands/_shared/run-gate.sh',
     )
-        ->and(packageSource('commands/_shared/gate-lock.sh'))->toContain('"$wrapper" == test-integrity.sh ]] || return 1')
-        ->and(packageSource('commands/_shared/gate-lock.sh'))->toContain(
-            'check \'a stale heartbeat of test-integrity.sh reads as a stuck wrapper of this package\'',
-        )
+        ->and(packageSource('commands/_shared/gate-record.sh'))->toContain('ai-quality-gate" olympus-lock heartbeat')
         ->and(packageSource('rules/compound-engineering/concurrency.md'))
         ->toContain('`<skills>/_shared/test-integrity.sh prove` holds the `test-services` lock for its swap and both test runs.');
 });

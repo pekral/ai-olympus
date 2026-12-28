@@ -27,7 +27,7 @@ function gateExecutableCode(string $name): string
 }
 
 test('the gate scripts run every command as argv, never through a shell, and never flock', function (): void {
-    foreach (['run-gate.sh', 'verify-gate.sh', 'gate-record.sh', 'gate-lock.sh', 'project-commands.sh'] as $name) {
+    foreach (['run-gate.sh', 'verify-gate.sh', 'gate-record.sh', 'project-commands.sh'] as $name) {
         $code = gateExecutableCode($name);
 
         expect($code)->not->toContain('eval ');
@@ -320,7 +320,7 @@ test('every agent and skill in the issue table uses the gate scripts', function 
     expect($read('agents/donatello.md'))->toContain('The checks run as `<commands>/_shared/run-gate.sh --tier full --actor donatello`.');
     expect($read('agents/donatello.md'))->toContain(
         '`<commands>/_shared/run-gate.sh --exclusive` with `--resource cpu` for the `pr-gate` fixers before each push, '
-        . '`<commands>/_shared/run-fast-checks.sh`',
+        . '`~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`',
     );
     expect($read('agents/donatello.md'))->toContain('unless CI on the PR head is green and the push follows no rebase that resolved a conflict');
 
@@ -396,92 +396,8 @@ test('the commands of an exclusive run come only from trusted sources and the he
     expect((string) file_get_contents(dirname(__DIR__, 2) . '/skills/resolve-issue/references/quality-gates.md'))->toContain($provenance);
 });
 
-test('gate-lock self-test covers the heartbeat, the stuck holder, and the processes it may stop', function (): void {
-    $lock = gateScript('gate-lock.sh');
-
-    foreach ([
-        'status reports no lock as free',
-        'status names the holder: PID, project, command, start',
-        'a holder that keeps using CPU stays held past the stuck limit',
-        'repair leaves a holder that makes progress running',
-        'a holder with a stale heartbeat is stuck and status exits 11',
-        'a run of another project waits, names the holder, and exits 6 without running',
-        'repair without an audit ledger refuses and stops nothing',
-        'repair stops the process tree of a stuck holder and releases the lock',
-        'repair records the stop in the audit ledger',
-        'status reports a dead holder and exits 10',
-        'a dead holder is reclaimed, nothing is stopped, and the ledger names it',
-        'a holder that exited and was never reaped reads as dead',
-        'repair refuses to stop a process the wrapper did not start and keeps the lock',
-        'a recorded start time that differs from the live process is refused',
-        'a holder file without a process start is held and never stuck',
-        'repair leaves a holder of an older format alone',
-        'a heavy command started by the holder runs under its lock and does not wait for it',
-        'a held-by claim that names another process still waits for the lock',
-        'a command line that holds the wrapper name only as a substring is refused',
-        'a fresh lock without a holder file is unproven and repair leaves it',
-        'a lock without a holder file for over a minute is dead and status exits 10',
-        'repair removes a lock that has had no holder file for over a minute',
-        'a waiter does not reclaim a lock without a holder file',
-        'the holder file is written through a temporary file and a rename',
-        'a lock that repair cannot remove is reported as release-failed with exit 4 and a note',
-        'the ledger line names another project without its path or its command',
-        'repair with a read-only ledger exits 1 and leaves the lock in place',
-        'repair with a ledger in a directory it cannot write exits 1 and leaves the lock in place',
-        'a group- and other-writable machine directory loses those permissions',
-        'a symlinked machine directory is refused',
-        'repair whose audit append fails after the pre-check exits 5 and reports audit not written',
-        'a process whose start differs from the recorded one gets neither SIGTERM nor SIGKILL and is not reported stopped',
-        'status lists every lock and reports the worst one at the top level',
-        'repair releases the dead lock and leaves the live lock of another resource running',
-        'a holder of three locks that hangs makes each lock stuck, and status exits 11 and lists all three',
-        'repair stops the process tree of a stuck holder once and releases all three of its locks',
-        'the ledger names the lock whose holder repair stopped',
-        'a lock with a stale heartbeat is stuck',
-        'a lock whose run still waits for the rest of its set is held and never stuck',
-        'repair leaves a lock whose run still waits for the rest of its set alone',
-        'a process whose start equals the recorded one is stopped and reported',
-        'the children of a root whose start differs from the recorded one are not signalled',
-        'the children of a root whose start equals the recorded one are stopped with it',
-    ] as $label) {
-        expect(substr_count($lock, '\'' . $label . '\''))->toBe(1);
-    }
-
-    // The proof that a process is a wrapper this package started, before anything is stopped.
-    expect($lock)->toContain(
-        '[[ "$wrapper" == run-gate.sh || "$wrapper" == run-validation.sh || "$wrapper" == '
-        . 'run-fast-checks.sh || "$wrapper" == test-integrity.sh ]] || return 1',
-    );
-    expect($lock)->toContain('command="$(ps -o command= -p "$pid" 2>/dev/null || true)"');
-    expect($lock)->toContain('actual="$(gate_process_start "$pid")" || return 1');
-    // One copy of the process helpers, in the library every script sources.
-    expect($lock)->not->toContain('ps -o stat=');
-    expect($lock)->not->toContain('ps -o etime=');
-    expect($lock)->not->toContain('grep -c "^$1"');
-    expect(gateScript('run-gate.sh'))->not->toContain('grep -c "^$1"');
-    expect(gateScript('gate-record.sh'))->toContain('gate_pid_running()')->toContain('gate_same_start()')->toContain('gate_selftest_calls()');
-    // SIGTERM and SIGKILL reach only a process whose start time still equals the recorded one, and each
-    // descendant's start comes from the same listing as its PID.
-    expect($lock)
-        ->toContain("    if tree_member_alive \"\$entry\"; then\n      sent+=(\"\$entry\")\n      kill -TERM \"\${entry%%:*}\"")
-        ->toContain("    if tree_member_alive \"\$entry\"; then\n      kill -KILL \"\${entry%%:*}\"");
-    expect($lock)->not->toContain('starts+=("$(gate_process_start');
-    // One etime parser: gate_descendants prints the raw column and gate_etime_seconds converts it.
-    expect(gateScript('gate-record.sh'))->not->toContain('centis($4)')->toContain('ela[NR] = $4;');
-    expect($lock)->toContain('elapsed="$(gate_etime_seconds "$etime")" || continue');
-    // The wrapper's own start is checked after the listing, so the children of a reused root are not signalled.
-    expect($lock)->toContain("  if ! same_process \"\$root\" \"\$2\"; then\n    printf '[]\\n'\n    return 0\n  fi");
-    // A repair that stopped nothing does not report a stopped tree.
-    expect($lock)->toContain('[[ "$stopped" != \'[]\' ]] || effect=\'no process was stopped');
-    expect(gateScript('gate-record.sh'))->toContain('ps -A -o pid=,ppid=,time=,etime=');
-    expect($lock)->not->toContain('pkill');
-    expect($lock)->not->toContain('killall');
-    expect(gateScript('gate-record.sh'))->toContain('bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$@"');
-    expect($lock)
-        ->toContain('if ! audit_ledger_writable; then')
-        ->toContain('[[ "$code" -ne 0 || "$AUDIT_RESULT" != \'not written\' ]] || code=5');
-    expect($lock)->not->toMatch('/audit_line [^\n]*(project \$project|command: \$command)/');
-    expect(gateScript('gate-record.sh'))->toContain('chmod go-rwx "$base" 2>/dev/null || return 1');
+test('the gate delegates heartbeat reporting to the installed quality gate', function (): void {
+    expect(gateScript('gate-record.sh'))->toContain('"$HOME/.local/share/ai-olympus/bin/ai-quality-gate" olympus-lock heartbeat "$$" "$@"');
 });
 
 test('every heavy command runs under the machine lock and the rules name the wrapper', function (): void {
@@ -489,14 +405,9 @@ test('every heavy command runs under the machine lock and the rules name the wra
     $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
     $wrapper = 'commands/_shared/run-gate.sh --exclusive --command "<command>"';
 
-    // run-validation.sh takes the lock itself, and run-gate.sh --exclusive covers the rest.
-    expect($read('commands/_shared/run-validation.sh'))
-        ->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT"')
-        ->toContain('emit locked false "$GATE_REASON"');
-
     expect($read('commands/_shared/gate-record.sh'))->toContain('gate_lock_timeout() {')->toContain('gate_lock_enter() {');
 
-    foreach (['run-gate.sh', 'run-validation.sh'] as $caller) {
+    foreach (['run-gate.sh'] as $caller) {
         $executable = gateExecutableCode($caller);
         expect($executable)->not->toContain('AI_OLYMPUS_GATE_LOCK_TIMEOUT:-3600');
         expect($executable)->not->toContain('trap \'exit 130\' INT');
@@ -531,7 +442,7 @@ test('every heavy command runs under the machine lock and the rules name the wra
     expect($wrapper)->toContain('--exclusive');
 });
 
-test('krang checks the machine lock and repairs it only through gate-lock.sh', function (): void {
+test('krang checks the machine lock and repairs it only through ~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);
     $krang = $read('commands/_shared/krang-workflow.inc');
@@ -540,10 +451,10 @@ test('krang checks the machine lock and repairs it only through gate-lock.sh', f
     expect($krang)
         ->toContain('Check the machine lock once the brief and its `.audit` ledger exist')
         ->toContain('load `commands/_shared/orchestration/stale-lock-repair.inc`**')
-        ->toContain('run `<commands>/_shared/gate-lock.sh status|repair`');
+        ->toContain('run `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock status|repair`');
     expect($reference)
-        ->toContain('<commands>/_shared/gate-lock.sh status')
-        ->toContain('<commands>/_shared/gate-lock.sh repair --audit')
+        ->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock status')
+        ->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock repair --audit')
         ->toContain('never run `kill` or `pkill`')
         ->toContain('Blocked: the machine lock is held by a process this package did not start')
         ->toContain('never a pipe stage')
@@ -559,8 +470,7 @@ test('krang checks the machine lock and repairs it only through gate-lock.sh', f
     expect($read('skills/resolve-issue/references/quality-gates.md'))
         ->toContain('a handoff or a report carries them only inside a fenced `text` block');
     expect($read('skills/resolve-issue/references/quality-gates.md'))
-        ->toContain('every `run-validation.sh` call, and every `run-fast-checks.sh` call in a way');
-    expect($read('commands/_shared/run-validation.sh'))->toContain('"invalid" | "locked"');
+        ->toContain('every `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation` call, and every `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks` call in a way');
 
     $concurrency = $read('rules/compound-engineering/concurrency.md');
     expect($concurrency)
@@ -572,7 +482,7 @@ test('krang checks the machine lock and repairs it only through gate-lock.sh', f
 
     foreach ($tomls === false ? [] : $tomls as $toml) {
         expect(codexPackageHelper((string) file_get_contents($toml), 'commands/_shared/verify-gate.sh'))->toBe('.codex/commands/_shared/verify-gate.sh');
-        expect(codexPackageHelper((string) file_get_contents($toml), 'commands/_shared/gate-lock.sh'))->toBe('.codex/commands/_shared/gate-lock.sh');
+        expect((string) file_get_contents($toml))->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock');
         expect((string) file_get_contents($toml))->toContain('~/.local/bin/ai-team gate-context');
     }
 });
@@ -763,7 +673,7 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
     expect($recordCode)->toContain('units+=(cpu)');
     expect($recordCode)->toContain('parsed="$("$HOME/.local/bin/ai-team" github origin 2>/dev/null)" || return 0');
     expect($recordCode)->not->toContain('github\\.com');
-    expect(gateScript('gate-lock.sh'))
+    expect(gateScript('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock'))
         ->toContain('"status reports a dead $kind holder, names its resource, and exits 10"')
         ->toContain('"repair releases the lock of a dead $kind holder and the ledger names that lock"')
         ->toContain('for kind in checkout test-services cpu; do');
@@ -775,8 +685,8 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
     expect(gateExecutableCode('run-gate.sh'))
         ->toContain('gate_lock_enter "$timeout" test-services || status=$?')
         ->toContain('gate_lock_enter "$timeout" ${RESOURCES[@]+"${RESOURCES[@]}"} || status=$?');
-    expect(gateExecutableCode('run-validation.sh'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" "${resources[@]}" || lock_status=$?');
-    expect(gateExecutableCode('run-fast-checks.sh'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" || lock_status=$?');
+    expect(gateExecutableCode('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" "${resources[@]}" || lock_status=$?');
+    expect(gateExecutableCode('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks'))->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT" || lock_status=$?');
     expect($read('skills/_shared/test-integrity.sh'))->toContain('gate_lock_acquire "$GATE_LOCK_TIMEOUT" test-services || status=$?');
 
     // The headers and the texts the issue names.
@@ -784,7 +694,7 @@ test('the gate locks are one lock per resource, taken in the fixed order, and ev
         ->toContain('run-gate.sh --exclusive [--resource <name>]... --command "<command>"')
         ->toContain('A run that uses several takes their locks in this order: checkout, then test-services,')
         ->toContain('command that declares no resource takes the machine-wide lock,');
-    expect(gateScript('gate-lock.sh'))
+    expect(gateScript('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock'))
         ->toContain('A run that declares several resources takes their locks in this order: checkout, then')
         ->toContain('Every lock has its own holder file,')
         ->toContain('#   resource is machine, checkout, test-services, or `cpu slot <n>`.');

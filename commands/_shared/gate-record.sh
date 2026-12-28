@@ -45,7 +45,7 @@
 #                                   (slot n of the CPU-only semaphore). The holder file names
 #                                   the PID, the process start, the wrapper, the project, and
 #                                   the command; `heartbeat` records the last progress of the
-#                                   holder. `gate-lock.sh` reads and repairs every one.
+#                                   holder. `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock` reads and repairs every one.
 #   <evidence> is the manifest `gate-evidence`, default `.claude/run/gates`. It
 #   must be relative, git-ignored, free of tracked files, and free of symlinks.
 #   A file name is built only from the tree `git rev-parse` returned and the
@@ -799,7 +799,7 @@ gate_heartbeat_age() {
 # A lock directory with no readable holder for more than one minute: its run was killed between
 # the `mkdir` and the holder file. The one-minute rule is the one gate_reclaim_is_stale applies to
 # a reclaim directory. A waiter never acts on it (the main lock stays live for a waiter, as before);
-# only `gate-lock.sh repair` does.
+# only `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock repair` does.
 gate_lock_headless_aged() {
   local dir="${1:-$GATE_LOCK}"
   [[ -d "$dir" && ! -L "$dir" ]] || return 1
@@ -1123,7 +1123,7 @@ gate_lock_inherit() {
 # excludes every other lock, exactly as the single lock did before.
 # A caller waits for a live holder up to <timeout> seconds. While it waits, it says so and names the
 # lock and its holder. A holder that shows no progress is reported and never reclaimed here: its
-# process is alive, so only `gate-lock.sh repair` may stop it.
+# process is alive, so only `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock repair` may stop it.
 #   returns 6 when a live holder keeps a lock past the timeout (this run then holds none)
 gate_lock_acquire() {
   local timeout="$1" waited=0 status dir kind chain=
@@ -1170,7 +1170,7 @@ gate_lock_acquire() {
     esac
     if [[ "$waited" -ge "$timeout" ]]; then
       GATE_REASON="locked: the $(gate_lock_noun "$GATE_BLOCKER") is held by $(gate_lock_describe "$GATE_BLOCKER") — it was not reclaimed because its holder is alive or unproven dead"
-      [[ "$(gate_lock_state "$GATE_BLOCKER")" != stuck ]] || GATE_REASON="$GATE_REASON; the holder shows no progress — krang repairs it with gate-lock.sh repair"
+      [[ "$(gate_lock_state "$GATE_BLOCKER")" != stuck ]] || GATE_REASON="$GATE_REASON; the holder shows no progress — krang repairs it with ~/.local/share/ai-olympus/bin/ai-quality-gate olympus-lock repair"
       gate_lock_release_all
       return 6
     fi
@@ -1224,7 +1224,7 @@ gate_lock_timeout() {
   return 1
 }
 
-# The one entry into the locks of run-gate.sh, run-validation.sh, and run-fast-checks.sh: the cleanup
+# The shell entry into the shared locks of run-gate.sh and ai-quality-gate: the cleanup
 # traps that release the locks however the script ends, then the wait for them. The arguments after
 # the timeout are the resources the command declares; none means the machine-wide lock.
 #   returns what gate_lock_acquire returns
@@ -1239,7 +1239,7 @@ gate_lock_enter() {
 # that the work of a second reporter never reads as progress of the command. It stays silent, holds
 # none of the caller's descriptors, and ends when the holder does.
 gate_heartbeat_start() {
-  bash "$GATE_LIB_DIR/gate-lock.sh" heartbeat "$$" "$@" </dev/null >/dev/null 2>&1 &
+  "$HOME/.local/share/ai-olympus/bin/ai-quality-gate" olympus-lock heartbeat "$$" "$@" </dev/null >/dev/null 2>&1 &
   GATE_HEARTBEAT_PIDS+=("$!")
 }
 

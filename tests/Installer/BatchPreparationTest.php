@@ -165,27 +165,22 @@ test('every brief carries the complete gate-serialisation block and names only t
 
 test('the root session runs a manifest file under the lock and never types a manifest command into a shell line', function (): void {
     $batch = packageSource('commands/_shared/orchestration/batch-preparation.inc');
-    $runner = packageSource('commands/_shared/run-validation.sh');
 
-    expect($batch)->toContain('`( cd <worktree> && <shared tree>/<commands>/_shared/run-validation.sh --manifest <file> --exclusive )`')
+    expect($batch)->toContain('`( cd <worktree> && ~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation --manifest <file> --exclusive )`')
         ->and($batch)->toContain('`git -C <the unit worktree> rev-parse HEAD` prints the same SHA')
-        ->and($batch)->toContain('Run it from inside the unit worktree, by the absolute path of the script in the shared tree, in a subshell:')
+        ->and($batch)->toContain('Run it from inside the unit worktree, in a subshell:')
         ->and($batch)->toContain('The subshell leaves the working directory of the root session in the shared tree.')
         ->and($batch)->toContain('The manifest then tests the unit head and never the checkout of the shared tree.')
         ->and($batch)->toContain('The root session never types, copies, or interpolates a manifest command into a shell line.')
         ->and($batch)->toContain('A command that carries `$(`, a backtick, or another shell metacharacter is refused as `invalid`, and nothing runs.')
-        ->and($batch)->toContain('<the shared tree>/<commands>/_shared/run-validation.sh --manifest <the manifest file of the unit> --exclusive )`.')
+        ->and($batch)->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation --manifest <the manifest file of the unit> --exclusive )`.')
         ->and($batch)->not->toContain('`cd <the unit worktree> &&')
         ->and($batch)->toContain('Exit `6` (the lock wait ran out) is `Blocked`.')
         ->and($batch)->toContain('Dispatch `donatello` in *Fast scoped validation mode* only on exit `3` or `4`')
         ->and($batch)->not->toContain('commands/_shared/run-gate.sh --exclusive --command "<command>"` for the commands of a validation manifest')
         ->and($batch)->not->toContain('one command at a time, as `<commands>/_shared/run-gate.sh --exclusive');
 
-    // The runner owns the lock, takes it after the validation, and shares the one gate lock with run-gate.sh.
-    expect($runner)->toContain('--exclusive)')
-        ->and($runner)->toContain('gate_lock_enter "$GATE_LOCK_TIMEOUT"')
-        ->and($runner)->toContain('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gate-record.sh"')
-        ->and(packageSource('commands/_shared/run-gate.sh'))->toContain('gate_lock_enter "$timeout"');
+    expect(packageSource('commands/_shared/run-gate.sh'))->toContain('gate_lock_enter "$timeout"');
 });
 
 test('a manifest command with command substitution is refused as invalid under --exclusive and never runs', function (): void {
@@ -202,7 +197,7 @@ test('a manifest command with command substitution is refused as invalid under -
 
     $lockDir = $project . '/machine';
     $process = new Process(
-        ['bash', dirname(__DIR__, 2) . '/commands/_shared/run-validation.sh', '--manifest', $project . '/manifest.json', '--exclusive'],
+        [(string) getenv('HOME') . '/.local/share/ai-olympus/bin/ai-quality-gate', 'olympus-validation', '--manifest', $project . '/manifest.json', '--exclusive'],
         $project,
         ['AI_OLYMPUS_LOCK_DIR' => $lockDir],
     );

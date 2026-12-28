@@ -710,7 +710,7 @@ test(
         // Validation is deterministic work — run the commands, read the exit codes — so it no longer
         // costs an agent session. The runner returns an explicit escalate verdict, and that verdict,
         // not the orchestrator's judgment, is what buys an LLM.
-        expect($krang)->toContain('<commands>/_shared/run-validation.sh');
+        expect($krang)->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation');
         expect($krang)->toContain('**Dispatch `donatello` only when the runner escalates**');
         expect($krang)->toContain('a green run needs no session at all');
         expect($krang)->toContain('A `passed` verdict closes the stage with no dispatch.');

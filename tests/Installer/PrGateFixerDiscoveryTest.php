@@ -72,9 +72,7 @@ test('krang discovers the fixers once, proposes the key through one pull request
 
 test('claude code and codex both carry the pr-gate rule', function (): void {
     expect(packageSource('commands/_shared/krang-workflow.inc'))->toContain('~/.local/bin/ai-team queue order');
-    expect(codexPackageHelper(packageSource('codex/agents/krang.toml'), 'commands/_shared/run-validation.sh'))->toBe(
-        '.codex/commands/_shared/run-validation.sh',
-    );
+    expect(packageSource('codex/agents/krang.toml'))->toContain('~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation');
     $donatello = packageSource('agents/donatello.md');
     expect($donatello)
         ->toContain('Before each push, run the `pr-gate` fixers on every repository: read the key with `~/.local/bin/ai-agent-policy manifest`')
