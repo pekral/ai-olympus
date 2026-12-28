@@ -8,7 +8,7 @@ body {
     --preview-border: #28404c;
     --preview-muted: #acc0cb;
 }
-body[data-theme='light'] {
+body:has(#preview-theme option[value='light']:checked) {
     color: #132a38;
     background: #edf4f5;
     --preview-panel: #ffffff;
@@ -19,7 +19,7 @@ body[data-theme='light'] {
 main { max-width: 1176px; padding: 56px 32px 28px; margin: 0 auto; }
 .page-header { margin-bottom: 32px; }
 .eyebrow { margin: 0 0 16px; color: #2dd4bf; font-size: 11px; letter-spacing: .15em; font-weight: 700; }
-body[data-theme='light'] .eyebrow { color: #087569; }
+body:has(#preview-theme option[value='light']:checked) .eyebrow { color: #087569; }
 .eyebrow span { margin-right: 8px; }
 h1 { margin: 0; font-size: clamp(30px, 5vw, 46px); line-height: 1.15; letter-spacing: -.045em; }
 .introduction { color: var(--preview-muted); font-size: 15px; line-height: 1.7; margin: 16px 0 0; }
@@ -64,4 +64,24 @@ a { color: inherit; text-underline-offset: 3px; }
     .preview-controls { gap: 12px; padding: 14px; }
     .control { width: 100%; justify-content: space-between; }
     .agent-description { min-height: 0; }
+}
+
+[data-label], .paused,
+body:has(#pause-motion:checked) .automatic,
+body:has(#agent-state option[value='idle']:checked) .ai-agent-bubble {
+    display: none;
+}
+
+body:has(#agent-state option[value='idle']:checked) [data-label='idle'],
+body:has(#agent-state option[value='queued']:checked) [data-label='queued'],
+body:has(#agent-state option[value='thinking']:checked) [data-label='thinking'],
+body:has(#agent-state option[value='working']:checked) [data-label='working'],
+body:has(#agent-state option[value='responding']:checked) [data-label='responding'],
+body:has(#pause-motion:checked) .paused {
+    display: inline;
+}
+
+body:has(#agent-state option:is([value='idle'], [value='queued']):checked) :is(.ai-agent-avatar, .ai-agent-bubble > span),
+body:has(#pause-motion:checked) :is(.ai-agent-avatar, .ai-agent-bubble > span) {
+    animation: none;
 }
