@@ -1299,7 +1299,7 @@ cmd_post() {
       ((.tracked_security_gaps // [])[] | ["tracked-old:" + .severity, .fix] | @tsv)' "$walk_file" | LC_ALL=C sort)" \
       || die 1 'invalid walkthrough decision rows'
     [[ "$actual_decisions" == "$expected_decisions" ]] || die 1 'the displayed review decisions differ from the hidden record'
-    "$HERE/../review-state.sh" known --state "$decision_state" --verify \
+    "$ENGINE" review-state known --skills "$SKILL_ROOT" --state "$decision_state" --verify \
       --pr "https://github.com/$NWO/pull/$NUMBER" --head "$commit" --record "$TMP_ROOT/meta.md" >"$TMP_ROOT/verified-decisions.json" \
       || die 1 'the review decisions could not be verified against the current pulled head'
     jq -e --slurpfile verified "$TMP_ROOT/verified-decisions.json" '
@@ -1752,7 +1752,7 @@ MD
       {finding_id:$id,severity:"Moderate",title:"Copied step",path:"src/A.php",line:10,problem:"Two lookups.",impact:"The lookup repeats.",fix:"Reuse the value.",evidence:"logic-trace — the step is copied.",
        raised_by:$origin,splinter_provenance:$origin,security_assessment:"not-met",s1:{result:"not-met",evidence:$e},
        s2:{result:"not-met",evidence:"No protected resource is read."},s3:{result:"not-met",evidence:"No external input reaches the lookup."},disposition:$filed}')"
-    local typed_repo="$tmp/typed-repo-$origin" typed_state='.claude/run/typed.json' typed_helper="$HERE/../review-state.sh"
+    local typed_repo="$tmp/typed-repo-$origin" typed_state='.claude/run/typed.json'
     mkdir -p "$typed_repo/.claude/run"
     git -C "$typed_repo" init -q
     printf '%s\n' '{"name":"o/r","extra":{"ai-olympus":{"review":{"max-iterations":1}}}}' >"$typed_repo/composer.json"
@@ -1762,12 +1762,12 @@ MD
     git -C "$typed_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
     (
       cd "$typed_repo"
-      local -a typed_command=(env "PATH=$bin:$PATH" GH_PRIVATE=true "$typed_helper")
+      local -a typed_command=(env "PATH=$bin:$PATH" GH_PRIVATE=true "$ENGINE" review-state)
       "${typed_command[@]}" init --state "$typed_state" --repo o/r --pr 7 >/dev/null
       sed '/^- \*\*Filed disposition:/,$d' "$tmp/typed-meta.md" >"$tmp/before-filing.md"
-      "${typed_command[@]}" record --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
+      "${typed_command[@]}" record --skills "$SKILL_ROOT" --state "$typed_state" --input "$tmp/before-filing.md" >/dev/null
       "${typed_command[@]}" defer --state "$typed_state" --finding "$typed_id" --url https://github.com/o/r/issues/8 --reason 'The filed issue tracks the second lookup.' >/dev/null
-      "${typed_command[@]}" known --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
+      "${typed_command[@]}" known --skills "$SKILL_ROOT" --state "$typed_state" --verify --pr https://github.com/o/r/pull/7 --head "$sha" >"$tmp/typed-verified.json"
     )
     POST_CWD="$typed_repo" POST_STATE="$typed_state" META_FILE="$tmp/typed-meta.md" run_post "[$f_typed]"
     [[ "$rc" == 0 ]]
@@ -2086,7 +2086,7 @@ Outside the diff.
     WALK_FILE="$tmp/walk-bad.json" run_post "[$f_in]"
     check "an invalid security known point is refused: ${kbad:0:70}" "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'known_points' "$tmp/stderr" && echo yes || echo no)"
   done
-  jq -c '.known_points[0].covers = "The review-state.sh script marks it as known."' "$tmp/walk-known.json" >"$tmp/walk-known-tool.json"
+  jq -c '.known_points[0].covers = "The verify-gate.sh script marks it as known."' "$tmp/walk-known.json" >"$tmp/walk-known-tool.json"
   WALK_FILE="$tmp/walk-known-tool.json" run_post '[]'
   check 'a known point that names the package tooling is refused' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'package tooling' "$tmp/stderr" && echo yes || echo no)"
 
@@ -2562,13 +2562,13 @@ STUB
   check 'an entry on a changed line that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling commands/_shared/run-gate.sh' "$tmp/stderr" && echo yes || echo no)"
   run_post "[{\"finding_id\":\"$id1\",\"severity\":\"Critical\",\"title\":\"t\",\"path\":\"src/A.php\",\"line\":11,\"problem\":\"Coverage ran through \`commands/_shared/run-gate.sh\`.\",\"impact\":\"i\",\"fix\":\"f\"}]"
   check 'a package path in a code span, whose content is entity-encoded, is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling commands/_shared/run-gate.sh' "$tmp/stderr" && echo yes || echo no)"
-  run_post "[{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"t\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"The state of review-state.sh is wrong.\",\"impact\":\"i\",\"fix\":\"f\"}]"
-  check 'an Actionable comments entry that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling review-state.sh' "$tmp/stderr" && echo yes || echo no)"
+  run_post "[{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"t\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"The state of verify-gate.sh is wrong.\",\"impact\":\"i\",\"fix\":\"f\"}]"
+  check 'an Actionable comments entry that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling verify-gate.sh' "$tmp/stderr" && echo yes || echo no)"
   run_post "[{\"finding_id\":\"$id2\",\"severity\":\"Moderate\",\"title\":\"t\",\"path\":\"src/A.php\",\"line\":100,\"problem\":\"p\",\"impact\":\"i\",\"fix\":\"Run run-gate.sh again.\"}]"
   check 'a Fix sentence that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling run-gate.sh' "$tmp/stderr" && echo yes || echo no)"
-  printf '{"tldr":"t","description":"The change reruns review-state.sh.","areas":[{"layer":"L","files":["src/A.php"],"summary":"s"}],"effort":{"level":2,"minutes":10},"change_type":"Chore"}' >"$tmp/walk-tool.json"
+  printf '{"tldr":"t","description":"The change reruns verify-gate.sh.","areas":[{"layer":"L","files":["src/A.php"],"summary":"s"}],"effort":{"level":2,"minutes":10},"change_type":"Chore"}' >"$tmp/walk-tool.json"
   WALK_FILE="$tmp/walk-tool.json" run_post '[]'
-  check 'a Walkthrough that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling review-state.sh' "$tmp/stderr" && echo yes || echo no)"
+  check 'a Walkthrough that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling verify-gate.sh' "$tmp/stderr" && echo yes || echo no)"
   sed 's/The change adds a sign-in path/The change reruns run-gate.sh and adds a sign-in path/' "$tmp/meta.md" >"$tmp/meta-risk-tool.md"
   META_FILE="$tmp/meta-risk-tool.md" run_post '[]'
   check 'a Merge Risk sentence that names a package script is refused and nothing is posted' "$([[ $rc -eq 1 && ! -s "$tmp/review.calls" ]] && grep -q 'names the package tooling run-gate.sh' "$tmp/stderr" && echo yes || echo no)"
@@ -2997,7 +2997,7 @@ REPORT
     "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && grep -q "finding $shot_id: a behavioral claim requires an executed reproducer" "$tmp/stderr" && echo yes || echo no)"
   META_FILE="$tmp/meta-bad.md" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$f_shot_a]"
   check 'a refused record (exit 1) uploads nothing' "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
-  META_FILE="$tmp/meta-markup.md" GH_TREE_FILE="$tmp/tree.package" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$(jq -c '.title = "Uses review-state.sh"' <<<"$f_shot_a")]"
+  META_FILE="$tmp/meta-markup.md" GH_TREE_FILE="$tmp/tree.package" POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" run_post "[$(jq -c '.title = "Uses verify-gate.sh"' <<<"$f_shot_a")]"
   check 'a refused visible text (exit 1) uploads nothing' "$([[ $rc -eq 1 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"
   POST_CWD="$shotrepo" run_post "[$f_shot_a]"
   check 'a review without a manifest makes no upload call' "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" ]] && echo yes || echo no)"

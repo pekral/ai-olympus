@@ -70,7 +70,7 @@ printf '#[ignore]\nfn exercise() {}\n' > tests/example.rs
 git commit -qam ignored
 assert_ignored_test() {
   local code=0
-  bash "$root/skills/_shared/test-integrity.sh" scan --base "$base" --head "$(git rev-parse HEAD)" > "$work/scan" || code=$?
+  "$HOME/.local/bin/ai-test-checks" olympus-scan --base "$base" --head "$(git rev-parse HEAD)" > "$work/scan" || code=$?
   [[ "$code" == 5 ]]
   grep -Fx $'candidate\ttest-skipped\ttests/example.rs\t1' "$work/scan"
 }

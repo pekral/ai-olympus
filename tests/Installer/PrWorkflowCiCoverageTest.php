@@ -90,7 +90,6 @@ test('the complete check retains each native shell self-test owner once', functi
 
     expect($composer['scripts']['check'])->toContain('@shell-self-tests')
         ->and(array_count_values($scripts))->toMatchArray([
-            'skills/_shared/test-integrity.sh' => 1,
             'commands/_shared/code-review-github/post-inline-review.sh' => 1,
         ])
         ->and(packageSource('tests/Installer/agent-policy-parity.sh'))->toContain('"$SELF" self-test');

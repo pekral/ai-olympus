@@ -433,7 +433,7 @@ fn commands_and_skills_use_the_same_distribution() {
     );
     let refused = resolve(&[
         "command-helper",
-        "skills/_shared/test-integrity.sh",
+        "skills/security-audit/SKILL.md",
         "../_shared/run-gate.sh",
     ]);
     assert_eq!(refused.status.code(), Some(1));
@@ -1625,7 +1625,6 @@ fn split_test_scripts_select_only_known_parts_before_setup() {
             "commands/_shared/code-review-github/post-inline-review.sh",
             "posting",
         ),
-        ("commands/_shared/review-state.sh", "state"),
         ("commands/_shared/run-gate.sh", "records"),
         (
             "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
@@ -4915,7 +4914,7 @@ fn native_preview_rejects_bad_arguments_and_empty_input_before_launch() {
 }
 
 #[test]
-fn native_scan_uses_the_same_signals_as_the_review_adapter() {
+fn native_scan_reports_removed_assertions_and_skips_without_exposing_code() {
     let root = std::env::temp_dir().join(format!("olympus-scan-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let p = Project(root);
@@ -4935,32 +4934,15 @@ fn native_scan_uses_the_same_signals_as_the_review_adapter() {
     };
     let base = commit("fn example(){\n    assert(private_data);\n}\n// Binary files a and b differ\n");
     let head = commit("#[ignore]\nfn example(){\n}\n");
-    let adapter = fs::canonicalize("skills/_shared/test-integrity.sh").unwrap();
     for strict in [false, true] {
-        let run = |native: bool| {
-            let mut c = if native {
-                let mut cmd = Command::new(
-                    std::env::home_dir()
-                        .unwrap()
-                        .join(".local/bin/ai-test-checks"),
-                );
-                cmd.arg("olympus-scan");
-                cmd
-            } else {
-                let mut cmd = Command::new("bash");
-                cmd.arg(&adapter).arg("scan");
-                cmd
-            };
-            c.current_dir(&p.0).args(["--base", &base, "--head", &head]);
-            if strict {
-                c.arg("--without-review");
-            }
-            let out = c.output().unwrap();
-            assert_eq!(out.status.code(), Some(5), "{out:?}");
-            String::from_utf8(out.stdout).unwrap()
-        };
-        let text = run(true);
-        assert_eq!(text, run(false));
+        let mut c = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-test-checks"));
+        c.current_dir(&p.0).args(["olympus-scan", "--base", &base, "--head", &head]);
+        if strict {
+            c.arg("--without-review");
+        }
+        let out = c.output().unwrap();
+        assert_eq!(out.status.code(), Some(5), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
         assert!(text.contains("assertion-changed\ttests/order.rs\t2"));
         assert!(text.contains("test-skipped\ttests/order.rs\t1"));
         assert_eq!(text.contains("check-path-changed"), strict);
@@ -6187,4 +6169,192 @@ fn machine_lock_blocks_validation_and_fast_checks_and_repair_needs_an_audit() {
     quality(&p, &["olympus-lock", "repair"], 1);
     assert!(path.exists());
     assert!(!p.0.join("logs/tests.log").exists());
+}
+
+#[test]
+fn regression_record_matches_both_revisions_and_rejects_a_passing_base() {
+    let p = risk_project("proof");
+    for dir in ["vendor/bin", "src", "tests"] {
+        fs::create_dir_all(p.0.join(dir)).unwrap();
+    }
+    fs::write(p.0.join(".gitignore"), "/vendor/\n/.claude/run/\n/locks/\n").unwrap();
+    fs::write(p.0.join("composer.json"), "{}").unwrap();
+    let commit = |state: &str| {
+        fs::write(p.0.join("src/calc.txt"), state).unwrap();
+        fs::write(p.0.join("tests/CalcTest.php"), format!("it adds {state}")).unwrap();
+        p.git(&["add", "-A"]);
+        p.git(&["commit", "-qm", state]);
+        let sha = Command::new("git")
+            .current_dir(&p.0)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(sha.status.success());
+        String::from_utf8(sha.stdout).unwrap().trim().to_owned()
+    };
+    let base = commit("broken");
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    p.git(&["checkout", "-qb", "fix"]);
+    let head = commit("fixed");
+    fs::write(p.0.join("vendor/runner.rs"),r##"
+fn main() {
+    let path=std::env::args().skip_while(|x|x!="--log-junit").nth(1).unwrap();
+    let pass=std::fs::read_to_string("src/calc.txt").unwrap()=="fixed" || std::path::Path::new("vendor/always").exists();
+    let failure=if pass {""} else {r#"<failure type="x">it addsexpected fixed, got broken</failure>"#};
+    std::fs::write(path,format!(r#"<testsuites><testsuite name="t"><testcase name="it adds" file="tests/CalcTest.php::it adds">{failure}</testcase></testsuite></testsuites>"#)).unwrap();
+    if !pass {std::process::exit(1);}
+}
+"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .current_dir(&p.0)
+            .args(["vendor/runner.rs", "-o", "vendor/bin/pest"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let run = |args: &[&str], code: i32| {
+        let result = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-test-checks"),
+        )
+        .current_dir(&p.0)
+        .env("AI_OLYMPUS_LOCK_DIR", p.0.join("locks"))
+        .env_remove("AI_OLYMPUS_LOCK_HELD_BY")
+        .env_remove("AUDIT_TRAIL_FILE")
+        .args(args)
+        .output()
+        .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    for (code, verdict) in [(0, "proven"), (11, "refuted")] {
+        if code == 11 {
+            fs::write(p.0.join("vendor/always"), "").unwrap();
+        }
+        let out = run(
+            &[
+                "olympus-prove",
+                "--command",
+                "vendor/bin/pest",
+                "--test",
+                "tests/CalcTest.php::it adds",
+            ],
+            code,
+        );
+        let path = out
+            .lines()
+            .find_map(|line| line.strip_prefix("record="))
+            .unwrap();
+        let checked = run(
+            &[
+                "olympus-verify",
+                "--record",
+                path,
+                "--base",
+                &base,
+                "--head",
+                &head,
+            ],
+            code,
+        );
+        assert!(
+            checked
+                .trim_end()
+                .ends_with(&format!("verify-verdict={verdict}")),
+            "{checked}"
+        );
+        p.git(&["diff", "--exit-code", "HEAD"]);
+        assert_eq!(
+            fs::read_to_string(p.0.join("src/calc.txt")).unwrap(),
+            "fixed"
+        );
+    }
+}
+
+#[test]
+fn review_state_resumes_only_for_the_initial_repository_and_pull_request() {
+    let p = risk_project("review-state");
+    fs::create_dir_all(p.0.join(".claude/run")).unwrap();
+    let path = ".claude/run/review.json";
+    let init = |repo: &str, pr: &str| {
+        Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .current_dir(&p.0)
+        .args([
+            "review-state",
+            "init",
+            "--state",
+            path,
+            "--repo",
+            repo,
+            "--pr",
+            pr,
+        ])
+        .output()
+        .unwrap()
+    };
+    let first = init("fixture/project", "7");
+    assert!(first.status.success(), "{first:?}");
+    assert!(
+        String::from_utf8(first.stdout)
+            .unwrap()
+            .contains("\"resumed\":false")
+    );
+    let before = fs::read(p.0.join(path)).unwrap();
+    for (repo, pr) in [("fixture/other", "7"), ("fixture/project", "8")] {
+        assert!(!init(repo, pr).status.success());
+        assert_eq!(fs::read(p.0.join(path)).unwrap(), before);
+    }
+    let second = init("fixture/project", "7");
+    assert!(second.status.success(), "{second:?}");
+    assert!(
+        String::from_utf8(second.stdout)
+            .unwrap()
+            .contains("\"resumed\":true")
+    );
+    fs::write(p.0.join(path), "{").unwrap();
+    assert!(!init("fixture/project", "7").status.success());
+    assert_eq!(fs::read(p.0.join(path)).unwrap(), b"{");
+}
+
+#[test]
+fn audit_inventory_rejects_duplicate_ids_before_work_begins() {
+    let p = risk_project("audit-inventory");
+    let schemas = fs::canonicalize("skills/security-audit/schemas").unwrap();
+    fs::write(p.0.join(".gitignore"), "/runs/\n").unwrap();
+    fs::create_dir(p.0.join("runs")).unwrap();
+    let unit = r#"{"coverage_id":"C1","surface":"ci_deploy","boundary":"repository_to_ci_runner","subsystem":"Docs build","attack_class":"wildcard","paths":["docs"],"status":"queued","agent":null,"findings":[]}"#;
+    for (entries, code) in [(unit.to_owned(), 0), (format!("{unit},{unit}"), 3)] {
+        let ledger =
+            format!(r#"{{"schema_version":3,"base_run":null,"entries":[{entries}],"waves":[]}}"#);
+        fs::write(p.0.join("runs/coverage-ledger.json"), ledger).unwrap();
+        let out = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-agent-policy"),
+        )
+        .current_dir(&p.0)
+        .args(["audit-artifacts", "inventory", "--schemas"])
+        .arg(&schemas)
+        .arg("runs")
+        .output()
+        .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        let msg = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            msg.contains("a coverage_id appears more than once"),
+            code == 3
+        );
+        assert_eq!(msg.contains("\"valid\":true"), code == 0);
+    }
 }

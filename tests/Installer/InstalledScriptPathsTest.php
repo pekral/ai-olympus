@@ -178,7 +178,7 @@ test('no shipped text starts a command with a bare skills/_shared or commands/_s
 test('the guard recognises a bare command and lets the path forms of the package source layout pass', function (): void {
     $command = installedScriptPathsCommandPattern();
 
-    expect(preg_match($command, 'skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'skills/_shared/example.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'commands/_shared/run-gate.sh --exclusive --command "<command>"'))->toBe(1);
     expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/gate-lock.sh status'))->toBe(1);
     expect(preg_match($command, 'x=$(commands/_shared/state-path.sh --key a)'))->toBe(1);
@@ -187,13 +187,13 @@ test('the guard recognises a bare command and lets the path forms of the package
     expect(preg_match($command, 'git show "${TIP:?}:commands/_shared/read-manifest.sh"'))->toBe(0);
     expect(preg_match($command, 'commands/_shared/read-manifest.sh skills/_shared/branch-worktree.sh'))->toBe(0);
     expect(preg_match($command, 'commands/_shared/krang-workflow.inc'))->toBe(0);
-    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
-    expect(preg_match($command, 'bash skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/example.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'bash skills/_shared/example.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'x=$(skills/_shared/state-path.sh --key a)'))->toBe(1);
-    expect(preg_match($command, '<skills>/_shared/test-integrity.sh --file <file>'))->toBe(0);
-    expect(preg_match($command, '<clone>/skills/_shared/test-integrity.sh --file <file>'))->toBe(0);
+    expect(preg_match($command, '<skills>/_shared/example.sh --file <file>'))->toBe(0);
+    expect(preg_match($command, '<clone>/skills/_shared/example.sh --file <file>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:skills/_shared/verify-installed-copy.sh"'))->toBe(0);
-    expect(preg_match($command, 'skills/_shared/branch-worktree.sh skills/_shared/test-integrity.sh'))->toBe(0);
+    expect(preg_match($command, 'skills/_shared/branch-worktree.sh skills/_shared/example.sh'))->toBe(0);
 });
 
 test('the resolution rule of the installed script paths is stated once', function (): void {
@@ -208,35 +208,9 @@ test('the resolution rule of the installed script paths is stated once', functio
     expect(packageSource('rules/general/general.md'))->toContain('`<commands>` is the installed command directory');
 });
 
-test('every script a shipped text names as <skills>/_shared is installed unchanged below both skills roots', function (): void {
-    $scripts = installedScriptPathsNamedScripts();
-
-    // Without this the walk could stop finding references and the checks would pass vacuously.
-    expect($scripts)->toBe(['test-integrity.sh']);
-
-    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
-        expect($result['exitCode'])->toBe(0);
-        expect(installedScriptPathsMissing($result['root'], $scripts, '.claude/skills'))->toBe([]);
-        expect(installedScriptPathsMissing($result['root'], $scripts, '.agents/skills'))->toBe([]);
-        expect(installedScriptPathsRewritten($result['root'], $scripts, '.claude/skills'))->toBe([]);
-        expect(installedScriptPathsRewritten($result['root'], $scripts, '.agents/skills'))->toBe([]);
-    });
-});
-
-test('a host project that keeps only one skills root still holds every named script there', function (): void {
-    $scripts = installedScriptPathsNamedScripts();
-
-    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
-        installerRemoveDirectory($result['root'] . '/.agents');
-
-        expect(installedScriptPathsMissing($result['root'], $scripts, '.claude/skills'))->toBe([]);
-    });
-
-    globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {
-        installerRemoveDirectory($result['root'] . '/.claude');
-
-        expect(installedScriptPathsMissing($result['root'], $scripts, '.agents/skills'))->toBe([]);
-    });
+test('the installed skills use the native test commands without shared shell scripts', function (): void {
+    expect(installedScriptPathsNamedScripts())->toBe([])
+        ->and(packageSource('skills/test-audit/references/test-integrity.md'))->toContain('~/.local/bin/ai-test-checks olympus-prove');
 });
 
 test('every script a shipped text names as <commands>/_shared is installed unchanged below both command roots', function (): void {

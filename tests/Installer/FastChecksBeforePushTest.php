@@ -69,7 +69,7 @@ test('every list of machine lock wrappers names the fast checks', function (stri
 })->with([
     'concurrency holder file' => [
         'rules/compound-engineering/concurrency.md',
-        '`WRAPPER` (`run-gate.sh`, `ai-quality-gate`, or `test-integrity.sh`)',
+        '`WRAPPER` (`run-gate.sh`, `ai-quality-gate`, or `ai-test-checks`)',
     ],
     'gate-record lock entry' => [
         'commands/_shared/gate-record.sh',
@@ -77,15 +77,15 @@ test('every list of machine lock wrappers names the fast checks', function (stri
     ],
     'orchestration machine directory' => [
         'rules/compound-engineering/orchestration.md',
-        '`~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, and `<skills>/_shared/test-integrity.sh` create and remove them',
+        '`~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, and `~/.local/bin/ai-test-checks` create and remove them',
     ],
     'quality-gates repair conditions' => [
         'skills/resolve-issue/references/quality-gates.md',
-        'the holder file names `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `test-integrity.sh`, the live process',
+        'the holder file names `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `~/.local/bin/ai-test-checks`, the live process',
     ],
     'stale-lock-repair report step' => [
         'commands/_shared/orchestration/stale-lock-repair.inc',
-        'the `reason` of a `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `test-integrity.sh prove` exit `6`',
+        'the `reason` of a `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `~/.local/bin/ai-test-checks olympus-prove` exit `6`',
     ],
     'stale-lock-repair trigger 2' => [
         'commands/_shared/orchestration/stale-lock-repair.inc',
@@ -93,7 +93,7 @@ test('every list of machine lock wrappers names the fast checks', function (stri
     ],
     'stale-lock-repair trigger 4' => [
         'commands/_shared/orchestration/stale-lock-repair.inc',
-        '4. A `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `test-integrity.sh prove` call that the harness stopped',
+        '4. A `run-gate.sh`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-validation`, `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, or `~/.local/bin/ai-test-checks olympus-prove` call that the harness stopped',
     ],
 ]);
 

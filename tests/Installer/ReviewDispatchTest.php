@@ -53,7 +53,7 @@ test('one inline review covers the required lenses and preserves the merge block
 
     expect($lenses)->toContain('review-lenses-assignment.inc', 'review-lenses-quality.inc', 'review-lenses-tests.inc', 'review-lenses-database.inc')
         ->and($review)->toContain('S1–S3', 'security-audit', 'git-history-exposure-audit', 'laravel-public-files-audit', 'Remediation-conformance agenda')
-        ->and(packageSource('commands/_shared/orchestration/review-lenses-tests.inc'))->toContain('test-integrity.sh', 'regression proof')
+        ->and(packageSource('commands/_shared/orchestration/review-lenses-tests.inc'))->toContain('~/.local/bin/ai-test-checks', 'regression proof')
         ->and($round)->toContain('Critical security findings always block', 'known --state', 'deferral-required', 'security-round', 'Finalization')
         ->and(packageSource('rules/code-review/publishing-cases.md'))->toContain('Required evidence is complete for this head', 'The head has not moved');
 });
