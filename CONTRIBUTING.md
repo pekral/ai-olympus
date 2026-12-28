@@ -5,22 +5,22 @@ Thank you for your interest in improving this project. This guide covers how to 
 ## Getting started
 
 1. Fork the repository and clone your fork.
-2. Use PHP 8.5 and Composer 2 for the development dependencies, then install them: `composer install`. The development tools need PHP 8.4 or newer, but the package supports PHP 8.2 and newer. Write PHP 8.2 syntax and use no function that is newer than PHP 8.2 in `src/`, `tests/`, `bin/`, and the PHP scripts under `skills/`: no typed class constants, no `new` without parentheses before `->`, no property hooks, and no `array_any()`.
+2. Install a current stable Rust toolchain and restore the pinned team profile with `cargo run --locked --manifest-path scripts/components/Cargo.toml`. For Composer development dependencies use PHP 8.5 and Composer 2 with `composer install`. Keep the Composer adapter compatible with PHP 8.2.
 3. (Optional, for Claude Code and Codex users) Sync this package's own rules, skills, and agents into the repository: `composer olympus -- install --force --prune`.
 
 ## Migration checks
 
-Run `make rust-fmt` before pushing. Use `make rust-check` for rustfmt, Clippy and the component installer tests. Run `composer shellcheck` and `composer shell-self-tests` to exercise the remaining scripts. Set `SHELL_SELF_TESTS_SHARD=1/4` through `4/4` to reproduce a single CI shard. The runner uses `scripts/shell-self-test-durations.txt` to balance work.
+Run `make rust-fmt` before pushing. Use `make rust-check` for rustfmt, Clippy and the component installer tests. Run `composer shellcheck` and `composer shell-self-tests` to exercise the remaining scripts. Set `SHELL_SELF_TESTS_SHARD=1/3` through `3/3` to reproduce a single CI shard. The runner uses `scripts/shell-self-test-durations.txt` to balance work.
 
-GitHub Actions verifies Rust and Krang handoffs, ShellCheck, all four shell shards, skill and instruction checks, and context tools. The installer matrix exercises Composer distribution installation and updates on PHP 8.2 through 8.6. Shell helpers for screenshots still require PHP with GD. The network proxy self-test runs the installed ai-test-checks against a synchronous queue fixture and then exercises the PHPUnit lifecycle tracer. Run it through `composer test:network-proxy` with development dependencies installed. PHP lint, static analysis, dependency audit and coverage are available locally and do not gate migration PRs.
+GitHub Actions verifies Rust and Krang handoffs, the installation guide against the restored rules, ShellCheck, all three shell shards, skill and instruction checks, and context tools. The installer matrix exercises Composer distribution installation and updates on PHP 8.2 through 8.6. Use `composer test:network-proxy` to exercise the installed Rust proxy against the queue fixture. PHP source checks do not gate migration PRs.
 
 ## Adding or changing a skill
 
-If your change adds a new Agent skill under `skills/`, use the `skill-creator` skill (`skills/skill-creator/SKILL.md`) to scaffold it — it generates a `SKILL.md` that already follows this repository's conventions and the `skill-checker.yaml` limits, and reminds you to update the README skill count and the changelog. If you are changing an existing skill, run `composer skill-check` after editing its `SKILL.md`.
+Add and edit skills under `profiles/olympus/skills/` in `agentic-vibes/ai-team`. Use the `skill-creator` skill to scaffold a new skill. After updating the pinned team revision, restore the profile in Olympus and run `composer skill-check`. Update the README skill count and changelog for new skills.
 
 ## What's actually version-controlled
 
-Contributions target `skills/`, `rules/`, `agents/`, `src/`, `tests/`, `docs/`, and the root project files (`README.md`, `CLAUDE.md`, `composer.json`, etc.) — these are the tracked directories and files. `.claude/`, `.cursor/`, and `.codex/` are local, machine-generated Claude Code / Cursor / Codex artifacts listed in `.gitignore`; changes there are never part of a pull request.
+This repository tracks the Composer integration, component pins, remaining helpers and fixtures, integration tests and documentation. Edit the rules, agents, commands and skill instructions in the AI Team profile linked below. The profile restores those files here for installation and testing. Editor-specific copies under `.claude/`, `.agents/`, `.cursor/` and `.codex/` are generated locally.
 
 ## Commits and pull requests
 
@@ -75,7 +75,7 @@ cargo run --locked --manifest-path scripts/components/Cargo.toml
 ~/.local/bin/ai-team olympus . --check
 ```
 
-The [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) owns agent definitions, command contracts, workflow references and skill instructions. Edit those files upstream. The generated copies here are ignored. Restoration refuses local changes and symbolic links. Use a fresh clone for a changed pin. Cargo uses the locked dependencies of each pinned tool. With `COMPOSER_DISABLE_NETWORK=1` the build requires the Cargo cache.
+The [AI Team profile](https://github.com/agentic-vibes/ai-team/tree/main/profiles/olympus) owns rules, agent definitions, command contracts, workflow references and skill instructions. Edit those files upstream. The generated copies here are ignored. Restoration refuses local changes and symbolic links. Use a fresh clone for a changed pin. Cargo uses the locked dependencies of each pinned tool. With `COMPOSER_DISABLE_NETWORK=1` the build requires the Cargo cache.
 
 Keep only host integration, project tests and helpers awaiting Rust migration in Olympus. Check both the Rust tests and the original host scenarios before removing a helper. Update the exact commit pins in `scripts/components/src/main.rs`.
 

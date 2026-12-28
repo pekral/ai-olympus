@@ -485,4 +485,68 @@ fn changed_lines_uses_the_installed_gate_and_a_full_base() {
         json(&success(run(base.trim()))),
         json!({"sample.txt":[{"start":1,"count":0}]})
     );
+    let facts = json!([{
+        "file":"sample.txt", "name":"Relay.send", "first":1, "last":2,
+        "parameters":["a","b","c","d","e"], "signature":"ordinary",
+        "forwarding":{"owner":"Relay","required":false,"callers":["App","App"]}
+    }]);
+    let check = |nodes: &Value| {
+        invoke(
+            Command::new(&gate)
+                .current_dir(dir)
+                .args(["check-callables", "--base", base.trim()]),
+            &serde_json::to_vec(nodes).unwrap(),
+        )
+    };
+    let report = check(&facts);
+    assert_eq!(report.status.code(), Some(1));
+    assert_eq!(
+        json(&report.stdout),
+        json!([
+            {"file":"sample.txt","line":1,"name":"Relay.send","rule":"aiOlympus.callableParameterLimit"},
+            {"file":"sample.txt","line":1,"name":"Relay.send","rule":"aiOlympus.forwardingMethod","caller":"App"}
+        ])
+    );
+    let mut exempt = facts;
+    exempt[0]["signature"] = json!("fixed");
+    exempt[0]["forwarding"]["required"] = json!(true);
+    assert_eq!(json(&success(check(&exempt))), json!([]));
+}
+#[test]
+fn graph_declarations_reach_the_changed_line_gate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-q"]);
+    let gate = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-quality-gate");
+    let graph = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-code-graph");
+    let source = b"<?php\nfunction historical($a,$b,$c,$d,$e) {}\nfunction fresh($a,$b,$c,$d) {}\n";
+    fs::write(dir.join("unit"), source).unwrap();
+    git(dir, &["add", "unit"]);
+    git(dir, &["commit", "-qm", "declarations"]);
+    let original = git(dir, &["rev-parse", "HEAD"]);
+    let changed =
+        b"<?php\nfunction historical($a,$b,$c,$d,$e) {}\nfunction fresh($a,$b,$c,$d,$e) {}\n";
+    fs::write(dir.join("unit"), changed).unwrap();
+    let facts = success(invoke(
+        Command::new(graph)
+            .current_dir(dir)
+            .args(["php-functions", "--file", "unit"]),
+        changed,
+    ));
+    assert_eq!(json(&facts).as_array().unwrap().len(), 2);
+    let diagnostics = invoke(
+        Command::new(&gate)
+            .current_dir(dir)
+            .args(["check-callables", "--base", original.trim()]),
+        &facts,
+    );
+    assert_eq!(diagnostics.status.code(), Some(1));
+    assert_eq!(
+        json(&diagnostics.stdout),
+        json!([{"file":"unit","line":3,"name":"fresh","rule":"aiOlympus.callableParameterLimit"}])
+    );
 }

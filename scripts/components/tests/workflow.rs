@@ -24,6 +24,8 @@ fn required_native_checks_execute_their_tools() {
         "make rust-check",
         "verify-routes",
         "cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs",
+        "cargo test --locked --manifest-path tests/native/Cargo.toml --test installation",
+        "git ls-files -- agents/ codex/agents/ rules/",
         "cargo test --locked --manifest-path tests/native/Cargo.toml --test jira",
     ] {
         assert!(rust.contains(command), "missing {command}");
