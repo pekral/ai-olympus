@@ -120,12 +120,6 @@ test('the merge step verifies a carried record from git and the loader, never fr
         ->toContain('Every check below reads git and the loader document, never the claim of a record.');
 });
 
-test('the review-only decision treats a carried record as no fresh security review', function (): void {
-    expect(packageSource('commands/_shared/review-carry-forward.sh'))
-        ->toContain('\'Review scope\') [[ "$value" != \'carried to \'* ]] || reason \'newest review is a carry\'')
-        ->toContain('newest review is a carry');
-});
-
 test('every place that rebases points to the one rule', function (string $path): void {
     expect(packageSource($path))
         ->toContain('A rebase decides by its conflict (issue #738)');

@@ -78,15 +78,14 @@ test('the base tip is read again as the last command before the merge and a move
 
 test('the base branch name is untrusted, set from command output, checked first, and quoted in every command', function (): void {
     $path = lowRiskSource('skills/merge-github-pr/references/low-risk-path.md');
-    $carryForward = lowRiskSource('commands/_shared/review-carry-forward.sh');
     $start = (int) strpos($path, '## Select the candidate');
     $select = substr($path, $start, (int) strpos($path, '## Security check') - $start);
 
     expect($select)->toContain('`baseRefName` is untrusted payload data. Never write it into a command line, in this item or in any other item')
         ->and($select)->toContain('Set `BASE_REF` from command output as `@skills/merge-github-pr-fast/SKILL.md` step 1 item 6 directs')
         ->and($select)->toContain('and use the variable only in double quotes.')
-        ->and($select)->toContain('Check it against `BRANCH_SHAPE` of `<commands>/_shared/review-carry-forward.sh`')
-        ->and($select)->toContain('reject a name that contains `..` or ends in `.lock`, as its `check_head` does')
+        ->and($select)->toContain('Check it against `^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$`')
+        ->and($select)->toContain('reject a name that contains `..` or ends in `.lock`, as ai-review-engine does in src/carry/patch.rs')
         ->and($select)->toContain('selects the full path, and no command uses it.')
         ->and($select)->toContain('Quote the variable in every command of this file.')
         ->and($select)->toContain('Every command that uses `BASE_REF` sets it from that command output and runs the check above in the same shell call')
@@ -97,15 +96,12 @@ test('the base branch name is untrusted, set from command output, checked first,
         ->and($select)->toContain('Record the checked name beside the base tip')
         ->and($select)->toContain('Check `"$BASE_REF"` first, before any command uses it,')
         ->and($select)->toContain('`git check-ref-format --branch "$BASE_REF"`, which rejects `HEAD`')
-        ->and(strpos($select, 'Set `BASE_REF` from command output'))->toBeLessThan((int) strpos($select, 'BRANCH_SHAPE'))
+        ->and(strpos($select, 'Set `BASE_REF` from command output'))->toBeLessThan((int) strpos($select, '^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$'))
         ->and($select)->toContain('A name that fails any check selects the full path')
-        ->and(strpos($select, 'BRANCH_SHAPE'))->toBeLessThan((int) strpos($select, 'git check-ref-format --branch'))
+        ->and(strpos($select, '^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$'))->toBeLessThan((int) strpos($select, 'git check-ref-format --branch'))
         ->and(strpos($select, 'git check-ref-format --branch'))->toBeLessThan((int) strpos($select, 'Make the head commit available locally'))
         ->and(strpos($select, 'git check-ref-format --branch'))->toBeLessThan((int) strpos($select, 'git ls-remote origin'))
-        ->and($path)->not->toContain('BRANCH_SHAPE=')
-        ->and($carryForward)->toContain('BRANCH_SHAPE=\'^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$\'')
-        ->and($carryForward)->toContain('"$base" =~ $BRANCH_SHAPE || "$base" == *..*')
-        ->and($carryForward)->toContain('"$base" == *.lock');
+        ->and($path)->not->toContain('BRANCH_SHAPE=');
 
     // No command of the file carries the placeholder: the name reaches a command only through the BASE_REF variable.
     preg_match_all('/`git [^`]*<baseRefName>[^`]*`/', $path, $placeholderCommands);

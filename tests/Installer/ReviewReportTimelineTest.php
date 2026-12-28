@@ -206,8 +206,8 @@ test('review-only publication selects the write from the authenticated report ti
         file_put_contents($sourcePath, json_encode($source, JSON_THROW_ON_ERROR));
         file_put_contents($prPath, json_encode($pr, JSON_THROW_ON_ERROR));
 
-        $script = dirname(__DIR__, 2) . '/commands/_shared/review-carry-forward.sh';
-        $process = new Process(['bash', $script, 'report-mode', '--tracker', $tracker, '--source-json', $sourcePath,
+        $script = dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine';
+        $process = new Process([$script, 'report-mode', '--tracker', $tracker, '--source-json', $sourcePath,
             '--pr-json', $prPath, '--actor', 'reviewer', '--marker-actor', 'abcdef0123456789', ...$options,
         ]);
         $process->mustRun();

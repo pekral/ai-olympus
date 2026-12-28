@@ -176,12 +176,6 @@ test('no record that CI accepted carries a Quality gate line (issue #759)', func
         ->toContain('or `Gate basis:` instead of it when green CI carried the gate');
 });
 
-test('the carry-forward script knows the Gate basis label (issue #759)', function (): void {
-    expect(packageSource('commands/_shared/review-carry-forward.sh'))
-        ->toContain('Review independence|Quality gate|Gate basis|Settled points')
-        ->toContain('a review whose gate green CI carried (a Gate basis line) carries forward');
-});
-
 test('the orchestrator reads the CI acceptance as a finished review and stays inside its size budget (issue #759)', function (): void {
     $krang = packageSource('commands/_shared/krang-workflow.inc');
 

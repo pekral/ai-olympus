@@ -136,7 +136,7 @@
 #                                  published report that a comment discussed afterwards (rules/code-review/review-rounds.md
 #                                  *A finding discussed after the previous report is not reported again*). `item` is the
 #                                  finding_id or the plain question, with no mention; `url` the comment URL that
-#                                  review-carry-forward.sh answer printed, or null when github_allowed was false; `date`
+#                                  ~/.local/bin/ai-review-engine carry-forward answer printed, or null when github_allowed was false; `date`
 #                                  the comment date (YYYY-MM-DD); `result` the verification of the reply's claim on the
 #                                  reviewed head: `holds`, `holds in part` (with `remainder`), `does not hold`, or
 #                                  `decision` for a reply that states no fact. `holds in part` and `does not hold` require
