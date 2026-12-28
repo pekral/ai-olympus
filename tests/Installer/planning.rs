@@ -4811,3 +4811,166 @@ fn jira_questions_only_accept_confirmed_recipients() {
         assert_eq!(out.status.code(), Some(code), "{out:?}");
     }
 }
+
+#[test]
+fn native_browser_drive_runs_local_scenarios() {
+    let dir = Project(std::env::temp_dir().join(format!("browser-drive-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let mock = dir.0.join("node_modules/playwright");
+    fs::create_dir_all(&mock).unwrap();
+    fs::write(mock.join("index.js"), "module.exports = 'local';").unwrap();
+    let helper = fs::canonicalize("commands/_shared/acceptance-video.cjs").unwrap();
+    let tool = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let file = dir.0.join("api scenario.js");
+    let run = |code| {
+        let result = Command::new(&tool)
+            .current_dir(&dir.0)
+            .arg("browser-drive")
+            .arg(&helper)
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+    };
+    run(2);
+    fs::write(&file, "process.exit(7)").unwrap();
+    run(7);
+    fs::write(
+        &file,
+        "console.error(\"Executable doesn't exist\");process.exit(1)",
+    )
+    .unwrap();
+    run(4);
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    server.set_nonblocking(true).unwrap();
+    let addr = server.local_addr().unwrap();
+    let request = format!(
+        "const assert = require('node:assert/strict'); assert.equal(require('playwright'),'local'); assert.equal(typeof require(process.env.ACCEPTANCE_VIDEO_HELPER).runAttempt,'function'); require('node:http').get('http://{addr}/status', r => {{let body='';r.on('data',d=>body+=d);r.on('end',()=>assert.equal(body,'ready'));}});"
+    );
+    fs::write(&file, request).unwrap();
+    let handle = std::thread::spawn(move || {
+        use std::io::BufRead;
+        let start = std::time::Instant::now();
+        loop {
+            match server.accept() {
+                Ok((mut stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    stream
+                        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                        .unwrap();
+                    let mut reader = std::io::BufReader::new(&stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    assert!(line.starts_with("GET /status "));
+                    loop {
+                        line.clear();
+                        assert!(reader.read_line(&mut line).unwrap() > 0);
+                        if line == "\r\n" {
+                            break;
+                        }
+                    }
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nready").unwrap();
+                    break;
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        && start.elapsed().as_secs() < 10 =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(10))
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+    });
+    run(0);
+    handle.join().unwrap();
+    for name in [".claude", ".codex"] {
+        assert!(!dir.0.join(name).join("run/acceptance-videos").exists())
+    }
+}
+#[test]
+fn acceptance_video_storage_cases() {
+    let out = Command::new("node")
+        .arg("commands/_shared/acceptance-video-cases.cjs")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+}
+#[test]
+fn native_preview_rejects_bad_arguments_and_empty_input_before_launch() {
+    let dir = Project(std::env::temp_dir().join(format!("preview-empty-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let tool = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for (args, code) in [
+        (&[][..], 2),
+        (&["."], 2),
+        (&[".", "out", "--nonsense"], 2),
+        (&["missing", "out"], 2),
+        (&[".", "out", "--viewport", "huge"], 2),
+        (&[".", "out"], 3),
+    ] {
+        let out = Command::new(&tool)
+            .current_dir(&dir.0)
+            .arg("render-previews")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+    }
+    assert!(!dir.0.join("out").exists());
+}
+
+#[test]
+fn native_scan_uses_the_same_signals_as_the_review_adapter() {
+    let root = std::env::temp_dir().join(format!("olympus-scan-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let p = Project(root);
+    p.git(&["init", "-q"]);
+    fs::create_dir(p.0.join("tests")).unwrap();
+    let commit = |line: &str| {
+        fs::write(p.0.join("tests/order.rs"), line).unwrap();
+        p.git(&["add", "tests/order.rs"]);
+        p.git(&["commit", "-qm", "fixture"]);
+        let out = Command::new("git")
+            .current_dir(&p.0)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let base = commit("fn example(){\n    assert(private_data);\n}\n");
+    let head = commit("#[ignore]\nfn example(){\n}\n");
+    let adapter = fs::canonicalize("skills/_shared/test-integrity.sh").unwrap();
+    for strict in [false, true] {
+        let run = |native: bool| {
+            let mut c = if native {
+                let mut cmd = Command::new(
+                    std::env::home_dir()
+                        .unwrap()
+                        .join(".local/bin/ai-test-checks"),
+                );
+                cmd.arg("olympus-scan");
+                cmd
+            } else {
+                let mut cmd = Command::new("bash");
+                cmd.arg(&adapter).arg("scan");
+                cmd
+            };
+            c.current_dir(&p.0).args(["--base", &base, "--head", &head]);
+            if strict {
+                c.arg("--without-review");
+            }
+            let out = c.output().unwrap();
+            assert_eq!(out.status.code(), Some(5), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let text = run(true);
+        assert_eq!(text, run(false));
+        assert!(text.contains("assertion-changed\ttests/order.rs\t2"));
+        assert!(text.contains("test-skipped\ttests/order.rs\t1"));
+        assert_eq!(text.contains("check-path-changed"), strict);
+        assert!(text.ends_with("scan-verdict=complete\n"));
+        assert!(!text.contains("private_data"));
+    }
+}

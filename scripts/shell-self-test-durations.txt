@@ -36,7 +36,6 @@
 21 commands/_shared/review-carry-forward.sh header
 15 commands/_shared/propose-prevention.sh
 13 commands/_shared/verify-gate.sh
-11 commands/_shared/browser-drive.sh
 11 commands/_shared/run-fast-checks.sh
 10 commands/_shared/classify-risk.sh routing
 10 commands/_shared/review-carry-forward.sh decide
@@ -44,4 +43,3 @@
 8 commands/_shared/run-gate.sh manifest
 4 skills/_shared/branch-worktree.sh
 3 skills/code-review-jira/scripts/load-issue.sh
-0 skills/page-redesign/scripts/render-previews.sh

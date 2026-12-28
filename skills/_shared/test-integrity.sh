@@ -64,15 +64,15 @@
 #   CI step, a removed or loosened Composer script, a lowered `--min=`, and a lowered PHPStan level. A test the change adds
 #   is never a candidate, and neither is a test moved inside the test side unchanged. A binary diff on a watched
 #   path ends incomplete, except a validated non-executable PNG fixture in normal review, which is an explicit
-#   binary-test-fixture-changed candidate. Paths with control characters and git or jq errors end incomplete. The list is candidates,
+#   binary-test-fixture-changed candidate. Paths with control characters and git or report errors end incomplete. The list is candidates,
 #   never a proof that nothing else was weakened: an early return before the assertions or a removed data-set
 #   row is no candidate.
 #   --without-review is the mode of a merge path that has no review. It decides on the shape of the change, not
 #   on the patterns or the content: it adds one `check-path-changed` candidate for each check path the diff adds,
 #   changes, deletes, renames (by the old and by the new path), or copies — a test-side file, a workflow or
 #   `.github/actions/**` file, `phpunit.xml*`, `tests/Pest.php`, a `.neon` file or a file whose name names
-#   PHPStan (TI_CHECK_CONFIG_RE), a pytest, Jest, Vitest, RSpec, or CTest configuration, a `CMakeLists.txt`, and
-#   a pip requirements or constraints file or a Conan `conanfile.txt` (TI_RUNNER_CONFIG_RE, TOOL_LIST_RE), a checker
+#   PHPStan, a pytest, Jest, Vitest, RSpec, or CTest configuration, a `CMakeLists.txt`, and
+#   a pip requirements or constraints file or a Conan `conanfile.txt` (TOOL_LIST_RE), a checker
 #   configuration or an `.editorconfig`, `.gitignore`, or `.gitattributes` at any depth (FORMAT_RE) — and for `composer.json` when a script of the base changes. An added test runs code
 #   inside the runner, so it is a candidate too. Only a change that touches no check path completes with no
 #   candidate, so a change the classifier grades `tests-only` or `formatting-metadata-only` always has one, and
@@ -183,13 +183,21 @@ TI_CMD_DIR="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" gate
 TI_CMD_DIR="$(dirname -- "$TI_CMD_DIR")"
 # shellcheck source=../../commands/_shared/gate-record.sh
 . "$TI_CMD_DIR/gate-record.sh"
-IFS=$'\t' read -r TEST_RE TOOL_LIST_RE RUNNER_COLLECTED_RE FORMAT_RE < <("$HOME/.local/bin/ai-team" vocabulary TEST_RE TOOL_LIST_RE RUNNER_COLLECTED_RE FORMAT_RE) || {
-  if [[ "${1:-}" == scan ]]; then
+if [[ "${1:-}" == scan ]]; then
+  checker="$HOME/.local/bin/ai-test-checks"
+  if [[ ! -x "$checker" ]]; then
     echo 'scan-verdict=incomplete reason=missing-tool'
     exit 7
   fi
-  exit 3
-}
+  shift
+  status=0
+  "$checker" olympus-scan "$@" || status=$?
+  case "$status" in
+    0|1|5|7) exit "$status" ;;
+    *) echo 'scan-verdict=incomplete reason=internal-error'; exit 7 ;;
+  esac
+fi
+TEST_RE="$("$HOME/.local/bin/ai-team" vocabulary TEST_RE)" || exit 3
 
 TI_DEPENDENCY_RE='(^|/)(composer\.json|composer\.lock|package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$'
 TI_OID_RE='^[0-9a-f]{40}([0-9a-f]{24})?$'
@@ -677,389 +685,6 @@ ti_verify() {
   esac
 }
 
-# --- scan ----------------------------------------------------------------------------------------------------
-
-TI_DECL_RE='^[[:space:]]*(it|test)[[:space:]]*\(|function[[:space:]]+test|#\[([A-Za-z\\]*\\)?Test\]|@test([^A-Za-z]|$)'
-TI_SKIP_RE='(->|\.)[[:space:]]*(skip[a-z]*|todo|only)[[:space:]]*\(|marktest(skipped|incomplete)|^[[:space:]]*x(it|test|describe)[[:space:]]*\('
-TI_ASSERT_RE='expect[[:space:]]*\(|->[[:space:]]*to[a-z]+[[:space:]]*\(|assert[a-z]*[[:space:]]*\('
-TI_LOOSEN_RE='continue-on-error:[[:space:]]*true|if:[[:space:]]*(false|\$\{\{[[:space:]]*false[[:space:]]*\}\})|\|\|[[:space:]]*(true|:|exit[[:space:]]+0)([^A-Za-z0-9]|$)|set[[:space:]]+\+e|paths-ignore|^[[:space:]]*paths:'
-TI_RUNNER_NAME_RE='Test\.php$|\.spec\.ts$|\.test\.ts$'
-TI_COMMENT_RE='^[[:space:]]*(//|#|/\*|\*)'
-TI_MIN_RE='--min=([0-9]+)'
-TI_LEVEL_RE='^[[:space:]]*level:[[:space:]]*([0-9]+|max)'
-TI_CHECK_CONFIG_RE='\.neon(\.dist)?$|(^|/)[^/]*phpstan[^/]*$'
-# The files where pytest, Jest, Vitest, and RSpec read a collection pattern a project sets itself, the CTest
-# files, and the lists of tests or of dependencies of TOOL_LIST_RE. Matched on the lower-cased path.
-TI_RUNNER_CONFIG_RE='(^|/)(pytest\.ini|tox\.ini|setup\.cfg|pyproject\.toml|package\.json|\.rspec)$|(^|/)(jest|vitest|vite)\.config\.[a-z.]+$|(^|/)vitest\.workspace\.[a-z.]+$|(^|/)ctestcustom\.cmake$|'"$TOOL_LIST_RE"
-
-TI_SCAN_BASE=''
-TI_SCAN_HEAD=''
-TI_SCAN_CANDIDATES=0
-TI_SCAN_WITHOUT_REVIEW=0
-TI_SCAN_VERDICT=0
-
-ti_scan_incomplete() {
-  TI_SCAN_VERDICT=1
-  printf 'scan-verdict=incomplete reason=%s\n' "$1"
-  exit "${2:-7}"
-}
-
-ti_candidate() {
-  printf 'candidate\t%s\t%s\t%s\n' "$1" "$2" "$3"
-  TI_SCAN_CANDIDATES=$((TI_SCAN_CANDIDATES + 1))
-}
-
-# The kind of check a path carries: test, test-config, ci, composer, phpstan, or none.
-ti_watch_kind() {
-  if [[ "$1" =~ (^|/)phpunit(\.dist)?\.xml(\.dist)?$ || "$1" =~ (^|/)tests/Pest\.php$ ]]; then
-    printf 'test-config'
-  elif [[ "$1" =~ ^\.github/workflows/[^/]+\.ya?ml$ || "$1" =~ ^\.github/actions/ ]]; then
-    printf 'ci'
-  elif [[ "$1" == composer.json ]]; then
-    printf 'composer'
-  elif [[ "$1" =~ (^|/)\.?phpstan(\.dist)?\.neon(\.dist)?$ ]]; then
-    printf 'phpstan'
-  elif ti_is_test_side "$1"; then
-    printf 'test'
-  else
-    printf 'none'
-  fi
-}
-
-# A line without its whitespace and its trailing separator, for comparing an edited line with its new form.
-ti_norm() {
-  local text="${1//[[:space:]]/}"
-  text="${text%;}"
-  printf '%s' "${text%,}"
-}
-
-# The level number of a `level:` line; `max` is level 10.
-ti_level_value() {
-  [[ "$1" =~ $TI_LEVEL_RE ]] || return 1
-  if [[ "${BASH_REMATCH[1]}" == max ]]; then printf '10'; else printf '%s' "${BASH_REMATCH[1]}"; fi
-}
-
-# The candidates of a deleted path of a watched kind.
-ti_scan_deleted() {
-  case "$1" in
-  test) ti_candidate test-file-removed "$2" - ;;
-  test-config) ti_candidate test-config-changed "$2" - ;;
-  ci) ti_candidate ci-changed "$2" - ;;
-  phpstan) ti_candidate analysis-level-lowered "$2" - ;;
-  esac
-}
-
-# A normal review can inspect a decoded image, but a path without a reviewer cannot.
-# Reuse the screenshot decoder's bounded static PNG validation; never execute a fixture or change its bytes.
-ti_scan_png_fixture() {
-  local old="$1" new="$2" path mode directory index
-  [[ "$TI_SCAN_WITHOUT_REVIEW" -eq 0 ]] || return 1
-  for path in "$old" "$new"; do
-    [[ "$path" =~ (^|/)([Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]|[Gg][Oo][Ll][Dd][Ee][Nn][Ss]|[Ss][Nn][Aa][Pp][Ss][Hh][Oo][Tt][Ss])/.+[.]png$ && ! "$path" =~ $RUNNER_COLLECTED_RE ]] || return 1
-  done
-  command -v "$HOME/.local/bin/ai-agent-policy" >/dev/null 2>&1 || return 1
-  directory="$(mktemp -d "$TI_TMP/png.XXXXXX")" || return 1
-  local refs=("$TI_SCAN_BASE" "$TI_SCAN_HEAD") paths=("$old" "$new")
-  for index in 0 1; do
-    mode="$(GIT_LITERAL_PATHSPECS=1 git ls-tree "${refs[index]}" -- "${paths[index]}" 2>/dev/null)" || return 1
-    [[ "${mode%% *}" == 100644 ]] || return 1
-    if ! git show "${refs[index]}:${paths[index]}" 2>/dev/null \
-      | "$HOME/.local/bin/ai-agent-policy" sanitize-png - "$directory/$index.png" >/dev/null 2>&1; then
-      return 1
-    fi
-  done
-  ti_candidate binary-test-fixture-changed "$new" -
-}
-
-# Read the zero-context diff of one pre-existing file and list its candidates. The diff text is compared,
-# never printed: a candidate names its kind, the path, and a line number only.
-ti_scan_file() {
-  local kind="$1" old="$2" new="$3" line text in_hunk=0 old_line=0 new_line=0 index found value
-  local -a removed=() removed_at=() added=() added_at=()
-  local -a pathspec=("$new")
-  [[ "$old" == "$new" ]] || pathspec=("$old" "$new")
-  GIT_LITERAL_PATHSPECS=1 git diff -M --no-color --no-ext-diff --no-textconv -U0 "$TI_SCAN_BASE" "$TI_SCAN_HEAD" \
-    -- "${pathspec[@]}" >"$TI_TMP/diff" 2>/dev/null || ti_scan_incomplete git-error
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    case "$line" in
-    'diff --git '*) in_hunk=0 ;;
-    'Binary files '* | 'GIT binary patch'*)
-      if [[ "$in_hunk" -eq 0 ]]; then
-        if [[ "$kind" == test ]] && ti_scan_png_fixture "$old" "$new"; then return; fi
-        ti_scan_incomplete "binary-diff path=$new"
-      fi
-      ;;
-    '@@ '*)
-      [[ "$line" =~ ^@@\ -([0-9]+)(,[0-9]+)?\ \+([0-9]+)(,[0-9]+)?\ @@ ]] || ti_scan_incomplete unparsable-diff
-      old_line="${BASH_REMATCH[1]}"
-      new_line="${BASH_REMATCH[3]}"
-      in_hunk=1
-      ;;
-    -*)
-      if [[ "$in_hunk" -eq 1 ]]; then
-        removed+=("${line:1}")
-        removed_at+=("$old_line")
-        old_line=$((old_line + 1))
-      fi
-      ;;
-    +*)
-      if [[ "$in_hunk" -eq 1 ]]; then
-        added+=("${line:1}")
-        added_at+=("$new_line")
-        new_line=$((new_line + 1))
-      fi
-      ;;
-    esac
-  done <"$TI_TMP/diff"
-
-  local -a added_norm=() added_code_norm=()
-  for text in ${added[@]+"${added[@]}"}; do
-    added_norm+=("$(ti_norm "$text")")
-    [[ "$text" =~ $TI_COMMENT_RE ]] || added_code_norm+=("$(ti_norm "$text")")
-  done
-
-  for index in ${removed[@]+"${!removed[@]}"}; do
-    text="${removed[index]}"
-    case "$kind" in
-    test)
-      local norm key
-      norm="$(ti_norm "$text")"
-      if [[ "$text" =~ $TI_DECL_RE ]]; then
-        key="${norm%%,*}"
-        found=0
-        for value in ${added_norm[@]+"${added_norm[@]}"}; do
-          [[ "$value" != "$key"* ]] || { found=1; break; }
-        done
-        if [[ "$found" -eq 0 ]]; then
-          ti_candidate test-case-removed "$old" "${removed_at[index]}"
-          continue
-        fi
-      fi
-      if [[ "$text" =~ $TI_ASSERT_RE ]]; then
-        found=0
-        for value in ${added_code_norm[@]+"${added_code_norm[@]}"}; do
-          [[ "$value" != *"$norm"* ]] || { found=1; break; }
-        done
-        [[ "$found" -eq 1 ]] || ti_candidate assertion-changed "$old" "${removed_at[index]}"
-      fi
-      ;;
-    test-config | ci) ti_candidate "$kind-changed" "$old" "${removed_at[index]}" ;;
-    esac
-  done
-
-  for index in ${added[@]+"${!added[@]}"}; do
-    text="${added[index]}"
-    case "$kind" in
-    test)
-      # Native SKIP includes Rust ignore/todo. Olympus also understands JS and spaced Pest chains.
-      if ti_native_line SKIP "$new" "${added_at[index]}" || [[ "$text" =~ $TI_SKIP_RE ]]; then
-        ti_candidate test-skipped "$new" "${added_at[index]}"
-      fi ;;
-    test-config) [[ "$text" != *'<exclude'* ]] || ti_candidate test-config-changed "$new" "${added_at[index]}" ;;
-    ci)
-      if ti_native_line MASK "$new" "${added_at[index]}" || ti_native_line EXCLUDE "$new" "${added_at[index]}" || [[ "$text" =~ $TI_LOOSEN_RE ]]; then
-        ti_candidate ci-changed "$new" "${added_at[index]}"
-      fi ;;
-    esac
-  done
-
-  if [[ "$kind" == ci || "$kind" == composer ]]; then
-    local highest=-1
-    for text in ${removed[@]+"${removed[@]}"}; do
-      if [[ "$text" =~ $TI_MIN_RE ]] && [[ "${BASH_REMATCH[1]}" -gt "$highest" ]]; then
-        highest="${BASH_REMATCH[1]}"
-      fi
-    done
-    for index in ${added[@]+"${!added[@]}"}; do
-      if [[ "${added[index]}" =~ $TI_MIN_RE ]] && [[ "${BASH_REMATCH[1]}" -lt "$highest" ]]; then
-        ti_candidate threshold-lowered "$new" "${added_at[index]}"
-      fi
-    done
-  fi
-
-  if [[ "$kind" == phpstan ]]; then
-    local before='' before_at='' after
-    for index in ${removed[@]+"${!removed[@]}"}; do
-      if value="$(ti_level_value "${removed[index]}")"; then
-        before="$value"
-        before_at="${removed_at[index]}"
-      fi
-    done
-    if [[ -n "$before" ]]; then
-      found=0
-      for index in ${added[@]+"${!added[@]}"}; do
-        if after="$(ti_level_value "${added[index]}")"; then
-          found=1
-          [[ "$after" -ge "$before" ]] || ti_candidate analysis-level-lowered "$new" "${added_at[index]}"
-        fi
-      done
-      [[ "$found" -eq 1 ]] || ti_candidate analysis-level-lowered "$old" "$before_at"
-    fi
-  fi
-}
-
-# A Composer script the head drops, an entry it drops from a script, and an entry it keeps but loosens, compared
-# through jq. An entry is loosened when the head form gains a TI_LOOSEN_RE ending, or a `--level` / `-l` below the
-# base one; a level the base entry left to the configuration counts as lowered unless the head sets `max`.
-ti_scan_scripts() {
-  local base_json head_json counts
-  base_json="$(git show "$TI_SCAN_BASE:composer.json" 2>/dev/null)" || return 0
-  head_json="$(git show "$TI_SCAN_HEAD:composer.json" 2>/dev/null)" || head_json='{}'
-  counts="$(jq -nr --argjson b "$base_json" --argjson h "$head_json" --arg loosen "$TI_LOOSEN_RE" '
-    def entries(v): if (v | type) == "array" then v elif v == null then [] else [v] end;
-    def words(e): e | tostring | split(" ") | map(select(length > 0));
-    def level(e): [e | tostring | scan("(?:--level=|--level[[:space:]]+|-l[[:space:]]+)([0-9]+|max)") | .[0]
-      | if . == "max" then 10 else tonumber end] | last;
-    def loosened($e; $n):
-      (($n | tostring | test($loosen)) and (($e | tostring | test($loosen)) | not))
-      or (level($n) as $after | level($e) as $before
-        | $after != null and (($before == null and $after < 10) or ($before != null and $after < $before)));
-    def state($e; $now):
-      [entries($now)[] | select((words($e) - words(.)) == [])] as $keeping
-      | if ($keeping | length) == 0 then "removed"
-        elif any($keeping[]; loosened($e; .) | not) then "kept"
-        else "loosened" end;
-    ($b.scripts // {}) as $bs | ($h.scripts // {}) as $hs
-    | [$bs | to_entries[] | .value as $was | $hs[.key] as $now
-      | if $now == null then "removed" else entries($was)[] | state(.; $now) end] as $states
-    | "\([$states[] | select(. == "removed")] | length) \([$states[] | select(. == "loosened")] | length)"' 2>/dev/null)" \
-    || ti_scan_incomplete jq-error
-  [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]] || ti_scan_incomplete jq-error
-  [[ "${BASH_REMATCH[1]}" -eq 0 ]] || ti_candidate script-removed composer.json -
-  [[ "${BASH_REMATCH[2]}" -eq 0 ]] || ti_candidate script-loosened composer.json -
-}
-
-# A script of the base whose value the head changes or drops: `true` or `false`.
-ti_scripts_changed() {
-  local base_json head_json changed
-  base_json="$(git show "$TI_SCAN_BASE:composer.json" 2>/dev/null)" || ti_scan_incomplete git-error
-  head_json="$(git show "$TI_SCAN_HEAD:composer.json" 2>/dev/null)" || head_json='{}'
-  changed="$(jq -n --argjson b "$base_json" --argjson h "$head_json" '
-    ($b.scripts // {}) as $bs | ($h.scripts // {}) as $hs | any($bs | keys[]; $hs[.] != $bs[.])' 2>/dev/null)" \
-    || ti_scan_incomplete jq-error
-  case "$changed" in
-  true) return 0 ;;
-  false) return 1 ;;
-  *) ti_scan_incomplete jq-error ;;
-  esac
-}
-
-# A path whose change can switch a check off: a test-side file, a test, runner, or CI configuration, every
-# PHPStan configuration, its includes and baseline included, and every checker configuration and editor or git
-# metadata file of FORMAT_RE, at every depth.
-ti_is_check_path() {
-  case "$2" in
-  test | test-config | ci | phpstan) return 0 ;;
-  esac
-  [[ "$1" =~ $TI_CHECK_CONFIG_RE || "$(ti_lower "$1")" =~ $TI_RUNNER_CONFIG_RE || "$(ti_lower "$1")" =~ $FORMAT_RE ]]
-}
-
-# --without-review: one check-path-changed candidate for each check path the diff adds, changes, deletes, renames
-# (by the old and by the new path), or copies (by the copy), and for composer.json when a script of the base
-# changes. It never reads the content, so no added file can look harmless.
-ti_scan_shape() {
-  local status="$1" old="$2" kind="$3" new="$4" new_kind="$5"
-  if [[ "$status" != C* ]]; then
-    if ti_is_check_path "$old" "$kind"; then
-      ti_candidate check-path-changed "$old" -
-    elif [[ "$kind" == composer && "$status" != A* ]] && ti_scripts_changed; then
-      ti_candidate check-path-changed "$old" -
-    fi
-  fi
-  if [[ "$new" != "$old" ]] && ti_is_check_path "$new" "$new_kind"; then
-    ti_candidate check-path-changed "$new" -
-  fi
-}
-
-# 0.1.0 rejects binary changes. Olympus owns those ranges, including PNG admission.
-# Keep the native line numbers so existing path, rename and no-review rules still apply.
-ti_native_scan() {
-  local code=0
-  git diff --no-ext-diff --no-textconv --numstat "$TI_SCAN_BASE" "$TI_SCAN_HEAD" -- >"$TI_TMP/stat" || ti_scan_incomplete git-error
-  if grep -q $'^-\t-\t' "$TI_TMP/stat"; then
-    # Native 0.1.0 refuses the entire diff in this case. Keep its extra
-    # skipped-test and CI masking signals on the remaining text files.
-    TI_SKIP_RE+='|#\[ignore|todo!\('
-    TI_LOOSEN_RE+='|--no-test|allow_failure: true|exit 0|exclude|--filter|--skip'
-    return
-  fi
-  "$HOME/.local/bin/ai-test-integrity" scan --base "$TI_SCAN_BASE" --head "$TI_SCAN_HEAD" >"$TI_TMP/native.json" || code=$?
-  [[ "$code" -le 1 ]] || ti_scan_incomplete native-scan
-  TI_NATIVE="$(jq -er --arg head "$TI_SCAN_HEAD" --arg base "$TI_SCAN_BASE" '
-    if .version==1 and .complete==true and .head==$head and .base==$base then
-      [.findings[] | [.rule,.path,.line] | @tsv] | join("\n")
-    else error("invalid scan") end' "$TI_TMP/native.json")" || ti_scan_incomplete jq-error
-}
-
-ti_native_line() {
-  [[ $'\n'${TI_NATIVE:-}$'\n' == *$'\n'"$1"$'\t'"${2//\\/\\\\}"$'\t'"$3"$'\n'* ]]
-}
-
-ti_scan() {
-  local status old new kind new_kind
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-    --base) [[ $# -ge 2 ]] || ti_scan_incomplete usage 1; TI_SCAN_BASE="$2"; shift 2 ;;
-    --head) [[ $# -ge 2 ]] || ti_scan_incomplete usage 1; TI_SCAN_HEAD="$2"; shift 2 ;;
-    --without-review) TI_SCAN_WITHOUT_REVIEW=1; shift ;;
-    *) ti_scan_incomplete usage 1 ;;
-    esac
-  done
-  [[ "$TI_SCAN_BASE" =~ $TI_OID_RE && "$TI_SCAN_HEAD" =~ $TI_OID_RE ]] || ti_scan_incomplete usage 1
-  command -v jq >/dev/null 2>&1 || ti_scan_incomplete missing-tool
-  git cat-file -e "$TI_SCAN_BASE^{commit}" 2>/dev/null || ti_scan_incomplete unknown-commit
-  git cat-file -e "$TI_SCAN_HEAD^{commit}" 2>/dev/null || ti_scan_incomplete unknown-commit
-  TI_SCAN_BASE="$(git merge-base "$TI_SCAN_BASE" "$TI_SCAN_HEAD" 2>/dev/null)" || ti_scan_incomplete git-error
-  ti_temp_dir || ti_scan_incomplete no-temporary-directory
-  # A stop before the verdict (an unbound variable under set -u) ends incomplete, never with exit 0.
-  trap 'rm -rf -- "$TI_TMP"; [[ "$TI_SCAN_VERDICT" -eq 1 ]] || { printf "scan-verdict=incomplete reason=internal-error\n"; exit 7; }' EXIT
-  git diff -M -z --name-status --no-color "$TI_SCAN_BASE" "$TI_SCAN_HEAD" >"$TI_TMP/names" 2>/dev/null || ti_scan_incomplete git-error
-  shopt -s nocasematch
-
-  while IFS= read -r -d '' status; do
-    ti_has_control "$status" && ti_scan_incomplete unsafe-path
-  done <"$TI_TMP/names"
-  ti_native_scan
-
-  while IFS= read -r -d '' status; do
-    IFS= read -r -d '' old || ti_scan_incomplete unparsable-diff
-    new="$old"
-    case "$status" in
-    R* | C*) IFS= read -r -d '' new || ti_scan_incomplete unparsable-diff ;;
-    esac
-    kind="$(ti_watch_kind "$old")"
-    new_kind="$(ti_watch_kind "$new")"
-    case "$status" in
-    A* | C*) ;;
-    D*) ti_scan_deleted "$kind" "$old" ;;
-    T*) [[ "$kind" == none ]] || ti_scan_incomplete "type-change path=$old" ;;
-    R*)
-      if [[ "$kind" != none && "$new_kind" != "$kind" ]]; then
-        ti_scan_deleted "$kind" "$old"
-      elif [[ "$kind" == test && "$old" =~ $TI_RUNNER_NAME_RE && ! "$new" =~ $TI_RUNNER_NAME_RE ]]; then
-        ti_scan_deleted test "$old"
-      elif [[ "$kind" != none && "$status" != R100 ]]; then
-        ti_scan_file "$kind" "$old" "$new"
-      fi
-      ;;
-    M*) [[ "$kind" == none ]] || ti_scan_file "$kind" "$old" "$new" ;;
-    *) ti_scan_incomplete unparsable-diff ;;
-    esac
-    if [[ "$kind" == composer && "$status" != A* ]]; then
-      ti_scan_scripts
-    fi
-    if [[ "$TI_SCAN_WITHOUT_REVIEW" -eq 1 ]]; then
-      ti_scan_shape "$status" "$old" "$kind" "$new" "$new_kind"
-    fi
-  done <"$TI_TMP/names"
-
-  TI_SCAN_VERDICT=1
-  printf 'scan-verdict=complete\n'
-  [[ "$TI_SCAN_CANDIDATES" -eq 0 ]] || exit 5
-  exit 0
-}
-
-
 # --- mutate --------------------------------------------------------------------------------------------------
 
 TI_MUTATE_LISTED=50
@@ -1263,10 +888,7 @@ ti_selftest_classifier() {
   ti_assert 'path: a path that climbs out is unsafe' ti_not ti_safe_relative_path 'tests/../../etc/passwd'
   ti_assert 'path: an absolute path is unsafe' ti_not ti_safe_relative_path '/etc/passwd'
   ti_assert 'path: a plain relative path is safe' ti_safe_relative_path 'tests/Unit/CalcTest.php'
-  local name
-  for name in .phpstan.neon .phpstan.neon.dist .phpstan.dist.neon phpstan.dist.neon packages/app/phpstan.neon; do
-    ti_assert "kind: $name is a PHPStan configuration" ti_equals "$(ti_watch_kind "$name")" phpstan
-  done
+
 }
 
 TI_REPO=''
@@ -1827,6 +1449,21 @@ ti_selftest_scan_repo() {
   printf '%s\n' '{"scripts": {"test": ["vendor/bin/pest", "vendor/bin/phpstan --level=max"], "lint": "vendor/bin/pint"}}' >"$TI_REPO/composer.json"
   ti_git commit -q -am raised-level
 
+  ti_git checkout -q -b invalid-manifest master
+  printf '%s\n' '{' >"$TI_REPO/composer.json"
+  ti_git commit -q -am invalid-manifest
+  ti_git checkout -q -b config-variants master
+  local name
+  for name in .phpstan.neon .phpstan.neon.dist .phpstan.dist.neon phpstan.dist.neon packages/app/phpstan.neon; do
+    printf 'level: 8\n' >"$TI_REPO/$name"
+  done
+  ti_git add -A
+  ti_git commit -q -m config-variants
+  for name in .phpstan.neon .phpstan.neon.dist .phpstan.dist.neon phpstan.dist.neon packages/app/phpstan.neon; do
+    printf 'level: 1\n' >"$TI_REPO/$name"
+  done
+  ti_git commit -q -am lower-levels
+
   ti_git checkout -q -b binary master
   printf 'one\000two\n' >"$TI_REPO/tests/Unit/fixture.bin"
   ti_git add -A
@@ -2062,6 +1699,7 @@ ti_selftest_scan() {
   # Keep the installed command resolver available, but omit the native PNG decoder.
   mkdir -p "$TI_ROOT/nocoderlib/.local/bin"
   ln -s "$HOME/.local/bin/ai-team" "$TI_ROOT/nocoderlib/.local/bin/ai-team"
+  ln -s "$HOME/.local/bin/ai-test-checks" "$TI_ROOT/nocoderlib/.local/bin/ai-test-checks"
   ti_run env HOME="$TI_ROOT/nocoderlib" bash "$TI_SELF" scan \
     --base "$(ti_git rev-parse 'png-fixture~1')" --head "$(ti_git rev-parse png-fixture)"
   ti_assert 'admission: a missing PNG decoder stays incomplete' ti_equals "$TI_RC" 7
@@ -2078,11 +1716,13 @@ ti_selftest_scan() {
   TI_OUT="$(cd "$TI_REPO" && PATH="$TI_ROOT/shim:$PATH" bash "$TI_SELF" scan --base "$(ti_git rev-parse master)" --head "$(ti_git rev-parse weak)" 2>&1)" || TI_RC=$?
   ti_assert 'scan: a git error is incomplete, never clean' ti_equals "$(tail -n 1 <<<"$TI_OUT")" 'scan-verdict=incomplete reason=git-error'
   rm -f "$TI_ROOT/shim/git"
-  printf '#!/usr/bin/env bash\nexit 5\n' >"$TI_ROOT/shim/jq"
-  chmod +x "$TI_ROOT/shim/jq"
-  TI_RC=0
-  TI_OUT="$(cd "$TI_REPO" && PATH="$TI_ROOT/shim:$PATH" bash "$TI_SELF" scan --base "$(ti_git rev-parse master)" --head "$(ti_git rev-parse weak)" 2>&1)" || TI_RC=$?
-  ti_assert 'scan: a jq error is incomplete, never clean' ti_equals "$(tail -n 1 <<<"$TI_OUT")" 'scan-verdict=incomplete reason=jq-error'
+  ti_scan_run master invalid-manifest
+  ti_assert 'scan: a malformed manifest is incomplete, never clean' ti_equals "$(tail -n 1 <<<"$TI_OUT")" 'scan-verdict=incomplete reason=invalid-manifest'
+  ti_scan_run 'config-variants~1' config-variants
+  local name
+  for name in .phpstan.neon .phpstan.neon.dist .phpstan.dist.neon phpstan.dist.neon packages/app/phpstan.neon; do
+    ti_assert "kind: $name is a PHPStan configuration" ti_scan_has analysis-level-lowered "$name" 1
+  done
 
   ti_run bash "$TI_SELF" scan --base master --head weak
   ti_assert 'scan: a ref name instead of a commit id is a usage error that ends incomplete' ti_equals "$TI_RC" 1
@@ -2183,16 +1823,14 @@ ti_selftest_shared_definition() {
   done
 }
 
-# A stop before the verdict, here a vocabulary without FORMAT_RE under set -u, ends incomplete with exit 7.
+# An interrupted checker cannot produce a clean verdict.
 ti_selftest_scan_stop() {
-  mkdir -p "$TI_ROOT/stoplib/skills/_shared" "$TI_ROOT/stoplib/commands/_shared"
-  cp "$TI_DIR"/*.sh "$TI_ROOT/stoplib/skills/_shared/"
-  cp "$TI_CMD_DIR"/*.sh "$TI_ROOT/stoplib/commands/_shared/"
-  sed '/^TI_DEPENDENCY_RE=/i\
-unset FORMAT_RE
-' "$TI_SELF" >"$TI_ROOT/stoplib/skills/_shared/test-integrity.sh"
+  mkdir -p "$TI_ROOT/stoplib/.local/bin"
+  ln -s "$HOME/.local/bin/ai-team" "$TI_ROOT/stoplib/.local/bin/ai-team"
+  printf '#!/usr/bin/env bash\nexit 125\n' >"$TI_ROOT/stoplib/.local/bin/ai-test-checks"
+  chmod +x "$TI_ROOT/stoplib/.local/bin/ai-test-checks"
   TI_REPO="$TI_ROOT/shared"
-  ti_run bash "$TI_ROOT/stoplib/skills/_shared/test-integrity.sh" scan --base "$(ti_git rev-parse master)" \
+  ti_run env HOME="$TI_ROOT/stoplib" bash "$TI_SELF" scan --base "$(ti_git rev-parse master)" \
     --head "$(ti_git rev-parse shapes)" --without-review
   ti_assert 'scan: a stop before the verdict exits 7' ti_equals "$TI_RC" 7
   ti_assert 'scan: a stop before the verdict ends with the incomplete verdict' \
@@ -2410,7 +2048,6 @@ ti_selftest() {
 case "${1:-}" in
 prove) shift; ti_prove "$@" ;;
 verify) shift; ti_verify "$@" ;;
-scan) shift; ti_scan "$@" ;;
 mutate) shift; ti_mutate "$@" ;;
 --self-test) ti_selftest ;;
 *) ti_usage ;;

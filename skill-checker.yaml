@@ -323,23 +323,18 @@ suppress:
     reason: "The orchestration rules select this template only after a pre-existing issue has been verified and deferred."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
-    line: 385
-    fingerprint: 656e80e7c05e1bda02052ec15885f5d683aefeb8762a2e1a31f4643c1c9a1206
+    line: 393
+    fingerprint: 90581f3b88d0d7f4d1b77f20e25b047b7777921434027808ba15d97779ad1475
     reason: "The proof cleanup checks TI_TMP, initialized by ti_temp_dir with a private test-integrity mktemp path."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
-    line: 651
-    fingerprint: 5faa2e2eaf5002497a6d1e85d8584bd67b1c288feb88f576d3c340206a2a456b
+    line: 659
+    fingerprint: f82338c6ee387f6486e6757ac36203deda50d55ad927eb4586869c1958855dd6
     reason: "Verification installs its EXIT handler only after ti_temp_dir allocates the private directory."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
-    line: 1015
-    fingerprint: bbbc0345da5e88ce3c7344a3626bf5ed5f7de433c3e18413a801e23d44f7141c
-    reason: "Scan cleanup targets the private directory from ti_temp_dir and keeps the scan verdict guard."
-  - id: SEC_RISKY_COMMAND
-    path: skills/_shared/test-integrity.sh
-    line: 1512
-    fingerprint: 7432663e8213003823688656ac12dd340d20fab3aeed7eb01d0a1b3f441e4345
+    line: 1134
+    fingerprint: 2dca93abe41214560d4097cd5aabb316b68bed5b1e6b8871a2bd5a80b105b535
     reason: "The self-test replaces src/gone in the private TI_ROOT/repo fixture with a regular file."
   - id: REF_DEPTH
     path: skills/cleanup-local-branches/SKILL.md
@@ -832,11 +827,6 @@ suppress:
     fingerprint: 2afab281d46be7771d8500d0628f07f632f8cf5d75eb0fa2ae3127beefc991ba
     reason: "Placeholder or glob, not one file."
   - id: SEC_COMMAND_EXAMPLE
-    path: commands/_shared/browser-drive.sh
-    line: 62
-    fingerprint: ebfbc9bfca97ed6e21e5ebd349688b67bccf74d1fa755afad0467b7fa244713d
-    reason: "Install hint in a help message."
-  - id: SEC_COMMAND_EXAMPLE
     path: rules/code-review/review-process.md
     line: 282
     fingerprint: 54c3b29af127a3bef4b3203bf7f239b4f097928e9837db9a8255904de5de3603
@@ -861,11 +851,6 @@ suppress:
     line: 91
     fingerprint: 5973370ffd28bbf3b28ddbdfd3040189ccae084ba8c2c583de23a13e3fe77fda
     reason: "Named as a forbidden pattern."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/browser-drive.sh
-    line: 89
-    fingerprint: 40aef781658fa9f5ac96c97a41e2070ba81cc2313e5cccb3ca714a3c495da945
-    reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/classify-risk.sh
     line: 1846
@@ -943,18 +928,13 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/test-integrity.sh
-    line: 2387
-    fingerprint: bbb472dd9c28caf29bbb1e15d2c2f34e891de214ae6f79787a1d483084904e5e
+    line: 2025
+    fingerprint: 540b57dc3101b3a148c366e2faca86dd56fb4ca360dacbffb6bbd3ec41ef7a0d
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
     line: 4102
     fingerprint: c691d35071a57fce81bfe1e7ec88978c634eb18dde965c167e5e3ebeb1735215
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/page-redesign/scripts/render-previews.sh
-    line: 219
-    fingerprint: 99e19f7cbb9ea7de891b4dd60810c8c9b14f8c92b256734c7f0a5af886c97b13
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/security-audit/scripts/audit-artifacts.sh

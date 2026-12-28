@@ -1385,7 +1385,7 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     // The UI channel is a real capability, not an aspiration: the package ships a runner that
     // drives a browser without adding a config file or a dev-dependency to the project under
     // test, and a blocked run must quote the one command that unblocks it.
-    expect($content)->toContain('<commands>/_shared/browser-drive.sh');
+    expect($content)->toContain('~/.local/bin/ai-team browser-drive <commands>/_shared/acceptance-video.cjs');
     expect($content)->toContain('no config file, no dev-dependency, and no `package.json` inside the project under test');
     expect($content)->toContain('npm install -g playwright && playwright install chromium');
     expect($content)->toContain('page.on(\'response\')');
@@ -1401,28 +1401,10 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     expect($content)->toContain('**Never disable TLS verification as a matter of course.**');
     expect($content)->toContain('reads as a clean pass');
 
-    // The runner documents the same CommonJS constraint it imposes.
-    expect((string) file_get_contents($packageDir . '/commands/_shared/browser-drive.sh'))
-        ->toContain('which ESM resolution ignores entirely');
-
-    $runner = $packageDir . '/commands/_shared/browser-drive.sh';
-    expect(is_file($runner))->toBeTrue();
-    $script = (string) file_get_contents($runner);
-    // The project's own pinned Playwright always wins over whatever happens to be global.
-    expect($script)->toContain('"$PWD/node_modules"');
-    expect($script)->toContain('npm root -g');
-    // Distinct exit codes, so a missing runtime is never confused with a failing scenario.
-    expect($script)->toContain('readonly EXIT_NO_RUNTIME=3');
-    expect($script)->toContain('readonly EXIT_NO_BROWSER=4');
-    expect($script)->toContain('--self-test');
-
-    // The self-test is registered in the build gate, like every other shipped shell script.
-    $composer = (array) json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    /** @var array<string, array<int, string>> $scripts */
-    $scripts = $composer['scripts'];
-
-    expect(implode(' ', $scripts['shell-self-tests']))->toContain(' commands/_shared/browser-drive.sh');
+    // The installed Rust CLI owns runtime resolution and exit status handling.
+    expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
+    expect((string) file_get_contents($packageDir . '/tests/Installer/planning.rs'))
+        ->toContain('native_browser_drive_runs_local_scenarios', 'acceptance-video-cases.cjs');
 
     // Read-only, local-only, and it never publishes — april carries its walkthrough to the tracker.
     expect($content)->toContain('read-only');
