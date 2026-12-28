@@ -11,29 +11,10 @@ from jira_review_media import HERE, canonical_png, find_item, finding_text, revi
 
 GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
-PULL_LINK = re.compile(r"""(?<![/@%])https://github\.com/[^\s<>()\[\]"'{}]+""", re.IGNORECASE)
-PULL_TARGET = re.compile("(" + PULL + r")(?:/(?:files|commits(?:/[a-f0-9]{7,40})?|checks))?/?(?:[?#]\S*)?", re.IGNORECASE)
 
 
 class StaleReview(Unconfirmed):
     """The source of the complete summary changed before publication."""
-
-
-def references_pull_request(node, pr):
-    if not isinstance(node, dict):
-        return False
-    kind = node.get("type")
-    if kind == "text":
-        urls = [mark.get("attrs", {}).get("href") for mark in node.get("marks", []) if mark.get("type") == "link"]
-        if not urls:
-            urls = [match[0].rstrip(".,;!:?") for match in PULL_LINK.finditer(node.get("text", ""))]
-    elif kind in ("inlineCard", "blockCard", "embedCard"):
-        urls = [node.get("attrs", {}).get("url")]
-    else:
-        return any(references_pull_request(child, pr) for child in node.get("content", []))
-
-    return any(isinstance(url, str) and (match := PULL_TARGET.fullmatch(url)) is not None
-               and match[1].casefold() == pr.casefold() for url in urls)
 
 
 def current_head(pr, key, head, *, jira_has_pr=None):
@@ -45,28 +26,18 @@ def current_head(pr, key, head, *, jira_has_pr=None):
 
 
 def current_review(repo, number, head, work):
-    # The GitHub CLI returns review bodies via stdout. Only a private file, never jq argv, contains those bodies.
-    pages = json.loads(run_cli("gh", "api", "--hostname", "github.com", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/reviews?per_page=100"))
-    reviews = [{"id": r["id"], "body": r["body"], "state": r["state"], "commit": r["commit_id"], "submittedAt": r["submitted_at"],
-                "author": r["user"]["login"], "authorAssociation": r["author_association"]} for page in pages for r in page]
-    pages = json.loads(run_cli("gh", "api", "--hostname", "github.com", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100"))
-    comments = [{"id": c["id"], "body": c["body"], "createdAt": c["created_at"], "author": c["user"]["login"],
-                 "authorAssociation": c["author_association"]} for page in pages for c in page]
+    def pages(resource):
+        return json.loads(run_cli("gh", "api", "--hostname", "github.com", "--paginate", "--slurp",
+                                  f"repos/{repo}/{resource}?per_page=100"))
+
     source = work / "pull.json"
-    source.write_text(json.dumps({"reviews": reviews, "comments": comments}))
-    selected = json.loads(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "trusted-report", "newest", str(source)))
-    if selected["home"] == "review":
-        require(selected["state"] in ("APPROVED", "COMMENTED", "CHANGES_REQUESTED") and selected["commit"] == head,
-                "the latest trusted review is not active on this head", StaleReview)
-    else:
-        report = work / "legacy-review.md"
-        report.write_text(selected["body"])
-        try:
-            header = json.loads(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "extract-findings", "--header", "--input", str(report)))
-            require(header["revision"] == head, "the latest trusted review is not on this head", StaleReview)
-        except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as reason:
-            raise StaleReview("the latest legacy review has no verified revision") from reason
-    return selected
+    source.write_text(json.dumps({"reviews": pages(f"pulls/{number}/reviews"), "comments": pages(f"issues/{number}/comments")}))
+    try:
+        selected = json.loads(run_cli(str(Path.home() / ".local/bin/ai-review-engine"), "trusted-report", "current", str(source), head))
+        require(isinstance(selected, dict) and isinstance(selected.get("body"), str), "invalid trusted report", StaleReview)
+        return selected
+    except (ValueError, subprocess.SubprocessError) as reason:
+        raise StaleReview("the latest trusted review could not be verified on this head") from reason
 
 
 def revalidate(pr, key, head, repo, number, review, work, *, jira_has_pr=None):
