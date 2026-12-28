@@ -90,35 +90,17 @@ test('the review-state self-test covers every success criterion of the security 
     'one comment dismisses only the finding it names',
 ]);
 
-test('review state loads the remaining jq definitions', function (): void {
-    $module = dirname(__DIR__, 2) . '/skills/_shared/finding-defs.jq';
-    $definitions = reviewQualityGateFile('skills/_shared/finding-defs.jq');
-
-    expect(is_file($module))->toBeTrue()
-        ->and(is_executable($module))->toBeFalse()
-        ->and(substr_count($definitions, 'def isstr($v; $re):'))->toBe(1)
-        ->and(substr_count($definitions, 'def severity_rank:'))->toBe(1)
-        ->and(substr_count($definitions, 'def status_rank:'))->toBe(1);
-    expect($definitions)->not->toStartWith('#!');
-
-    foreach (['commands/_shared/review-state.sh' => '"$JQ_STATE"'] as $path => $program) {
-        $script = reviewQualityGateFile($path);
-
-        expect($script)
-            ->toContain('HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"')
-            ->toContain("include \"finding-defs\";\n")
-            ->and(substr_count($script, $program))->toBeGreaterThan(0);
-
-        expect(substr_count($script, '-L "$SKILL_ROOT/_shared"'))->toBe(
-            substr_count($script, $program)
-            + substr_count($script, 'include "review-trust";')
-            + substr_count($script, 'include "known-tracker";'),
-        );
-
-        expect($script)->not->toContain('def isstr(');
-        expect($script)->not->toContain('def severity_rank:');
-        expect($script)->not->toContain('def status_rank:');
-    }
+test('review state routes decisions through the installed review engine', function (): void {
+    $script = reviewQualityGateFile('commands/_shared/review-state.sh');
+    expect($script)
+        ->toContain('validate-state -- "$file"')
+        ->toContain('lifecycle normalize')
+        ->toContain('lifecycle reopen')
+        ->toContain('owner-proof -- "$repo" "$pr" "$id" "$revision" "$url"')
+        ->not->toContain('include "finding-defs"')
+        ->not->toContain('def state_errors:')
+        ->not->toContain('def severity_rank:')
+        ->not->toContain('def status_rank:');
 });
 
 test(
