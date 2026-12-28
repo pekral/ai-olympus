@@ -279,3 +279,210 @@ fn gate_requires_private_proof_and_respects_empty_fresh_list() {
 }
 #[path = "handoffs/policy.rs"]
 mod policy;
+
+#[test]
+fn composer_installs_at_nearest_root_and_documents_every_switch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().join("consumer");
+    let nested = project.join("deep/subdir");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(tmp.path().join("composer.json"), "{}").unwrap();
+    fs::write(project.join("composer.json"), "{}").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(bin("ai-team"))
+            .arg("olympus-cli")
+            .arg(root())
+            .args(args)
+            .current_dir(&nested)
+            .env("HOME", tmp.path())
+            .output()
+            .unwrap()
+    };
+    let help = String::from_utf8(success(run(&[]))).unwrap();
+    for phrase in [
+        "Usage:",
+        "--prune",
+        "--allow-bundled-scripts",
+        "~/.claude/settings.json",
+        "Opt-in",
+        "--allow-subagent-writes",
+        ".claude/settings.local.json",
+        "--deny-network-bash",
+        "permissions.deny in .claude/settings.local.json",
+        "session-wide",
+        "project-scoped",
+    ] {
+        assert!(help.contains(phrase), "{phrase}");
+    }
+    assert!(!help.contains("--editor"));
+    let docs = fs::read_to_string(root().join("docs/installation.md")).unwrap();
+    let section = |name: &str| {
+        docs.split_once(name)
+            .unwrap()
+            .1
+            .split("\n## ")
+            .next()
+            .unwrap()
+    };
+    for line in help.lines().filter(|s| s.starts_with("  --")) {
+        let flag = line.split_whitespace().next().unwrap();
+        assert!(section("## Available Commands").contains(flag), "{flag}");
+        assert!(
+            section("## CLI Switches").contains(&format!("`{flag}`")),
+            "{flag}"
+        );
+    }
+    for value in ["claude", "cursor", "codex", "all", "invalid"] {
+        let out = run(&["install", &format!("--editor={value}")]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("The --editor option has been removed")
+        );
+    }
+    success(run(&["install"]));
+    let out = Command::new(bin("ai-team"))
+        .args(["olympus-cli", "--ensure-project-tools"])
+        .arg(root())
+        .arg("install --force")
+        .current_dir(&nested)
+        .env("HOME", tmp.path())
+        .env("COMPOSER_DISABLE_NETWORK", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("Project tools unavailable")
+            && err.contains("Built-in tools remain available"),
+        "{err}"
+    );
+    assert!(!project.join(".tools").exists());
+    assert!(!nested.join(".tools").exists());
+    for path in [".claude/rules", ".codex/rules", ".agents/skills", ".cursor"] {
+        assert!(project.join(path).is_dir(), "{path}");
+        assert!(!nested.join(path).exists());
+    }
+    assert!(!tmp.path().join(".codex/rules").exists());
+}
+#[test]
+fn composer_stats_uses_the_bundled_metrics_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |last: &str| {
+        Command::new(bin("ai-team"))
+            .arg("olympus-cli")
+            .arg(root())
+            .args(["stats", last])
+            .env("AI_OLYMPUS_HOME", tmp.path())
+            .current_dir(tmp.path())
+            .output()
+            .unwrap()
+    };
+    let valid = success(run("--last=7d"));
+    assert!(String::from_utf8_lossy(&valid).contains("No runs recorded for the last 7 day(s)."));
+    let invalid = run("--last=lately");
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("--last takes a number of days"));
+}
+
+#[test]
+fn public_file_proof_matches_the_compatibility_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-q"]);
+    fs::create_dir(dir.join("public")).unwrap();
+    fs::write(dir.join("public/archive.sql"), "PRIVATE_FIXTURE").unwrap();
+    git(dir, &["add", "public"]);
+    git(dir, &["commit", "-qm", "fixture"]);
+    let base = git(dir, &["rev-parse", "HEAD"]);
+    let scan = |legacy: bool| {
+        let policy = bin("ai-agent-policy");
+        let mut cmd = if legacy {
+            let mut cmd = Command::new("bash");
+            cmd.arg(root().join("skills/laravel-public-files-audit/scripts/public-files-scan.sh"))
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap())
+                .env("OLYMPUS_HISTORY_POLICY", policy);
+            cmd
+        } else {
+            let mut cmd = Command::new(policy);
+            cmd.arg("public-files");
+            cmd
+        };
+        let out = cmd
+            .args(["static", "--root"])
+            .arg(dir)
+            .args(["--proof-scope", "--changed-from", base.trim()])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(5), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let report = scan(false);
+    assert!(report.contains("scope\tpublic\n"), "{report}");
+    assert!(report.contains("dump-archive-backup\tcritical\tpublic/archive.sql"));
+    assert!(!report.contains("PRIVATE_FIXTURE"));
+    assert_eq!(report, scan(true));
+}
+
+#[test]
+fn composer_cli_preserves_usage_failures() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("composer.json"), "{}").unwrap();
+    for (args, prefix) in [
+        (vec!["unknown"], "Unknown command: unknown"),
+        (
+            vec!["graph", "query"],
+            "Usage: composer olympus -- graph build",
+        ),
+        (
+            vec!["memory", "query", "--role", "donatello"],
+            "Usage: composer olympus -- memory migrate",
+        ),
+    ] {
+        let out = Command::new(bin("ai-team"))
+            .arg("olympus-cli")
+            .arg(root())
+            .args(args)
+            .current_dir(tmp.path())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).starts_with(prefix),
+            "{out:?}"
+        );
+        assert!(
+            !tmp.path()
+                .join(".claude/run/code-review-memory.sqlite")
+                .exists()
+        );
+    }
+}
+
+#[test]
+fn changed_lines_uses_the_installed_gate_and_a_full_base() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-q"]);
+    fs::write(dir.join("sample.txt"), "alpha\nbeta\ngamma\n").unwrap();
+    git(dir, &["add", "sample.txt"]);
+    git(dir, &["commit", "-qm", "fixture"]);
+    let base = git(dir, &["rev-parse", "HEAD"]);
+    fs::write(dir.join("sample.txt"), "alpha\ngamma\n").unwrap();
+    let gate = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-quality-gate");
+    let run = |id: &str| {
+        Command::new(&gate)
+            .current_dir(dir)
+            .args(["changed-lines", "--base", id])
+            .output()
+            .unwrap()
+    };
+    assert!(!run("HEAD").status.success());
+    assert_eq!(
+        json(&success(run(base.trim()))),
+        json!({"sample.txt":[{"start":1,"count":0}]})
+    );
+}

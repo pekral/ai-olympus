@@ -87,7 +87,7 @@ This sets `includeCoAuthoredBy: false` only when the key is absent and preserves
 
 ## How the Installer Works
 
-The installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and nine agent roles for Claude Code, Codex, Cursor, and Google Antigravity. [What the installer writes](#installing-with-composer) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
+The Composer plugin passes command arguments to `ai-team olympus-cli`. The Rust installer discovers the project root by walking up from the current directory until it finds a `composer.json`. It installs rules, skills, and nine agent roles for Claude Code, Codex, Cursor, and Google Antigravity. [What the installer writes](#installing-with-composer) lists their destinations. The installer copies files by default. It symlinks files where supported when you pass `--symlink`.
 
 When the package is required via Composer, sources are read from `vendor/pekral/ai-olympus/rules` and `vendor/pekral/ai-olympus/skills`. The installer never generates a `CLAUDE.md`; this repository's root `CLAUDE.md` holds maintenance instructions for this repository only. [Claude Code 2.1.277+ reads `AGENTS.md` when `CLAUDE.md` is absent](https://code.claude.com/docs/en/changelog#2-1-277), except on Bedrock, Vertex, and Foundry.
 
