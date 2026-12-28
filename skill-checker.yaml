@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 265
-    fingerprint: 01339506ce62cc7cda69bd3724f4f21ac04d0b6238ca96ed4e595c84acc8a48a
+    fingerprint: 948fdaaf767a5441c335b32c506ecd333d66cd43d71079fa6f6b6630990c784e
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: REF_CYCLE
     path: rules/api/general.md
@@ -64,28 +64,8 @@ suppress:
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
     line: 0
-    fingerprint: 246a91a7973156cf60227f9484ea694f02ccf0e03177bce7120a38acdcbaf55f
+    fingerprint: 4c99fcc5669ceb1e3e45f3d100d7317ed7b057e846141004461397f2a8647c0b
     reason: "General project rules link to multi-PR summaries via the review policy. A dependency update does not load all summary variants."
-  - id: SEC_RISKY_COMMAND
-    path: skills/git-history-exposure-audit/scripts/history-scan.sh
-    line: 1068
-    fingerprint: 6149cb5bf8e47dd15601560469716f8348b0c1495db001221e40be46c50b481f
-    reason: "RUN_DIR is a mktemp run directory below the physically checked and git-ignored audit root."
-  - id: SEC_RISKY_COMMAND
-    path: skills/git-history-exposure-audit/scripts/history-scan.sh
-    line: 1091
-    fingerprint: 11607463e344708efb9df9dbb92e833a38c57d6993c9ba601c21d3b325a05bc8
-    reason: "The history sweep requires a non-symlink run.* directory with a stale holder under the verified audit root."
-  - id: SEC_RISKY_COMMAND
-    path: skills/git-history-exposure-audit/scripts/history-scan.sh
-    line: 1834
-    fingerprint: e037785d46c8b1ccf9f4841facc9d732126504f3039ec2a1026f055709677883
-    reason: "The history self-test recreates its gh fixture directory under ST_TMP, resolved from mktemp."
-  - id: SEC_RISKY_COMMAND
-    path: skills/git-history-exposure-audit/scripts/history-scan.sh
-    line: 2107
-    fingerprint: e1b3f0d0220e7247c58097cfab140fddb7cfb3403289470da146650a1ab9e3d1
-    reason: "The history self-test resolves ST_TMP from its own mktemp directory before registering cleanup."
   - id: REF_DEPTH
     path: skills/github-issue-triage/templates/close-evidence-comment.md
     line: 0
@@ -93,28 +73,28 @@ suppress:
     reason: "Writing and orchestration rules link to the backlog sweep. Only closing a triage item needs its evidence template."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 1973
-    fingerprint: 1466637fafdebdd2826428c4f631e82b73398a404e72968afbe6323469077b5e
+    line: 1974
+    fingerprint: 8ca1ce6526882f2bb2d534e46af6d78d84e666130ad0c00aa57d8350ef8575ec
     reason: "The scan assigns SCRATCH from mktemp and aborts on allocation failure before installing cleanup."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2478
-    fingerprint: 20fd763cd4d2982c6033a2dfb58b1b0e8e82ff579b07ee8584b980bea43c4886
+    line: 2479
+    fingerprint: 1200f0e0920ba20fff1ab424fd6417fea5b9a15cdb9db40bf2e0e1c25f54565b
     reason: "The public-files self-test replaces dist/public with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2491
-    fingerprint: c7e6f6f602a855438f64b010f7785571951d6a988cd7afbd0d52d9f5fa52e91b
+    line: 2492
+    fingerprint: e4d6ec65aab084e4a2a029e28b3e1ca105e3237e2b87959745c5fb54e03d53fe
     reason: "The public-files self-test replaces media with a parent symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2712
-    fingerprint: 7ca6951df5e5d33effc26f48927dcd673390d5ff806b810f5294872d9beae815
+    line: 2713
+    fingerprint: 84b48273e81f782b7b09eb59ec2f134612e028d451475f14b89c1b8417a5242b
     reason: "The public-files self-test replaces media with a project-root symlink inside a fixture below ST_TMP."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2826
-    fingerprint: 2b1836d60d18825700c3198135c2650bf5721064e4e4adb3bfeb0d576c7928ee
+    line: 2827
+    fingerprint: b0955191d2e65fe2d760e0a0320213033b46ae830dd5845eebfb482b71283fe9
     reason: "The public-files self-test replaces storage with a gitlink inside a fixture below ST_TMP."
   - id: REF_DEPTH
     path: skills/merge-github-pr/references/low-risk-observation.md
@@ -134,7 +114,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/merge-github-pr-fast/SKILL.md
     line: 3
-    fingerprint: 81a3e6c68b097ed87f67fa7645e244e4e562f436f43fdcf118b44ab532928b8d
+    fingerprint: d6bb80f50bbcabdb1d188c87dacf389ec779f5096508538f61d392c0dfcbc0cb
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: CLAUDE_EXTENSION
     path: skills/merge-review-comments/SKILL.md
@@ -159,7 +139,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: 1b71dd445a941ace1bd958c0774d6be2662f8be65e76a5c326fef1fa200ea4ba
+    fingerprint: e85c4e6531a41f2df1b0e234fcf467aa945c9adf9ee14eaf4a8af39916fcd933
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -169,7 +149,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-rounds.md
     line: 1
-    fingerprint: 641990038b79691e65a6565ff69e1d6d7d2ce83150fe9a1f0708acca668c844a
+    fingerprint: 745c96f7cf0de7608eb5d5beaf889094da85629ad324f46d8aca2e9423ea79da
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-testing/general.md
@@ -284,27 +264,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: 248dd933fdd6afd4b004acbb5171807e2fa70420a3b85a43f3b5c28f3db5ef98
+    fingerprint: fa4f28fbdcf0efa44d96edced45aa325d167c5cb8cc147603dfc92497e671b0c
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: 9dcbd213d174a33d9efd114c77762d092c4fcd85e1bff9fb6a64a245db4c6772
+    fingerprint: 80b80f9c8007157e3cacb25f2e73eb5e347d771bc140d8436ed35902762a36e6
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 6ea1882306d93b703a8522a1ab3b8e6ad45b1b064751c560ed276240731db7ba
+    fingerprint: 61f93762a6839cdae8b2be80a21f36fe514deed3c6112bf030fc1fd4a83ecaa0
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: ba033d28ad594c9daa7a7e85e9ac6ccb3bb7f1dc763e6cd2dcbb11f3e11d28d4
+    fingerprint: cf8332425bed9233964a123ffd646cfd40bde624629ffde9d7d530440c774114
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 0b0ac8b9125793b657e2a1837d7911e81ec8c65a5f35b85e28436f8c62c4c904
+    fingerprint: 36101ba38aea110a6755f5e56c431a20e4c5580af1ab4cb576932797f4ad5d57
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -324,22 +304,22 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 40
-    fingerprint: 7d4ef8ab022a5dbc99a826db4cfd2f98eeef29c97214c30bb53432a8ef52ec84
+    fingerprint: 742291e644be4d12aaa4dfb210d80323bdc5c84e8546bc46d315d6d314aa0a4c
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 59
-    fingerprint: 85aea232ba6977fd8eb94383934b6de034c9d7651bd663eec26b1597f55aab0f
+    fingerprint: bf40acf98077f71f8a9711837802a17f76d48db904f39b48c68315628f7acc36
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 99
-    fingerprint: d64e92587eef1ddc80b4fd28bb463d34a2e3a8ada29b1034f7953acb8acc492b
+    fingerprint: 4291c8697b5d770c56d2a9f078dc2540a5142d43752da117115959e9f1e197a1
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/review-rounds.md
     line: 156
-    fingerprint: bb1c0f30ceeb98c27e687a4a69d560c005364c52fb47ff286338a4ec75caebc3
+    fingerprint: 3e427b3bf22dcd7e7319be13f51afeb98074b8c97c63bc51d8999d47c4672037
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/compound-engineering/general.md
@@ -429,7 +409,7 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/merge-github-pr/references/carried-review.md
     line: 18
-    fingerprint: d7e2c1b27c356852bfef80d90bc8370d80814145fe95c70c9a6a7fa2defc604c
+    fingerprint: 4215eba582380f0ad793131be22f4576b0155827f7b012deb64bdb6f845461d2
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/pr-summary/references/jira-shape.md
@@ -523,6 +503,6 @@ suppress:
     reason: "Named as a forbidden pattern."
   - id: SEC_TEMP_CLEANUP
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 4102
-    fingerprint: c691d35071a57fce81bfe1e7ec88978c634eb18dde965c167e5e3ebeb1735215
+    line: 4103
+    fingerprint: fda9f0f2aefcb8b1f14701c2548832e18bb4bebf84df2c2473156a36df3dd995
     reason: "Removes only its own mktemp -d directory."
