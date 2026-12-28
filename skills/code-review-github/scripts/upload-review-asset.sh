@@ -15,7 +15,7 @@
 #   upload-review-asset.sh --self-test
 #
 # upload
-#   1. The file passes skills/_shared/screenshot-guard.sh `file` (a regular file, no symbolic link, directly inside
+#   1. The file passes ai-agent-policy screenshot-guard `file` (a regular file, no symbolic link, directly inside
 #      `.claude/run/<slug>.artifacts/` of the physical git toplevel, a plain name, the PNG signature, at most 2 MiB)
 #      and loses its tEXt, iTXt, zTXt, and eXIf chunks.
 #   2. The account needs push access to the base repository. A pull request from a fork has none, so nothing is written.
@@ -43,7 +43,7 @@ AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" aud
   echo "$PROG: command-owned audit helper is not installed" >&2
   exit 3
 }
-GUARD="$HERE/../../_shared/screenshot-guard.sh"
+GUARD="$HOME/.local/bin/ai-agent-policy"
 
 BRANCH="cr-assets"
 MARKER_PATH=".ai-olympus-cr-assets"
@@ -193,7 +193,7 @@ cmd_upload() {
   resolve_pull_request "$pr"
   [[ "$pr" == "https://github.com/${NWO}/pull/${NUMBER}" ]] || die 1 "use the canonical GitHub.com pull request URL"
   UPLOAD_HEAD="$head"
-  bash "$GUARD" evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" || exit 1
+  "$GUARD" screenshot-guard evidence "$evidence" "$slug" "$approval" >"$TMP_ROOT/evidence.json" || exit 1
   # The guard owns which captures are approved; this script only picks the one capture it uploads.
   capture="$(jq -ce --arg pr "$pr" --arg head "$head" --arg id "$finding" --arg state "$state" --arg file "$file" '
     select(.target == $pr and .reviewed_head == $head)
@@ -204,7 +204,7 @@ cmd_upload() {
     die 1 "the authorized proof does not allow this capture"
   digest="$(jq -er '.sha256' <<<"$capture")"
   mkdir -p "$TMP_ROOT/safe"
-  safe="$(bash "$GUARD" file --slug "$slug" --out "$TMP_ROOT/safe" "$file")" || exit 1
+  safe="$("$GUARD" screenshot-guard file --slug "$slug" --out "$TMP_ROOT/safe" "$file")" || exit 1
   [[ "$digest" =~ ^[0-9a-f]{64}$ && "$(shasum -a 256 <"$safe" | cut -d' ' -f1)" == "$digest" ]] || die 1 "the reviewed image digest does not match"
   name="${head:0:12}-${finding}-${state}"
   name+=".png"
@@ -411,7 +411,7 @@ SHIM
   check 'a commit that cr-assets does not hold is refused' "$([[ $rc -eq 3 && -z "$out" ]] && echo yes || echo no)"
 
   reset; printf '%s' "$MARKER_TEXT" >"$stub/marker"; touch "$stub/branch" "$stub/commit_ok"; printf '%040d' 5 >"$stub/tip"
-  (cd "$repo" && bash "$GUARD" file --slug demo --out "$stub" "$png" >/dev/null)
+  (cd "$repo" && "$GUARD" screenshot-guard file --slug demo --out "$stub" "$png" >/dev/null)
   { printf 'blob %s\0' "$(wc -c <"$stub/step-head.png" | tr -d ' ')"; cat "$stub/step-head.png"; } | shasum | cut -d' ' -f1 >"$stub/exists_sha"
   rm -f "$stub/step-head.png"
   out="$(upload)" && rc=0 || rc=$?

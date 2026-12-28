@@ -2,61 +2,20 @@
 
 declare(strict_types = 1);
 
-// The contribution-policy check of a foreign repository (issue #361). Per the project's test-isolation rule
-// a Pest test cannot exec a real .sh, so the behavioural proof of the fork-to-upstream scenario and of the
-// own-repository scenario lives in the script's own `--self-test` (the precedent is
-// `skills/_shared/check-cr-header.sh`), which `composer shell-self-tests` runs in the build. The pins below
-// fix the scenarios that self-test must keep, and the wiring from the rule to the steps that follow it.
-
+// Native policy behavior is exercised in planning.rs. Keep the publication rules in sync.
 function contributionPolicySource(string $relativePath): string
 {
     return packageSource($relativePath);
 }
 
-test('the policy check is shipped, executable, self-testing, and run by the build', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/_shared/contribution-policy.sh';
-
-    expect(is_file($script))->toBeTrue()
-        ->and(is_executable($script))->toBeTrue();
-
-    expect(contributionPolicySource('skills/_shared/contribution-policy.sh'))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('if [[ "${1:-}" == "--self-test" ]]; then');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/contribution-policy.sh '))->toBe(1);
-});
-
-test('the self-test covers the fork to upstream scenario and the own repository scenario', function (): void {
-    $script = contributionPolicySource('skills/_shared/contribution-policy.sh');
-
-    expect($script)
-        ->toContain('\'a fork pull request is foreign\'')
-        ->toContain('\'a guide that closes AI-written descriptions restricts\'')
-        ->toContain('\'a repository without push access is foreign\'')
-        ->toContain('\'a guide without an AI rule has no policy\'')
-        ->toContain('\'an unreadable file leaves the policy unknown\'')
-        ->toContain('\'an own repository is not checked, even when its guide restricts AI\'')
-        ->toContain('\'an own repository reads no file\'')
-        ->toContain('\'a branch in the base repository with push access is own\'')
-        ->toContain('\'a guide that only links to an outside contribution guide leaves the policy unknown\'')
-        ->toContain('\'a guide with a code of conduct link names nothing unverified\'')
-        ->toContain('\'an existing fork pull request is foreign without the head name\'');
-});
-
 test('the rule owns the foreign repository definition, the policy paths, and the outline', function (): void {
     $rule = contributionPolicySource('rules/git/pull-requests.md');
-    $script = contributionPolicySource('skills/_shared/contribution-policy.sh');
     $outline = contributionPolicySource('skills/resolve-issue/templates/pull-request-outline.md');
     $section = installerDocsSection($rule, '### Foreign repository with a contribution policy — a human writes the description');
 
     expect($section)
         ->toContain('`viewerPermission` is not `ADMIN`, `MAINTAIN`, or `WRITE`')
-        ->toContain('`<skills>/_shared/contribution-policy.sh --base <owner/repo> [--head <owner/repo>]`')
+        ->toContain('`~/.local/bin/ai-agent-policy contribution-policy --base <owner/repo> [--head <owner/repo>]`')
         ->toContain('Only `ai-policy=none` frees generated text.')
         ->toContain('The pull request is a Draft with an outline.')
         ->toContain('skills/resolve-issue/templates/pull-request-outline.md')
@@ -73,8 +32,7 @@ test('the rule owns the foreign repository definition, the policy paths, and the
     ];
 
     foreach ($policyPaths as $path) {
-        expect($section)->toContain('`' . $path . '`')
-            ->and($script)->toContain('  ' . $path . "\n");
+        expect($section)->toContain('`' . $path . '`');
     }
 
     expect($outline)->toStartWith('<!-- ai-olympus:contribution-policy=human-description -->')
@@ -98,12 +56,12 @@ test('every step that generates text or records readiness applies the rule', fun
     }
 
     expect(contributionPolicySource('skills/resolve-issue/references/pull-request.md'))
-        ->toContain('<skills>/_shared/contribution-policy.sh --base')
+        ->toContain('~/.local/bin/ai-agent-policy contribution-policy --base')
         ->toContain('templates/pull-request-outline.md')
         ->toContain('On `repository=own`, or on `ai-policy=none`, nothing below changes.');
 
     expect(contributionPolicySource('skills/pr-summary/SKILL.md'))
-        ->toContain('<skills>/_shared/contribution-policy.sh --base')
+        ->toContain('~/.local/bin/ai-agent-policy contribution-policy --base')
         ->toContain('A JIRA or Bugsnag target is unchanged.');
 
     $promotingSteps = [

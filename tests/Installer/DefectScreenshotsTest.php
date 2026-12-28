@@ -116,7 +116,7 @@ test(
     },
 )->with([
     'april' => ['april', ['upload-review-asset.sh']],
-    'raphael' => ['raphael', ['ai-agent-policy local-step', 'screenshot-guard.sh']],
+    'raphael' => ['raphael', ['ai-agent-policy local-step', 'ai-agent-policy screenshot-guard']],
 ]);
 
 test('the boundaries never let an agent run an upload script directly or for a security finding', function (): void {
@@ -164,7 +164,7 @@ test('the self-tests of the new scripts run in the shell self-test command', fun
     $package = json_decode(defectShotRead('composer.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $composer = implode("\n", $package['scripts']['shell-self-tests']);
 
-    expect($composer)->toContain('skills/_shared/screenshot-guard.sh')
+    expect($composer)->not->toContain('skills/_shared/screenshot-guard.sh')
         ->and($composer)->toContain('skills/code-review-github/scripts/upload-review-asset.sh')
         ->and($composer)->not->toContain('skills/code-review-jira/scripts/upload-attachment.sh');
 });
@@ -220,7 +220,6 @@ test('no publisher or instruction keeps the retired screenshot labels', function
         ->and($content)->not->toContain('Výchozí větev')
         ->and($content)->not->toContain('Tato změna');
 })->with([
-    'skills/_shared/screenshot-guard.sh',
     'commands/_shared/code-review-github/post-inline-review.sh',
     'skills/code-review-jira/scripts/jira_comment_api.py',
     'skills/code-review-jira/scripts/jira_review_selection.py',

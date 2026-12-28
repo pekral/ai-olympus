@@ -169,7 +169,7 @@ def reason_of(error):
 def selection(binding, slug, manifest, document, work, *, approval, source=None):
     key = binding["key"]
     qa_path = str(Path(manifest).with_name(slug + ".screenshot-evidence.json"))
-    qa = json.loads(run_cli("bash", str(SHARED / "screenshot-guard.sh"), "evidence", qa_path, slug, approval))
+    qa = json.loads(run_cli(str(Path.home() / ".local/bin/ai-agent-policy"), "screenshot-guard", "evidence", qa_path, slug, approval))
     require(qa.get("jira_source") == f'https://{binding["site"]}/browse/{key}',
             "Jira target differs from the original QA assignment", DestinationChanged)
     if source is None:
@@ -180,7 +180,7 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
         records, report = accepted_records(review, repo, number, work)
     except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as reason:
         raise StaleReview("the accepted review could not be parsed") from reason
-    entries = json.loads(run_cli("bash", str(SHARED / "screenshot-guard.sh"), "manifest", manifest, slug))["accepted"]
+    entries = json.loads(run_cli(str(Path.home() / ".local/bin/ai-agent-policy"), "screenshot-guard", "manifest", manifest, slug))["accepted"]
     visible = review["body"].split("\n<!-- cr-review-meta\n")[0]
     testing = re.search(r"^## Interactive testing\n((?:(?!^## ).)*)", report, re.M | re.S)
     require(testing, "no interactive testing section in the accepted review")
@@ -211,7 +211,7 @@ def selection(binding, slug, manifest, document, work, *, approval, source=None)
     review_path.write_text(json.dumps({
         "findings": [{"finding_id": r["finding_id"], "file": r["file"], "line": r["line"], "text": texts.get(r["finding_id"], "")} for r in records],
         "failed_steps": [{"step": step, "viewport": viewport} for step, viewport in sorted(failed)]}))
-    judged = json.loads(run_cli("bash", str(SHARED / "screenshot-guard.sh"), "evidence", qa_path, slug, approval,
+    judged = json.loads(run_cli(str(Path.home() / ".local/bin/ai-agent-policy"), "screenshot-guard", "evidence", qa_path, slug, approval,
                                 "--review", str(review_path)))
     approved_captures = judged["approved"]
     for refusal in judged["refused"]:

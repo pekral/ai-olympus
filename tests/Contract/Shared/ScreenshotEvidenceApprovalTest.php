@@ -74,7 +74,7 @@ function screenshotApprovalResult(array $captures, ?array $findings = null, arra
         'target' => 'https://github.com/example/project/pull/7',
     ], JSON_THROW_ON_ERROR);
     file_put_contents($dir . '/.claude/run/demo.screenshot-evidence.json', $document);
-    $arguments = ['bash', dirname(__DIR__, 3) . '/skills/_shared/screenshot-guard.sh', 'evidence',
+    $arguments = [getenv('HOME') . '/.local/bin/ai-agent-policy', 'screenshot-guard', 'evidence',
         $dir . '/.claude/run/demo.screenshot-evidence.json', 'demo', hash('sha256', $document),
     ];
 
