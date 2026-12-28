@@ -217,7 +217,7 @@ composer olympus -- memory migrate
 - [`docs/agents.md`](docs/agents.md) — the agent roster, capability model, handoff contract, and troubleshooting
 - [`docs/workflows.md`](docs/workflows.md) — command workflows, adaptive routing, metrics, the repository graph, and the code-review memory
 - [`docs/skills.md`](docs/skills.md) — the catalog of the 83 reusable skills in the default branch
-- [`phpstan/README.md`](phpstan/README.md) — register the PHPStan rules for changed PHP code and tests
+- [`phpstan/README.md`](phpstan/README.md) — run the native changed-code rules and migrate the old PHPStan include
 - [`docs/rules.md`](docs/rules.md) — the 40 rule files, grouped by scope
 
 ## Testing

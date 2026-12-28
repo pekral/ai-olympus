@@ -732,3 +732,37 @@ mod github_publish;
 
 #[path = "handoffs/jira_loader.rs"]
 mod jira_loader;
+
+#[path = "handoffs/changed.rs"]
+mod changed;
+
+#[test]
+fn team_preview_is_current_and_script_free() {
+    let dir = root().join("assets/agents");
+    let page = success(
+        Command::new(bin("ai-team"))
+            .current_dir(&dir)
+            .args(["agent-preview", "manifest.json"])
+            .output()
+            .unwrap(),
+    );
+    let html = String::from_utf8(page).unwrap();
+    assert_eq!(html, fs::read_to_string(dir.join("preview.html")).unwrap());
+    assert!(!html.contains("<script"));
+    let css = fs::read_to_string(dir.join("preview.css")).unwrap();
+    let manifest = json(&fs::read(dir.join("manifest.json")).unwrap());
+    let count = manifest["agents"].as_array().unwrap().len();
+    assert_eq!(html.matches("<article ").count(), count);
+    for state in manifest["states"].as_array().unwrap() {
+        let state = state.as_str().unwrap();
+        assert_eq!(
+            html.matches(&format!("data-label=\"{state}\"")).count(),
+            count + 1
+        );
+        assert!(css.contains(&format!(
+            "option[value='{state}']:checked) [data-label='{state}']"
+        )));
+    }
+    assert!(css.contains("#pause-motion:checked"));
+    assert!(css.contains("#preview-theme option[value='light']:checked"));
+}

@@ -229,7 +229,7 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // for one that already applies the same condition. Nothing else in the file moved.
         // Re-baselined: Controllers must return an explicit HTTP response instead of relying on
         // Laravel to implicitly normalize a domain value. The related Core Analysis bullet is
-        // pinned by `tests/Installer/LaravelRulesContentTest.php`.
+        // pinned by `agentic-vibes/ai-team` in `tests/language_rules.rs`.
         // Re-baselined: `## Testing` gained the ban on a real DNS lookup or raw network socket in a
         // test, with the fake bound in `tests/TestCase.php`. Nothing else in the file moved.
         // Re-baselined once more: the DNS bullet now names the seam an injectable seam class

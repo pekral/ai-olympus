@@ -1,11 +1,26 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
-fn read(name: &str) -> String {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+fn project_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
-        .unwrap();
-    fs::read_to_string(root.join(name)).unwrap()
+        .unwrap()
+}
+
+fn read(name: &str) -> String {
+    fs::read_to_string(project_root().join(name)).unwrap()
+}
+
+fn stems(folder: &str, extension: &str) -> BTreeSet<String> {
+    fs::read_dir(project_root().join(folder))
+        .unwrap()
+        .filter_map(|file| {
+            let path = file.unwrap().path();
+            path.extension()
+                .is_some_and(|ext| ext == extension)
+                .then(|| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        })
+        .collect()
 }
 
 fn keys(text: &str) -> BTreeSet<&str> {
@@ -63,4 +78,183 @@ fn restored_audit_rule_describes_when_label_writes_are_linked() {
     let rule = read("rules/compound-engineering/orchestration.md");
     assert!(rule.contains("prints a `linked:` line for each issue that an earlier creation line names and that has at least one later label write"));
     assert!(rule.contains("or a wrapper line (`ai-team file-deferred-moderate`) whose target is the issue URL and whose result says `created`"));
+}
+
+#[test]
+fn prose_skill_is_discoverable_from_the_installer_and_catalog() {
+    let link = "[`unslop`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/unslop/SKILL.md)";
+    for page in ["docs/skills.md", "docs/installation.md"] {
+        assert!(read(page).contains(link), "{page}");
+    }
+    assert!(read("CHANGELOG.md").contains("the `unslop` skill"));
+}
+
+#[test]
+fn restored_agents_have_rgba_portraits_and_thumbnails() {
+    let assets = project_root().join("assets/agents");
+    let manifest: serde_json::Value =
+        serde_json::from_str(&read("assets/agents/manifest.json")).unwrap();
+    let mut ids = stems("agents", "md");
+    assert!(ids.contains("krang"));
+    for key in ["stylesheet", "preview"] {
+        assert!(assets.join(manifest[key].as_str().unwrap()).is_file());
+    }
+    for agent in manifest["agents"].as_array().unwrap() {
+        let id = agent["id"].as_str().unwrap();
+        assert!(ids.remove(id), "{id}");
+        assert!(!agent["displayName"].as_str().unwrap().trim().is_empty());
+        for (field, dimension) in [("portrait", 1254u32), ("thumbnail", 160)] {
+            use std::io::Read;
+            let mut header = [0u8; 26];
+            let path = assets.join(agent[field].as_str().unwrap());
+            fs::File::open(&path)
+                .unwrap()
+                .read_exact(&mut header)
+                .unwrap();
+            assert_eq!(&header[..16], b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "{path:?}");
+            assert_eq!(&header[16..20], dimension.to_be_bytes());
+            assert_eq!(&header[20..24], dimension.to_be_bytes());
+            assert_eq!(header[25], 6, "{path:?}");
+        }
+    }
+    assert!(ids.is_empty(), "{ids:?}");
+}
+
+#[test]
+fn distribution_keeps_agent_assets_and_excludes_banners_and_local_style() {
+    let composer: serde_json::Value = serde_json::from_str(&read("composer.json")).unwrap();
+    let attributes = read(".gitattributes");
+    let excluded = composer["archive"]["exclude"].as_array().unwrap();
+    for keep in ["assets", "assets/agents"] {
+        assert!(
+            !excluded
+                .iter()
+                .any(|entry| entry.as_str().unwrap().trim_matches('/') == keep)
+        );
+        for line in attributes.lines() {
+            let mut fields = line.split_whitespace();
+            if fields
+                .next()
+                .is_some_and(|path| path.trim_matches('/') == keep)
+            {
+                assert!(!fields.any(|f| f == "export-ignore"));
+            }
+        }
+    }
+    for path in [
+        "/assets/social-preview.png",
+        "/assets/logo.png",
+        "/assets/logo.webp",
+        "/assets/brands",
+        "/.x-brand-writing",
+    ] {
+        assert!(excluded.iter().any(|entry| entry == path));
+        assert!(
+            attributes
+                .lines()
+                .any(|line| line == format!("{path} export-ignore"))
+        );
+    }
+}
+
+#[test]
+fn catalog_counts_installed_skills_and_lists_infrastructure_guidance() {
+    let root = project_root();
+    let n = fs::read_dir(root.join("skills"))
+        .unwrap()
+        .filter(|dir| dir.as_ref().unwrap().path().join("SKILL.md").is_file())
+        .count();
+    let catalog = read("docs/skills.md");
+    let infra = catalog
+        .split_once("\n## Infrastructure & performance\n")
+        .unwrap()
+        .1
+        .split_once("\n## Refactoring & code quality\n")
+        .unwrap()
+        .0;
+    let rows = infra.lines().filter(|l| l.starts_with("| [`")).count();
+    assert!(catalog.contains(&format!(
+        "| [Infrastructure & performance](#infrastructure--performance) | {rows} |"
+    )));
+    assert!(catalog.contains(&format!("All {n} skills this package ships")));
+    assert!(read("README.md").contains(&format!("{n} reusable skills")));
+    for name in ["php-memory-leak-audit", "digitalocean"] {
+        assert!(infra.contains(&format!("| [`{name}`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/{name}/SKILL.md) |")),"{name}");
+    }
+    assert!(read("CHANGELOG.md").contains("`digitalocean` skill"));
+}
+
+#[test]
+fn issue_forms_keep_choices_and_private_reporting_routes() {
+    for name in ["bug_report.yml", "feature_request.yml"] {
+        let form = read(&format!(".github/ISSUE_TEMPLATE/{name}"));
+        assert!(!form.contains("not a duplicate"));
+        assert!(!form.contains("type: checkboxes"));
+        assert!(form.contains("body:") && form.matches("- type: ").count() > 1);
+        assert!(!form.trim_end().ends_with(':'));
+        let lines: Vec<_> = form
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let options = lines
+            .windows(2)
+            .filter(|pair| pair[0] == "options:" && pair[1].starts_with("- "))
+            .count();
+        assert_eq!(options, form.matches("options:").count(), "{name}");
+    }
+    let chooser = read(".github/ISSUE_TEMPLATE/config.yml");
+    assert!(chooser.contains("name: Ask a question"));
+    for route in ["discussions/categories/q-a", "security/advisories/new"] {
+        assert!(chooser.contains(&format!("https://github.com/pekral/ai-olympus/{route}")));
+    }
+}
+
+#[test]
+fn social_preview_labels_and_images_match_portrait_files() {
+    let files = stems("assets/agents", "png");
+    let agents = stems("agents", "md");
+    assert!(!agents.is_empty() && agents.is_subset(&files));
+    let portraits: Vec<_> = files.into_iter().collect();
+    let svg = read("assets/social-preview.svg");
+    let mut labels = vec![];
+    let mut images = vec![];
+    for line in svg.lines() {
+        if let Some((_, label)) = line.split_once("<text data-agent=\"") {
+            let (id, rest) = label.split_once('"').unwrap();
+            let text = rest
+                .split_once('>')
+                .unwrap()
+                .1
+                .split_once("</text>")
+                .unwrap()
+                .0;
+            assert_eq!(id, text);
+            labels.push(text);
+        }
+        if let Some((_, path)) = line.split_once("xlink:href=\"agents/") {
+            images.push(path.split_once(".png\"").unwrap().0);
+        }
+    }
+    labels.sort();
+    images.sort();
+    assert_eq!(labels, portraits);
+    assert_eq!(images, portraits);
+}
+
+#[test]
+fn social_preview_raster_is_bound_to_the_source_svg() {
+    use sha2::{Digest, Sha256};
+    let svg = read("assets/social-preview.svg").replace("\r\n", "\n");
+    let png = fs::read(project_root().join("assets/social-preview.png")).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(svg)),
+        "e0c6f9f1f9447fbbd2cb2e5d5d6d45157e6c973d9a0ee4b133363337445c41cd"
+    );
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&png)),
+        "41f8ebbc07a9349b338eeb6671f0bdfbf1c93629d1297e207bd32b8a9571a046"
+    );
+    assert_eq!(&png[16..20], 1280u32.to_be_bytes());
+    assert_eq!(&png[20..24], 640u32.to_be_bytes());
 }

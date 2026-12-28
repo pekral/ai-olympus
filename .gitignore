@@ -52,6 +52,9 @@ coverage.xml
 /skills/**/*.md
 /skills/**/agents/openai.yaml
 /skills/**/schemas/*.json
+/skills/unslop/LICENSE
+/skills/diagram-design/templates/diagram.html
+/skills/security-review/datasets/malicious-uploads/*/*
 /commands/*.md
 /commands/_shared/*.inc
 /commands/_shared/artifact-templates/*.inc
