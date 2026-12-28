@@ -24,12 +24,7 @@
 #   The body is untrusted input (rules/security/general.md). It is read as data: no part of it is executed,
 #   expanded, or used to build a command, a path, or a program.
 #
-# Result of cr_header_parse (parallel arrays, one entry per header line, in document order)
-#   CR_HEADER_LABELS  the label as written, without the colon and the bold
-#   CR_HEADER_BOLD    1 when the line carries the bold on both sides of the label, otherwise 0
-#   CR_HEADER_BLOCK   1 when the line stands in the header block (before the first `## ` heading and outside a
-#                     finding), otherwise 0
-#   CR_HEADER_VALUES  the value, without the leading and the trailing whitespace
+# Result of cr_header_parse
 #   CR_HEADER_CRITICAL_HEADINGS  the number of lines that match `^#{3,6}\s+(\S+\s+)?Critical\s+[0-9]+\.` and that
 #                     the line rule of cr_header_fence_step does not skip, anywhere in the body
 #
@@ -54,10 +49,6 @@
 # ai-review-engine owns review-meta, trusted-report body and trusted-report focused.
 # The latter returns focused-marker=yes|no and focused-marker-canonical=yes|no.
 
-CR_HEADER_LABELS=()
-CR_HEADER_BOLD=()
-CR_HEADER_BLOCK=()
-CR_HEADER_VALUES=()
 CR_HEADER_CRITICAL_HEADINGS=0
 
 CR_FENCE_CHAR=''
@@ -491,13 +482,9 @@ cr_header_html_end() {
   CR_HTML_END="$CR_HTML_NEXT"
 }
 
-# cr_header_parse — read a comment body on standard input and fill the four arrays above.
+# cr_header_parse — keep the heading count used by the carry-forward check.
 cr_header_parse() {
-  local kind label bold block value count=0
-  CR_HEADER_LABELS=()
-  CR_HEADER_BOLD=()
-  CR_HEADER_BLOCK=()
-  CR_HEADER_VALUES=()
+  local kind index
   CR_HEADER_CRITICAL_HEADINGS=0
   while IFS= read -r -d '' kind; do
     if [[ "$kind" == "done" ]]; then
@@ -506,15 +493,10 @@ cr_header_parse() {
       return 0
     fi
     [[ "$kind" == field ]] || return 3
-    IFS= read -r -d '' label || return 3
-    IFS= read -r -d '' bold || return 3
-    IFS= read -r -d '' block || return 3
-    IFS= read -r -d '' value || return 3
-    CR_HEADER_LABELS[count]="$label"
-    CR_HEADER_BOLD[count]="$bold"
-    CR_HEADER_BLOCK[count]="$block"
-    CR_HEADER_VALUES[count]="$value"
-    count=$((count + 1))
+    # Consume the four fields of each record before the final count.
+    for ((index = 0; index < 4; index++)); do
+      IFS= read -r -d '' _ || return 3
+    done
   done < <("$HOME/.local/bin/ai-review-engine" header-lines fields)
   return 3
 }
@@ -550,7 +532,12 @@ cr_header_canonical() {
 cr_header_self_test() {
   local failures=0 fence
   fence=$'\x60\x60\x60'
-  # Only the remaining shell fence state is tested here. Native reader cases live in ai-review-engine.
+  # Check the adapter boundary used by review-carry-forward.sh.
+  cr_header_canonical <<<$'**Status:** clean\ninvalid' || return 4
+  [[ "${CR_CANON_LABELS[0]}" == Status && "${CR_CANON_VALUES[0]}" == clean && "${CR_CANON_REJECTED[0]}" == 2 ]] || return 4
+  cr_header_parse <<<$'**Status:** clean\n### Critical 1. Issue' || return 4
+  [[ "$CR_HEADER_CRITICAL_HEADINGS" == 1 ]] || return 4
+  printf 'ok    native fields and heading count reach the carry-forward reader\n'
   # reads <label> <body> — the line rule reads the last line of <body>, a probe that GitHub renders and no reader may skip.
   reads() {
     local label="$1" l verdict=skipped
