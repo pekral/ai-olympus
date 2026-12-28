@@ -296,8 +296,7 @@ def valid_adf(body):
 def check_wiki(wiki, plan, work):
     source = work / "summary.wiki"
     source.write_bytes(wiki)
-    checks = HERE.parent.parent / "pr-summary" / "scripts"
-    args = ["php", str(checks / "check-jira-comment.php"), "--criteria", plan["criteria"],
+    args = [str(Path.home() / ".local/bin/ai-review-engine"), "jira-comment", "--criteria", plan["criteria"],
             "--author", plan["review_author"], "--repository", plan["repository"],
             "--jira-issue", plan["issue"], "--revision", plan["revision"],
             "--product-owner", plan.get("product_owner", "none")]
@@ -608,8 +607,7 @@ def publish_questions(input_target, wiki_path, report_updated):
             require(0 < len(wiki) <= 65536 and wiki_digest == plan["questions_sha256"], "questions differ from the approved draft")
             draft = Path(temporary) / "questions.wiki"
             draft.write_bytes(wiki)
-            checker = HERE.parent.parent / "pr-summary" / "scripts" / "check-jira-comment.php"
-            run_bytes("php", str(checker), "--questions-only", "--product-owner", plan.get("product_owner", "none"),
+            run_bytes(str(Path.home() / ".local/bin/ai-review-engine"), "jira-comment", "--questions-only", "--product-owner", plan.get("product_owner", "none"),
                       "--author", plan["review_author"], str(draft))
             document = wiki_document(wiki)
             _, _, header = authenticated_identity(site, actor)

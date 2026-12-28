@@ -160,7 +160,7 @@
 #
 # Exit codes:
 #   1  usage / argument error
-#   2  missing required tool (acli, jq, ai-review-engine, or php for merge readiness)
+#   2  missing required tool (acli, jq, ai-review-engine, or ai-team for merge readiness)
 #   3  JIRA API call failed, or the agent marker could not be derived (no
 #      account e-mail in `acli jira auth status`)
 set -euo pipefail
@@ -330,14 +330,14 @@ if [[ -n "$QUESTIONS_UPDATED" ]]; then
 fi
 if [[ "$OPERATOR_EDIT" == 1 || "$OPERATOR_CREATE" == 1 || -n "$SHOTS_MANIFEST" ]]; then
   [[ "$SUMMARY_REQUIRED" == 1 && "$MODE" == cr-comment ]] || { usage; exit 1; }
-  for bin in acli jq php python3; do
+  for bin in acli jq "$HOME/.local/bin/ai-review-engine" "$HOME/.local/bin/ai-team" python3; do
     command -v "$bin" >/dev/null 2>&1 || { echo "upsert-comment.sh: required tool not found: $bin" >&2; exit 2; }
   done
   exec python3 -B "$SCRIPT_DIR/jira_comment_api.py" "$INPUT" "$BODY_SRC" "$TARGET_COMMENT_ID" "$PREVIOUS_ADF" "$SHOTS_MANIFEST" "$SHOTS_SLUG"
 fi
 
 required=(acli jq "$HOME/.local/bin/ai-review-engine")
-if [[ "$MERGE_READINESS" == 1 ]]; then required+=(php); fi
+if [[ "$MERGE_READINESS" == 1 ]]; then required+=("$HOME/.local/bin/ai-team"); fi
 for bin in "${required[@]}"; do
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "upsert-comment.sh: required tool not found: $bin" >&2
@@ -496,7 +496,7 @@ trap 'rm -f -- "$ADF_FILE_TMP" "$CREATE_STDERR" "$LIST_STDERR" "$UPDATE_STDERR" 
 
 if [[ "$MERGE_READINESS" == 1 ]]; then
   printf '%s' "$BODY" > "$SENT_TEXT_TMP"
-  if ! php "$SCRIPT_DIR/../../pr-summary/scripts/check-jira-comment.php" --shape merge-readiness \
+  if ! "$HOME/.local/bin/ai-review-engine" jira-comment --shape merge-readiness \
     "${MERGE_READINESS_ARGS[@]}" --jira-issue "https://${SITE}/browse/${KEY}" "$SENT_TEXT_TMP" >&2; then
     echo "upsert-comment.sh: Jira merge-readiness validation failed on $KEY, nothing was published" >&2
     exit 3

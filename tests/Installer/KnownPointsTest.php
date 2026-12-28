@@ -170,7 +170,7 @@ test('the tracker comment never lists a known point on JIRA and lists it after t
 
     expect($section)
         ->toContain('- **On Bugsnag, new findings come first, then the known points.**')
-        ->toContain('`check-jira-comment.php` refuses the retired group `Already reported in a linked issue`.')
+        ->toContain('`~/.local/bin/ai-review-engine jira-comment` refuses the retired group `Already reported in a linked issue`.')
         ->toContain('- **A known point is no point to resolve.** It carries no severity label and no count')
         ->toContain('`@rules/reports/general.md` *Three exceptions, and there is no fourth*');
 

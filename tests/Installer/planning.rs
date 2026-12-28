@@ -4738,3 +4738,76 @@ fn native_audit_keeps_foreign_or_multiple_targets_separate() {
     assert_eq!(text.matches("linked:").count(), 1);
     assert!(text.contains("line(s) 2 belong"));
 }
+
+#[test]
+fn jira_merge_comment_checks_the_converted_document_before_any_write() {
+    let dir = Project(std::env::temp_dir().join(format!("jira-merge-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("merge.wiki");
+    let tool = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let check = |sentence: &str, expected: i32| {
+        let source = format!(
+            "Ready to merge. I updated the retry limit. Nothing is merged or deployed.\n\n{{expand:✅ Acceptance criteria}}\n{sentence}\n{{expand}}\n\n{{expand:Technical marker for AI agents}}\n_merge-readiness:actor=0123456789abcdef_\n{{expand}}\n"
+        );
+        fs::write(&file, source).unwrap();
+        let out = Command::new(&tool)
+            .args([
+                "jira-comment",
+                "--shape",
+                "merge-readiness",
+                "--criteria",
+                "present",
+                "--repository",
+                "app/project",
+                "--pull-request",
+                "12",
+                "--jira-issue",
+                "https://example.test/browse/APP-3",
+            ])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(check("The limit matches the requirement.", 0).is_empty());
+    assert!(
+        check(
+            "Check [another project|https://github.com/app/other/pull/12/files].",
+            2
+        )
+        .contains("links:")
+    );
+    assert!(check("[~accountid:unconfirmed] Please check.", 2).contains("mention:"));
+}
+#[test]
+fn jira_questions_only_accept_confirmed_recipients() {
+    let dir = Project(std::env::temp_dir().join(format!("jira-questions-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("questions.wiki");
+    let tool = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    for (name, code) in [("owner", 0), ("author", 0), ("unknown", 2)] {
+        fs::write(
+            &file,
+            format!("[~accountid:{name}] Má se použít nový limit?"),
+        )
+        .unwrap();
+        let out = Command::new(&tool)
+            .args([
+                "jira-comment",
+                "--questions-only",
+                "--product-owner",
+                "owner",
+                "--author",
+                "author",
+            ])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+    }
+}
