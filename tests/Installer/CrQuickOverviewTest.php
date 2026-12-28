@@ -133,16 +133,13 @@ test('every value the merge gate reads stays once in both templates and the gate
 
 test('the wrapper contract, the skill, and the reviewer name the quick overview, and the check and the carry-forward accept it', function (): void {
     $contract = quickOverviewSource('skills/code-review-github/references/cr-wrapper-contract.md');
-    $carryForward = quickOverviewSource('commands/_shared/review-carry-forward.sh');
+    $carryForward = quickOverviewSource('rules/code-review/review-rounds.md');
 
     expect($contract)->toContain('- **No quick overview and no fix-all prompt on GitHub.** The hidden record carries no `Overview:` line')
         ->and($contract)->toContain('The non-technical tracker comment carries none of these parts.')
         ->and(quickOverviewSource('skills/code-review/SKILL.md'))->toContain('- **Quick overview.** Render the `Overview:` header line')
         ->and(quickOverviewSource('agents/leonardo.md'))->toContain('the block lists a finding marked `do not file publicly` only on a private repository')
-        ->and($carryForward)->toContain('"$EXTRACT" carry-header')
-        ->and($carryForward)->toContain(
-            'shape_case \'header: an Overview line, a Changed areas table, and a closing fix-all prompt change nothing\'',
-        );
+        ->and($carryForward)->toContain('~/.local/bin/ai-review-engine carry-forward decide');
 });
 
 test('the non-technical tracker summary carries none of the three parts', function (string $path): void {

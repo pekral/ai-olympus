@@ -142,8 +142,8 @@ test('Claude Code and Codex install every moved part (issue #607)', function ():
         ob_start();
         $exitCode = Installer::run(['ai-olympus', 'install', '--force']);
         foreach (['.claude/command-support', '.codex/commands'] as $commands) {
-            expect(file_get_contents($root . '/' . $commands . '/_shared/review-carry-forward.sh'))
-                ->toContain('ai-review-engine" report-mode');
+            expect(file_get_contents($root . '/' . $commands . '/_shared/orchestration/review-only-mode.inc'))
+                ->toContain('ai-review-engine report-mode');
         }
         ob_end_clean();
 

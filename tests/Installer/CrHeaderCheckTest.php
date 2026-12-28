@@ -69,5 +69,5 @@ test('the technical review publication applies the canonical record check', func
 });
 
 test('the header views and extraction use the shared Rust engine', function (): void {
-    expect(crHeaderCheckSource('commands/_shared/review-carry-forward.sh'))->toContain('"$EXTRACT" carry-header');
+    expect(crHeaderCheckSource('rules/code-review/review-rounds.md'))->toContain('~/.local/bin/ai-review-engine carry-forward decide');
 });

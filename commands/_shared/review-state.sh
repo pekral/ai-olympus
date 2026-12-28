@@ -78,7 +78,7 @@
 #
 #   discussed        closes an open finding that a reply discussed after the report that published it
 #                    (rules/code-review/review-rounds.md *A finding discussed after the previous report is not reported
-#                    again*). review-carry-forward.sh answer verifies the comment: it is loaded, trusted, marker-less,
+#                    again*). ~/.local/bin/ai-review-engine carry-forward answer verifies the comment: it is loaded, trusted, marker-less,
 #                    and newer than --after. The finding becomes `dismissed` with the actor `discussed`, at any severity;
 #                    a later report of the same finding_id keeps it closed. A security finding, and a finding without a
 #                    complete non-security assessment, is refused (exit 4), as is a comment the check refuses.
@@ -740,7 +740,7 @@ cmd_discussed() {
   local repo pr rc=0
   repo="$(jq -r '.repo' "$TMP/state.json")"
   pr="$(jq -r '.pr' "$TMP/state.json")"
-  local -a answer=("$HERE/review-carry-forward.sh" answer --pr-url "https://github.com/$repo/pull/$pr" --comment "$comment" --after "$after")
+  local -a answer=("$HOME/.local/bin/ai-review-engine" carry-forward answer --pr-url "https://github.com/$repo/pull/$pr" --comment "$comment" --after "$after")
   [[ -z "$source" ]] || answer+=(--source "$source")
   set +e
   "${answer[@]}" >"$TMP/answer.json" 2>"$TMP/answer.err" </dev/null
@@ -1562,6 +1562,8 @@ self_test_part() {
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
+  # Redirect only the copied answer check to the offline fixture.
+  sed 's|"$HOME/.local/bin/ai-review-engine" carry-forward answer|"$HERE/answer-fixture" answer|' "$HERE/$PROG" >"$script"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$1" >>"$tmp/loader-calls"
@@ -1586,7 +1588,7 @@ cat "$tmp/jira-\$1.json"
 EOF
   chmod +x "$tmp/pkg/skills/code-review-jira/scripts/load-issue.sh"
   # The answer check of a discussion: a fixture that accepts only the comments listed in $tmp/answers.
-  cat >"$tmp/pkg/commands/_shared/review-carry-forward.sh" <<EOF
+  cat >"$tmp/pkg/commands/_shared/answer-fixture" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$tmp/answer-calls"
 comment=''
@@ -1595,10 +1597,10 @@ if [[ -f "$tmp/answers" ]] && grep -qxF -- "\$comment" "$tmp/answers"; then
   printf '{"url":"%s","author":"owner","created":"2026-12-03T10:00:00Z","restricted":false,"repository_public":true,"github_allowed":true}\n' "\$comment"
   exit 0
 fi
-echo 'review-carry-forward.sh: the comment is not a trusted, marker-less comment' >&2
+echo 'carry-forward: the comment is not a trusted, marker-less comment' >&2
 exit 3
 EOF
-  chmod +x "$tmp/pkg/commands/_shared/review-carry-forward.sh"
+  chmod +x "$tmp/pkg/commands/_shared/answer-fixture"
   # gh_issue <[owner/repo#]number> <association> <state> <author> — the loader payload of the issue
   # (acme/shop when no repository is named), which links #12, #13, #14, and, as a loader of another version could list
   # them, evil/x#1, evil/x#12, and acme/shopx#1.

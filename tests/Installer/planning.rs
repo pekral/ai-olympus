@@ -931,9 +931,8 @@ fn report_action_holds_on_missing_history_and_keeps_human_feedback() {
     let sha = "a".repeat(40);
     fs::write(&pr,r#"{"headRefOid":"HEAD","commitsComplete":true,"commits":[{"oid":"HEAD","committedDate":"2026-01-01T10:00:00Z"}]}"#.replace("HEAD",&sha)).unwrap();
     let run = || {
-        let out = Command::new("bash")
+        let out = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-review-engine"))
             .args([
-                "commands/_shared/review-carry-forward.sh",
                 "report-mode",
                 "--tracker",
                 "github",
@@ -1630,7 +1629,6 @@ fn split_test_scripts_select_only_known_parts_before_setup() {
             "commands/_shared/code-review-github/post-inline-review.sh",
             "posting",
         ),
-        ("commands/_shared/review-carry-forward.sh", "decide"),
         ("commands/_shared/review-state.sh", "state"),
         ("commands/_shared/run-gate.sh", "records"),
         (
@@ -5687,4 +5685,147 @@ fn detached_read_guards_paths_registration_and_lock_owner() {
             .contains("removed=yes")
     );
     assert!(branch_read(&p, &["remove", "--path", path], 0).contains("removed=absent"));
+}
+
+#[cfg(unix)]
+#[test]
+fn carry_forward_verifies_isolated_refs_and_discards_stale_evidence() {
+    use std::os::unix::fs::symlink;
+    let dir = Project(std::env::temp_dir().join(format!("carry-proof-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    dir.git(&["init", "-q", "-b", "main"]);
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&dir.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    fs::write(dir.0.join("sample"), "base\n").unwrap();
+    dir.git(&["add", "sample"]);
+    dir.git(&["commit", "-qm", "base"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    dir.git(&["switch", "-qc", "feature"]);
+    fs::write(dir.0.join("sample"), "change\n").unwrap();
+    dir.git(&["commit", "-qam", "tested"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    dir.git(&["update-ref", "refs/pull/7/head", &head]);
+    let diff = git(&[
+        "diff",
+        "--binary",
+        "--full-index",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "main...HEAD",
+    ]);
+    let mut id = Command::new("git")
+        .args(["patch-id", "--verbatim"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(id.stdin.take().unwrap(), "{diff}").unwrap();
+    let hash = String::from_utf8(id.wait_with_output().unwrap().stdout).unwrap();
+    let checkout = dir.0.join("clone");
+    dir.git(&[
+        "clone",
+        "-q",
+        "--no-local",
+        "--single-branch",
+        "-b",
+        "main",
+        ".",
+        "clone",
+    ]);
+    let tools = dir.0.join(".local/bin");
+    fs::create_dir_all(&tools).unwrap();
+    let real = std::env::home_dir().unwrap().join(".local/bin");
+    symlink(real.join("ai-agent-policy"), tools.join("ai-agent-policy")).unwrap();
+    let source = dir.0.join("stub.rs");
+    fs::write(&source,r#"fn main(){
+        let args=std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+        match args.as_str(){
+            "api user --jq .login"=>println!("reviewer"),
+            "github-load https://github.com/acme/demo/pull/7"=>print!("{}",std::fs::read_to_string("pr.json").unwrap()),
+            _=>std::process::exit(1)
+        }
+    }"#).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(tools.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    symlink(tools.join("gh"), tools.join("ai-team")).unwrap();
+    let url = "https://github.com/acme/demo/pull/7";
+    let run = |mode: &str, extra: &[&str], code: i32| {
+        let out = Command::new(real.join("ai-review-engine"))
+            .current_dir(&checkout)
+            .env("HOME", &dir.0)
+            .env(
+                "PATH",
+                std::env::join_paths(
+                    std::iter::once(tools.clone())
+                        .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+                )
+                .unwrap(),
+            )
+            .args(["carry-forward", mode, "--pr-url", url])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let fixture = |title: &str, proof: &str| {
+        let jq=Command::new("jq").args(["-nc","--arg","url",url,"--arg","title",title,"--arg","base",&base,"--arg","head",&head,"--arg","proof",proof,r##"{kind:"pr",number:7,url:$url,repo:{nameWithOwner:"acme/demo"},author:"writer",title:$title,body:"",headRefOid:$head,baseRefName:"main",baseRefOid:$base,reviews:[],reviewCommentsComplete:true,reviewComments:[],comments: (if $proof=="" then [] else [{author:"reviewer",authorAssociation:"OWNER",createdAt:"2026-10-02T10:00:00Z",url:($url+"#issuecomment-1"),body:$proof}] end)}"##]).output().unwrap();
+        assert!(jq.status.success());
+        fs::write(checkout.join("pr.json"), jq.stdout).unwrap()
+    };
+    let scratch = ["--scratch", ".codex/run/carry"];
+    fixture("Export", "");
+    let assignment = run("assignment-fingerprint", &[], 0);
+    let fp = assignment.split('"').nth(3).unwrap();
+    let proof = format!(
+        "# Code Review\n\n**Status:** clean\n**Counts:** Critical 0 · Moderate 0\n**Merge verdict:** yes — assignment met: yes · open Critical: 0\n**Security assessment:** untrusted data: none · public exposure: none · regression test: not required · automatic rule: not applicable\n**Reviewed revision:** {head}\n**Reviewed diff fingerprint:** {}\n**Reviewed assignment fingerprint:** {fp}\n**Review scope:** full PR (no prior reviewed revision)\n**Last updated:** 2026-10-02T10:00:00Z\n\n## TL;DR\n\n- Reviewed.\n\n<!-- cr-comment:actor=reviewer -->\n",
+        hash.split_whitespace().next().unwrap()
+    );
+    let proof=proof.replace("**Reviewed revision:**",&format!("**Gate basis:** CI — 3 checks passed on {head}, project gate not run\n**Reviewed revision:**"));
+    fixture("Export", &proof);
+    let objects = || {
+        Command::new("git")
+            .current_dir(&checkout)
+            .args(["cat-file", "-e", &head])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(!objects());
+    let result = run("decide", &scratch, 0);
+    assert!(result.contains(r#""decision":"carry-forward""#), "{result}");
+    assert!(!objects());
+    assert_eq!(fs::read_dir(checkout.join(scratch[1])).unwrap().count(), 0);
+    fixture("Export",&proof.replace("full PR (no prior reviewed revision)",&format!("carried to {head} from {head} — rebase without conflict (Rebase conflict: none, recorded by the root session)")));
+    assert!(run("decide", &scratch, 0).contains("newest review is a carry"));
+    fixture(
+        "Export",
+        &proof.replace("## TL;DR", "## TL;DR\n\n**Mode:** HOTFIX"),
+    );
+    assert!(run("decide", &scratch, 0).contains(r#""decision":"round""#));
+    fixture("Export", &proof.replace("actor=reviewer", "actor=writer"));
+    assert!(run("decide", &scratch, 0).contains(r#""decision":"round""#));
+    fixture("Changed", &proof);
+    assert!(run("decide", &scratch, 0).contains("assignment changed"));
+    dir.git(&["update-ref", "refs/pull/7/head", &base]);
+    assert!(run("decide", &scratch, 0).contains("head unverified"));
+    run("decide", &["--scratch", "../outside"], 1);
+    assert!(!dir.0.join("outside").exists());
 }

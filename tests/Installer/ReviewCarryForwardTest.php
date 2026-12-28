@@ -7,74 +7,8 @@ function reviewCarryForwardSource(string $relativePath): string
     return packageSource($relativePath);
 }
 
-test('the carry-forward script is shipped, executable, self-testing, and run by the build', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/commands/_shared/review-carry-forward.sh';
-
-    expect(is_file($script))->toBeTrue()
-        ->and(is_executable($script))->toBeTrue();
-
-    expect(reviewCarryForwardSource('commands/_shared/review-carry-forward.sh'))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('--self-test) require_tools; self_test "${2:-}"; return $? ;;');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' commands/_shared/review-carry-forward.sh '))->toBe(1);
-});
-
-test('each fail-closed reason stands once in the header table and its named self-test case exists once', function (string $reason, string $case): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect(substr_count($script, '#   ' . $reason))->toBe(1)
-        ->and(substr_count($script, $case))->toBe(1);
-})->with([
-    'assignment changed' => ['assignment changed / no recorded assignment   ', 'assignment_case \'a trusted comment added to the issue runs the round\''],
-    'comments unverified' => ['comments unverified   ', 'jira_case \'a JIRA comment list that degraded to empty runs the round\''],
-    'context unreadable' => ['context unreadable   ', 'decide_case \'a pull request that cannot be loaded runs the round\''],
-    'diff changed' => ['diff changed   ', 'decide_case \'a changed effective diff runs the round\''],
-    'fresh review' => [
-        'fresh review requested by the user — head unchanged    ',
-        'decide_case \'a fresh review the user asked for runs the round and says the head is unchanged\'',
-    ],
-    'header invalid' => ['header invalid   ', 'header_case \'a duplicated fingerprint line runs the round\''],
-    'head unverified' => ['head unverified   ', 'decide_case \'a fetched head that is not the loader head runs the round\''],
-    'narrowed review' => ['narrowed review   ', 'header_case \'a narrowed HOTFIX review runs the round\''],
-    'newest review unusable' => [
-        'newest review unusable: report unreadable   ',
-        'decide_case \'a malformed newest review beside an older valid one runs the round\'',
-    ],
-    'new reviewer feedback' => ['new reviewer feedback   ', 'feedback_case \'a trusted comment after the review runs the round\''],
-    'no trusted review' => ['no trusted review   ', 'decide_case \'a pull request without a review runs the round\''],
-    'security assessment missing' => ['security assessment missing   ', 'header_case \'a review without a Security assessment line runs the round\''],
-    'source not supported' => ['source not supported   ', 'decide_case \'a Bugsnag source runs the round\''],
-    'sub-issues unverified' => ['sub-issues unverified   ', 'decide_case \'a sub-issue list that fell back to empty runs the round\''],
-]);
-
-test('the forgery cases are self-tested, a base-branch --upload-pack value is never run, and git runs with the closed prefix', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('decide_case \'a copied marker from an author without write access is not a review\'')
-        ->toContain('decide_case \'a marker that names another actor is not a review\'')
-        ->toContain('decide_case \'a base branch off its pattern runs the round\'')
-        ->toContain('assignment_case \'an untrusted comment added to the issue changes nothing\'')
-        ->toContain('assignment_case \'a trusted comment that carries an agent marker changes nothing\'')
-        ->toContain('decide_case \'a content-identical history rewrite carries the findings forward\'')
-        ->toContain('expect \'the --upload-pack value in a base branch name is never executed\'')
-        ->toContain('expect \'every outbound read is named once for the audit ledger\'')
-        ->toContain('GIT=(git --no-pager --no-lazy-fetch --no-replace-objects)')
-        ->toContain('diff --binary --full-index --no-color --no-ext-diff --no-textconv --no-renames "$base_oid...$head"')
-        ->toContain('# The loaders are plain variables, never read from the environment. The self-test replaces them with stubs.');
-    expect($script)->not->toContain('eval ');
-    expect($script)->not->toContain('printenv');
-    expect($script)->not->toContain('upsert-comment.sh');
-});
-
 test('the remaining comment trust predicates use a shared module', function (): void {
-    foreach (['commands/_shared/review-state.sh', 'commands/_shared/review-carry-forward.sh'] as $path) {
+    foreach (['commands/_shared/review-state.sh'] as $path) {
         $source = reviewCarryForwardSource($path);
 
         expect($source)->toContain('discussion ')
@@ -85,20 +19,7 @@ test('the remaining comment trust predicates use a shared module', function (): 
 test(
     'carry-forward only reuses the newest report of the authenticated operator, never a pull-request author report',
     function (): void {
-        $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
         $mode = krangContractText();
-
-        expect($script)
-            ->toContain('github api user')
-            ->toContain('newest review is authored by pull-request author')
-            ->toContain('newest review is not authored by authenticated GitHub account')
-            ->toContain('a legacy comment by the pull-request author never carries the review forward')
-            ->toContain('a pull-request review by the pull-request author never carries the review forward')
-            ->toContain('a newer pull-request author report never falls back to an older operator report')
-            ->toContain('a newer report by another account never falls back to an older operator report')
-            ->toContain('an authenticated operator report carries the review forward');
-        expect($script)->toContain('discussion inventory')
-            ->and($script)->toContain('trusted-report carry');
         $rule = 'The newest report must be authored by the authenticated GitHub account and never by the '
             . 'pull-request author; decide never falls back to an older report.';
 
@@ -126,7 +47,7 @@ test('review-only mode decides the carry-forward with the script before it dispa
     expect($krang)
         ->toContain(
             '2. **Check whether the newest trusted review still holds, before any dispatch.** '
-                . 'For each linked pull request, run `<commands>/_shared/review-carry-forward.sh decide --pr-url <PR> '
+                . 'For each linked pull request, run `~/.local/bin/ai-review-engine carry-forward decide --pr-url <PR> '
                 . '--scratch .claude/run/review-carry-forward`',
         )
         ->toContain('**Any other exit code or any other decision starts the round**')
@@ -141,13 +62,9 @@ test('review-only mode decides the carry-forward with the script before it dispa
         ->toContain('Report the reason, both fingerprints, and the URL of the carried review: the `review_url` the script prints, '
             . 'or the pull-request URL when the carried report is the hidden record of a pull-request review (`review_url` is `null` there).')
         ->toContain('one `outbound-request` audit line for each entry of its `reads` list.')
-        ->toContain('`<commands>/_shared/review-carry-forward.sh decide` (*Review-only mode* step 2;')
+        ->toContain('`~/.local/bin/ai-review-engine carry-forward decide` (*Review-only mode* step 2;')
         ->toContain('`Review carried forward` when review-only mode carried every linked review without a reviewer dispatch');
     expect(reviewCarryForwardSource('codex/agents/krang.toml'))->toContain('~/.local/bin/ai-team record-metrics .codex/commands/_shared');
-    expect(codexPackageHelper(reviewCarryForwardSource('codex/agents/krang.toml'), 'commands/_shared/review-carry-forward.sh'))->toBe(
-        '.codex/commands/_shared/review-carry-forward.sh',
-    );
-
     $command = reviewCarryForwardSource('commands/report-code-review.md');
 
     expect($command)
@@ -179,7 +96,7 @@ test('the rule states the carry-forward security guarantee, and the rejection ab
         )
         ->toContain('**The review-only path decides it with a script.**')
         ->toContain(
-            '- `**Reviewed assignment fingerprint:** <sha256>` — the value `<commands>/_shared/review-carry-forward.sh assignment-fingerprint` prints',
+            '- `**Reviewed assignment fingerprint:** <sha256>` — the value `~/.local/bin/ai-review-engine carry-forward assignment-fingerprint` prints',
         );
 });
 
@@ -271,7 +188,7 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
         ->toContain('It adds no round number, no provenance value, no severity label, and no count.')
         ->toContain('An answered security finding always includes the author\'s answer as a TL;DR of at most two sentences.')
         ->toContain('- **A finding discussed after the previous report is not a `Review findings` bullet.**')
-        ->toContain('The caller passes the `github_allowed` value that `<commands>/_shared/review-carry-forward.sh answer` printed with each answer.')
+        ->toContain('The caller passes the `github_allowed` value that `~/.local/bin/ai-review-engine carry-forward answer` printed with each answer.')
         ->toContain('On a GitHub target, an answer whose `github_allowed` is `false` gets no link and no words');
     $jiraTemplate = reviewCarryForwardSource('skills/pr-summary/templates/pr-summary-jira.md');
     expect($jiraTemplate)->toContain('Never write a heading for the points of an earlier review.');
@@ -284,98 +201,20 @@ test('pr-summary states the provenance groups, the JIRA template has their headi
         ->toContain('### Three exceptions, and there is no fourth');
 });
 
-test('assignment items are de-duplicated before hashing, a case compares both call shapes, and the --source rule is cited', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('items: (unique_by([.kind, .id]) | sort_by(.kind, .id))')
-        ->toContain('#   --source   the run\'s source: a GitHub issue URL, a JIRA key or URL, or a Bugsnag error URL. The one rule for')
-        ->toContain('expect \'a closed issue passed as --source gives the same assignment fingerprint as no --source\'')
-        ->toContain('decide_case \'the closed issue passed as --source carries the review forward too\'');
+test('the caller passes the source only when different from the pull request', function (): void {
     expect(krangContractText())
-        ->toContain('plus `--source <source>` by the one rule the script header states.');
+        ->toContain('plus `--source <source>` only when the source differs from the pull request.');
     expect(reviewCarryForwardSource('skills/code-review-github/references/cr-wrapper-contract.md'))
-        ->toContain('pass `--source` by the one rule the script header states');
+        ->toContain('pass `--source` only when the source differs from the pull request');
 });
 
-test('the strict header view, the Counts-against-verdict check, and the 22 header-shape self-test cases are present', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    expect($script)->toContain('"$EXTRACT" carry-header <"$TMP/review.md"');
-    expect(substr_count($script, 'shape_case \'shape: '))->toBe(22);
 
-    foreach ([
-        'a colon outside the bold names a mode and runs the round',
-        'a mode under another label runs the round',
-        'a mode in another letter case runs the round',
-        'a header line inside a fence runs the round',
-        'a mode inside a blockquote runs the round',
-        'a mode inside a list item runs the round',
-        'a mode inside an HTML comment runs the round',
-        'a look-alike colon runs the round',
-        'a look-alike middle dot in Counts runs the round',
-        'an unparseable Counts line runs the round',
-        'Counts that contradict the Merge verdict run the round',
-    ] as $case) {
-        expect(substr_count($script, 'shape_case \'shape: ' . $case . '\''))->toBe(1);
-    }
-});
-
-test('answer requires --after, derives github_allowed from repo.isPrivate, and both templates name the verified field', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('die_usage \'answer needs --after: the time of the review that first reported the finding\'')
-        ->toContain('mode_case \'an answer without the reference time is a usage error\' 1')
-        ->toContain('expect \'a restricted answer on a public repository reaches no GitHub surface\'')
-        ->toContain('visibility_case \'a restricted answer where the visibility could not be read counts as public\'')
-        ->toContain('discussion answer -- "$COMMENT" "$AFTER" "$actor"');
-    expect(reviewCarryForwardSource('skills/code-review-github/scripts/load-issue.sh'))
-        ->toContain('nameWithOwner: ($owner + "/" + $repo), isPrivate: $repoPrivate },');
-
+test('both templates require the verified GitHub visibility field', function (): void {
     foreach (['skills/code-review-github/templates/pr-comment-output.md', 'skills/code-review/templates/review-output.md'] as $template) {
         expect(reviewCarryForwardSource($template))
-            ->toContain('`<commands>/_shared/review-carry-forward.sh answer … --after <time>` verified with `"github_allowed": true`');
+            ->toContain('`~/.local/bin/ai-review-engine carry-forward answer … --after <time>` verified with `"github_allowed": true`');
     }
 });
-
-test('decide fetches into a run-directory object store after ls-remote, calls no update-ref, and has its run-directory cases', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('ls-remote origin "refs/pull/$number/head" "refs/heads/$base_branch"')
-        ->toContain('GIT_OBJECT_DIRECTORY="$objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$common/objects"')
-        ->toContain('fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance --refmap=')
-        ->toContain('decide_case \'a fetched base that is not the loader base runs the round\'')
-        ->toContain('decide_case \'a base branch that moved after the loader read runs the round\'')
-        ->toContain('\'the fetch leaves no run directory, no extra ref, and no FETCH_HEAD\'')
-        ->toContain('\'the next decide removes the run directory of a killed run and keeps a live one\'')
-        ->toContain('\'six concurrent decides all carry forward and leave no run directory\'')
-        ->toContain('\'a --scratch outside the run directory is a usage error\'');
-    expect($script)->not->toContain('refs/ai-olympus');
-    expect($script)->not->toContain('"${GIT[@]}" update-ref');
-    expect($script)->not->toContain('remote get-url');
-    expect($script)->not->toContain('\'FETCH_HEAD^{commit}\'');
-
-    $lsRemote = strpos($script, 'ls-remote origin "refs/pull/$number/head" "refs/heads/$base_branch"');
-    $fetch = strpos($script, 'fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance --refmap=');
-
-    expect($lsRemote !== false && $fetch !== false && $lsRemote < $fetch)->toBeTrue();
-});
-
-test('both header views use the native scanner and the mode comes from the canonical label', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    expect($script)->toContain('"$EXTRACT" carry-header', '"$EXTRACT" review-meta')
-        ->toContain('\'block: a Mode line between --- and the first section heading marks a narrowed review\'')
-        ->toContain('\'block: a second Counts line between --- and the first section heading runs the round\'')
-        ->toContain('\'block: a setext underline under a header line runs the round\'')
-        ->toContain('\'block: a section heading inside a fence does not end the block\'')
-        ->toContain('\'body: a Counts line after the first section heading runs the round\'')
-        ->toContain('\'body: a Mode sentence at the start of a line after the block runs the round\'')
-        ->toContain('\'body: a Critical finding heading while Counts says Critical 0 runs the round\'')
-        ->toContain('\'body: a Critical finding heading inside a fence changes nothing\'')
-        ->toContain('\'value: mode and HOTFIX inside a Not verified value carry forward\'');
-});
-
 test('krang states what decide reads and writes, and the CHANGELOG says when the fourth header line renders', function (): void {
     $krang = reviewCarryForwardSource('commands/_shared/krang-workflow.inc');
     $changelog = reviewCarryForwardSource('CHANGELOG.md');
@@ -391,157 +230,4 @@ test('krang states what decide reads and writes, and the CHANGELOG says when the
         'A published review carries a fourth header line, `Reviewed assignment fingerprint:`, whenever the script can compute its value.',
     );
     expect($changelog)->not->toContain('Every published review now carries a fourth header line');
-});
-
-test('the body check runs, its 39 label and four shape cases exist, and the header, rule, and CHANGELOG name what is not covered', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('"$EXTRACT" carry-header <"$TMP/review.md" | jq -ers')
-        ->toContain('#      Not covered: a line that the steps do not turn into a match of DECISION_LINE, and every line inside a skipped');
-
-    foreach ([
-        'a bold label with the colon outside the bold\' \'**Status**: needs-fix\'',
-        'an upper-case label with the colon outside the bold\' \'**MODE**: HOTFIX\'',
-        'a decision label in a list item\' \'- **Mode:** HOTFIX\'',
-        'an indented decision label\' \'    **Mode:** HOTFIX\'',
-        'a decision label in a blockquote\'',
-        'a decision label in a table cell\'',
-        'a decision label in an HTML comment\'',
-        'a decision label in heading text\'',
-        'a decision label with a full-width colon\'',
-        'a decision label with a zero-width space inside it\'',
-    ] as $case) {
-        expect(substr_count($script, 'body_label_case \'' . $case))->toBe(1);
-    }
-
-    expect(substr_count($script, "\n  body_label_case '"))->toBe(39);
-    expect($script)
-        ->toContain('shape_case \'body: a decision label in the heading that ends the block runs the round\'')
-        ->toContain('shape_case \'body: a decision label inside a fence after the block changes nothing\'')
-        ->toContain('shape_case \'body: a decision label inside an inline-code span changes nothing\'')
-        ->toContain('shape_case \'body: prose that names a mode without a colon changes nothing\'');
-    expect(reviewCarryForwardSource('rules/code-review/general.md'))
-        ->toContain('  Not covered: a line that the steps do not turn into a match of the pattern, and every line inside a skipped region.');
-    expect(reviewCarryForwardSource('CHANGELOG.md'))
-        ->toContain(
-            'A line those steps do not turn into a match, and a line inside a region the line rule skips, is not covered: '
-            . 'for example `Мode: HOTFIX` with a Cyrillic `М`, or `Merge` and `verdict: no` on two lines.',
-        );
-});
-
-test('the stated limits of the fetch and the sweep have self-test cases', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($script)
-        ->toContain('"${g[@]}" clone -q --no-local "$origin" "$clone"')
-        ->toContain('expect \'the clone does not hold the pull request head before decide\'')
-        ->toContain('expect \'the repository store receives no object: the head stays absent and the object count is unchanged\'')
-        ->toContain('touch -t 202001010000 "$scratch/run.orphan"')
-        ->toContain('expect \'the next decide removes an old run directory without a holder and keeps a fresh one\'');
-});
-
-test('a run directory gets its holder by rename, the shared probe reads a holder silently, and both have self-test cases', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    $record = reviewCarryForwardSource('commands/_shared/gate-record.sh');
-
-    expect($script)
-        ->toContain('gate_holder_text >"$RUN_DIR/holder.tmp" && mv -f -- "$RUN_DIR/holder.tmp" "$RUN_DIR/holder" || return 1')
-        ->toContain('decide_case \'a sweep beside a live run whose holder cannot be read prints nothing and carries forward\'')
-        ->toContain('expect \'the sweep keeps a live run directory with an unreadable, an empty, a current-second, or a holder.tmp holder\'')
-        ->toContain('printf -- \'--- decide %s output, in full:\\n%s\\n\' "$k" "$(cat "$tmp/concurrent.$k")" >&2');
-    expect($script)->not->toContain('gate_holder_text >"$RUN_DIR/holder"' . "\n");
-    expect($record)
-        ->toContain('text="$(cat -- "$holder" 2>/dev/null)" || return 1')
-        ->toContain('pid="$(sed -n \'/^PID=[0-9]\\{1,7\\}$/{s/^PID=//p;q;}\' <<<"$text")"');
-    expect(reviewCarryForwardSource('commands/_shared/run-gate.sh'))
-        ->toContain('check \'a holder that cannot be read counts as live and the probe prints nothing\'');
-});
-
-test('the coverage claim states its steps and why the limit is acceptable, uses no listed category phrase, and has its cases', function (): void {
-    $rule = reviewCarryForwardSource('rules/code-review/general.md');
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    $header = explode("\nset -euo pipefail\n", $script, 2)[0];
-
-    $c8 = explode(
-        '- **The security audit runs on every review too.**',
-        explode('- **A carried-forward review-only verdict keeps this guarantee.**', $rule, 2)[1],
-        2,
-    )[0];
-
-    foreach (['any shape', 'whatever its shape', 'every shape', 'CommonMark', 'as link text', 'in either letter case', 'outside a fence'] as $phrase) {
-        expect($c8)->not->toContain($phrase);
-        expect($header)->not->toContain($phrase);
-    }
-
-    expect($rule)
-        ->toContain('and a line whose copy matches the decision-line pattern after these eight steps, in this order:')
-        ->toContain('  7. turn `[text](url)`, `[text][label]`, and `[text][]` into `text`, where `text` and `label` hold no `]` and `url` holds no `)`;')
-        ->toContain(
-            '  The limit is acceptable because a review-only run carries forward only a report that passed `trusted_review` '
-            . '(an author with write access and that author\'s own `cr-comment` marker, on a pull-request review or a legacy comment), '
-            . 'and it reads HOTFIX only from a canonical header '
-            . '`Mode:` line, which is also the only line the merge gate reads it from',
-        );
-    expect($header)
-        ->toContain('#        7. it turns `[text](url)`, `[text][label]`, and `[text][]` into `text`, where `text` and `label` hold no `]`')
-        ->toContain('#      passed `trusted_review` (an author with write access and that author\'s own `cr-comment` marker), and it reads');
-
-    foreach ([
-        'a decimal character reference for the colon',
-        'a named character reference for the colon',
-        'a character reference for a letter of the label',
-        'a backslash-escaped colon',
-        'a no-break space before the colon',
-        'a thin space inside a two-word label',
-        'an ideographic space before the colon',
-        'an HTML tag around the label',
-        'a label inside an inline link',
-        'text after an unbalanced backtick run',
-    ] as $case) {
-        expect(substr_count($script, 'body_label_case \'' . $case . '\''))->toBe(1);
-    }
-
-    expect($script)
-        ->toContain('shape_case \'body: a look-alike letter from another script is not covered\' "$CF"')
-        ->toContain('shape_case \'body: a label split over two lines is not covered\' "$CF"');
-});
-
-test('the native body check covers the same fence cases', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    expect(substr_count($script, '"$EXTRACT" carry-header <'))->toBe(1);
-    expect($script)
-        ->toContain('shape_case \'fence: a Critical heading after an indented opener while Counts says Critical 0 runs the round\'')
-        ->toContain('shape_case \'fence: a decision line inside an unclosed fence changes nothing\' "$CF"');
-});
-
-test(
-    'the line rule, the reference links, and the span carry each have a self-test case',
-    function (): void {
-        $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-        expect(substr_count($script, '"$EXTRACT" carry-header <"$TMP/review.md"'))->toBe(1);
-        expect($script)
-            ->toContain('body_label_case \'a reference-style link\' \'[Mode][r]: HOTFIX\'')
-            ->toContain('body_label_case \'a collapsed reference link\' \'[Mode][]: HOTFIX\'')
-            ->toContain('shape_case \'body: a label after a backtick that closes a run of the line before runs the round\'')
-            ->toContain('shape_case \'fence: a closer followed by a tab does not hide a decision line\'')
-            ->toContain('shape_case \'fence: the end of a list item closes its fence\'')
-            ->toContain('shape_case \'fence: three backticks inside an HTML comment open no fence\'')
-            ->toContain('shape_case \'fence: three backticks inside an HTML block open no fence\'')
-            ->toContain('shape_case \'body: ~~Mode~~: HOTFIX is not covered\' "$CF"')
-            ->toContain('shape_case \'body: an escaped tag around the label is not covered\' "$CF"')
-            ->toContain('shape_case \'body: a reference that decodes to a backslash is not covered\' "$CF"')
-            ->toContain('shape_case \'body: `Mode: HOTFIX` between two backticks is not covered\' "$CF"');
-    },
-);
-
-test('the carry-forward fingerprint of a stacked pull request is self-tested against its own base branch', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    $fingerprintCase = 'expect \'a stacked pull request is fingerprinted against its own base tip and not against the default branch\'';
-    $decideCase = 'decide_case \'a stacked pull request reads its own base branch and carries the findings of the same change forward\'';
-
-    expect(substr_count($script, $fingerprintCase))->toBe(1)
-        ->and(substr_count($script, $decideCase))->toBe(1)
-        ->and($script)->toContain('diff_fingerprint "$stacked_head" phase-1 "$stacked_base" 7');
 });
