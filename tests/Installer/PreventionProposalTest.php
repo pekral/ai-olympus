@@ -8,7 +8,7 @@ test('the installed proposal command replaces the local script and its self-test
     expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
     expect(is_file($packageDir . '/commands/_shared/propose-prevention.sh'))->toBeFalse();
     expect((string) file_get_contents($packageDir . '/composer.json'))->not->toContain('commands/_shared/propose-prevention.sh');
-    expect(packageSource('commands/_shared/promote-learning.sh'))->toContain('"$TEAM" propose-prevention --report');
+    expect(packageSource('commands/_shared/orchestration/feedback-loop.inc'))->toContain('~/.local/bin/ai-team promote-learning propose');
 });
 
 test('the contract is written once, in the code-review skill', function (): void {
@@ -85,7 +85,6 @@ test('issue creation and labelling keep their behaviour: no second creation path
     expect($createIssue)->not->toContain('prevention');
     expect($createIssue)->not->toContain('propose-prevention');
 
-    expect(packageSource('commands/_shared/promote-learning.sh'))->toContain('"$TEAM" propose-prevention --report');
 });
 
 test('no existing workflow names the proposal script, so an unavailable proposal blocks no pull request', function (): void {

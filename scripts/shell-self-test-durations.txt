@@ -23,7 +23,6 @@
 35 commands/_shared/classify-risk.sh merge-risk
 33 skills/security-audit/scripts/audit-artifacts.sh
 32 commands/_shared/classify-risk.sh low-risk-paths
-31 commands/_shared/promote-learning.sh
 29 commands/_shared/review-state.sh known-marked
 28 commands/_shared/review-carry-forward.sh context
 25 commands/_shared/run-gate.sh resources
