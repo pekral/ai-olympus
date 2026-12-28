@@ -53,296 +53,17 @@
 set -euo pipefail
 
 PROG="${0##*/}"
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The header block is parsed by the one parser both this script and extract-findings.sh share.
-# shellcheck source=cr-header.sh
-source "$HERE/cr-header.sh"
-# shellcheck source=known-record.sh
-source "$HERE/known-record.sh"
-
-TEAM_BIN="$HOME/.local/bin/ai-team"
-[[ -x "$TEAM_BIN" ]] || { echo 'ai-team is required' >&2; exit 2; }
-
-usage() {
-  cat >&2 <<'EOF'
-Usage: check-cr-header.sh --file <body-file|->
-       check-cr-header.sh --self-test [<part>]
-       check-cr-header.sh --self-test-parts
-
-Exit 3 when the `Merge verdict:` or the `Security assessment:` header line is missing or malformed, or when
-a security known point carries more than its link.
-EOF
-}
-
-# The independent parts of the self-test, in the order they run (ai-team self-tests --parts owns the contract).
-# The two timing parts are the slow ones.
 SELF_TEST_PARTS=(scenarios timing-ascii timing-multibyte)
-
-NOT_APPLICABLE='not applicable — the diff changes no code'
-VERDICT_SHAPE='^(yes|no) — assignment met: (yes|no|no linked issue) · open Critical: ([0-9]+)( · (.+))?$'
-ASSESSMENT_SHAPE='^untrusted data: (.+) · public exposure: (.+) · regression test: (.+) · automatic rule: (.+)$'
-REGRESSION_SHAPE='^(not required|present — .+|required — .+)$'
-ASSESSMENT_LABELS=('untrusted data:' 'public exposure:' 'regression test:' 'automatic rule:')
-SECURITY_POINT_SHAPE='^[0-9]{1,3}\. \*\*Security point\*\*'
-# The link is the exact issue URL that post-inline-review.sh accepts in the walkthrough row, and nothing follows it.
-SECURITY_POINT_LINE='^[0-9]{1,3}\. \*\*Security point\*\* — \*\*Linked issue:\*\* https://(github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]{0,8}|[A-Za-z0-9.-]+/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$'
-
-emit() {
-  local first=1 problem
-
-  printf '{\n'
-  printf '  "valid": %s,\n' "$([[ $# -eq 0 ]] && printf 'true' || printf 'false')"
-  printf '  "problems": ['
-  for problem in "$@"; do
-    [[ "$first" -eq 1 ]] || printf ','
-    first=0
-    printf '\n    "%s"' "$(printf '%s' "$problem" | "$TEAM_BIN" json-string)"
-  done
-  [[ "$first" -eq 1 ]] || printf '\n  '
-  printf ']\n'
-  printf '}\n'
-}
-
-check_merge_verdict() {
-  local value="$1"
-
-  if [[ ! "$value" =~ $VERDICT_SHAPE ]]; then
-    printf '%s\n' 'Merge verdict: the line does not read "<yes|no> — assignment met: <yes|no|no linked issue> · open Critical: <n>"'
-    return 0
-  fi
-
-  local verdict="${BASH_REMATCH[1]}" assignment="${BASH_REMATCH[2]}" critical="${BASH_REMATCH[3]}" blockers="${BASH_REMATCH[5]}"
-
-  if [[ "$verdict" == 'no' && -z "$blockers" ]]; then
-    printf '%s\n' 'Merge verdict: a "no" names no blocker after the open Critical count'
-  fi
-  if [[ "$verdict" == 'yes' && "$assignment" == 'no' ]]; then
-    printf '%s\n' 'Merge verdict: a "yes" states that the assignment is not met'
-  fi
-  if [[ "$verdict" == 'yes' && "$((10#$critical))" -gt 0 ]]; then
-    printf '%s\n' 'Merge verdict: a "yes" states an open Critical finding'
-  fi
-}
-
-check_security_assessment() {
-  local value="$1"
-
-  [[ "$value" == "$NOT_APPLICABLE" ]] && return 0
-
-  if [[ ! "$value" =~ $ASSESSMENT_SHAPE ]]; then
-    local label missing=0
-    for label in "${ASSESSMENT_LABELS[@]}"; do
-      if [[ "$value" != *"$label"* ]]; then
-        printf 'Security assessment: missing answer %s\n' "$label"
-        missing=1
-      fi
-    done
-    if [[ "$missing" -eq 0 ]]; then
-      printf '%s\n' 'Security assessment: the four answers are out of order or one is empty'
-    fi
-    return 0
-  fi
-
-  if [[ ! "${BASH_REMATCH[3]}" =~ $REGRESSION_SHAPE ]]; then
-    printf '%s\n' 'Security assessment: the regression test answer is not "not required", "present — <test>", or "required — <guarantees>"'
-  fi
-}
-
-# check_line <label> <checker> — judge every header line parsed by cr_header_parse whose label is <label>.
-# The labels are walked with `for … in`, never by index: bash 3.2 walks the whole array on every indexed read,
-# so a body with many header lines would take quadratic time. Only a matching line is read by index.
-check_line() {
-  local label="$1" checker="$2"
-  local -a values=()
-  local i=0 count=0 name value problem
-
-  # The `+` form keeps an empty array from failing under `set -u` in bash 3.2.
-  for name in ${CR_HEADER_LABELS[@]+"${CR_HEADER_LABELS[@]}"}; do
-    if [[ "$name" == "$label" ]]; then
-      values[count]="${CR_HEADER_VALUES[$i]}"
-      count=$((count + 1))
-    fi
-    i=$((i + 1))
-  done
-
-  if [[ "${#values[@]}" -eq 0 ]]; then
-    printf '%s: the header line is missing\n' "$label"
-    return 0
-  fi
-  if [[ "${#values[@]}" -gt 1 ]]; then
-    printf '%s: the header line appears %s times, not once\n' "$label" "${#values[@]}"
-  fi
-  # The checker runs in a command substitution, never a process substitution: its exit code is read, so a
-  # checker that dies stops this check too.
-  local found
-  for value in "${values[@]}"; do
-    found="$(set -e; "$checker" "$value")"
-    while IFS= read -r problem; do
-      [[ -z "$problem" ]] || printf '%s\n' "$problem"
-    done <<<"$found"
-  done
-}
-
-# check_security_points <body> — a security known point carries only its link: an entry in any other shape, and an
-# indented line that continues it, is refused, wherever it stands outside a fence.
-check_security_points() {
-  local line after=0
-  # Every problem below starts on a line that holds `**Security point**`. A body without one skips the walk.
-  [[ "$1" == *'**Security point**'* ]] || return 0
-  cr_header_fence_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    if cr_header_fence_step "$line"; then
-      after=0
-      continue
-    fi
-    # A blank line keeps the entry open: an indented paragraph after it still continues the list item.
-    [[ "$line" =~ [^[:space:]] ]] || continue
-    if [[ "$after" -eq 1 && "$line" =~ ^[[:space:]]+[^[:space:]] ]]; then
-      printf '%s\n' 'Known points: a security known point carries only its link; remove the line that continues it'
-      return 0
-    fi
-    after=0
-    # The shape holds the literal `**Security point**`, so a line without it skips the pattern.
-    if [[ "$line" == *'**Security point**'* && "$line" =~ $SECURITY_POINT_SHAPE ]]; then
-      if [[ ! "$line" =~ $SECURITY_POINT_LINE ]]; then
-        printf '%s\n' 'Known points: a security known point carries only its link: <n>. **Security point** — **Linked issue:** <URL>'
-        return 0
-      fi
-      after=1
-    fi
-  done <<<"$1"
-}
-
-# check_review_decisions <body> — the decision digest, the security counts it needs, and the tracked security gaps.
-# One walk of the body reads the digest and the decision rows (known_record_step) and the rows of the tracked gaps;
-# the problems are reported after it, in the order of the checks.
-check_review_decisions() {
-  local body="$1" line digest sections=0 section=0 index=0 counts=0 value total blocking tracked=0 owned=0 bad_gap=0
-  # Every problem below needs a `**Review decisions:**` line, a `## Tracked security gaps` section, or a row that holds
-  # `tracked-old:`, because a Known points row whose URL holds it counts as tracked too. A body with none of the three
-  # has an empty digest, no tracked row, and no section, so it skips the walk.
-  [[ "$body" == *'**Review decisions:**'* || "$body" == *'## Tracked security gaps'* || "$body" == *'tracked-old:'* ]] || return 0
-  cr_header_fence_reset
-  known_record_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    cr_header_fence_step "$line" && continue
-    if [[ -z "$CR_HTML_END" ]]; then
-      known_record_step "$line"
-      [[ "$KR_ROW" != *tracked-old:* ]] || tracked=1
-      [[ "$KR_ROW" != *owned-security* ]] || owned=1
-    fi
-    case "$line" in
-      '## Tracked security gaps') section=1; sections=$((sections + 1)) ;;
-      '## '*|---) section=0 ;;
-      '') ;;
-      *)
-        if [[ "$section" -eq 1 && "$bad_gap" -eq 0 && ! "$line" =~ ^[1-9][0-9]{0,2}\.\ \*\*(High|Moderate|Low)\*\*\ —\ Already\ on\ the\ default\ branch\.\ Fix\ tracked\ in\ https://(github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]{0,8}|[a-z0-9][a-z0-9-]*\.atlassian\.net/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$ ]]; then
-          bad_gap=1
-        fi
-        ;;
-    esac
-  done <<<"$body"
-  if [[ "$KR_MALFORMED" -eq 1 ]]; then
-    echo 'Review decisions: the decision digest is malformed or repeated'
-    return
-  fi
-  digest="$KR_DIGEST"
-  for line in ${CR_HEADER_LABELS[@]+"${CR_HEADER_LABELS[@]}"}; do
-    if [[ "$line" == 'Security findings' && "${CR_HEADER_BLOCK[index]}" == 1 ]]; then
-      value="${CR_HEADER_VALUES[index]}"
-      counts=$((counts + 1))
-    fi
-    index=$((index + 1))
-  done
-  if [[ "$tracked" -eq 1 || ( "$owned" -eq 1 && -n "$digest" ) ]]; then
-    local counts_shape='^([0-9]{1,6}) total · ([0-9]{1,6}) blocking$'
-    if [[ "$counts" -ne 1 || ! "${value:-}" =~ $counts_shape ]]; then
-      echo 'Security findings: show a total and a blocking count for the review decisions'
-      return
-    fi
-    total="${BASH_REMATCH[1]}" blocking="${BASH_REMATCH[2]}"
-    if [[ "$((10#$blocking))" -gt "$((10#$total))" ]]; then
-      echo 'Security findings: the blocking count exceeds the total'
-      return
-    fi
-  fi
-  if [[ "$bad_gap" -eq 1 ]]; then
-    echo 'Tracked security gaps: each row carries the original severity and a fix URL only'
-    return
-  fi
-  if [[ "$sections" -gt 1 ]] || { [[ "$sections" -eq 1 ]] && [[ "$tracked" -eq 0 ]]; }; then
-    echo 'Tracked security gaps: use one section with a verified row for each gap'
-  elif [[ "$sections" -eq 1 && -z "$digest" ]]; then
-    echo 'Review decisions: tracked security gaps require a decision digest'
-  fi
-}
-
 check() {
-  local file_arg=""
-
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-    --file)
-      [[ $# -ge 2 ]] || { usage; return 1; }
-      file_arg="$2"
-      shift 2
-      ;;
-    *)
-      echo "$PROG: unknown argument" >&2
-      usage
-      return 1
-      ;;
-    esac
-  done
-
-  [[ -n "$file_arg" ]] || { usage; return 1; }
-
-  local body
-  if [[ "$file_arg" == "-" ]]; then
-    body="$(cat)"
-  elif [[ -r "$file_arg" ]]; then
-    body="$(cat -- "$file_arg")"
-  else
-    echo "$PROG: cannot read the comment body" >&2
-    return 1
-  fi
-
-  local -a problems=()
-  local problem found status
-
-  cr_header_parse <<<"$body" || return 2
-  # The check runs in a subshell with `set -e`, and its exit code is read. A check that dies before its end is a
-  # refusal, never an empty list of problems that would read as a valid body.
-  set +e
-  found="$(
-    set -e
-    check_line 'Merge verdict' check_merge_verdict
-    check_line 'Security assessment' check_security_assessment
-    check_security_points "$body"
-    check_review_decisions "$body"
-  )"
-  status=$?
-  set -e
-  if [[ "$status" -ne 0 ]]; then
-    echo "$PROG: the check of the header lines did not run to its end (exit $status)" >&2
-    return 2
-  fi
-  while IFS= read -r problem; do
-    [[ -z "$problem" ]] || problems+=("$problem")
-  done <<<"$found"
-
-  if [[ "${#problems[@]}" -gt 0 ]]; then
-    emit "${problems[@]}"
-    return 3
-  fi
-
-  emit
-  return 0
+  local rc=0
+  "$HOME/.local/bin/ai-review-engine" check-header "$@" || rc=$?
+  case "$rc" in
+  0|1|3) return "$rc" ;;
+  *) echo "$PROG: the check of the header lines did not run to its end (exit $rc)" >&2; return 2 ;;
+  esac
 }
 
-# The helpers that self_test defines are called by the part functions below, which run in its scope.
 # shellcheck disable=SC2329
 self_test() {
   local failures=0 script tmp only="${1:-}"
@@ -530,11 +251,7 @@ self_test_scenarios() {
   render "$verdict_ok" "$assessment_ok" >"$tmp/died.md"
   set +e
   died="$(
-    # The checker is called by name from check_line, so ShellCheck sees no call
-    # (SC2317, and SC2329 in ShellCheck 0.11). Both are suppressed.
-    # shellcheck disable=SC2317,SC2329
-    check_merge_verdict() { exit 9; }
-    check --file "$tmp/died.md" 2>"$tmp/died.err"
+    HOME="$tmp/empty-home" check --file "$tmp/died.md" 2>"$tmp/died.err"
   )"
   rc=$?
   set -e
@@ -554,8 +271,8 @@ self_test_scenarios() {
 # linear_time_check <value suffix> — one body shape; reads the helpers and counters of self_test, which calls it.
 linear_time_check() {
   local suffix="$1" short long label linear _
-  # The body carries a decision digest and one security known point, so the walks of check_security_points and
-  # check_review_decisions read every line of it, as the parser and check_line do.
+  # The decision digest and security point force the native checker to validate the decision rows
+  # and counts as well as the header on both input sizes.
   many_lines() {
     local i
     render "$verdict_ok" "$assessment_ok" \

@@ -277,10 +277,7 @@ test('a security known point shows only its link in every output', function (): 
         ->toContain('a security row holds the issue URL and security true, plus verified external-fix metadata when available")')
         ->and(str_contains($wrapper, 'owns it there'))->toBeFalse()
         ->and(packageSource('skills/_shared/check-cr-header.sh'))
-        ->toContain(
-            'Linked issue:\\*\\* https://(github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]{0,8}'
-            . '|[A-Za-z0-9.-]+/browse/[A-Z][A-Z0-9_]*-[1-9][0-9]{0,8})$\'',
-        )
+        ->toContain('ai-review-engine" check-header')
         ->toContain('"a security known point with text after its link is refused: $tail_case" 3')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **A security known point carries only its link.**')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain(

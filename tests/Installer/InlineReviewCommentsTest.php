@@ -112,7 +112,7 @@ dataset('wrapper self-test scenarios', [
     'published finding naming a withheld title' => ['a published finding that names a withheld title is refused and nothing is posted'],
     'record naming a withheld id is refused' => ['a record that names a withheld finding by its id is refused and nothing is posted'],
     'record naming a withheld title is refused' => ['a record that names a withheld finding by its title is refused and nothing is posted'],
-    'record refused by the header check' => ['a record that check-cr-header.sh refuses publishes nothing'],
+    'record refused by the header check' => ['a record that ai-review-engine check-header refuses publishes nothing'],
     'record with a suggestion block' => ['a record that holds a suggestion block publishes nothing'],
     'reply by another author' => ['a thread with a reply by another author is reported as has_reply and not resolved'],
     'reply of the actor without a marker' => ['a reply of the actor without its marker counts as a reviewer comment'],

@@ -398,15 +398,13 @@ test('decide fetches into a run-directory object store after ls-remote, calls no
     expect($lsRemote !== false && $fetch !== false && $lsRemote < $fetch)->toBeTrue();
 });
 
-test('both parsers share the block and fence functions, the mode comes from the canonical label, and the block and body cases exist', function (): void {
+test('both header views use the native scanner and the mode comes from the canonical label', function (): void {
     $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
 
-    expect($parser)->toContain('cr_header_ends_block() {')
-        ->and(substr_count($parser, 'cr_header_ends_block "$line"'))->toBe(2)
-        ->and(substr_count($parser, 'cr_header_fence_step "$line"'))->toBe(3)
-        ->and($parser)->toContain('! cr_header_fence_step "$line" || continue
-    if [[ "$line" == "$CR_REVIEW_META_OPEN" ]]; then');
+    expect($parser)->toContain('ai-review-engine" header-lines fields')
+        ->and($parser)->toContain('ai-review-engine" header-lines canonical')
+        ->and($parser)->toContain('ai-review-engine" review-meta "$1"');
     expect($parser)->not->toContain('CR_CANON_LINES');
     expect($script)->not->toContain('names_mode');
     expect($script)
@@ -444,7 +442,7 @@ test('the body check runs, its 39 label and four shape cases exist, and the head
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
 
     expect($script)
-        ->toContain('! decision_label_after_block <"$TMP/review.md" || reason \'header invalid\'')
+        ->toContain('"$EXTRACT" check-decision-body <"$TMP/review.md" || reason \'header invalid\'')
         ->toContain('#      Not covered: a line that the steps do not turn into a match of DECISION_LINE, and every line inside a skipped');
 
     foreach ([
@@ -554,7 +552,7 @@ test('the coverage claim states its steps and why the limit is acceptable, uses 
         ->toContain('shape_case \'body: a label split over two lines is not covered\' "$CF"');
 });
 
-test('cr-header.sh defines the fence line rule and its cases, the body check calls it once, and the old fence test is gone', function (): void {
+test('the shell fence fixtures and the native body check cover the same fence cases', function (): void {
     $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
 
@@ -568,7 +566,7 @@ test('cr-header.sh defines the fence line rule and its cases, the body check cal
         ->toContain('expect \'fence: a three-backtick line inside a four-backtick fence does not close it\'');
     expect($parser)->not->toContain('cr_header_is_fence');
     expect($script)->not->toContain('cr_header_is_fence');
-    expect(substr_count($script, '! cr_header_fence_step "$raw" || continue'))->toBe(1);
+    expect(substr_count($script, '"$EXTRACT" check-decision-body <'))->toBe(1);
     expect($script)
         ->toContain('shape_case \'fence: a Critical heading after an indented opener while Counts says Critical 0 runs the round\'')
         ->toContain('shape_case \'fence: a decision line inside an unclosed fence changes nothing\' "$CF"');

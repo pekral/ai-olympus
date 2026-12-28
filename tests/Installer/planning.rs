@@ -310,7 +310,6 @@ fn visible_review_text_checks_command_names_against_project_paths() {
 fn diagnostic_json_has_a_single_native_encoder() {
     for script in [
         "commands/_shared/run-validation.sh",
-        "skills/_shared/check-cr-header.sh",
         "skills/_shared/check-pr-body.sh",
     ] {
         let source = fs::read_to_string(script).unwrap();
@@ -2818,4 +2817,127 @@ fn extract_review_preserves_history_round_identity_and_evidence() {
     let updated = fs::read_to_string(&store).unwrap();
     assert!(updated.contains(r#""severity":"critical""#));
     assert!(updated.contains("2017-01-01T00:00:00Z"));
+}
+
+#[test]
+fn native_publication_checks_both_header_lines_and_the_exact_decision_rows() {
+    let dir = Project(std::env::temp_dir().join(format!("known-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let engine = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let file = dir.0.join("report.md");
+    let state = dir.0.join("state.json");
+    let verdict = "**Merge verdict:** yes — assignment met: yes · open Critical: 0";
+    let security = "**Security assessment:** untrusted data: reviewed · public exposure: none · regression test: not required · automatic rule: none";
+    let url = "https://github.com/o/r/issues/1";
+    let digest = "f".repeat(64);
+    let known = format!(
+        "**Review decisions:** {digest}\n\n## Known points\n\n1. **Security point** — **Linked issue:** {url}"
+    );
+    let valid =
+        format!("{verdict}\n{security}\n**Security findings:** 1 total · 0 blocking\n{known}\n");
+    let check = |body: &str, code| {
+        fs::write(&file, body).unwrap();
+        let out = Command::new(&engine)
+            .args(["check-header", "--file"])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        let mut jq = Command::new("jq")
+            .args([
+                "-e",
+                if code == 0 {
+                    ".valid == true and .problems == []"
+                } else {
+                    ".valid == false and (.problems | length > 0)"
+                },
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        jq.stdin.take().unwrap().write_all(&out.stdout).unwrap();
+        assert!(jq.wait().unwrap().success());
+    };
+    for bad in [
+        valid.replace("open Critical: 0", "open Critical: 18446744073709551616"),
+        valid.replace("untrusted data:", "public exposure:"),
+        valid.replace(security, ""),
+        valid.replace(url, &format!("{url}?leak=1")),
+        valid.replace(url, "https://github.com/o/r/issues/0"),
+        valid.replace(url, "https://example.test/browse/ABC-123 more"),
+    ] {
+        check(&bad, 3);
+    }
+    check(
+        &valid.replace(url, "https://example.test/browse/ABC-123"),
+        0,
+    );
+    check(&valid, 0);
+    let read = |action| {
+        let mut cmd = Command::new(&engine);
+        cmd.args(["known-record", action]).arg(&file);
+        if action == "match" {
+            cmd.arg(&state);
+        }
+        cmd.output().unwrap()
+    };
+    assert_eq!(read("digest").stdout, format!("{digest}\n").as_bytes());
+    assert_eq!(
+        read("rows").stdout,
+        format!("owned-security\t{url}\n").as_bytes()
+    );
+    fs::write(
+        &state,
+        format!(r#"{{"known_points":[{{"category":"owned-security","url":"{url}"}}]}}"#),
+    )
+    .unwrap();
+    assert!(read("match").status.success());
+    fs::write(
+        &file,
+        format!("{valid}2. **Security point** — **Linked issue:** {url}\n"),
+    )
+    .unwrap();
+    assert!(!read("match").status.success());
+    fs::write(&file, format!("**Review decisions:** {digest}\n{valid}")).unwrap();
+    assert!(!read("digest").status.success());
+}
+
+#[test]
+fn review_metadata_keeps_escaped_labels_and_refuses_ambiguous_decisions() {
+    let run = |args: &[&str], body: &[u8], code| {
+        let mut child = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+        child.stdin.take().unwrap().write_all(body).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(code));
+        out.stdout
+    };
+    let comment = b"Status: clean\n\n## Body\n~~~\nMode: narrow\n~~~\n&amp; -->\n";
+    let block = run(&["review-meta", "wrap"], comment, 0);
+    assert_eq!(block, b"<!-- cr-review-meta\nStatus: clean\n\n## Body\n~~~\nMode: narrow\n~~~\n&amp;amp; --&gt;\n-->\n");
+    let review = run(&["review-meta", "review"], &block, 0);
+    assert_eq!(review, comment);
+    assert_eq!(run(&["review-meta", "comment"], &block, 0), block);
+    assert!(run(&["review-meta", "review"], &block.repeat(2), 3).is_empty());
+    run(&["check-decision-body"], &review, 0);
+    for marker in [
+        "[Mo&#100;e](url)&colon;",
+        "Reviewed\u{a0}assignment fingerprint：",
+        "## <b>STATUS</b>:",
+    ] {
+        let mut modified = review.clone();
+        modified.extend_from_slice(marker.as_bytes());
+        run(&["check-decision-body"], &modified, 3);
+    }
 }
