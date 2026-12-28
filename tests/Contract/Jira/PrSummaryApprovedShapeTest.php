@@ -91,7 +91,7 @@ function approvedShapeScenarios(): array
 function approvedShapeCheck(string $source, string ...$arguments): Process
 {
     return ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'present',

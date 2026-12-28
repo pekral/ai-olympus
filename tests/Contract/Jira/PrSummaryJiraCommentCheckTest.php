@@ -8,7 +8,7 @@ use Tests\Support\ReportCheckRun;
 function runJiraSummaryCheck(string $source, string $criteria, string $author = 'none', string $productOwner = 'none', string ...$arguments): Process
 {
     return ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         $criteria,
@@ -24,7 +24,7 @@ function runJiraSummaryCheck(string $source, string $criteria, string $author = 
 function runJiraMergeReadinessCheck(string $source, string $criteria = 'present'): Process
 {
     return ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--shape',
         'merge-readiness',
@@ -185,7 +185,7 @@ function jiraSummaryRevision(): string
 
 function jiraSummaryUsage(): string
 {
-    return 'Usage: check-jira-comment.php --criteria <present|none> [--author <account-id|none>] [--product-owner <account-id|none>]';
+    return 'Usage: ai-review-engine jira-comment [--repeat-review | --shape merge-readiness] --criteria present|none';
 }
 
 function jiraSummaryString(mixed $value): string
@@ -541,7 +541,7 @@ test('a follow-up keeps closed questions recognizable without keeping their sect
     );
 
     $accepted = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--repeat-review',
         '--criteria',
@@ -551,7 +551,7 @@ test('a follow-up keeps closed questions recognizable without keeping their sect
         ...jiraSummaryTaskArguments(),
     );
     $stillBlocking = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         str_replace('Sloučení to neblokuje.', 'Sloučení to blokuje.', $source),
         '--repeat-review',
         '--criteria',
@@ -571,7 +571,7 @@ test('the questions-only Jira check requires each question to address its owner 
     $source = '[~accountid:' . $owner . '] údaje se obnovují v poledne. Navrhuju polední obnovu zachovat. Souhlasíš?'
         . "\n\n[~accountid:example-author] Jak ověříme jiný termín u Free účtů?" . $addition . "\n";
     $process = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--questions-only',
         '--product-owner',
@@ -821,7 +821,7 @@ test('a verified external fix is shown as a neutral dependency in the findings',
     $verified = ['--known-fix', 'pending:missing=' . $issue . '|' . $fix];
 
     $accepted = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
@@ -830,7 +830,7 @@ test('a verified external fix is shown as a neutral dependency in the findings',
     );
     $unverified = runJiraSummaryCheck($source, 'none');
     $annotated = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         str_replace($row, $row . "\n" . jiraSummaryHowToFix(), $source),
         '--criteria',
         'none',
@@ -839,7 +839,7 @@ test('a verified external fix is shown as a neutral dependency in the findings',
     );
 
     $misleadingVerdict = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         str_replace('Sloučení čeká na opravu v jiném úkolu.', 'Před sloučením zbývá opravit jeden rychlý bod.', $source),
         '--criteria',
         'none',
@@ -927,7 +927,7 @@ test('a confirmed tester can own an in-report question without becoming a projec
         jiraSummaryFirstItem() => jiraSummaryFirstItem() . "\n" . $question,
     ]);
     $accepted = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
@@ -1198,7 +1198,7 @@ test('a file link is refused when the check names no reviewed commit', function 
     );
 
     $process = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
@@ -1462,7 +1462,7 @@ test('technical footers and duplicate navigation are refused even after the last
 
 test('the check refuses a wrong call and a missing source file', function (string $arguments, string $error): void {
     $packageDir = dirname(__DIR__, 3);
-    $process = new Process(['php', $packageDir . '/skills/pr-summary/scripts/check-jira-comment.php', ...explode(' ', $arguments)], $packageDir);
+    $process = new Process([dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment', ...explode(' ', $arguments)], $packageDir);
     $process->run();
 
     expect($process->getExitCode())->toBe(1)
@@ -1757,7 +1757,7 @@ test('a round with no new problem says so and lists the earlier points after one
 
 test('a criteria value that no longer exists is refused', function (): void {
     $process = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         jiraSummaryWithoutCriteria(),
         '--criteria',
         'unmet',
@@ -1813,7 +1813,7 @@ test('a tracked security gap preserves its severity and accepts only the verifie
         '* 🟡 {color:#946f00}*(security):*{color} Už je na výchozí větvi. [Oprava|' . $fix . ']',
     );
     $accepted = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
@@ -1835,7 +1835,7 @@ test('a tracked security gap shows its severity by icon and colour, never by a w
         '* *(security):* *Moderate* — Už je na výchozí větvi. [Oprava|' . $fix . ']',
     );
     $process = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
@@ -1879,7 +1879,7 @@ test('the source of the tuned reference review renders exactly the tuned referen
     $marked = str_replace("\n{agent-marker}\n", "\n_cr-comment:actor=0123456789abcdef_\n", $source);
     $reference = json_decode((string) file_get_contents($fixtures . '/reference.adf.json'), associative: true, flags: JSON_THROW_ON_ERROR);
     $process = ReportCheckRun::over(
-        'skills/pr-summary/scripts/check-jira-comment.php',
+        [dirname(TEST_AI_TEAM_BINARY) . '/ai-review-engine', 'jira-comment'],
         $source,
         '--criteria',
         'none',
