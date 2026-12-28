@@ -31,7 +31,7 @@ function assertNativeRetrievalCounters(array $counters): void
 }
 
 // ai-team exercises ranking and checkout cache behavior in tests/pack_context.rs.
-// The installed CLI is exercised by planning.rs and context-tools.sh.
+// The installed CLI is exercised by planning.rs and tests/native/tests/context.rs.
 
 test('Krang owns bounded retrieval without a separate role on either platform', function (): void {
     $packageDir = dirname(__DIR__, 2);

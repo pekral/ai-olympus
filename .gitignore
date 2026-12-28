@@ -56,3 +56,4 @@ coverage.xml
 /commands/_shared/artifact-templates/*.inc
 /commands/_shared/orchestration/*.inc
 /scripts/components/target/
+/tests/native/target/

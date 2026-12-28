@@ -90,9 +90,9 @@ test('the complete check retains each native shell self-test owner once', functi
 
     expect($composer['scripts']['check'])->toContain('@shell-self-tests')
         ->and(array_count_values($scripts))->toMatchArray([
-            'commands/_shared/code-review-github/post-inline-review.sh' => 1,
+            'skills/laravel-public-files-audit/scripts/public-files-scan.sh' => 1,
         ])
-        ->and(packageSource('tests/Installer/agent-policy-parity.sh'))->toContain('"$SELF" self-test');
+        ->and(packageSource('tests/native/tests/handoffs/policy.rs'))->toContain('policy(dir, &["self-test"])');
 });
 
 test('long test scripts disable the Composer process timeout before starting tests', function (string $script): void {

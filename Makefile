@@ -24,10 +24,13 @@ help:
 
 rust-fmt:
 	cargo fmt --manifest-path scripts/components/Cargo.toml
+	cargo fmt --manifest-path tests/native/Cargo.toml
 
 rust-check:
 	cargo fmt --manifest-path scripts/components/Cargo.toml --check
+	cargo fmt --manifest-path tests/native/Cargo.toml --check
 	cargo clippy --locked --manifest-path scripts/components/Cargo.toml --all-targets -- -D warnings
+	cargo clippy --locked --manifest-path tests/native/Cargo.toml --all-targets -- -D warnings
 	cargo test --locked --manifest-path scripts/components/Cargo.toml
 
 # Install dependencies

@@ -12,14 +12,31 @@ fn job(id: &str) -> String {
 #[test]
 fn required_native_checks_execute_their_tools() {
     let rust = job("rust");
+    let make = include_str!("../../../Makefile");
+    for command in [
+        "cargo fmt --manifest-path tests/native/Cargo.toml --check",
+        "cargo clippy --locked --manifest-path tests/native/Cargo.toml --all-targets -- -D warnings",
+    ] {
+        assert!(make.contains(command), "missing {command}");
+    }
     for command in [
         "name: Rust and Krang",
         "make rust-check",
         "verify-routes",
-        "bash tests/Installer/agentic-vibes.sh",
-        "bash tests/Installer/agent-policy-parity.sh",
+        "cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs",
     ] {
         assert!(rust.contains(command), "missing {command}");
+    }
+    for (id, suite) in [
+        ("skill-checker", "checkers skill_checker_"),
+        ("instruction-checker", "checkers instruction_checker_"),
+        ("context-tools", "context"),
+    ] {
+        let command = "cargo test --locked --manifest-path tests/native/Cargo.toml --test ";
+        assert!(
+            job(id).contains(&format!("{command}{suite}")),
+            "missing {suite}"
+        );
     }
     let lint = job("shellcheck");
     assert!(lint.contains("name: ShellCheck"));
