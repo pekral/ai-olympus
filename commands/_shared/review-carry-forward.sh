@@ -35,7 +35,7 @@
 #
 # What `decide` reads and checks
 #   1. The pull request, through skills/code-review-github/scripts/load-issue.sh only.
-#   2. The newest trusted review: `newest_trusted_report` in review-trust.jq, the newest pull-request review or
+#   2. The newest trusted review: `ai-review-engine trusted-report newest`, the newest pull-request review or
 #      legacy `cr-comment` comment that passes `trusted_review` (write-access association and a `cr-comment` marker
 #      that names its own author). `gh api user --jq .login` must name the candidate author, and neither its author
 #      nor its marker may name the pull-request author. A review is read through `cr_review_meta_unwrap`
@@ -528,8 +528,9 @@ cmd_decide() {
   elif ! jq -e '.author | type == "string" and length > 0' "$TMP/pr.json" >/dev/null 2>&1; then
     reason 'context unreadable'
   else
-    jq -c -L "$SKILL_ROOT/_shared" 'include "review-trust"; newest_trusted_report' "$TMP/pr.json" >"$TMP/review.json"
-    if [[ ! -s "$TMP/review.json" ]]; then
+    if ! "$EXTRACT" trusted-report newest "$TMP/pr.json" >"$TMP/review.json"; then
+      reason 'context unreadable'
+    elif [[ ! -s "$TMP/review.json" ]]; then
       reason 'no trusted review'
     else
       review_url="$(jq -r '.url // ""' "$TMP/review.json")"
@@ -538,11 +539,7 @@ cmd_decide() {
       if ! actor="$(authenticated_github_actor)"; then
         reason 'authenticated GitHub account unreadable'
       else
-        trust="$(jq -r -L "$SKILL_ROOT/_shared" --arg pr_author "$(jq -r '.author' "$TMP/pr.json")" --arg actor "$actor" '
-          include "review-trust";
-          if (trusted_review($pr_author) | not) then "pull-request-author"
-          elif same_github_login(.author; $actor) then "authenticated-actor"
-          else "other-account" end' "$TMP/review.json")"
+        trust="$("$EXTRACT" trusted-report carry -- "$TMP/review.json" "$(jq -r '.author' "$TMP/pr.json")" "$actor")" || trust=''
         case "$trust" in
         pull-request-author) reason 'newest review is authored by pull-request author' ;;
         authenticated-actor)
@@ -753,7 +750,8 @@ cmd_comments() {
   fi
   local reads
   reads="$(printf '%s\n' "${READS[@]}" | jq -Rsc 'split("\n")[:-1]')"
-  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --argjson complete "$complete" --argjson reads "$reads" 'include "review-trust";
+  "$EXTRACT" trusted-report newest "$TMP/pr.json" >"$TMP/latest.json" || blocked_comments 'review unavailable'
+  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --argjson complete "$complete" --argjson reads "$reads" --slurpfile latest "$TMP/latest.json" 'include "review-trust";
     def timestamp:
       if type != "string" then null
       elif test("Z$") then (try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
@@ -764,7 +762,7 @@ cmd_comments() {
             * (if $zone.sign == "-" then -1 else 1 end)) end end end;
     def later($cutoff): ($cutoff | timestamp) as $after | (.created | timestamp) as $time
       | $after == null or $time == null or $time > $after;
-    (.[0] | [newest_trusted_report] | first // null) as $review
+    $latest[0] as $review
     | ([.[] | select(.key != null) | .comments[]?
         | select($actor != "" and .authorAccountId == $actor and (.body | type) == "string"
                  and (.body | test("cr-comment:actor=[0-9a-f]{16}\\b")))

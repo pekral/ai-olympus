@@ -74,7 +74,7 @@
 #
 # Command line (besides --self-test)
 #   cr-header.sh --report <loader-file>      the newest trusted code-review report of a pull request, unwrapped:
-#                                            `newest_trusted_report` of review-trust.jq over the output of
+#                                            `ai-review-engine trusted-report body` over the output of
 #                                            skills/code-review-github/scripts/load-issue.sh, then the unwrap of
 #                                            its home. Exit 3 when no report passes or the report is not a record.
 #
@@ -616,13 +616,8 @@ cr_review_meta_unwrap() {
 
 # cr_review_meta_report <loader-file> — the newest trusted report of a pull request, unwrapped (--report).
 cr_review_meta_report() {
-  local here entry home
-  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   [[ -r "${1:-}" ]] || return 1
-  entry="$(jq -c -L "$here" 'include "review-trust"; newest_trusted_report' "$1" 2>/dev/null)" || return 3
-  [[ -n "$entry" ]] || return 3
-  home="$(jq -r '.home' <<<"$entry")"
-  jq -j '.body' <<<"$entry" | cr_review_meta_unwrap "$home"
+  "$HOME/.local/bin/ai-review-engine" trusted-report body "$1" 2>/dev/null || return 3
 }
 
 cr_header_self_test() {

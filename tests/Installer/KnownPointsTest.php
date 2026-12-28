@@ -411,16 +411,9 @@ test('a linked issue that the pull request closes makes no known point, in every
     expect(packageSource('commands/_shared/review-state.sh'))
         ->toContain('linked_issue_verdict "$repo" "$pr" "$source" "$issue"')
         ->toContain('echo \'refused:the pull request cannot be loaded\'')
-        ->toContain('then "refused:the pull request does not close the task"')
-        ->toContain('then "refused:the pull request closes the linked issue"')
+        ->toContain('ai-review-engine" known-tracker "$repo" "$pr" "$issue"')
+        ->toContain('--source "$source" --task "$TMP/source.json"')
         ->toContain('check_marking_refusal \'a linked issue that a commit body closes by its URL\'');
-    expect(packageSource('skills/_shared/known-tracker.jq'))
-        ->toContain('refused:a commit of the pull request closes the linked issue')
-        ->toContain('refused:the title of the pull request closes the linked issue')
-        ->toContain('refused:the body of the pull request closes the linked issue')
-        ->toContain('refused:the branch name of the pull request names a closing keyword and the linked issue')
-        ->toContain('refused:the loader returned a pull request without its branch name')
-        ->toContain('refused:the loader may have cut the commit list at its page size of');
     expect(packageSource('skills/code-review-github/scripts/load-issue.sh'))
         ->toContain('      messageBody: (.messageBody // null),');
     expect(packageSource('commands/_shared/krang-workflow.inc'))
