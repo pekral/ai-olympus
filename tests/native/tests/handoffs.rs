@@ -550,3 +550,171 @@ fn graph_declarations_reach_the_changed_line_gate() {
         json!([{"file":"unit","line":3,"name":"fresh","rule":"aiOlympus.callableParameterLimit"}])
     );
 }
+
+#[test]
+fn revision_link_and_carried_edit_remain_visible_to_the_reviewer() {
+    let dir = tempfile::tempdir().unwrap();
+    let revision = "0123456789".repeat(4);
+    let link = String::from_utf8(success(invoke(
+        Command::new(bin("ai-team")).current_dir(dir.path()).args([
+            "pr-code-link",
+            "https://github.com/acme/app/pull/12",
+            "src/Order Sync.rs",
+            "42",
+            &revision,
+        ]),
+        b"",
+    )))
+    .unwrap();
+    assert_eq!(
+        link,
+        format!("https://github.com/acme/app/blob/{revision}/src/Order%20Sync.rs#L42\n")
+    );
+    let carry = |args: &[&str]| {
+        String::from_utf8(success(invoke(
+            Command::new(bin("ai-team"))
+                .current_dir(dir.path())
+                .args(["carry-lines", "markdown", "cr-comment", "draft"])
+                .args(args),
+            b"",
+        )))
+        .unwrap()
+    };
+    fs::write(dir.path().join("draft"), "First finding").unwrap();
+    let first = carry(&[]);
+    fs::write(
+        dir.path().join("previous"),
+        format!("{first}\nReviewed by hand."),
+    )
+    .unwrap();
+    fs::write(dir.path().join("draft"), format!("Source: {}", link.trim())).unwrap();
+    let updated = carry(&["previous"]);
+    assert_eq!(updated.matches("Reviewed by hand.").count(), 1);
+    assert!(!updated.contains("First finding"));
+    assert!(updated.contains(link.trim()));
+    let visible = |body: &str| {
+        invoke(
+            Command::new(bin("ai-review-engine"))
+                .current_dir(root())
+                .args([
+                    "visible-text",
+                    "--skills-root",
+                    "skills",
+                    "--commands-root",
+                    "commands",
+                    "--text",
+                    "-",
+                ]),
+            body.as_bytes(),
+        )
+    };
+    assert_eq!(
+        json(&success(visible(&updated))),
+        json!({"valid":true,"names":[]})
+    );
+    let leaked = visible(&format!("{updated}\nInternal: @rules/security/general.md"));
+    assert_eq!(leaked.status.code(), Some(3));
+    assert_eq!(
+        json(&leaked.stdout),
+        json!({"valid":false,"names":["rules/security/general.md"]})
+    );
+}
+#[test]
+fn tracker_failures_leave_no_scratch_and_only_local_jira_images_reach_policy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let local = dir.join(".local/bin");
+    fs::create_dir_all(&local).unwrap();
+    let mock = local.join("ai-team");
+    success(
+        Command::new("rustc")
+            .arg("--edition=2024")
+            .arg(root().join("tests/native/tests/fixtures/tracker.rs"))
+            .arg("-o")
+            .arg(&mock)
+            .output()
+            .unwrap(),
+    );
+    for name in ["curl", "gh"] {
+        fs::copy(&mock, local.join(name)).unwrap();
+    }
+    for name in ["file", "jq"] {
+        let path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|p| p.join(name))
+            .find(|p| p.is_file())
+            .unwrap();
+        symlink(path, local.join(name)).unwrap();
+    }
+    fs::copy(bin("ai-agent-policy"), local.join("ai-agent-policy")).unwrap();
+    let scratch = dir.join("scratch");
+    fs::create_dir(&scratch).unwrap();
+    let run = |tracker: &str, reference: &str, site: &str, extra: &[&str]| {
+        Command::new(bin("ai-team"))
+            .current_dir(dir)
+            .env_clear()
+            .env("HOME", dir)
+            .env("PATH", &local)
+            .env("JIRA_API_EMAIL", "test@example.invalid")
+            .env("JIRA_API_TOKEN", "synthetic")
+            .env("JIRA_SITE", site)
+            .env("BUGSNAG_TOKEN", "synthetic")
+            .env("CLAUDE_SCRATCHPAD_DIR", &scratch)
+            .arg("download-attachments")
+            .arg(root().join("skills"))
+            .args([tracker, reference])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let site = "acme.atlassian.net";
+    for (tracker, reference, code) in [
+        ("jira", "ACME-1234", 3),
+        ("github", "https://github.com/acme/app/issues/1", 2),
+        ("bugsnag", "acme/app/0123456789abcdef01234567", 3),
+    ] {
+        let out = run(tracker, reference, site, &[]);
+        assert_eq!(out.status.code(), Some(code), "{tracker}: {out:?}");
+        assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
+    }
+    let download = |host: &str| {
+        let rows:Vec<_>=[site,"evil.example","acmexatlassian.net"].iter().enumerate().map(|(i,name)|{
+            let id=i+1;
+            json!({"id":id.to_string(),"name":format!("{id}.png"),"mimeType":"image/png","contentUrl":format!("https://{name}/rest/api/3/attachment/content/{id}")})
+        }).collect();
+        fs::write(
+            dir.join("source.json"),
+            json!({"attachmentSite":host,"attachments":rows}).to_string(),
+        )
+        .unwrap();
+        run("jira", "ACME-1234", host, &["--dest", "out"])
+    };
+    let missing = download("");
+    assert_eq!(missing.status.code(), Some(2), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("no configured JIRA site"));
+    assert!(!dir.join("called").exists());
+    fs::write(
+        dir.join("sample.png"),
+        [
+            137u8, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0,
+            5, 0, 1, 13, 10, 45, 178, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ],
+    )
+    .unwrap();
+    success(download(site));
+    assert_eq!(
+        fs::read_to_string(dir.join("called")).unwrap(),
+        "https://acme.atlassian.net/rest/api/3/attachment/content/1"
+    );
+    let report = json(&fs::read(dir.join("out/attachments-manifest.json")).unwrap());
+    let rows = &report["attachments"];
+    assert_eq!(rows[0]["status"], "pass", "{report}");
+    assert_eq!(rows[1]["status"], "block");
+    assert_eq!(rows[2]["status"], "block");
+    assert!(
+        rows[1]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("not on the configured site acme.atlassian.net")
+    );
+}
