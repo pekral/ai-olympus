@@ -569,7 +569,7 @@ test(
     function (): void {
         $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
         $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-        $parserHeader = explode("\nCR_HEADER_LABELS=()", $parser, 2)[0];
+        $parserHeader = explode("\nCR_HEADER_CRITICAL_HEADINGS=0", $parser, 2)[0];
 
         foreach (['CommonMark', 'fenced code block', 'outside a fence', 'in either letter case'] as $phrase) {
             expect($parserHeader)->not->toContain($phrase);
