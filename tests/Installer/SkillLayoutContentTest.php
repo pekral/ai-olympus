@@ -158,18 +158,14 @@ test('skill-creator prunes the skill it creates before the quality gates', funct
         ->toContain('@rules/writing/general.md');
 });
 
-test('skill-creator makes the skill it creates ship the scripts its workflow needs (issue #581)', function (): void {
+test('skill-creator directs new workflow logic to the owning Rust tool', function (): void {
     $text = packageTextFiles()['skills/skill-creator/SKILL.md'];
 
     expect($text)
-        ->toContain('- **Shell steps** — the deterministic shell steps the skill\'s workflow runs (or none)')
-        ->toContain('- **Ship the scripts the workflow needs.**')
-        ->toContain('reuse a `skills/_shared/*.sh` helper or a script of another skill first')
+        ->toContain('reuse an installed Agentic Vibes command first')
+        ->toContain('implement and test it in Rust in the component that owns it')
         ->toContain('A single short command stays inline in `SKILL.md`.')
-        ->toContain('(git mode `100755`)')
-        ->toContain('Add a test that runs it under `tests/Contract/**` or `tests/Installer/**`')
-        ->toContain('- **Reference a script by its repository path.**')
+        ->toContain('~/.local/bin/ai-team quiet-run <skills> verify --state <file>')
         ->toContain('Verify every reference, script paths included, points to a real file before saving.')
-        ->toContain('- New files, when the skill ships a script: `skills/<slug>/scripts/<name>.sh` and its test')
-        ->toContain('has a passing test (or the skill ships no script)');
+        ->toContain('Each command is available at its documented entry point and has a passing test.');
 });

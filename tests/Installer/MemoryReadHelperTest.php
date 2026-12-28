@@ -148,9 +148,7 @@ function memoryHelperStats(string $root, string $runDirectory): string
 function memoryHelperShell(string $root, string $script, string ...$arguments): array
 {
     $shared = dirname(__DIR__, 2) . '/commands/_shared';
-    $entry = $script === 'memory-read'
-        ? '~/.local/bin/ai-team memory-read ' . escapeshellarg($shared)
-        : 'bash ' . escapeshellarg($shared . '/' . $script);
+    $entry = '~/.local/bin/ai-team ' . escapeshellarg($script) . ' ' . escapeshellarg($shared);
     $command = 'cd ' . escapeshellarg($root) . ' && ' . $entry . ' '
         . implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
     $output = [];
@@ -222,16 +220,16 @@ test('the round check owes no search for a loop state an earlier run left, and o
     $head = str_repeat('1', 40);
     $earlierHead = str_repeat('2', 40);
     $state = '.claude/run/state.json';
-    $verify = ['--verify-heads', $head, $head, $head, 'skip', '', '.claude/run/t.md', $state];
+    $verify = ['verify-heads', $head, $head, $head, 'skip', '', '.claude/run/t.md', $state];
     installerWriteFile($root . '/' . $state, (string) json_encode(['iteration' => 2, 'revision' => $earlierHead, 'findings' => [
         ['finding_id' => 'r-a', 'severity' => 'critical', 'status' => 'confirmed'],
         ['finding_id' => 'r-b', 'severity' => 'medium', 'status' => 'new'],
     ],
     ]));
 
-    [$resumedExit, $resumed] = memoryHelperShell($root, 'review-dispatch.sh', ...$verify);
+    [$resumedExit, $resumed] = memoryHelperShell($root, 'review-evidence', ...$verify);
     installerWriteFile($root . '/.claude/run/t.dispatches', "donatello:fix|{$earlierHead}|2|dispatched|2026-12-18T10:00:00Z\n");
-    [$fixedExit, $fixed] = memoryHelperShell($root, 'review-dispatch.sh', ...$verify);
+    [$fixedExit, $fixed] = memoryHelperShell($root, 'review-evidence', ...$verify);
 
     expect($resumedExit)->toBe(0)
         ->and($resumed)->toBe('verified-head=' . $head)

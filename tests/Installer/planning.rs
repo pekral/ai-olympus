@@ -441,7 +441,7 @@ fn commands_and_skills_use_the_same_distribution() {
     );
     let refused = resolve(&[
         "command-helper",
-        "skills/_shared/extract-findings.sh",
+        "skills/_shared/check-pr-body.sh",
         "../_shared/run-gate.sh",
     ]);
     assert_eq!(refused.status.code(), Some(1));
@@ -1636,7 +1636,6 @@ fn split_test_scripts_select_only_known_parts_before_setup() {
         ("commands/_shared/review-carry-forward.sh", "decide"),
         ("commands/_shared/review-state.sh", "state"),
         ("commands/_shared/run-gate.sh", "records"),
-        ("skills/_shared/extract-findings.sh", "checks"),
         (
             "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
             "paths",
@@ -2814,7 +2813,8 @@ fn extract_review_preserves_history_round_identity_and_evidence() {
 "#;
     let run = |source: &str, flags: &[&str], save: bool, code: i32| {
         fs::write(&input, source).unwrap();
-        let mut cmd = Command::new("skills/_shared/extract-findings.sh");
+        let mut cmd = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-review-engine"));
+        cmd.arg("extract-findings");
         cmd.args(flags).args(["--repo", "acme/shop", "--pr", "7", "--input"]).arg(&input);
         if save {
             cmd.arg("--store").arg(&store);
@@ -3295,6 +3295,24 @@ fn dispatch_checks_never_accept_unverified_coverage_or_another_round() {
     )
     .unwrap();
     assert!(coverage(&head).contains(r#""decision":"local""#));
+    for candidate in [
+        pull.replace(&head, "another revision"),
+        pull.replace("Lines", "Other coverage"),
+        pull.replace("SUCCESS", "SKIPPED"),
+        pull.replace("github.com/a/b", "github.com/other/app"),
+        {
+            let check = pull
+                .split_once("\"statusCheckRollup\":[")
+                .unwrap()
+                .1
+                .strip_suffix("]}")
+                .unwrap();
+            pull.replace(check, &format!("{check},{check}"))
+        },
+    ] {
+        fs::write(dir.0.join("pull"), candidate).unwrap();
+        assert!(coverage(&head).contains(r#""decision":"local""#));
+    }
     let plan=r#"{"head":"HEAD","round":"r1","scenarios":[{"id":"a","scenario":"Open","input":"page","channel":"browser"}]}"#.replace("HEAD",&head);
     let report = plan.replace(
         r#""id":"a""#,
@@ -3735,4 +3753,166 @@ fn discovery_uses_the_same_trusted_commits_as_the_policy_reader() {
     assert!(id.bytes().all(|c| c.is_ascii_hexdigit()));
     fs::remove_file(p.0.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
     run(&["--ref", "HEAD"], 3, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn quiet_review_refuses_untrusted_snapshot_paths_before_loading() {
+    use std::os::unix::fs::symlink;
+    let base = std::env::temp_dir().join(format!("quiet-paths-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    let outer = Project(base);
+    let repo = outer.0.join("repo");
+    fs::create_dir(&repo).unwrap();
+    let dir = Project(repo);
+    dir.git(&["init", "-q"]);
+    let run = dir.0.join(".claude/run/quiet-run");
+    fs::create_dir_all(&run).unwrap();
+    let target = outer.0.join("target.json");
+    fs::write(&target, "unchanged").unwrap();
+    let link = run.join("link.json");
+    symlink(&target, &link).unwrap();
+    let tracked = run.join("tracked.json");
+    fs::write(&tracked, "preserve").unwrap();
+    dir.git(&["add", "-f", ".claude/run/quiet-run/tracked.json"]);
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let fake = dir.0.join("gh");
+    symlink("/usr/bin/true", &fake).unwrap();
+    let paths = std::env::join_paths(
+        std::iter::once(dir.0.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let check = |args: &[&str], message: &str| {
+        let out = Command::new(&bin)
+            .current_dir(&dir.0)
+            .env("PATH", &paths)
+            .arg("quiet-run")
+            .arg(&dir.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(message),
+            "{args:?} {out:?}"
+        );
+    };
+    check(&[], "Usage");
+    for (path, reason) in [
+        (outer.0.join("outside.json"), "not inside a git checkout"),
+        (dir.0.join("state.json"), "must live under .claude/run/"),
+        (
+            dir.0.join(".claude/run/missing/../../../escape.json"),
+            "\"..\" component",
+        ),
+        (link.clone(), "symbolic link"),
+        (tracked.clone(), "tracked by git"),
+    ] {
+        check(
+            &[
+                "record",
+                "--pr",
+                "https://github.com/acme/widgets/pull/7",
+                "--state",
+                path.to_str().unwrap(),
+            ],
+            reason,
+        );
+    }
+    assert!(link.is_symlink());
+    assert_eq!(fs::read_to_string(target).unwrap(), "unchanged");
+    assert_eq!(fs::read_to_string(tracked).unwrap(), "preserve");
+    assert!(!outer.0.join("outside.json").exists());
+    assert!(!dir.0.join("state.json").exists());
+    assert!(!outer.0.join("escape.json").exists());
+}
+
+#[test]
+fn review_selection_uses_the_installed_router_for_complete_and_unknown_inputs() {
+    let router = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-router");
+    let missing = std::env::temp_dir().join(format!("absent-paths-{}", std::process::id()));
+    assert!(!missing.exists());
+    for (input, db, qa, off) in [
+        (
+            Some("commands/_shared/krang-workflow.inc"),
+            "skip",
+            "skip",
+            false,
+        ),
+        (
+            Some("database/migrations/2026_01_01_create_items.php"),
+            "run",
+            "skip",
+            false,
+        ),
+        (
+            Some("resources/views/items/index.blade.php"),
+            "skip",
+            "run",
+            false,
+        ),
+        (Some("src/NewArea.php"), "run", "run", false),
+        (None, "run", "run", false),
+        (Some(""), "run", "run", false),
+        (Some("\n"), "run", "run", false),
+        (Some("src/NewArea.php"), "run", "skip", true),
+    ] {
+        let mut cmd = Command::new(&router);
+        cmd.args([
+            "review-dispatch",
+            "--files",
+            if input.is_none() {
+                missing.to_str().unwrap()
+            } else {
+                "-"
+            },
+        ]);
+        if off {
+            cmd.arg("--interactive-testing-off");
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.unwrap_or_default().as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        let result = String::from_utf8(out.stdout).unwrap();
+        let row = |key: &str, value: &str| {
+            assert!(
+                result.lines().any(|l| l == format!("{key}={value}")),
+                "{input:?}: {result}"
+            )
+        };
+        row("reviewer", "leonardo");
+        row("database", db);
+        row("raphael", qa);
+        assert_eq!(result.matches("reviewer=").count(), 1);
+        assert!(!result.contains("casey=") && !result.contains("round-views="));
+        if db == "skip" && qa == "skip" {
+            row(
+                "database-reason",
+                "no database path in complete known-non-database file list",
+            );
+            row(
+                "raphael-reason",
+                "no user-visible path in complete known-non-UI file list",
+            );
+        }
+        if off {
+            row(
+                "raphael-reason",
+                "interactive testing switched off for this project",
+            );
+        }
+    }
 }

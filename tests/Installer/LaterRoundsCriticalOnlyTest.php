@@ -57,14 +57,12 @@ test('the convergence gate and the cap-round table stay unchanged by the later-r
 
 test('the scripts record every finding a round reports and the reviewer alone applies the later-round rule (issue #455)', function (): void {
     $state = laterRoundsFile('commands/_shared/review-state.sh');
-    $extract = laterRoundsFile('skills/_shared/extract-findings.sh');
 
     expect($state)
         ->toContain('every finding a later round reports is recorded and blocks')
         ->toContain('nothing a later round reports is ignored');
     expect($state)->not->toContain('$ignored');
     expect($state)->not->toContain('non-Critical, non-security');
-    expect($extract)->not->toContain('$f.level != null');
 });
 
 test('the owner and the references state that the scripts apply no later-round filter (issue #455)', function (): void {

@@ -73,11 +73,6 @@ test('an outside-assignment decision has a published form that the extractor and
             ->toContain('a sub-issue URL or an outside-assignment decision with its reason');
     }
 
-    expect(judgeRoundsFile('skills/_shared/extract-findings.sh'))
-        ->toContain('ai-review-engine" extract-findings')
-        ->toContain('a Deferred field with an outside-assignment decision and its reason is accepted without a URL')
-        ->toContain('an outside-assignment entry without a reason defers nothing');
-
     expect(judgeRoundsFile('commands/_shared/orchestration/review-round-three-deferral.inc'))
         ->toContain('`outside the assignment — <reason>` for a finding the judge judged outside the assignment');
 });

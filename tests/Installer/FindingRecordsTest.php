@@ -2,66 +2,6 @@
 
 declare(strict_types = 1);
 
-// Structured review findings (issue #186, phase 1 of #185).
-//
-// Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the behavioural proof
-// lives in the script's own `--self-test` (the precedent is `<commands>/_shared/run-validation.sh`). The
-// pins below fix the contract that self-test enforces, the wiring that makes it run in the build,
-// and the promise that the existing review output and the review loop stay as they were.
-
-test('the extractor is shipped, executable, self-testing, and run by the build', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/_shared/extract-findings.sh';
-
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
-
-    expect((string) file_get_contents($script))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('if [[ "${1:-}" == \'--self-test\' ]]; then');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(implode(' ', $composer['scripts']['shell-self-tests']))->toContain(' skills/_shared/extract-findings.sh ');
-});
-
-test('the self-test covers every scenario of the assignment', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh');
-
-    expect($script)
-        ->toContain('check \'a verified finding yields exactly one record\'')
-        ->toContain('check \'different wording and line keep the same fingerprint and id\'')
-        ->toContain('check \'another cause changes the fingerprint\'')
-        ->toContain('check \'another subsystem changes the fingerprint\'')
-        ->toContain('check \'three rounds of one pull request leave one record\'')
-        ->toContain('check \'a reopened finding stays one record and is open again\'')
-        ->toContain('check \'excluded, delegated, and unverified items write no record\'')
-        ->toContain('check \'a deferred Moderate is stored as deferred and stays open\'')
-        ->toContain('check \'instruction-like text is stored as data and never executed\'')
-        ->toContain('run_case \'a text that is not a review report is rejected\' 3 yes')
-        ->toContain('run_case \'a finding without a Rule is rejected\' 3 yes')
-        ->toContain('run_case \'a dismissed record is rejected by --validate\' 3 yes')
-        ->toContain('run_case \'an unconfirmed record is rejected by --validate\' 3 yes')
-        ->toContain('run_case \'a store that is not JSON Lines is rejected\' 3 yes');
-});
-
-// The installed Rust integration test verifies history and round identities, evidence and atomic refusal.
-test('the extractor treats the review report as untrusted input', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh');
-
-    expect($script)
-        ->toContain('# The report is untrusted input (rules/security/general.md). It is read as data: no line of it is')
-        ->toContain('an input over 1 MiB is rejected')
-        ->toContain('round: evidence and impact are capped at 4000 characters with control characters removed');
-
-    // One needle per call: a negated toContain with several needles passes when any one of them is absent.
-    foreach (['eval ', 'bash -c'] as $needle) {
-        expect($script)->not->toContain($needle);
-    }
-});
-
 test('the contract is written once, in the code-review skill, and lists the record keys the script validates', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $reference = (string) file_get_contents($packageDir . '/skills/code-review/references/finding-records.md');
@@ -128,15 +68,4 @@ test('the review output and the review loop name no extractor, and no agent need
             expect($content)->not->toContain($needle);
         }
     }
-
-    // The script is platform-neutral by construction: no path of one platform's install tree.
-    $extractor = (string) file_get_contents($packageDir . '/skills/_shared/extract-findings.sh');
-
-    foreach (['.claude/', '.codex/', '.agents/', 'CLAUDE_'] as $needle) {
-        expect($extractor)->not->toContain($needle);
-    }
-
-    // Codex resolves any bare `skills/<path>` script through the adapter, so the helper needs no binding.
-    $definition = packageSource('codex/agents/donatello.toml');
-    expect(codexPackageHelper($definition, 'skills/_shared/extract-findings.sh'))->toBe('.agents/skills/_shared/extract-findings.sh');
 });

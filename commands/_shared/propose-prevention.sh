@@ -21,7 +21,7 @@
 #   propose-prevention.sh --self-test
 #
 #   --report    the report that ai-review-engine recurrence prints. `-` reads standard input.
-#   --store     the JSON Lines record store that skills/_shared/extract-findings.sh writes. It is checked
+#   --store     the JSON Lines record store that ai-review-engine extract-findings writes. It is checked
 #               with `ai-review-engine validate-records --history` and only read.
 #   --analysis  one JSON object: the class, the root cause, the safeguards checked, the mechanism, and
 #               the other proposal fields. An optional `target` names the knowledge file a promotion
@@ -50,7 +50,7 @@
 # Exit codes
 #   0  the command ran; the status or the action says what to do
 #   1  usage error
-#   2  a required tool is missing (jq, or a tool the store check of extract-findings.sh needs)
+#   2  a required tool is missing (jq, or a tool the store check of ai-review-engine extract-findings needs)
 #   3  an input is missing, unreadable, or malformed, or the output cannot be written
 #   4  the analysis breaks the contract; nothing was written
 set -euo pipefail

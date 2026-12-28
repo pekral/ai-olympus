@@ -12,10 +12,7 @@ test(
         expect(preg_match($security, 'leonardo-security'))->toBe(1)
             ->and(preg_match($security, 'splinter'))->toBe(1)
             ->and(preg_match($security, '`both`'))->toBe(1)
-            ->and(preg_match($security, 'leonardo'))->toBe(0)
-            ->and(packageSource('skills/_shared/extract-findings.sh'))
-            ->toContain('an inline security candidate retains its origin and requires assessment')
-            ->toContain('either security-view name keeps the same independent provenance');
+            ->and(preg_match($security, 'leonardo'))->toBe(0);
     },
 );
 

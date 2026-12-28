@@ -357,19 +357,15 @@ test('the cap round is compared before its verdict and its triage take effect', 
 test('the trust of the link decides a known point: no allow-list and no refusal by the kind of the finding', function (): void {
     $defs = packageSource('skills/_shared/finding-defs.jq');
     $state = packageSource('commands/_shared/review-state.sh');
-    $extract = packageSource('skills/_shared/extract-findings.sh');
 
     foreach (['known_eligible', 'known_allowed_rules', 'known_rules', 'canon_rule', 'rule_tokens', 'known_refs', 'known_signal'] as $removed) {
-        expect(str_contains($defs . $state . $extract, $removed))->toBeFalse();
+        expect(str_contains($defs . $state, $removed))->toBeFalse();
     }
 
     expect($state)
         ->toContain('($c | marked_view) == $marks[$c.finding_id] then')
         ->toContain('"a known point is malformed or names an unknown finding"');
-    expect($extract)
-        ->toContain('a finding whose evidence is an exploit path is security-relevant')
-        ->toContain('a finding of the history-exposure lens is security-relevant');
-    expect(str_contains($extract . packageSource('commands/_shared/review-state.sh'), 'security-origin'))->toBeFalse();
+    expect(str_contains(packageSource('commands/_shared/review-state.sh'), 'security-origin'))->toBeFalse();
     expect(packageSource('skills/code-review/references/finding-records.md'))
         ->toContain('A record is `security: true` when a typed S1-S3 condition is `met`')
         ->toContain('It does not replace the actual S1-S3 result.')
