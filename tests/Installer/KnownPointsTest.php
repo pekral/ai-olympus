@@ -372,9 +372,8 @@ test('the trust of the link decides a known point: no allow-list and no refusal 
         ->toContain('($c | marked_view) == $marks[$c.finding_id] then')
         ->toContain('"a known point is malformed or names an unknown finding"');
     expect($extract)
-        ->toContain('or ($f.rule_text | test("rules/security/|skills/(security-review|security-audit|')
-        ->toContain('git-history-exposure-audit|laravel-public-files-audit|laravel-authorization-review)/"; "i"))')
-        ->toContain('test("^[^a-z0-9]*exploit-path")');
+        ->toContain('a finding whose evidence is an exploit path is security-relevant')
+        ->toContain('a finding of the history-exposure lens is security-relevant');
     expect(str_contains($extract . packageSource('commands/_shared/review-state.sh'), 'security-origin'))->toBeFalse();
     expect(packageSource('skills/code-review/references/finding-records.md'))
         ->toContain('A record is `security: true` when a typed S1-S3 condition is `met`')

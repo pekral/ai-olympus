@@ -47,32 +47,14 @@ test('the self-test covers every scenario of the assignment', function (): void 
         ->toContain('run_case \'a store that is not JSON Lines is rejected\' 3 yes');
 });
 
-test('the extractor builds the fingerprint from the cause and never from the wording', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh');
-
-    expect($script)
-        ->toContain('fp="$(sha16 "ai-olympus/finding-fingerprint/v1"$\'\\n\'"$category"$\'\\n\'"$cause"$\'\\n\'"$subsystem")"')
-        ->toContain('id="f-$(sha16 "ai-olympus/finding-id/v1"$\'\\n\'"$repo"$\'\\n\'"$pr"$\'\\n\'"$fp")"')
-        ->toContain('done < <(jq -r \'.findings[] | [.category, .cause_key, .subsystem] | @tsv\' "$tmp/parsed.json")');
-});
-
-test('the extractor drops dismissed and unconfirmed findings and accepts only two dispositions', function (): void {
-    $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh');
-
-    expect($script)
-        ->toContain('test("^(Excluded per assignment|Delegated to another person)"; "i")')
-        ->toContain('(if ($r.disposition == "confirmed" or $r.disposition == "deferred") then empty else "disposition must be confirmed or deferred" end)')
-        ->toContain('["schema", "id", "repo", "pr", "revision", "time", "severity", "category", "cause_key", "fingerprint",')
-        ->toContain('"subsystem", "cause_hypothesis", "reproducer", "expected_behavior", "proposed_fix", "disposition", "status"] as $keys');
-});
-
+// The installed Rust integration test verifies history and round identities, evidence and atomic refusal.
 test('the extractor treats the review report as untrusted input', function (): void {
     $script = (string) file_get_contents(dirname(__DIR__, 2) . '/skills/_shared/extract-findings.sh');
 
     expect($script)
         ->toContain('# The report is untrusted input (rules/security/general.md). It is read as data: no line of it is')
-        ->toContain('MAX_INPUT_BYTES=1048576')
-        ->toContain('gsub("[\\\\x00-\\\\x08\\\\x0b-\\\\x1f\\\\x7f]"; "")');
+        ->toContain('an input over 1 MiB is rejected')
+        ->toContain('round: evidence and impact are capped at 4000 characters with control characters removed');
 
     // One needle per call: a negated toContain with several needles passes when any one of them is absent.
     foreach (['eval ', 'bash -c'] as $needle) {
@@ -87,7 +69,7 @@ test('the contract is written once, in the code-review skill, and lists the reco
     expect($reference)
         ->toContain('This file is the one contract for turning a published code-review report into machine-readable finding records.')
         ->toContain('The contract adds no review format.')
-        ->toContain('`<skills>/_shared/extract-findings.sh` is the only implementation.')
+        ->toContain('The installed Rust engine parses the Markdown and writes both record schemas.')
         ->toContain('so it runs the same on Claude Code and on Codex. It runs outside the review and is not an agent binding.')
         ->toContain('Reading the two reports never changes their contents or writes a record.')
         ->and(packageSource('commands/_shared/orchestration/feedback-loop.inc'))->toContain(
@@ -122,26 +104,7 @@ test('the contract is written once, in the code-review skill, and lists the reco
         expect(substr_count($reference, $sentence))->toBe(1);
     }
 
-    // The record table lists exactly the keys the script validates, in the same order.
-    $section = explode('## The fingerprint', explode('## The record', $reference)[1])[0];
-    $documented = [];
-
-    foreach (explode("\n", $section) as $line) {
-        if (!str_starts_with($line, '| `')) {
-            continue;
-        }
-
-        preg_match_all('/`([a-z_]+)`/', explode('|', $line)[1], $names);
-        $documented = [...$documented, ...$names[1]];
-    }
-
-    $script = (string) file_get_contents($packageDir . '/skills/_shared/extract-findings.sh');
-    preg_match('/\["schema", [^\]]*\]/s', $script, $listed);
-    $validated = json_decode((string) preg_replace('/,\s*\n\s*/', ', ', $listed[0] ?? ''), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect($documented)->toBe($validated);
-    expect($documented)->toHaveCount(17);
-
+    // The installed Rust test compares the documented keys with emitted history records.
     expect((string) file_get_contents($packageDir . '/skills/code-review/SKILL.md'))
         ->toContain(
             "- references/finding-records.md\n- references/prevention-proposal.md\n"

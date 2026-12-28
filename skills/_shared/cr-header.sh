@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# cr-header.sh — the one parser of the header block of a code-review comment.
+# cr-header.sh — expose the Rust header reader to existing shell callers.
 #
-# Why this exists
-#   Two scripts read the header block of a code-review comment: check-cr-header.sh (the publication check)
-#   and extract-findings.sh (the finding records and --header). Each had its own parser, so the two could
-#   disagree about what a header line is. This file is the only place that decides it. Both scripts source
-#   it; neither parses a header line itself. review-carry-forward.sh sources it too, for the strict view of
-#   cr_header_canonical below.
+# ai-review-engine owns the field, canonical and extraction views. The shell
+# functions below decode its NUL-separated output for the publication check
+# and carry-forward decisions. The line walker remains for legacy body readers.
 #
 # Usage
 #   source cr-header.sh        # then: cr_header_parse < body, or cr_header_canonical < body
@@ -21,7 +18,7 @@
 #   hide its line. It does not judge a label, a value, a duplicate, or a place: the caller decides.
 #
 #   The block has one boundary for every reader: the first line that the line rule of cr_header_fence_step does not
-#   skip and that cr_header_ends_block accepts. cr_header_scan and cr_header_canonical both call cr_header_ends_block and cr_header_fence_step, so a line
+#   skip and that cr_header_ends_block accepts. Both Rust header views use the same Markdown scanner, so a line
 #   the lenient view counts as a header-block line is always a line the strict view reads.
 #
 #   The body is untrusted input (rules/security/general.md). It is read as data: no part of it is executed,
@@ -37,7 +34,7 @@
 #                     the line rule of cr_header_fence_step does not skip, anywhere in the body
 #
 # Result of cr_header_canonical (the strict view a decision that skips work relies on)
-#   It reads the same block as cr_header_scan. Inside the block it accepts exactly four kinds of line:
+#   It reads the same block as cr_header_parse. Inside the block it accepts exactly four kinds of line:
 #     - a blank line (empty once a trailing carriage return is dropped), which is skipped;
 #     - one `# ` title, as the first line with text, which is skipped;
 #     - a `---` line that follows a blank line or starts the body (a thematic break), which is skipped;
@@ -529,88 +526,32 @@ cr_header_html_end() {
 }
 
 # cr_header_ends_block <line> — true when <line>, a line the line rule does not skip, ends the header block: a heading
-# (`## ` or `##` and a tab). The one boundary of the block; cr_header_scan and cr_header_canonical both call it.
+# (`## ` or `##` and a tab). The one boundary of the block; This shell boundary remains for carry-forward checks.
 cr_header_ends_block() {
   [[ "$1" == '##'* && "$1" =~ ^##[[:space:]] ]]
 }
 
 # cr_header_parse — read a comment body on standard input and fill the four arrays above.
 cr_header_parse() {
-  local i value retrim=0
-  local -a trimmed=()
-
+  local kind label bold block value count=0
   CR_HEADER_LABELS=()
   CR_HEADER_BOLD=()
   CR_HEADER_BLOCK=()
   CR_HEADER_VALUES=()
   CR_HEADER_CRITICAL_HEADINGS=0
-
-  cr_header_scan
-
-  # The scan trims ASCII whitespace only. When a value still starts or ends with a non-ASCII byte, every value is
-  # trimmed again in the caller's locale, so a non-ASCII space the locale counts as whitespace is dropped as before.
-  # The values are walked with `for … in` and written to a new array, never read by index: bash 3.2 walks the whole
-  # array on every indexed read. The trim leaves a value that starts and ends with an ASCII character as it is.
-  [[ "$retrim" -eq 1 ]] || return 0
-  i=0
-  for value in "${CR_HEADER_VALUES[@]}"; do
-    value="${value#"${value%%[![:space:]]*}"}"
-    trimmed[i]="${value%"${value##*[![:space:]]}"}"
-    i=$((i + 1))
-  done
-  CR_HEADER_VALUES=("${trimmed[@]}")
-}
-
-# cr_header_scan — the body is read in the C locale, byte by byte. Under a UTF-8 locale a line that carries a byte
-# which is not valid UTF-8 matches no pattern at all, so its header line would be lost; the C locale also makes
-# every match cheaper. Bash restores the caller's locale when the function returns. A Markdown heading and the line
-# rule of cr_header_fence_step take ASCII whitespace only. The four arrays and `retrim` belong to the caller.
-cr_header_scan() {
-  local LC_ALL=C
-  local line value count=0 in_block=1 in_finding=0 shape='^(\*\*)?([^*:]+):(\*\*)?[[:space:]]*(.*)$'
-  local finding='^#{3,6}[[:space:]]+([^[:space:]]+[[:space:]]+)?(Critical|Moderate)[[:space:]]+[0-9]+\.'
-  local high=$'[\x80-\xff]'
-
-  cr_header_fence_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    # Each regular expression runs only on a line that can match it: a glob test is cheaper.
-    ! cr_header_fence_step "$line" || continue
-    if [[ "$line" == '#'* ]]; then
-      if cr_header_ends_block "$line"; then
-        in_block=0
-        continue
-      fi
-      # A finding heading (`### Critical 1. <title>`) opens a finding; another deeper heading closes it, and so does
-      # a `---` line. A header line inside a finding is not in the header block, as in extract-findings.sh.
-      if [[ "$line" =~ $finding ]]; then
-        in_finding=1
-        [[ "${BASH_REMATCH[2]}" != Critical ]] || CR_HEADER_CRITICAL_HEADINGS=$((CR_HEADER_CRITICAL_HEADINGS + 1))
-      elif [[ "$line" =~ ^#{3,6}[[:space:]] ]]; then
-        in_finding=0
-      fi
-    elif [[ "$line" == '---'* && "$line" =~ ^---[[:space:]]*$ ]]; then
-      in_finding=0
+  while IFS= read -r -d '' kind; do
+    if [[ "$kind" == done ]]; then
+      IFS= read -r -d '' CR_HEADER_CRITICAL_HEADINGS
+      return
     fi
-    if [[ "$line" == *:* && "$line" =~ $shape ]]; then
-      value="${BASH_REMATCH[4]}"
-      value="${value%"${value##*[![:space:]]}"}"
-      # An entry is written at its index, never appended with +=: bash 3.2 walks the whole array on every
-      # append, so a body with many header lines would take quadratic time.
-      CR_HEADER_LABELS[count]="${BASH_REMATCH[2]}"
-      if [[ -n "${BASH_REMATCH[1]}" && -n "${BASH_REMATCH[3]}" ]]; then
-        CR_HEADER_BOLD[count]=1
-      else
-        CR_HEADER_BOLD[count]=0
-      fi
-      CR_HEADER_BLOCK[count]=$((in_block && !in_finding))
-      CR_HEADER_VALUES[count]="$value"
-      if [[ "$value" == $high* || "$value" == *$high ]]; then
-        retrim=1
-      fi
-      count=$((count + 1))
-    fi
-  done
+    IFS= read -r -d '' label && IFS= read -r -d '' bold && IFS= read -r -d '' block && IFS= read -r -d '' value || return 3
+    CR_HEADER_LABELS[count]="$label"
+    CR_HEADER_BOLD[count]="$bold"
+    CR_HEADER_BLOCK[count]="$block"
+    CR_HEADER_VALUES[count]="$value"
+    count=$((count + 1))
+  done < <("$HOME/.local/bin/ai-review-engine" header-lines fields)
+  return 3
 }
 
 CR_CANON_LABELS=()
@@ -619,46 +560,24 @@ CR_CANON_REJECTED=()
 
 # cr_header_canonical — read a comment body on standard input and fill the three CR_CANON_ arrays above.
 cr_header_canonical() {
-  local LC_ALL=C
-  local line n=0 titled=0 labels=0 rejected=0 after_blank=1
-  local shape='^[*][*]([A-Za-z][A-Za-z ()-]*):[*][*] ([^[:space:]](.*[^[:space:]])?)$'
+  local kind label value labels=0 rejected=0
   CR_CANON_LABELS=()
   CR_CANON_VALUES=()
   CR_CANON_REJECTED=()
-  cr_header_fence_reset
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    n=$((n + 1))
-    if ! cr_header_fence_step "$line"; then
-      cr_header_ends_block "$line" && break
-      if [[ -z "$line" ]]; then
-        after_blank=1
-        continue
-      fi
-      if [[ "$titled" -eq 0 && "$line" =~ ^#\ [^[:space:]] ]]; then
-        titled=1
-        after_blank=0
-        continue
-      fi
-      titled=1
-      if [[ "$line" =~ ^---[[:space:]]*$ && "$after_blank" -eq 1 ]]; then
-        after_blank=0
-        continue
-      fi
-      after_blank=0
-      if [[ "$line" =~ $shape ]]; then
-        CR_CANON_LABELS[labels]="${BASH_REMATCH[1]}"
-        CR_CANON_VALUES[labels]="${BASH_REMATCH[2]}"
-        labels=$((labels + 1))
-        continue
-      fi
+  while IFS= read -r -d '' kind; do
+    if [[ "$kind" == done ]]; then return 0; fi
+    IFS= read -r -d '' label && IFS= read -r -d '' value || break
+    if [[ "$kind" == reject ]]; then
+      CR_CANON_REJECTED[rejected]="$label"
+      rejected=$((rejected + 1))
+    else
+      CR_CANON_LABELS[labels]="$label"
+      CR_CANON_VALUES[labels]="$value"
+      labels=$((labels + 1))
     fi
-    # A fence line, a line inside a fence, and every other line of the block.
-    titled=1
-    after_blank=0
-    CR_CANON_REJECTED[rejected]="$n"
-    rejected=$((rejected + 1))
-  done
+  done < <("$HOME/.local/bin/ai-review-engine" header-lines canonical)
+  CR_CANON_REJECTED=(0)
+  return 3
 }
 
 # cr_header_focused_marker — read a record on standard input and succeed when a merge reader must treat it as a focused
@@ -670,7 +589,7 @@ cr_header_canonical() {
 cr_header_focused_marker() {
   local label i found=1
   CR_FOCUSED_CANONICAL=0
-  cr_header_canonical
+  cr_header_canonical || return 0
   [[ ${#CR_CANON_REJECTED[@]} -eq 0 ]] || return 0
   for ((i = 0; i < ${#CR_CANON_LABELS[@]}; i++)); do
     label="$(printf '%s' "${CR_CANON_LABELS[$i]}" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd '[:lower:]')"

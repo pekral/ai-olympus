@@ -860,7 +860,7 @@ publish_screenshots() {
     echo "$PROG: screenshots skipped: the record of the review has no line \"**Reviewed revision:** $commit\"; text only" >&2
     return 0
   fi
-  if ! bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/review-findings.jsonl" 2>/dev/null; then
+  if ! "$HOME/.local/bin/ai-review-engine" extract-findings --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/review-findings.jsonl" 2>/dev/null; then
     echo "$PROG: the verified finding record is unavailable; text only" >&2
     return 0
   fi
@@ -1272,7 +1272,7 @@ cmd_post() {
   # presentation packet must describe exactly the same finding on the current head.
   if grep -Eiq '^[[:space:]]*-[[:space:]]+\*\*(Filed disposition|Security assessment|S[123] (result|evidence( JSON)?)):\*\*' "$TMP_ROOT/meta.md" ||
      jq -e 'any(.[]; .security_assessment != null or .disposition != null or .s1 != null or .s2 != null or .s3 != null)' "$TMP_ROOT/public-findings.json" >/dev/null; then
-    bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/typed.jsonl" ||
+    "$HOME/.local/bin/ai-review-engine" extract-findings --round --repo "$NWO" --pr "$NUMBER" --input "$TMP_ROOT/meta.md" >"$TMP_ROOT/typed.jsonl" ||
       die 1 'the canonical finding record could not be extracted'
     "$HOME/.local/bin/ai-review-engine" validate-records -- "$TMP_ROOT/typed.jsonl" >/dev/null ||
       die 1 'the canonical finding record failed schema validation'
@@ -1749,7 +1749,7 @@ MD
       printf -- '- **Raised by:** %s\n' "$origin"
       printf -- '- **S1 evidence JSON:** %s\n' "$(jq -cn --arg e "$evidence_text" '$e')"
     } >>"$tmp/typed-meta.md"
-    typed_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
+    typed_id="$("$HOME/.local/bin/ai-review-engine" extract-findings --round --repo o/r --pr 7 --input "$tmp/typed-meta.md" | jq -ers 'select(length == 1) | .[0].finding_id')"
     typed_disposition="$(jq -cn --arg id "$typed_id" --arg revision "$sha" '{kind:"follow-up",finding_id:$id,source_revision:$revision,url:"https://github.com/o/r/issues/8",reason:"The filed issue tracks the second lookup."}')"
     printf -- '- **Filed disposition:** %s\n\n## Deferred to sub-issues\n\n- Copied step — https://github.com/o/r/issues/8\n' "$typed_disposition" >>"$tmp/typed-meta.md"
     f_typed="$(jq -cn --arg origin "$origin" --arg id "$typed_id" --arg e "$evidence_text" --argjson filed "$typed_disposition" '
@@ -1780,7 +1780,7 @@ MD
     grep -Fq '**(bug):** Copied step' "$tmp/typed-visible.md"
     if grep -Fq '**(security):** Copied step' "$tmp/typed-visible.md"; then return 1; fi
     if grep -Eq '^### Fenced claim|^```text' "$tmp/typed-visible.md"; then return 1; fi
-    bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
+    "$HOME/.local/bin/ai-review-engine" extract-findings --round --repo o/r --pr 7 --input "$tmp/typed-captured.md" >"$tmp/typed-records.jsonl"
     "$HOME/.local/bin/ai-review-engine" validate-records -- "$tmp/typed-records.jsonl" >/dev/null
     jq -es --argjson expected "$f_typed" --arg rev "$sha" '
       def fields: {finding_id,splinter_provenance,security_assessment,s1,s2,s3,disposition};
@@ -2806,7 +2806,7 @@ self_test_screenshots() {
 - **Suggested fix:** Save the entered value.
 REPORT
   sed -n '/^## Interactive testing/,$p' "$tmp/meta-walk-failed.md" >>"$shot_record"
-  shot_id="$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_record" | jq -er '.finding_id')"
+  shot_id="$("$HOME/.local/bin/ai-review-engine" extract-findings --round --repo o/r --pr 7 --input "$shot_record" | jq -er '.finding_id')"
   f_shot_a="$(jq -c --arg id "$shot_id" '. + {finding_id:$id, type: "bug", title:"Cannot save form", problem:"(Order form · HEAD) Saving the form fails.", impact:"The customer cannot save an order.", fix:"Save the entered value."} | del(.rule,.raised_by)' <<<"$f_in")"
   f_shot_a="$(jq -c --arg head "$sha" '. + {reproducer:{head:$head,language:"php",code:"expect($saved)->toBeTrue();",command:"pest SaveFormTest.php",assertion:"Expected true, got false",outcome:"assertion-failed"}}' <<<"$f_shot_a")"
   f_shot_sec="$(jq -n -c --arg id "$id3" '{finding_id: $id, severity: "Critical", title: "Hard-coded token", path: "src/A.php", line: 11, problem: "A token is in the code.", impact: "Anyone reads it.", fix: "Move it to the environment.", type: "security", evidence: "logic-trace — src/A.php:11 stores the fixture token as a literal."}')"
@@ -2969,7 +2969,7 @@ REPORT
     "$([[ $rc -eq 0 && "$(wc -l <"$tmp/shot.puts" | tr -d ' ')" == 1 && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 1 ]] && echo yes || echo no)"
   awk '/^- \*\*Impact:\*\*/ && !done { print "- **Raised by:** both"; done = 1 } { print }' "$shot_record" >"$shot_view_record"
   check 'the review record of the finding raised by the security view keeps the identity of the finding' \
-    "$([[ "$(bash "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo o/r --pr 7 --input "$shot_view_record" | jq -er 'select(.splinter_provenance == "splinter") | .finding_id')" == "$shot_id" ]] && echo yes || echo no)"
+    "$([[ "$("$HOME/.local/bin/ai-review-engine" extract-findings --round --repo o/r --pr 7 --input "$shot_view_record" | jq -er 'select(.splinter_provenance == "splinter") | .finding_id')" == "$shot_id" ]] && echo yes || echo no)"
   POST_CWD="$shotrepo" POST_SHOTS="$shot_manifest" META_FILE="$shot_view_record" run_post "[$f_shot_a]"
   check 'a finding whose review record names the security view publishes text only although its capture is approved' \
     "$([[ $rc -eq 0 && ! -s "$tmp/shot.puts" && "$(jq -j '.body' "$tmp/review.json" | grep -cF '![')" == 0 ]] && echo yes || echo no)"

@@ -94,11 +94,8 @@ test('the extractor round mode keys the identity on the cause and the file and e
     $script = reviewQualityGateFile('skills/_shared/extract-findings.sh');
 
     expect($script)
-        ->toContain('printf \'r-%s\n\' "$(sha16 "ai-olympus/finding-id/v2"$\'\n\'"$repo"$\'\n\'"$pr"$\'\n\'"$category"$\'\n\'"$cause"$\'\n\'"$file")"')
-        ->toContain('(if $r.status == "dismissed" and $r.security == true then "a security finding (S1-S3) is never dismissed" else empty end)')
-        ->toContain(
-            '(if ($r.status == "new" or $r.status == "confirmed") and $r.evidence == null then "status \($r.status) needs evidence" else empty end)',
-        )
+        ->toContain('ai-review-engine" extract-findings')
+        ->toContain('a blocking status without evidence is rejected by --validate')
         ->toContain('check \'round: two similar defects of one rule section in two files of one subsystem stay two identities\'')
         ->toContain('check \'round: two records with one identity keep the higher severity and the more blocking status\'')
         ->toContain('check \'round: evidence with shell metacharacters is stored as inert text and never executed\'')
@@ -106,7 +103,7 @@ test('the extractor round mode keys the identity on the cause and the file and e
         ->toContain('run_case \'a dismissed security (S1-S3) record is rejected by --validate\' 3 yes');
 });
 
-test('the extractor and the review state load one shared jq module for the finding definitions', function (): void {
+test('review state loads the remaining jq definitions', function (): void {
     $module = dirname(__DIR__, 2) . '/skills/_shared/finding-defs.jq';
     $definitions = reviewQualityGateFile('skills/_shared/finding-defs.jq');
 
@@ -117,7 +114,7 @@ test('the extractor and the review state load one shared jq module for the findi
         ->and(substr_count($definitions, 'def status_rank:'))->toBe(1);
     expect($definitions)->not->toStartWith('#!');
 
-    foreach (['skills/_shared/extract-findings.sh' => '"$JQ_COMMON"', 'commands/_shared/review-state.sh' => '"$JQ_STATE"'] as $path => $program) {
+    foreach (['commands/_shared/review-state.sh' => '"$JQ_STATE"'] as $path => $program) {
         $script = reviewQualityGateFile($path);
 
         expect($script)
@@ -125,17 +122,11 @@ test('the extractor and the review state load one shared jq module for the findi
             ->toContain("include \"finding-defs\";\n")
             ->and(substr_count($script, $program))->toBeGreaterThan(0);
 
-        if (str_starts_with($path, 'commands/')) {
-            expect(substr_count($script, '-L "$SKILL_ROOT/_shared"'))->toBe(
-                substr_count($script, $program)
-                + substr_count($script, 'include "review-trust";')
-                + substr_count($script, 'include "known-tracker";'),
-            );
-        } else {
-            expect($script)->toContain('jq -L "$HERE" --argjson view_origins "$SECURITY_VIEW_ORIGINS" "$@"')
-                ->and(substr_count($script, 'record_jq '))->toBe(substr_count($script, $program))
-                ->and(substr_count($script, '-L "$HERE"'))->toBe(1);
-        }
+        expect(substr_count($script, '-L "$SKILL_ROOT/_shared"'))->toBe(
+            substr_count($script, $program)
+            + substr_count($script, 'include "review-trust";')
+            + substr_count($script, 'include "known-tracker";'),
+        );
 
         expect($script)->not->toContain('def isstr(');
         expect($script)->not->toContain('def severity_rank:');
@@ -156,8 +147,6 @@ test(
             ->toContain('[[ "$current" == \'security-round\' || "$current" == \'fix-round\' ]]');
     
         expect(reviewQualityGateFile('skills/_shared/extract-findings.sh'))
-            ->toContain('Evidence is required; move an unproven point under ## Needs verification: finding')
-            ->toContain('status: (if $f.verify then "needs-verification" else "new" end), reports: 1}')
             ->toContain('run_case \'round: a finding under Findings without Evidence is refused\' 3 yes')
             ->toContain('run_case \'store mode still reads a finding without Evidence\' 0 no');
     

@@ -32,7 +32,7 @@
 #
 #   --state          the state file. Every command that writes it refuses a path outside the `.claude/run/` or
 #                    `.codex/run/` directory of the git toplevel, a symbolic link, and a tracked file.
-#   --input          the findings report of one review round (skills/_shared/extract-findings.sh --round).
+#   --input          the findings report of one review round (ai-review-engine extract-findings --round).
 #   --changed-files  the paths the round's delta changed, one per line (`git diff --no-renames --name-only
 #                    <baseline>..<head SHA>`, where <head SHA> is the commit the round is dispatched against, never
 #                    the symbolic HEAD of the tree the command runs in). Required by `record` once an earlier round
@@ -241,7 +241,7 @@ review_engine_settle() {
 }
 
 # The jq definitions every command shares. They are program text this script ships; no input contributes to them.
-# finding-defs.jq holds the ones extract-findings.sh shares.
+# finding-defs.jq holds the state ordering rules.
 JQ_STATE=''
 IFS= read -r -d '' JQ_STATE <<'EOF' || true
 include "finding-defs";
@@ -853,9 +853,9 @@ cmd_record() {
     cat >"$TMP/report.md"
     input="$TMP/report.md"
   fi
-  "$SKILL_ROOT/_shared/extract-findings.sh" --header --input "$input" >"$TMP/header.json" \
+  "$HOME/.local/bin/ai-review-engine" extract-findings --header --input "$input" >"$TMP/header.json" \
     || fail 3 "the round report could not be read; nothing was recorded"
-  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
+  "$HOME/.local/bin/ai-review-engine" extract-findings --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
     || fail 3 "the round report could not be read; nothing was recorded"
 
   if [[ "$(jq -r '.revision' "$TMP/state.json")" != "$(jq -r '.revision' "$TMP/header.json")" ]]; then
@@ -910,9 +910,9 @@ cmd_late() {
     cat >"$TMP/report.md"
     input="$TMP/report.md"
   fi
-  "$SKILL_ROOT/_shared/extract-findings.sh" --header --input "$input" >"$TMP/header.json" \
+  "$HOME/.local/bin/ai-review-engine" extract-findings --header --input "$input" >"$TMP/header.json" \
     || fail 3 "the round report could not be read; nothing was recorded"
-  "$SKILL_ROOT/_shared/extract-findings.sh" --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
+  "$HOME/.local/bin/ai-review-engine" extract-findings --round --repo "$repo" --pr "$pr" --input "$input" >"$TMP/round.jsonl" \
     || fail 3 "the round report could not be read; nothing was recorded"
 
   # A late view belongs to the last recorded round only: the report names that round's revision and carries a
@@ -2130,7 +2130,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,extract-findings.sh,known-record.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{cr-header.sh,known-record.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq,known-tracker.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash
@@ -3786,7 +3786,7 @@ self_test_known_cap() {
     check "$extra reported late preserves provenance and blocks on actual or unresolved security" "$(jq -e '[.findings[] | select(.status != "resolved")] | length == 1 and all(.[]; .splinter_provenance == "splinter" and (.security == true or .security_assessment == "unknown"))' "$repo/$S" >/dev/null && echo 0 || echo 1)"
   done
   report "$tmp/l3h.md" 3 "$F_HIST"
-  check 'a finding of the history-exposure lens is security-relevant in its round record too' "$(jq -e -s 'all(.[]; .security == true)' <("$tmp/pkg/skills/_shared/extract-findings.sh" --round --repo acme/shop --pr 7 --input "$tmp/l3h.md") >/dev/null && echo 0 || echo 1)"
+  check 'a finding of the history-exposure lens is security-relevant in its round record too' "$(jq -e -s 'all(.[]; .security == true)' <("$HOME/.local/bin/ai-review-engine" extract-findings --round --repo acme/shop --pr 7 --input "$tmp/l3h.md") >/dev/null && echo 0 || echo 1)"
   cp "$tmp/converged-at-cap" "$repo/$S"
   report "$tmp/l3x.md" 3 "$F_STRUCT"
   (cd "$repo" && "$script" late --state "$S" --input "$tmp/l3x.md" >/dev/null)

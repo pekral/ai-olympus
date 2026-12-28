@@ -37,7 +37,7 @@
 #                        review describes nothing of it (rules/code-review/review-process.md *Known points*).
 #   A line may be written with or without the Markdown bold around its label. A line inside a fenced code block
 #   is a quotation and is not read. The whole body is read, not only the header block, by the parser in
-#   skills/_shared/cr-header.sh that extract-findings.sh also uses.
+#   ai-review-engine via the skills/_shared/cr-header.sh adapter.
 #
 #   The body is untrusted input (rules/security/general.md). It is read as data: no part of it is executed,
 #   expanded, or used to build a command, a path, or a program, and no problem message repeats it.
@@ -312,7 +312,7 @@ check() {
   local -a problems=()
   local problem found status
 
-  cr_header_parse <<<"$body"
+  cr_header_parse <<<"$body" || return 2
   # The check runs in a subshell with `set -e`, and its exit code is read. A check that dies before its end is a
   # refusal, never an empty list of problems that would read as a valid body.
   set +e

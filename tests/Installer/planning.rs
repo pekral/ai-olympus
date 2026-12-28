@@ -2735,3 +2735,77 @@ fn validate_round_security_before_reusing_evidence() {
         assert!(out.stdout.is_empty());
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn extract_review_preserves_history_round_identity_and_evidence() {
+    let dir = Project(std::env::temp_dir().join(format!("extract-review-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let input = dir.0.join("report.md");
+    let store = dir.0.join("store.jsonl");
+    let report = r#"# Code Review
+
+**Status:** needs-fix
+**Counts:** Critical 0 · Moderate 1
+**Reviewed revision:** 1111111111111111111111111111111111111111
+**Last updated:** 2026-10-01T12:00:00+02:00
+
+## Technical Review
+
+## Findings
+
+### 🔴 Moderate 1. Two writes
+
+- **Location:** src/Action.rs:13
+- **Rule:** @rules/code-review/general.md#retry
+- **Impact:** Duplicates
+- **Faulty Example:** Bad example
+- **Expected behavior:** One write
+- **Test hint:** check
+- **Suggested fix:** Use an atomic write.
+- **Evidence:** logic-trace — src/Action.rs:13 duplicate.
+
+"#;
+    let run = |source: &str, flags: &[&str], save: bool, code: i32| {
+        fs::write(&input, source).unwrap();
+        let mut cmd = Command::new("skills/_shared/extract-findings.sh");
+        cmd.args(flags).args(["--repo", "acme/shop", "--pr", "7", "--input"]).arg(&input);
+        if save {
+            cmd.arg("--store").arg(&store);
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        if code != 0 {
+            assert!(out.stdout.is_empty());
+        }
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let history = run(report, &[], false, 0);
+    assert!(history.contains("f-5fb20f9633293e19") && history.contains("d3956a7bb9653bd1"));
+    assert!(history.contains("2026-10-01T10:00:00Z"));
+    let round = run(report, &["--round"], false, 0);
+    assert!(round.contains("r-e4811c921878b3bc") && round.contains("logic-trace"));
+    let moved = report.replace("Two writes", "Repeated write").replace(":13", ":41");
+    assert_eq!(run(&moved, &[], false, 0), history);
+    assert!(run(&moved, &["--round"], false, 0).contains("r-e4811c921878b3bc"));
+    let changed = report.replace("Action.rs", "Other.rs");
+    assert!(!run(&changed, &["--round"], false, 0).contains("r-e4811c921878b3bc"));
+    let no_proof = report.split("- **Evidence:**").next().unwrap();
+    run(no_proof, &["--round"], false, 3);
+    assert_eq!(run(no_proof, &[], false, 0), history);
+    run(report, &[], true, 0);
+    let reference = fs::read_to_string("skills/code-review/references/finding-records.md").unwrap();
+    let table = reference.split_once("## The record").unwrap().1.split_once("## The fingerprint").unwrap().0;
+    let mut keys: Vec<_> = table.lines()
+        .filter_map(|line| line.strip_prefix("| `"))
+        .flat_map(|line| line.split_once('|').unwrap().0.trim().trim_end_matches('`').split("`, `"))
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys.len(), 17);
+    let actual = Command::new("jq").args(["-r", "keys[]"]).arg(&store).output().unwrap();
+    assert!(actual.status.success());
+    assert_eq!(String::from_utf8(actual.stdout).unwrap().lines().collect::<Vec<_>>(), keys);
+    let before = fs::read(&store).unwrap();
+    run(&format!("{report}\n- **Rule:** repeated"), &[], true, 3);
+    assert_eq!(fs::read(&store).unwrap(), before);
+}

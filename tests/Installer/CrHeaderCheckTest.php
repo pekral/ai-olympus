@@ -140,7 +140,7 @@ test('the technical review publication applies the canonical record check', func
     )->toContain('post-inline-review.sh post <PR-NUMBER|URL>');
 });
 
-test('the header block is parsed once, by a shared parser both scripts source', function (): void {
+test('the header views and extraction use the shared Rust engine', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $parser = crHeaderCheckSource('skills/_shared/cr-header.sh');
     $check = crHeaderCheckSource('skills/_shared/check-cr-header.sh');
@@ -155,9 +155,10 @@ test('the header block is parsed once, by a shared parser both scripts source', 
         ->and(substr_count($parser, 'cr_header_self_test() {'))->toBe(1)
         ->and(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/cr-header.sh '))->toBe(1)
         ->and(substr_count($check, 'source "$HERE/cr-header.sh"'))->toBe(1)
-        ->and(substr_count($extract, 'source "$HERE/cr-header.sh"'))->toBe(1)
+        ->and($parser)->toContain('ai-review-engine" header-lines fields')
+        ->and($parser)->toContain('ai-review-engine" header-lines canonical')
         ->and(substr_count($check, 'cr_header_parse <<<'))->toBe(1)
-        ->and(substr_count($extract, 'cr_header_parse <'))->toBe(1)
+        ->and($extract)->toContain('ai-review-engine" extract-findings')
         // The header line shape lives in the parser only: neither caller carries a second copy of it.
         ->and(substr_count($check, 'header_values'))->toBe(0)
         ->and(substr_count($extract, '$hd'))->toBe(0)
