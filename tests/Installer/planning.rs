@@ -2455,11 +2455,9 @@ fn screenshot_evidence_is_bound_to_approval_and_untracked_run_state() {
     };
     let first = run();
     assert!(first.status.success(), "{first:?}");
-    assert!(
-        String::from_utf8(first.stdout)
-            .unwrap()
-            .contains("\"approved\":[]")
-    );
+    let response = String::from_utf8(first.stdout).unwrap();
+    assert!(response.contains("\"approved\":[]"));
+    assert!(response.contains("\"refused\":[]"));
     fs::write(dir.0.join(file), format!("{data}\n")).unwrap();
     assert_eq!(run().status.code(), Some(1));
     fs::write(dir.0.join(file), data).unwrap();
@@ -4621,6 +4619,8 @@ fn native_audit_records_only_approved_commands_and_preserves_exit_status() {
     for command in [
         "pr comment 1",
         "issue close 9 --comment message",
+        "pr close 9 -dc message",
+        "pr reopen 9 --comment=message",
         "pr review 7",
         "release delete 1",
         "issue reopen 2 -c text",

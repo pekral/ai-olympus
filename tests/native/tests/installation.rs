@@ -57,3 +57,10 @@ fn install_examples_select_the_development_branch() {
     assert!(article.contains("composer require pekral/ai-olympus:dev-master --dev"));
     assert!(!article.contains("composer require pekral/ai-olympus --dev"));
 }
+
+#[test]
+fn restored_audit_rule_describes_when_label_writes_are_linked() {
+    let rule = read("rules/compound-engineering/orchestration.md");
+    assert!(rule.contains("prints a `linked:` line for each issue that an earlier creation line names and that has at least one later label write"));
+    assert!(rule.contains("or a wrapper line (`ai-team file-deferred-moderate`) whose target is the issue URL and whose result says `created`"));
+}
