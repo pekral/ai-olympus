@@ -2072,7 +2072,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{cr-header.sh,branch-worktree.sh,finding-defs.jq,review-trust.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/{branch-worktree.sh,finding-defs.jq,review-trust.jq} "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

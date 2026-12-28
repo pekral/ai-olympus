@@ -178,22 +178,22 @@ test('no shipped text starts a command with a bare skills/_shared or commands/_s
 test('the guard recognises a bare command and lets the path forms of the package source layout pass', function (): void {
     $command = installedScriptPathsCommandPattern();
 
-    expect(preg_match($command, 'skills/_shared/check-pr-body.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'commands/_shared/run-gate.sh --exclusive --command "<command>"'))->toBe(1);
     expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- gh pr close 5'))->toBe(1);
     expect(preg_match($command, 'x=$(commands/_shared/state-path.sh --key a)'))->toBe(1);
     expect(preg_match($command, '<commands>/_shared/run-gate.sh --exclusive'))->toBe(0);
     expect(preg_match($command, '<clone>/commands/_shared/classify-risk.sh <arguments>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:commands/_shared/read-manifest.sh"'))->toBe(0);
-    expect(preg_match($command, 'commands/_shared/read-manifest.sh skills/_shared/cr-header.sh'))->toBe(0);
+    expect(preg_match($command, 'commands/_shared/read-manifest.sh skills/_shared/branch-worktree.sh'))->toBe(0);
     expect(preg_match($command, 'commands/_shared/krang-workflow.inc'))->toBe(0);
-    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/check-pr-body.sh --file <file>'))->toBe(1);
-    expect(preg_match($command, 'bash skills/_shared/check-pr-body.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
+    expect(preg_match($command, 'bash skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'x=$(skills/_shared/state-path.sh --key a)'))->toBe(1);
-    expect(preg_match($command, '<skills>/_shared/check-pr-body.sh --file <file>'))->toBe(0);
-    expect(preg_match($command, '<clone>/skills/_shared/check-pr-body.sh --file <file>'))->toBe(0);
+    expect(preg_match($command, '<skills>/_shared/test-integrity.sh --file <file>'))->toBe(0);
+    expect(preg_match($command, '<clone>/skills/_shared/test-integrity.sh --file <file>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:skills/_shared/verify-installed-copy.sh"'))->toBe(0);
-    expect(preg_match($command, 'skills/_shared/cr-header.sh skills/_shared/review-trust.jq'))->toBe(0);
+    expect(preg_match($command, 'skills/_shared/branch-worktree.sh skills/_shared/review-trust.jq'))->toBe(0);
 });
 
 test('the resolution rule of the installed script paths is stated once', function (): void {
@@ -212,7 +212,7 @@ test('every script a shipped text names as <skills>/_shared is installed unchang
     $scripts = installedScriptPathsNamedScripts();
 
     // Without this the walk could stop finding references and the checks would pass vacuously.
-    expect($scripts)->toContain('cr-header.sh');
+    expect($scripts)->toContain('branch-worktree.sh');
     expect(count($scripts))->toBeGreaterThan(20);
 
     globalSkillsRunInstall([], seedHome: null, assert: static function (array $result) use ($scripts): void {

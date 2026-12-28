@@ -41,10 +41,10 @@
 #      nor its marker may name the pull-request author. A review is read through `ai-review-engine review-meta`
 #      and a review body without exactly one hidden record is `newest review unusable: report unreadable`.
 #      Only the newest is read. When it fails a check below, the round runs; the script never falls back to an older one.
-#   3. Its header, in the strict view of `cr_header_canonical` (cr-header.sh, the one header parser), then
+#   3. Its header, in the strict view of `ai-review-engine carry-header`, then
 #      ai-review-engine check-header, then `ai-review-engine extract-findings --header` (the body must still parse as a review report).
 #      A review is carried forward only when its header block holds nothing but canonical lines, every label is
-#      one of KNOWN_LABELS below and stands once, and the lines the decision relies on match their patterns:
+#      one of the labels accepted by the review engine and stands once, and the lines the decision relies on match their patterns:
 #        Counts                           `Critical <n> · Moderate <m>`, n and m non-negative integers
 #        Merge verdict                    ai-review-engine check-header, and its `open Critical` equals the n of Counts
 #        Security assessment              ai-review-engine check-header
@@ -52,7 +52,7 @@
 #        Reviewed diff fingerprint        40 or 64 lowercase hex
 #        Reviewed assignment fingerprint  64 lowercase hex
 #        Status, Review scope, Last updated  present
-#      The header block is the one block of cr-header.sh: every line before the first line that the line rule below
+#      The header block is the block of ai-review-engine: every line before the first line that the line rule below
 #      does not skip and that matches `^##\s`.
 #      A canonical `**Mode:**` or `**Focused scope:**` line, whatever its value, marks a narrowed review. Either line
 #      in any other shape is not canonical or carries an unknown label, so it gives `header invalid`. A value is never searched for words.
@@ -64,9 +64,9 @@
 #        - the region closes on a line of 0–3 spaces, the opening character at least as many times as it opened, and
 #          then only spaces or tabs (that line is skipped too); when a list item may be open at the opening line,
 #          before the first non-blank line that starts with fewer spaces than the opening line (that line is read;
-#          cr-header.sh states which lines open or keep a list item); or at the end of the body. Without an open list
+#          the review engine states which lines open or keep a list item); or at the end of the body. Without an open list
 #          item a line of less indent than the opening line is skipped too;
-#        - a line of 0–3 spaces and `<` at which GitHub starts an HTML block (cr-header.sh: a comment, an instruction, a
+#        - a line of 0–3 spaces and `<` at which GitHub starts an HTML block (the review engine: a comment, an instruction, a
 #          declaration, a raw tag, a block tag, or a tag alone on a line that does not continue a paragraph) opens an
 #          HTML region instead; any other line that starts with a tag is paragraph text. The lines of the region are
 #          read and no skipped region opens in it, until the line that holds `-->` (opened by `<!--`), `?>` (by `<?`), `]]>` (by `<![CDATA[`), `>` (by
@@ -225,9 +225,6 @@ GITHUB_LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"
 JIRA_LOADER="$SKILL_ROOT/code-review-jira/scripts/load-issue.sh"
 EXTRACT="$HOME/.local/bin/ai-review-engine"
 GITHUB=(gh)
-# The one header parser; cr_header_canonical gives the strict view the decision relies on.
-# shellcheck source=../../skills/_shared/cr-header.sh
-source "$SKILL_ROOT/_shared/cr-header.sh"
 GIT=(git --no-pager --no-lazy-fetch --no-replace-objects)
 
 # gate_lock_is_stale and gate_holder_text: the one stale-holder probe, shared with the gate lock.
@@ -245,15 +242,6 @@ SHA_SHAPE='^([0-9a-f]{40}|[0-9a-f]{64})$'
 SHA256_SHAPE='^[0-9a-f]{64}$'
 GITHUB_LOGIN_SHAPE='^[A-Za-z0-9-]{1,39}$'
 BRANCH_SHAPE='^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$'
-COUNTS_SHAPE=$'^Critical (0|[1-9][0-9]*) \xc2\xb7 Moderate (0|[1-9][0-9]*)$'
-VERDICT_SHAPE=$'^(yes|no) \xe2\x80\x94 assignment met: (yes|no|no linked issue) \xc2\xb7 open Critical: (0|[1-9][0-9]*)( \xc2\xb7 .+)?$'
-# Every label the published header block may carry (skills/code-review-github/templates/pr-comment-output.md and the
-# tracker-mirror labels of the three wrappers). A label outside this list starts the round.
-KNOWN_LABELS='|Overview|Status|Counts|Merge verdict|Input consistency|Reuse (DRY)|Security assessment|Merge risk|Mode|Focused scope|'
-KNOWN_LABELS+='Reviewed revision|Reviewed diff fingerprint|Review scope|Reviewed assignment fingerprint|Coverage|'
-KNOWN_LABELS+='Last updated|Review independence|Quality gate|Gate basis|Settled points|Not verified|Issue tracker summary|Linked-tracker mirror|'
-REQUIRED_LABELS=('Status' 'Counts' 'Merge verdict' 'Security assessment' 'Reviewed revision' 'Reviewed diff fingerprint'
-  'Review scope' 'Last updated')
 TMP=''
 RUN_DIR=''
 SCRATCH=''
@@ -594,57 +582,24 @@ cmd_decide() {
     --args ${REASONS[@]+"${REASONS[@]}"} "|reads|" ${READS[@]+"${READS[@]}"}
 }
 
-# read_review_header — the header checks of the newest trusted review (step 3 of the header). Sets revision,
-# recorded_fp, and recorded_afp only from canonical lines. Every check runs; none of them stops the others.
+# Read only the validated identifiers and ordered reasons produced by the installed engine.
 read_review_header() {
-  local label value seen='|' counts='' verdict='' i=0 required critical=''
-  cr_header_canonical <"$TMP/review.md" || reason 'header invalid'
-  [[ ${#CR_CANON_REJECTED[@]} -eq 0 ]] || reason 'header invalid'
-
-  for label in ${CR_CANON_LABELS[@]+"${CR_CANON_LABELS[@]}"}; do
-    value="${CR_CANON_VALUES[i]}"
-    i=$((i + 1))
-    if [[ "$KNOWN_LABELS" != *"|$label|"* || "$seen" == *"|$label|"* ]]; then
-      reason 'header invalid'
-      continue
-    fi
-    seen+="$label|"
-    [[ "$label" != 'Mode' && "$label" != 'Focused scope' ]] || reason 'narrowed review'
-    case "$label" in
-    'Counts') counts="$value" ;;
-    'Merge verdict') verdict="$value" ;;
-    'Reviewed revision') revision="$value" ;;
-    'Reviewed diff fingerprint') recorded_fp="$value" ;;
-    'Reviewed assignment fingerprint') recorded_afp="$value" ;;
-    'Review scope') [[ "$value" != 'carried to '* ]] || reason 'newest review is a carry' ;;
-    esac
-  done
-  for required in "${REQUIRED_LABELS[@]}"; do
-    [[ "$seen" == *"|$required|"* ]] || reason 'header invalid'
-  done
-  [[ "$seen" == *'|Reviewed assignment fingerprint|'* ]] || reason 'no recorded assignment'
-
-  local LC_ALL=C
-  if [[ ! "$counts" =~ $COUNTS_SHAPE ]]; then
+  local detail parsed rows
+  if ! parsed="$("$EXTRACT" carry-header <"$TMP/review.md" | jq -ers '
+    if length == 1 and (.[0] | type == "object" and
+      ([.revision, .diff, .assignment] | all(type == "string")) and
+      (.reasons | type == "array" and all(type == "string" and length > 0)))
+    then .[0] else error("invalid carry decision") end')"; then
     reason 'header invalid'
-  else
-    critical="${BASH_REMATCH[1]}"
-    [[ ! "$verdict" =~ $VERDICT_SHAPE || "${BASH_REMATCH[3]}" == "$critical" ]] || reason 'header invalid'
+    return
   fi
-  [[ "$revision" =~ $SHA_SHAPE && "$recorded_fp" =~ $SHA_SHAPE ]] || reason 'header invalid'
-  [[ -z "$recorded_afp" || "$recorded_afp" =~ $SHA256_SHAPE ]] || reason 'header invalid'
-  [[ "$revision" =~ $SHA_SHAPE ]] || revision=''
-  [[ "$recorded_fp" =~ $SHA_SHAPE ]] || recorded_fp=''
-  [[ "$recorded_afp" =~ $SHA256_SHAPE ]] || recorded_afp=''
-
-  # The rest of the body: a decision label after the block (the steps of the header), and the Critical headings the lenient
-  # parser counts with the same block and fence boundary.
-  "$EXTRACT" check-decision-body <"$TMP/review.md" || reason 'header invalid'
-  cr_header_parse <"$TMP/review.md" || reason 'header invalid'
-  [[ "$CR_HEADER_CRITICAL_HEADINGS" -eq 0 || "$critical" != 0 ]] || reason 'header invalid'
-
-  "$EXTRACT" check-header --file "$TMP/review.md" >/dev/null 2>&1 || reason 'security assessment missing'
-  "$EXTRACT" extract-findings --header --input "$TMP/review.md" >/dev/null 2>&1 || reason 'newest review unusable: report unreadable'
+  revision="$(jq -r '.revision' <<<"$parsed")"
+  recorded_fp="$(jq -r '.diff' <<<"$parsed")"
+  recorded_afp="$(jq -r '.assignment' <<<"$parsed")"
+  rows="$(jq -r '.reasons[]' <<<"$parsed")" || { reason 'header invalid'; return; }
+  while IFS= read -r detail; do
+    [[ -z "$detail" ]] || reason "$detail"
+  done <<<"$rows"
 }
 
 # check_head — recompute the effective-diff fingerprint from the loader's head and compare it. Sets current_fp.

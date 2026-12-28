@@ -181,7 +181,7 @@ test('the rule states the carry-forward security guarantee, and the rejection ab
         ->toContain('- **A carried-forward review-only verdict keeps this guarantee.**')
         ->toContain(
             'The proof is a matching `Reviewed diff fingerprint:` and a `Security assessment:` line that `~/.local/bin/ai-review-engine check-header` accepts, '
-            . 'in a header block whose every line is canonical. The header block is the one block of `<skills>/_shared/cr-header.sh`: '
+            . 'in a header block whose every line is canonical. The header block is the one block of `~/.local/bin/ai-review-engine header-lines canonical`: '
             . 'every line before the first line that the line rule below does not skip and that matches `^##\\s`.',
         )
         ->toContain('**The review-only path decides it with a script.**')
@@ -307,14 +307,7 @@ test('assignment items are de-duplicated before hashing, a case compares both ca
 
 test('the strict header view, the Counts-against-verdict check, and the 22 header-shape self-test cases are present', function (): void {
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
-
-    expect($parser)
-        ->toContain('cr_header_canonical() {')
-        ->toContain('ai-review-engine" header-lines canonical');
-    expect($script)
-        ->toContain('cr_header_canonical <"$TMP/review.md"')
-        ->toContain('[[ ! "$verdict" =~ $VERDICT_SHAPE || "${BASH_REMATCH[3]}" == "$critical" ]] || reason \'header invalid\'');
+    expect($script)->toContain('"$EXTRACT" carry-header <"$TMP/review.md"');
     expect(substr_count($script, 'shape_case \'shape: '))->toBe(22);
 
     foreach ([
@@ -331,22 +324,6 @@ test('the strict header view, the Counts-against-verdict check, and the 22 heade
         'Counts that contradict the Merge verdict run the round',
     ] as $case) {
         expect(substr_count($script, 'shape_case \'shape: ' . $case . '\''))->toBe(1);
-    }
-});
-
-test('every header-block label the review template renders, and the two mirror labels, is a label the carry-forward check knows', function (): void {
-    $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-    $template = reviewCarryForwardSource('skills/code-review-github/templates/pr-comment-output.md');
-    $header = explode("\n---\n", $template, 2)[0];
-
-    preg_match_all('/^\*\*([A-Za-z][A-Za-z ()-]*):\*\*/m', $header, $matches);
-    preg_match_all('/KNOWN_LABELS\+?=\'([^\']*)\'/', $script, $known);
-    $knownLabels = implode('', $known[1]);
-
-    expect($matches[1])->not->toBe([]);
-
-    foreach ([...$matches[1], 'Issue tracker summary', 'Linked-tracker mirror'] as $label) {
-        expect($knownLabels)->toContain('|' . $label . '|');
     }
 });
 
@@ -393,17 +370,8 @@ test('decide fetches into a run-directory object store after ls-remote, calls no
 });
 
 test('both header views use the native scanner and the mode comes from the canonical label', function (): void {
-    $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($parser)->toContain('ai-review-engine" header-lines fields')
-        ->and($parser)->toContain('ai-review-engine" header-lines canonical')
-        ->and($script)->toContain('"$EXTRACT" review-meta');
-    expect($parser)->not->toContain('CR_CANON_LINES');
-    expect($script)->not->toContain('names_mode');
-    expect($script)
-        ->toContain('[[ "$label" != \'Mode\' && "$label" != \'Focused scope\' ]] || reason \'narrowed review\'')
-        ->toContain('[[ "$CR_HEADER_CRITICAL_HEADINGS" -eq 0 || "$critical" != 0 ]] || reason \'header invalid\'')
+    expect($script)->toContain('"$EXTRACT" carry-header', '"$EXTRACT" review-meta')
         ->toContain('\'block: a Mode line between --- and the first section heading marks a narrowed review\'')
         ->toContain('\'block: a second Counts line between --- and the first section heading runs the round\'')
         ->toContain('\'block: a setext underline under a header line runs the round\'')
@@ -436,7 +404,7 @@ test('the body check runs, its 39 label and four shape cases exist, and the head
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
 
     expect($script)
-        ->toContain('"$EXTRACT" check-decision-body <"$TMP/review.md" || reason \'header invalid\'')
+        ->toContain('"$EXTRACT" carry-header <"$TMP/review.md" | jq -ers')
         ->toContain('#      Not covered: a line that the steps do not turn into a match of DECISION_LINE, and every line inside a skipped');
 
     foreach ([
@@ -546,41 +514,19 @@ test('the coverage claim states its steps and why the limit is acceptable, uses 
         ->toContain('shape_case \'body: a label split over two lines is not covered\' "$CF"');
 });
 
-test('the shell fence fixtures and the native body check cover the same fence cases', function (): void {
-    $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
+test('the native body check covers the same fence cases', function (): void {
     $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-
-    expect($parser)
-        ->toContain('cr_header_fence_step() {')
-        ->toContain('CR_OPEN_RE=\'^( {0,3})(`{3,}|~{3,})(.*)$\'')
-        ->toContain('CR_CLOSE_RE=\'^ {0,3}(`+|~+)[[:blank:]]*$\'')
-        ->toContain('cr_header_base_step() {')
-        ->toContain('reads \'fence: a fence on the marker line is bound by its item\'');
-    expect($parser)->not->toContain('cr_header_is_fence');
-    expect($script)->not->toContain('cr_header_is_fence');
-    expect(substr_count($script, '"$EXTRACT" check-decision-body <'))->toBe(1);
+    expect(substr_count($script, '"$EXTRACT" carry-header <'))->toBe(1);
     expect($script)
         ->toContain('shape_case \'fence: a Critical heading after an indented opener while Counts says Critical 0 runs the round\'')
         ->toContain('shape_case \'fence: a decision line inside an unclosed fence changes nothing\' "$CF"');
 });
 
 test(
-    'the line rule, the reference links, and the span carry each have a self-test case, and the cr-header.sh header holds no listed category word',
+    'the line rule, the reference links, and the span carry each have a self-test case',
     function (): void {
-        $parser = reviewCarryForwardSource('skills/_shared/cr-header.sh');
         $script = reviewCarryForwardSource('commands/_shared/review-carry-forward.sh');
-        $parserHeader = explode("\nCR_HEADER_CRITICAL_HEADINGS=0", $parser, 2)[0];
-
-        foreach (['CommonMark', 'fenced code block', 'outside a fence', 'in either letter case'] as $phrase) {
-            expect($parserHeader)->not->toContain($phrase);
-            expect($parser)->not->toContain('# cr_header_fence_step <line> — the one fence test, as ' . $phrase);
-        }
-
-        expect($parser)
-            ->toContain('cr_header_fence_reset() {')
-            ->toContain('cr_header_html_open() {')
-            ->toContain('reads \'fence: a tag that continues a paragraph opens no HTML region\'');
-        expect(substr_count($script, 'cr_header_parse <"$TMP/review.md"'))->toBe(1);
+        expect(substr_count($script, '"$EXTRACT" carry-header <"$TMP/review.md"'))->toBe(1);
         expect($script)
             ->toContain('body_label_case \'a reference-style link\' \'[Mode][r]: HOTFIX\'')
             ->toContain('body_label_case \'a collapsed reference link\' \'[Mode][]: HOTFIX\'')

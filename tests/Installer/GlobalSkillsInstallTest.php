@@ -132,7 +132,7 @@ test('global skill helpers use the matching home payload outside any checkout', 
             $scripts = $result['home'] . '/' . $platform . '/skills/_shared';
             $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/audit-trail.sh';
             $process = new Process(
-                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/cr-header.sh', 'audit-trail.sh'],
+                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/branch-worktree.sh', 'audit-trail.sh'],
                 $result['home'],
                 ['HOME' => $result['home']],
             );

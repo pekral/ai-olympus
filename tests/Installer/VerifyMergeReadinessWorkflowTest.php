@@ -340,20 +340,6 @@ test('bug preparation proves the regression and runs the local replay before sha
         ->and($workflow)->toContain('A required replay that is blocked or lacks verified cleanup blocks preparation.');
 });
 
-test('the bug pull request body check requires the four collapsed blocks in order', function (): void {
-    $template = packageSource('skills/verify-merge-readiness/templates/bug-pull-request-body.md');
-    $body = preg_replace('/\{[^}]+\}/', 'We checked the reported behavior.', $template) ?? '';
-    $checker = dirname(__DIR__, 2) . '/skills/_shared/check-pr-body.sh';
-    $valid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: $body);
-    $invalid = new Process([$checker, '--file', '-', '--template', 'bug-preparation'], input: str_replace('<dd>', '', $body));
-
-    $valid->run();
-    $invalid->run();
-
-    expect($valid->getExitCode())->toBe(0)
-        ->and($invalid->getExitCode())->toBe(3)
-        ->and($invalid->getOutput())->toContain('must use the bug template details markup');
-});
 
 test('merge preparation publishes its tracker result through the final report code review entry', function (): void {
     $preparation = normalizedPackageSource('commands/_shared/orchestration/verify-merge-readiness.inc');

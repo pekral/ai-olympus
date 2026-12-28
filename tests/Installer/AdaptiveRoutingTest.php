@@ -7,7 +7,7 @@ declare(strict_types = 1);
 //
 // Per the project's test-isolation rule a Pest test cannot exec a real .sh, so the classifier's
 // behavioural proof lives in its own `--self-test` (the precedent is
-// `skills/_shared/check-pr-body.sh`) and the guards below pin the scenarios that self-test
+// `skills/_shared/test-integrity.sh`) and the guards below pin the scenarios that self-test
 // is required to cover, plus the wiring that makes the verdict actually change what a run does.
 
 test('the deterministic risk classifier is shipped and executable', function (): void {

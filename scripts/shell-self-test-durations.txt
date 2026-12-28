@@ -34,7 +34,6 @@
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh config
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 21 commands/_shared/review-carry-forward.sh header
-19 skills/_shared/check-pr-body.sh
 15 commands/_shared/propose-prevention.sh
 13 commands/_shared/verify-gate.sh
 11 commands/_shared/browser-drive.sh
@@ -46,5 +45,4 @@
 8 commands/_shared/run-gate.sh manifest
 4 skills/_shared/branch-worktree.sh
 3 skills/code-review-jira/scripts/load-issue.sh
-1 skills/_shared/cr-header.sh
 0 skills/page-redesign/scripts/render-previews.sh
