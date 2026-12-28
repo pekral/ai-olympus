@@ -766,3 +766,35 @@ fn team_preview_is_current_and_script_free() {
     assert!(css.contains("#pause-motion:checked"));
     assert!(css.contains("#preview-theme option[value='light']:checked"));
 }
+
+#[path = "handoffs/layout.rs"]
+mod layout;
+
+#[test]
+fn the_catalog_and_installation_use_the_native_horizon_evaluator() {
+    let package = root();
+    let catalog = fs::read_to_string(package.join("docs/skills.md")).unwrap();
+    let databases = catalog
+        .split_once("\n## Databases\n")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    assert!(databases.contains("| [`laravel-horizon-audit`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/laravel-horizon-audit/SKILL.md) |"));
+    assert!(
+        !package
+            .join("skills/laravel-horizon-audit/scripts/evaluate.php")
+            .exists()
+    );
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("composer.json"), "{}").unwrap();
+    let output = success(
+        Command::new(bin("ai-team"))
+            .arg("horizon")
+            .arg(dir.path())
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(json(&output)["outcomes"], json!(["NOT_APPLICABLE"]));
+}

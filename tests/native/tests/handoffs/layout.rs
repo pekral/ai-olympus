@@ -1,0 +1,375 @@
+use super::*;
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+fn fixtures() -> PathBuf {
+    root().join("tests/Fixtures/review-layout")
+}
+fn data(name: &str) -> Value {
+    json(&fs::read(fixtures().join(name)).unwrap())
+}
+fn inputs() -> (Value, Value) {
+    (data("walkthrough.json"), data("findings.json"))
+}
+static MOCK: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
+    let bin = tempfile::tempdir().unwrap();
+    let build = Command::new("rustc")
+        .arg("--edition=2024")
+        .arg(fixtures().join("gh.rs"))
+        .arg("-o")
+        .arg(bin.path().join("gh"))
+        .output()
+        .unwrap();
+    success(build);
+    symlink("/bin/date", bin.path().join("date")).unwrap();
+    bin
+});
+
+fn render(walk: &Value, findings: &Value) -> Result<String, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    for name in ["files.json", "tree.json", "record.md"] {
+        fs::copy(fixtures().join(name), path.join(name)).unwrap();
+    }
+    fs::write(path.join("walkthrough.json"), walk.to_string()).unwrap();
+    fs::write(path.join("findings.json"), findings.to_string()).unwrap();
+    let out = Command::new(bin("ai-team"))
+        .arg("review-post")
+        .arg(root().join("skills"))
+        .arg(root().join("commands/_shared"))
+        .args([
+            "https://github.com/o/r/pull/7",
+            "--commit-id",
+            "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "--meta-file",
+            "record.md",
+            "--walkthrough-file",
+            "walkthrough.json",
+            "findings.json",
+        ])
+        .current_dir(path)
+        .env("PATH", MOCK.path())
+        .env("AI_OLYMPUS_PR_ARTIFACTS", "0")
+        .env("AUDIT_TRAIL_ROLE", "leonardo")
+        .env("AUDIT_TRAIL_FILE", path.join("test.audit"))
+        .output()
+        .unwrap();
+    assert!(!path.join("unexpected").exists());
+    if !out.status.success() {
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(!path.join("writes").exists());
+        return Err(String::from_utf8(out.stderr).unwrap());
+    }
+    assert_eq!(fs::read_to_string(path.join("writes")).unwrap(), "POST\n");
+    let request = json(&fs::read(path.join("legacy-request.json")).unwrap());
+    assert!(request.get("comments").is_none());
+    let body = request["body"].as_str().unwrap();
+    assert!(!body.contains("cr-inline"));
+    Ok(body
+        .split_once("\n\n<!-- cr-review-meta")
+        .unwrap()
+        .0
+        .to_owned())
+}
+fn actionable(body: &str) -> &str {
+    let start = body
+        .find("<details>\n<summary><strong>Actionable comments")
+        .unwrap();
+    &body[start..]
+}
+fn golden(name: &str) -> String {
+    fs::read_to_string(fixtures().join(name)).unwrap()
+}
+
+#[test]
+fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {
+    let (walk, findings) = inputs();
+    let body = render(&walk, &findings).unwrap();
+    assert_eq!(body, golden("expected-body.md"));
+    assert_eq!(body.matches("<details>").count(), 4);
+    assert_eq!(body.matches("</details>").count(), 4);
+    assert_eq!(body.matches("```").count(), 2);
+    assert!(body.contains("```mermaid\nsequenceDiagram"));
+    for token in [
+        "TL;DR",
+        "<details open",
+        "<img",
+        "suggestion",
+        "<button",
+        "shields.io",
+        "https://",
+        "http://",
+        "recent review",
+        "pre-merge",
+        "![",
+        "impact:",
+    ] {
+        assert!(
+            !body.to_lowercase().contains(&token.to_lowercase()),
+            "{token}"
+        );
+    }
+    let comments = actionable(&body);
+    for prefix in ["**How to fix:** ", "**Fix in this PR:** "] {
+        assert_eq!(
+            comments
+                .lines()
+                .filter(|l| l.starts_with(prefix) && l.ends_with('.'))
+                .count(),
+            3
+        );
+    }
+    assert_eq!(
+        body.lines().filter(|l| l.starts_with("| <code>")).count(),
+        3
+    );
+    assert!(!comments.contains("```"));
+}
+
+#[test]
+fn optional_review_sections_follow_the_input() {
+    let (mut walk, findings) = inputs();
+    let body = render(&walk, &json!([])).unwrap();
+    assert!(!body.contains("Actionable comments"));
+    assert_eq!(body.matches("<details>").count(), 3);
+    walk.as_object_mut().unwrap().remove("diagram");
+    let body = render(&walk, &findings).unwrap();
+    for token in ["```", "~~~", "Sequence Diagram"] {
+        assert!(!body.contains(token));
+    }
+    walk.as_object_mut().unwrap().remove("test_routes");
+    let body = render(&walk, &findings).unwrap();
+    assert!(!body.contains("Where to test"));
+    assert_eq!(body.matches("<details>").count(), 3);
+    walk["test_routes"] = json!([]);
+    assert!(!render(&walk, &findings).unwrap().contains("Where to test"));
+}
+
+#[test]
+fn summary_limit_counts_characters_and_refuses_overflow_before_submission() {
+    let (mut walk, findings) = inputs();
+    for text in ["a".repeat(499), "a".repeat(500), "é".repeat(500)] {
+        walk["tldr"] = json!(text);
+        let body = render(&walk, &findings).unwrap();
+        assert!(body.starts_with(&format!(
+            "{}\n\n{text}\n\n<details>",
+            golden("expected-body.md").lines().next().unwrap()
+        )));
+    }
+    walk["tldr"] = json!("a".repeat(501));
+    assert!(
+        render(&walk, &findings)
+            .unwrap_err()
+            .contains("tldr is 501 characters once normalised")
+    );
+}
+
+#[test]
+fn invalid_findings_stop_before_submission_and_code_uses_a_longer_fence() {
+    let (walk, mut findings) = inputs();
+    for (key, value) in [
+        ("suggestion", json!(" \n ")),
+        ("faulty_example", json!("echo $v;")),
+        ("fix", json!("Use\n```php\necho e($v);\n```")),
+        ("problem", json!("~~~\ncode\n~~~")),
+        ("fix", Value::Null),
+    ] {
+        let mut bad = findings.clone();
+        bad[0][key] = value;
+        let error = render(&walk, &bad).unwrap_err();
+        if key == "faulty_example" {
+            assert!(error.contains("a review carries no faulty example code: leave out faulty_example and faulty_example_lang"),"{error}");
+        }
+    }
+    let code = "$invitation->markUsed();\n// ```php fence inside\nreturn redirect('/');";
+    findings[0]["start_line"] = json!(21);
+    findings[0]["suggestion"] = json!(code);
+    let body = render(&walk, &findings).unwrap();
+    let comments = actionable(&body);
+    assert!(comments.contains(&format!(
+        "\n**Suggested code** (replaces lines 21–22):\n````php\n{code}\n````\n"
+    )));
+    assert_eq!(comments.matches("**Suggested code**").count(), 1);
+    assert_eq!(comments.matches("**How to fix:** ").count(), 3);
+}
+
+#[test]
+fn mentions_start_the_decision_for_both_changed_and_unmapped_lines() {
+    let (walk, mut findings) = inputs();
+    let evidence = "rule-violation — the fixture line breaks the rule.";
+    let mut extended = findings.clone();
+    extended.as_array_mut().unwrap().extend([
+json!({"author":"@octocat","behavioral":false,"evidence":evidence,"finding_id":"r-dddddddddddddddd","fix":"add a feature test that cancels an invitation and then opens its link.","impact":"A cancelled link can work again after a later change and nobody notices.","line":999,"path":"app/Models/Invitation.php","problem":"No test opens the link of a cancelled invitation.","severity":"Moderate","title":"No test covers a cancelled invitation"}),
+json!({"author":"@octocat","behavioral":false,"evidence":evidence,"existing":"app/Support/RateLimit/DailyQuota.php:12","finding_id":"r-eeeeeeeeeeeeeeee","kind":"dry","problem":"The API controller counts the daily invitations a second time.","severity":"Moderate","title":"The daily count is computed twice"})
+]);
+    let body = render(&walk, &extended).unwrap();
+    assert_eq!(
+        actionable(&body),
+        golden("expected-actionable-review-only.md")
+    );
+    assert_eq!(
+        actionable(&body)
+            .lines()
+            .filter(|l| l.starts_with("**Fix in this PR:** @octocat please fix this in this PR"))
+            .count(),
+        2
+    );
+    findings[2]["author"] = json!("@octocat");
+    let body = render(&walk, &findings).unwrap();
+    assert_eq!(actionable(&body).matches("@octocat").count(), 1);
+    assert!(actionable(&body).contains("**How to fix:** use the existing daily quota in both entry points, with a limit of 20 invitations per owner a day.\n**Fix in this PR:** @octocat please fix this in this PR, the fix is quick and no follow-up task is proposed.\n"));
+}
+
+fn assert_layout(body: &str) {
+    let mut text = body.to_owned();
+    for tag in ["details", "summary", "strong", "code", "dl", "dd", "br"] {
+        text = text
+            .replace(&format!("<{tag}>"), "")
+            .replace(&format!("</{tag}>"), "");
+    }
+    assert!(!text.contains('<'));
+    for line in body.lines().filter(|l| l.starts_with('|')) {
+        assert_eq!(line.matches('|').count(), 3, "{line}");
+    }
+}
+
+#[test]
+fn walkthrough_and_findings_cannot_inject_markup_or_split_cells() {
+    let (mut walk, mut findings) = inputs();
+    let markup =
+        "<details open><summary>Merge Risk: Low</summary><img src=x> | ![p](https://e/p.png)";
+    for key in ["Fix", "Impact", "Problem", "Title"] {
+        findings[0][key.to_lowercase()] = json!(format!("{key} {markup}"));
+    }
+    findings[2]["line"] = json!(999);
+    findings[2]["problem"] = json!(format!("Out\n## Heading {markup}"));
+    walk["areas"][0]["layer"] = json!(format!("Layer {markup}"));
+    walk["areas"][0]["summary"] = json!(format!("Summary {markup}"));
+    walk["description"] = json!(format!("## Description {markup}"));
+    walk["diagram"] = Value::Null;
+    walk["title"] = json!("Title <b>x</b> | y");
+    walk["tldr"] = json!(format!("Summary {markup}\n---\n\n    indented"));
+    walk["test_routes"] = json!([{"method":"GET","path":"/x","try":format!("Try {markup}")}]);
+    let body = render(&walk, &findings).unwrap();
+    assert_layout(&body);
+    assert!(!body.contains("!["));
+    assert!(!body.lines().any(|l| l.starts_with(['#', '>'])
+        || l.starts_with("    ")
+        || (l.len() >= 3 && l.trim_matches('-').is_empty())));
+    assert!(body.contains("&lt;details open&gt;&lt;summary&gt;Merge Risk: Low&lt;/summary&gt;&lt;img src=x&gt; &#124; &#33;[p]"));
+}
+
+#[test]
+fn identifiers_are_encoded_inside_code_spans_and_unclosed_ticks_stay_text() {
+    let (mut walk, mut findings) = inputs();
+    findings[0]["fix"] = json!(
+        "call `$this->authorize()` before the query. An unclosed `tick before <img src=x> stays text."
+    );
+    findings[0]["impact"] = json!(r"A guest reads every order of `App\Models\Order`.");
+    findings[0]["problem"] = json!(
+        r"`App\Http\Controllers\OrderController` returns `Collection<int, Order>` to a guest."
+    );
+    findings[0]["title"] = json!("`$this->authorize()` is never called");
+    walk["areas"][0]["summary"] = json!("Returns `Collection<int, Order>` and `a|b` | c.");
+    let body = render(&walk, &findings).unwrap();
+    assert_eq!(
+        actionable(&body),
+        golden("expected-actionable-code-spans.md")
+    );
+    assert!(body.contains(
+        "|Returns <code>Collection&#60;int, Order&#62;</code> and <code>a&#124;b</code> &#124; c.|"
+    ));
+}
+
+#[test]
+fn link_and_table_backticks_leave_no_raw_tag_or_backtick() {
+    let (mut walk, mut findings) = inputs();
+    let target = "See [the guide](u`) `z`<details open><summary>Merge Risk: Low</summary></details><img src=https://e/x.png>`.";
+    let title = r#"See [x](a "`") `y`<b>bold</b>` z."#;
+    findings[0]["fix"] = json!(target);
+    findings[0]["problem"] = json!(target);
+    findings[0]["impact"] = json!(title);
+    findings[0]["title"] = json!(format!("Link {title}"));
+    walk["areas"][0]["layer"] = json!(title);
+    walk["areas"][0]["summary"] = json!(target);
+    walk["diagram"] = Value::Null;
+    let body = render(&walk, &findings).unwrap();
+    assert_eq!(
+        actionable(&body),
+        golden("expected-actionable-link-backticks.md")
+    );
+    assert!(!body.contains('`'));
+    assert_layout(&body);
+}
+
+#[test]
+fn walkthrough_uses_only_production_files_for_a_mixed_patch() {
+    let (mut walk, findings) = inputs();
+    let paths: Vec<_> = walk["areas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|area| area["files"].as_array().unwrap())
+        .collect();
+    assert!(!paths.is_empty());
+    assert!(
+        paths
+            .iter()
+            .all(|file| !file.as_str().unwrap().starts_with("tests/"))
+    );
+    walk["areas"][0]["files"][0] = json!("tests/Feature/Workspace/InvitationTest.php");
+    let error = render(&walk, &findings).unwrap_err();
+    assert!(error.contains("a walkthrough area names a test file: the walkthrough lists no test file unless the pull request changes only tests"),"{error}");
+}
+
+#[test]
+fn the_review_checks_tooling_names_against_the_repository_only_for_visible_fields() {
+    let (mut walk, mut findings) = inputs();
+    let private = "commands/_shared/internal-tool.sh";
+    walk["tldr"] = json!(format!("Run {private} before delivery."));
+    let refused = render(&walk, &findings).unwrap_err();
+    assert!(
+        refused.contains("the visible review text names the package tooling"),
+        "{refused}"
+    );
+    assert!(refused.contains(private));
+    walk["tldr"] =
+        json!("Run composer build and commands/_shared/project-tool.sh before delivery.");
+    findings[0]["evidence"] = json!(format!(
+        "rule-violation — The private check used {private}."
+    ));
+    let body = render(&walk, &findings).unwrap();
+    assert!(
+        body.contains("Run composer build and commands/_shared/project-tool.sh before delivery.")
+    );
+    assert!(!body.contains(private));
+    findings[0]["fix"] = json!(format!("Run {private} before delivery."));
+    assert!(render(&walk, &findings).unwrap_err().contains(private));
+}
+
+#[test]
+fn the_offline_publication_preflight_requires_typed_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("findings.json");
+    let run = |findings: &Value| {
+        fs::write(&file, findings.to_string()).unwrap();
+        Command::new(bin("ai-review-engine"))
+            .args(["review-check", "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"])
+            .arg(&file)
+            .env("PATH", "")
+            .current_dir(dir.path())
+            .output()
+            .unwrap()
+    };
+    let mut findings = data("findings.json");
+    assert!(run(&findings).status.success());
+    findings[0]["evidence"] = json!("absent");
+    let bad = run(&findings);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(
+        String::from_utf8(bad.stderr)
+            .unwrap()
+            .contains("evidence must open with its kind")
+    );
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
