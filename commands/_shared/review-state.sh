@@ -629,22 +629,11 @@ trusted_comment() {
   rc=$?
   set -e
   [[ "$rc" -eq 0 ]] || fail 4 "the comment cannot be verified: the pull request cannot be loaded ($("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/pr.err")")); the state is unchanged"
-  verdict="$(jq -r -L "$SKILL_ROOT/_shared" --arg url "$url" --arg pattern "$pattern" --arg what "$what" --arg repo "$repo" --argjson pr "$pr" 'include "review-trust";
-    if type != "object" or .kind != "pr" or .number != $pr
-       or ((.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
-    then "refused:the loader returned another item than the pull request of the state"
-    else [ (.comments // [])[] | select(.url == $url) ] as $m
-    | if ($m | length) != 1 then "refused:the pull request of the state has no comment with this URL"
-      elif ($m[0].body | type) != "string" or ($m[0].body | agent_marker) then
-        "refused:the comment carries an agent marker; agent output is never a trusted comment"
-      elif ([$m[0].body | splits("\r?\n")] | any(test($pattern)) | not) then "refused:the comment does not name \($what)"
-      elif ($m[0].authorAssociation | write_access | not) then
-        "refused:the author association \($m[0].authorAssociation // "null") is not trusted"
-      else "trusted:\($m[0].authorAssociation)" end
-    end' "$TMP/pr.json" 2>/dev/null)" || verdict='refused:the loader payload is not JSON'
+  verdict="$("$HOME/.local/bin/ai-review-engine" discussion dismiss -- "$repo" "$pr" "$pattern" "$url" "$TMP/pr.json" 2>"$TMP/dismiss.err")" \
+    || fail 4 "only a trusted author $purpose: $("$HOME/.local/bin/ai-agent-policy" state-display -- "$(head -n 1 "$TMP/dismiss.err")"); $what is unchanged"
   case "$verdict" in
-  trusted:OWNER | trusted:MEMBER | trusted:COLLABORATOR) printf '%s\n' "${verdict#trusted:}" ;;
-  *) fail 4 "only a trusted author $purpose: $("$HOME/.local/bin/ai-agent-policy" state-display -- "${verdict#refused:}"); the state is unchanged" ;;
+  OWNER | MEMBER | COLLABORATOR) printf '%s\n' "$verdict" ;;
+  *) fail 4 'unexpected author association' ;;
   esac
 }
 
@@ -1095,7 +1084,7 @@ known_reach_is_unchanged() {
 # mentionedKeys only from trusted, complete source text, so this path never
 # treats an arbitrary comment as ownership evidence.
 referenced_owner_verdict() {
-  local repo="$1" pr="$2" source="$3" issue="$4" head="$5" owner_comment="$6" fix_pr="$7" fix_path="$8" base_entry="$9" head_entry="${10}" base_impact="${11}" head_impact="${12}" merge="${13}" host project key rc result snapshot owner_content owner_content_digest
+  local repo="$1" pr="$2" source="$3" issue="$4" head="$5" owner_comment="$6" fix_pr="$7" fix_path="$8" base_entry="$9" head_entry="${10}" base_impact="${11}" head_impact="${12}" merge="${13}" host project key rc result snapshot
   [[ "$source" =~ $JIRA_KEY_RE ]] || { echo 'refused:only a trusted JIRA source comment can name an unlinked security owner'; return 0; }
   project="${BASH_REMATCH[1]}"
   [[ "$issue" =~ $JIRA_URL_RE && "${BASH_REMATCH[3]}" == "$project" ]] || { echo 'refused:the referenced owner is not in the task project'; return 0; }
@@ -1114,53 +1103,11 @@ referenced_owner_verdict() {
   rc=$?
   set -e
   [[ "$rc" -eq 0 ]] || { echo 'refused:the source, owner, current pull request, or fix pull request cannot be loaded'; return 0; }
-  result="$(jq -nc -L "$SKILL_ROOT/_shared" --slurpfile src "$TMP/source.json" --slurpfile lnk "$TMP/linked.json" --slurpfile prq "$TMP/closing.json" --slurpfile fix_doc "$TMP/fix.json" \
-    --arg source "$source" --arg key "$key" --arg issue "$issue" --arg repo "$repo" --arg fix "$fix_pr" --arg path "$fix_path" --arg host "$host" --arg comment "$owner_comment" --argjson pr "$pr" --arg merge "$merge" '
-      include "review-trust";
-      ($src[0] // null) as $t | ($lnk[0] // null) as $l | ($prq[0] // null) as $q | ($fix_doc[0] // null) as $f
-      | [($t.comments // [])[] | select((.id | tostring) == $comment
-          and jira_assignment_comment($t.knownActor; null; ($t.assigneeAccountId // ""); "")
-          and (.body | type == "string" and test("(?<![A-Za-z0-9_-])" + $key + "(?![A-Za-z0-9_-])")))] as $comments
-      | if ($t | type) != "object" or $t.key != $source or $t.sessionSite != $host then "refused:the loader returned another task"
-        elif $t.commentsComplete != true or $t.mentionedKeysComplete != true or (($t.mentionedKeys // []) | index([$key])) == null
-          then "refused:no complete trusted source comment names the referenced owner"
-        elif ($t.knownActor | type) != "string" or $t.knownActor == ""
-          then "refused:the source has no canonical trusted-comment actor"
-        elif ($comments | length) != 1
-          then "refused:the named source comment is not one trusted reference to the owner"
-        elif ($l | type) != "object" or $l.key != $key or $l.url != $issue or $l.sessionSite != $host
-          then "refused:the loader returned another referenced owner"
-        elif $l.descriptionTrusted != true
-          then "refused:the referenced owner is closed or untrusted"
-        elif (($l.pullRequests // []) | map(.url) | index([$fix])) == null
-          then "refused:the owner does not link the proposed fix pull request"
-        elif ($q | type) != "object" or $q.url != "https://github.com/\($repo)/pull/\($pr)" or $q.baseRefName == null
-          then "refused:the reviewed pull request is incomplete"
-        elif ($f | type) != "object" or $f.kind != "pr" or $f.url != $fix or (($f.repo.nameWithOwner // "") | ascii_downcase) != ($repo | ascii_downcase)
-          then "refused:the loader returned another fix pull request"
-        elif ($f.files | type) != "array" or (($f.files | map(.path) | index([$path])) == null)
-          then "refused:the fix pull request does not change the verified remediation path"
-        elif ($f.state | IN("OPEN", "MERGED") | not) then "refused:the linked fix is not open or merged"
-        elif $f.state == "MERGED" and ($f.mergedAt == null or $f.baseRefName != $q.baseRefName)
-          then "refused:the linked fix has not merged into the target base"
-        elif $f.state == "OPEN" and $merge == "true" then "refused:the linked fix has not merged into the target base"
-        elif $f.state == "OPEN" and ($l.resolution != null or ($l.statusCategory | IN("new", "indeterminate") | not))
-          then "refused:the referenced owner is closed without a merged fix"
-        elif ($f.headRefOid | type) != "string" or (($f.mergeCommit // $f.headRefOid) | type) != "string"
-          then "refused:the linked fix has no verifiable revision"
-        else ([($t.parent.key // empty), ($t.subtasks // [])[].key, ($t.issueLinks // [])[].linkedKey] | index([$key])) as $native
-          | {ok: true, fix_head: $f.headRefOid, fix_commit: ($f.mergeCommit // $f.headRefOid), fix_base: $f.baseRefOid,
-              fix_state: $f.state, target_base: $q.baseRefOid, missing_native_link: ($native == null),
-              owner_comment: ($comments[0] | {id: (.id | tostring), author: .authorAccountId, updated: (.updated // .created), body})} end' 2>/dev/null)" || result=''
+  result="$("$HOME/.local/bin/ai-review-engine" referenced-owner -- "$repo" "$pr" "$source" "$key" "$issue" "$host" "$owner_comment" "$fix_pr" "$fix_path" "$merge" "$TMP" 2>/dev/null)" || result=''
   if ! jq -e '.ok == true' <<<"$result" >/dev/null 2>&1; then
     printf '%s\n' "${result:-refused:referenced-owner evidence could not be read}"
     return 0
   fi
-  owner_content="$(jq -cS 'if (.issueId | type) == "string" and (.summary | type) == "string" and (.descriptionAssignmentText | type) == "string"
-    then {id: .issueId, title: .summary, description: .descriptionAssignmentText} else empty end' "$TMP/linked.json")" || { echo 'refused:the owner task has no canonical content'; return 0; }
-  [[ -n "$owner_content" ]] || { echo 'refused:the owner task has no canonical content'; return 0; }
-  owner_content_digest="$(printf '%s' "$owner_content" | known_sha256)" || { echo 'refused:the owner task content could not be digested'; return 0; }
-  result="$(jq -c --arg digest "$owner_content_digest" '. + {owner_content_digest: $digest}' <<<"$result")" || { echo 'refused:the owner task content could not be bound'; return 0; }
   if [[ "$merge" == true || "$(jq -r .fix_state <<<"$result")" == MERGED ]] && ! "$PROOF_TOOL" whole-project-proof "$SKILL_ROOT" -- ancestor "$(jq -r .fix_commit <<<"$result")" "$(jq -r .target_base <<<"$result")" 2>/dev/null; then
     echo 'refused:the merged fix revision is not reachable from the target base'
     return 0
@@ -1614,7 +1561,7 @@ self_test_part() {
   cp "$SKILL_ROOT/laravel-public-files-audit/scripts/public-files-scan.sh" "$tmp/pkg/skills/laravel-public-files-audit/scripts/"
   cp "$SKILL_ROOT/git-history-exposure-audit/scripts/history-scan.sh" "$tmp/pkg/skills/git-history-exposure-audit/scripts/"
   cp "$HERE"/{review-state,classify-risk}.sh "$tmp/pkg/commands/_shared/"
-  cp "$SKILL_ROOT"/_shared/{branch-worktree.sh,review-trust.jq} "$tmp/pkg/skills/_shared/"
+  cp "$SKILL_ROOT"/_shared/branch-worktree.sh "$tmp/pkg/skills/_shared/"
   script="$tmp/pkg/commands/_shared/$PROG"
   cat >"$tmp/pkg/skills/code-review-github/scripts/load-issue.sh" <<EOF
 #!/usr/bin/env bash

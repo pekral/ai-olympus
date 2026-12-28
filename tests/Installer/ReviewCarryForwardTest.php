@@ -74,17 +74,10 @@ test('the forgery cases are self-tested, a base-branch --upload-pack value is ne
 });
 
 test('the remaining comment trust predicates use a shared module', function (): void {
-    $trust = reviewCarryForwardSource('skills/_shared/review-trust.jq');
-
-    expect($trust)
-        ->toContain('def write_access: . as $a | ["OWNER", "MEMBER", "COLLABORATOR"] | index([$a]) != null;')
-        ->toContain('def trusted_github_comment:')
-        ->toContain('def trusted_jira_comment($actor; $assignee):');
-
     foreach (['commands/_shared/review-state.sh', 'commands/_shared/review-carry-forward.sh'] as $path) {
         $source = reviewCarryForwardSource($path);
 
-        expect($source)->toContain('include "review-trust";')
+        expect($source)->toContain('discussion ')
             ->and($source)->not->toContain('["OWNER", "MEMBER", "COLLABORATOR"]');
     }
 });
@@ -104,7 +97,7 @@ test(
             ->toContain('a newer pull-request author report never falls back to an older operator report')
             ->toContain('a newer report by another account never falls back to an older operator report')
             ->toContain('an authenticated operator report carries the review forward');
-        expect($script)->toContain('trusted-report newest')
+        expect($script)->toContain('discussion inventory')
             ->and($script)->toContain('trusted-report carry');
         $rule = 'The newest report must be authored by the authenticated GitHub account and never by the '
             . 'pull-request author; decide never falls back to an older report.';
@@ -335,7 +328,7 @@ test('answer requires --after, derives github_allowed from repo.isPrivate, and b
         ->toContain('mode_case \'an answer without the reference time is a usage error\' 1')
         ->toContain('expect \'a restricted answer on a public repository reaches no GitHub surface\'')
         ->toContain('visibility_case \'a restricted answer where the visibility could not be read counts as public\'')
-        ->toContain('\'. + {repository_public: ($private | not), github_allowed: ((.restricted | not) or $private)}\'');
+        ->toContain('discussion answer -- "$COMMENT" "$AFTER" "$actor"');
     expect(reviewCarryForwardSource('skills/code-review-github/scripts/load-issue.sh'))
         ->toContain('nameWithOwner: ($owner + "/" + $repo), isPrivate: $repoPrivate },');
 

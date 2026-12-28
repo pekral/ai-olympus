@@ -145,13 +145,8 @@ test('a dismissal reads the author association from the GitHub loader, never fro
     expect($script)
         ->toContain('LOADER="$SKILL_ROOT/code-review-github/scripts/load-issue.sh"')
         ->toContain('"$LOADER" "https://github.com/$repo/pull/$pr" >"$TMP/pr.json" 2>"$TMP/pr.err"')
-        ->toContain('elif ($m[0].body | type) != "string" or ($m[0].body | agent_marker) then')
-        ->toContain('elif ($m[0].authorAssociation | write_access | not) then')
-        ->toContain(
-            'verdict="$(jq -r -L "$SKILL_ROOT/_shared" --arg url "$url" --arg pattern "$pattern" --arg what "$what" '
-                . '--arg repo "$repo" --argjson pr "$pr" \'include "review-trust";',
-        )
-        ->toContain('elif ([$m[0].body | splits("\\r?\\n")] | any(test($pattern)) | not) then "refused:the comment does not name \\($what)"')
+        ->toContain('discussion dismiss -- "$repo" "$pr" "$pattern" "$url" "$TMP/pr.json"')
+        ->toContain('OWNER | MEMBER | COLLABORATOR)')
         ->toContain('association="$(trusted_comment "$comment" "$id" "finding $id" "dismisses a finding")"')
         ->toContain('isstr(.actor; "^(trusted:(OWNER|MEMBER|COLLABORATOR)|discussed)$")')
         ->toContain('# The scripts are copied into a temporary tree, so the GitHub loader is a fixture and not the network.');

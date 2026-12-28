@@ -4444,3 +4444,49 @@ fn assignment_input_requires_complete_feedback_from_trusted_humans() {
     let incomplete = read(false);
     assert!(!incomplete.status.success() && incomplete.stdout.is_empty());
 }
+
+#[test]
+fn tracker_links_use_the_installed_engine_and_preserve_incomplete_reads() {
+    let links = |mode: &str, data: &str| {
+        let mut child = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(["issue-links", mode])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for (association, permitted) in [
+        ("OWNER", true),
+        ("MEMBER", true),
+        ("COLLABORATOR", true),
+        ("CONTRIBUTOR", false),
+        ("NONE", false),
+        ("OWNER ", false),
+    ] {
+        let json = format!(r#"{{"authorAssociation":"{association}"}}"#);
+        assert_eq!(links("write-access", &json).trim(), permitted.to_string());
+    }
+    let gh = r##"{"repo":"org/shop","number":1,"sub":[],"subComplete":false,"relations":"null","authorAssociation":"MEMBER","payload":{"body":"#1 #2","comments":[{"body":"cr-inline:actor=bot #3","authorAssociation":"OWNER"},{"body":"#4","authorAssociation":"NONE"}]}}"##;
+    let result = links("github", gh);
+    assert!(result.contains(r#""complete":false"#));
+    assert!(result.contains("https://github.com/org/shop/issues/2"));
+    assert_eq!(result.matches("/issues/").count(), 1);
+    let jira = r#"{"actor":"op","known":true,"meta":{"creator":"op","changelog":{"histories":[],"total":1}},"item":{"key":"APP-1","reporterAccountId":"op","descriptionText":"APP-2","commentsComplete":false,"comments":[{"authorAccountId":"op","body":"APP-3 OTHER-4"}]}}"#;
+    let result = links("jira", jira);
+    assert!(result.contains(r#""descriptionTrusted":false"#));
+    assert!(result.contains(r#""mentionedKeysComplete":false"#));
+    assert!(result.contains(r#""mentionedKeys":["APP-3"]"#));
+}

@@ -183,7 +183,7 @@ test('the tracker comment never lists a known point on JIRA and lists it after t
 test('the loaders carry the links the rule reads', function (): void {
     expect(packageSource('skills/code-review-github/scripts/load-issue.sh'))
         ->toContain('"linkedIssues": [ { "relation": "parent"|"sub-issue"|"blocked-by"|"blocks"|"mentioned", "number", "title", "url", "state" } ]')
-        ->toContain('trusted_github_comment');
+        ->toContain('issue-links github');
     expect(trackerContextFixture('github'))->toContain('## ISSUE #2 — Linked item');
     expect(packageSource('skills/code-review-jira/scripts/load-issue.sh'))->toContain('"mentionedKeys": [ "<KEY>" ]');
     expect(trackerContextFixture('jira'))->toContain('## child — Linked item');
@@ -218,9 +218,9 @@ test('the task text names a linked issue only from a trusted author, and a short
     $jiraLoader = packageSource('skills/code-review-jira/scripts/load-issue.sh');
 
     expect($jiraLoader)
-        ->toContain('include "review-trust";')
-        ->toContain('then trusted_jira_comment($actor; null)')
-        ->toContain('and .authorAccountId == $o.reporterAccountId)')
+        ->toContain('issue-links jira')
+        ->toContain('known:($mode=="--known-proof")')
+        ->toContain('descriptionTrusted: false, mentionedKeys: [], mentionedKeysComplete: false')
         ->and(str_contains($jiraLoader, '.author == $o.assignee'))->toBeFalse();
     expect(knownPointsRule())
         ->toContain('On JIRA only a comment by the authenticated operator names a linked issue.')

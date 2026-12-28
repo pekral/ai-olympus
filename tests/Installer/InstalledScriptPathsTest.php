@@ -193,7 +193,7 @@ test('the guard recognises a bare command and lets the path forms of the package
     expect(preg_match($command, '<skills>/_shared/test-integrity.sh --file <file>'))->toBe(0);
     expect(preg_match($command, '<clone>/skills/_shared/test-integrity.sh --file <file>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:skills/_shared/verify-installed-copy.sh"'))->toBe(0);
-    expect(preg_match($command, 'skills/_shared/branch-worktree.sh skills/_shared/review-trust.jq'))->toBe(0);
+    expect(preg_match($command, 'skills/_shared/branch-worktree.sh skills/_shared/test-integrity.sh'))->toBe(0);
 });
 
 test('the resolution rule of the installed script paths is stated once', function (): void {

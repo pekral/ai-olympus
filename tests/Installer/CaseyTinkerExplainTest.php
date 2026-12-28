@@ -89,7 +89,7 @@ test('the trust rule states where casey may boot the application, with the owner
         '`casey` reads the loader field `authorAssociation` from the '
         . 'output of `skills/code-review-github/scripts/load-issue.sh <PR-URL>`',
     ],
-    'the shared trust test' => ['decides it with `write_access` of `<skills>/_shared/review-trust.jq`'],
+    'the shared trust test' => ['decides it with `~/.local/bin/ai-review-engine issue-links write-access` on that loader JSON via stdin'],
 ]);
 
 test('the guard compares the driver, the environment name, and every host without connecting (invariant 2)', function (string $text): void {
@@ -489,14 +489,14 @@ test('the trust rule reads the author association from the loader and decides it
 
     expect($reference)->not->toContain('gh api')
         ->and($reference)->not->toContain('`OWNER`, `MEMBER`, and `COLLABORATOR`')
-        ->and($reference)->toContain('`jq -L skills/_shared \'include "review-trust"; .authorAssociation | write_access\'`')
+        ->and($reference)->toContain('`~/.local/bin/ai-review-engine issue-links write-access`')
         ->and($casey)->not->toContain('gh api repos/')
-        ->and($casey)->toContain('with `write_access` of `<skills>/_shared/review-trust.jq`, and make no other read for it.');
+        ->and($casey)->toContain('with `~/.local/bin/ai-review-engine issue-links write-access` on that loader JSON via stdin, and make no other read for it.');
 });
 
 test('the trust test of the reference trusts only an account with write access', function (mixed $association, string $verdict): void {
     $process = new Process(
-        ['jq', '-L', dirname(__DIR__, 2) . '/skills/_shared', 'include "review-trust"; .authorAssociation | write_access'],
+        [getenv('HOME') . '/.local/bin/ai-review-engine', 'issue-links', 'write-access'],
         input: (string) json_encode(['authorAssociation' => $association]),
     );
     $process->run();

@@ -124,7 +124,7 @@
 #     tracker*). An account that cannot be resolved makes it false.
 #   - `mentionedKeys` lists the issues of the same project that the task text names and that no native link carries.
 #     The task text is the description when `descriptionTrusted` is true, each comment that passes
-#     `trusted_jira_comment` of skills/_shared/review-trust.jq, and each comment of the reporter, matched by account ID
+#     `ai-review-engine issue-links jira`, and each comment of the reporter, matched by account ID
 #     and carrying no agent marker. The reporter is trusted here only to name a linked issue, never to change the
 #     assignment or a gate (rules/code-review/review-process.md *Known points*). At most 20 keys are listed.
 #     `mentionedKeysComplete` is false when the list reached that cap, the operator account could not be resolved,
@@ -947,8 +947,6 @@ fi
 # The issues of the same project that the task text names (the header above). The trust test is the shared one, so
 # a change to it reaches this list too. Keys the issue already links as its parent, a subtask, or an issue link are
 # left out, so the list holds only what the native links do not.
-SHARED_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_shared"
-
 if [[ -n "$KNOWN_PROOF" ]]; then
   ACTOR_ID="$(jq -r '.knownActor' <<<"$VIEW_JSON")"
 else
@@ -957,37 +955,9 @@ fi
 # Who wrote and who changed the description: the creator and the change log of the view, when the view carries them.
 DESCRIPTION_META="$(printf '%s' "$VIEW_JSON" | jq -c '{creator: (.fields.creator.accountId? // null), changelog: (.changelog? // null)}' 2>/dev/null || true)"
 [[ -n "$DESCRIPTION_META" ]] || DESCRIPTION_META='null'
-if [[ -f "$SHARED_DIR/review-trust.jq" ]] && OUT="$(printf '%s' "$DOC" | jq -L "$SHARED_DIR" --arg actor "$ACTOR_ID" --arg mode "$KNOWN_PROOF" --argjson meta "$DESCRIPTION_META" '
-  include "review-trust";
-  . as $o
-  # The description is the text of the operator account alone: it created the issue, it is the reporter, and it made
-  # every change of the description or the reporter in a complete change log. What the view does not prove is untrusted.
-  | ($actor != "" and ($o.reporterAccountId | type) == "string" and $o.reporterAccountId == $actor
-     and ($meta | type) == "object" and $meta.creator == $actor
-     and ($meta.changelog | type) == "object" and ($meta.changelog.histories | type) == "array"
-     and ($meta.changelog.startAt // 0) == 0
-     and ($meta.changelog.total // ($meta.changelog.histories | length)) == ($meta.changelog.histories | length)
-     and all($meta.changelog.histories[];
-       .author.accountId? == $actor
-       or ([(.items // [])[] | ((.fieldId // .field // "") | ascii_downcase)] | any(. == "description" or . == "reporter") | not))) as $trusted
-  | (($o.key | sub("-[0-9]+$"; "")) as $project
-     | [ [ if $trusted then $o.descriptionText else empty end ]
-         + [ $o.comments[]
-             | select(if $mode == "--known-proof" then trusted_jira_comment($actor; null)
-                        or jira_assignment_comment(null; null; ($o.assigneeAccountId // ""); "")
-                      else trusted_jira_comment($actor; $o.assignee)
-                        or ((.body | type) == "string" and (.body | agent_marker | not)
-                            and ($o.reporterAccountId | type) == "string" and $o.reporterAccountId != ""
-                            and .authorAccountId == $o.reporterAccountId)
-                      end)
-             | .body ]
-         | .[] | select(type == "string") | scan("(?<![A-Za-z0-9_-])(\($project)-[0-9]{1,9})(?![0-9A-Za-z_-])") | .[0] ]
-     | unique
-     | map(select(. != $o.key and . != ($o.parent.key // "")
-                  and (. as $k | ([$o.subtasks[].key] + [$o.issueLinks[].linkedKey]) | index([$k]) == null)))) as $mentioned
-  | .descriptionTrusted = $trusted
-  | .mentionedKeys = $mentioned[0:20]
-  | .mentionedKeysComplete = (($mentioned | length) <= 20 and $actor != "" and $o.commentsComplete == true)' 2>/dev/null)"; then
+if OUT="$(printf '%s' "$DOC" | jq -c --arg actor "$ACTOR_ID" --arg mode "$KNOWN_PROOF" --argjson meta "$DESCRIPTION_META" \
+  '{item:.,actor:$actor,known:($mode=="--known-proof"),meta:$meta}' \
+  | "$HOME/.local/bin/ai-review-engine" issue-links jira 2>/dev/null)" && [[ -n "$OUT" ]]; then
   printf '%s\n' "$OUT"
 else
   printf '%s' "$DOC" | jq '. + {descriptionTrusted: false, mentionedKeys: [], mentionedKeysComplete: false}'
