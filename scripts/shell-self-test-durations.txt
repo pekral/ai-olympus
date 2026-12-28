@@ -54,7 +54,6 @@
 4 commands/_shared/memory-read.sh
 4 skills/_shared/branch-worktree.sh
 3 commands/_shared/discover-fixers.sh
-3 commands/_shared/feedback-loop.sh
 3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh
 2 skills/_shared/check-cr-header.sh scenarios

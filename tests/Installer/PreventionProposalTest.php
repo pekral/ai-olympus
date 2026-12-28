@@ -110,7 +110,7 @@ test('the script reuses the extractor, reads no network, files nothing, and writ
     $script = (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/propose-prevention.sh');
 
     expect($script)
-        ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --validate "$store"')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" validate-records --history -- "$store"')
         ->toContain('mv -f "$staged" "$out"')
         ->toContain('"$TEAM" proposal patterns')
         ->toContain('"$TEAM" proposal find "$key" <"$results"');

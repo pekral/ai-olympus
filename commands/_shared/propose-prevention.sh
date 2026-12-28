@@ -22,7 +22,7 @@
 #
 #   --report    the report that ai-review-engine recurrence prints. `-` reads standard input.
 #   --store     the JSON Lines record store that skills/_shared/extract-findings.sh writes. It is checked
-#               with `extract-findings.sh --validate` and only read.
+#               with `ai-review-engine validate-records --history` and only read.
 #   --analysis  one JSON object: the class, the root cause, the safeguards checked, the mechanism, and
 #               the other proposal fields. An optional `target` names the knowledge file a promotion
 #               candidate changes (skills/code-review/references/learning-promotion.md).
@@ -380,7 +380,7 @@ cmd_propose() {
   # The store check is the extractor's own, so the record schema is written once.
   local problems rc=0
   set +e
-  problems="$("$SKILL_ROOT/_shared/extract-findings.sh" --validate "$store" 2>&1 >/dev/null)"
+  problems="$("$HOME/.local/bin/ai-review-engine" validate-records --history -- "$store" 2>&1 >/dev/null)"
   rc=$?
   set -e
   if [[ "$rc" -ne 0 ]]; then

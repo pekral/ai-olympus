@@ -29,7 +29,7 @@
 #   promote-learning.sh --self-test
 #
 #   --dir       the store directory of the feedback loop, relative to the project root, git-ignored, and
-#               holding no tracked file. `propose` reads <dir>/merged.jsonl, which `feedback-loop.sh analyze`
+#               holding no tracked file. `propose` reads <dir>/merged.jsonl, which `~/.local/bin/ai-team feedback <skills> analyze`
 #               writes. Every command reads and appends <dir>/promotion.jsonl, the promotion history.
 #   --analysis  the analysis file of propose-prevention.sh, with the `target` of the promotion.
 #   --out       the proposal file. propose-prevention.sh renders it; this script stores its SHA-256.
@@ -307,7 +307,7 @@ cmd_propose() {
   [[ -n "$analysis" ]] || die_usage '--analysis is required'
   [[ -n "$out" ]] || die_usage '--out is required'
   check_dir "$dir"
-  [[ -f "$dir/merged.jsonl" ]] || fail 3 'no merged record store: run feedback-loop.sh analyze first'
+  [[ -f "$dir/merged.jsonl" ]] || fail 3 'no merged record store: run ~/.local/bin/ai-team feedback <skills> analyze first'
   [[ -f "$analysis" ]] || fail 3 "analysis not found: $(safe_display "$analysis")"
   new_tmp
   load_history "$TMP"
