@@ -206,9 +206,11 @@ function personMatchSearch(array $fixture, array $answers): void
 function personMatchRun(array $fixture, string $script, array $arguments, array $environment = []): Process
 {
     $systemPath = getenv('PATH');
-    $command = $script === PERSON_MATCH_ASSIGN
-        ? [getenv('HOME') . '/.local/bin/ai-team', 'jira-assign', dirname(__DIR__, 2) . '/skills']
-        : [dirname(__DIR__, 2) . '/' . $script];
+    $command = match ($script) {
+        PERSON_MATCH_ASSIGN => [getenv('HOME') . '/.local/bin/ai-team', 'jira-assign', dirname(__DIR__, 2) . '/skills'],
+        'mark-ready-to-deploy' => [getenv('HOME') . '/.local/bin/ai-team', $script, dirname(__DIR__, 2) . '/skills'],
+        default => [dirname(__DIR__, 2) . '/' . $script],
+    };
     $process = new Process([...$command, ...$arguments], $fixture['repo'], [
         'AUDIT_TRAIL_FILE' => false,
         'AUDIT_TRAIL_ROLE' => false,
@@ -939,7 +941,7 @@ test('the driver refuses an e-mail together with the confirmed match', function 
     $fixture = personMatchFixture();
 
     try {
-        $process = personMatchRun($fixture, 'skills/mark-ready-to-deploy/scripts/mark-ready-to-deploy.sh', [
+        $process = personMatchRun($fixture, 'mark-ready-to-deploy', [
             PERSON_MATCH_PR,
             '--email',
             PERSON_MATCH_EMAIL,
