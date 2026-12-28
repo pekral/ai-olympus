@@ -8,10 +8,10 @@ mkdir -p .claude/run
 dir="$(mktemp -d .claude/run/context-test-XXXXXXXX)"
 trap 'rm -rf -- "$dir"' EXIT
 "${tools[@]}" graph build | jq -e '.files > 0 and .errors == 0'
-"${tools[@]}" graph query GraphQuery --limit 5 >"$dir/slice.json"
-jq -e '.graph.state == "fresh" and .entities[0].file == "src/GraphQuery.php" and (.related | length) <= 5' "$dir/slice.json"
-"$HOME/.local/bin/ai-team" gate-context --task-type bug --path src/GraphQuery.php --symbol GraphQuery |
-  jq '{gate: ., task: {type:"bug",description:"Graph test",paths:["src/GraphQuery.php"],symbols:["GraphQuery"]}}' >"$dir/request.json"
+"${tools[@]}" graph query Installer --limit 5 >"$dir/slice.json"
+jq -e '.graph.state == "fresh" and .entities[0].file == "src/Installer.php" and (.related | length) <= 5' "$dir/slice.json"
+"$HOME/.local/bin/ai-team" gate-context --task-type bug --path src/Installer.php --symbol Installer |
+  jq '{gate: ., task: {type:"bug",description:"Graph test",paths:["src/Installer.php"],symbols:["Installer"]}}' >"$dir/request.json"
 echo '{"queried":["repository"],"items":[]}' >"$dir/candidates.json"
 args=(--request "$dir/request.json" --output "$dir/package.json")
 code=0
@@ -20,7 +20,7 @@ test "$code" = 3
 test ! -e "$dir/package.json"
 args+=(--candidates "$dir/candidates.json" --run-dir .claude/run --graph-slice "$dir/slice.json")
 "${pack[@]}" pack --native "${args[@]}" | jq -e '.status == "packed" and .graph == "hit"'
-jq -e '.context.related_code[0].text == "src/GraphQuery.php" and
+jq -e '.context.related_code[0].text == "src/Installer.php" and
        .metadata.estimated_tokens <= .metadata.budget.max_tokens and
        .metadata.items_returned <= .metadata.budget.max_items' "$dir/package.json"
 if "${tools[@]}" graph query --help --limit 5; then exit 1; fi

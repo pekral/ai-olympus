@@ -838,9 +838,9 @@ fn krang_context_gate_can_skip_escalate_or_load_within_budget() {
             "--label",
             "docs",
             "--file",
-            "src/GraphQuery.php",
+            "src/OrderQuery.php",
             "--symbol",
-            "GraphQuery",
+            "OrderQuery",
             "--budget-items",
             "2",
             "--budget-tokens",
@@ -880,7 +880,7 @@ fn krang_packages_only_authorized_evidence_and_rechecks_the_checkout() {
         .args([
             "gate-context",
             "--path",
-            "src/GraphQuery.php",
+            "src/OrderQuery.php",
             "--budget-items",
             "1",
         ])
@@ -888,9 +888,9 @@ fn krang_packages_only_authorized_evidence_and_rechecks_the_checkout() {
         .unwrap();
     assert!(gate.status.success());
     let verdict = String::from_utf8(gate.stdout).unwrap();
-    fs::write(scratch.join("request"),format!(r#"{{"gate":{verdict},"task":{{"description":"PRIVATE_TASK","symbols":["GraphQuery"]}}}}"#)).unwrap();
+    fs::write(scratch.join("request"),format!(r#"{{"gate":{verdict},"task":{{"description":"PRIVATE_TASK","symbols":["OrderQuery"]}}}}"#)).unwrap();
     let input = scratch.join("candidates");
-    fs::write(&input,r#"{"queried":["architecture","repository"],"items":[{"kind":"architecture","text":"First unrelated note.","source":{"type":"architecture","id":"a"}},{"kind":"architecture","text":"Graph lookup.","symbols":["GraphQuery"],"source":{"type":"architecture","id":"b"}},{"kind":"architecture","text":"graph lookup","source":{"type":"repository","id":"c"}}]}"#).unwrap();
+    fs::write(&input,r#"{"queried":["architecture","repository"],"items":[{"kind":"architecture","text":"First unrelated note.","source":{"type":"architecture","id":"a"}},{"kind":"architecture","text":"Graph lookup.","symbols":["OrderQuery"],"source":{"type":"architecture","id":"b"}},{"kind":"architecture","text":"graph lookup","source":{"type":"repository","id":"c"}}]}"#).unwrap();
     let call = |action: &str, output: &str, code: i32| {
         let mut cmd = Command::new(&bin);
         cmd.current_dir(&dir.0).args([
@@ -3491,4 +3491,143 @@ fn memory_migrates_only_the_default_branch_and_preserves_existing_entries() {
     );
     assert!(run(&["stats", "--offer", "old"], 0).contains("\"offered\":[\"old\"]"));
     assert!(run(&["stats", "--use", "old"], 0).contains("\"used\":[\"old\"]"));
+}
+
+#[test]
+#[cfg(unix)]
+fn triage_uses_native_commands_and_keeps_dry_runs_read_only() {
+    let path = std::env::temp_dir().join(format!("olympus-triage-{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let p = Project(path);
+    let fake = p.0.join("gh.rs");
+    fs::write(&fake,r##"
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match (args[0].as_str(),args[1].as_str()) {
+        ("repo","view") => println!("fixture/triage"),
+        ("api","graphql") => {
+            assert_eq!(args[2],"--paginate");
+            println!("{}",r#"{"data":{"repository":{"defaultBranchRef":{"name":"main"},"issues":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}"#);
+        }
+        ("label","list") => println!("bug\npriority: high\neffort: small"),
+        ("issue","view") => {
+            assert_eq!(args[2],"7");
+            println!("{}",r#"{"number":7,"state":"OPEN","title":"fix: x","body":"","labels":[{"name":"priority: critical"}]}"#);
+        }
+        _ => panic!("unexpected write or out-of-scope read {args:?}")
+    }
+}
+"##).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg("--edition=2024")
+            .arg(&fake)
+            .arg("-o")
+            .arg(p.0.join("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let path = std::env::join_paths(
+        std::iter::once(p.0.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+            .env("PATH", &path)
+            .env_remove("AUDIT_TRAIL_FILE")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(run(&["sweep-evidence"]).contains("summary: 0 open issues"));
+    let preview = run(&[
+        "assign-priorities",
+        "skills/github-issue-triage/SKILL.md",
+        "--issue",
+        "7",
+        "--dry-run",
+    ]);
+    assert!(
+        preview.contains("would apply: +bug +effort: small (kept the existing priority"),
+        "{preview}"
+    );
+}
+
+#[test]
+fn graph_build_and_query_use_the_project_autoload_roots_and_the_selected_cache() {
+    fn copy_tree(source: &std::path::Path, dest: &std::path::Path) {
+        fs::create_dir(dest).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if path.is_dir() {
+                copy_tree(&path, &dest.join(name));
+            } else {
+                fs::copy(
+                    &path,
+                    dest.join(name.strip_suffix(".fixture").unwrap_or(name)),
+                )
+                .unwrap();
+            }
+        }
+    }
+    for (tree, query, files, related, relation) in [
+        (
+            "graph-project",
+            "src/UserRepository.php",
+            8,
+            5,
+            "config:app",
+        ),
+        (
+            "graph-laravel",
+            "app/Models/Order.php",
+            16,
+            7,
+            "HAS_RELATION",
+        ),
+    ] {
+        let root = std::env::temp_dir().join(format!("olympus-{tree}-{}", std::process::id()));
+        copy_tree(&PathBuf::from("tests/Fixtures").join(tree), &root);
+        let p = Project(root);
+        p.git(&["init", "-q"]);
+        fs::write(p.0.join(".gitignore"), ".codex/run/\n.claude/run/\n").unwrap();
+        let run = |args: &[&str], code| {
+            let out = Command::new(
+                std::env::home_dir()
+                    .unwrap()
+                    .join(".local/share/ai-olympus/bin/ai-code-graph"),
+            )
+            .current_dir(&p.0)
+            .arg("olympus")
+            .args(args)
+            .output()
+            .unwrap();
+            assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        run(&["build", "--run-dir", "../run"], 1);
+        let build = ["build", "--run-dir", ".codex/run"];
+        assert!(run(&build, 0).contains(&format!(r#""parsed":{files}"#)));
+        assert!(run(&build, 0).contains(&format!(r#""reused":{files}"#)));
+        run(&["query", query], 1);
+        assert!(run(&["query", query, "--run-dir", ".codex/run"], 0).contains(relation));
+        let limited = run(
+            &["query", query, "--run-dir", ".codex/run", "--limit", "2"],
+            0,
+        );
+        assert!(
+            limited.contains(&format!(r#""related":{related}"#)),
+            "{limited}"
+        );
+        fs::write(p.0.join(".claude"), "preserve").unwrap();
+        run(&["build"], 1);
+        assert_eq!(fs::read_to_string(p.0.join(".claude")).unwrap(), "preserve");
+        p.git(&["add", "-f", ".codex/run/graph.json"]);
+        run(&build, 1);
+    }
 }

@@ -57,7 +57,7 @@ AI Code Graph and AI Context Packer 0.1.0 support Linux x86-64, Apple silicon an
 ~/.local/bin/ai-team project-tools context ensure
 ~/.local/bin/ai-team project-tools context status
 ~/.local/bin/ai-team project-tools context graph build
-~/.local/bin/ai-team project-tools context graph query GraphQuery --limit 5
+~/.local/bin/ai-team project-tools context graph query Installer --limit 5
 ```
 
 In a consuming project, the Composer plugin runs `ensure` automatically. Check the installed pair with `~/.local/bin/ai-team project-tools context status` after installing the rules. The installer checks the archive and executable digests before activating the pair. Use `install --replace` to force a fresh download in a Git checkout.

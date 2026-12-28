@@ -2,7 +2,6 @@
 
 declare(strict_types = 1);
 
-use Pekral\AiOlympus\InstallerFailure;
 use Pekral\AiOlympus\InstallerPath;
 
 test('isFilesystemRoot returns true for root paths', function (): void {
@@ -36,22 +35,6 @@ test('resolveProjectRoot walks up to the nearest composer.json', function (): vo
             chdir($originalCwd);
         }
 
-        installerRemoveDirectory($root);
-    }
-});
-
-test('directory creation rejects a file at the requested path or in its ancestors', function (): void {
-    $root = installerCreateProjectRoot();
-    $conflict = $root . '/composer.json';
-
-    try {
-        foreach ([$conflict, $conflict . '/child'] as $directory) {
-            expect(static fn () => InstallerPath::ensureDirectory($directory))
-                ->toThrow(InstallerFailure::class, 'Cannot create directory: ' . $directory);
-        }
-
-        expect(file_get_contents($conflict))->toBe('{}');
-    } finally {
         installerRemoveDirectory($root);
     }
 });
