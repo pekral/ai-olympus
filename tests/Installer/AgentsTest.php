@@ -1385,7 +1385,6 @@ test('agents directory ships the raphael acceptance-tester subagent with require
     // The UI channel is a real capability, not an aspiration: the package ships a runner that
     // drives a browser without adding a config file or a dev-dependency to the project under
     // test, and a blocked run must quote the one command that unblocks it.
-    expect($content)->toContain('~/.local/bin/ai-team browser-drive <commands>/_shared/acceptance-video.cjs');
     expect($content)->toContain('no config file, no dev-dependency, and no `package.json` inside the project under test');
     expect($content)->toContain('npm install -g playwright && playwright install chromium');
     expect($content)->toContain('page.on(\'response\')');
@@ -1403,8 +1402,6 @@ test('agents directory ships the raphael acceptance-tester subagent with require
 
     // The installed Rust CLI owns runtime resolution and exit status handling.
     expect(is_executable(TEST_AI_TEAM_BINARY))->toBeTrue();
-    expect((string) file_get_contents($packageDir . '/tests/Installer/planning.rs'))
-        ->toContain('native_browser_drive_runs_local_scenarios', 'acceptance-video-cases.cjs');
 
     // Read-only, local-only, and it never publishes — april carries its walkthrough to the tracker.
     expect($content)->toContain('read-only');

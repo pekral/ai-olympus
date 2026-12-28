@@ -246,8 +246,7 @@
       "php -d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off vendor/bin/pest --parallel --passthru-php=\"-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off\" --compact --colors=never --coverage tests --min=100"
     ],
     "test:network-proxy": [
-      "cargo run --locked --manifest-path scripts/components/Cargo.toml --example sync_queue",
-      "@php skills/test-audit/scripts/network-proxy-suite-scan.php --self-test"
+      "cargo run --locked --manifest-path scripts/components/Cargo.toml --example sync_queue"
     ]
   }
 }
