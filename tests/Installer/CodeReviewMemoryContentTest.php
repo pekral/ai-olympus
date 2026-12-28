@@ -28,7 +28,7 @@ test('krang keeps Critical remediation reads separate from prevention and never 
         )
         ->and($procedure)->toContain('runs `~/.local/bin/ai-team pack-context pack`')
         ->and($procedure)->toContain('`classifier: "llm"`, `context_required: true`, `sources` `learnings` only')
-        ->and($procedure)->toContain('`MemoryEntry::isCategory` and `MemoryEntry::isCauseKey` accept the pair')
+        ->and($procedure)->toContain('the memory query accepts the category and cause key together')
         ->and($procedure)->toContain('including the canonical `category` and `cause_key` when the confirmed finding has both')
         ->and($procedure)->not->toContain('{}-]')
         ->and($procedure)->toContain('in no other dispatch prompt. Never write it into the brief.')
@@ -44,7 +44,7 @@ test('krang passes at most three role and path matched preventive lessons to imp
         ->and($krang)->toContain('Only the applicable read procedure below may put `## Project memory — <role>`')
         ->and($memory)->toContain('`composer olympus -- memory query --role <recipient role> --path <p>… --limit 3 --run-dir <dir>`')
         ->and($memory)->toContain('never changes how lessons are written or stored')
-        ->and($procedure)->toContain('`MemoryEntry::isPath` accepts it')
+        ->and($procedure)->toContain('the memory query accepts it as a path or symbol')
         ->and($procedure)->toContain(
             'Put every path in single quotes, because it sits inside a shell command, and never pass a path that contains a single quote.',
         )
@@ -142,11 +142,11 @@ test('the package documents the memory database as a file it never installs (iss
     expect(codeReviewMemoryFile('CHANGELOG.md'))->toContain('the agent memory is now a per-user SQLite database with FTS5')->toContain('(#343)');
 });
 
-test('the SQLite extension is suggested, not required (issue #343)', function (): void {
-    /** @var array{require: array<string, string>, suggest: array<string, string>} $composer */
+test('the native store needs no PHP SQLite extension (issue #343)', function (): void {
+    /** @var array{require: array<string, string>, suggest?: array<string, string>} $composer */
     $composer = json_decode(codeReviewMemoryFile('composer.json'), associative: true);
 
-    expect($composer['suggest'])->toHaveKey('ext-pdo_sqlite');
+    expect($composer['suggest'] ?? [])->not->toHaveKey('ext-pdo_sqlite');
     expect($composer['require'])->not->toHaveKey('ext-pdo_sqlite');
 });
 

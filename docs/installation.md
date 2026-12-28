@@ -9,9 +9,9 @@ Everything on this page describes the **Composer** path. A project without Compo
 - PHP 8.2 or newer and Composer 2, for the Composer installer
 - Current stable Rust with Cargo and network access for the first build of the pinned Agentic Vibes components
 - Claude Code, Codex, Cursor, or Google Antigravity, to run the workflows; GitHub workflows also need an authenticated `gh` CLI
-- Optional: the `pdo_sqlite` extension with FTS5, for the code-review memory; without it the agents continue without memory
+- The pinned Rust memory tool bundles SQLite and FTS5. It requires no PHP database extension.
 
-CI verifies installation on PHP 8.2 through 8.6 and runs the full quality checks on PHP 8.4 through 8.6. Agent availability and permissions depend on your host.
+CI verifies installation on PHP 8.2 through 8.6. Agent availability and permissions depend on your host.
 
 ## Installing with Composer
 
@@ -64,7 +64,7 @@ Installation leaves global Claude settings unchanged by default. The opt-in swit
 
 ## Versions and upgrades
 
-The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. It runs the full quality checks on PHP 8.4, 8.5, and 8.6, because the development tools need PHP 8.4, and lints every PHP file on PHP 8.2 and 8.3.
+The Composer installer requires PHP `^8.2` and Composer 2. CI checks the distribution install on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. Required quality checks cover Rust and Krang, ShellCheck and shell self-tests.
 
 Install the development version from Packagist.
 

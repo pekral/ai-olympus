@@ -23,13 +23,23 @@ final class Installer
             }
 
             if ($command === 'stats') {
-                return self::team(['olympus-stats', ...array_slice($normalizedArgv, 2)], $teamBinary);
+                return self::native(['olympus-stats', ...array_slice($normalizedArgv, 2)], $teamBinary);
             }
 
-            $commandExit = self::runDataCommand($command, $normalizedArgv);
+            if ($command === 'memory') {
+                $binary = self::home() . '/.local/share/ai-olympus/bin/ai-agent-memory';
 
-            if ($commandExit !== null) {
-                return $commandExit;
+                if (!is_executable($binary)) {
+                    fwrite(STDERR, 'Missing ai-agent-memory. Run composer install. Continue without memory.' . PHP_EOL);
+
+                    return 2;
+                }
+
+                return self::native(['olympus-store', ...array_slice($normalizedArgv, 2)], $binary, InstallerPath::resolveProjectRoot());
+            }
+
+            if ($command === 'graph') {
+                return GraphCommand::run($normalizedArgv);
             }
 
             if ($command !== 'install') {
@@ -40,7 +50,7 @@ final class Installer
 
             $arguments = ['deploy', dirname(__DIR__), InstallerPath::resolveProjectRoot(), ...array_slice($normalizedArgv, 2)];
 
-            return self::team($arguments, $teamBinary);
+            return self::native($arguments, $teamBinary);
         } catch (InstallerFailure $exception) {
             fwrite(STDERR, $exception->getMessage() . PHP_EOL);
 
@@ -48,16 +58,9 @@ final class Installer
         }
     }
 
-    /**
-     * @param array<int, string> $argv
-     */
-    private static function runDataCommand(string $command, array $argv): ?int
+    private static function home(): string
     {
-        return match ($command) {
-            'graph' => GraphCommand::run($argv),
-            'memory' => MemoryCommand::run($argv),
-            default => null,
-        };
+        return (string) (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE'));
     }
 
     private static function showHelp(): int
@@ -104,15 +107,15 @@ final class Installer
     /**
      * @param list<string> $arguments
      */
-    private static function team(array $arguments, ?string $binary): int
+    private static function native(array $arguments, ?string $binary, ?string $cwd = null): int
     {
-        $binary ??= (getenv('HOME') !== false && getenv('HOME') !== '' ? getenv('HOME') : getenv('USERPROFILE')) . '/.local/bin/ai-team';
+        $binary ??= self::home() . '/.local/bin/ai-team';
         $environment = [
             'AI_OLYMPUS_HOME' => getenv('AI_OLYMPUS_HOME'),
             'HOME' => getenv('HOME'),
             'USERPROFILE' => getenv('USERPROFILE'),
         ];
-        $process = new Process([$binary, ...$arguments], env: $environment, timeout: null);
+        $process = new Process([$binary, ...$arguments], cwd: $cwd, env: $environment, timeout: null);
         $status = $process->run();
         echo $process->getOutput();
         fwrite(STDERR, $process->getErrorOutput());

@@ -18,7 +18,7 @@ Use **AI Agent Memory** by default. See *Automatic AI Agent Memory* below for se
 - **Always git-ignored, never committed.** A read or a write fails safely when `git check-ignore` does not confirm that the path is ignored and untracked. The command exits `2` and writes nothing.
 - **The installer never creates, changes, or deletes it.** The database is user data, not package data. `install --prune` leaves it alone.
 - **It stores only solutions of resolved Critical or recurring Moderate code-review findings.** A finding below Moderate, a one-off Moderate, a proposal review, a standalone security audit, and an acceptance test never write an entry. `commands/_shared/orchestration/learning-promotion.inc` *The severity gate* owns which finding becomes an entry: a resolved Critical from its first occurrence, or a resolved Moderate that meets the existing recurrence threshold and window.
-- **Needs `ext-pdo_sqlite` with FTS5.** The package lists the extension under `suggest` in `composer.json` and does not require it. When it is missing, or when SQLite cannot open the file, every `memory` command exits `2` with a message that ends in *Continue without memory.* An agent never stops because the memory is unavailable.
+- **The Composer fallback uses the pinned Rust binary `ai-agent-memory olympus-store` with bundled SQLite and FTS5.** If the binary is missing or the database cannot be opened, the command exits `2` with a message that ends in *Continue without memory.* An agent never stops because the memory is unavailable.
 
 ### Entry fields (one short TL;DR per solution)
 

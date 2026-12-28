@@ -4,6 +4,10 @@ use std::{env, io, path::PathBuf, process::Command};
 const TOOLS: &[(&str, &str)] = &[
     ("ai-test-checks", "51ab6ef9f0be5402ef346f67f469688097ec6a9c"),
     (
+        "ai-agent-memory",
+        "1bed550232934c4b79078fdf9c803b690462d2b3",
+    ),
+    (
         "ai-agent-metrics",
         "f36a5e39d135f6ed04f93cd564e6534c26c0074e",
     ),
@@ -11,7 +15,7 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-agent-router",
         "c072375ed66ab0894ab9a78d626dec43a0d3e79e",
     ),
-    ("ai-team", "e75cb46f3d3ec3250c72a7aa17a1764d9272ea8d"),
+    ("ai-team", "24644a52de4a8b061c8f3f1378393b68a44ef925"),
     (
         "ai-agent-policy",
         "b5ef81940cd14a9c969748c1f29fb3226eb16117",
@@ -46,7 +50,12 @@ fn main() -> io::Result<()> {
         .join(".local");
     let offline = env::var("COMPOSER_DISABLE_NETWORK").is_ok_and(|s| s == "1");
     for &(name, revision) in TOOLS {
-        if tools_only && !matches!(name, "ai-team" | "ai-agent-metrics") {
+        if tools_only
+            && !matches!(
+                name,
+                "ai-team" | "ai-agent-metrics" | "ai-agent-memory" | "ai-agent-policy"
+            )
+        {
             continue;
         }
         let repository = match name {
@@ -54,7 +63,10 @@ fn main() -> io::Result<()> {
             _ => name,
         };
         // Keep this source build separate from the release managed by ai-team.
-        let install_root = if matches!(name, "ai-agent-metrics" | "ai-agent-router") {
+        let install_root = if matches!(
+            name,
+            "ai-agent-metrics" | "ai-agent-router" | "ai-agent-memory"
+        ) {
             local.join("share/ai-olympus")
         } else {
             local.clone()
