@@ -173,6 +173,7 @@ function readyToDeployRun(array $fixture, string $script, array $arguments, arra
     $packageDir = dirname(__DIR__, 2);
     $systemPath = getenv('PATH');
     $command = match ($script) {
+        READY_TO_DEPLOY_DRIVER => [getenv('HOME') . '/.local/bin/ai-team', 'mark-ready-to-deploy', $packageDir . '/skills'],
         READY_TO_DEPLOY_ASSIGN => [getenv('HOME') . '/.local/bin/ai-team', 'jira-assign', $packageDir . '/skills'],
         READY_TO_DEPLOY_TRANSITION, WAITING_FOR_AUTHOR_TRANSITION => [getenv('HOME') . '/.local/bin/ai-team', 'jira-transition', $script, $packageDir . '/skills'],
         default => [$packageDir . '/' . $script],
@@ -239,7 +240,7 @@ const READY_TO_DEPLOY_MERGED_SHA = '9999999999999999999999999999999999999999';
 
 function readyToDeployBlobSha(string $path, string $content): string
 {
-    return 'blob-' . md5($path . "\n" . $content);
+    return sha1($path . "\n" . $content);
 }
 
 /**
@@ -421,7 +422,7 @@ function readyToDeployClosingIssue(array $fixture): void
 }
 
 const READY_TO_DEPLOY_PR = 'https://github.com/acme/app/pull/12';
-const READY_TO_DEPLOY_DRIVER = 'skills/mark-ready-to-deploy/scripts/mark-ready-to-deploy.sh';
+const READY_TO_DEPLOY_DRIVER = 'mark-ready-to-deploy';
 const READY_TO_DEPLOY_TRANSITION = 'ready-to-deploy';
 const WAITING_FOR_AUTHOR_TRANSITION = 'waiting-for-author';
 const READY_TO_DEPLOY_ASSIGN = 'jira-assign';
@@ -1528,17 +1529,7 @@ test('a write that exits 0 but does not land is reported as not done', function 
     }
 });
 
-test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes to Bugsnag', function (): void {
-    $scripts = [READY_TO_DEPLOY_DRIVER];
-
-    foreach ($scripts as $script) {
-        $code = implode("\n", array_filter(explode("\n", packageSource($script)), static fn (string $line): bool => !str_starts_with(ltrim($line), '#')));
-
-        expect($code)->not->toMatch(
-            '/gh pr merge|gh pr ready|gh label create|gh workflow run|code-review-bugsnag|api\.bugsnag|artisan deploy|kubectl|--remove-assignee/',
-        );
-    }
-
+test('the readiness skill forbids merging, promoting a Draft, deploying, and writing to Bugsnag', function (): void {
     $skillLines = array_filter(
         explode("\n", packageSource('skills/mark-ready-to-deploy/SKILL.md')),
         static fn (string $line): bool => str_contains($line, 'gh pr merge') || str_contains($line, 'gh pr ready'),
@@ -1550,18 +1541,19 @@ test('no ready-to-deploy code path merges, promotes a Draft, deploys, or writes 
     ]);
 });
 
-test('the driver and assign helper delegate Jira checks to ai-team', function (): void {
-    expect(packageSource(READY_TO_DEPLOY_DRIVER))->toContain('jira-transition ready-to-deploy "$SKILLS_DIR" -- "$key"');
-    expect(packageSource(READY_TO_DEPLOY_DRIVER))->toContain('jira-assign "$SKILLS_DIR" "$key"');
+test('the installed readiness skill invokes the native driver with the current skill root', function (): void {
+    expect(packageSource('skills/mark-ready-to-deploy/SKILL.md'))
+        ->toContain('~/.local/bin/ai-team mark-ready-to-deploy <skills> <PR-URL>')
+        ->not->toContain('mark-ready-to-deploy.sh');
 });
 
-test('the driver delegates bot and operator identity to the same native guards as assignment', function (): void {
-    foreach ([READY_TO_DEPLOY_DRIVER] as $script) {
-        $source = packageSource($script);
+test('the driver refuses multiple labels before reading or writing any tracker', function (): void {
+    $fixture = readyToDeployFixture();
 
-        expect($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard bot "$AUTHOR"')
-            ->and($source)->toContain('"$HOME/.local/bin/ai-team" jira-guard operator "$AUTHOR"')
-            ->and($source)->not->toContain('== app/*')
-            ->and($source)->not->toContain('gh api user --jq');
+    try {
+        expect(readyToDeployRun($fixture, READY_TO_DEPLOY_DRIVER, [READY_TO_DEPLOY_PR, '--label', 'ready,release'])->getExitCode())->toBe(1)
+            ->and(file_get_contents($fixture['log']))->toBe('');
+    } finally {
+        installerRemoveDirectory($fixture['directory']);
     }
 });

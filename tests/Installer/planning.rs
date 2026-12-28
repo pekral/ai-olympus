@@ -4490,3 +4490,61 @@ fn tracker_links_use_the_installed_engine_and_preserve_incomplete_reads() {
     assert!(result.contains(r#""mentionedKeysComplete":false"#));
     assert!(result.contains(r#""mentionedKeys":["APP-3"]"#));
 }
+
+#[test]
+fn ready_driver_rejects_ambiguous_targets_before_any_lookup() {
+    let team = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    for options in [
+        vec!["--label", "ready,release"],
+        vec!["--label", ""],
+        vec!["--email", "user@example.invalid", "--use-confirmed-match"],
+        vec!["--jira-key", "../ABC-1"],
+    ] {
+        let out = Command::new(&team)
+            .args([
+                "mark-ready-to-deploy",
+                "skills",
+                "https://github.com/acme/app/pull/12",
+            ])
+            .args(options)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("user@example.invalid"));
+    }
+}
+
+#[test]
+fn ready_workflow_policy_requires_a_known_filter_before_labeling() {
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    for (workflow, expected) in [
+        ("on: push\npermissions:\n  issues: write", "clear"),
+        ("on:\n  issues:\n    types: [opened]", "clear"),
+        ("on: [issues, push]", "runs on every issue activity"),
+        ("on: *alias", "has a trigger the check cannot read"),
+        ("on: push\nenv:\n  FLAG: ready_to_deploy", "names the label"),
+        (
+            "on:\n  pull_request:\n    types: [unlabeled]",
+            "subscribes to label activity",
+        ),
+    ] {
+        let mut cmd = Command::new(&policy)
+            .args(["workflow-label", "--", "ready to deploy"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        cmd.stdin
+            .take()
+            .unwrap()
+            .write_all(workflow.as_bytes())
+            .unwrap();
+        let out = cmd.wait_with_output().unwrap();
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
+    }
+}
