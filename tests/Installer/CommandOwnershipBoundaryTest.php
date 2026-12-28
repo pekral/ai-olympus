@@ -157,7 +157,7 @@ test('the merge uses the loaded delivery parser and adapter after API access ver
     expect($section)->toContain('Reuse the successful API access result')
         ->toContain('~/.local/bin/ai-review-engine security-delivery')
         ->toContain('~/.local/bin/ai-review-engine extract-findings')
-        ->toContain('<skills>/_shared/cr-header.sh')
-        ->toContain('take `delivered_sha` from the `revision` value they print.')
+        ->toContain('~/.local/bin/ai-review-engine review-meta review')
+        ->toContain('take `delivered_sha` from its `revision` value.')
         ->toContain('A missing helper, unreadable report, or failed operation blocks the merge.');
 });

@@ -288,7 +288,7 @@ test(
     ],
     'the record line withholds at merge time' => [
         'skills/merge-github-pr/references/trusted-record-parser.md',
-        '1. The output of the trusted `<skills>/_shared/cr-header.sh --report <loader-file>` carries no `Review independence:`'
+        '1. The output of the trusted `~/.local/bin/ai-review-engine trusted-report body <loader-file>` carries no `Review independence:`'
         . ' header line, bold or not, with any value.',
     ],
     'the trusted check' => [

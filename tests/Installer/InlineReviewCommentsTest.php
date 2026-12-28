@@ -528,23 +528,19 @@ test('the inline comment template is gone and the review body template owns the 
 });
 
 test('the readers share native review selection and metadata handling', function (): void {
-    $header = inlineReviewSource('skills/_shared/cr-header.sh');
     $readers = [
         'commands/_shared/review-carry-forward.sh',
         'commands/_shared/code-review-github/post-inline-review.sh',
     ];
 
-    expect($header)->toContain('ai-review-engine" trusted-report body')
-        ->and($header)->toContain('cr_review_meta_wrap() {')
-        ->and($header)->toContain('cr_review_meta_unwrap() {')
-        ->and(inlineReviewSource($readers[0]))->toContain('trusted-report newest')
-        ->and(inlineReviewSource($readers[1]))->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md"');
+    expect(inlineReviewSource($readers[0]))->toContain('trusted-report newest', '"$EXTRACT" review-meta')
+        ->and(inlineReviewSource($readers[1]))->toContain('"$ENGINE" header-lines focused', '"$ENGINE" review-meta wrap <"$TMP_ROOT/meta.md"');
 
     foreach ($readers as $script) {
         expect(inlineReviewSource($script))->not->toContain('include "review-trust"; [(.comments // [])[] | select(trusted_review)]');
     }
 
-    // The hidden record is encoded by cr-header.sh only. The one `&amp;` of the publisher is the visible encoder `inert`,
+    // The hidden record is encoded by the review engine. The one `&amp;` of the publisher is the visible encoder `inert`,
     // which never touches the record.
     $publisher = inlineReviewSource($readers[1]);
 
@@ -553,5 +549,5 @@ test('the readers share native review selection and metadata handling', function
         ->and($publisher)->toContain('def inert_text: gsub("&"; "&amp;")')
         ->and($publisher)->toContain('def inert: printable')
         ->and($publisher)->toContain('.out += (if .inside then "</code>" else "<code>" end)')
-        ->and($publisher)->toContain('cr_review_meta_wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"');
+        ->and($publisher)->toContain('"$ENGINE" review-meta wrap <"$TMP_ROOT/meta.md" >"$TMP_ROOT/meta.wrapped"');
 });

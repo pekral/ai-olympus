@@ -63,7 +63,7 @@ test('a same-head reassessment uses the new round and assignment without discard
 test('krang decides a round head is already published from GitHub and the ledger, never from the brief (issue #606, review round 2)', function (): void {
     expect(publishInLastRoundSection())
         ->toContain('It reads two pieces of evidence and never the brief:')
-        ->toContain('reads the newest trusted report with `<skills>/_shared/cr-header.sh --report <that file>`')
+        ->toContain('reads the newest trusted report with `~/.local/bin/ai-review-engine trusted-report body <that file>`')
         ->toContain('its header block carries exactly one `**Reviewed revision:**` line whose value is the round head.')
         ->toContain('carries an `external-write` line of `april` whose target is the same review of this pull request (`#pullrequestreview-`)')
         ->toContain('A `### april — CR published` section of the brief is a report a person reads and never this evidence.');

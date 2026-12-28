@@ -8,8 +8,8 @@ test('merge verification reuses API access and the loaded parser without copying
     expect($owner)->toContain('permissions.push: true')
         ->toContain('Reuse the successful repository API result')
         ->toContain('"<skills>/code-review-github/scripts/load-issue.sh" "<PR-URL>"')
-        ->toContain('"<skills>/_shared/cr-header.sh" --focused-marker "<loader-file>"')
-        ->toContain('"<skills>/_shared/cr-header.sh" --report "<loader-file>"')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" trusted-report focused "<loader-file>"')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" trusted-report body "<loader-file>"')
         ->toContain('A failed loader gives no document.')
         ->toContain('every non-zero exit stops work on that repository.');
 });

@@ -187,11 +187,11 @@ test('the guard recognises a bare command and lets the path forms of the package
     expect(preg_match($command, 'git show "${TIP:?}:commands/_shared/read-manifest.sh"'))->toBe(0);
     expect(preg_match($command, 'commands/_shared/read-manifest.sh skills/_shared/cr-header.sh'))->toBe(0);
     expect(preg_match($command, 'commands/_shared/krang-workflow.inc'))->toBe(0);
-    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/cr-header.sh --report <file>'))->toBe(1);
+    expect(preg_match($command, 'AUDIT_TRAIL_FILE=<abs .audit path> skills/_shared/check-pr-body.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'bash skills/_shared/check-pr-body.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'x=$(skills/_shared/state-path.sh --key a)'))->toBe(1);
     expect(preg_match($command, '<skills>/_shared/check-pr-body.sh --file <file>'))->toBe(0);
-    expect(preg_match($command, '<clone>/skills/_shared/cr-header.sh --report <file>'))->toBe(0);
+    expect(preg_match($command, '<clone>/skills/_shared/check-pr-body.sh --file <file>'))->toBe(0);
     expect(preg_match($command, 'git show "${TIP:?}:skills/_shared/verify-installed-copy.sh"'))->toBe(0);
     expect(preg_match($command, 'skills/_shared/cr-header.sh skills/_shared/review-trust.jq'))->toBe(0);
 });
