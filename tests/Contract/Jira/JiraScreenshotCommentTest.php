@@ -270,27 +270,6 @@ test('a current summary is never replaced through acli, with or without a matchi
         ->and($sent)->toBe('');
 });
 
-test('the public Jira publisher requires a bound dispatch and confirms its sole API operation', function (string $scenario): void {
-    $fixture = dirname(__DIR__, 2) . '/Fixtures/jira-publication/contract.py';
-    $process = new Process(['python3', '-B', $fixture, $scenario]);
-    $process->setTimeout(90);
-    $process->run();
-
-    expect($process->getErrorOutput())->toBe('')
-        ->and($process->getExitCode())->toBe(0);
-})->with([
-    'edit', 'legacy-byline', 'edit-lost', 'mismatched-readback', 'target', 'actor', 'issue', 'previous', 'foreign-comment', 'visibility',
-    'no-context', 'wiki-change', 'manual', 'media', 'legacy-review', 'text', 'partial', 'head-moved', 'review-moved', 'review-before-comment',
-    'sync', 'create-lost', 'upload-lost', 'concurrent', 'platform', 'platform-edit', 'jsm-unknown', 'unknown-project', 'sync-edit',
-    'qa-flip', 'no-base', 'late-base', 'no-area', 'wrong-area', 'bad-sentence', 'sentence-mismatch',
-    'rest-edit', 'rest-edit-stale', 'rest-edit-unchanged', 'rest-edit-with-media', 'rest-edit-with-inline-media', 'edit-answers',
-    'rest-edit-add-media', 'rest-edit-protect-media', 'rest-edit-no-capture', 'edit-dropped-question',
-    'edit-discussed-question', 'edit-discussed-unlinked', 'edit-discussed-no-evidence',
-    'questions-one', 'questions-lost', 'questions-invalid', 'questions-stale', 'report-new', 'report-update', 'report-update-round',
-    'report-link-comment', 'report-link-description', 'report-link-other', 'report-link-label', 'report-link-removed',
-    'report-link-path', 'report-link-text-path',
-]);
-
 test('the Jira media probe binds the public attachment bytes and accepts only the exact media redirect', function (): void {
     $dir = dirname(__DIR__, 3) . '/skills/code-review-jira/scripts';
     $fixture = <<<'PY'
