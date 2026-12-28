@@ -2576,6 +2576,19 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
     let decimal_pair = analyze(&["--threshold", "2", "--window-days", "90"]);
     assert!(decimal_pair.contains(r#""prs":2"#), "{decimal_pair}");
     assert_eq!(fs::read_to_string(&store).unwrap(), decimals);
+    // Two spellings of a single PR must never trigger the two-PR threshold.
+    for (second, expected) in [
+        ("18446744073709551615.0", false),
+        ("18446744073709551614.0", true),
+    ] {
+        let large = integers
+            .replace(r#""pr":7,"#, r#""pr":18446744073709551615,"#)
+            .replace(r#""pr":8,"#, &format!(r#""pr":{second},"#));
+        fs::write(&store, &large).unwrap();
+        let report = analyze(&["--threshold", "2", "--window-days", "90"]);
+        assert_eq!(report.contains(r#""prs":2"#), expected, "{report}");
+        assert_eq!(fs::read_to_string(&store).unwrap(), large);
+    }
     fs::write(&store, "invalid").unwrap();
     assert_eq!(run().status.code(), Some(3));
     assert_eq!(fs::read_to_string(&store).unwrap(), "invalid");
