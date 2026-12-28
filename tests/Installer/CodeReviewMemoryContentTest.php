@@ -17,7 +17,7 @@ test('krang keeps Critical remediation reads separate from prevention and never 
         ->and($krang)->toContain('run *Critical-finding memory read* when a Critical one is open, then dispatch `donatello`')
         ->and($krang)->not->toContain('read the **full** file here');
     expect($procedure)->toContain(
-        '<commands>/_shared/memory-read.sh read --phase critical --key r<n> --brief "$BRIEF" --role <the role of the fixing agent> '
+        '~/.local/bin/ai-team memory-read <commands>/_shared read --phase critical --key r<n> --brief "$BRIEF" --role <the role of the fixing agent> '
         . '--path \'<p>\'… --symbol \'<s>\'… [--category <category> --cause-key <cause_key>] [--limit <gate.budget.max_items>]',
     )
         ->and($procedure)->toContain('under Codex the run directory is `.codex/run`.')
@@ -73,9 +73,9 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         ->and($memory)->toContain('at least 60 days')
         ->and($memory)->toContain('without an `added` date is not inferred to be stale')
         ->and($memory)->toContain('candidate query, deduplication, or context pack never implies use')
-        ->and($preventive)->toContain('memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>')
+        ->and($preventive)->toContain('~/.local/bin/ai-team memory-read <commands>/_shared offer --phase <phase> --brief "$BRIEF" --role <role>')
         ->and($preventive)->toContain('memory stats --use <slug>…')
-        ->and($critical)->toContain('memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>')
+        ->and($critical)->toContain('~/.local/bin/ai-team memory-read <commands>/_shared offer --phase critical --key r<n> --brief "$BRIEF" --role <role>')
         ->and($critical)->toContain('memory stats --use <slug>…')
         ->and($preventive)->toContain('Source slugs: <id>, …')
         ->and($critical)->toContain('Source slugs: <id>, …')
@@ -89,7 +89,7 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         ->and($critical)->toContain('names a displayed source slug with concrete evidence')
         ->and($preventive)->toContain(
             'After the recipient accepts the non-empty slice, `krang` records exactly its displayed source slugs with '
-            . '`<commands>/_shared/memory-read.sh offer --phase <phase> --brief "$BRIEF" --role <role>`; '
+            . '`~/.local/bin/ai-team memory-read <commands>/_shared offer --phase <phase> --brief "$BRIEF" --role <role>`; '
             . 'a failed metrics write is a `note` and never changes the dispatch.',
         )
         ->and($preventive)->toContain(
@@ -98,7 +98,7 @@ test('memory telemetry binds each command to delivery or acknowledged use (issue
         )
         ->and($critical)->toContain(
             'After the recipient accepts the non-empty slice, record exactly its displayed source slugs with '
-            . '`<commands>/_shared/memory-read.sh offer --phase critical --key r<n> --brief "$BRIEF" --role <role>`; '
+            . '`~/.local/bin/ai-team memory-read <commands>/_shared offer --phase critical --key r<n> --brief "$BRIEF" --role <role>`; '
             . 'a failed metrics write is a `note` and never changes remediation.',
         )
         ->and($critical)->toContain(
@@ -429,16 +429,16 @@ test('the memory search is one recorded command, and a dispatch that needs it is
         ->and($memory)->toContain('5. **The maintainer sees every search of the run.**')
         ->and($preventive)->toContain('`<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
         ->and($preventive)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"` refuses to issue the dispatch ID')
-        ->and($critical)->toContain('`<commands>/_shared/memory-read.sh require --phase critical --key r<n> --brief "$BRIEF"')
+        ->and($critical)->toContain('`~/.local/bin/ai-team memory-read <commands>/_shared require --phase critical --key r<n> --brief "$BRIEF"')
         ->and($critical)->toContain('never dispatch before the check passes')
         ->and($handoff)->toContain('first run the *Preventive memory read* for `donatello`')
         ->and($handoff)->toContain('`~/.local/bin/ai-team implementation-handoff <commands>/_shared new-dispatch "$BRIEF"`, which refuses to issue an ID until that search has a record')
         ->and($krang)->toContain('then `<commands>/_shared/review-dispatch.sh --require-memory "$BRIEF" round1 <run|skip>`')
-        ->and($krang)->toContain('`<commands>/_shared/memory-read.sh` (the two memory reads below and their `report`;')
+        ->and($krang)->toContain('`~/.local/bin/ai-team memory-read <commands>/_shared` (the two memory reads below and their `report`;')
         ->and($krang)->toContain('<tested> "$BRIEF" <loop state>`; exit `3` names a missing memory search: run it, recorded as late, then verify again.')
         ->and($krang)->toContain('it writes only `${BRIEF%.md}.memory-read*`, its audit line, and through `offer` the memory offer statistics)')
         ->and($krang)->toContain(
-            '- **Memory searches:** the output of `<commands>/_shared/memory-read.sh report --brief "$BRIEF"`, read before *Run cleanup*',
+            '- **Memory searches:** the output of `~/.local/bin/ai-team memory-read <commands>/_shared report --brief "$BRIEF"`, read before *Run cleanup*',
         )
         ->and($krang)->toContain(
             '`find "${BRIEF%/*}" -maxdepth 1 -type f \\( -path "${BRIEF%.md}.memory-read*" -o -path "${BRIEF%.md}.view-*" \\) -delete`',
@@ -449,39 +449,35 @@ test('the memory search is one recorded command, and a dispatch that needs it is
 test('the memory search runs from the installed command on both platforms with the run directory of the brief (issue #940)', function (): void {
     $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
     $codex = codeReviewMemoryFile('codex/agents/krang.toml');
-    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
 
     expect($memory)->toContain('it calls `composer olympus --`')
         ->and($memory)->toContain('takes the run directory and the database from the path of the brief (`.claude/run`, or `.codex/run` under Codex)')
-        ->and($codex)->toContain('`memory-read.sh`')
+        ->and($codex)->toContain('`~/.local/bin/ai-team memory-read .codex/commands/_shared`')
         ->and($codex)->toContain('`~/.local/bin/ai-team check-handoff .codex/commands/_shared`')
         ->and($codex)->toContain(
-            '`memory-read.sh` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
+            '`~/.local/bin/ai-team memory-read .codex/commands/_shared` takes the run directory from the path of the brief, so `.codex/run/<slug>.md` reads the database in `.codex/run`',
         )
-        ->and($codex)->toContain('`memory-read.sh` reads the dispatch ledger `.codex/run/<slug>.dispatches` beside the brief to mark a late search')
-        ->and($helper)->toContain('exec "$HOME/.local/bin/ai-team" memory-read "$HERE" "$@"')
-        ->and($helper)->toContain('composer olympus --')
-        ->and($helper)->not->toContain('memory add');
+        ->and($codex)->toContain('`~/.local/bin/ai-team memory-read .codex/commands/_shared` reads the dispatch ledger `.codex/run/<slug>.dispatches` beside the brief to mark a late search')
+        ->and($memory)->toContain('~/.local/bin/ai-team memory-read <commands>/_shared');
 });
 
 test('the memory read stays advisory: every failure is a recorded status, never a stop (issue #940)', function (): void {
-    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
 
-    expect($helper)->toContain('status: matched | none | unavailable | usage | pack-failed | no-terms')
-        ->and($helper)->toContain('match are each recorded as the `status` of the record and never stop the run. `read` exits 0 for all of them.');
+    expect($memory)->toContain('The status is `matched`, `none`, `unavailable`, `usage`, `pack-failed`, or `no-terms`')
+        ->and($memory)->toContain('`read` exits `0` for each of them');
 });
 
 test('the mandatory round check and the run report carry the memory searches, and their self-tests prove it (issue #940)', function (): void {
     $dispatch = codeReviewMemoryFile('commands/_shared/review-dispatch.sh');
-    $helper = codeReviewMemoryFile('commands/_shared/memory-read.sh');
+
+    $memory = codeReviewMemoryFile('rules/compound-engineering/memory.md');
 
     expect($dispatch)->toContain('"$TEAM" review-evidence "$HERE" verify-heads "$@"')
         ->and($dispatch)->toContain('a loop state that an earlier run left behind owes no search of this run')
         ->and($dispatch)->toContain('"$TEAM" review-evidence "$HERE" require-memory "$@"')
-        ->and($helper)->toContain('a search after its dispatch is recorded late, noted, and never offered')
+        ->and($memory)->toContain('no offer is recorded for it')
         ->and($dispatch)->toContain('if [[ $# == 8 && "$1" == --verify-heads ]]')
         ->and($dispatch)->toContain('a round is accepted only with the memory searches of the first round and of the last Critical fix')
-        ->and($helper)->toContain('the report names each search with its role, paths, and offered slugs or none matched')
-        ->and($helper)->toContain('the report of a run with no search says so')
-        ->and($helper)->toContain('if [[ "$1" -eq 0 ]]; then printf \'ok    %s\n\' "$CHECK_NAME"');
+        ->and($memory)->toContain('prints one line for each search of the record');
 });

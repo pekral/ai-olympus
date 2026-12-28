@@ -9,9 +9,9 @@ const TOOLS: &[(&str, &str)] = &[
     ),
     (
         "ai-agent-router",
-        "b3d6abc9e7fe8aeeeb270362a93d631ecc5a4846",
+        "c072375ed66ab0894ab9a78d626dec43a0d3e79e",
     ),
-    ("ai-team", "8e42174d88175bb9e6bc59b48be4f85558d39af7"),
+    ("ai-team", "e75cb46f3d3ec3250c72a7aa17a1764d9272ea8d"),
     (
         "ai-agent-policy",
         "b5ef81940cd14a9c969748c1f29fb3226eb16117",
