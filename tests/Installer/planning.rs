@@ -2566,6 +2566,16 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
     assert!(repeated.contains("\"processed\":0"));
     assert!(repeated.contains("\"recurrences\":[]"));
     assert_eq!(fs::read(&state).unwrap(), previous);
+    // The extractor also accepts positive whole numbers in decimal notation.
+    let integers = fs::read_to_string(&store).unwrap();
+    let decimals = integers
+        .replace(r#""pr":7,"#, r#""pr":7.0,"#)
+        .replace(r#""pr":8,"#, r#""pr":8.0,"#);
+    assert!(decimals.contains(r#""pr":7.0,"#) && decimals.contains(r#""pr":8.0,"#));
+    fs::write(&store, &decimals).unwrap();
+    let decimal_pair = analyze(&["--threshold", "2", "--window-days", "90"]);
+    assert!(decimal_pair.contains(r#""prs":2"#), "{decimal_pair}");
+    assert_eq!(fs::read_to_string(&store).unwrap(), decimals);
     fs::write(&store, "invalid").unwrap();
     assert_eq!(run().status.code(), Some(3));
     assert_eq!(fs::read_to_string(&store).unwrap(), "invalid");
