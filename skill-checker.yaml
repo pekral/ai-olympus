@@ -29,7 +29,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/feedback-loop.sh
     line: 184
-    fingerprint: 6e55a3b3ad4e9add7d5b534815ee2c9b62914e3f03b19e168f291b775cf539e8
+    fingerprint: caca6feb5a4aef734aef3db02184dfce210150792fac02ad07c93b2f71a3223e
     reason: "The analyze command creates a private .analyze.XXXXXX directory on the destination filesystem. The quoted EXIT trap removes that directory alone."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
@@ -544,7 +544,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
     line: 1
-    fingerprint: e25e5755500bbdd50a6f2cd7a138890302fb5a8e0a5f8eac0b418fbcfdcbaaae
+    fingerprint: 7279f999af570724bf827b71f4da297690e1d04347d9544377ebc621a0a75717
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/git/pull-requests.md
@@ -694,37 +694,37 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 17ee4204c03b925ae7a56bebb7f510d0df95a926d6ce7405a623a619191c1d6f
+    fingerprint: 6f730fda133d752f5a132a4ba081061a9dd2a7f92d1899ccd4ae91f626272362
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 3e1d93a1f868d8fbc0d63abdb1f695413db8e2f3535c24b475cf133ca90bd4ec
+    fingerprint: 8b4deac766285b5a78dd5d73498e465921e380f1d29354225e3212dfbfa3770e
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 103
-    fingerprint: 5f86e7986d43395c4b6e0cfe426a0255827e7ceb74533eae408c9f2a1da61a55
+    fingerprint: c5e0caa0a687f06ab492bc0855c3b3756c5cb65d2af365985a38d00d0f88f329
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: 4a7fb9dcd8302b0c8ba6b48914238af02e2fea73fffb6980267ba14964c3db35
+    fingerprint: 01068dae1d3c7b728d66ede041e0597fc648c1971260dd0c1a767a67638144af
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: 94bf4a6b302d193a2e92fa690dba6fbba0c923e9ef9cdf743ecbcd7787c3f153
+    fingerprint: 7755a1b1b5807d577e9085ee8133d9f99badc47747857a8bd153cf52ea74f027
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 104
-    fingerprint: bbcc432d0836361a4b420a27c059e0bae19e1c71f4d77ea5dbf5167a53b73352
+    fingerprint: c2b4e6fa2ee28712c66b4328bb18ce324d4da503b2dae7b7cfd9403201192f2e
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
     line: 124
-    fingerprint: 11caf3de55634e99e2aadb7a1fed52ca483b117c442e2c887041b8aa33f78317
+    fingerprint: 38a92c4bccc9a197f719bf3e8be2a260a484a23c16e791ede632bda2ab3720e4
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/git/pull-requests.md
@@ -754,7 +754,7 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/code-review/references/learning-promotion.md
     line: 82
-    fingerprint: 450d4a7ff95c22e497da224b85297d1a872a2a4cf0981d9b298c9513c4eafdc9
+    fingerprint: a2fa8a86bd98ea7a7b7c9787f56deaab2507b109b6bed0da8681a8ca5aae9036
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
@@ -912,24 +912,14 @@ suppress:
     fingerprint: c7816dcf78376a8a5072b8f7f9f9f2bc268eb44c5fb8b34a9a8aca9b3a645d0b
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/collect-findings.sh
-    line: 122
-    fingerprint: d546ffb9b27c50290e298cc3d3f573cb37f12015dbee4bd7c81a01b28cc968d5
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/collect-findings.sh
-    line: 208
-    fingerprint: d9ad47e2cc26fe54462e2df5113d6d95ce6a8e8c90795191c19e0fcb5638131f
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: commands/_shared/feedback-loop.sh
     line: 223
-    fingerprint: 6f501d3b91237316616e7318ee4877c9ebdbe3cbca9e5187202743e3a4228de9
+    fingerprint: 9359f12f44acbac798a49b11da5188766250ca9fac4cd57881a6af3cf24f9fd0
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/feedback-loop.sh
     line: 243
-    fingerprint: 5c0a6968a0fb152e1bac31f718b4add795b0416b6a271d7b43d9b65f70e4d85f
+    fingerprint: ddd8ff3b942b13ccfb2e03dcf9e47982fa9fca421ecfcf1512bfdc9c33e3e4a1
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/gate-lock.sh
@@ -944,22 +934,22 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 247
-    fingerprint: 5c8fc40906cad4444c4088242f6d843ffaae0e4669e13a42d5c336d267f44901
+    fingerprint: 73812c0e2c680843605d94b9b623f18281eb0558b6bfaf7c2654c7ed363b562e
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 614
-    fingerprint: 199eed51b94b548e1e55fa4949d3cb466352afe3d8a94995216335a1f6c1cbc1
+    fingerprint: ae3d156227f0b379c752e0fae95853981b51307682de378892d68cb8c917e20f
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
     line: 377
-    fingerprint: da86d394dc54eeca88cf10ef0b9bd2c45ca2ac5fa979ea460be51d2fb691ee0a
+    fingerprint: 1f2b1b95f0c222cdfe40bbffddc38922d79d72fa7264e86683350c13934a9cec
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/propose-prevention.sh
     line: 511
-    fingerprint: 0455c9d93d74f7d7f15c586862faa8d076c2a1b81002baf18bf92124063fe0f3
+    fingerprint: 196dd204e73d2a36956ac4d965a21363ab1efe4c8e728fbd16ebb11ced998a02
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
@@ -1005,16 +995,6 @@ suppress:
     path: commands/_shared/verify-gate.sh
     line: 164
     fingerprint: b6226e00a4b56719eb21e313652b16cd9c041dd01eeaee4c8fe4c0a609833f8c
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/analyze-recurrence.sh
-    line: 350
-    fingerprint: 0f002c4984c1fb0f2cfbde783cf5356faabf31127919e71c58a2aedcd3aada04
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/analyze-recurrence.sh
-    line: 376
-    fingerprint: 436f5f8a323a4f87b3d3b28aa44621a47ef978f5981e99c83a83d6e860203da8
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/branch-worktree.sh
@@ -1092,19 +1072,14 @@ suppress:
     fingerprint: 6e02df9ebc58b3db96e11f6aace02b121784a347c9a5216800daf6862d47d319
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEST_DATA
-    path: commands/_shared/collect-findings.sh
-    line: 279
-    fingerprint: a7180504f688a9d912f9a97deea7b216545b366f21c450d8f2a80e738e4d24b7
-    reason: "Self-test payload, kept as data."
-  - id: SEC_TEST_DATA
     path: commands/_shared/feedback-loop.sh
     line: 323
-    fingerprint: 84a8dc452f3141c1075c0a41138ccc53b8c7cbad6193619953c2c102e1efe83f
+    fingerprint: 0b18d587c0a018fe116455aaa6a3aa3795176c9f00ab5229733c474d7ae2baf0
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/propose-prevention.sh
     line: 818
-    fingerprint: 2da14519d5cffe78d7f0f7f7b189a20f12f39b9b9c2267d07cd357e7a928cb3b
+    fingerprint: 7715fe0e8929bf5f638c5e1d6b38fa168cc8290fc8be5dea7fd144e184e534f6
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
@@ -1120,11 +1095,6 @@ suppress:
     path: commands/_shared/run-validation.sh
     line: 511
     fingerprint: b90fa0e0a5e050072bfb21afdab392fcacb7e1c79c7be7de4ec75d7acd45aa60
-    reason: "Self-test payload, kept as data."
-  - id: SEC_TEST_DATA
-    path: skills/_shared/analyze-recurrence.sh
-    line: 758
-    fingerprint: bda3eee80841d52a1f78a1fb1dba1f105d2f0b8694038b8874d62c1d09d6260e
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh

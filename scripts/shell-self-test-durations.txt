@@ -40,7 +40,6 @@
 22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
 21 commands/_shared/review-carry-forward.sh header
 19 skills/_shared/check-pr-body.sh
-16 skills/_shared/analyze-recurrence.sh
 15 commands/_shared/propose-prevention.sh
 13 commands/_shared/verify-gate.sh
 11 commands/_shared/browser-drive.sh
@@ -51,7 +50,6 @@
 8 commands/_shared/audit-trail.sh
 8 commands/_shared/run-gate.sh manifest
 6 skills/github-issue-triage/scripts/assign-priorities.sh
-5 commands/_shared/collect-findings.sh
 5 skills/_shared/quiet-run-check.sh
 4 commands/_shared/memory-read.sh
 4 skills/_shared/branch-worktree.sh

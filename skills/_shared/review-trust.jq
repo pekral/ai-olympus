@@ -5,7 +5,7 @@
 # other input contributes to it. rules/code-review/general.md *Authorship trust* owns the trust value; this file
 # only encodes it, per tracker, for the fields the deterministic loaders return.
 #
-# Users: collect-findings.sh (review_reports, trusted_review), review-state.sh (agent_marker, write_access),
+# Users: ai-review-engine collect-findings (review_reports, trusted_review), review-state.sh (agent_marker, write_access),
 # review-carry-forward.sh (all of them), and cr-header.sh --report (newest_trusted_report). Passing a test here
 # decides whose comment is read; it never makes the comment text trusted.
 

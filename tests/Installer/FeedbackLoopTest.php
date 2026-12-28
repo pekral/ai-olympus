@@ -90,8 +90,8 @@ test('the loop script reuses the earlier scripts, reads no network of its own, a
     expect($script)
         ->toContain('gh repo view "$owner/$name" --json nameWithOwner')
         ->toContain('"$SKILL_ROOT/_shared/extract-findings.sh" --repo "$CANONICAL_REPO" --pr "$PR_NUMBER" --input "$INPUT" --store "$DIR/$STORE_NAME"')
-        ->toContain('"$HERE/collect-findings.sh" --pr-url "https://github.com/$CANONICAL_REPO/pull/$PR_NUMBER" --store "$DIR/$STORE_NAME"')
-        ->toContain('"$SKILL_ROOT/_shared/analyze-recurrence.sh" --store "$dir/merged.jsonl" --state "$dir/state.json"')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" collect-findings "$SKILL_ROOT" --pr-url "https://github.com/$CANONICAL_REPO/pull/$PR_NUMBER" --store "$DIR/$STORE_NAME"')
+        ->toContain('"$HOME/.local/bin/ai-review-engine" recurrence "$SKILL_ROOT" --store "$dir/merged.jsonl" --state "$dir/state.json"')
         ->toContain('"$HERE/propose-prevention.sh" --find --key "$key" --results "$tmp/results.json"')
         ->toContain('gh api -X GET search/issues --paginate');
 
