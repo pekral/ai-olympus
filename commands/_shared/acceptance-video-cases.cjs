@@ -1,6 +1,6 @@
 'use strict';
 
-// Invoked once by browser-drive.sh --self-test. Fake bytes exercise storage, never playback.
+// Invoked by the installed command integration tests. Fake bytes exercise storage, never playback.
 const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -134,7 +134,7 @@ test('the scan proves every acceptance scenario of the weakening check in its se
         'scan: a binary diff of a test-side path is incomplete',
         'scan: a path with a control character is incomplete',
         'scan: a git error is incomplete, never clean',
-        'scan: a jq error is incomplete, never clean',
+        'scan: a malformed manifest is incomplete, never clean',
     ] as $label) {
         expect($script)->toContain('\'' . $label . '\'');
     }
@@ -184,7 +184,7 @@ test('the scan reads the one test definition of the classifier from the trusted 
     expect($script)->toContain('"$HOME/.local/bin/ai-team" vocabulary TEST_RE')
         ->and($script)->toContain('\'scan --without-review: the shared shapes complete with candidates\'')
         ->and(str_contains($script, 'TI_TEST_SIDE_RE'))->toBeFalse()
-        ->and($script)->toContain('"$(ti_lower "$1")" =~ $FORMAT_RE ]]')
+        ->and($script)->toContain('"$checker" olympus-scan "$@"')
         ->and($script)->toContain('never documentation')
         ->and($script)->toContain('\'scan: a stop before the verdict exits 7\'')
         ->and((new \Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'vocabulary', 'TEST_RE']))->mustRun()->getOutput())->toContain('(^|/)test[^/]*\.txt$|(^|/)conftest\.py$')
