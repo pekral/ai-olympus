@@ -145,20 +145,6 @@ test('the markers that scripts read stay in the templates that carry them', func
     expect($read('skills/security-threat-analysis/templates/remediation-plan-issue.md'))->toContain('- [ ] [Critical]');
 });
 
-test('the prevention proposal template lists the headings the proposal script renders', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $template = (string) file_get_contents($packageDir . '/skills/code-review/templates/prevention-proposal.md');
-    $script = (string) file_get_contents($packageDir . '/commands/_shared/propose-prevention.sh');
-
-    preg_match_all('/^#{2,3} .+$/m', $template, $headings);
-
-    expect($headings[0])->not->toBe([]);
-
-    foreach ($headings[0] as $heading) {
-        expect($script)->toContain('"' . $heading . '"');
-    }
-});
-
 test('a skill points to the template of an output and does not describe its shape again', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $read = static fn (string $path): string => (string) file_get_contents($packageDir . '/' . $path);

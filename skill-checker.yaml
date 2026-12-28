@@ -344,7 +344,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
     line: 0
-    fingerprint: 8deb9ce26c31a566d1788f0d02830b9ff24ad7c1c3ed3a81797906cb1a721423
+    fingerprint: b96b97987e1a5e0dcb7680785aee4586eb0249293405ba1fb43932cf3301f932
     reason: "The tracker links to review rounds. Only a review that records a finding needs the feedback procedure."
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
@@ -734,7 +734,7 @@ suppress:
   - id: REF_DYNAMIC
     path: skills/code-review/references/learning-promotion.md
     line: 82
-    fingerprint: 3d9eac64df36246f83ab18dc9ce3bbdd7ba82abbd9cdf30a071185f5eee45c1a
+    fingerprint: 6b235721e1e1b2a2055ff072408df85cc69ab076bbd6f756903c375b086f185a
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: skills/code-review/templates/review-output.md
@@ -854,22 +854,12 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 247
-    fingerprint: 8de9227445186d2b7ff23de3a605287d7f21cd1f2397ec4ac069f83f4c504e3e
+    fingerprint: 2fb6e63a81bf2d76ad92fd0be2e1e6712593c2231fffb7866c58fec0ca3371d5
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh
     line: 614
-    fingerprint: 30303bda222488831d70873e76ad14f29627d1a5bc9a2840c80eeaa2aebb6e0c
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/propose-prevention.sh
-    line: 377
-    fingerprint: 8330be05b17934f658e27220412e50b6ded9051fe263f02a341d8e9cda2a6e6d
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/propose-prevention.sh
-    line: 511
-    fingerprint: 1a0689ee00a22305782b7223322ccc89f95adbab7f4ff6d96a6e8bf92b5c7638
+    fingerprint: deb8c1d90df7dd6ffa9317485ddeadf5e19881d00516cf14389ae2470689aaf9
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/review-carry-forward.sh
@@ -931,11 +921,6 @@ suppress:
     line: 1032
     fingerprint: 6e02df9ebc58b3db96e11f6aace02b121784a347c9a5216800daf6862d47d319
     reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEST_DATA
-    path: commands/_shared/propose-prevention.sh
-    line: 818
-    fingerprint: fbda60cce4db0bcac42669b29daca5b69ad2b44c8244ab6de5c716958fde299f
-    reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/review-state.sh
     line: 3609
