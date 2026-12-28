@@ -5100,3 +5100,100 @@ fn github_skill_retains_review_authorship_and_marks_partial_reads() {
     jq.stdin.take().unwrap().write_all(&out.stdout).unwrap();
     assert!(jq.wait().unwrap().success());
 }
+
+#[cfg(unix)]
+#[test]
+fn jira_loader_preserves_account_ids_and_checks_history_before_trusting_mentions() {
+    let dir = Project(std::env::temp_dir().join(format!("jira-loader-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let stub = dir.0.join("stub.rs");
+    fs::write(&stub,r##"fn main() {
+        let args=std::env::args().skip(1).collect::<Vec<_>>();
+        let data=match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice(){
+          ["jira","auth","status"]=>"Site: example.atlassian.net\nEmail: operator@example.test",
+          ["jira","workitem","view","TEST-1","--fields","*all","--json"]=>r#"{"id":"10001","key":"TEST-1","fields":{"comment":{"total":1,"comments":[{"id":"1","author":{"accountId":"author"},"body":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"recipient","text":"@Alex"}}]}]}}]}}}"#,
+          ["jira","workitem","comment","list","--key","TEST-1","--json","--paginate"]=>r#"{"comments":[{"id":"1","body":"flat"}]}"#,
+          ["-q",..,url]=>{
+             assert!(std::env::var_os("JIRA_API_TOKEN").is_none());
+             let _=std::io::read_to_string(std::io::stdin()).unwrap();
+             match *url{
+                "https://example.atlassian.net/rest/api/3/myself"=>r#"{"accountId":"actor-1","accountType":"atlassian","active":true,"emailAddress":"operator@example.test"}"#,
+                "https://example.atlassian.net/rest/api/3/issue/10001?fields=*all&expand=changelog"=>{
+                    let doc=r#"{"id":"10001","key":"TEST-1","self":"https://example.atlassian.net/rest/api/3/issue/10001","changelog":{"startAt":0,"total":0,"histories":[]},"fields":{"summary":"An omitted step","creator":{"accountId":"actor-1"},"reporter":{"accountId":"actor-1"},"updated":"2026-10-01T10:00:00.000+0000","status":{"statusCategory":{"key":"new"}},"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"TEST-2 already describes the omitted step."}]}]},"assignee":{"accountId":"human-1","accountType":"atlassian","active":true},"resolution":null,"subtasks":[],"issuelinks":[]}}"#;
+                    print!("{}",if std::env::var_os("PARTIAL").is_some(){doc.replace("\"total\":0","\"total\":1")}else{doc.to_owned()});
+                    return
+                },
+                _=>std::process::exit(1)
+             }
+          },
+          _=>std::process::exit(1)
+        };
+        println!("{data}");
+    }"##).unwrap();
+    let bin = dir.0.join("acli");
+    assert!(
+        Command::new("rustc")
+            .arg(stub)
+            .arg("-o")
+            .arg(&bin)
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::copy(&bin, dir.0.join("curl")).unwrap();
+    let run = |target: &str, known: bool, partial: bool, expected: i32, filter: &str| {
+        let mut cmd = Command::new("/bin/bash");
+        cmd.args(["skills/code-review-jira/scripts/load-issue.sh", target])
+            .env("PATH", &dir.0)
+            .env("JIRA_SITE", "example.atlassian.net")
+            .env("JIRA_API_TOKEN", "operator@example.test:fixture-token")
+            .env_remove("JIRA_API_EMAIL")
+            .env_remove("PARTIAL");
+        if known {
+            cmd.arg("--known-proof");
+        }
+        if partial {
+            cmd.env("PARTIAL", "yes");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if expected != 0 {
+            assert!(out.stdout.is_empty());
+            return;
+        }
+        let mut jq = Command::new("jq")
+            .args(["-e", filter])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        jq.stdin.take().unwrap().write_all(&out.stdout).unwrap();
+        assert!(jq.wait().unwrap().success())
+    };
+    run(
+        "TEST-1",
+        false,
+        false,
+        0,
+        r#".comments[0].authorAccountId=="author" and .comments[0].mentionAccountIds==["recipient"] and .commentsComplete"#,
+    );
+    run(
+        "TEST-1",
+        true,
+        false,
+        0,
+        r#".descriptionTrusted and .sessionSite=="example.atlassian.net" and .issueId=="10001" and .assigneeType=="atlassian" and .assigneeAccountId=="human-1" and .statusCategory=="new" and .mentionedKeys==["TEST-2"]"#,
+    );
+    run(
+        "https://other-example.atlassian.net/browse/TEST-1",
+        true,
+        false,
+        3,
+        "",
+    );
+    run("TEST-1", true, true, 3, "");
+}
