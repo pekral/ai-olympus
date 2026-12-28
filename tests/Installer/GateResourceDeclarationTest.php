@@ -21,7 +21,6 @@ function undeclaredRunGateLines(string $path, string $content): array
 test('every shipped text that runs a command through run-gate.sh --exclusive declares the resource it uses', function (): void {
     $notRunThroughTheWrapper = [
         'CHANGELOG.md',
-        'commands/_shared/discover-fixers.sh',
         'commands/_shared/run-gate.sh',
         'skills/resolve-issue/references/bug-diagnosis.md',
     ];

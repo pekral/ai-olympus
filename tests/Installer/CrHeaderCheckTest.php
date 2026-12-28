@@ -2,40 +2,16 @@
 
 declare(strict_types = 1);
 
-// The header-line check (issue #238, follow-up of #236). Per the project's test-isolation rule a Pest
-// test cannot exec a real .sh, so the behavioural proof lives in the script's own `--self-test` (the
-// precedent is `<commands>/_shared/run-validation.sh`). The pins below fix the contract that self-test
-// enforces, the wiring that makes it run in the build, and the publication step that calls the script.
-
 function crHeaderCheckSource(string $relativePath): string
 {
     return packageSource($relativePath);
 }
 
-test('the header check is shipped, executable, self-testing, and run by the build', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = $packageDir . '/skills/_shared/check-cr-header.sh';
-
-    expect(is_file($script))->toBeTrue();
-    expect(is_executable($script))->toBeTrue();
-
-    expect(crHeaderCheckSource('skills/_shared/check-cr-header.sh'))
-        ->toStartWith('#!/usr/bin/env bash')
-        ->toContain('set -euo pipefail')
-        ->toContain('if [[ "${1:-}" == "--self-test" ]]; then');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/check-cr-header.sh '))->toBe(1);
-});
-
 test('the check reads both header lines against the values the rule and the template define', function (): void {
-    $script = crHeaderCheckSource('skills/_shared/check-cr-header.sh');
     $rule = crHeaderCheckSource('rules/code-review/general.md');
     $template = crHeaderCheckSource('skills/code-review-github/templates/pr-comment-output.md');
 
-    expect($script)->toContain('ai-review-engine" check-header')
+    expect($rule)->toContain('~/.local/bin/ai-review-engine check-header')
         ->and(substr_count($rule, '`not applicable — the diff changes no code`'))->toBe(1)
         ->and(
             substr_count(
@@ -64,28 +40,6 @@ test('the check reads both header lines against the values the rule and the temp
 
     expect($ruleOrder[1])->toBe($order)
         ->and($templateOrder[1])->toBe($order);
-});
-
-test('the self-test covers every scenario of the assignment', function (): void {
-    $script = crHeaderCheckSource('skills/_shared/check-cr-header.sh');
-
-    expect(substr_count($script, '  scenario \''))->toBe(34)
-        ->and($script)->toContain('scenario \'a security known point that carries only its link is valid\' 0')
-        ->and($script)->toContain('scenario \'a security known point that links a JIRA issue is valid\' 0')
-        ->and($script)->toContain('scenario \'a security known point that links a pull request is refused\' 3')
-        ->and($script)->toContain('scenario \'a security known point with a description is refused\' 3')
-        ->and($script)->toContain('scenario \'a security known point continued on the next line is refused\' 3')
-        ->and($script)->toContain('scenario \'a body without the Merge verdict line is refused\' 3')
-        ->and($script)->toContain('scenario \'a body without the Security assessment line is refused\' 3')
-        ->and($script)->toContain('scenario \'a security line with the answers out of order is refused\' 3')
-        ->and($script)->toContain('scenario \'a security line with a missing answer is refused\' 3')
-        ->and($script)->toContain('scenario \'the not-applicable security value is valid\' 0')
-        ->and($script)->toContain('scenario \'a yes verdict with an open Critical is refused\' 3')
-        ->and($script)->toContain('scenario \'a no verdict without a blocker is refused\' 3')
-        ->and($script)->toContain('scenario \'a line quoted inside a fenced code block is not read\' 3')
-        ->and($script)->toContain('scenario \'instruction-like text in an answer is read as data\' 0')
-        ->and($script)->toContain('usage_error \'no argument is a usage error\'')
-        ->and($script)->toContain('\'a check that dies is a refusal, never a valid body\'');
 });
 
 test('the publication step checks the header lines of the record it then publishes', function (): void {
@@ -117,7 +71,6 @@ test('the technical review publication applies the canonical record check', func
 test('the header views and extraction use the shared Rust engine', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $parser = crHeaderCheckSource('skills/_shared/cr-header.sh');
-    $check = crHeaderCheckSource('skills/_shared/check-cr-header.sh');
     $extract = crHeaderCheckSource('skills/_shared/extract-findings.sh');
 
     /** @var array{scripts: array<string, array<int, string>>} $composer */
@@ -128,13 +81,10 @@ test('the header views and extraction use the shared Rust engine', function (): 
         ->and(substr_count($parser, 'cr_header_parse() {'))->toBe(1)
         ->and(substr_count($parser, 'cr_header_self_test() {'))->toBe(1)
         ->and(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/cr-header.sh '))->toBe(1)
-        ->and(substr_count($check, 'ai-review-engine" check-header'))->toBe(1)
         ->and($parser)->toContain('ai-review-engine" header-lines fields')
         ->and($parser)->toContain('ai-review-engine" header-lines canonical')
-        ->and(substr_count($check, 'cr_header_parse <<<'))->toBe(0)
         ->and($extract)->toContain('ai-review-engine" extract-findings')
         // The header line shape lives in the parser only: neither caller carries a second copy of it.
-        ->and(substr_count($check, 'header_values'))->toBe(0)
         ->and(substr_count($extract, '$hd'))->toBe(0)
         ->and(substr_count($extract, 'inHead'))->toBe(0);
 });

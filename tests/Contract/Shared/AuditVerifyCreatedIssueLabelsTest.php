@@ -127,7 +127,7 @@ test('the rule describes the linked line the way the check prints it', function 
 
     expect($rule)->toContain(
         'prints a `linked:` line for each issue that an earlier creation line names and that has at least one later label write',
-    )->toContain('or a wrapper line (`file-deferred-moderate.sh`) whose target is the issue URL and whose result says `created`');
+    )->toContain('or a wrapper line (`ai-team file-deferred-moderate`) whose target is the issue URL and whose result says `created`');
 });
 
 test('the issue that a wrapper created is linked by the URL that is the target of its line', function (): void {

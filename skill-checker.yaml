@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 268
-    fingerprint: 73e2a33fa497a9ecc7f636c71e230b0607620860d3ba3c4bc32ee07c55382e1d
+    fingerprint: 9b5cfa0891e80cebc2e93a77dfed268f440fa17baa8c16668c4f70dc2eba1f67
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
@@ -299,7 +299,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 30e08f25c2feecdcdb17aa79b20bf4af672cd9089d87c0a8ac86024f467e6fa6
+    fingerprint: e96ee319ac77bcb7a6a523297db0eff904352f6c33cff58490ca132caf3c6aa5
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -319,7 +319,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
     line: 0
-    fingerprint: c2671fb2667535f78deb5d112d32d0f6a26496b93bbebc17abaa48f310c727bc
+    fingerprint: a464d6837f2957e5d62c7da0bb2800fef893e18081a7ab27f91bc6b1a3d56be6
     reason: "The orchestration rules select this template only after a pre-existing issue has been verified and deferred."
   - id: SEC_RISKY_COMMAND
     path: skills/_shared/test-integrity.sh
@@ -494,7 +494,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/code-review/general.md
     line: 1
-    fingerprint: b81db19b743feb8f6c4016e08e379ad96a6051dc8264c286b2441223bae80d8a
+    fingerprint: 46d30403a40bef6922faae2229c0ef669b751c010bf59be7c8e7427ffe5dea8e
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/code-review/review-process.md
@@ -529,7 +529,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 4c009725d2036cb9166786395ca9be9dc1536950e278a2832533f3414659a70c
+    fingerprint: 1c5f0873b193660fe649eb7330972bd2e176ded98f127ab42727c9c9dbe04150
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
@@ -619,27 +619,27 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 25
-    fingerprint: 7b1c7e3ac2d9ed7a30962c95a0c0dc2cf25e963f4efc7cf085af4a426a51d8b2
+    fingerprint: d5ac1ed41d804564b6227323a4f915832254bfba70af99c1bc0c6a44a2e951c7
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 98
-    fingerprint: ff49c4bcac9d0c234ec2164eac9b840bd070ed5c08a7f415e1bda9fd319358a6
+    fingerprint: e08a7b32ac3e04161908dfcdc672b148f29a83a9c69a951f141363ea146cd5fe
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 185
-    fingerprint: 1a8b03e7f22ee1e991c1980af464f24c6865f0edcdd54c73dffe0e7530b193fd
+    fingerprint: 9110948045ff57f65b0e890a7f44cea579a248f6a84f92557898711b810808da
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 331
-    fingerprint: 1fee56b53edf73c0fff2b35f270421255db76a25a3739626cb9297203ba50b03
+    fingerprint: 5593ee4c6e90eafe34356a1ff9806476eaaf6055ff7623f562aa4ecd927dcb25
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
     line: 384
-    fingerprint: 6384509b8ba7b6a2509a5fac893f2e6ecdc7a95317f9bd3808efd00e262403b5
+    fingerprint: ef3623271b11d453d01c6cdc6b25e99c433989938f9c833dce2c30a0487721b4
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/code-review/general.md
@@ -684,7 +684,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: ac1f795128db89382e4775aa2400cc2bc83840f4166757d19b2cc11311895c18
+    fingerprint: 7e0287fbb69474238d5c2e40f111d5fbab6cddd1ca54068a652fb5327e19370d
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -980,11 +980,6 @@ suppress:
     path: skills/_shared/branch-worktree.sh
     line: 277
     fingerprint: 972c5b8b0efce6b34eedf18e2c185271dca21e456b85e54cb9b313cd500f2873
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/_shared/check-cr-header.sh
-    line: 74
-    fingerprint: 61df7ed8c680c7a2ad27cccdc9e42779d1d720d60d3175d46f8dae9afc3d8b18
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/check-pr-body.sh

@@ -111,31 +111,18 @@ test(
 
 test('krang proposes the fast checks the way it proposes the fixers', function (): void {
     $discovery = packageSource('commands/_shared/orchestration/pr-gate-discovery.inc');
-    $script = packageSource('commands/_shared/discover-fixers.sh');
 
     expect($discovery)->toContain('## The fast checks')
-        ->and($discovery)->toContain('- **Step 1** runs `<commands>/_shared/discover-fixers.sh --key fast-checks`')
+        ->and($discovery)->toContain('- **Step 1** runs `~/.local/bin/ai-agent-policy discover-fixers --key fast-checks`')
         ->and($discovery)->toContain('`composer config --json extra.ai-olympus.fast-checks \'<the commands array>\'`')
         ->and($discovery)->toContain('use the branch `chore/ai-olympus-fast-checks`')
         ->and($discovery)->toContain('A refresh keeps every entry the owner added by hand.');
-
-    foreach ([
-        'fast-checks proposes each installed checker with the changed files it reads, and never a fixer or a project script',
-        'every proposed fast check passes the gate allow-list',
-        'a recorded fast-checks is read and nothing is analysed',
-        'the pr-gate discovery is unchanged by a recorded fast-checks',
-        'a fast-checks refresh keeps the hand-added pin test and adds the new checker in run order',
-        'a key other than pr-gate or fast-checks is a usage error',
-    ] as $label) {
-        expect($script)->toContain('check \'' . $label . '\'');
-    }
 });
 
-test('the shared command library is the one executor and the one ref check of the fast checks and the discovery', function (): void {
+test('the shared command library is the one executor and the one ref check of the fast checks', function (): void {
     $library = packageSource('commands/_shared/project-commands.sh');
 
     expect($library)->toContain('valid_ref() {')
-        ->and(packageSource('commands/_shared/discover-fixers.sh'))->not->toContain('valid_ref() {')
         ->and(packageSource('commands/_shared/gate-record.sh'))
         ->toContain('IFS=\'/\' read -r -d \'\' -a parts < <(printf \'%s\\0\' "$path") || true');
 });
@@ -293,7 +280,6 @@ test('no shipped text still runs the fast checks before every push', function (s
     'commands/_shared/orchestration/batch-preparation.inc',
     'commands/_shared/orchestration/pr-gate-discovery.inc',
     'commands/_shared/run-fast-checks.sh',
-    'commands/_shared/discover-fixers.sh',
     'commands/_shared/gate-lock.sh',
     'commands/_shared/orchestration/fast-run.inc',
 ]);

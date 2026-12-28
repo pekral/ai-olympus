@@ -184,7 +184,7 @@ test('the rule states the carry-forward security guarantee, and the rejection ab
     expect($rule)
         ->toContain('- **A carried-forward review-only verdict keeps this guarantee.**')
         ->toContain(
-            'The proof is a matching `Reviewed diff fingerprint:` and a `Security assessment:` line that `<skills>/_shared/check-cr-header.sh` accepts, '
+            'The proof is a matching `Reviewed diff fingerprint:` and a `Security assessment:` line that `~/.local/bin/ai-review-engine check-header` accepts, '
             . 'in a header block whose every line is canonical. The header block is the one block of `<skills>/_shared/cr-header.sh`: '
             . 'every line before the first line that the line rule below does not skip and that matches `^##\\s`.',
         )

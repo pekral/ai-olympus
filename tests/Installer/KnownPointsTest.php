@@ -276,9 +276,7 @@ test('a security known point shows only its link in every output', function (): 
         ->toContain('then "A security point is covered by the already created task \\($link)."')
         ->toContain('a security row holds the issue URL and security true, plus verified external-fix metadata when available")')
         ->and(str_contains($wrapper, 'owns it there'))->toBeFalse()
-        ->and(packageSource('skills/_shared/check-cr-header.sh'))
-        ->toContain('ai-review-engine" check-header')
-        ->toContain('"a security known point with text after its link is refused: $tail_case" 3')
+        ->and($wrapper)->toContain('"$ENGINE" check-header --file')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain('- **A security known point carries only its link.**')
         ->and(packageSource('skills/pr-summary/SKILL.md'))->toContain(
             '- **On JIRA and on GitHub, a known point without a verified fix PR is not listed.**',

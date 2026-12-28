@@ -207,7 +207,7 @@ test('leonardo grants the round-3 sub-issue write its step-10 obligation assigns
     // `addSubIssue` mutation, and an `acli jira workitem create` — none of them a wrapper the
     // boundary named. Obligation and permission must always agree.
     expect($leonardo)->toContain('runs in every round whose verdict is `deferral-required`');
-    expect($boundary)->toContain('skills/process-code-review/scripts/file-deferred-moderate.sh');
+    expect($boundary)->toContain('~/.local/bin/ai-team file-deferred-moderate <skills>/process-code-review/SKILL.md --');
     // The grant is the script, never a hand-typed equivalent of what it runs.
     expect($boundary)->toContain('never a hand-typed `gh issue create` / `addSubIssue` / `acli jira workitem create`');
 

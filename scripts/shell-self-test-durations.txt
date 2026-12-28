@@ -1,13 +1,10 @@
 # Seconds per shell self-test job, read by ai-team self-tests to fill the CI shards.
 # One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
-# The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6; the two
-# check-cr-header.sh timing parts come from run 51914342016, after their bodies reach both walks again.
+# The numbers are the CI seconds of each job in run 51862426527, the highest of PHP 8.4, 8.5, and 8.6.
 # Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
-79 skills/_shared/check-cr-header.sh timing-ascii
 77 commands/_shared/review-state.sh known-pair
 75 commands/_shared/review-state.sh known-rows-2
 70 commands/_shared/review-state.sh known-cap
-68 skills/_shared/check-cr-header.sh timing-multibyte
 67 commands/_shared/code-review-github/post-inline-review.sh screenshots
 66 skills/_shared/extract-findings.sh checks
 64 commands/_shared/review-state.sh known-marking
@@ -51,9 +48,7 @@
 8 commands/_shared/run-gate.sh manifest
 5 skills/_shared/quiet-run-check.sh
 4 skills/_shared/branch-worktree.sh
-3 commands/_shared/discover-fixers.sh
 3 commands/_shared/review-dispatch.sh
 3 skills/code-review-jira/scripts/load-issue.sh
-2 skills/_shared/check-cr-header.sh scenarios
 1 skills/_shared/cr-header.sh
 0 skills/page-redesign/scripts/render-previews.sh
