@@ -139,7 +139,7 @@ test('the wrapper contract, the skill, and the reviewer name the quick overview,
         ->and($contract)->toContain('The non-technical tracker comment carries none of these parts.')
         ->and(quickOverviewSource('skills/code-review/SKILL.md'))->toContain('- **Quick overview.** Render the `Overview:` header line')
         ->and(quickOverviewSource('agents/leonardo.md'))->toContain('the block lists a finding marked `do not file publicly` only on a private repository')
-        ->and($carryForward)->toContain('KNOWN_LABELS=\'|Overview|Status|')
+        ->and($carryForward)->toContain('"$EXTRACT" carry-header')
         ->and($carryForward)->toContain(
             'shape_case \'header: an Overview line, a Changed areas table, and a closing fix-all prompt change nothing\'',
         );

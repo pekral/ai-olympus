@@ -15,19 +15,13 @@ test('an agent-opened pull-request body is capped at 6,500 characters before eve
         ->and($rule)->toContain('keep every section of its template, their order, and every required value')
         ->and($rule)->toContain('no truncation in the middle of a sentence');
     expect($reference)->toContain('Before `gh pr create` or any body edit, run')
-        ->and($reference)->toContain('`<skills>/_shared/check-pr-body.sh --file <body-file> --template <chosen-template>`')
+        ->and($reference)->toContain('`~/.local/bin/ai-review-engine pr-body <skills> --file <body-file> --template <chosen-template>`')
         ->and($reference)->toContain('Publish only after it passes.');
     expect($template)->toContain('The whole body is at most 6,500 characters');
     expect($composer)->toContain('checks the body against this template before `gh pr create`');
 });
 
 test('the body check is the one owner of the count, and no rule or skill counts the body itself', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $script = (string) file_get_contents($packageDir . '/skills/_shared/check-pr-body.sh');
-
-    expect($script)->toContain('MAX_CHARS=6500')
-        ->and($script)->toContain('LC_ALL=C tr -d \'\\200-\\277\' | LC_ALL=C wc -c');
-
     $handRolled = 'mb_strlen((string) file_get_contents($argv[1]))';
     $countsItself = static fn (string $content, string $path): bool => (str_starts_with($path, 'rules/') || str_starts_with($path, 'skills/'))
         && str_ends_with($path, '.md')
@@ -43,7 +37,7 @@ test('merge readiness, Draft readiness evidence, and standard merge all require 
     $review = packageSource('commands/_shared/orchestration/process-code-review.inc');
     $merge = packageSource('skills/merge-github-pr/SKILL.md');
 
-    expect($rules)->toContain('`<skills>/_shared/check-pr-body.sh --pull-request <loader-file>`')
+    expect($rules)->toContain('`~/.local/bin/ai-review-engine pr-body <skills> --pull-request <loader-file>`')
         ->and($readiness)->toContain('an unresolved validation failure blocks readiness')
         ->and($promotion)->toContain('If it' . "\n" . 'fails, report the reason and skip both writes.')
         ->and($review)->toContain('*Description before readiness label*')

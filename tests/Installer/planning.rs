@@ -308,14 +308,9 @@ fn visible_review_text_checks_command_names_against_project_paths() {
 
 #[test]
 fn diagnostic_json_has_a_single_native_encoder() {
-    for script in [
-        "commands/_shared/run-validation.sh",
-        "skills/_shared/check-pr-body.sh",
-    ] {
-        let source = fs::read_to_string(script).unwrap();
-        assert!(source.contains("\"$TEAM_BIN\" json-string"));
-        assert!(!source.contains("json_string()"));
-    }
+    let source = fs::read_to_string("commands/_shared/run-validation.sh").unwrap();
+    assert!(source.contains("\"$TEAM_BIN\" json-string"));
+    assert!(!source.contains("json_string()"));
     let mut child = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
         .arg("json-string")
         .stdin(Stdio::piped())
@@ -441,7 +436,7 @@ fn commands_and_skills_use_the_same_distribution() {
     );
     let refused = resolve(&[
         "command-helper",
-        "skills/_shared/check-pr-body.sh",
+        "skills/_shared/branch-worktree.sh",
         "../_shared/run-gate.sh",
     ]);
     assert_eq!(refused.status.code(), Some(1));
@@ -3991,4 +3986,234 @@ fn visible_merge_decisions_require_template_options_and_linked_czech_answers() {
             check(&body.replace("oprava", "<placeholder>"), 4);
         }
     }
+}
+
+#[test]
+fn carry_reader_accepts_installed_labels_and_rejects_ambiguous_evidence() {
+    let report = r#"# Code Review
+
+**Status:** clean
+**Counts:** Critical 0 · Moderate 0
+**Merge verdict:** yes — assignment met: yes · open Critical: 0
+**Security assessment:** untrusted data: none · public exposure: none · regression test: not required · automatic rule: not applicable
+**Reviewed revision:** aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+**Reviewed diff fingerprint:** bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+**Reviewed assignment fingerprint:** cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+**Review scope:** full PR (no prior reviewed revision)
+**Last updated:** 2026-10-02T10:00:00Z
+
+## TL;DR
+
+- Reviewed.
+"#;
+    let read = |record: &str| {
+        let mut child = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .arg("carry-header")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(record.as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        String::from_utf8(result.stdout).unwrap()
+    };
+    let clean = read(report);
+    assert!(clean.contains(r#""reasons":[]"#));
+    for field in ["a".repeat(40), "b".repeat(40), "c".repeat(64)] {
+        assert!(clean.contains(&field));
+    }
+    let template =
+        fs::read_to_string("skills/code-review-github/templates/pr-comment-output.md").unwrap();
+    let mut total = 0;
+    for label in template
+        .split("\n---\n")
+        .next()
+        .unwrap()
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("**")?
+                .split_once(":**")
+                .map(|(key, _)| key)
+        })
+        .filter(|label| *label != "{tracker-mirror field}")
+        .chain(["Issue tracker summary", "Linked-tracker mirror"])
+    {
+        total += 1;
+        if report.contains(&format!("**{label}:**")) {
+            continue;
+        }
+        let result = read(&report.replace("## TL;DR", &format!("**{label}:** value\n## TL;DR")));
+        assert!(!result.contains("header invalid"), "{label} {result}");
+    }
+    assert!(total >= 15);
+    for marker in [
+        "**Mode**: HOTFIX",
+        "**Counts:** Critical 0 · Moderate 0",
+        "**Unknown:** extra",
+    ] {
+        assert!(
+            read(&report.replace("## TL;DR", &format!("{marker}\n## TL;DR")))
+                .contains("header invalid")
+        );
+    }
+    assert!(
+        read(&report.replace("open Critical: 0", "open Critical: 1")).contains("header invalid")
+    );
+    assert!(
+        read(&report.replace("## TL;DR", "**Mode:** HOTFIX\n## TL;DR")).contains("narrowed review")
+    );
+    assert!(read(&format!("{report}\n### Critical 1. Unexpected")).contains("header invalid"));
+}
+#[test]
+fn visible_markdown_keeps_probes_after_list_fences_and_html() {
+    let binary = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    for body in [
+        "-  two\n-\n  ```\ncode\n  ## X",
+        "*\n   code\n-\n   ```\nx\n  ## X",
+        "- ```\n   ```\n  ## X",
+        "-\n\tx\n  ```\ncode\n## X",
+        "- a\n\n\tb\n\n  ```\ncode\n## X",
+        "> ```\n2. foo\n   ```\nx\n## X",
+        "* x\n===\n   ```\nx\n## X",
+        "* x\n=\n   ```\nx\n## X",
+        "- a\n<span>x</span>\n\n  ```\ncode\n## X",
+        "- a\n```x`y\n  ```\ncode\n## X",
+        "- a\n\n    b\nc\n  ```\ncode\n## X",
+        "> q\nlazy\n*\n   ```\n\n  code\nx\n## X",
+        "-  ```\n  code\n   ```\n  ```\n## SENT",
+        "-  ```\n  code\n   ```\n  ```\n**Mode:** HOTFIX",
+        "- ```\nx\n  ```\n ```\n## SENT",
+        "-  ```\n  code\n   ```\n  ```\n  ## SENT",
+        "1. ```\ncode\n   ```\n  ```\n## X",
+        "* ```\npara\n  ```\n ```\nPRB para",
+        "para\n<span>x</span>\n- ~~~\n  ~~~\n   ## X",
+        "- `````\ncode\n  ```\n ```\n1. ```\n  ## X",
+        "<span>x</span>\n* x\n   ```\n\n  ```\n## X",
+        "para\n<span>x</span>\n\n  ```\ncode\n  ```\n  ## SENT",
+        "para\n<b>x</b> more\n\n  ```\ncode\n  ```\n  ## SENT",
+        "- a\n\n   ```\n  x\n   ```\n   ## SENT",
+        "para\n<b>x</b> more\n```\ncode\n```\n  ## SENT",
+        "* x\n  ~~~\ntext\n\n~~~\ncode\n~~~\n  ## SENT",
+    ] {
+        let mut child = Command::new(&binary)
+            .args(["header-lines", "visible"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{body}").unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().lines().last(),
+            body.lines().last(),
+            "{body}"
+        );
+    }
+}
+#[test]
+fn installed_templates_match_the_native_body_check() {
+    let bin = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-review-engine");
+    let check = |template: &str, body: &str, expected: i32| {
+        let mut child = Command::new(&bin)
+            .args(["pr-body", "skills", "--file", "-", "--template", template])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(body.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "{template} {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for (skill, template, required) in [
+        (
+            "resolve-issue",
+            "resolve-issue",
+            &["Merge risk", "Summary", "Walkthrough", "✅ Testing"][..],
+        ),
+        (
+            "composer-update-pr",
+            "composer-update",
+            &[
+                "Merge risk",
+                "TL;DR",
+                "Summary",
+                "Other updates",
+                "Manifest changes",
+                "✅ Testing",
+            ][..],
+        ),
+    ] {
+        let source =
+            fs::read_to_string(format!("skills/{skill}/templates/pull-request-body.md")).unwrap();
+        let names = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("## "))
+            .map(|n| {
+                if n.starts_with("Merge risk ") {
+                    "Merge risk"
+                } else {
+                    n
+                }
+            })
+            .collect::<Vec<_>>();
+        let render = |omit: &str| {
+            names
+                .iter()
+                .filter(|&&n| n != omit)
+                .map(|&name| {
+                    if name == "Merge risk" {
+                        "## Merge risk ⚪ not computed — example\n\n".to_string()
+                    } else {
+                        format!("## {name}\n\nExample\n\n")
+                    }
+                })
+                .collect::<String>()
+        };
+        check(template, &render(""), 0);
+        for name in &names {
+            check(
+                template,
+                &render(name),
+                if required.contains(name) { 3 } else { 0 },
+            );
+        }
+    }
+    let bug =
+        fs::read_to_string("skills/verify-merge-readiness/templates/bug-pull-request-body.md")
+            .unwrap();
+    check("bug-preparation", &bug, 0);
+    assert!(
+        check("bug-preparation", &bug.replace("<dd>", ""), 3)
+            .contains("must use the bug template details markup")
+    );
+    let outline = "<!-- ai-olympus:contribution-policy=human-description -->";
+    let limit = format!("{outline}{}", "č".repeat(6500 - outline.len()));
+    check("resolve-issue", &limit, 0);
+    assert!(check("resolve-issue", &format!("{limit}😀"), 3).contains("6501 characters"));
 }

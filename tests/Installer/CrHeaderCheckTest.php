@@ -69,17 +69,5 @@ test('the technical review publication applies the canonical record check', func
 });
 
 test('the header views and extraction use the shared Rust engine', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $parser = crHeaderCheckSource('skills/_shared/cr-header.sh');
-
-    /** @var array{scripts: array<string, array<int, string>>} $composer */
-    $composer = json_decode((string) file_get_contents($packageDir . '/composer.json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
-
-    expect(is_executable($packageDir . '/skills/_shared/cr-header.sh'))->toBeTrue()
-        ->and($parser)->toStartWith('#!/usr/bin/env bash')
-        ->and(substr_count($parser, 'cr_header_parse() {'))->toBe(1)
-        ->and(substr_count($parser, 'cr_header_self_test() {'))->toBe(1)
-        ->and(substr_count(implode(' ', $composer['scripts']['shell-self-tests']), ' skills/_shared/cr-header.sh '))->toBe(1)
-        ->and($parser)->toContain('ai-review-engine" header-lines fields')
-        ->and($parser)->toContain('ai-review-engine" header-lines canonical');
+    expect(crHeaderCheckSource('commands/_shared/review-carry-forward.sh'))->toContain('"$EXTRACT" carry-header');
 });
