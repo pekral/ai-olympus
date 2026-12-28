@@ -36,9 +36,9 @@ test('the script documents the three exit codes of the issue and prints the line
     expect(substr_count($script, '#   0  nothing was published and the head did not move'))->toBe(1)
         ->and(substr_count($script, '#   1  a comment was added during the run, by any author; every new comment is printed'))->toBe(1)
         ->and(substr_count($script, '#   3  nothing was published, but the head moved during the review; `head: moved <before> → <now>`'))->toBe(1)
-        ->and(substr_count($script, 'printf \'head: moved %s → %s\\n\' "$head_before" "$head_now"'))->toBe(1)
-        ->and(substr_count($script, 'printf \'result: quiet-head-moved\\n\''))->toBe(1)
-        ->and(substr_count($script, 'lines="${lines}new-comment: $url"'))->toBe(2);
+        ->and($script)->toContain('3 "head: moved $sha_a → $sha_b"')
+        ->and($script)->toContain('result: quiet-head-moved')
+        ->and($script)->toContain('new-comment: https://acme.atlassian.net/browse/ACME-9?focusedCommentId=102');
 });
 
 test('the script only reads: it names no tracker write and reads no environment value', function (): void {
@@ -49,8 +49,9 @@ test('the script only reads: it names no tracker write and reads no environment 
         ->and($script)->not->toContain('gh issue comment')
         ->and($script)->not->toContain('printenv')
         ->and($script)->not->toMatch('/\$\{?(GITHUB_LOADER|JIRA_LOADER)[:-]/')
-        ->and(substr_count($script, 'GITHUB_LOADER="$HERE/../code-review-github/scripts/load-issue.sh"'))->toBe(1)
-        ->and(substr_count($script, 'JIRA_LOADER="$HERE/../code-review-jira/scripts/load-issue.sh"'))->toBe(1);
+        ->and($script)->toContain('TEAM="$HOME/.local/bin/ai-team"')
+        ->and($script)->toContain('"$TEAM" quiet-run "$SKILLS_ROOT" record "$@"')
+        ->and($script)->toContain('"$TEAM" quiet-run "$SKILLS_ROOT" verify "$@"');
 });
 
 test('a tracker the script cannot count goes under not-verified with the step that settles it', function (): void {
@@ -107,13 +108,13 @@ test('the loop reference owns the contract: what to run, how to read each exit c
         ->and(
             substr_count(
                 $scope,
-                'run `<skills>/_shared/quiet-run-check.sh record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` '
+                'run `~/.local/bin/ai-team quiet-run <skills> record --pr <PR-URL> --state .claude/run/quiet-run/<source-slug>.json` '
                 . '(`.codex/run/` under Codex)',
             ),
         )->toBe(
             1,
         )
-        ->and(substr_count($scope, 'run `<skills>/_shared/quiet-run-check.sh verify --state <the same file>`'))->toBe(1)
+        ->and(substr_count($scope, 'run `~/.local/bin/ai-team quiet-run <skills> verify --state <the same file>`'))->toBe(1)
         ->and(substr_count($scope, '`Quiet run: verified — nothing published, head <sha> unchanged`'))->toBe(1)
         ->and(substr_count($scope, '`The review covers <before>, the head is now <now>.`'))->toBe(1)
         ->and(substr_count($scope, 'gets ` [not published — quiet run]` appended. The wording is never rewritten'))->toBe(1)
@@ -131,20 +132,20 @@ test('every quiet review path calls the check and reports its result', function 
     $contract = quietRunCheckSource('skills/code-review-github/references/cr-wrapper-contract.md');
 
     // The quiet loop iterations of process-code-review.
-    expect(substr_count($process, 'Each quiet iteration is bracketed by `<skills>/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
-        ->and(substr_count($process, 'Bracket the call with `<skills>/_shared/quiet-run-check.sh record` and `verify`'))->toBe(1)
+    expect(substr_count($process, 'Each quiet iteration is bracketed by `~/.local/bin/ai-team quiet-run <skills> record` and `verify`'))->toBe(1)
+        ->and(substr_count($process, 'Bracket the call with `~/.local/bin/ai-team quiet-run <skills> record` and `verify`'))->toBe(1)
         ->and(substr_count($process, '*Prove that a quiet run published nothing*) and report its result with the round.'))->toBe(1);
 
     // The quiet leonardo round.
-    expect(substr_count($leonardo, 'Before the wrapper starts run `<skills>/_shared/quiet-run-check.sh record`, and after it returns run `verify`'))->toBe(
+    expect(substr_count($leonardo, 'Before the wrapper starts run `~/.local/bin/ai-team quiet-run <skills> record`, and after it returns run `verify`'))->toBe(
         1,
     )
-        ->and(substr_count($leonardo, 'the result of `quiet-run-check.sh verify` as its own field beside the body'))->toBe(1)
+        ->and(substr_count($leonardo, 'the result of `ai-team quiet-run <skills> verify` as its own field beside the body'))->toBe(1)
         ->and(substr_count($leonardo, 'stored without any quiet-run mark (never `Quiet run: verified …`, never ` [not published — quiet run]`)'))->toBe(1)
         ->and(substr_count($leonardo, 'as a comment added during the run by any author and not yet attributed to this run'))->toBe(1)
-        ->and(substr_count($leonardo, 'run `<skills>/_shared/quiet-run-check.sh` (`record` and `verify`) only as'))->toBe(1)
+        ->and(substr_count($leonardo, 'run `~/.local/bin/ai-team quiet-run <skills>` (`record` and `verify`) only as'))->toBe(1)
         ->and(substr_count($leonardo, 'writes only the state file under `.claude/run/quiet-run/`, and never writes to a tracker'))->toBe(1)
-        ->and(substr_count($leonardo, 'the quiet-run state `<skills>/_shared/quiet-run-check.sh` writes under `.claude/run/quiet-run/`'))->toBe(1);
+        ->and(substr_count($leonardo, 'the quiet-run state `~/.local/bin/ai-team quiet-run <skills>` writes under `.claude/run/quiet-run/`'))->toBe(1);
 
     // The wrapper that renders the header lines the mark applies to.
     expect(substr_count($contract, 'appends ` [not published — quiet run]` to each header line of the returned report that claims a publish'))->toBe(1);
@@ -154,7 +155,7 @@ test('record writes its state only where review-state.sh writes its own, through
     $script = quietRunCheckSource('skills/_shared/quiet-run-check.sh');
     $reviewState = quietRunCheckSource('commands/_shared/review-state.sh');
 
-    expect(substr_count($script, 'problem="$("$HOME/.local/bin/ai-agent-policy" state-path --create -- "$state")" || die "$problem" 2'))->toBe(1)
+    expect($script)->toContain('refuse_state \'a state path that git tracks is refused\'')
         ->and(substr_count($reviewState, 'problem="$("$HOME/.local/bin/ai-agent-policy" state-path -- "$1")" || fail 3 "$problem"'))->toBe(1)
         ->and($reviewState)->toContain('"$HOME/.local/bin/ai-agent-policy" state-display --')
         ->and($reviewState)->not->toContain('git -C "$top" ls-files --error-unmatch')
@@ -165,7 +166,7 @@ test('the check needs nothing platform-specific on Codex', function (): void {
     $script = quietRunCheckSource('skills/_shared/quiet-run-check.sh');
 
     // The Codex adapters load the canonical Markdown and map two things: the run directory and a bare
-    // `skills/<path>` script. The check uses only those two, plus `gh` and `jq`, so no adapter changes.
+    // `skills/<path>` script. The native command receives the installed skills directory explicitly.
     foreach (['leonardo', 'donatello'] as $role) {
         $adapter = quietRunCheckSource('codex/agents/' . $role . '.toml');
 

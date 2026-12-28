@@ -259,32 +259,32 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 432
-    fingerprint: 8cda2f7f2e855a75116ff5bc8e468b76bc4eb3f30ab4eb1f12e79ba46cc62bc2
+    fingerprint: 56d8e38173d97407bf63ac4c69d7c2f636318f6e4aa31247e2e8fb7cbe04136e
     reason: "The validation self-test resets its machine lock after a passing manifest under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 447
-    fingerprint: 7b388f60c1fa7db0839e34e70762c1e7cea06184eaa66c965c46ec04893e9273
+    fingerprint: 3a10dbbfee16acbf317b548e0f49a9d13f501cb14cfcaebf2505540a6d40dffd
     reason: "The validation self-test resets its service lock before the CPU checks under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 455
-    fingerprint: 03c969393950798e912e1101fe3fda49ee22464fa98fbc53518ddd0e5be55837
+    fingerprint: 85d116858f962663be3bb1d352c7fb9bc71c4467686ae38a8f79a52b770503db
     reason: "The validation self-test resets its first CPU slot for the free-slot check under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 458
-    fingerprint: 52aeaf59abf680e3b1c8f14d8fa9db06bbe28cace1938d6bb6fbf889c20fb9a0
+    fingerprint: 863cff0dee33d79b1b630c25ff1143cb8c5ebfb6ee75e5d2465da4a66de290ea
     reason: "The validation self-test resets its second CPU slot before exclusive validation under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 471
-    fingerprint: 975fe44582302d9062f32b88d087fd98056cc7f1513bd347dfcd8d4c59683496
+    fingerprint: d77647aeba5867c4ca313a0be034abdc569302a8d1d1dd10cd22175318c51e8b
     reason: "The validation self-test resets its locked-logs directory before the timeout check under SELF_TEST_TMP."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/run-validation.sh
     line: 475
-    fingerprint: 194562ee6184e964462d728569874e26e4262bc57dbce462388466f869cd8c7b
+    fingerprint: 9ecaeaa2a6c07f689a3c0f844de592e426edaf2ff7743d1286d4202a613e7c4f
     reason: "The validation self-test resets its machine lock after the timeout check under SELF_TEST_TMP."
   - id: REF_CYCLE
     path: rules/api/general.md
@@ -974,7 +974,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/run-validation.sh
     line: 343
-    fingerprint: c24ccac01aff4714b46177ade26214af8cf586ad623c367543b09502c41edd3e
+    fingerprint: 3c1853dffb116857b2ccb02b3a0f4fd67af8c7f564a232c20badad95c4366dbc
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/verify-gate.sh
@@ -1008,8 +1008,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/quiet-run-check.sh
-    line: 379
-    fingerprint: 4665207b481dfa5bff1003bd4430f6283dfff897850b4fe936327882eccb6876
+    line: 86
+    fingerprint: d831ff4f68c322a3c6d70a79eccfa21f5c325e053ff66eeb39f0ad0e1b63f1cb
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/test-integrity.sh
@@ -1054,12 +1054,12 @@ suppress:
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh
     line: 496
-    fingerprint: 31ce969789faa4d23a2e1569329282639193101e65a532accb70324993f2ee74
+    fingerprint: 696c1ddb4edb191032204c6e8f6a917ed4913cc1148db0aa818ccc151a3455f7
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: commands/_shared/run-validation.sh
     line: 511
-    fingerprint: b90fa0e0a5e050072bfb21afdab392fcacb7e1c79c7be7de4ec75d7acd45aa60
+    fingerprint: 0d3a413468cc8de00f6199b3ff59aeeb36f3622634f8890112877e7df1ccf817
     reason: "Self-test payload, kept as data."
   - id: SEC_TEST_DATA
     path: skills/_shared/extract-findings.sh

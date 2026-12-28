@@ -6,7 +6,7 @@
 #   *Quiet review runs* and every review a caller starts with "do not publish". The reviewer's own handoff was
 #   the only record of that, and a render template can still print a header line such as
 #   `Linked-tracker mirror: posted …` in a run that posted nothing. A reader could not tell a real publish
-#   from a template line. This script reads the comment state of the pull request and of its linked tracker
+#   from a template line. The ai-team quiet-run command reads the comment state of the pull request and of its linked tracker
 #   items before the run and again after it, and compares the two.
 #
 # Usage
@@ -69,304 +69,11 @@ PROG="${0##*/}"
 tmp=''
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The loaders are plain variables, never read from the environment. The self-test replaces them with stubs.
-GITHUB_LOADER="$HERE/../code-review-github/scripts/load-issue.sh"
-JIRA_LOADER="$HERE/../code-review-jira/scripts/load-issue.sh"
+TEAM="$HOME/.local/bin/ai-team"
+SKILLS_ROOT="$(cd "$HERE/.." && pwd)"
 
-die() {
-  printf '%s: %s\n' "$PROG" "$1" >&2
-  exit "${2:-2}"
-}
-
-usage() {
-  cat >&2 <<'EOF'
-Usage: quiet-run-check.sh record --pr <PR-URL> --state <file> [--linked <item>]...
-       quiet-run-check.sh verify --state <file>
-       quiet-run-check.sh --self-test
-
-Exit codes of verify: 0 nothing published and head unchanged, 1 a comment was added during the run (any author),
-3 nothing published but the head moved, 2 usage error, 4 the check did not run to its end.
-EOF
-}
-
-require_tools() {
-  local bin
-  for bin in jq gh; do
-    command -v "$bin" >/dev/null 2>&1 || die "required tool not found: $bin" 2
-  done
-}
-
-# Strip control characters from every string and keep only the URL-like entries, one JSON array out.
-CLEAN_URLS='map(select(type == "string") | gsub("[\u0000-\u001f\u007f]"; "")) | map(select(length > 0)) | unique'
-
-# read_assets_tip <owner/repo> — the commit at the tip of `cr-assets`: `none` when the branch does not exist, `unread` when
-# the read failed for another reason. The self-test replaces it.
-read_assets_tip() {
-  local out
-  if out="$(gh api "repos/$1/git/ref/heads/cr-assets" 2>&1)"; then
-    printf '%s\n' "$(jq -r '.object.sha // "unread"' <<<"$out" 2>/dev/null || echo unread)"
-  elif [[ "$out" == *"HTTP 404"* || "$out" == *"Not Found"* ]]; then
-    echo none
-  else
-    echo unread
-  fi
-}
-
-# collect_github <github.com issue or PR URL> — one JSON document on stdout:
-#   { "kind", "repo", "headSha", "closing": [url], "urls": [url], "count": n }
-collect_github() {
-  local url="$1" payload
-
-  payload="$("$GITHUB_LOADER" "$url")" || return 4
-  printf '%s' "$payload" | jq -e 'type == "object" and (.kind == "issue" or (.kind == "pr" and .reviewCommentsComplete == true))' \
-    >/dev/null 2>&1 || return 4
-
-  printf '%s' "$payload" | jq -c "
-    [ (.comments // [])[].url, (.reviews // [])[].url, (.reviewComments // [])[].url ] as \$all
-    | {
-        kind: .kind,
-        repo: (.repo.nameWithOwner // null),
-        headSha: (if .kind == \"pr\" then (.headRefOid // null) else null end),
-        closing: ([ (.closingIssues // [])[].url ] | $CLEAN_URLS),
-        urls: (\$all | $CLEAN_URLS),
-        count: (\$all | length)
-      }"
-}
-
-# collect_jira <key|url> — { "urls": [url], "count": n }. The loader degrades a failed fetch to an empty list.
-collect_jira() {
-  local payload
-  payload="$("$JIRA_LOADER" "$1")" || return 4
-  printf '%s' "$payload" | jq -c "
-    (.url // \"\") as \$base
-    | [ (.comments // [])[] | (\$base + \"?focusedCommentId=\" + ((.id // \"\") | tostring)) ] as \$all
-    | { urls: (\$all | $CLEAN_URLS), count: (\$all | length), attachments: [(.attachments // [])[] | .id | tostring | select(test(\"^[0-9]+$\"))] }" 2>/dev/null || return 4
-}
-
-# classify <item> — prints github | jira | unsupported
-classify() {
-  local item="$1"
-  if [[ "$item" =~ ^https?://(www\.)?github\.com/[^/]+/[^/]+/(issues|pull)/[0-9]+ ]]; then
-    printf 'github'
-  elif [[ "$item" =~ ^[A-Z][A-Z0-9]+-[0-9]+$ || "$item" =~ ^https?://[^/]+/browse/[A-Z][A-Z0-9]+-[0-9]+ || "$item" =~ ^https?://[^/]+/.*selectedIssue=[A-Z][A-Z0-9]+-[0-9]+ ]]; then
-    printf 'jira'
-  else
-    printf 'unsupported'
-  fi
-}
-
-# unsupported_reason <item> — the reason and the step that settles it, for the Not verified section.
-unsupported_reason() {
-  if [[ "$1" =~ bugsnag ]]; then
-    printf 'the Bugsnag loader returns comments without a URL and needs a data-access token, so this script does not count them; settled by: open the error in the Bugsnag dashboard and check that its comment list has no entry newer than the start of the run'
-  else
-    printf 'this script counts the comments of a GitHub issue or pull request and of a JIRA issue only; settled by: open the item and check that its comment list has no entry newer than the start of the run'
-  fi
-}
-
-# collect_linked <item> — one JSON document on stdout:
-#   { "input", "kind", "urls", "count", "reason" }
-collect_linked() {
-  local item="$1" kind data
-  kind="$(classify "$item")"
-  case "$kind" in
-    github)
-      data="$(collect_github "$item")" || return 4
-      printf '%s' "$data" | jq -c --arg input "$item" '{ input: $input, kind: "github", urls: .urls, count: .count, reason: null }'
-      ;;
-    jira)
-      data="$(collect_jira "$item")" || return 4
-      printf '%s' "$data" | jq -c --arg input "$item" '{ input: $input, kind: "jira", urls: .urls, count: .count, attachments: .attachments, reason: null }'
-      ;;
-    *)
-      jq -nc --arg input "$item" --arg reason "$(unsupported_reason "$item")" \
-        '{ input: $input, kind: "unsupported", urls: [], count: 0, reason: $reason }'
-      ;;
-  esac
-}
-
-# snapshot <pr-url> <linked-item>... — the whole state as one JSON document on stdout.
-snapshot() {
-  local pr_url="$1" pr_data item items linked_json='[]' one
-  shift
-
-  pr_data="$(collect_github "$pr_url")" || return 4
-  printf '%s' "$pr_data" | jq -e '.kind == "pr" and (.headSha | type == "string" and test("^[0-9a-f]{40}$"))' >/dev/null 2>&1 || return 4
-
-  # The issues the pull request closes come first, then the explicit items, without duplicates.
-  items="$(
-    {
-      printf '%s' "$pr_data" | jq -r '.closing[]'
-      for item in "$@"; do
-        printf '%s\n' "$item"
-      done
-    } | awk 'NF && !seen[$0]++'
-  )"
-
-  while IFS= read -r item; do
-    [[ -n "$item" ]] || continue
-    one="$(collect_linked "$item")" || return 4
-    linked_json="$(printf '%s' "$linked_json" | jq -c --argjson one "$one" '. + [$one]')"
-  done <<<"$items"
-
-  local nwo assets=unread
-  nwo="$(printf '%s' "$pr_data" | jq -r '.repo // empty')"
-  [[ -z "$nwo" ]] || assets="$(read_assets_tip "$nwo")"
-  printf '%s' "$pr_data" | jq -c --argjson linked "$linked_json" --arg url "$pr_url" --arg assets "$assets" '
-    { version: 1, pr: { url: $url, headSha: .headSha, urls: .urls, count: .count, assets: $assets }, linked: $linked }'
-}
-
-cmd_record() {
-  local pr='' state='' state_dir tmp doc problem
-  local -a linked_items=()
-
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --pr) [[ $# -ge 2 ]] || { usage; exit 2; }; pr="$2"; shift 2 ;;
-      --state) [[ $# -ge 2 ]] || { usage; exit 2; }; state="$2"; shift 2 ;;
-      --linked) [[ $# -ge 2 ]] || { usage; exit 2; }; linked_items+=("$2"); shift 2 ;;
-      *) usage; exit 2 ;;
-    esac
-  done
-  [[ -n "$pr" && -n "$state" ]] || { usage; exit 2; }
-  [[ "$pr" =~ ^https?://(www\.)?github\.com/[^/]+/[^/]+/pull/[0-9]+ ]] || die "--pr must be a github.com pull request URL" 2
-  require_tools
-
-  problem="$("$HOME/.local/bin/ai-agent-policy" state-path --create -- "$state")" || die "$problem" 2
-  doc="$(snapshot "$pr" ${linked_items[@]+"${linked_items[@]}"})" || die "a read failed; no state was recorded" 4
-
-  state_dir="$(dirname "$state")"
-  mkdir -p "$state_dir" || die "cannot create $state_dir" 4
-  tmp="$(mktemp "$state_dir/.quiet-run.XXXXXX")" || die "cannot write in $state_dir" 4
-  if ! { printf '%s\n' "$doc" >"$tmp" && mv "$tmp" "$state"; }; then
-    rm -f "$tmp"
-    die "cannot write $state" 4
-  fi
-
-  printf 'recorded: %s\n' "$state"
-}
-
-# new_urls <before-json-array> <after-json-array> — the URLs only the after state has, one per line.
-new_urls() {
-  jq -nr --argjson before "$1" --argjson after "$2" '($after - $before)[]'
-}
-
-cmd_verify() {
-  local state='' doc pr_url pr_data head_before head_now published=0 moved=0
-  local lines='' linked_count i entry kind input url before_urls before_count after after_urls after_count added
-
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --state) [[ $# -ge 2 ]] || { usage; exit 2; }; state="$2"; shift 2 ;;
-      *) usage; exit 2 ;;
-    esac
-  done
-  [[ -n "$state" ]] || { usage; exit 2; }
-  require_tools
-
-  [[ -f "$state" ]] || die "the state file does not exist: $state" 4
-  doc="$(cat "$state")" || die "cannot read $state" 4
-  printf '%s' "$doc" | jq -e '.version == 1 and (.pr.headSha | type == "string") and (.pr.urls | type == "array") and (.linked | type == "array")' >/dev/null 2>&1 \
-    || die "the state file is not a recorded state: $state" 4
-
-  pr_url="$(printf '%s' "$doc" | jq -r '.pr.url')"
-  pr_data="$(collect_github "$pr_url")" || die "a read failed; the check did not run to its end" 4
-  head_before="$(printf '%s' "$doc" | jq -r '.pr.headSha')"
-  head_now="$(printf '%s' "$pr_data" | jq -r '.headSha // ""')"
-  [[ "$head_now" =~ ^[0-9a-f]{40}$ ]] || die "the head SHA could not be read; the check did not run to its end" 4
-  [[ "$head_now" == "$head_before" ]] || moved=1
-
-  # The pull request: a comment is new when its URL was not recorded, or when the count grew without a new URL.
-  before_urls="$(printf '%s' "$doc" | jq -c '.pr.urls')"
-  before_count="$(printf '%s' "$doc" | jq -r '.pr.count')"
-  after_urls="$(printf '%s' "$pr_data" | jq -c '.urls')"
-  after_count="$(printf '%s' "$pr_data" | jq -r '.count')"
-  added="$(new_urls "$before_urls" "$after_urls")"
-  if [[ -n "$added" ]]; then
-    published=1
-    while IFS= read -r url; do
-      lines="${lines}new-comment: $url"$'\n'
-    done <<<"$added"
-  elif [[ "$after_count" -gt "$before_count" ]]; then
-    published=1
-    lines="${lines}new-comment: $pr_url (the comment count grew from $before_count to $after_count; the loader returned no URL for it)"$'\n'
-  fi
-
-  # This tip is shared across runs. A move alone has no author or target.
-  local assets_before assets_now
-  assets_before="$(printf '%s' "$doc" | jq -r '.pr.assets // "unread"')"
-  assets_now="$(read_assets_tip "$(printf '%s' "$pr_data" | jq -r '.repo // empty')")"
-  if [[ "$assets_before" == unread || "$assets_now" == unread ]]; then
-    lines="${lines}not-verified: cr-assets — the tip of the review screenshot branch could not be read before or after the run; settled by: read the ref refs/heads/cr-assets of the base repository and compare it with the one at the start of the run"$'\n'
-  elif [[ "$assets_before" != "$assets_now" ]]; then
-    lines="${lines}not-verified: shared cr-assets moved ${assets_before} → ${assets_now}"$'\n'
-  fi
-
-  linked_count="$(printf '%s' "$doc" | jq -r '.linked | length')"
-  for ((i = 0; i < linked_count; i++)); do
-    entry="$(printf '%s' "$doc" | jq -c ".linked[$i]")"
-    kind="$(printf '%s' "$entry" | jq -r '.kind')"
-    input="$(printf '%s' "$entry" | jq -r '.input')"
-
-    if [[ "$kind" == "unsupported" ]]; then
-      lines="${lines}not-verified: $input — $(printf '%s' "$entry" | jq -r '.reason')"$'\n'
-      continue
-    fi
-
-    after="$(collect_linked "$input")" || die "a read failed for $input; the check did not run to its end" 4
-    before_urls="$(printf '%s' "$entry" | jq -c '.urls')"
-    before_count="$(printf '%s' "$entry" | jq -r '.count')"
-    after_urls="$(printf '%s' "$after" | jq -c '.urls')"
-    after_count="$(printf '%s' "$after" | jq -r '.count')"
-
-    if [[ "$kind" == jira ]]; then
-      while IFS= read -r attachment; do
-        [[ -n "$attachment" ]] || continue
-        published=1
-        lines="${lines}new-attachment: $input (ID $attachment)"$'\n'
-      done < <(jq -rn --argjson before "$entry" --argjson after "$after" '($after.attachments // []) - ($before.attachments // []) | .[]')
-    fi
-    # The JIRA loader degrades a failed comment fetch to an empty list, so an empty list proves nothing: not an
-    # empty list after the run (a comment may have been hidden), and not an empty list recorded before it (every
-    # comment the second read returns would then look new).
-    if [[ "$kind" == "jira" && ( "$after_count" -eq 0 || "$before_count" -eq 0 ) ]]; then
-      lines="${lines}not-verified: $input — the JIRA loader returns an empty comment list when its fetch fails, so an empty list read before or after the run does not prove the comment state; settled by: list the comments of the JIRA issue with acli and check that none is newer than the start of the run"$'\n'
-      continue
-    fi
-
-    added="$(new_urls "$before_urls" "$after_urls")"
-    if [[ -n "$added" ]]; then
-      published=1
-      while IFS= read -r url; do
-        lines="${lines}new-comment: $url"$'\n'
-      done <<<"$added"
-    elif [[ "$after_count" -gt "$before_count" ]]; then
-      published=1
-      lines="${lines}new-comment: $input (the comment count grew from $before_count to $after_count; the loader returned no URL for it)"$'\n'
-    fi
-  done
-
-  if [[ "$published" -eq 1 ]]; then
-    printf 'result: published\n'
-  elif [[ "$moved" -eq 1 ]]; then
-    printf 'result: quiet-head-moved\n'
-  else
-    printf 'result: quiet\n'
-  fi
-  if [[ "$moved" -eq 1 ]]; then
-    printf 'head: moved %s → %s\n' "$head_before" "$head_now"
-  else
-    printf 'head: unchanged %s\n' "$head_now"
-  fi
-  printf '%s' "$lines"
-
-  if [[ "$published" -eq 1 ]]; then
-    return 1
-  elif [[ "$moved" -eq 1 ]]; then
-    return 3
-  fi
-  return 0
-}
+cmd_record() { "$TEAM" quiet-run "$SKILLS_ROOT" record "$@"; }
+cmd_verify() { "$TEAM" quiet-run "$SKILLS_ROOT" verify "$@"; }
 
 self_test() {
   local failures=0 checks=0 script="$HERE/$PROG"
@@ -398,11 +105,19 @@ EOF
 cat "$tmp/fx/jira.json"
 EOF
   chmod +x "$tmp/github-loader.sh" "$tmp/jira-loader.sh"
-  GITHUB_LOADER="$tmp/github-loader.sh"
-  JIRA_LOADER="$tmp/jira-loader.sh"
-  # The tip of cr-assets comes from a fixture file too (absent file: no such branch).
-  FX_DIR="$tmp/fx"
-  read_assets_tip() { if [[ -f "$FX_DIR/assets.unread" ]]; then echo unread; else cat "$FX_DIR/assets" 2>/dev/null || echo none; fi; }
+  SKILLS_ROOT="$tmp/skills"
+  mkdir -p "$SKILLS_ROOT/code-review-github/scripts" "$SKILLS_ROOT/code-review-jira/scripts" "$tmp/bin"
+  mv "$tmp/github-loader.sh" "$SKILLS_ROOT/code-review-github/scripts/load-issue.sh"
+  mv "$tmp/jira-loader.sh" "$SKILLS_ROOT/code-review-jira/scripts/load-issue.sh"
+  cat >"$tmp/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == "api repos/acme/widgets/git/ref/heads/cr-assets" ]] || exit 1
+[[ ! -f "$FX_DIR/assets.unread" ]] || exit 1
+[[ -f "$FX_DIR/assets" ]] || { echo 'HTTP 404' >&2; exit 1; }
+jq -Rn --arg sha "$(cat "$FX_DIR/assets")" '{object:{sha:$sha}}'
+STUB
+  chmod +x "$tmp/bin/gh"
+  export FX_DIR="$tmp/fx" PATH="$tmp/bin:$PATH"
 
   # fixtures <head-sha> <issue-comment-ids> <review-ids> <review-comment-ids> — rewrite the fixtures
   # A comment id n is the URL https://github.com/acme/widgets/pull/7#issuecomment-n.
@@ -550,6 +265,7 @@ EOF
   run_verify 'a new JIRA comment is a publish with its URL' 1 'new-comment: https://acme.atlassian.net/browse/ACME-9?focusedCommentId=102'
   jira_fixture ""
   run_verify 'an empty JIRA list is not verified, never quiet' 0 'not-verified: ACME-9'
+  run_verify 'a JIRA gap explains how to settle it' 0 'settled by: list the comments of the JIRA issue with acli'
   jira_fixture "100 101"
   : >"$tmp/fx/jira.fail"
   run_verify 'a failed JIRA read is exit 4' 4 'a read failed'
@@ -568,7 +284,7 @@ EOF
 
   # 7. an item the script cannot count
   record --linked 'https://app.bugsnag.com/acme/web/errors/0123456789abcdef01234567'
-  run_verify 'a Bugsnag item goes under not-verified with its step' 0 'settled by: open the error in the Bugsnag dashboard'
+  run_verify 'a Bugsnag item goes under not-verified with its step' 0 'settled by: open the error in the Bugsnag dashboard and check that its comment list has no entry newer than the start of the run'
   run_verify 'a Bugsnag item does not change the quiet verdict' 0 'result: quiet'
 
   # 8. refusals
@@ -654,7 +370,7 @@ main() {
     --self-test) self_test; return $? ;;
     record) shift; cmd_record "$@" ;;
     verify) shift; cmd_verify "$@" ;;
-    *) usage; return 2 ;;
+    *) echo "Usage: $PROG record|verify|--self-test" >&2; return 2 ;;
   esac
 }
 
