@@ -201,6 +201,8 @@ From the second round of a review-and-fix loop, `leonardo` raises only new Criti
 
 ### Code-review memory
 
+The Composer command delegates to `~/.local/share/ai-olympus/bin/ai-agent-memory olympus-store`. This compatibility command uses bundled SQLite with FTS5 and keeps existing project databases in their original unencrypted format. Keep the run directory private and ignored by Git. The separate encrypted agent store and its keys are unaffected.
+
 Resolved Critical and recurring Moderate code-review findings are kept in a per-user, git-ignored SQLite database (`.claude/run/code-review-memory.sqlite`, or `.codex/run/` under Codex). `krang` reads at most three role- and path-matched lessons before initial implementation and the first review, or for a Critical remediation; an unavailable or empty memory changes no dispatch. `krang` is the only writer: it adds one short TL;DR entry for each lesson that clears the write bar, with no human approval, and lists every entry in its report. The installer never creates or deletes it.
 
 ```bash

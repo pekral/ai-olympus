@@ -29,21 +29,4 @@ final class InstallerFailure extends RuntimeException
         ));
     }
 
-    public static function memoryEntryInvalid(string $reason): self
-    {
-        return new self(sprintf('Invalid memory entry: %s.', $reason));
-    }
-
-    public static function memorySourceInvalid(string $source): self
-    {
-        return new self(
-            sprintf('Cannot read the memory source "%s": give a relative Markdown file inside the project that the default branch holds.', $source),
-        );
-    }
-
-    public static function memoryDefaultBranchUnresolved(string $diagnostic): self
-    {
-        return new self(sprintf('Cannot resolve the default branch of the project, so the memory source cannot be read: %s', $diagnostic));
-    }
-
 }

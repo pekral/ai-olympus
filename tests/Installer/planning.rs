@@ -3437,3 +3437,58 @@ fn dispatched_review_requires_matching_memory_and_revision_for_each_role() {
     assert!(text.contains("critical/r1 donatello: no-terms"));
     assert!(text.contains("late: searched after its dispatch"));
 }
+
+#[test]
+fn memory_migrates_only_the_default_branch_and_preserves_existing_entries() {
+    let dir = std::env::temp_dir().join(format!("olympus-memory-store-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let p = Project(dir);
+    p.git(&["init", "-q"]);
+    fs::write(p.0.join(".gitignore"), ".codex/run/\n.claude/run/\n").unwrap();
+    let file = p.0.join("lessons.md");
+    fs::write(&file, "### old — Observe the join\n- Role: shared\n- Trigger: touching `src/Parser.rs:2-5`\n- Rule: Keep it\n  inside the root.\n- Source: test Added: 2020-03-01\n\n### incomplete — Missing\n- Role: qa\n").unwrap();
+    p.git(&["add", "lessons.md", ".gitignore"]);
+    p.git(&["commit", "-qm", "fixture"]);
+    let memory = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-memory");
+    let run = |args: &[&str], status| {
+        let out = Command::new(&memory)
+            .current_dir(&p.0)
+            .arg("olympus-store")
+            .args(args)
+            .args(["--run-dir", ".codex/run"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(status), "{args:?} {out:?}");
+        if status != 0 {
+            assert!(out.stdout.is_empty());
+        }
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let migrate = ["migrate", "--source", "lessons.md"];
+    run(&migrate, 1);
+    assert!(!p.0.join(".codex/run/code-review-memory.sqlite").exists());
+    p.git(&["update-ref", "refs/remotes/origin/stable", "HEAD"]);
+    p.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/stable",
+    ]);
+    fs::write(&file, "worktree replacement").unwrap();
+    p.git(&["commit", "-qam", "local"]);
+    p.git(&["branch", "origin/stable"]);
+    let first = run(&migrate, 0);
+    assert!(
+        first.contains("\"inserted\":1") && first.contains("incomplete"),
+        "{first}"
+    );
+    assert!(run(&migrate, 0).contains("\"skipped\":1"));
+    let items = run(&["query", "--role", "qa", "--path", "src/Parser.rs"], 0);
+    assert!(
+        items.contains("Keep it inside the root.") && items.contains("\"id\":\"old\""),
+        "{items}"
+    );
+    assert!(run(&["stats", "--offer", "old"], 0).contains("\"offered\":[\"old\"]"));
+    assert!(run(&["stats", "--use", "old"], 0).contains("\"used\":[\"old\"]"));
+}
