@@ -31,9 +31,17 @@ fn required_native_checks_execute_their_tools() {
 #[test]
 fn shell_summary_requires_every_shard() {
     let tests = job("shell-tests");
-    assert!(tests.contains("shard: ['1/4', '2/4', '3/4', '4/4']"));
+    assert!(tests.contains("shard: ['1/3', '2/3', '3/3']"));
     assert!(tests.contains("SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}"));
-    assert!(tests.contains("run: composer shell-self-tests"));
+    let run = "ai-team self-tests --durations scripts/shell-self-test-durations.txt skills/laravel-public-files-audit/scripts/public-files-scan.sh";
+    assert!(tests.contains(run));
+    assert!(include_str!("../../../composer.json").contains(run));
+    assert!(!tests.contains("setup-php"));
+    let jobs = include_str!("../../shell-self-test-durations.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .count();
+    assert_eq!(jobs, 3);
     assert!(!tests.contains("matrix.php"));
     let summary = job("shell-result");
     for requirement in [

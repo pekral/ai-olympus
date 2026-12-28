@@ -422,10 +422,7 @@ fn commands_and_skills_use_the_same_distribution() {
             .to_str()
             .unwrap()
     );
-    let skills = resolve(&[
-        "skill-root",
-        "commands/_shared/code-review-github/post-inline-review.sh",
-    ]);
+    let skills = resolve(&["skill-root", "commands/_shared/skill-entry.inc"]);
     assert!(skills.status.success());
     assert_eq!(
         String::from_utf8(skills.stdout).unwrap().trim(),
@@ -434,7 +431,7 @@ fn commands_and_skills_use_the_same_distribution() {
     let refused = resolve(&[
         "command-helper",
         "skills/security-audit/SKILL.md",
-        "../_shared/code-review-github/post-inline-review.sh",
+        "../_shared/skill-entry.inc",
     ]);
     assert_eq!(refused.status.code(), Some(1));
     assert!(refused.stdout.is_empty());
@@ -1616,36 +1613,27 @@ fn verification_report_uses_installed_layout_and_public_fields_only() {
 
 #[test]
 fn split_test_scripts_select_only_known_parts_before_setup() {
-    for (script, first) in [
-        (
-            "commands/_shared/code-review-github/post-inline-review.sh",
-            "posting",
-        ),
-        (
-            "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
-            "paths",
-        ),
-    ] {
-        let list = Command::new("bash")
-            .args([script, "--self-test-parts"])
-            .output()
-            .unwrap();
-        assert!(list.status.success(), "{script}");
-        let names = String::from_utf8(list.stdout).unwrap();
-        assert_eq!(names.lines().next(), Some(first), "{script}");
-        assert!(names.lines().count() > 1);
-        let invalid = Command::new("bash")
-            .args([script, "--self-test", "unknown-example"])
-            .output()
-            .unwrap();
-        assert_eq!(invalid.status.code(), Some(2), "{script}");
-        assert!(invalid.stdout.is_empty());
-        assert!(
-            String::from_utf8(invalid.stderr)
-                .unwrap()
-                .contains("unknown self-test part 'unknown-example'")
-        );
-    }
+    let script = "skills/laravel-public-files-audit/scripts/public-files-scan.sh";
+    let first = "paths";
+    let list = Command::new("bash")
+        .args([script, "--self-test-parts"])
+        .output()
+        .unwrap();
+    assert!(list.status.success(), "{script}");
+    let names = String::from_utf8(list.stdout).unwrap();
+    assert_eq!(names.lines().next(), Some(first), "{script}");
+    assert!(names.lines().count() > 1);
+    let invalid = Command::new("bash")
+        .args([script, "--self-test", "unknown-example"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(2), "{script}");
+    assert!(invalid.stdout.is_empty());
+    assert!(
+        String::from_utf8(invalid.stderr)
+            .unwrap()
+            .contains("unknown self-test part 'unknown-example'")
+    );
 }
 
 #[test]
@@ -6714,4 +6702,82 @@ fn profile_documents_the_installed_video_and_network_entry_points() {
     ] {
         assert!(audit.contains(phrase), "{phrase}");
     }
+}
+
+#[test]
+fn native_publisher_requires_a_current_revision_and_reconciles_ambiguous_writes() {
+    let temp = Project(std::env::temp_dir().join(format!("publisher-{}", std::process::id())));
+    let dir = &temp.0;
+    fs::create_dir(dir).unwrap();
+    let build = Command::new("rustc")
+        .args(["--edition=2024", "tests/Fixtures/review-layout/gh.rs", "-o"])
+        .arg(dir.join("gh"))
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{build:?}");
+    for name in [
+        "record.md",
+        "walkthrough.json",
+        "files.json",
+        "tree.json",
+        "findings.json",
+    ] {
+        fs::copy(
+            format!("tests/Fixtures/review-layout/{name}"),
+            dir.join(name),
+        )
+        .unwrap();
+    }
+    fs::write(dir.join("round"),r#"{"repo":"o/r","pr":"7","sha":"7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"artifact","version":1,"roundId":"12345678-1234-1234-1234-123456789012","historyHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}"#).unwrap();
+
+    let run = |head: &str, ambiguous: bool| {
+        let mut cmd = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"));
+        cmd.arg("review-post")
+            .arg(fs::canonicalize("skills").unwrap())
+            .arg(fs::canonicalize("commands/_shared").unwrap())
+            .args([
+                "https://github.com/o/r/pull/7",
+                "--commit-id",
+                head,
+                "--meta-file",
+                "record.md",
+                "--walkthrough-file",
+                "walkthrough.json",
+                "--round-context",
+                "round",
+                "findings.json",
+            ])
+            .current_dir(dir)
+            .env("PATH", dir)
+            .env("AI_OLYMPUS_PR_ARTIFACTS", "1")
+            .env("AUDIT_TRAIL_ROLE", "leonardo")
+            .env("AUDIT_TRAIL_FILE", dir.join("ledger.audit"));
+        if ambiguous {
+            cmd.env("AMBIGUOUS", "1");
+        }
+        cmd.output().unwrap()
+    };
+    let stale = run(&"b".repeat(40), false);
+    assert_eq!(stale.status.code(), Some(4), "{stale:?}");
+    assert!(!dir.join("writes").exists());
+    let uncertain = run("7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true);
+    assert_eq!(uncertain.status.code(), Some(3), "{uncertain:?}");
+    assert!(String::from_utf8_lossy(&uncertain.stderr).contains("reconcile"));
+    assert_eq!(fs::read_to_string(dir.join("writes")).unwrap(), "PUT\n");
+    assert!(!dir.join("unexpected").exists());
+    let ok = run("7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false);
+    assert!(ok.status.success(), "{ok:?}");
+    assert!(
+        String::from_utf8_lossy(&ok.stdout).contains("https://github.com/o/r/pull/7/artifacts/17")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("writes")).unwrap(),
+        "PUT\nPUT\n"
+    );
+    let saved = fs::read_to_string(dir.join("saved")).unwrap();
+    assert!(saved.contains("Change map"));
+    assert!(saved.contains("The acceptance controller omits the required transaction"));
+    assert!(saved.contains("The invitation expiry has no test"));
+    assert!(!saved.contains("<!-- cr-"));
+    assert!(!dir.join("unexpected").exists());
 }

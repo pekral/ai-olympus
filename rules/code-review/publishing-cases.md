@@ -58,7 +58,7 @@ and the public-disclosure checks still apply.
    old and new heads. Bind the posted review commit to the new live head. Require its assignment
    fingerprint to match the current binding and its submission to belong to the current
    publication attempt. An older review is history even when it reviewed the same head.
-2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `april` whose target is the same review of this pull request (`#pullrequestreview-`), written for this publication dispatch. `post-inline-review.sh` writes that line itself, and no tracker text reaches the ledger.
+2. **The audit ledger.** `${BRIEF%.md}.audit` carries an `external-write` line of `april` whose target is the same review of this pull request (`#pullrequestreview-`), written for this publication dispatch. `~/.local/bin/ai-team review-post` writes that line itself, and no tracker text reaches the ledger.
 
 A `### april — CR published` section of the brief is a report a person reads and never this evidence.
 
