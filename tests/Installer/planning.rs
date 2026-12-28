@@ -2808,4 +2808,14 @@ fn extract_review_preserves_history_round_identity_and_evidence() {
     let before = fs::read(&store).unwrap();
     run(&format!("{report}\n- **Rule:** repeated"), &[], true, 3);
     assert_eq!(fs::read(&store).unwrap(), before);
+    // An existing store records a leap second as the next UTC minute.
+    fs::write(&store, history.replace("2026-10-01T10:00:00Z", "2017-01-01T00:00:00Z")).unwrap();
+    let stronger = report.replace("2026-10-01T12:00:00+02:00", "2016-12-31T23:59:60Z")
+        .replace("Critical 0 · Moderate 1", "Critical 1 · Moderate 0")
+        .replace("Moderate 1.", "Critical 1.");
+    let summary = run(&stronger, &[], true, 0);
+    assert!(summary.contains(r#""updated":1"#), "{summary}");
+    let updated = fs::read_to_string(&store).unwrap();
+    assert!(updated.contains(r#""severity":"critical""#));
+    assert!(updated.contains("2017-01-01T00:00:00Z"));
 }

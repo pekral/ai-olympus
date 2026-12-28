@@ -998,8 +998,8 @@ suppress:
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/cr-header.sh
-    line: 669
-    fingerprint: ec7921ed83aad139c4b99b1a16b9098a2d9d29e52361ad157924d489ea7a0066
+    line: 676
+    fingerprint: 1f1a92c1208303622ccf424b3bf81ad93d9bcfd56ec2de5b6bc3d390b1c4b3d2
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: skills/_shared/extract-findings.sh
