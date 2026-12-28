@@ -1,0 +1,34 @@
+Saving and sending deliveries fail. The change cannot be deployed yet.
+
+{expand:⚠️ Acceptance criteria}
+I checked the change on the reviewed revision and ran the delivery scenarios. Both steps failed.
+* Staff can save and send a delivery. Both steps failed.
+{expand}
+{expand:⚠️ Findings from the code review}
+You can go through the whole change here: [code of the change on GitHub|https://github.com/example/project/pull/7/files]
+* 🔴 {color:#ae2e24}*(bug):*{color} (Save form · HEAD) Saving a delivery fails. [See in code →|https://github.com/example/project/pull/7/files#diff-6887571eced61a65c1cfb312eb68b75f89cd0d03639ec14131d2af11ae0c14bdR2]
+  *How to fix:* keep the completed fields and let staff save again.
+  *Fix in this ticket:* the fix is quick and I do not propose a follow-up task.
+* 🔴 {color:#ae2e24}*(bug):*{color} (Send form · BASE → HEAD) Sending a delivery is a regression against the default branch. [See in code →|https://github.com/example/project/pull/7/files#diff-20621a29715c842c42f2013c716e06dfafb11b72fb342a5af8c25c85aa0042d6R3]
+  *How to fix:* keep the previous way to send it.
+  *Fix in this ticket:* the fix is quick and I do not propose a follow-up task.
+{expand}
+{expand:⚠️ Test scenarios}
+This is for the tester and for the interactive testing agent. Each scenario carries the result of its interactive test.
+# {color:#946f00}*⚠️ Store a complete delivery.*{color} {color:#946f00}(locally: yes){color}
+  *Prerequisite:* An account with one open delivery.
+  *Steps:* Store a complete delivery from the delivery screen.
+  *Expected result:* It should appear on the list.
+  *Test result:* the interactive test did not run, so the step is not verified.
+# {color:#946f00}*⚠️ Release the delivery.*{color} {color:#946f00}(locally: yes){color}
+  *Prerequisite:* An account with one open delivery.
+  *Steps:* Release the delivery from the delivery screen.
+  *Expected result:* Its status should change.
+  *Test result:* the interactive test did not run, so the step is not verified.
+{expand}
+{expand:What changed and what it affects}
+* Store and Release are available on the delivery screen.
+{expand}
+{expand:Technical marker for AI agents}
+{agent-marker}
+{expand}

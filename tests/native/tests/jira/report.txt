@@ -1,0 +1,43 @@
+# Code Review
+
+**Status:** needs-fix
+**Counts:** Critical 2 · Moderate 0
+**Reviewed revision:** aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+**Reviewed diff fingerprint:** 1234567890abcdef
+**Last updated:** 2026-11-20T10:00:00Z
+
+---
+
+## Technical Review
+
+## Findings
+
+### 🔴 Critical 1. Save delivery fails
+
+- **Location:** `src/Save.php:2`
+- **Rule:** observable behaviour
+- **Provenance:** `regression — introduced in this revision`
+- **Impact:** Staff cannot complete the delivery.
+- **Faulty Example:** The completed fields disappear after the action.
+- **Expected behavior:** Staff can complete the action.
+- **Evidence:** The Save scenario reproduced the failure on desktop at the reviewed revision.
+- **Test hint:** Check the delivery screen.
+- **Suggested fix:** Preserve the previous action.
+
+### 🔴 Critical 2. Send delivery fails
+
+- **Location:** `src/Send.php:3`
+- **Rule:** observable behaviour
+- **Provenance:** `regression — introduced in this revision`
+- **Impact:** Staff cannot complete the delivery.
+- **Faulty Example:** The completed fields disappear after the action.
+- **Expected behavior:** Staff can complete the action.
+- **Evidence:** The Send scenario reproduced the failure on desktop at the reviewed revision.
+- **Test hint:** Check the delivery screen.
+- **Suggested fix:** Preserve the previous action.
+
+## Interactive testing
+
+| Step | Viewport | Result | Details |
+| Save | desktop | Failed | The delivery was not saved. |
+| Send | desktop | Failed | The delivery was not sent. |
