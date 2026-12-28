@@ -1,0 +1,264 @@
+use super::*;
+const STATE: &str = ".codex/run/review.json";
+struct Review(tempfile::TempDir);
+impl Review {
+    fn new(cap: Option<u64>, no_ci: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path();
+        fs::create_dir_all(project.join(".codex/run")).unwrap();
+        let manifest = match cap {
+            Some(n) => json!({"extra":{"ai-olympus":{"review":{"max-iterations":n}}}}),
+            None => json!({}),
+        };
+        fs::write(project.join("composer.json"), manifest.to_string()).unwrap();
+        fs::write(project.join("changes"), "src/example.rs\n").unwrap();
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &["add", "composer.json"],
+            &["commit", "-qm", "fixture"],
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+            ],
+        ] {
+            git(project, args);
+        }
+        let review = Self(dir);
+        let mut args = vec!["--repo", "fixture/shop", "--pr", "7"];
+        if no_ci {
+            args.push("--no-ci");
+        }
+        let init = review.ok("init", &args, "");
+        assert_eq!(
+            init["max_iterations"],
+            cap.unwrap_or(if no_ci { 3 } else { 2 })
+        );
+        assert_eq!(init["resumed"], false);
+        review
+    }
+    fn run(&self, action: &str, args: &[&str], input: &str) -> std::process::Output {
+        invoke(
+            Command::new(bin("ai-review-engine"))
+                .current_dir(self.0.path())
+                .args(["review-state", action, "--state", STATE])
+                .args(args),
+            input.as_bytes(),
+        )
+    }
+    fn ok(&self, action: &str, args: &[&str], input: &str) -> Value {
+        json(&success(self.run(action, args, input)))
+    }
+    fn rejected(&self, action: &str, args: &[&str], input: &str, code: Option<i32>) {
+        let path = self.0.path().join(STATE);
+        let before = fs::read(&path).unwrap();
+        let out = self.run(action, args, input);
+        assert!(!out.status.success(), "{out:?}");
+        if code.is_some() {
+            assert_eq!(out.status.code(), code, "{out:?}");
+        }
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+    fn state(&self) -> Value {
+        json(&fs::read(self.0.path().join(STATE)).unwrap())
+    }
+    fn record(&self, report: &str) -> Value {
+        self.ok(
+            "record",
+            &[
+                "--skills",
+                ".",
+                "--input",
+                "-",
+                "--changed-files",
+                "changes",
+            ],
+            report,
+        )
+    }
+    fn late(&self, report: &str) -> Value {
+        self.ok("late", &["--input", "-"], report)
+    }
+}
+
+fn report(revision: char, finding: bool) -> String {
+    let hash = revision.to_string().repeat(40);
+    let (status, count) = if finding {
+        ("needs-fix", 1)
+    } else {
+        ("clean", 0)
+    };
+    let body = if finding {
+        r#"## Findings
+
+### 🔴 Critical 1. Duplicate update
+
+- **Location:** `src/example.rs:42`
+- **Rule:** `@rules/code-review/core-analysis.md#structure`
+- **Provenance:** `regression — introduced in this revision`
+- **Impact:** The update runs twice.
+- **Evidence:** logic-trace — both branches update the record.
+- **Faulty Example:** Both paths write.
+- **Expected behavior:** One update.
+- **Test hint:** Count the writes.
+- **Suggested fix:** Use one shared update.
+"#
+    } else {
+        "## TL;DR\n\n- Fixed.\n"
+    };
+    format!(
+        "# Code Review\n\n**Status:** {status}\n**Counts:** Critical {count} · Moderate 0\n**Reviewed revision:** {hash}\n**Last updated:** 2026-10-04T10:00:00Z\n\n{body}"
+    )
+}
+
+#[test]
+fn late_report_reopens_the_last_round_once_without_claiming_unproven_evidence() {
+    let review = Review::new(Some(1), true);
+    let clean = report('1', false);
+    let late = report('1', true);
+    let input = ["--input", "-"];
+    review.rejected("late", &input, &late, Some(4));
+    assert_eq!(review.record(&clean)["verdict"], "converged");
+    for invalid in [clean, report('2', true)] {
+        review.rejected("late", &input, &invalid, Some(4));
+    }
+    for _ in 0..2 {
+        let result = review.late(&late);
+        assert_eq!(result["verdict"], "security-round");
+        assert_eq!(result["counts"]["security_blocking"], 1);
+        let state = review.state();
+        assert_eq!(state["iteration"], 1);
+        assert_eq!(state["rounds"][0]["new"], 1);
+        assert_eq!(state["findings"].as_array().unwrap().len(), 1);
+        let row = &state["findings"][0];
+        assert_eq!(row["security"], true);
+        assert_eq!(row["splinter_provenance"], "splinter");
+        assert_eq!(row["security_assessment"], "unknown");
+        for key in ["s1", "s2", "s3"] {
+            assert_eq!(row[key], json!({"result":"unknown","evidence":null}));
+        }
+    }
+    assert_eq!(review.record(&report('2', false))["verdict"], "converged");
+    review.rejected("late", &input, &late, Some(4));
+}
+
+#[test]
+fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
+    let review = Review::new(None, false);
+    for (rev, verdict) in [
+        ('1', "continue"),
+        ('2', "security-round"),
+        ('3', "security-round"),
+        ('4', "escalated"),
+    ] {
+        review.record(&report(rev, false));
+        let result = review.late(&report(rev, true));
+        assert_eq!(result["verdict"], verdict);
+    }
+    assert_eq!(review.state()["escalation_reason"], "security-rounds-spent");
+    review.rejected("late", &["--input", "-"], &report('4', true), Some(5));
+}
+
+#[test]
+fn critical_findings_cannot_be_deferred_and_remain_blocking_after_two_fixes() {
+    let review = Review::new(None, true);
+    for rev in ['1', '2', '3'] {
+        review.record(&report(rev, true));
+    }
+    let state = review.state();
+    let id = state["findings"][0]["finding_id"].as_str().unwrap();
+    for reasons in [&[][..], &["--reason", "unrelated"]] {
+        let mut args = vec!["--finding", id, "--outside-assignment"];
+        args.extend_from_slice(reasons);
+        review.rejected("defer", &args, "", None);
+    }
+    assert_eq!(review.record(&report('4', true))["verdict"], "fix-round");
+    let last = review.record(&report('5', true));
+    assert_eq!(last["verdict"], "escalated");
+    assert_eq!(last["counts"]["remaining_blocking"], 1);
+    assert_eq!(review.state()["escalation_reason"], "fix-rounds-spent");
+}
+
+#[test]
+fn late_moderate_cannot_be_deferred_or_resolve_an_unrelated_finding() {
+    let review = Review::new(Some(1), false);
+    let ordinary = report('1', true);
+    assert_eq!(review.record(&ordinary)["verdict"], "fix-round");
+    let moderate = ordinary
+        .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+        .replace("🔴 Critical 1.", "🟡 Moderate 1.")
+        .replace("src/example.rs", "src/second.rs");
+    let result = review.late(&moderate);
+    assert_eq!(result["counts"]["remaining_blocking"], 2);
+    let state = review.state();
+    let rows = state["findings"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let late = rows
+        .iter()
+        .find(|row| row["file"] == "src/second.rs")
+        .unwrap();
+    assert_eq!(late["security"], true);
+    assert_ne!(late["severity"], "critical");
+    let id = late["finding_id"].as_str().unwrap();
+    review.rejected(
+        "defer",
+        &[
+            "--finding",
+            id,
+            "--outside-assignment",
+            "--reason",
+            "unrelated",
+        ],
+        "",
+        None,
+    );
+    let scope = review.ok("scope", &["--changed-files", "changes"], "");
+    assert_eq!(scope["depth"], "full");
+    assert!(
+        scope["depth_reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("open-security-finding"))
+    );
+}
+
+#[test]
+fn explicit_late_assessments_retain_their_evidence() {
+    for (grade, security) in [("not-met", false), ("met", true)] {
+        let review = Review::new(Some(1), false);
+        review.record(&report('1', false));
+        let mut message = report('1', true)
+            .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+            .replace("🔴 Critical 1.", "🟡 Moderate 1.");
+        message.push_str(&format!(
+            "\n- **Raised by:** splinter\n- **Security assessment:** {grade}\n"
+        ));
+        for n in 1..=3 {
+            let (value, proof) = if n == 1 && security {
+                ("met", "present: verified exposure in a fixture.")
+            } else {
+                ("not-met", "absent: no matching condition in the fixture.")
+            };
+            message.push_str(&format!(
+                "- **S{n} result:** {value}\n- **S{n} evidence:** {proof}\n"
+            ));
+        }
+        let result = review.late(&message);
+        assert_eq!(
+            result["verdict"],
+            if security {
+                "security-round"
+            } else {
+                "deferral-required"
+            }
+        );
+        let state = review.state();
+        let row = &state["findings"][0];
+        assert_eq!(row["security"], security);
+        assert_eq!(row["splinter_provenance"], "splinter");
+        assert_eq!(row["security_assessment"], grade);
+        assert_eq!(row["s1"]["result"], grade);
+        assert!(row["s1"]["evidence"].as_str().unwrap().contains("fixture"));
+    }
+}
