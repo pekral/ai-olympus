@@ -24,7 +24,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 265
-    fingerprint: e01e69796e9ca37d61989281f928d76b56bc4f1288e97cee2d278777a58022f9
+    fingerprint: 34cf13a7bd4fed8e5c8542d6fbe5f2b6a0796f8d3df7b28a9f4f7248ccd8104d
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh

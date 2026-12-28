@@ -92,7 +92,7 @@ test('a bare script name of the package is refused, also inside another director
     expect($process->getExitCode())->toBe(3)
         ->and(trim($process->getOutput()))->toBe('{"valid":false,"names":["' . $name . '"]}');
 })->with([
-    'shared script' => ['The merge risk comes from `classify-risk.sh`.', 'classify-risk.sh'],
+    'shared script' => ['The review state comes from `review-state.sh`.', 'review-state.sh'],
     'vendor copy' => [
         'It runs vendor/pekral/ai-olympus/commands/_shared/run-validation.sh.',
         'vendor/pekral/ai-olympus/commands/_shared/run-validation.sh',
@@ -102,12 +102,12 @@ test('a bare script name of the package is refused, also inside another director
 
 test('every refused name is listed once, in the order of its first use', function (): void {
     $process = runCheckVisibleReviewText(
-        "`classify-risk.sh` and `commands/_shared/run-gate.sh`.\nAgain `classify-risk.sh`.",
+        "`review-state.sh` and `commands/_shared/run-gate.sh`.\nAgain `review-state.sh`.",
         ['src/A.php'],
     );
 
     expect($process->getExitCode())->toBe(3)
-        ->and(trim($process->getOutput()))->toBe('{"valid":false,"names":["classify-risk.sh","commands/_shared/run-gate.sh"]}');
+        ->and(trim($process->getOutput()))->toBe('{"valid":false,"names":["review-state.sh","commands/_shared/run-gate.sh"]}');
 });
 
 test('the reviewed project own commands, paths, and prose stay allowed', function (): void {
@@ -126,12 +126,12 @@ test('the reviewed project own commands, paths, and prose stay allowed', functio
 });
 
 test('a name that the reviewed repository holds is the project own and stays allowed', function (): void {
-    $text = 'This repeats `commands/_shared/run-gate.sh:40`, see `@rules/security/backend.md`, `commands/_shared/` and `classify-risk.sh`.';
+    $text = 'This repeats `commands/_shared/run-gate.sh:40`, see `@rules/security/backend.md`, `commands/_shared/` and `review-state.sh`.';
 
     $process = runCheckVisibleReviewText($text, [
         'rules/security/backend.md',
         'commands/_shared/run-gate.sh',
-        'commands/_shared/classify-risk.sh',
+        'commands/_shared/review-state.sh',
     ]);
 
     expect($process->getExitCode())->toBe(0)
@@ -140,12 +140,12 @@ test('a name that the reviewed repository holds is the project own and stays all
 
 test('a name that a changed line of the reviewed change carries is the project own text, any other name is refused', function (): void {
     $diffText = "\$path = '.claude/run/state.json';\nrequire 'commands/_shared/run-gate.sh';\n";
-    $text = 'The line writes `.claude/run/state.json` and the step runs `classify-risk.sh`.';
+    $text = 'The line writes `.claude/run/state.json` and the step runs `review-state.sh`.';
 
     $process = runCheckVisibleReviewText($text, ['src/A.php'], $diffText);
 
     expect($process->getExitCode())->toBe(3)
-        ->and(trim($process->getOutput()))->toBe('{"valid":false,"names":["classify-risk.sh"]}')
+        ->and(trim($process->getOutput()))->toBe('{"valid":false,"names":["review-state.sh"]}')
         ->and(runCheckVisibleReviewText('The line writes `.claude/run/state.json`.', ['src/A.php'], $diffText)->getExitCode())->toBe(0)
         ->and(runCheckVisibleReviewText('The line writes `.claude/run/state.json`.', ['src/A.php'])->getExitCode())->toBe(3);
 });
