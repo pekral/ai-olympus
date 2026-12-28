@@ -312,13 +312,13 @@ test('the review templates keep the header block and the merge risk text of the 
 
 test('the agent marker family keeps cr-inline for the threads of an earlier release, and the trust filter reads it as agent output', function (): void {
     $rule = inlineReviewSource('rules/code-review/general.md');
-    $trust = inlineReviewSource('skills/_shared/review-trust.jq');
+    $trust = inlineReviewSource('commands/_shared/review-carry-forward.sh');
 
     expect($rule)->toContain(
         '`cr-inline` (the inline review comments that an earlier release of '
         . '`<commands>/_shared/code-review-github/post-inline-review.sh` posted on the changed lines of a pull request)',
     )
-        ->and($trust)->toContain('def agent_marker: type == "string" and test("[a-z][a-z0-9-]*:actor=");');
+        ->and($trust)->toContain('a trusted comment that carries an agent marker changes nothing');
 });
 
 test('the review rule publishes one review on GitHub and moves the machine record into its hidden body', function (): void {
@@ -533,7 +533,7 @@ test('the readers share native review selection and metadata handling', function
         'commands/_shared/code-review-github/post-inline-review.sh',
     ];
 
-    expect(inlineReviewSource($readers[0]))->toContain('trusted-report newest', '"$EXTRACT" review-meta')
+    expect(inlineReviewSource($readers[0]))->toContain('discussion inventory', '"$EXTRACT" review-meta')
         ->and(inlineReviewSource($readers[1]))->toContain('"$ENGINE" header-lines focused', '"$ENGINE" review-meta wrap <"$TMP_ROOT/meta.md"');
 
     foreach ($readers as $script) {

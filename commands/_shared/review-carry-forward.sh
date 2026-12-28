@@ -635,14 +635,13 @@ check_assignment() {
 
 # check_feedback <review-time> — a trusted, marker-less comment newer than the review is new reviewer feedback.
 check_feedback() {
-  jq -e '.reviewCommentsComplete == true' "$TMP/pr.json" >/dev/null 2>&1 || { reason 'context unreadable'; return 0; }
-  if jq -e -L "$SKILL_ROOT/_shared" --arg t "$1" 'include "review-trust";
-      [((.comments // [])[] | select(trusted_github_comment) | .createdAt),
-       ((.reviews // [])[] | select(.state != "PENDING" and trusted_github_comment) | .submittedAt),
-       ((.reviewComments // [])[] | select(trusted_github_comment) | .createdAt)]
-      | any(.[]; (type != "string") or . > $t)' "$TMP/pr.json" >/dev/null 2>&1; then
-    reason 'new reviewer feedback'
-  fi
+  local changed
+  changed="$("$EXTRACT" discussion changed -- "$1" "$TMP/pr.json" 2>/dev/null)" || { reason 'context unreadable'; return 0; }
+  case "$changed" in
+  true) reason 'new reviewer feedback' ;;
+  false) : ;;
+  *) reason 'context unreadable' ;;
+  esac
 }
 
 cmd_assignment_fingerprint() {
@@ -684,44 +683,8 @@ cmd_comments() {
   fi
   local reads
   reads="$(printf '%s\n' "${READS[@]}" | jq -Rsc 'split("\n")[:-1]')"
-  "$EXTRACT" trusted-report newest "$TMP/pr.json" >"$TMP/latest.json" || blocked_comments 'review unavailable'
-  jq -ecs -L "$SKILL_ROOT/_shared" --arg actor "$actor" --arg digest "$actor_digest" --argjson complete "$complete" --argjson reads "$reads" --slurpfile latest "$TMP/latest.json" 'include "review-trust";
-    def timestamp:
-      if type != "string" then null
-      elif test("Z$") then (try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
-      else (try (.[0:19] + "Z" | fromdateiso8601) catch null) as $utc
-        | if $utc == null then null else
-          (try capture("(?<sign>[+-])(?<hour>[0-9]{2}):?(?<minute>[0-9]{2})$") catch null) as $zone
-          | if $zone == null then null else $utc - ((($zone.hour | tonumber) * 3600 + ($zone.minute | tonumber) * 60)
-            * (if $zone.sign == "-" then -1 else 1 end)) end end end;
-    def later($cutoff): ($cutoff | timestamp) as $after | (.created | timestamp) as $time
-      | $after == null or $time == null or $time > $after;
-    $latest[0] as $review
-    | ([.[] | select(.key != null) | .comments[]?
-        | select($actor != "" and .authorAccountId == $actor and (.body | type) == "string"
-                 and (.body | test("cr-comment:actor=[0-9a-f]{16}\\b")))
-        | . + {epoch: (.created | timestamp)} | select(.epoch != null)] | max_by(.epoch) // null) as $jiraReview
-    | [.[] | . as $item
-      | if .key != null then
-          .comments[]? | { source: $item.url, channel: "jira", id, author, account_id: .authorAccountId, created,
-                            url: (if $item.url and .id then "\($item.url)?focusedCommentId=\(.id)" else null end),
-                            trusted: trusted_jira_comment($actor; ($item.assignee // "")),
-                            relayed_operator_candidate: jira_relayed_operator_note($actor; $digest),
-                            restricted: (.visibility != null), body }
-          | select(later($jiraReview.created // $review.createdAt))
-        else
-          ((.comments[]? | . + {channel: (if $item.kind == "pr" then "pr-comment" else "issue-comment" end)}),
-           (.reviews[]? | select(.state != "PENDING") | . + {channel: "pr-review"}),
-           (.reviewComments[]? | . + {channel: "pr-thread"}))
-          | {source: $item.url, channel, author, created: (.createdAt // .submittedAt), url,
-             trusted: trusted_github_comment, restricted: false, body}
-          | select(later($review.createdAt))
-        end] as $comments
-    | {pr: .[0].url, head: .[0].headRefOid, previous_pr_review_at: $review.createdAt,
-      previous_jira_review_at: $jiraReview.created, previous_jira_review_id: $jiraReview.id,
-      complete: ($complete and all($comments[]; (.created | timestamp) != null)),
-      reads: $reads, comments: ($comments | sort_by(.created | timestamp))}
-  ' "${payloads[@]}" || blocked_comments 'comments could not be collected'
+  "$EXTRACT" discussion inventory -- "$actor" "$actor_digest" "$complete" "$reads" "${payloads[@]}" \
+    || blocked_comments 'comments could not be collected'
 }
 
 blocked_comments() {
@@ -737,46 +700,20 @@ cmd_answer() {
     printf '%s: the answer cannot be verified: %s\n' "$PROG" "${REASONS[0]:-context unreadable}" >&2
     exit 3
   fi
-  local found='' file
+  local actor='' file
   local -a payloads=("$TMP/pr.json")
   for file in "$TMP"/issue-*.json; do
     [[ ! -f "$file" ]] || payloads[${#payloads[@]}]="$file"
   done
   if [[ "$COMMENT" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(pull|issues)/[0-9]+#(issuecomment-|pullrequestreview-|discussion_r)[0-9]+$ ]]; then
-    found="$(jq -s -c -L "$SKILL_ROOT/_shared" --arg url "$COMMENT" 'include "review-trust";
-        [ (.[] | (.comments // [])[], (.reviews // [])[], (.reviewComments // [])[]) | select(.url == $url) ] as $m
-        | if ($m | length) != 1 then "refused:no loaded comment has this URL"
-          elif ($m[0] | trusted_github_comment | not) then "refused:the comment is not a trusted, marker-less comment"
-          else {url: $m[0].url, author: $m[0].author, created: ($m[0].createdAt // $m[0].submittedAt), restricted: false} end' \
-        "${payloads[@]}" 2>/dev/null)" || found='"refused:a payload is not JSON"'
+    :
   elif [[ "$COMMENT" =~ ^[0-9]+$ && -f "$TMP/jira.json" ]]; then
-    local actor
     actor="$(jira_actor_account_id 2>/dev/null || true)"
-    found="$(jq -c -L "$SKILL_ROOT/_shared" --arg id "$COMMENT" --arg actor "$actor" 'include "review-trust";
-        (.assignee // "") as $assignee
-        | [ (.comments // [])[] | select(((.id // "") | tostring) == $id) ] as $m
-        | if ($m | length) != 1 then "refused:no loaded comment has this id"
-          elif ($m[0] | trusted_jira_comment($actor; $assignee) | not) then "refused:the comment is not a trusted, marker-less comment"
-          else {url: (if (.url | type) == "string" then "\(.url)?focusedCommentId=\($id)" else null end),
-                author: $m[0].author, created: $m[0].created, restricted: ($m[0].visibility != null)} end' \
-        "$TMP/jira.json" 2>/dev/null)" || found='"refused:the payload is not JSON"'
+    payloads=("$TMP/pr.json" "$TMP/jira.json")
   else
-    found='"refused:the comment is neither a GitHub comment URL nor a JIRA comment id of the source"'
+    blocked_comments 'the comment is neither a GitHub comment URL nor a JIRA comment id of the source'
   fi
-  if [[ "$found" == \"refused:* ]]; then
-    printf '%s: %s\n' "$PROG" "$(safe_display "$(jq -r '.' <<<"$found" | sed 's/^refused://')")" >&2
-    exit 3
-  fi
-  if ! jq -e --arg after "$AFTER" '
-      def epoch: if test("Z$") then sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601
-        else (.[0:19] + "Z" | fromdateiso8601) - ((.[-5:-4] | if . == "-" then -1 else 1 end)
-          * ((.[-4:-2] | tonumber) * 3600 + (.[-2:] | tonumber) * 60)) end;
-      (.created | type) == "string" and (.created | epoch) > ($after | epoch)' <<<"$found" >/dev/null 2>&1; then
-    printf '%s: the comment is not newer than the review that first reported the finding\n' "$PROG" >&2
-    exit 3
-  fi
-  jq -c --argjson private "$(jq '.repo.isPrivate | if . == true then true else false end' "$TMP/pr.json")" \
-    '. + {repository_public: ($private | not), github_allowed: ((.restricted | not) or $private)}' <<<"$found"
+  "$EXTRACT" discussion answer -- "$COMMENT" "$AFTER" "$actor" "${payloads[@]}" || exit 3
 }
 
 # The independent parts of the self-test, in the order they run. ai-team self-tests --parts owns the contract:
