@@ -96,7 +96,7 @@ final class Installer
         echo "                          skill can override a project copy and shadow this checkout everywhere.\n";
         echo "  --prune-global          Remove this package's skills from both home locations so project copies load.\n";
         echo "                          Leaves skills from other sources untouched. Cannot be combined with --global.\n";
-        echo "  --allow-bundled-scripts Whitelist bundled scripts (load-issue.sh) in ~/.claude/settings.json. Opt-in.\n";
+        echo "  --allow-bundled-scripts Allow the ai-team github-load and jira-load commands in ~/.claude/settings.json. Opt-in.\n";
         echo "  --disable-co-author-attribution Set includeCoAuthoredBy: false in ~/.claude/settings.json when absent. Opt-in.\n";
         echo "  --allow-subagent-writes Allow dispatched-subagent file writes by adding scoped Edit/Write entries for the project\n";
         echo "                          tree to permissions.allow in .claude/settings.local.json. Opt-in.\n";

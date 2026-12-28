@@ -59,18 +59,18 @@ All security-sensitive installer flags are **opt-in by design** — the package 
 
 ### `--allow-bundled-scripts`
 
-**What it does.** Alongside this flag, the installer idempotently appends a narrow allow-list for this package's bundled scripts to `~/.claude/settings.json` (`permissions.allow`):
+**What it does.** Alongside this flag, the installer idempotently appends a narrow allow-list for the installed tracker readers to `~/.claude/settings.json` (`permissions.allow`):
 
 ```
-Bash(*skills/code-review-github/scripts/load-issue.sh *)
-Bash(*skills/code-review-jira/scripts/load-issue.sh *)
+Bash(~/.local/bin/ai-team github-load *)
+Bash(~/.local/bin/ai-team jira-load *)
 ```
 
-These two patterns pre-approve the GitHub and JIRA `load-issue.sh` scripts that the `code-review-github` and `code-review-jira` skills invoke, so Claude Code stops prompting for confirmation on every run.
+These two patterns pre-approve the GitHub and Jira readers that the `code-review-github` and `code-review-jira` skills invoke, so Claude Code stops prompting for confirmation on every run.
 
-**What it does not do.** It grants access only to the two specific, version-controlled scripts shipped in this package. All other entries in `~/.claude/settings.json` are preserved untouched. The flag has no effect when neither `HOME` nor `USERPROFILE` is available.
+**What it does not do.** It grants access only to the two installed reader commands. It removes the former shell loader patterns. All unrelated entries in `~/.claude/settings.json` are preserved untouched. The flag has no effect when neither `HOME` nor `USERPROFILE` is available.
 
-**Implementation reference.** `src/InstallerClaudeSettings.php` — `applyIfRequested()` → `ensureBundledScriptPermissions()`.
+**Implementation reference.** `ai-team/src/deploy/settings.rs` — `allow_bundled_scripts()`.
 
 See also: [Installation — CLI Switches](docs/installation.md#cli-switches).
 
@@ -108,7 +108,7 @@ Claude Code then **refuses** those commands before they run. This is the vendor'
 
 **What it does not do — this is not an egress control.** A permission rule matches the **command string Claude Code is asked to run**, never the process tree that command spawns. Concretely, the following all remain open:
 
-1. **Child processes of any allowed command** — `gh`, `git clone` / `push` / `fetch`, `composer`, `npm`, `php -r`, `node -e`, `python3 -c "import socket"`. This package's own scripts are in that category by design and keep working with every pattern in place (`ai-team bugsnag-load`, `load-issue.sh`, `upsert-comment.sh`, `ai-team download-attachments` call `curl` / `ssh` directly).
+1. **Child processes of any allowed command** — `gh`, `git clone` / `push` / `fetch`, `composer`, `npm`, `php -r`, `node -e`, `python3 -c "import socket"`. This package's own scripts are in that category by design and keep working with every pattern in place (`ai-team bugsnag-load`, `ai-team github-load`, `ai-team jira-load`, `upsert-comment.sh`, `ai-team download-attachments` call `curl` / `ssh` directly).
 2. **Wrappers that are not stripped** — `bash -c 'curl …'`, `sh -c`, `env curl`, `npx`, `docker exec`, `devbox run`, `mise exec`, `direnv exec`, `xargs -n1 curl` (only a bare `xargs` is stripped).
 3. **Absolute and relative paths** — `Bash(curl:*)` matches the string `curl …`, not `/usr/bin/curl …` or `./curl`.
 4. **Shell built-in networking** — `exec 3<>/dev/tcp/host/80` runs no binary, so there is nothing to match.

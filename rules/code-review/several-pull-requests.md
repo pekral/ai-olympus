@@ -21,7 +21,7 @@ When the reviewed issue links more than one pull request, every remark and every
 
 ## A stack of pull requests — one JIRA comment for the whole stack
 
-A task in JIRA is sometimes delivered as a stack: several open pull requests of the task, where the base branch of one is the head branch of another (`baseRefName` and `headRefName` from `skills/code-review-github/scripts/load-issue.sh`). Each pull request is one part of the stack. This section is the one owner of the rule.
+A task in JIRA is sometimes delivered as a stack: several open pull requests of the task, where the base branch of one is the head branch of another (`baseRefName` and `headRefName` from `~/.local/bin/ai-team github-load`). Each pull request is one part of the stack. This section is the one owner of the rule.
 
 - **The code review on GitHub stays as it is.** Every part gets its own review and its own `cr-comment` report, exactly as for any pull request.
 - **The JIRA task gets one comment for the stack, per run.** The comment carries all that the code review reports of the stack say for the owner: the verdict on the acceptance criteria for the task as a whole, what has to be fixed in each part, and the open questions.

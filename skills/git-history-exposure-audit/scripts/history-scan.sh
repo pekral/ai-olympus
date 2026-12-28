@@ -18,7 +18,7 @@
 # Usage
 #   history-scan.sh range --base <sha> --head <sha>
 #   history-scan.sh baseline --base <sha> --witness <sha>
-#   history-scan.sh text  < <load-issue.sh JSON of a pull request>
+#   history-scan.sh text  < <ai-team github-load JSON of a pull request>
 #   history-scan.sh full  --repo <owner>/<repo> [--terms-file <file>] [--run-root <dir>]
 #   history-scan.sh classify < <paths, one per line>
 #   history-scan.sh --self-test
@@ -33,7 +33,7 @@
 #   fetch.
 #
 # text (review mode, pull-request texts)
-#   Reads the JSON that skills/code-review-github/scripts/load-issue.sh prints for a pull request on
+#   Reads the JSON that ~/.local/bin/ai-team github-load prints for a pull request on
 #   standard input and scans its title, body, comments, review comments, and reviews with the same
 #   rules. Classes: credential, infrastructure. It makes no network request and writes no file.
 #
@@ -186,7 +186,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: history-scan.sh range --base <sha> --head <sha>
        history-scan.sh baseline --base <sha> --witness <sha>
-       history-scan.sh text  < <load-issue.sh JSON of a pull request>
+       history-scan.sh text  < <ai-team github-load JSON of a pull request>
        history-scan.sh full  --repo <owner>/<repo> [--terms-file <file>] [--run-root <dir>]
        history-scan.sh classify < <paths, one per line>
        history-scan.sh --self-test

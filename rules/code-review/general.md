@@ -606,7 +606,7 @@ A comment namespace that is not a code-review report — for example `mysql-repo
 
 **A retry identifies the comment of this run, never a comment that only carries the marker.** Every earlier report carries the same marker, so a marker match proves nothing about this run. This is the one owner of the retry rule for every `--create` publish; every other file references it.
 
-1. Before the helper call, record the ID of every comment on the destination: the comment URL from `skills/code-review-github/scripts/load-issue.sh`, or the comment `id` from `skills/code-review-jira/scripts/load-issue.sh`.
+1. Before the helper call, record the ID of every comment on the destination: the comment URL from `~/.local/bin/ai-team github-load`, or the comment `id` from `~/.local/bin/ai-team jira-load`.
 2. After an exit `2` or `3`, read the destination back through the same loader.
 3. A comment is the comment of this run only when all of these hold:
    - its ID is absent from the IDs recorded in step 1;

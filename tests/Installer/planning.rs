@@ -3133,8 +3133,8 @@ fn quiet_review_checks_both_snapshots_before_reporting_a_publish() {
         let key=match a[0].as_str(){
             "--version"=>return,
             "api"=>{assert_eq!(a[1],"repos/acme/widgets/git/ref/heads/cr-assets");eprintln!("HTTP 404");std::process::exit(1)},
-            "https://github.com/acme/widgets/pull/42"=>"pull",
-            "ACME-9"=>"jira",
+            "github-load"=>{assert_eq!(a[1],"https://github.com/acme/widgets/pull/42");"pull"},
+            "jira-load"=>{assert_eq!(a[1],"ACME-9");"jira"},
             _=>panic!()
         };
         print!("{}",std::fs::read_to_string(key).unwrap());
@@ -3149,11 +3149,14 @@ fn quiet_review_checks_both_snapshots_before_reporting_a_publish() {
             .unwrap()
             .success()
     );
-    for name in ["github", "jira"] {
-        let path = dir.0.join(format!("code-review-{name}/scripts"));
-        fs::create_dir_all(&path).unwrap();
-        fs::copy(&gh, path.join("load-issue.sh")).unwrap();
-    }
+    let installed = dir.0.join(".local/bin");
+    fs::create_dir_all(&installed).unwrap();
+    fs::copy(&gh, installed.join("ai-team")).unwrap();
+    std::os::unix::fs::symlink(
+        std::env::home_dir().unwrap().join(".local/bin/ai-agent-policy"),
+        installed.join("ai-agent-policy"),
+    )
+    .unwrap();
     let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
     let path = std::env::join_paths(
         std::iter::once(dir.0.clone())
@@ -3165,6 +3168,7 @@ fn quiet_review_checks_both_snapshots_before_reporting_a_publish() {
         let mut cmd = Command::new(&bin);
         cmd.current_dir(&dir.0)
             .env("PATH", &path)
+            .env("HOME", &dir.0)
             .arg("quiet-run")
             .arg(&dir.0)
             .args([mode, "--state", state]);
@@ -5048,9 +5052,8 @@ fn github_skill_retains_review_authorship_and_marks_partial_reads() {
             .unwrap()
             .success()
     );
-    let loader = "skills/code-review-github/scripts/load-issue.sh";
-    let out = Command::new("/bin/bash")
-        .arg(loader)
+    let out = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"))
+        .arg("github-load")
         .args([
             "--report-timeline",
             "https://github.com/acme/widgets/pull/42",
@@ -5113,8 +5116,8 @@ fn jira_loader_preserves_account_ids_and_checks_history_before_trusting_mentions
     );
     fs::copy(&bin, dir.0.join("curl")).unwrap();
     let run = |target: &str, known: bool, partial: bool, expected: i32, filter: &str| {
-        let mut cmd = Command::new("/bin/bash");
-        cmd.args(["skills/code-review-jira/scripts/load-issue.sh", target])
+        let mut cmd = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"));
+        cmd.args(["jira-load", target])
             .env("PATH", &dir.0)
             .env("JIRA_SITE", "example.atlassian.net")
             .env("JIRA_API_TOKEN", "operator@example.test:fixture-token")
@@ -6472,4 +6475,35 @@ fn main() {
         ],
         "valid",
     );
+}
+
+#[test]
+fn tracker_permissions_change_only_on_explicit_install_and_remain_stable() {
+    let dir = Project(std::env::temp_dir().join(format!("opt-in-readers-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let home = dir.0.join("home");
+    let project = dir.0.join("project");
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    fs::create_dir(&project).unwrap();
+    fs::write(project.join("composer.json"), "{}").unwrap();
+    let settings = home.join(".claude/settings.json");
+    let before = r#"{"permissions":{"allow":["Bash(git:*)","Bash(*skills/code-review-github/scripts/load-issue.sh *)","Bash(*skills/code-review-jira/scripts/load-issue.sh:*)"],"deny":["Bash(ssh:*)"]}}"#;
+    fs::write(&settings, before).unwrap();
+    let install = |opt_in: bool| {
+        let mut cmd = Command::new(std::env::home_dir().unwrap().join(".local/bin/ai-team"));
+        cmd.env("HOME", &home)
+            .env_remove("USERPROFILE")
+            .args(["deploy", "."])
+            .arg(&project);
+        if opt_in {
+            cmd.arg("--allow-bundled-scripts");
+        }
+        let result = cmd.output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+        fs::read_to_string(&settings).unwrap()
+    };
+    assert_eq!(install(false), before);
+    let after = install(true);
+    assert!(Command::new("jq").args(["-e",r#".permissions == {"allow":["Bash(git:*)","Bash(~/.local/bin/ai-team github-load *)","Bash(~/.local/bin/ai-team jira-load *)"], "deny":["Bash(ssh:*)"]}"#]).arg(&settings).status().unwrap().success());
+    assert_eq!(install(true), after);
 }
