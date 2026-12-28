@@ -27,12 +27,12 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/concurrency.md
     line: 30
-    fingerprint: 9edf250026ea0d61d8aec13abb8b6ac508bc6e5d4d61e36fe50c4e5c8477a14b
+    fingerprint: f93eedee5cb6e2398087521c22b30c8c091cdab48b064223c9b97fb80053c971
     reason: "The documented cleanup releases the checkout-specific write lock only for a run that acquired it."
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 2001f372601603f36f7d742dd174ef6364cb836edda30720ee3d6211f8aa9415
+    fingerprint: dafac5a07d7cbf6e78b2724656395c7dd0e00c34e181b0670a1d6f6da94df695
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
