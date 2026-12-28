@@ -2527,8 +2527,8 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
     assert!(run().status.success());
     assert_eq!(fs::read_to_string(&store).unwrap(), stored);
     let state = dir.0.join("state.json");
-    let analyze = |flags: &[&str]| {
-        let out = Command::new(
+    let recurrence = |flags: &[&str]| {
+        Command::new(
             std::env::home_dir()
                 .unwrap()
                 .join(".local/bin/ai-review-engine"),
@@ -2537,7 +2537,10 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
         .arg(&store)
         .args(flags)
         .output()
-        .unwrap();
+        .unwrap()
+    };
+    let analyze = |flags: &[&str]| {
+        let out = recurrence(flags);
         assert!(out.status.success(), "{out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
@@ -2589,6 +2592,11 @@ fn collect_findings_filters_pending_and_forged_records_and_preserves_history() {
         assert_eq!(report.contains(r#""prs":2"#), expected, "{report}");
         assert_eq!(fs::read_to_string(&store).unwrap(), large);
     }
+    let malformed = integers.replace(r#""pr":7,"#, r#""pr":{"$serde_json::private::Number":"7"},"#);
+    fs::write(&store, &malformed).unwrap();
+    assert_eq!(recurrence(&flags).status.code(), Some(3));
+    assert_eq!(fs::read_to_string(&store).unwrap(), malformed);
+    assert_eq!(fs::read(&state).unwrap(), previous);
     fs::write(&store, "invalid").unwrap();
     assert_eq!(run().status.code(), Some(3));
     assert_eq!(fs::read_to_string(&store).unwrap(), "invalid");
@@ -2714,6 +2722,8 @@ fn validate_round_security_before_reusing_evidence() {
     assert_eq!(valid.stdout, b"{\"valid\":true,\"records\":1}\n");
     assert_eq!(run(row, &["--history"]).status.code(), Some(3));
     for data in [
+        row.replace("7.0", r#"{"$serde_json::private::Number":"7"}"#),
+        row.replace(r#""schema":2"#, r#""schema":{"\u0024serde_json::private::Number":"2"}"#),
         format!("{row}\n{row}\n"),
         row.replace("confirmed", "dismissed"),
         row.replace("\"guard\"", "null"),
