@@ -1,0 +1,408 @@
+use super::common::{bin, git, invoke, success};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    process::{Command, Output},
+};
+
+fn policy(dir: &Path, args: &[&str]) -> Output {
+    invoke(
+        Command::new(bin("ai-agent-policy"))
+            .current_dir(dir)
+            .args(args),
+        b"",
+    )
+}
+fn write(dir: &Path, file: &str, data: &str) {
+    let path = dir.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, data).unwrap();
+}
+fn init(dir: &Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+    write(dir, ".gitignore", ".claude/\n.codex/\n");
+    git(dir, &["add", ".gitignore"]);
+    git(dir, &["commit", "-qm", "init"]);
+    git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(
+        dir,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    for name in [".claude/run", ".codex/run"] {
+        fs::create_dir_all(dir.join(name)).unwrap();
+    }
+    write(dir, ".claude/agents/leonardo.md", "leonardo role\n");
+    write(dir, ".claude/agents/splinter.md", "splinter role\n");
+    write(
+        dir,
+        ".codex/agent-instructions/leonardo.md",
+        "codex leonardo role\n",
+    );
+}
+fn digest(data: &str) -> String {
+    format!("{:x}", Sha256::digest(data))
+}
+fn expect(out: Output, code: i32) {
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+}
+#[test]
+fn copies_are_immutable_bound_to_hash_and_platform() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    success(policy(dir, &["self-test"]));
+    let copy = |platform: &str, slug: &str, role: &str| {
+        policy(
+            dir,
+            &[
+                "copy-roles",
+                "--run-dir",
+                platform,
+                "--slug",
+                slug,
+                "--role",
+                role,
+            ],
+        )
+    };
+    let read = |platform: &str, slug: &str, role: &str, hash: &str| {
+        policy(
+            dir,
+            &[
+                "read-role",
+                "--run-dir",
+                platform,
+                "--slug",
+                slug,
+                "--role",
+                role,
+                "--sha256",
+                hash,
+            ],
+        )
+    };
+    let run = ".claude/run";
+    let lines = String::from_utf8(success(policy(
+        dir,
+        &[
+            "copy-roles",
+            "--run-dir",
+            run,
+            "--slug",
+            "gh-1",
+            "--role",
+            "leonardo",
+            "--role",
+            "splinter",
+        ],
+    )))
+    .unwrap();
+    let hash = digest("leonardo role\n");
+    assert_eq!(lines.lines().count(), 2);
+    assert_eq!(
+        lines.lines().next().unwrap(),
+        format!("role=leonardo sha256={hash} copy=.claude/run/gh-1.roles/leonardo.md")
+    );
+    let current = || read(run, "gh-1", "leonardo", &hash);
+    assert_eq!(success(current()), b"leonardo role\n");
+    write(dir, ".claude/agents/leonardo.md", "changed by a branch\n");
+    assert_eq!(success(current()), b"leonardo role\n");
+    expect(read(run, "gh-1", "leonardo", &digest("x")), 3);
+    write(dir, ".claude/run/gh-1.roles/leonardo.md", "edited copy\n");
+    expect(current(), 3);
+    expect(read(run, "gh-1", "casey", &hash), 3);
+    expect(copy(run, "gh-1", "splinter"), 3);
+    expect(copy(run, "gh-2", "casey"), 3);
+    assert!(!dir.join(".claude/run/gh-2.roles").exists());
+    write(dir, "outside.md", "outside\n");
+    symlink("../../outside.md", dir.join(".claude/agents/raphael.md")).unwrap();
+    expect(copy(run, "gh-3", "raphael"), 3);
+    let hash = digest("codex leonardo role\n");
+    let out = success(copy(".codex/run", "gh-4", "leonardo"));
+    assert_eq!(
+        String::from_utf8(out).unwrap().trim(),
+        format!("role=leonardo sha256={hash} copy=.codex/run/gh-4.roles/leonardo.md")
+    );
+    assert_eq!(
+        success(read(".codex/run", "gh-4", "leonardo", &hash)),
+        b"codex leonardo role\n"
+    );
+    expect(copy("run", "gh-8", "leonardo"), 1);
+    expect(copy(run, "../x", "leonardo"), 1);
+    expect(copy(run, "gh-9", "../krang"), 1);
+    expect(read(run, "gh-1", "leonardo", "not-a-hash"), 1);
+}
+#[test]
+fn role_trust_follows_the_default_branch_and_case_variants() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    let g = |args: &[&str]| git(dir, args);
+    let copy = |slug: &str, role: &str| {
+        policy(
+            dir,
+            &[
+                "copy-roles",
+                "--run-dir",
+                ".claude/run",
+                "--slug",
+                slug,
+                "--role",
+                role,
+            ],
+        )
+    };
+    write(
+        dir,
+        ".gitignore",
+        ".claude/\n.codex/\n!.claude/agents/\n.claude/run/\n",
+    );
+    write(dir, ".claude/agents/casey.md", "tracked role\n");
+    g(&["add", "-f", ".gitignore", ".claude/agents/casey.md"]);
+    g(&["commit", "-qm", "tracked"]);
+    g(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    success(copy("gh-5", "casey"));
+    write(dir, ".claude/agents/casey.md", "uncommitted change\n");
+    expect(copy("gh-6", "casey"), 3);
+    g(&["checkout", "-q", "--", ".claude/agents/casey.md"]);
+    g(&["checkout", "-q", "-b", "feature"]);
+    expect(copy("gh-7", "casey"), 3);
+    success(copy("gh-off-1", "leonardo"));
+    let blob = String::from_utf8(success(invoke(
+        Command::new("git")
+            .current_dir(dir)
+            .args(["hash-object", "-w", "--stdin"]),
+        b"branch configuration\n",
+    )))
+    .unwrap();
+    let change = |name: &str, path: &str| {
+        g(&["read-tree", "main"]);
+        g(&[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("100644,{},{path}", blob.trim()),
+        ]);
+        let commit = g(&[
+            "commit-tree",
+            &g(&["write-tree"]),
+            "-p",
+            "main",
+            "-m",
+            "fixture",
+        ]);
+        let branch = format!("refs/heads/{name}");
+        g(&["update-ref", &branch, &commit]);
+        g(&["symbolic-ref", "HEAD", &branch]);
+    };
+    for (i, path) in [
+        ".Claude/settings.json",
+        ".claude/hooks/h.sh",
+        ".Codex/config.toml",
+        ".AGENTS/skills/x/SKILL.md",
+        "CLAUDE.local.md",
+        ".mcp.json",
+        "claude.md",
+        "AGENTS.md",
+        "AGENTS.override.md",
+        "docs/AGENTS.override.md",
+        "docs/CLAUDE.md",
+        "packages/app/.claude/skills/x/SKILL.md",
+        ".agentſ/skills/x/SKILL.md",
+        "src/café.php",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("config-{i}");
+        change(&name, path);
+        expect(copy(&name, "leonardo"), 3);
+    }
+    change("code-only", "src/Feature.php");
+    success(copy("gh-code-only", "leonardo"));
+    for (i, path) in [
+        ".Claude/agents/splinter.md",
+        ".claude/Agents/splinter.md",
+        ".claude/agents/SPLINTER.md",
+        ".CLAUDE/AGENTS/Splinter.md",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("case-{i}");
+        change(&name, path);
+        expect(copy(&name, "splinter"), 3);
+    }
+    change("main", ".Claude/agents/splinter.md");
+    g(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    expect(copy("gh-case-default", "splinter"), 3);
+}
+
+#[test]
+fn configuration_identity_covers_loaded_files_links_and_git_settings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cfg = root.join("cfg");
+    let home = root.join("home");
+    fs::create_dir(&home).unwrap();
+    let run = |dir: &Path, user: bool| {
+        let mut cmd = Command::new(bin("ai-agent-policy"));
+        cmd.arg("config-hash").arg("--root").arg(dir);
+        if user {
+            cmd.arg("--user")
+                .env("HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join(".config"));
+        }
+        cmd.output().unwrap()
+    };
+    let hash = |dir: &Path, user: bool| {
+        let line = String::from_utf8(success(run(dir, user))).unwrap();
+        let value = line.trim_end().strip_prefix("config-hash=").unwrap();
+        assert!(
+            value.len() == 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        line
+    };
+    let current = || hash(&cfg, false);
+    write(&cfg, ".claude/skills/x/SKILL.md", "skill\n");
+    write(
+        &cfg,
+        ".claude/settings.local.json",
+        r#"{"token":"never-shown"}"#,
+    );
+    let initial = current();
+    assert_eq!(initial, current());
+    write(&cfg, ".claude/run/brief.md", "brief");
+    write(&cfg, ".codex/run/state", "state");
+    assert_eq!(initial, current());
+    write(
+        &cfg,
+        ".claude/settings.local.json",
+        r#"{"token":"changed"}"#,
+    );
+    assert_ne!(initial, current());
+    let before = current();
+    symlink("../elsewhere", cfg.join(".claude/skills/link")).unwrap();
+    assert_ne!(before, current());
+    hash(&home, false);
+    for path in [
+        ".agents/skills/y/SKILL.md",
+        ".claude/CLAUDE.md",
+        "CLAUDE.local.md",
+        "CLAUDE.md",
+        "AGENTS.md",
+        "AGENTS.override.md",
+        ".mcp.json",
+        ".claude/hooks/h.sh",
+        ".claude/output-styles/o.md",
+        ".claude/new-kind/x",
+    ] {
+        let before = current();
+        write(&cfg, path, "written by a stage\n");
+        assert_ne!(before, current(), "{path}");
+    }
+    write(root, "linked-target/SKILL.md", "skill\n");
+    symlink(
+        root.join("linked-target"),
+        cfg.join(".claude/skills/linked"),
+    )
+    .unwrap();
+    let before = current();
+    write(root, "linked-target/SKILL.md", "changed through link");
+    assert_ne!(before, current());
+    let linked = root.join("linked");
+    for (name, target, file) in [
+        (
+            "settings.json",
+            "../shared/settings.json",
+            ".claude/settings.json",
+        ),
+        ("CLAUDE.md", "shared/CLAUDE.md", "CLAUDE.md"),
+        (
+            "SKILL.md",
+            "../../../shared/SKILL.md",
+            ".claude/skills/a/SKILL.md",
+        ),
+    ] {
+        let path = linked.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        write(&linked, &format!("shared/{name}"), "fixture");
+        symlink(target, path).unwrap();
+        let before = hash(&linked, false);
+        write(&linked, &format!("shared/{name}"), "changed");
+        assert_ne!(before, hash(&linked, false));
+    }
+    let before = hash(&linked, false);
+    for content in [
+        r#"{"sessionId":"a","pid":1}"#,
+        r#"{"sessionId":"b","pid":2}"#,
+    ] {
+        write(&linked, ".claude/scheduled_tasks.lock", content);
+        assert_eq!(before, hash(&linked, false));
+    }
+    write(
+        &linked,
+        ".claude/settings.local.json",
+        r#"{"changed":true}"#,
+    );
+    assert_ne!(before, hash(&linked, false));
+    fs::create_dir_all(cfg.join(".claude/worktrees/agent-cr-x")).unwrap();
+    let before = current();
+    write(&cfg, ".claude/worktrees/agent-cr-x/file", "review checkout");
+    assert_eq!(before, current());
+    let repo = root.join("project");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    let before = hash(&repo, false);
+    write(&repo, ".git/hooks/pre-commit", "fixture");
+    assert_ne!(before, hash(&repo, false));
+    let before = hash(&repo, false);
+    git(&repo, &["config", "core.hooksPath", "elsewhere"]);
+    assert_ne!(before, hash(&repo, false));
+    let before = hash(&repo, false);
+    git(&repo, &["config", "branch.feature.remote", "origin"]);
+    assert_eq!(before, hash(&repo, false));
+    for (path, content) in [
+        (".claude/CLAUDE.md", "instruction"),
+        (".codex/config.toml", "model='x'"),
+        (".codex/AGENTS.override.md", "override"),
+        (".gitconfig", "[core]\nfsmonitor = monitor\n"),
+        (".config/git/config", "[core]\nhooksPath = hooks\n"),
+        (
+            ".claude/ai-olympus-commands/_shared/krang-workflow.inc",
+            "workflow",
+        ),
+    ] {
+        let before = hash(&cfg, true);
+        write(&home, path, content);
+        assert_ne!(before, hash(&cfg, true), "{path}");
+    }
+    write(&home, "dotfiles/settings.json", "{}");
+    symlink(
+        "../dotfiles/settings.json",
+        home.join(".claude/settings.json"),
+    )
+    .unwrap();
+    let before = hash(&cfg, true);
+    write(&home, "dotfiles/settings.json", r#"{"hooks":{}}"#);
+    assert_ne!(before, hash(&cfg, true));
+    let missing = run(&root.join("missing"), false);
+    assert!(missing.stdout.is_empty());
+    expect(missing, 4);
+    write(&cfg, ".claude/rules/closed/r.md", "rule");
+    let closed = cfg.join(".claude/rules/closed");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    let blocked = run(&cfg, false);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(blocked.stdout.is_empty());
+    expect(blocked, 4);
+}

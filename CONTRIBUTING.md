@@ -86,7 +86,7 @@ Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before r
 ```bash
 ~/.local/bin/ai-team install
 ~/.local/bin/ai-team project-tools skill-checker
-bash tests/Installer/agentic-vibes.sh
+cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs
 ```
 
 Krang reads the stage IDs and role assignments from `~/.local/bin/ai-team route`. Olympus keeps the review order, tracker destination and escalation rules. Use the same flags for recording and replay.

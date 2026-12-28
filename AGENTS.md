@@ -8,7 +8,7 @@ Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-s
 
 AI Olympus integrates and tests the Agentic Vibes components. Krang orchestrates them. He is a member of `agentic-vibes/ai-team` (role `orchestrator` in `team.json`). Maintain his portable role and both Olympus agent definitions there. Before adding or changing Bash logic, check the released tools in https://github.com/agentic-vibes. Replace overlapping local implementations with the upstream tool. Keep adapters limited to Olympus role names, data formats, installation and checks the tool cannot express. Record those gaps and cover them with integration tests. Never retry a blocked or failed verdict with a weaker implementation.
 
-Use `~/.local/bin/ai-team` for setup, contract bundles and replay. Preserve the revision, plan and runner observations across handoffs. Run `bash tests/Installer/agentic-vibes.sh` after changing component boundaries. Replay evidence never authorizes publication or merge.
+Use `~/.local/bin/ai-team` for setup, contract bundles and replay. Preserve the revision, plan and runner observations across handoffs. Run `cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs` after changing component boundaries. Replay evidence never authorizes publication or merge.
 
 The authoritative team profile lives in `agentic-vibes/ai-team/profiles/olympus`. Restore it with `cargo run --locked --manifest-path scripts/components/Cargo.toml` from a trusted checkout. Never edit generated role, skill or workflow files in Olympus. Implement shared logic in Rust in the owning Agentic Vibes repository, verify parity, update the pinned revision and remove the replaced implementation from Olympus. Never add a second implementation as a fallback.
 

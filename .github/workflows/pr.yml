@@ -31,8 +31,7 @@ jobs:
           "$RUNNER_TEMP/planning"
           test -z "$(git ls-files -- agents/ codex/agents/ 'skills/**/SKILL.md' 'commands/*.md')"
           ~/.local/bin/ai-team project-tools skill-checker
-          bash tests/Installer/agentic-vibes.sh
-          bash tests/Installer/agent-policy-parity.sh
+          cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs
 
   shellcheck:
     name: ShellCheck
@@ -80,7 +79,7 @@ jobs:
   skill-checker:
     name: Skill Checker
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -91,7 +90,7 @@ jobs:
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
 
       - name: Verify safe Skill Checker upgrades
-        run: sh tests/Installer/skill-checker.sh
+        run: cargo test --locked --manifest-path tests/native/Cargo.toml --test checkers skill_checker_
       - name: Install project-local Skill Checker
         run: ~/.local/bin/ai-team project-tools skill-checker
       - name: Verify installed Skill Checker
@@ -102,7 +101,7 @@ jobs:
   instruction-checker:
     name: AI Instruction Checker
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -113,7 +112,7 @@ jobs:
         run: cargo run --locked --manifest-path scripts/components/Cargo.toml
 
       - name: Test installer rejection paths offline
-        run: sh tests/Installer/instruction-checker.sh
+        run: cargo test --locked --manifest-path tests/native/Cargo.toml --test checkers instruction_checker_
       - name: Install project-local AI Instruction Checker
         run: ~/.local/bin/ai-team project-tools ai-instruction-checker
       - name: Verify installed AI Instruction Checker
@@ -124,7 +123,7 @@ jobs:
   context-tools:
     name: AI Code Graph and AI Context Packer
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -136,7 +135,7 @@ jobs:
       - name: Install pinned native context tools
         run: ~/.local/bin/ai-team project-tools context install
       - name: Exercise retrieval and rejection paths
-        run: bash tests/Installer/context-tools.sh
+        run: cargo test --locked --manifest-path tests/native/Cargo.toml --test context
 
   installer-compatibility:
     name: "Installer (PHP ${{ matrix.php }})"
