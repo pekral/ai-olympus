@@ -7,9 +7,8 @@ import sys
 from pathlib import Path
 
 from jira_attachment_media import DestinationChanged, Unconfirmed, require, run_bytes, run_cli
-from jira_review_media import HERE, canonical_png, find_item, finding_text, review_language
+from jira_review_media import canonical_png, find_item, finding_text, review_language
 
-GITHUB = HERE.parent.parent / "code-review-github" / "scripts"
 PULL = r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
 
 
@@ -75,7 +74,7 @@ def reviewed_asset(body, pr, repo, number, head, entry, capture, data):
         urls += re.findall(pattern, body, re.M)
     require(len(urls) == 1, "the trusted review does not show the screenshot exactly once under its bold caption")
     url, commit = urls[0]
-    run_cli("bash", str(GITHUB / "upload-review-asset.sh"), "verify", pr, url)
+    run_cli(str(Path.home() / ".local/bin/ai-team"), "review-asset", "verify", pr, url)
     endpoint = f"repos/{repo}/contents/{path}?ref={commit}"
     size = run_cli("gh", "api", "--hostname", "github.com", endpoint, "--jq", 'select(.type=="file")|.size').strip()
     require(size == str(len(data)), "GitHub asset size differs from the approved marked page")

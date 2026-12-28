@@ -19,7 +19,7 @@ test('every comment write and delete goes through a canonical wrapper and no raw
     $skill = normalizedPackageSource('skills/merge-review-comments/SKILL.md');
     $constraints = packageSection($skill, '## Constraints', '## Workflow');
 
-    expect($constraints)->toContain('`skills/code-review-github/scripts/upsert-comment.sh`')
+    expect($constraints)->toContain('`~/.local/bin/ai-team github-comment <skills>`')
         ->and($constraints)->toContain('`skills/code-review-jira/scripts/upsert-comment.sh`')
         ->and($constraints)->toContain('`~/.local/bin/ai-team bugsnag-publish <skills>`')
         ->and($constraints)->toContain('`--review-merge`')
@@ -94,12 +94,11 @@ test('each tracker has a template with its own markup, and the JIRA and Bugsnag 
 
 test('the review-merge delete form and the comment-id upsert form are documented where the helpers live', function (): void {
     $instructions = packageSource('skills/merge-review-comments/SKILL.md');
-    $githubUpsert = packageSource('skills/code-review-github/scripts/upsert-comment.sh');
     $jiraUpsert = packageSource('skills/code-review-jira/scripts/upsert-comment.sh');
 
     expect($instructions)->toContain('ai-team delete-comment <skills> -- github --review-merge')
         ->and($instructions)->toContain('ai-team delete-comment <skills> -- jira --review-merge')
-        ->and($githubUpsert)->toContain('--comment-id <ID>')
+        ->and($instructions)->toContain('ai-team github-comment <skills> --comment-id <carrier>')
         ->and($jiraUpsert)->toContain('--comment-id <ID>')
         ->and($instructions)->toContain('the absence of a reply');
 });

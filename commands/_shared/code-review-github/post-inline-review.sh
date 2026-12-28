@@ -70,7 +70,7 @@
 #   --screenshots  Optional, with --slug and the independently authorized --qa-sha256. The screenshot manifest of skills/interactive-testing/references/defect-screenshots.md.
 #                  After every check below has passed, the script uploads each screenshot that passes
 #                  ai-agent-policy screenshot-guard and belongs to a listed finding that is no `security` finding, is not
-#                  flagged `do_not_file_publicly`, and has the manifest's type (skills/code-review-github/scripts/upload-review-asset.sh),
+#                  flagged `do_not_file_publicly`, and has the manifest's type (ai-team review-asset),
 #                  checks the returned URL again, and renders under that finding, for each image, a bold caption line and the image
 #                  whose alternative text is the same caption: the version prefix (`Before the change (BASE)` and `After the
 #                  change (HEAD)` for a regression, base image first; `HEAD` for a defect of the change alone; the Czech forms
@@ -230,7 +230,7 @@ SKILL_ROOT="$("$HOME/.local/bin/ai-team" skill-root "${BASH_SOURCE[0]}")" || exi
 AUDIT_TRAIL="$HOME/.local/bin/ai-agent-policy"
 TEAM="$HOME/.local/bin/ai-team"
 SCREENSHOT_GUARD="$HOME/.local/bin/ai-agent-policy"
-UPLOAD_ASSET="$SKILL_ROOT/code-review-github/scripts/upload-review-asset.sh"
+UPLOAD_ASSET=("$HOME/.local/bin/ai-team" review-asset)
 ENGINE="$HOME/.local/bin/ai-review-engine"
 # The one definition of a test file (TEST_RE).
 TEST_RE="$("$HOME/.local/bin/ai-team" vocabulary TEST_RE)" || exit 3
@@ -833,7 +833,7 @@ render_passes() {
 # Uploads the screenshots of the manifest that every check lets through, and writes the data the body renders to shots.json
 # (one {finding_id, caption, url, state} per image, the base image of a finding first). It runs only after the record, the
 # withheld-finding, and the head checks passed. Every refusal leaves the finding text only and names the reason on stderr;
-# none fails the review. The screenshot guard owns the manifest conditions, upload-review-asset.sh the write, and the
+# none fails the review. The screenshot guard owns the manifest conditions, ai-team review-asset the write, and the
 # `verify` call below the URL: the caption must hold only the allowed characters and the URL must have the one allowed
 # shape of this pull request, on a commit that `cr-assets` holds. The caption is the version prefix of the guard in the
 # language of the review, ` – `, and the `observed_review` sentence of the capture.
@@ -947,12 +947,12 @@ publish_screenshots() {
     fi
     read_head
     [[ "$HEAD_SHA" == "$commit" ]] || die 4 "the reviewed head moved; confirmed asset URLs, if any, were printed above"
-    if ! url="$(bash "$UPLOAD_ASSET" upload "$pr_url" --head-sha "$commit" --slug "$slug" --finding "$fid" --state "$state" --evidence "$evidence" --qa-sha256 "$approval" "$file" 2>"$TMP_ROOT/upload.err")"; then
+    if ! url="$("${UPLOAD_ASSET[@]}" upload "$pr_url" --head-sha "$commit" --slug "$slug" --finding "$fid" --state "$state" --evidence "$evidence" --qa-sha256 "$approval" "$file" 2>"$TMP_ROOT/upload.err")"; then
       echo "$PROG: screenshot of ${fid} (${state}) not published: $(head -c 300 "$TMP_ROOT/upload.err"); the finding stays text only" >&2
       continue
     fi
     echo "$PROG: confirmed screenshot asset $url" >&2
-    if ! bash "$UPLOAD_ASSET" verify "$pr_url" "$url" >/dev/null 2>"$TMP_ROOT/upload.err"; then
+    if ! "${UPLOAD_ASSET[@]}" verify "$pr_url" "$url" >/dev/null 2>"$TMP_ROOT/upload.err"; then
       echo "$PROG: screenshot of ${fid} (${state}) not published: the URL did not verify: $(head -c 300 "$TMP_ROOT/upload.err"); the finding stays text only" >&2
       continue
     fi
@@ -1486,7 +1486,7 @@ self_test() {
 
   local sha="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" other="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   local GH_MARKER_TEXT
-  GH_MARKER_TEXT="$(sed -n 's/^MARKER_TEXT="\(.*\)"$/\1/p' "$UPLOAD_ASSET")"
+  GH_MARKER_TEXT="ai-olympus review screenshots: this branch holds images of code review findings and belongs to no pull request."
   printf '%s' "$sha" >"$tmp/head"
 
   cat >"$bin/gh" <<'STUB'

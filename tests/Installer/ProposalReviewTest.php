@@ -180,7 +180,7 @@ test('the Bugsnag proposal uses the standalone publisher without a marker (round
         ->and($owner)->not->toContain('or the Bugsnag equivalent');
 
     expect(normalizedPackageSource('commands/_shared/krang-workflow.inc'))
-        ->toContain('`upsert-comment.sh --create` on GitHub and JIRA or `~/.local/bin/ai-team bugsnag-publish <skills> <ref> -` on Bugsnag')
+        ->toContain('`~/.local/bin/ai-team github-comment <skills> --create` on GitHub and `skills/code-review-jira/scripts/upsert-comment.sh --create` on JIRA or `~/.local/bin/ai-team bugsnag-publish <skills> <ref> -` on Bugsnag')
         ->and(normalizedPackageSource('commands/_shared/krang-workflow.inc'))->not->toContain('source tracker with `--create`;');
 });
 

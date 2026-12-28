@@ -103,7 +103,7 @@ test('the JIRA template includes acceptance criteria, findings, test scenarios a
 test('CR skills publish through the publish helper — GitHub and JIRA both post a new code-review comment on every run', function (): void {
     $packageDir = dirname(__DIR__, 2);
 
-    $githubScript = $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh';
+    $githubScript = TEST_AI_TEAM_BINARY;
     $jiraScript = $packageDir . '/skills/code-review-jira/scripts/upsert-comment.sh';
 
     expect(is_file($githubScript))->toBeTrue();
@@ -111,42 +111,9 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
     expect(is_file($jiraScript))->toBeTrue();
     expect(is_executable($jiraScript))->toBeTrue();
 
-    $githubScriptBody = (string) file_get_contents($githubScript);
-    expect($githubScriptBody)->toContain('MARKER_KEY="${3:-cr-comment}"');
-    expect($githubScriptBody)->toContain('<!-- ${MARKER_KEY}:actor=${ACTOR} -->');
-    expect($githubScriptBody)->toContain('ai-team" github actor)" || exit 3');
-    expect($githubScriptBody)->toContain('ai-team" github target \'issues|pull\' "$INPUT") || exit 1');
-    expect($githubScriptBody)->toContain('trap \'rm -f "$LOOKUP_STDERR" "$NEW_BODY_FILE" "$PREVIOUS_BODY_FILE"\' EXIT');
-    expect($githubScriptBody)->not->toContain('for attempt in 1 2 3; do');
-    // Update in place on GitHub: the helper looks the marker-carrying comment up
-    // and PATCHes it, so a PR carries one permanent cr-comment per actor. The
-    // POST branch survives as the no-match case only.
-    expect($githubScriptBody)->toContain('-X PATCH');
-    expect($githubScriptBody)->toContain('repos/${NWO}/issues/comments/${EXISTING_ID}');
-    expect($githubScriptBody)->toContain('ACTION="updated"');
-    expect($githubScriptBody)->toContain('ACTION="created"');
-    expect($githubScriptBody)->toContain('action=${ACTION} id=${NEW_ID}');
-    expect($githubScriptBody)->toContain('repos/${NWO}/issues/${NUMBER}/comments');
-    // The lookup matches on two things at once — the comment's author and the
-    // marker in its body — so a stranger who copies the marker into a comment of
-    // their own is never the match.
-    expect($githubScriptBody)->toContain('--arg actor "$ACTOR"');
-    expect($githubScriptBody)->toContain('select((.user.login // "") == $actor)');
-    expect($githubScriptBody)->toContain('select(.body // "" | contains($marker))');
-    // A failed lookup publishes nothing: a POST without it could duplicate the
-    // comment this actor already owns.
-    expect($githubScriptBody)->toContain('comment lookup failed on ${NWO}#${NUMBER}, nothing was published');
-    expect($githubScriptBody)->not->toContain('publishing a new comment instead');
-    // Issue #519: `gh api -f body=@-` published a comment whose body was the
-    // literal string `@-` because only the typed `-F/--field` flag expands
-    // `@-` to stdin. The script now builds a JSON payload via jq and feeds
-    // it through `--input -`, so neither `-f body=@-` nor `-F body=@-`
-    // should appear.
-    expect($githubScriptBody)->not->toContain('-f body=@-');
-    expect($githubScriptBody)->not->toContain('-F body=@-');
-    expect($githubScriptBody)->toContain('jq -n --arg body "$BODY" \'{body:$body}\'');
-    expect($githubScriptBody)->toContain('--input -');
-
+    // GitHubCommentPublisherTest exercises actor ownership, lookup failures and payloads.
+    expect((string) file_get_contents($packageDir . '/skills/pr-summary/references/publishing.md'))
+        ->toContain('ai-team github-comment <skills> --create');
     $jiraScriptBody = (string) file_get_contents($jiraScript);
     // Issue #695: no hidden anchor marker is appended to the JIRA comment body.
     expect($jiraScriptBody)->not->toContain('{anchor:');
@@ -203,7 +170,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
     $prSummary = skillContractSource($packageDir . '/skills/pr-summary/SKILL.md');
 
     foreach ([$github, $jira, $prSummary] as $skill) {
-        expect($skill)->toContain('skills/code-review-github/scripts/upsert-comment.sh');
+        expect($skill)->toContain('~/.local/bin/ai-team github-comment <skills>');
         expect($skill)->toContain('<!-- cr-comment:actor=<gh-login> -->');
     }
 
@@ -220,7 +187,7 @@ test('CR skills publish through the publish helper — GitHub and JIRA both post
             '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
                 . '<reviewed head SHA> --meta-file <record-file> --walkthrough-file <walkthrough-file> --round-context <round.json> <findings-file>',
         );
-        expect($skill)->not->toContain('skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>');
+        expect($skill)->not->toContain('~/.local/bin/ai-team github-comment <skills> --create <PR-NUMBER|URL> <body-file>');
         expect($skill)->not->toContain('updated in place');
         expect($skill)->not->toContain('updates the PR comment it already owns');
         expect($skill)->not->toContain('POSTs a new comment only when no marker-carrying comment exists');
@@ -478,7 +445,7 @@ test('code review skills delegate the non-technical issue-tracker summary to pr-
 
     expect($github)->toContain('every linked issue');
     expect($github)->toContain('closingIssues[]');
-    expect($github)->toContain('skills/code-review-github/scripts/upsert-comment.sh');
+    expect($github)->toContain('~/.local/bin/ai-team github-comment <skills>');
     expect($github)->toContain('plus a non-technical summary to every linked issue');
     expect($github)->toContain('issue-tracker summary status');
     expect($github)->toContain('cross-repo issue, lacking write access');
@@ -486,7 +453,7 @@ test('code review skills delegate the non-technical issue-tracker summary to pr-
     expect($github)->toContain('@skills/pr-summary/templates/pr-summary-github.md');
 
     expect(substr_count($jira, '#### Linked GitHub issues (consolidated mirror — one new comment per issue and CR run)'))->toBe(2);
-    expect($jira)->toContain('skills/code-review-github/scripts/upsert-comment.sh');
+    expect($jira)->toContain('~/.local/bin/ai-team github-comment <skills>');
     expect($jira)->toContain('no linked GitHub issue — mirror skipped');
     expect($jira)->toContain('cross-repo issue, lacking write access');
     expect($jira)->toContain('@skills/pr-summary/SKILL.md');
@@ -4411,11 +4378,8 @@ test('the reviewer comment gate delegates a comment addressed to another account
         . 'comments from the `reviewThreads` GraphQL query',
     );
     $loader = (string) file_get_contents($packageDir . '/skills/code-review-github/scripts/load-issue.sh');
-    expect($loader)->toContain(
-        "def map_reviews:\n  [ (. // [])[] | {\n      author: (.author.login // null),\n"
-        . '      authorAssociation: (.authorAssociation // null),',
-    );
-    expect($loader)->toContain('"reviews":           [ { "author", "authorAssociation", "state", "body", "submittedAt", "url" } ]');
+    // GitHubIssueLoaderTest exercises author and authorAssociation through this entry.
+    expect($loader)->toContain('exec "$HOME/.local/bin/ai-team" github-load "$@"');
     expect($contract)->toContain(
         'This is the same trust test, on the same field, that `@rules/code-review/general.md` '
         . '*Assignment-Declared Test-Only Conditions — Exclusion Gate (issue #17)* → '
@@ -4723,11 +4687,11 @@ test('every code-review report is published as a new comment on each destination
 
     expect(substr_count($contract, '<commands>/_shared/code-review-github/post-inline-review.sh post <PR-NUMBER|URL> --commit-id '
         . '<reviewed head SHA> --meta-file'))->toBe(1)
-        ->and($contract)->not->toContain('skills/code-review-github/scripts/upsert-comment.sh --create <PR-NUMBER|URL> <body-file>')
-        ->and($contract)->toContain('posts it via `skills/code-review-github/scripts/upsert-comment.sh --create` on **each** entry in `closingIssues[]`')
+        ->and($contract)->not->toContain('~/.local/bin/ai-team github-comment <skills> --create <PR-NUMBER|URL> <body-file>')
+        ->and($contract)->toContain('posts it via `~/.local/bin/ai-team github-comment <skills> --create` on **each** entry in `closingIssues[]`')
         ->and($contract)->toContain('and `pr-summary` posts a new comment with `--create` on every tracker destination')
         ->and(preg_match_all($updateInPlace, $contract))->toBe(0);
-    expect(substr_count($prSummary, 'skills/code-review-github/scripts/upsert-comment.sh --create <NUMBER|URL> -'))->toBe(1)
+    expect(substr_count($prSummary, '~/.local/bin/ai-team github-comment <skills> --create <NUMBER|URL> -'))->toBe(1)
         ->and(substr_count($prSummary, 'skills/code-review-jira/scripts/upsert-comment.sh --summary --create <KEY|URL> <source>'))->toBe(1)
         ->and($prSummary)->toContain('`addIssueComment`, never `updateIssueComment`')
         ->and(preg_match_all($updateInPlace, $prSummary))->toBe(0);

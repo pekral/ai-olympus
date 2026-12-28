@@ -112,7 +112,7 @@ function runGitHubCommentPublisher(array $fixture, array $environment, string $b
 {
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh',
+        TEST_AI_TEAM_BINARY, 'github-comment', $packageDir . '/skills',
         ...$options,
         'https://github.com/acme/widgets/pull/42',
         '-',
@@ -472,7 +472,7 @@ test('a marker namespace other than cr-comment matches only its own comment', fu
 
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh',
+        TEST_AI_TEAM_BINARY, 'github-comment', $packageDir . '/skills',
         'https://github.com/acme/widgets/pull/42',
         '-',
         'other-namespace',
@@ -506,7 +506,7 @@ test('agent-note mode always POSTs a fresh comment, even one carrying its own ma
 
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh',
+        TEST_AI_TEAM_BINARY, 'github-comment', $packageDir . '/skills',
         'https://github.com/acme/widgets/pull/42',
         '-',
         'agent-note',
@@ -572,7 +572,7 @@ test('--create POSTs a new cr-comment beside this actor\'s marked comment and ca
 
     $packageDir = dirname(__DIR__, 3);
     $process = new Process([
-        $packageDir . '/skills/code-review-github/scripts/upsert-comment.sh',
+        TEST_AI_TEAM_BINARY, 'github-comment', $packageDir . '/skills',
         '--create',
         'https://github.com/acme/widgets/pull/42',
         '-',

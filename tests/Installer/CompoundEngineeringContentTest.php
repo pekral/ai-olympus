@@ -54,7 +54,7 @@ test('analyze-problem skill requires pre-implementation research and a plan arti
     expect($content)->toContain('Keep the technical plan in the current conversation or the caller\'s handoff, outside the tracker body.');
     expect($content)->toContain('**Never write the plan into the repository:**');
     expect($content)->not->toContain('docs/plans/');
-    expect($content)->toContain('upsert-comment.sh <ISSUE-URL> <body-file> analysis-plan');
+    expect($content)->toContain('~/.local/bin/ai-team github-comment <skills> <ISSUE-URL> <body-file> analysis-plan');
     expect($content)->toContain('**A security task on a public repository is never published.**');
     expect($content)->toContain('Fetch within the limits');
 
@@ -1891,7 +1891,7 @@ test('the two remaining MCP fallbacks name the agent marker they append (issue #
 });
 
 /**
- * Every `upsert-comment.sh <URL|KEY> - <namespace>` call found in a `skills/` or `agents/`
+ * Every publisher call with `<URL|KEY> - <namespace>` found in a `skills/` or `agents/`
  * Markdown file or a `commands/` protocol (`.md` or `.inc`), keyed by the namespace and holding the paths that call it. A default-namespace
  * call (no trailing token after the dash) never matches, by construction of the pattern below.
  *
@@ -1903,7 +1903,7 @@ function upsertCommentNamespacesInDocs(): array
 
     foreach (packageTextFiles() as $path => $content) {
         $isScopedMarkdown = preg_match('#^(?:(?:skills|agents)/.*\.md|commands/.*\.(?:md|inc))$#', $path) === 1;
-        $matchCount = preg_match_all('/upsert-comment\.sh\s+\S+\s+-\s+([a-z][a-z0-9-]*)/', $content, $matches);
+        $matchCount = preg_match_all('/(?:upsert-comment\.sh|ai-team github-comment <skills>)\s+\S+\s+-\s+([a-z][a-z0-9-]*)/', $content, $matches);
 
         if (!$isScopedMarkdown || $matchCount === false || $matchCount === 0) {
             continue;
@@ -1917,7 +1917,7 @@ function upsertCommentNamespacesInDocs(): array
     return $found;
 }
 
-test('every marker namespace passed to upsert-comment.sh in skills/ or agents/ is in the family Authorship trust defines (issue #156)', function (): void {
+test('every marker namespace passed to a comment publisher in skills/ or agents/ is in the family Authorship trust defines (issue #156)', function (): void {
     $allowedNamespaces = ['cr-comment', 'merge-readiness', 'test-report', 'mysql-report', 'agent-note'];
     $foundNamespaces = upsertCommentNamespacesInDocs();
 

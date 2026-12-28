@@ -141,7 +141,7 @@ function runReviewMergeGitHub(string $script, array $comments, array $arguments,
     try {
         $command = $script === 'delete-github'
             ? [getenv('HOME') . '/.local/bin/ai-team', 'delete-comment', $packageDir . '/skills', '--', 'github']
-            : [$packageDir . '/' . $script];
+            : [TEST_AI_TEAM_BINARY, 'github-comment', $packageDir . '/skills'];
         $process = new Process([...$command, ...reviewMergeStrings($arguments)], $packageDir, reviewMergeEnvironment($environment) + [
             'FAKE_GH_CALLS' => $directory . '/calls',
             'FAKE_GH_COMMENTS' => $directory . '/comments.json',
@@ -164,7 +164,7 @@ function runReviewMergeGitHub(string $script, array $comments, array $arguments,
 }
 
 test('the upsert helper updates exactly the comment that --comment-id names, not the newest one', function (): void {
-    $result = runReviewMergeGitHub('skills/code-review-github/scripts/upsert-comment.sh', [
+    $result = runReviewMergeGitHub('github-comment', [
         reviewMergeComment(801, 'bot', "Round 1.\n\n" . reviewMergeMarker()),
         reviewMergeComment(803, 'bot', "Round 3.\n\n" . reviewMergeMarker()),
     ], ['--comment-id', '801', REVIEW_MERGE_ITEM, '-'], stdin: "Merged text.\n");
@@ -187,7 +187,7 @@ dataset('merge writer refusals', [
 
 test('the upsert helper refuses a comment id that is not the actor\'s own review comment of this item', function (array $comments, string $id): void {
     $result = runReviewMergeGitHub(
-        'skills/code-review-github/scripts/upsert-comment.sh',
+        'github-comment',
         $comments,
         ['--comment-id', $id, REVIEW_MERGE_ITEM, '-'],
         stdin: "Merged text.\n",
@@ -198,7 +198,7 @@ test('the upsert helper refuses a comment id that is not the actor\'s own review
 })->with('merge writer refusals');
 
 test('the upsert helper refuses a malformed --comment-id and a combination with --create or agent-note', function (array $arguments): void {
-    $result = runReviewMergeGitHub('skills/code-review-github/scripts/upsert-comment.sh', [], $arguments, stdin: "Text.\n");
+    $result = runReviewMergeGitHub('github-comment', [], $arguments, stdin: "Text.\n");
 
     expect($result['process']->getExitCode())->toBe(1)
         ->and($result['patch'])->toBe('');

@@ -227,7 +227,7 @@ test('donatello grants the PR link-back write its consent-table row assigns it (
     expect($orchestration)->toContain('Write the PR link-back on the source tracker item once the PR is open');
 
     expect($boundary)->toContain('*Every pull request links back to its tracker issue*');
-    expect($boundary)->toContain('canonical `upsert-comment.sh` wrappers');
+    expect($boundary)->toContain('canonical `~/.local/bin/ai-team github-comment <skills>` (GitHub) or `skills/code-review-jira/scripts/upsert-comment.sh` (JIRA) wrappers');
     expect($boundary)->toContain('never a raw `gh issue comment` or `acli … comment create`');
 
     // Externally visible, so it owes its own audit line beside the two phase writes.
@@ -2791,7 +2791,7 @@ test('april skips its own report only on content-proven coverage from an admissi
     // landed is reported as Blocked. Identity settles the forgery concern on its own.
     expect($april)->not->toContain('match it under the same admissibility gate step 4 applies');
     expect($april)->toContain('find the comment you just posted **by its identity, never by its author**');
-    expect($april)->toContain('`upsert-comment.sh` prints the new comment\'s URL on stdout');
+    expect($april)->toContain('the publisher prints the new comment\'s URL on stdout');
     expect($april)->toContain('and echoes `action=created id=<id>` on stderr');
     expect($april)->not->toContain('Match the read-back against that URL, and fall back to the marker when the URL is unavailable');
     expect($april)->toContain('fall back to the comment `id` parsed from that stderr line');

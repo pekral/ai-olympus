@@ -35,9 +35,8 @@ extend those steps in the dispatch prompt');
         'When the brief\'s `## Source` carries a GitHub issue URL, a GitHub PR URL, or a JIRA key, state `tracker-report: deferred`.',
     );
     expect($krang)->toContain('rewritten in the brief\'s `## Language` and in the target tracker\'s format');
-    $githubPublisher = (string) file_get_contents($packageDir . '/skills/code-review-github/scripts/upsert-comment.sh');
-    expect($githubPublisher)->toContain('Every code-review report publish')
-        ->and($githubPublisher)->not->toContain('No packaged workflow');
+    expect((string) file_get_contents($packageDir . '/skills/pr-summary/references/publishing.md'))
+        ->toContain('ai-team github-comment <skills> --create');
     expect($leonardo)->toContain('never a separate security comment, and never `SECURITY_OWNER` on the wrapper');
 
     expect($krang)->toContain('## Review-only mode — `/report-code-review`');
