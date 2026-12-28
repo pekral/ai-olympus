@@ -4605,3 +4605,136 @@ fn native_person_match_refuses_stale_linked_or_out_of_scope_proposals() {
     project.git(&["init", "-q"]);
     run(id, 5);
 }
+
+#[cfg(unix)]
+#[test]
+fn native_audit_records_only_approved_commands_and_preserves_exit_status() {
+    use std::os::unix::fs::symlink;
+    let dir = Project(std::env::temp_dir().join(format!("audit-command-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("run.audit");
+    let tool = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let call = |args: &[&str], code: i32| {
+        let out = Command::new(&tool)
+            .env_clear()
+            .env("PATH", &dir.0)
+            .env("AUDIT_TRAIL_ROLE", "krang")
+            .env("AUDIT_TRAIL_FILE", &file)
+            .arg("audit-trail")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for name in ["true", "false", "date"] {
+        let bin = ["/usr/bin", "/bin"]
+            .into_iter()
+            .map(|p| std::path::Path::new(p).join(name))
+            .find(|p| p.is_file())
+            .unwrap();
+        symlink(bin, dir.0.join(name)).unwrap();
+    }
+    let gh = dir.0.join("gh");
+    symlink("true", &gh).unwrap();
+    for command in [
+        "pr comment 1",
+        "issue close 9 --comment message",
+        "pr review 7",
+        "release delete 1",
+        "issue reopen 2 -c text",
+    ] {
+        let mut args = vec!["run", "--", "gh"];
+        args.extend(command.split_whitespace());
+        call(&args, 64);
+    }
+    assert!(!file.exists());
+    call(
+        &[
+            "run",
+            "--",
+            "gh",
+            "pr",
+            "edit",
+            "42",
+            "--title",
+            "private",
+            "--add-label",
+            "ready,checked",
+        ],
+        0,
+    );
+    fs::remove_file(&gh).unwrap();
+    symlink("false", &gh).unwrap();
+    call(
+        &[
+            "run",
+            "--",
+            "gh",
+            "release",
+            "create",
+            "--verify-tag",
+            "0.1.0",
+            "--notes",
+            "private",
+        ],
+        1,
+    );
+    call(
+        &[
+            "append",
+            "--class",
+            "memory-read",
+            "--target",
+            "test|a",
+            "--result",
+            "ok\nline",
+        ],
+        0,
+    );
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("|external-write|gh pr edit 42 +label ready +label checked|ok (exit 0)"));
+    assert!(text.contains("|note|gh release create 0.1.0|write failed (exit 1)"));
+    assert!(text.contains("|memory-read|test/a|ok line"));
+    assert!(!text.contains("private"));
+    assert_eq!(
+        call(&["verify"], 0),
+        "standalone: label write on pr 42 (line 1) is not part of an issue this run created: +label ready; +label checked\naudit trail ok: 3 line(s)\n"
+    );
+}
+#[test]
+fn native_audit_keeps_foreign_or_multiple_targets_separate() {
+    let dir = Project(std::env::temp_dir().join(format!("audit-targets-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("triage.audit");
+    let url = "https://example.test/a/b/issues/9";
+    let lines = [
+        format!("gh issue create -> {url}"),
+        format!("gh issue edit 9 +label ready -> {url}"),
+        format!("gh issue edit 9 10 +label later -> {url}"),
+        "gh issue edit 9 -label old -> https://example.test/o/r/issues/9".into(),
+    ];
+    fs::write(
+        &file,
+        lines
+            .map(|target| format!("krang|2026-02-01T10:00:00Z|external-write|{target}|ok\n"))
+            .concat(),
+    )
+    .unwrap();
+    let out = Command::new(
+        std::env::home_dir()
+            .unwrap()
+            .join(".local/bin/ai-agent-policy"),
+    )
+    .args(["audit-trail", "verify", "--file"])
+    .arg(&file)
+    .output()
+    .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("standalone:").count(), 2);
+    assert_eq!(text.matches("linked:").count(), 1);
+    assert!(text.contains("line(s) 2 belong"));
+}

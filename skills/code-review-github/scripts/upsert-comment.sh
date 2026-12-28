@@ -88,7 +88,7 @@
 #
 # Audit trail:
 #   The write appends its own line to the run's `.audit` file at the moment it
-#   happens, through `commands/_shared/audit-trail.sh record`: an `external-write`
+#   happens, through `~/.local/bin/ai-agent-policy audit-trail record`: an `external-write`
 #   line with the comment URL, or a `note` line for a failed attempt, both with
 #   the acting role and the real exit status of the write request. The ledger
 #   comes from AUDIT_TRAIL_FILE and AUDIT_TRAIL_ROLE. A missing ledger prints a
@@ -197,8 +197,9 @@ if [[ -n "$TARGET_COMMENT_ID" && "$MARKER_KEY" == "agent-note" ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || {
-  echo 'upsert-comment.sh: command-owned audit helper is not installed' >&2
+AUDIT_TRAIL="$HOME/.local/bin/ai-agent-policy"
+[[ -x "$AUDIT_TRAIL" ]] || {
+  echo 'upsert-comment.sh: ai-agent-policy is not installed' >&2
   exit 3
 }
 
@@ -423,11 +424,11 @@ fi
 NEW_URL="$(printf '%s' "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null || true)"
 if [[ -z "$NEW_URL" ]]; then
   [[ "$WRITE_RC" -ne 0 ]] || WRITE_RC=1
-  bash "$AUDIT_TRAIL" record --target "comment ${ACTION} on ${NWO}#${NUMBER}" --status "$WRITE_RC" || true
+  "$AUDIT_TRAIL" audit-trail record --target "comment ${ACTION} on ${NWO}#${NUMBER}" --status "$WRITE_RC" || true
   echo "upsert-comment.sh: ${ACTION} request failed on ${NWO}#${NUMBER}: $(printf '%s' "$RESPONSE" | jq -r '.message // "unknown error"' 2>/dev/null || echo 'unknown error')" >&2
   exit 3
 fi
 NEW_ID="$(printf '%s' "$RESPONSE" | jq -r '.id')"
-bash "$AUDIT_TRAIL" record --target "$NEW_URL" --status 0 --detail "$ACTION" || true
+"$AUDIT_TRAIL" audit-trail record --target "$NEW_URL" --status 0 --detail "$ACTION" || true
 printf '%s\n' "$NEW_URL"
 echo "action=${ACTION} id=${NEW_ID}" >&2

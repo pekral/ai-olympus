@@ -25,7 +25,7 @@
 #      write of another run is retried once. A path that already holds the same bytes is reused.
 #   5. The wrapper verifies the result: the commit SHA is an ancestor of `cr-assets` (or its tip), and the path exists
 #      in that commit. Then it prints the URL `https://github.com/<owner>/<repo>/blob/<commit SHA>/<path>?raw=true`.
-#   Every write appends one `external-write` line to the run's audit file through audit-trail.sh `record`, and a failed
+#   Every write appends one `external-write` line to the run's audit file through ~/.local/bin/ai-agent-policy audit-trail `record`, and a failed
 #   write appends a `note` line. A refusal of the write is never fatal to a review: the caller keeps the finding text only.
 #
 # verify
@@ -39,8 +39,9 @@ set -euo pipefail
 
 PROG="upload-review-asset.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || {
-  echo "$PROG: command-owned audit helper is not installed" >&2
+AUDIT_TRAIL="$HOME/.local/bin/ai-agent-policy"
+[[ -x "$AUDIT_TRAIL" ]] || {
+  echo "$PROG: ai-agent-policy is not installed" >&2
   exit 3
 }
 GUARD="$HOME/.local/bin/ai-agent-policy"
@@ -89,7 +90,7 @@ not_found() {
 }
 
 audit_write() {
-  bash "$AUDIT_TRAIL" record --target "$1" --status "$2" --detail "$3" || true
+  "$AUDIT_TRAIL" audit-trail record --target "$1" --status "$2" --detail "$3" || true
 }
 
 # verify_asset <commit> <path> — the commit is an ancestor of the branch (or its tip) and the path exists in it.

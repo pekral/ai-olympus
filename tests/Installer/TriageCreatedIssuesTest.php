@@ -29,7 +29,7 @@ test('the tracker rule owns the triage of a created issue once, and runs the scr
         ->and($rule)->toContain('A human who creates an issue by hand keeps the manual triage.')
         ->and($rule)->toContain('Triage those issues only, with the same rules as a manual run:')
         ->and($rule)->toContain('Run `~/.local/bin/ai-team assign-priorities <skills>/github-issue-triage/SKILL.md --issue <number>` once, with one `--issue` for each')
-        ->and($rule)->toContain('writes its audit line for each label write through `audit-trail.sh run`. It never assigns `priority: critical`.')
+        ->and($rule)->toContain('writes its audit line for each label write through `~/.local/bin/ai-agent-policy audit-trail run`. It never assigns `priority: critical`.')
         ->and($rule)->toContain('`~/.local/bin/ai-team derive-effort` and writes exactly one `effort:` label in the same write')
         ->and($rule)->toContain('Never run the triage command without `--issue` for this.')
         ->and($rule)->toContain('drops a derived label the repository lacks, names it in its output, and still writes the labels that exist.')
@@ -51,7 +51,7 @@ test('the triage write of a created issue is audited and the consent table carri
         ->and($orchestration)->toContain($row)
         ->and($orchestration)->toContain('which records its own audit line, and a failed write never fails the creation |')
         ->and($orchestration)->toContain(
-            '`ai-team assign-priorities` writes its own line when `AUDIT_TRAIL_FILE` is set, through `audit-trail.sh run`, so the agent appends none.',
+            '`ai-team assign-priorities` writes its own line when `AUDIT_TRAIL_FILE` is set, through `~/.local/bin/ai-agent-policy audit-trail run`, so the agent appends none.',
         )
         ->and($orchestration)->not->toContain('(`seed-labels.sh`, `ai-team assign-priorities`)')
         ->and($orchestration)->toContain('never `priority: critical`, and never a backlog-wide labelling.');

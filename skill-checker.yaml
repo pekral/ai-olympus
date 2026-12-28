@@ -24,57 +24,57 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/code-review-github/post-inline-review.sh
     line: 265
-    fingerprint: 9dbdf7103535146dde87b4f053e0e992296488369436602e48c2a3c283eeba41
+    fingerprint: 24df85d9578017db9c403349a096aef876a266488365b115202da77d6dbbb376
     reason: "The EXIT handler checks TMP_ROOT, assigned only by mktemp -d for the review scratch directory or its fixture."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
     line: 653
-    fingerprint: 02333df738a895e3e41544ec7d390764fe32b9c0b033a85ed2627dea3f1fd258
+    fingerprint: 1dec2429da72ed3cd3e02a18fa4fe77708f7860f0114ed41978f6f829ef5cc48
     reason: "The read-only audit ledger self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 697
-    fingerprint: 28c8ad65fff638dbacfbc71e3f5c76e6146c0db27710c15e5eb1bca00ea43734
+    line: 696
+    fingerprint: 906341dd8dc064a916d0446cb0159bb3d8a8f36dcf5abb82281074b16897949a
     reason: "The waiter process self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 711
-    fingerprint: e5b2df23669e734a60fcba0f746a042479e9b90c63a7669489716fac64d46f32
+    line: 710
+    fingerprint: 1c01e8748237c96dc9bf02c7fe0a738a61f075ee544186441f8a60561a9463fc
     reason: "The dead holder self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 787
-    fingerprint: bef732dc55a32585a4764e4eed61e4761672dbec25f05b43e919f3998b7c6c51
+    line: 786
+    fingerprint: 1ee55dbc3e55898324e9f43f5fa9acae643e936c9f838e6ffceb39025c69f6a6
     reason: "The old holder format self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 810
-    fingerprint: 3217e34fbfa79ee889213d0d968cfda057387d423c1b68f8feb2269bde99cec6
+    line: 809
+    fingerprint: fa8616a6e0388698054edc01f44acf941fa867cf6327f71c1ad3d8d36f3ed8b4
     reason: "The missing holder file self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 821
-    fingerprint: 9d2e2af856ce29b10cd6c0893e508823af1dc5b99b56bbf265e7b268e281b971
+    line: 820
+    fingerprint: 5f97eaf0cc4b8722d60bbac672562ccbf16bf538093caebf7190a9ca83f3aa2d
     reason: "The killed wrapper self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 857
-    fingerprint: 7a5446be4751a21cdc24c3431769bc99a13d3afd7e180112b3ddca0757660da1
+    line: 856
+    fingerprint: 33e2da6446a8e05f3241026c4ad3f652d8292a0ea71e30676b53a90ad1c47515
     reason: "The test-services resource self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 901
-    fingerprint: 7c5ad1d2294a4cd00a07138aaca3096489d6e2e712c6bfb93664d4fb6ccb409d
+    line: 900
+    fingerprint: e318301a6bce94930f16ce293b34807a651e39e1939e979b1a2086536928fc7e
     reason: "The live resource waiter self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 914
-    fingerprint: 21435a0167ff92790521367ecca815a28aecc31e41ecab3ea77ebf2b524c28b3
+    line: 913
+    fingerprint: 2ef66913ea028d8f520cdbbb9da6eff1b6efe5ac1e3c5f432d9d135a55022d79
     reason: "The failed release self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-lock.sh
-    line: 925
-    fingerprint: 2f2144f5ad342422cf2187f06fc24bb24e44565ddb4cf1610572dd64e6574d5b
+    line: 924
+    fingerprint: 07acfa1d82b45e8448acf00123042da7edb99a146c99a1eb4044d99e2d216d32
     reason: "The unrelated process self-test resets a fixture lock under SELF_TEST_TMP/machine, selected by AI_OLYMPUS_LOCK_DIR."
   - id: SEC_RISKY_COMMAND
     path: commands/_shared/gate-record.sh
@@ -299,7 +299,7 @@ suppress:
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/orchestration.md
     line: 24
-    fingerprint: 3af82d7b039c2d5734614e6ed2b1c35e9e154bea53538526180a0e1a4ef0cf93
+    fingerprint: 3622415c74bdb45f81e234252e57a2880fc63da6c9d05da404354fa4707f8f54
     reason: "The orchestration rule limits cleanup to the write lock acquired by the terminating delivery run."
   - id: REF_DEPTH
     path: rules/reports/general.md
@@ -348,8 +348,8 @@ suppress:
     reason: "The Git policy references the orchestration and tracker policies. Their Jira publishing template is not a step in local branch cleanup."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-github/scripts/upload-review-asset.sh
-    line: 55
-    fingerprint: 9b019f8d654cd56b639e16e1a9f9711c73830663ac722f79b5ffa5275dec19e5
+    line: 56
+    fingerprint: 46175e3d890ed0ccb7f99e375b80d135efde77ada5fd339bdfae3fb6fd1c8625
     reason: "The uploader checks TMP_ROOT and removes only its mktemp staging area or its private fixture."
   - id: SEC_RISKY_COMMAND
     path: skills/code-review-jira/scripts/load-issue.sh
@@ -479,7 +479,7 @@ suppress:
   - id: CLAUDE_EXTENSION
     path: skills/publish-github-release/SKILL.md
     line: 3
-    fingerprint: 2e0834b9adabadc05f80ac4155ae77b8f454bcfc7cfdfda58313cd0cbde0e3ec
+    fingerprint: 6c4d9c9d331487282121ab8b37c3f6c59523e01b8ae1b1679624c118f78b16c2
     reason: "agents/openai.yaml disables implicit use on Codex."
   - id: QUALITY_NAVIGATION
     path: rules/api/general.md
@@ -514,7 +514,7 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/assignment.md
     line: 1
-    fingerprint: 3ebc0c63e40b9e2d787bfef836419ddaf8a691f2786314ea9cb553a9b2c210db
+    fingerprint: 36d63ebd518dd0a59e80f248cee834b9be3e951c0a30737f918e74004d0af1dd
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/concurrency.md
@@ -529,12 +529,12 @@ suppress:
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/orchestration.md
     line: 1
-    fingerprint: 6bd5849df550c4513a0daa04a8a11f125742a3d2570833ad57f4f2b55833a969
+    fingerprint: b5b863ade30da7de232e3439f5300311f4daee25bd2fe491eb7710aecc0204c6
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/compound-engineering/tracker.md
     line: 1
-    fingerprint: 89dddb2b634d0fed4849f3ce98af2d81d0a75f2ed9174b294786794a6ef469bd
+    fingerprint: 0fab7b5f5acb0748a64c9f7a66059d2ba9763b2f66b7de767e6e0da5209ce97f
     reason: "Loaded whole; tests pin the rule body."
   - id: QUALITY_NAVIGATION
     path: rules/general/general.md
@@ -684,7 +684,7 @@ suppress:
   - id: REF_DYNAMIC
     path: rules/compound-engineering/orchestration.md
     line: 473
-    fingerprint: be6f4b2dfe9f7b9d05a53a8f900c2eae4fc56c6e1bd534c280796305eaf2402b
+    fingerprint: 451490f36bcb16257fa3723452c3f36291b4e8ecd7e94091acf0df078e7eddcc
     reason: "Placeholder or glob, not one file."
   - id: REF_DYNAMIC
     path: rules/general/general.md
@@ -862,11 +862,6 @@ suppress:
     fingerprint: 5973370ffd28bbf3b28ddbdfd3040189ccae084ba8c2c583de23a13e3fe77fda
     reason: "Named as a forbidden pattern."
   - id: SEC_TEMP_CLEANUP
-    path: commands/_shared/audit-trail.sh
-    line: 782
-    fingerprint: 4c1432c9fa0aa086a7e977606135fd36940ced31fbead9b36e8dbab84df89ac4
-    reason: "Removes only its own mktemp -d directory."
-  - id: SEC_TEMP_CLEANUP
     path: commands/_shared/browser-drive.sh
     line: 89
     fingerprint: 40aef781658fa9f5ac96c97a41e2070ba81cc2313e5cccb3ca714a3c495da945
@@ -879,7 +874,7 @@ suppress:
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/gate-lock.sh
     line: 503
-    fingerprint: b4ce7cd89886f3fb899b999daba360a134eee18359a40fb8999b7f7dfb2c9fa7
+    fingerprint: 1338b445d3a7bbb9ac83982c4bc4b90e8d768c7a354ebab49e133d9227a28c67
     reason: "Removes only its own mktemp -d directory."
   - id: SEC_TEMP_CLEANUP
     path: commands/_shared/promote-learning.sh

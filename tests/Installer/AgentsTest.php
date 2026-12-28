@@ -156,7 +156,7 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
         ->and($pullRequest)->toContain('no byte of the body is ever part of a command text')
         ->and($boundary)->toContain('`@skills/resolve-issue/references/pull-request.md` *Refresh after the gate*')
         ->and($boundary)->toContain(
-            '<commands>/_shared/audit-trail.sh run -- gh pr edit <PR> --body-file "$file"`, '
+            '~/.local/bin/ai-agent-policy audit-trail run -- gh pr edit <PR> --body-file "$file"`, '
             . 'where `$file` is the name that `mktemp <top>/.claude/run/merge-risk/XXXXXXXX` prints',
         )
         ->and($boundary)->toContain(
@@ -187,7 +187,7 @@ test('leonardo may refresh the merge-risk heading with one named body write and 
         ->and($boundary)->toContain('only while the `headRefOid` of the pull request equals the head whose gate result it uses')
         ->and($boundary)->toContain('changing only the `## Merge risk` heading and its two lines')
         ->and($orchestration)->toContain(
-            '`gh pr edit <PR> --body-file <file>` only as `<commands>/_shared/audit-trail.sh run --`, '
+            '`gh pr edit <PR> --body-file <file>` only as `~/.local/bin/ai-agent-policy audit-trail run --`, '
             . 'with two files that `mktemp` creates under `.claude/run/merge-risk/`',
         )
         ->and($orchestration)->not->toContain('.claude/run/merge-risk/<source-slug>.md')

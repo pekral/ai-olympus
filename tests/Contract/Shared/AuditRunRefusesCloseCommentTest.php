@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-// `audit-trail.sh run` refuses a close that posts a comment: that comment carries no agent marker.
+// `~/.local/bin/ai-agent-policy audit-trail run` refuses a close that posts a comment: that comment carries no agent marker.
 // The fake `gh` records that it ran.
 
 const AUDIT_CLOSE_FAKE_GH = <<<'BASH'
@@ -28,7 +28,7 @@ function auditRunCloseOutcome(array $command): array
 
     try {
         $process = new Process(
-            [dirname(__DIR__, 3) . '/commands/_shared/audit-trail.sh', 'run', '--', ...$command],
+            [getenv('HOME') . '/.local/bin/ai-agent-policy', 'audit-trail', 'run', '--', ...$command],
             env: [
                 ...$ledger['env'],
                 'FAKE_GH_RAN' => $ledger['directory'] . '/ran',

@@ -180,7 +180,7 @@ test('the guard recognises a bare command and lets the path forms of the package
 
     expect(preg_match($command, 'skills/_shared/test-integrity.sh --file <file>'))->toBe(1);
     expect(preg_match($command, 'commands/_shared/run-gate.sh --exclusive --command "<command>"'))->toBe(1);
-    expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/audit-trail.sh run -- gh pr close 5'))->toBe(1);
+    expect(preg_match($command, 'AUDIT_TRAIL_ROLE=krang commands/_shared/gate-lock.sh status'))->toBe(1);
     expect(preg_match($command, 'x=$(commands/_shared/state-path.sh --key a)'))->toBe(1);
     expect(preg_match($command, '<commands>/_shared/run-gate.sh --exclusive'))->toBe(0);
     expect(preg_match($command, '<clone>/commands/_shared/classify-risk.sh <arguments>'))->toBe(0);

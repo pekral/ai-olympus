@@ -180,8 +180,8 @@ test('the wrapper treats only the value true as a private repository and fails c
 test('the wrapper writes through the audited path and never from a stale head', function (): void {
     $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
 
-    expect($script)->toContain('bash "$AUDIT_TRAIL" record --target "$review_url" --status 0')
-        ->and($script)->toContain('bash "$AUDIT_TRAIL" record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc"')
+    expect($script)->toContain('"$AUDIT_TRAIL" audit-trail record --target "$review_url" --status 0')
+        ->and($script)->toContain('"$AUDIT_TRAIL" audit-trail record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc"')
         ->and($script)->toContain('exit 4')
         ->and($script)->toContain('event: "COMMENT"')
         ->and($script)->toContain('commit_id: $commit');
@@ -439,15 +439,9 @@ test('both GitHub wrappers resolve the target and the actor through one shared h
     }
 });
 
-test('audit-trail verify reads the pull request reviews and review comments, and the wrapper list names the new wrapper', function (): void {
-    $audit = inlineReviewSource('commands/_shared/audit-trail.sh');
-    $orchestration = inlineReviewSource('rules/compound-engineering/orchestration.md');
-
-    expect($audit)->toContain('gh api "$pulls/reviews" --paginate')
-        ->and($audit)->toContain('gh api "$pulls/comments" --paginate')
-        ->and($audit)->toContain('pullrequestreview-$id')
-        ->and($audit)->toContain('verify names a pull-request review and a review comment of the account that have no line')
-        ->and($orchestration)->toContain('`post-inline-review.sh` (`post` and `resolve`), `~/.local/bin/ai-team delete-comment <skills> -- github`');
+test('the rule names the inline review publisher among the audited wrappers', function (): void {
+    expect(inlineReviewSource('rules/compound-engineering/orchestration.md'))
+        ->toContain('`post-inline-review.sh` (`post` and `resolve`), `~/.local/bin/ai-team delete-comment <skills> -- github`');
 });
 
 test('a published report with an Inline line resolves nothing by absence, and the loop documents it', function (): void {

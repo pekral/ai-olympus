@@ -192,10 +192,10 @@ test(
             ->and($procedure)->toContain('you decide alone, with no human approval, whether the lesson becomes one TL;DR entry')
             ->and($procedure)->toContain('Check every point of `commands/_shared/orchestration/learning-promotion.inc` *The write bar*.')
             ->and($procedure)->toContain(
-                '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
+                '--run-dir .claude/run; AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail record '
                 . '--target "code-review memory: composer olympus -- memory add <slug>" --status $?` in one Bash call.',
             )
-            ->and($procedure)->not->toContain('audit-trail.sh append --class external-write --target "code-review memory')
+            ->and($procedure)->not->toContain('~/.local/bin/ai-agent-policy audit-trail append --class external-write --target "code-review memory')
             ->and($procedure)->toContain('a one-off Moderate or a finding below Moderate never becomes an entry')
             ->and($promotion)->toContain('A finding of a proposal review, a standalone security audit, or an acceptance test is never a record.')
             ->and(codeReviewMemoryFile('README.md'))->toContain('`krang` is the only writer: it adds one short TL;DR entry');
@@ -276,7 +276,7 @@ test(
             ->and($loop)->toContain('Write `${BRIEF%.md}.memory-entry.json` from the `Change:` block')
             ->and($loop)->toContain(
                 'In one Bash call, `krang` runs `composer olympus -- memory add --entry ${BRIEF%.md}.memory-entry.json; AUDIT_TRAIL_FILE=<abs .audit path> '
-                . 'AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh record '
+                . 'AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail record '
                 . '--target "code-review memory: composer olympus -- memory add <slug>" --status $?`',
             )
             ->and($loop)->toContain('run `promote-learning.sh written --dir <dir> --key <key> --digest <the digest of status> --slug <the slug>`')
@@ -287,12 +287,12 @@ test(
             ->and($loop)->toContain('skills/code-review-github/scripts/upsert-comment.sh <url> <comment-file> agent-note`')
             ->and($loop)->toContain('gh issue close <number> --reason completed`')
             ->and($loop)->toContain(
-                '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang <commands>/_shared/audit-trail.sh run -- '
+                '`AUDIT_TRAIL_FILE=<abs .audit path> AUDIT_TRAIL_ROLE=krang ~/.local/bin/ai-agent-policy audit-trail run -- '
                 . 'gh issue close <number> --reason completed`',
             )
             ->and($loop)->not->toContain('AUDIT_TRAIL_FILE=${BRIEF%.md}.audit')
             ->and($loop)->toContain('The wrapper appends the `external-write` line of the comment itself.')
-            ->and($loop)->toContain('Run the write that creates the issue through `<commands>/_shared/audit-trail.sh run --`.')
+            ->and($loop)->toContain('Run the write that creates the issue through `~/.local/bin/ai-agent-policy audit-trail run --`.')
             ->and($loop)->toContain('Append no audit line by hand for the comment or for the close')
             ->and($loop)->not->toContain('No audit helper script exists yet')
             ->and($loop)->toContain('The one exception is the close of the proposal of a written `memory` candidate in step 5.')

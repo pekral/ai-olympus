@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 use Symfony\Component\Process\Process;
 
-// `audit-trail.sh verify --issue N` counts a label change on N as recorded only when an `external-write`
+// `~/.local/bin/ai-agent-policy audit-trail verify --issue N` counts a label change on N as recorded only when an `external-write`
 // line names the same issue. The fake `gh` prints the rows that `gh api --jq` would print.
 
 const AUDIT_SCOPE_FAKE_GH = <<<'BASH'
@@ -37,7 +37,7 @@ function auditScopeVerifyOutput(array $lines, string $issue, string $option = '-
 
     try {
         $process = new Process(
-            [dirname(__DIR__, 3) . '/commands/_shared/audit-trail.sh', 'verify', '--file', $ledger['file'], $option, $issue],
+            [getenv('HOME') . '/.local/bin/ai-agent-policy', 'audit-trail', 'verify', '--file', $ledger['file'], $option, $issue],
             env: [
                 'FAKE_REPO_RC' => $repoRc,
                 'PATH' => $bin . PATH_SEPARATOR . ($path === false ? '/usr/bin:/bin' : $path),

@@ -975,7 +975,7 @@ test('an agent that carries the audit-trail append obligation also grants the ap
         expect($grantsLiteralPath || $grantsShellExpansionPath)->toBeTrue(
             "agents/{$agent}.md's Bash boundary does not grant the .audit append permission",
         );
-        expect($boundarySection)->toContain('audit-trail.sh')
+        expect($boundarySection)->toContain('~/.local/bin/ai-agent-policy audit-trail')
             ->and($boundarySection)->toContain('append')
             ->and($boundarySection)->toContain('AUDIT_TRAIL_ROLE=' . $agent)
             ->and($boundarySection)->not->toMatch('/`cat >>`[^`]*your own (?:memory-read|outbound-request|external-write|note)/');

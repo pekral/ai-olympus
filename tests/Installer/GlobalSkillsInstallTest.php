@@ -55,7 +55,7 @@ test('install --prune-global removes only the unchanged package copies of the gl
         $support = $home . '/.claude/ai-olympus-commands/_shared';
         installerWriteFile($home . '/.claude/skills/foreign-skill/SKILL.md', 'another source');
         installerWriteFile($support . '/skill-entry.inc', (string) file_get_contents($package . '/skill-entry.inc'));
-        installerWriteFile($support . '/audit-trail.sh', 'a local edit');
+        installerWriteFile($support . '/gate-record.sh', 'a local edit');
         installerWriteFile($support . '/local-note.txt', 'not from the package');
         symlink($package . '/classify-risk.sh', $support . '/classify-risk.sh');
     };
@@ -65,7 +65,7 @@ test('install --prune-global removes only the unchanged package copies of the gl
 
         expect(file_exists($support . '/skill-entry.inc'))->toBeFalse()
             ->and(is_link($support . '/classify-risk.sh'))->toBeFalse()
-            ->and((string) file_get_contents($support . '/audit-trail.sh'))->toBe('a local edit')
+            ->and((string) file_get_contents($support . '/gate-record.sh'))->toBe('a local edit')
             ->and(is_file($support . '/local-note.txt'))->toBeTrue()
             ->and($result['exitCode'])->toBe(0);
     });
@@ -75,13 +75,13 @@ test('install --prune-global leaves a home command directory without the package
     $seed = static function (string $home): void {
         installerWriteFile($home . '/.agents/skills/foreign-skill/SKILL.md', 'another Codex source');
         installerWriteFile(
-            $home . '/.agents/ai-olympus-commands/_shared/audit-trail.sh',
-            (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/audit-trail.sh'),
+            $home . '/.agents/ai-olympus-commands/_shared/gate-record.sh',
+            (string) file_get_contents(dirname(__DIR__, 2) . '/commands/_shared/gate-record.sh'),
         );
     };
 
     globalSkillsRunInstall(['--prune-global'], $seed, function (array $result): void {
-        expect(is_file($result['home'] . '/.agents/ai-olympus-commands/_shared/audit-trail.sh'))->toBeTrue()
+        expect(is_file($result['home'] . '/.agents/ai-olympus-commands/_shared/gate-record.sh'))->toBeTrue()
             ->and($result['exitCode'])->toBe(0);
     });
 });
@@ -130,9 +130,9 @@ test('global skill helpers use the matching home payload outside any checkout', 
     globalSkillsRunInstall(['--global'], seedHome: null, assert: function (array $result): void {
         foreach (['.agents', '.claude'] as $platform) {
             $scripts = $result['home'] . '/' . $platform . '/skills/_shared';
-            $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/audit-trail.sh';
+            $helper = $result['home'] . '/' . $platform . '/ai-olympus-commands/_shared/gate-record.sh';
             $process = new Process(
-                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/branch-worktree.sh', 'audit-trail.sh'],
+                [TEST_AI_TEAM_BINARY, 'command-helper', $scripts . '/branch-worktree.sh', 'gate-record.sh'],
                 $result['home'],
                 ['HOME' => $result['home']],
             );

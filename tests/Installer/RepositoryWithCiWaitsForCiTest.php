@@ -56,7 +56,7 @@ test('a rebased branch goes back into its own pull request on a repository with 
     expect($gates)->toContain('6. **A rebased branch goes back into the same pull request.**')
         ->and($gates)->toContain(
             'Run `git push --force-with-lease="refs/heads/<branch>:<remote head the rebase started from>" '
-            . 'origin "HEAD:refs/heads/<branch>"`, through `<commands>/_shared/audit-trail.sh run --`, with the rebased branch checked out.',
+            . 'origin "HEAD:refs/heads/<branch>"`, through `~/.local/bin/ai-agent-policy audit-trail run --`, with the rebased branch checked out.',
         )
         ->and($gates)->toContain('The name then never starts the refspec, so a leading `+` can never force another ref past the lease.')
         ->and($gates)->not->toContain('origin "<branch>"`')

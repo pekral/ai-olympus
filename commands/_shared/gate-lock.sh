@@ -61,7 +61,7 @@
 #   A holder it cannot prove (an older holder file, another program at that PID) is left running
 #   and reported as refused.
 #   Repair needs an audit ledger (--audit, or AUDIT_TRAIL_FILE) that it can append to, and refuses
-#   before it reads the lock when it cannot. It writes one line there through audit-trail.sh: an
+#   before it reads the lock when it cannot. It writes one line there through ~/.local/bin/ai-agent-policy audit-trail: an
 #   `external-write` line for a lock it released, a `note` line for a refusal. The line names the
 #   holder PID, its wrapper, and whether the holder ran for this repository or another project; it
 #   never carries another project's path or command, because a PR body transcribes the ledger.
@@ -221,7 +221,7 @@ AUDIT_RESULT='none'
 # result document (audit "not written") and turns a successful repair into exit 5.
 audit_line() {
   local class="$1" target="$2" result="$3"
-  if "$GATE_LIB_DIR/audit-trail.sh" append --class "$class" --target "$target" --result "$result" \
+  if "$HOME/.local/bin/ai-agent-policy" audit-trail append --class "$class" --target "$target" --result "$result" \
     --role "$AUDIT_ROLE" --file "$AUDIT_FILE" >/dev/null 2>&1; then
     AUDIT_RESULT='written'
   else
@@ -654,15 +654,14 @@ self_test() {
 
   # The append can still fail after the writability pre-check (a race, a full disk): repair then
   # has released the lock with no audit line, and says so with exit 5.
-  mkdir -p "$tmp/stub"
-  cp "$GATE_LIB_DIR/gate-lock.sh" "$GATE_LIB_DIR/gate-record.sh" "$GATE_LIB_DIR/project-commands.sh" "$tmp/stub/"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/stub/audit-trail.sh"
-  chmod +x "$tmp/stub/"*.sh
+  # A second hard link makes the native writer reject this ledger.
   mkdir -p "$lock"
   dead="$(gate_selftest_dead_pid)"
   printf 'PID=%s\nSTARTED=%s\nSTARTED_EPOCH=%s\nWRAPPER=run-gate.sh\nPROJECT=%s\nCOMMAND=x\n' "$dead" "$(gate_now)" "$(date +%s)" "$project" >"$lock/holder"
   : >"$audit"
-  code=0; OUT="$("$tmp/stub/gate-lock.sh" repair --audit "$audit" 2>/dev/null)" || code=$?
+  ln "$audit" "$tmp/second-link"
+  code=0; OUT="$("$self" repair --audit "$audit" 2>/dev/null)" || code=$?
+  unlink "$tmp/second-link"
   check 'repair whose audit append fails after the pre-check exits 5 and reports audit not written' \
     "$([[ "$code" -eq 5 && "$(jq -r .action <<<"$OUT")" == released-dead && "$(jq -r .released <<<"$OUT")" == true && "$(jq -r .audit <<<"$OUT")" == 'not written' && ! -e "$lock" && ! -s "$audit" ]] && echo pass)"
 

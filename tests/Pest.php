@@ -268,7 +268,7 @@ function codeTestingTestBlocks(string $source): array
 
 /**
  * An empty audit ledger in its own temporary directory, with the environment that points a package
- * wrapper at it (`commands/_shared/audit-trail.sh`).
+ * wrapper at it (`~/.local/bin/ai-agent-policy audit-trail`).
  *
  * @return array{directory: string, env: array<string, string>, file: string}
  */

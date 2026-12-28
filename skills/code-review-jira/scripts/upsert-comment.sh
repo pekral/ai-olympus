@@ -152,7 +152,7 @@
 #
 # Audit trail:
 #   Each write appends its own line to the run's `.audit` file at the moment it
-#   happens, through `commands/_shared/audit-trail.sh record`: an `external-write`
+#   happens, through `~/.local/bin/ai-agent-policy audit-trail record`: an `external-write`
 #   line with the comment URL, or a `note` line for a failed attempt, both with
 #   the acting role and the real exit status of the `acli` call. The ledger
 #   comes from AUDIT_TRAIL_FILE and AUDIT_TRAIL_ROLE; a missing ledger prints a
@@ -384,8 +384,9 @@ fi
 #   ✓ Authenticated
 #     Site: your-org.atlassian.net
 #     Email: someone@example.com
-AUDIT_TRAIL="$("$HOME/.local/bin/ai-team" command-helper "${BASH_SOURCE[0]}" audit-trail.sh)" || {
-  echo 'upsert-comment.sh: command-owned audit helper is not installed' >&2
+AUDIT_TRAIL="$HOME/.local/bin/ai-agent-policy"
+[[ -x "$AUDIT_TRAIL" ]] || {
+  echo 'upsert-comment.sh: ai-agent-policy is not installed' >&2
   exit 3
 }
 
@@ -659,7 +660,7 @@ else
   CREATE_RC=0
   CREATE_JSON="$(acli jira workitem comment create --key "$KEY" --body-file "$ADF_FILE_TMP" --json 2>"$CREATE_STDERR")" || CREATE_RC=$?
   if [[ "$CREATE_RC" -ne 0 ]]; then
-    bash "$AUDIT_TRAIL" record --target "jira comment create on $KEY" --status "$CREATE_RC" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment create on $KEY" --status "$CREATE_RC" || true
     echo "upsert-comment.sh: acli comment create failed on $KEY: $(<"$CREATE_STDERR")" >&2
     exit 3
   fi
@@ -717,7 +718,7 @@ else
   fi
 
   if [[ ! "$TARGET_ID" =~ ^[0-9]+$ && -n "$CANDIDATE_IDS" ]]; then
-    bash "$AUDIT_TRAIL" record --target "jira comment create on $KEY" --status 0 --detail "created, ID not resolved, ADF update aborted" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment create on $KEY" --status 0 --detail "created, ID not resolved, ADF update aborted" || true
     echo "upsert-comment.sh: created a comment on $KEY but its ID is missing; ADF update aborted" >&2
     echo "upsert-comment.sh: new comments ${CANDIDATE_IDS} of this account on $KEY do not show exactly one stored body that matches the body this run sent, so none of them was updated or deleted" >&2
     echo "upsert-comment.sh: check them and remove the created comment by hand when it shows no agent marker; a comment the operator wrote stays as it is" >&2
@@ -726,7 +727,7 @@ else
   fi
 
   if [[ ! "$TARGET_ID" =~ ^[0-9]+$ ]]; then
-    bash "$AUDIT_TRAIL" record --target "jira comment create on $KEY" --status 0 --detail "created, ID not resolved, ADF update aborted" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment create on $KEY" --status 0 --detail "created, ID not resolved, ADF update aborted" || true
     echo "upsert-comment.sh: created a comment on $KEY but its ID is missing; ADF update aborted" >&2
     if [[ -s "$LIST_STDERR" ]]; then
       echo "upsert-comment.sh: the last of 3 re-reads failed: $(<"$LIST_STDERR")" >&2
@@ -745,16 +746,16 @@ fi
   if [[ "$UPDATE_RC" -ne 0 ]]; then
     if [[ "$ACTION" == "created" ]]; then
       # The create happened before the update: record it first, as the write it was.
-      bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID on $KEY" --status 0 --detail "created, its ADF update failed next" || true
+      "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID on $KEY" --status 0 --detail "created, its ADF update failed next" || true
     fi
-    bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID ADF update on $KEY" --status "$UPDATE_RC" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID ADF update on $KEY" --status "$UPDATE_RC" || true
     if [[ "$ACTION" == "created" ]]; then
       # The comment this run just created may render as Wiki Markup. Remove it rather than leave an
       # unformatted comment behind for a reader to find, then fail loudly. A comment an earlier run
       # published is never deleted here — a failed update leaves the previous body in place.
       DELETE_RC=0
       acli jira workitem comment delete --key "$KEY" --id "$TARGET_ID" >/dev/null 2>&1 || DELETE_RC=$?
-      bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID delete on $KEY" --status "$DELETE_RC" --detail "removed after the ADF update failed" || true
+      "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID delete on $KEY" --status "$DELETE_RC" --detail "removed after the ADF update failed" || true
       echo "upsert-comment.sh: ADF update failed on $KEY comment $TARGET_ID: $(<"$UPDATE_STDERR")" >&2
       if [[ "$DELETE_RC" -eq 0 ]]; then
         echo "upsert-comment.sh: the created comment was removed; do not fall back to a raw acli write — use the JIRA MCP server with an ADF payload" >&2
@@ -800,11 +801,11 @@ restore_previous_body() {
     restore_rc=65
   fi
   if [[ "$restore_rc" -eq 0 && "$(read_back_marker)" == "marked" ]]; then
-    bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID restore on $KEY" --status 0 --detail "previous body put back after the marker read-back failed" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID restore on $KEY" --status 0 --detail "previous body put back after the marker read-back failed" || true
     echo "upsert-comment.sh: comment $TARGET_ID on $KEY has its previous body back, and that body carries the agent marker; the new body was not published" >&2
     return
   fi
-  bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID restore on $KEY" --status "$(( restore_rc == 0 ? 1 : restore_rc ))" || true
+  "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID restore on $KEY" --status "$(( restore_rc == 0 ? 1 : restore_rc ))" || true
   echo "upsert-comment.sh: comment $TARGET_ID stays on $KEY without the agent marker and reads as the operator's own: putting its previous body back failed; restore the marker or remove the comment by hand" >&2
 }
 
@@ -821,22 +822,22 @@ if [[ "$STORED" != "marked" ]]; then
     echo "upsert-comment.sh: comment $TARGET_ID on $KEY could not be read back to confirm the agent marker" >&2
   fi
   if [[ "$ACTION" == "created" ]]; then
-    bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID on $KEY" --status 0 --detail "created, its marker read-back failed next" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID on $KEY" --status 0 --detail "created, its marker read-back failed next" || true
     DELETE_RC=0
     acli jira workitem comment delete --key "$KEY" --id "$TARGET_ID" >/dev/null 2>&1 || DELETE_RC=$?
-    bash "$AUDIT_TRAIL" record --target "jira comment $TARGET_ID delete on $KEY" --status "$DELETE_RC" --detail "removed after the marker read-back failed" || true
+    "$AUDIT_TRAIL" audit-trail record --target "jira comment $TARGET_ID delete on $KEY" --status "$DELETE_RC" --detail "removed after the marker read-back failed" || true
     if [[ "$DELETE_RC" -eq 0 ]]; then
       echo "upsert-comment.sh: the created comment was removed; do not fall back to a raw acli write — use the JIRA MCP server with an ADF payload and read it back" >&2
     else
       echo "upsert-comment.sh: comment $TARGET_ID stays on $KEY without the agent marker and reads as the operator's own; remove it by hand (acli exit $DELETE_RC)" >&2
     fi
   else
-    bash "$AUDIT_TRAIL" record --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "updated, its marker read-back failed next" || true
+    "$AUDIT_TRAIL" audit-trail record --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "updated, its marker read-back failed next" || true
     restore_previous_body
   fi
   exit 3
 fi
 
-bash "$AUDIT_TRAIL" record --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "$ACTION" || true
+"$AUDIT_TRAIL" audit-trail record --target "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}" --status 0 --detail "$ACTION" || true
 echo "https://${SITE}/browse/${KEY}?focusedCommentId=${TARGET_ID}"
 echo "action=${ACTION} id=${TARGET_ID}" >&2

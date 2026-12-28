@@ -64,13 +64,8 @@ def upload(site, issue_id, header, name, data):
         connection.close()
 
 
-def command_helper(name):
-    """The installed path of a helper that a command owns, resolved the way the shell scripts resolve it."""
-    return run_cli(str(Path.home() / ".local/bin/ai-team"), "command-helper", __file__, name).strip()
-
-
 def audit_record(file, target, code, detail):
-    run_cli("bash", command_helper("audit-trail.sh"), "record", "--file", str(file), "--target", target,
+    run_cli(str(Path.home() / ".local/bin/ai-agent-policy"), "audit-trail", "record", "--file", str(file), "--target", target,
             "--status", str(code), "--detail", detail)
 
 
