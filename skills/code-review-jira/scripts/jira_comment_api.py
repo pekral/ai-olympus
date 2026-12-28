@@ -15,7 +15,7 @@ from jira_attachment_media import (DestinationChanged, Unconfirmed, actor_digest
                                    issue_origin, public_get, require, run_bytes)
 from jira_review_media import (HERE, UncertainWrite, attachment_proof, attach_media, confirmed_file,
                                durable_intent, durable_record, locked_ledger, pending_uploads)
-from jira_review_selection import (StaleReview, baseline_revision, default_branch, references_pull_request,
+from jira_review_selection import (StaleReview, baseline_revision, default_branch,
                                    revalidate, selection, source_review)
 
 FINDINGS = ("Findings from the code review", "Nálezy z kontroly kódu")
@@ -344,11 +344,13 @@ def wiki_document(wiki):
     return document
 
 
+def jira_evidence(mode, payload):
+    return json.loads(run_bytes(str(Path.home() / ".local/bin/ai-review-engine"), "jira-content", mode,
+                                data=json.dumps(payload).encode())) is True
+
+
 def expected_summary(body):
-    if not valid_adf(body) or not body["content"]:
-        return False
-    titles = [title_without_status(node) for node in body["content"] if node["type"] == "expand"]
-    return any(title in FINDINGS for title in titles) and sum(title in MARKERS for title in titles) == 1 and titles[-1] in MARKERS
+    return jira_evidence("summary", body)
 
 
 def comment_snapshot(site, path, header):
@@ -379,14 +381,11 @@ def issue_has_pull_request(site, key, issue_id, header, pr):
     issue_path = "/rest/api/3/issue/" + issue_id
     issue = fetch(site, issue_path + "?fields=description", header)
     issue_origin(issue, site, key, issue_id)
-    if references_pull_request(issue["fields"].get("description"), pr):
+    if jira_evidence("linked", {"description": issue["fields"].get("description"), "pr": pr, "comments": []}):
         return True
 
     comments, _ = comment_snapshot(site, issue_path + "/comment", header)
-    # A previous review summary cannot establish its own link to the ticket.
-    return any(comment.get("visibility") is None and comment.get("jsdPublic", True) is True
-               and not expected_summary(comment["body"]) and references_pull_request(comment["body"], pr)
-               for comment in comments)
+    return jira_evidence("linked", {"comments": comments, "pr": pr})
 
 
 def reject_duplicate(comments, document):

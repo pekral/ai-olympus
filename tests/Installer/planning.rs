@@ -1263,7 +1263,11 @@ fn main(){
             .env("AUDIT_TRAIL_ROLE", "donatello")
             .env("AUDIT_TRAIL_FILE", dir.join("audit"))
             .arg("implementation-handoff")
-            .arg(&helpers)
+            .arg(if args.first() == Some(&"new-dispatch") {
+                dir
+            } else {
+                &helpers
+            })
             .args(args)
             .output()
             .unwrap();
@@ -1872,6 +1876,50 @@ fn jira_summary_matches_account_ids_and_refuses_duplicate_comments() {
         let check = format!(r#"{{"comments":[{{"body":{stored}}}],"documents":[{sent}]}}"#);
         assert_eq!(run("unique", &check).status.code(), Some(i32::from(same)));
     }
+    let pr = "https://github.com/o/r/pull/42";
+    let doc = r#"{"type":"doc","version":1,"content":[{"type":"text","text":"https://github.com/o/r/pull/42"}]}"#;
+    let summary_doc = doc.replace("]}",r#",{"type":"expand","attrs":{"title":"Findings from the code review"}},{"type":"expand","attrs":{"title":"Technical marker for AI agents"}}]}"#);
+    for (body, extra, linked) in [
+        (doc, "", true),
+        (doc, r#","jsdPublic":false"#, false),
+        (&summary_doc, "", false),
+    ] {
+        let input = format!(r#"{{"pr":"{pr}","comments":[{{"body":{body}{extra}}}]}}"#);
+        let result = run("linked", &input);
+        assert!(result.status.success());
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap().trim(),
+            linked.to_string()
+        );
+    }
+    assert_eq!(run("summary", &summary_doc).stdout, b"true\n");
+}
+
+#[test]
+fn latest_github_report_must_still_belong_to_the_reviewed_head() {
+    let dir = std::env::temp_dir().join(format!("olympus-current-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let project = Project(dir);
+    let pages = project.0.join("pages.json");
+    let head = "a".repeat(40);
+    let snapshot=r#"{"reviews":[[],[{"id":7,"user":{"login":"qa"},"author_association":"MEMBER","state":"APPROVED","commit_id":"HEAD","submitted_at":"2026-03-01","body":"<!-- cr-comment:actor=qa -->"}]],"comments":[[]]}"#.replace("HEAD",&head);
+    let run = |revision: &str| {
+        Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-review-engine"),
+        )
+        .args(["trusted-report", "current"])
+        .arg(&pages)
+        .arg(revision)
+        .output()
+        .unwrap()
+    };
+    fs::write(&pages, &snapshot).unwrap();
+    assert!(run(&head).status.success());
+    assert!(!run(&"b".repeat(40)).status.success());
+    fs::write(&pages, snapshot.replace("APPROVED", "DISMISSED")).unwrap();
+    assert!(!run(&head).status.success());
 }
 
 #[cfg(unix)]
