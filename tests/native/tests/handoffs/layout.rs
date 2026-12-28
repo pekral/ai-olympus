@@ -26,11 +26,16 @@ static MOCK: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
 });
 
 fn render(walk: &Value, findings: &Value) -> Result<String, String> {
+    render_record(walk, findings, &golden("record.md"))
+}
+
+fn render_record(walk: &Value, findings: &Value, record: &str) -> Result<String, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    for name in ["files.json", "tree.json", "record.md"] {
+    for name in ["files.json", "tree.json"] {
         fs::copy(fixtures().join(name), path.join(name)).unwrap();
     }
+    fs::write(path.join("record.md"), record).unwrap();
     fs::write(path.join("walkthrough.json"), walk.to_string()).unwrap();
     fs::write(path.join("findings.json"), findings.to_string()).unwrap();
     let out = Command::new(bin("ai-team"))
@@ -372,4 +377,46 @@ fn the_offline_publication_preflight_requires_typed_evidence() {
             .contains("evidence must open with its kind")
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn the_publisher_rejects_each_missing_header_before_writing() {
+    let (walk, findings) = inputs();
+    let record = golden("record.md");
+    for prefix in ["**Merge verdict:**", "**Security assessment:**"] {
+        let line = record
+            .lines()
+            .find(|line| line.starts_with(prefix))
+            .unwrap();
+        let incomplete = record.replacen(line, "", 1);
+        let error = render_record(&walk, &findings, &incomplete).unwrap_err();
+        assert!(
+            error.contains("the review record was refused by ai-review-engine check-header, nothing was published"),
+            "{prefix}: {error}"
+        );
+    }
+}
+
+#[test]
+fn the_publisher_requires_the_canonical_focused_scope_marker() {
+    let (walk, findings) = inputs();
+    let record = golden("record.md");
+    let scoped = |scope: &str| {
+        record.replacen(
+            "**Status:**",
+            &format!("**Focused scope:** {scope}\n**Status:**"),
+            1,
+        )
+    };
+    let error = render_record(&walk, &findings, &scoped("unexpected")).unwrap_err();
+    assert!(
+        error.contains("not the canonical focused-scope record, nothing was published"),
+        "{error}"
+    );
+    render_record(
+        &walk,
+        &findings,
+        &scoped("dependency/configuration/security"),
+    )
+    .unwrap();
 }

@@ -915,3 +915,93 @@ fn preparation_uses_only_verified_tracker_fields_and_trusted_labels() {
 }
 #[path = "handoffs/review_rounds.rs"]
 mod review_rounds;
+
+#[test]
+fn focused_scope_proof_is_bound_to_the_actual_patch_and_head() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let g = |args: &[&str]| git(repo, args);
+    g(&["init", "-q"]);
+    fs::create_dir_all(repo.join("build/phpstan")).unwrap();
+    let file = repo.join("build/phpstan/baseline.neon");
+    fs::write(&file, "parameters:\n    ignoreErrors: []\n").unwrap();
+    g(&["add", "-f", "build/phpstan/baseline.neon"]);
+    g(&["commit", "-qm", "base"]);
+    let base = g(&["rev-parse", "HEAD"]);
+    let update = |message: &str| {
+        fs::write(
+            &file,
+            format!("parameters:\n    ignoreErrors:\n        - message: {message}\n"),
+        )
+        .unwrap();
+        g(&["commit", "-qam", message]);
+        g(&["rev-parse", "HEAD"])
+    };
+    let head = update("rule");
+    let range = format!("{base}...{head}");
+    let diff = g(&[
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--text",
+        "--submodule=short",
+        "--ignore-submodules=none",
+        &range,
+    ]) + "\n";
+    let full = g(&[
+        "diff",
+        "--binary",
+        "--full-index",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-renames",
+        &range,
+    ]) + "\n";
+    let id = success(invoke(
+        Command::new("git")
+            .current_dir(repo)
+            .args(["patch-id", "--verbatim"]),
+        full.as_bytes(),
+    ));
+    let fingerprint = std::str::from_utf8(&id)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    let classify = |sha: &str| {
+        let router = std::env::home_dir()
+            .unwrap()
+            .join(".local/share/ai-olympus/bin/ai-agent-router");
+        let body = success(invoke(
+            Command::new(router).current_dir(repo).args([
+                "olympus-risk",
+                "--merge-scope",
+                "--diff",
+                "-",
+                "--base",
+                &base,
+                "--head",
+                sha,
+            ]),
+            diff.as_bytes(),
+        ));
+        String::from_utf8(body)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let (k, v) = line.split_once('=').unwrap();
+                (k.to_owned(), v.to_owned())
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let proof = classify(&head);
+    assert_eq!(proof["merge-scope"], "focused-tooling");
+    assert_eq!(proof["merge-scope-base"], base);
+    assert_eq!(proof["merge-scope-head"], head);
+    assert_eq!(proof["merge-scope-fingerprint"], fingerprint);
+    let stale = classify(&update("another"));
+    assert_eq!(stale["merge-scope"], "conservative");
+    assert_eq!(stale["merge-scope-reason"], "diff-does-not-match-base-head");
+    assert!(!stale.contains_key("merge-scope-fingerprint"));
+}
