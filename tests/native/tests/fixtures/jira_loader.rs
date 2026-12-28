@@ -1,0 +1,40 @@
+use std::{env, fs, io::Write, process::exit};
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let cmd = args.join(" ");
+    writeln!(
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("calls")
+            .unwrap(),
+        "{cmd}"
+    )
+    .unwrap();
+    if cmd == "--mime-type -b -" {
+        println!("text/plain");
+        return;
+    }
+    if cmd == "--version" {
+        return;
+    }
+    if env::args().next().unwrap().ends_with("curl") {
+        let n = args.iter().position(|v| v == "--output").unwrap();
+        fs::write(&args[n + 1], "plain text").unwrap();
+        return;
+    }
+    assert!(env::var_os("JIRA_API_TOKEN").is_none());
+    assert!(env::var_os("JIRA_API_EMAIL").is_none());
+    let file = if cmd.starts_with("jira workitem view ACME-1234 ") {
+        "view"
+    } else if cmd.starts_with("jira workitem view ACME-2 ") {
+        "subtask"
+    } else if cmd.starts_with("jira workitem search ") {
+        "search"
+    } else if cmd.starts_with("jira workitem comment list --key ACME-1234 ") {
+        "comments"
+    } else {
+        exit(1)
+    };
+    print!("{}", fs::read_to_string(file).unwrap_or_else(|_| exit(1)))
+}

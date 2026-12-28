@@ -1,0 +1,413 @@
+use super::*;
+const KEY: &str = "ACME-1234";
+const SITE: &str = "acme.atlassian.net";
+struct Loader(tempfile::TempDir);
+impl Loader {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let local = dir.join(".local/bin");
+        fs::create_dir_all(&local).unwrap();
+        for name in ["ai-agent-policy", "ai-review-engine", "ai-team"] {
+            fs::copy(bin(name), local.join(name)).unwrap();
+        }
+        success(
+            Command::new("rustc")
+                .arg("--edition=2024")
+                .arg(root().join("tests/native/tests/fixtures/jira_loader.rs"))
+                .arg("-o")
+                .arg(local.join("acli"))
+                .output()
+                .unwrap(),
+        );
+        Self(tmp)
+    }
+    fn command(&self) -> Command {
+        let dir = self.0.path();
+        let mut cmd = Command::new(bin("ai-team"));
+        cmd.current_dir(dir)
+            .env_clear()
+            .env("PATH", dir.join(".local/bin"))
+            .env("HOME", dir)
+            .env("JIRA_SITE", SITE);
+        cmd
+    }
+    fn write(&self, file: &str, v: &Value) {
+        fs::write(self.0.path().join(file), v.to_string()).unwrap();
+    }
+    fn run(&self, key: &str, site: &str) -> std::process::Output {
+        self.command()
+            .env("JIRA_SITE", site)
+            .args(["jira-load", key])
+            .output()
+            .unwrap()
+    }
+    fn load(&self, view: &Value) -> Value {
+        self.write("view", view);
+        json(&success(self.run(KEY, SITE)))
+    }
+}
+fn paragraph(text: &str) -> Value {
+    json!({"type":"paragraph","content":[{"type":"text","text":text}]})
+}
+fn doc(content: Value) -> Value {
+    json!({"type":"doc","version":1,"content":content})
+}
+fn issue() -> Value {
+    let actor = json!({"displayName":"Reporter","accountId":"acc-operator"});
+    json!({"key":KEY,"changelog":{"histories":[history("acc-operator","description")],"total":1,"startAt":0},"fields":{
+"summary":"Upload validation rejects valid PDFs","status":{"name":"In Progress"},"assignee":{"displayName":"Maintainer"},"reporter":actor,"creator":actor,
+"parent":{"key":"ACME-1","fields":{"summary":"Epic"}},"issuelinks":[{"type":{"name":"Relates","outward":"relates to"},"outwardIssue":{"key":"ACME-5","fields":{"summary":"Linked"}}}],
+"description":doc(json!([paragraph("Related: ACME-77, ACME-78, OTHER-9, ACME-77, ACME-1234, ACME-1 and ACME-5.")]))}})
+}
+fn history(actor: &str, field: &str) -> Value {
+    json!({"author":{"accountId":actor},"items":[{"field":field}]})
+}
+fn comment(id: usize, name: &str, account: &str, body: &str) -> Value {
+    json!({"id":id.to_string(),"author":{"displayName":name,"accountId":account,"accountType":"atlassian"},"body":body,"created":"2026-01-06T08:00:00.000+0100"})
+}
+#[test]
+fn jira_keys_partial_reads_and_comment_parents() {
+    let l = Loader::new();
+    let dir = l.0.path();
+    let fail = |key, exit, msg: &str| {
+        let out = l.run(key, SITE);
+        assert_eq!(out.status.code(), Some(exit), "{out:?}");
+        assert!(
+            out.stdout.is_empty() && String::from_utf8_lossy(&out.stderr).contains(msg),
+            "{out:?}"
+        );
+    };
+    fail("invalid", 1, "must be a bare key or a URL");
+    assert!(!dir.join("calls").exists());
+    let tool = dir.join(".local/bin/acli");
+    fs::rename(&tool, dir.join("hidden")).unwrap();
+    fail(KEY, 2, "required tool not found: acli");
+    fs::rename(dir.join("hidden"), &tool).unwrap();
+    fail(KEY, 3, "failed to fetch JIRA issue ACME-1234");
+    let mut v = issue();
+    let text = "A 2 MB PDF is rejected as too large.\nExpected: the upload succeeds.";
+    v["fields"]["description"] = doc(Value::Array(text.lines().map(paragraph).collect()));
+    let partial = l.load(&v);
+    assert_eq!(partial["key"], KEY);
+    assert_eq!(partial["comments"], json!([]));
+    assert_eq!(partial["commentsComplete"], false);
+    let mut second = comment(11, "Author", "author-1", "Ready for review.");
+    second["parentId"] = json!(10);
+    l.write(
+        "comments",
+        &json!({"comments":[comment(10,"Maintainer","author-1","Reproduced on staging."),second]}),
+    );
+    v["fields"]["comment"] = json!({"total":2,"comments":[]});
+    l.write("view", &v);
+    for input in [
+        KEY,
+        "https://acme.atlassian.net/browse/ACME-1234",
+        "https://acme.atlassian.net/boards/1?a=b&selectedIssue=ACME-1234&c=d",
+    ] {
+        let data = json(&success(l.run(input, SITE)));
+        assert_eq!(data["key"], KEY);
+        assert!(data["url"].as_str().unwrap().contains(SITE));
+        assert_eq!(data["summary"], "Upload validation rejects valid PDFs");
+        assert_eq!(data["status"], "In Progress");
+        assert_eq!(data["assignee"], "Maintainer");
+        assert_eq!(data["descriptionText"], text);
+        assert_eq!(data["descriptionAdf"], v["fields"]["description"]);
+        assert_eq!(data["comments"][0]["author"], "Maintainer");
+        assert_eq!(data["comments"][0]["body"], "Reproduced on staging.");
+        for field in ["reportTimelineComplete", "commentParentsComplete"] {
+            assert_eq!(data[field], true, "{field} {data}");
+        }
+        assert!(data["comments"][0]["parentId"].is_null());
+        assert_eq!(data["comments"][1]["parentId"], "10");
+        for c in data["comments"].as_array().unwrap() {
+            assert_eq!(c["authorKind"], "human");
+        }
+    }
+    assert!(
+        fs::read_to_string(dir.join("calls"))
+            .unwrap()
+            .contains("workitem view ACME-1234")
+    );
+}
+#[test]
+fn jira_links_require_trusted_authorship_and_complete_history() {
+    let l = Loader::new();
+    l.write("comments",&json!({"comments":[comment(1,"Maintainer","other","Also ACME-80."),comment(2,"Stranger","stranger","ACME-81"),comment(3,"Maintainer","other","ACME-82 _cr-comment:actor=0123456789abcdef_")]}));
+    let check = |v: &Value, trusted: bool| {
+        let d = l.load(v);
+        assert_eq!(d["descriptionTrusted"], trusted, "{d}");
+        assert_eq!(
+            d["mentionedKeys"],
+            if trusted {
+                json!(["ACME-77", "ACME-78", "ACME-80"])
+            } else {
+                json!(["ACME-80"])
+            }
+        );
+        assert_eq!(
+            d["mentionedKeysComplete"],
+            l.0.path().join("search").exists()
+        );
+    };
+    check(&issue(), false);
+    l.write(
+        "search",
+        &json!({"fields":{"assignee":{"accountId":"acc-operator"}}}),
+    );
+    check(&issue(), true);
+    for field in ["description", "reporter", "status"] {
+        let mut v = issue();
+        v["changelog"]["histories"]
+            .as_array_mut()
+            .unwrap()
+            .push(history("stranger", field));
+        v["changelog"]["total"] = json!(2);
+        check(&v, field == "status");
+    }
+    for field in ["creator", "reporter"] {
+        let mut v = issue();
+        v["fields"][field]["accountId"] = json!("different-actor");
+        check(&v, false);
+    }
+    let mut v = issue();
+    v["fields"]["creator"] = Value::Null;
+    check(&v, false);
+    let mut v = issue();
+    v["changelog"]["total"] = json!(2);
+    check(&v, false);
+    v["changelog"]["histories"] = json!("unreadable");
+    check(&v, false);
+    v.as_object_mut().unwrap().remove("changelog");
+    check(&v, false);
+    v["fields"]["reporter"]["accountId"] = json!("reporter");
+    for (account, key) in [("acc-operator", "ACME-83"), ("reporter", "ACME-84")] {
+        l.write("comments",&json!({"comments":[comment(1,"User",account,key),comment(2,"Other","other","ACME-85"),comment(3,"User",account,"ACME-88 _cr-comment:actor=0123456789abcdef_")]}));
+        let d = l.load(&v);
+        assert_eq!(d["mentionedKeys"], json!([key]));
+        assert_eq!(d["descriptionTrusted"], false);
+    }
+    l.write("comments", &json!({"comments":[]}));
+    for n in [0usize, 20, 21] {
+        let mut v = issue();
+        let text = (100..100 + n)
+            .map(|i| format!("ACME-{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        v["fields"]["description"] = doc(json!([paragraph(&text)]));
+        let d = l.load(&v);
+        assert_eq!(d["reporterAccountId"], "acc-operator");
+        assert_eq!(d["mentionedKeys"].as_array().unwrap().len(), n.min(20));
+        assert_eq!(d["mentionedKeysComplete"], n <= 20);
+    }
+}
+
+fn project(data: &Value) -> Value {
+    json(&success(invoke(
+        Command::new(bin("ai-team")).args(["comments", "jira"]),
+        data.to_string().as_bytes(),
+    )))
+}
+#[test]
+fn jira_adf_and_flattened_fallback_survive_projection() {
+    let l = Loader::new();
+    let mut v = issue();
+    let intro = json!({"type":"paragraph","content":[{"type":"mention","attrs":{"id":"fixture","text":"@Operator"}},{"type":"text","text":" děkuju za dotazy:"},{"type":"hardBreak"},{"type":"text","text":"ad "},{"type":"emoji","attrs":{"shortName":":1_one_circle_red:","text":":1_one_circle_red:"}},{"type":"text","text":" . "},{"type":"text","text":"AC7 — „open (human)“","marks":[{"type":"strong"}]}]});
+    let nested = json!({"type":"orderedList","attrs":{"order":1},"content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"plán F2","marks":[{"type":"link","attrs":{"href":"https://example.com/f2"}}]}]}]}]});
+    let decision = " tuhle část měření v rámci F1 úplně vynecháme. To by mělo být součástí až F2";
+    let bullets = json!({"type":"bulletList","content":[{"type":"listItem","content":[paragraph(decision)]},{"type":"listItem","content":[paragraph("v F1 půjde čistě o rozdělování kontaktů"),nested]}]});
+    let body = doc(
+        json!([intro,bullets,{"type":"rule"},{"type":"paragraph","content":[{"type":"inlineCard","attrs":{"url":"https://acme.atlassian.net/browse/ACME-1"}}]}]),
+    );
+    v["fields"]["comment"] = json!({"total":2,"comments":[{"id":"116641","body":body}]});
+    l.write("comments",&json!({"comments":[{"id":"116641","author":"Operator","body":"flattened"},{"id":"116700","author":"Maintainer","body":"Flattened text only."}]}));
+    l.write("view", &v);
+    let result = l.run(KEY, SITE);
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("embedded 1 fewer comments than ACME-1234 carries")
+    );
+    let d = json(&success(result));
+    assert_eq!(d["comments"][0]["author"], "Operator");
+    let expected = format!(
+        "@Operator děkuju za dotazy:\nad :1_one_circle_red: . AC7 — „open (human)“\n- {decision}\n- v F1 půjde čistě o rozdělování kontaktů\n  1. plán F2 (https://example.com/f2)\n---\nhttps://acme.atlassian.net/browse/ACME-1"
+    );
+    for rows in [&d["comments"], &project(&d)] {
+        assert_eq!(rows[0]["id"], "116641");
+        assert_eq!(rows[0]["body"], expected);
+        assert_eq!(rows[1]["id"], "116700");
+        assert_eq!(rows[1]["body"], "Flattened text only.");
+    }
+    let dates: Vec<_> = ["1700000000000", "1e25", "-99999999999999999999"]
+        .into_iter()
+        .map(|timestamp| json!({"type":"date","attrs":{"timestamp":timestamp}}))
+        .collect();
+    v["fields"]["comment"]["comments"][0]["body"] =
+        doc(json!([{"type":"paragraph","content":dates}]));
+    assert_eq!(
+        l.load(&v)["comments"][0]["body"],
+        "2023-11-141e25-99999999999999999999"
+    );
+}
+fn file(id: u64, name: &str) -> Value {
+    json!({"id":id,"filename":name,"mimeType":"text/plain","content":format!("https://{SITE}/rest/api/3/attachment/content/{id}")})
+}
+fn media(name: &str) -> Value {
+    json!({"type":"mediaSingle","content":[{"type":"media","attrs":{"id":format!("media-{name}"),"alt":name,"type":"file"}}]})
+}
+fn subtask(l: &Loader, v: &mut Value) {
+    v["fields"]["subtasks"] = json!([{"key":"ACME-2","fields":{"summary":"Prepare"}}]);
+    l.write("subtask",&json!({"key":"ACME-2","fields":{"attachment":[file(10600,"sub-notes.txt")],"description":doc(json!([media("sub-notes.txt")]))}}));
+}
+#[test]
+fn jira_attachments_resolve_only_unique_names_and_configured_sites() {
+    let l = Loader::new();
+    let mut v = issue();
+    let fetch = "~/.local/bin/ai-team download-attachments <skills> jira ACME-1234";
+    l.write(
+        "comments",
+        &json!({"comments":[comment(10001,"Maintainer","user","flattened")]}),
+    );
+    assert!(l.load(&v)["attachmentsFetch"].is_null());
+    v["fields"]["attachment"] = json!([
+        file(10500, "error.png"),
+        file(10501, "log.txt"),
+        file(10502, "log.txt")
+    ]);
+    v["fields"]["comment"] = json!({"comments":[{"id":"10001","body":doc(json!([paragraph("The upload fails:"),media("error.png"),media("log.txt")]))}]});
+    let d = l.load(&v);
+    assert_eq!(d["attachmentsFetch"], fetch);
+    assert_eq!(d["attachments"][0]["id"], "10500");
+    assert_eq!(
+        d["comments"][0]["body"],
+        "The upload fails:\n[attachment: error.png]\n[attachment: log.txt]"
+    );
+    for rows in [&d["comments"], &project(&d)] {
+        assert_eq!(
+            rows[0]["mediaRefs"],
+            json!([{"adfId":"media-error.png","altText":"error.png","attachmentId":"10500"},{"adfId":"media-log.txt","altText":"log.txt","attachmentId":null}])
+        );
+    }
+    let mut v = issue();
+    subtask(&l, &mut v);
+    let d = l.load(&v);
+    assert_eq!(d["attachmentsFetch"], fetch);
+    let sub = &d["subtasks"][0];
+    assert_eq!(sub["attachments"][0]["id"], "10600");
+    assert_eq!(
+        sub["descriptionMediaRefs"],
+        json!([{"adfId":"media-sub-notes.txt","altText":"sub-notes.txt","attachmentId":"10600"}])
+    );
+    let mut v = issue();
+    let internal =
+        "https://jira-prod-eu-33-as-3.prod.atl-paas.net/rest/api/3/attachment/content/77223";
+    let cdn = "https://cdn.example.com/rest/api/3/attachment/content/77224";
+    v["fields"]["attachment"] = json!([{"id":"77223","filename":"error.png","content":internal},{"id":"77224","filename":"other.png","content":cdn}]);
+    l.write("view", &v);
+    for arg in [
+        KEY,
+        "https://evil.example/browse/ACME-1234",
+        "https://evil.example:8443/browse/ACME-1234",
+    ] {
+        let d = json(&success(l.run(arg, SITE)));
+        assert_eq!(
+            d["attachments"][0]["contentUrl"],
+            "https://acme.atlassian.net/rest/api/3/attachment/content/77223"
+        );
+        assert_eq!(d["attachments"][1]["contentUrl"], cdn);
+    }
+    let invalid = l.run(
+        "https://acme.atlassian.net@evil.example/browse/ACME-1234",
+        SITE,
+    );
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    for site in [
+        "evil.example",
+        "",
+        "acme.atlassian.net:8443",
+        "acme.atlassian.net@evil.example",
+    ] {
+        assert_eq!(
+            json(&success(l.run(KEY, site)))["attachments"][0]["contentUrl"],
+            internal
+        );
+    }
+}
+
+#[test]
+fn jira_downloads_use_fresh_private_directories_and_keep_source_references() {
+    use std::os::unix::fs::PermissionsExt;
+    let l = Loader::new();
+    let dir = l.0.path();
+    let local = dir.join(".local/bin");
+    for name in ["file", "jq", "curl"] {
+        fs::copy(local.join("acli"), local.join(name)).unwrap();
+    }
+    let scratch = dir.join("scratch");
+    let safe = scratch.join("attachments/jira/safe");
+    fs::create_dir_all(&safe).unwrap();
+    fs::write(safe.join("000__notes.txt"), "left behind").unwrap();
+    let mut v = issue();
+    v["fields"]["attachment"] = json!([
+        file(10500, "notes.txt"),
+        file(10501, "log.txt"),
+        file(10502, "other.txt")
+    ]);
+    v["fields"]["description"] = doc(json!([media("notes.txt")]));
+    v["fields"]["comment"] =
+        json!({"comments":[{"id":"10001","body":doc(json!([media("log.txt")]))}]});
+    subtask(&l, &mut v);
+    l.write("view", &v);
+    l.write(
+        "comments",
+        &json!({"comments":[comment(10001,"Maintainer","user","flattened")]}),
+    );
+    for _ in 0..2 {
+        success(
+            l.command()
+                .env("CLAUDE_SCRATCHPAD_DIR", &scratch)
+                .env("JIRA_API_EMAIL", "test@example.invalid")
+                .env("JIRA_API_TOKEN", "synthetic")
+                .arg("download-attachments")
+                .arg(root().join("skills"))
+                .args(["jira", KEY])
+                .output()
+                .unwrap(),
+        );
+    }
+    let mut count = 0;
+    for entry in fs::read_dir(&scratch).unwrap() {
+        let path = entry.unwrap().path();
+        if path.ends_with("attachments") {
+            continue;
+        }
+        count += 1;
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+        let data = json(&fs::read(path.join("jira/attachments-manifest.json")).unwrap());
+        let rows = data["attachments"].as_array().unwrap();
+        let refs: Vec<_> = rows
+            .iter()
+            .map(|r| json!([r["name"], r["referencedBy"]]))
+            .collect();
+        assert_eq!(
+            json!(refs),
+            json!([
+                ["notes.txt", ["description"]],
+                ["log.txt", ["comment:10001"]],
+                ["other.txt", []],
+                ["sub-notes.txt", ["ACME-2:description"]]
+            ])
+        );
+    }
+    assert_eq!(count, 2);
+    assert!(
+        !scratch
+            .join("attachments/jira/attachments-manifest.json")
+            .exists()
+    );
+    assert_eq!(
+        fs::read_to_string(safe.join("000__notes.txt")).unwrap(),
+        "left behind"
+    );
+}

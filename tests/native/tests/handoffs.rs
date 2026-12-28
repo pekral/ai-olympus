@@ -720,3 +720,15 @@ fn tracker_failures_leave_no_scratch_and_only_local_jira_images_reach_policy() {
 }
 #[path = "handoffs/manifest.rs"]
 mod manifest;
+
+#[path = "handoffs/audit_tracker.rs"]
+mod audit_tracker;
+
+#[path = "handoffs/github_loader.rs"]
+mod github_loader;
+
+#[path = "handoffs/github_publish.rs"]
+mod github_publish;
+
+#[path = "handoffs/jira_loader.rs"]
+mod jira_loader;

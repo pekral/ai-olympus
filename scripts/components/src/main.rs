@@ -3,7 +3,7 @@ use std::{env, io, path::PathBuf, process::Command};
 
 const TOOLS: &[(&str, &str)] = &[
     ("ai-code-graph", "339cb16738f1e7bca5bd669f0412b5d0aa019ba6"),
-    ("ai-test-checks", "5915f6f90b335ec5561e9e6f5a31b6e9aebe4e76"),
+    ("ai-test-checks", "24fd9ff44728296c875e8643ddaaaf479429afe0"),
     (
         "ai-agent-memory",
         "1bed550232934c4b79078fdf9c803b690462d2b3",
