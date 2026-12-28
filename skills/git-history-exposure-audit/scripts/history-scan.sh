@@ -1072,7 +1072,7 @@ cleanup_run() {
 # The run directory: the git-ignored run root of the current checkout, created without `mkdir -p`,
 # checked physically against the top level, and refused when git does not ignore it. Each start
 # removes sibling run directories whose holder process is confirmed dead; an inconclusive probe
-# leaves the directory alone (gate_lock_is_stale in commands/_shared/gate-record.sh).
+# leaves the directory alone (ai-quality-gate olympus-lock is-stale).
 make_run_dir() {
   local root="$1" top phys path part sibling IFS
   top="$(git_ro rev-parse --show-toplevel 2>/dev/null)" || die 1 'the full audit runs inside a git checkout'
@@ -1088,10 +1088,10 @@ make_run_dir() {
   git_ro -C "$phys" check-ignore -q --no-index "$root/probe" 2>/dev/null || die 1 "git does not ignore the run root $root"
   for sibling in "$path"/run.*; do
     [[ -d "$sibling" && ! -L "$sibling" ]] || continue
-    gate_lock_is_stale "$sibling" && rm -rf -- "$sibling"
+    "$HOME/.local/share/ai-olympus/bin/ai-quality-gate" olympus-lock is-stale "$sibling" && rm -rf -- "$sibling"
   done
   RUN_DIR="$(mktemp -d "$path/run.XXXXXXXX")" || die 1 'cannot create the run directory'
-  gate_holder_text >"$RUN_DIR/holder"
+  "$HOME/.local/share/ai-olympus/bin/ai-quality-gate" olympus-lock parent-holder >"$RUN_DIR/holder" || die 3 'cannot identify the audit process'
 }
 
 # The tree of the default-branch head and of every tag: R records for every entry, and the text blobs
@@ -1259,12 +1259,6 @@ mode_full() {
   require_git
   pick_hash
   build_sensitive
-  local gate_library
-  gate_library="$("$HOME/.local/bin/ai-team" command-helper "$SCRIPT_PATH" gate-record.sh)" || return 3
-  # shellcheck source=../../../commands/_shared/gate-record.sh
-  . "$gate_library"
-  set +e +o pipefail
-
   check_push "$repo"
   if [[ "$(printf '%s' "$REPO_JSON" | jq -r '.fork == true' 2>/dev/null)" == true ]]; then
     local repo_json="$REPO_JSON"

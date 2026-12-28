@@ -275,8 +275,8 @@ fn visible_review_text_checks_command_names_against_project_paths() {
     fs::create_dir(&dir.0).unwrap();
     let text = dir.0.join("text");
     let paths = dir.0.join("paths");
-    fs::write(&text, "Run run-gate&#46;sh").unwrap();
-    for (files, expected) in [("", 3), ("bin/run-gate.sh\n", 0)] {
+    fs::write(&text, "Run history-scan&#46;sh").unwrap();
+    for (files, expected) in [("", 3), ("bin/history-scan.sh\n", 0)] {
         fs::write(&paths, files).unwrap();
         let out = Command::new(
             std::env::home_dir()
@@ -300,7 +300,7 @@ fn visible_review_text_checks_command_names_against_project_paths() {
         assert_eq!(
             String::from_utf8(out.stdout)
                 .unwrap()
-                .contains("run-gate.sh"),
+                .contains("history-scan.sh"),
             expected == 3
         );
     }
@@ -434,7 +434,7 @@ fn commands_and_skills_use_the_same_distribution() {
     let refused = resolve(&[
         "command-helper",
         "skills/security-audit/SKILL.md",
-        "../_shared/run-gate.sh",
+        "../_shared/code-review-github/post-inline-review.sh",
     ]);
     assert_eq!(refused.status.code(), Some(1));
     assert!(refused.stdout.is_empty());
@@ -765,9 +765,6 @@ fn github_gate_and_numeric_review_share_the_same_origin() {
             .output()
             .unwrap()
     };
-    let gate = std::env::current_dir()
-        .unwrap()
-        .join("commands/_shared/gate-record.sh");
     for url in [
         "ssh://git@github.com/Owner/Repo.git",
         "https://user@github.com/Owner/Repo",
@@ -777,14 +774,13 @@ fn github_gate_and_numeric_review_share_the_same_origin() {
         let out = target();
         assert!(out.status.success());
         assert_eq!(out.stdout, b"Owner\tRepo\t13\tOwner/Repo\n");
-        let out = Command::new("bash")
+        let out = Command::new(&bin)
             .current_dir(&dir.0)
-            .args(["-c", r#". "$1" && gate_github_remote"#, "test"])
-            .arg(&gate)
+            .args(["github", "origin"])
             .output()
             .unwrap();
         assert!(out.status.success(), "{:?}", out.stderr);
-        assert_eq!(out.stdout, b"owner/repo");
+        assert_eq!(out.stdout, b"Owner/Repo\n");
     }
     dir.git(&[
         "config",
@@ -1625,7 +1621,6 @@ fn split_test_scripts_select_only_known_parts_before_setup() {
             "commands/_shared/code-review-github/post-inline-review.sh",
             "posting",
         ),
-        ("commands/_shared/run-gate.sh", "records"),
         (
             "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
             "paths",
@@ -6357,4 +6352,41 @@ fn audit_inventory_rejects_duplicate_ids_before_work_begins() {
         );
         assert_eq!(msg.contains("\"valid\":true"), code == 0);
     }
+}
+
+#[test]
+fn gate_record_requires_unchanged_evidence_and_an_ignored_directory() {
+    let p = quality_project("gate-record");
+    fs::write(p.0.join("composer.json"), r#"{"extra":{"ai-olympus":{"validation":{"executables":["vendor/bin/check"]},"gate":["vendor/bin/check pass"],"gate-fresh":["vendor/bin/check fresh"]}}}"#).unwrap();
+    fs::write(p.0.join(".gitignore"), "/vendor/\n/locks/\n").unwrap();
+    p.git(&["add", "composer.json", ".gitignore"]);
+    p.git(&["commit", "-qm", "gate"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let run = ["olympus-run", "--tier", "full"];
+    quality(&p, &run, 3);
+    assert!(!p.0.join(".claude/run/gates").exists());
+    fs::write(p.0.join(".gitignore"), "/vendor/\n/locks/\n/.claude/run/\n").unwrap();
+    p.git(&["commit", "-qam", "ignore evidence"]);
+    p.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let sha = Command::new("git")
+        .current_dir(&p.0)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    let verify = [
+        "olympus-verify",
+        "--tier",
+        "full",
+        std::str::from_utf8(&sha.stdout).unwrap().trim(),
+    ];
+    let result = quality(&p, &run, 0);
+    assert!(result.contains("vendor/bin/check fresh"), "{result}");
+    assert!(quality(&p, &verify, 0).contains("valid"));
+    let records = fs::read_dir(p.0.join(".claude/run/gates")).unwrap();
+    let record = records
+        .map(|e| e.unwrap().path())
+        .find(|f| f.extension().is_some_and(|ext| ext == "json"))
+        .unwrap();
+    fs::write(record, "{}").unwrap();
+    assert!(quality(&p, &verify, 12).contains("stale"));
 }

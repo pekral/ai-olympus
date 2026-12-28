@@ -18,12 +18,12 @@ const TOOLS: &[(&str, &str)] = &[
     ),
     (
         "ai-quality-gate",
-        "5a8b862c346fea6186e1edf50476ba1a66b494ef",
+        "eabeba65870e4d3fe4fece0089b4a88d7c5d09a3",
     ),
-    ("ai-team", "67ddd92a6279a1564dd8f23caee5154ba84e1b6d"),
+    ("ai-team", "1d1059d997368b1afc438928339be7831f6f3285"),
     (
         "ai-agent-policy",
-        "34b02f0c4e3bfcf110ce16ec7cd0dfe4aa1de767",
+        "663e7eb4285389a76af51ae38a023d45f45f0afd",
     ),
     (
         "ai-review-engine",

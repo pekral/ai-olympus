@@ -93,6 +93,7 @@ jq -e '.data | .calls==1 and .agent_ms==9 and .legacy_summaries.all.completions=
 mkdir -p "$work/home/.local/bin"
 ln -s "$HOME/.local/bin/ai-quality-gate" "$work/home/.local/bin/ai-quality-gate"
 ln -s "$HOME/.local/bin/ai-agent-policy" "$work/home/.local/bin/ai-agent-policy"
+gate="$HOME/.local/share/ai-olympus/bin/ai-quality-gate"
 export HOME="$work/home" AI_OLYMPUS_LOCK_DIR="$work/locks"
 printf '/.claude/run/\n' >> .gitignore
 printf '%s\n' '{"extra":{"ai-olympus":{"gate":["make --version"],"gate-fresh":["make --version"]}}}' > composer.json
@@ -100,14 +101,14 @@ git add composer.json .gitignore
 git commit -qm manifest
 git update-ref refs/remotes/origin/master HEAD
 git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
-bash "$shared/run-gate.sh" --tier full > "$work/gate"
+"$gate" olympus-run --tier full > "$work/gate"
 jq -e '.quality_gate=="ai-quality-gate"' "$(jq -r .record "$work/gate")"
-bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" | jq -e '.status=="valid"'
+"$gate" olympus-verify --tier full "$(git rev-parse HEAD)" | jq -e '.status=="valid"'
 mv "$HOME/.ai-quality-gate" "$work/old-store"
-if bash "$shared/verify-gate.sh" --tier full "$(git rev-parse HEAD)" > "$work/verify"; then exit 1; fi
+if "$gate" olympus-verify --tier full "$(git rev-parse HEAD)" > "$work/verify"; then exit 1; fi
 jq -e '.status=="stale"' "$work/verify"
 sed 's/"gate-fresh":\["make --version"\]/"gate-fresh":[]/' composer.json > next.json
 mv next.json composer.json
 git commit -qam no-fresh
 git update-ref refs/remotes/origin/master HEAD
-bash "$shared/run-gate.sh" --tier full | jq -e '.status=="passed" and .fresh==[]'
+"$gate" olympus-run --tier full | jq -e '.status=="passed" and .fresh==[]'
