@@ -71,7 +71,7 @@
 #        turns "inert" into "refused", so a manifest that tries is visible
 #        rather than merely harmless.
 #     3. An executable allow-list: the first token must name one of the
-#        project-local tools in project-commands.sh. `curl`, `rm`, `git`, and everything else the
+#        project-local tools in ai-agent-policy project-command. `curl`, `rm`, `git`, and everything else the
 #        list does not carry is refused, whatever it is passed.
 #   A refusal is `status: invalid` with `escalate: true` — never a silent skip,
 #   and never a pass.
@@ -121,13 +121,13 @@ CATEGORIES=(lint static_analysis tests)
 
 # The command checks and the executor live in project-commands.sh, shared with
 # run-gate.sh and verify-gate.sh, so all three refuse the same things the same
-# way: ALLOWED_EXECUTABLES, SHELL_METACHARACTERS, validate_command, run_command,
+# way: validate_command, run_command,
 # and load_project_manifest.
 # shellcheck source=project-commands.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project-commands.sh"
 
 # The machine-wide heavy-command lock the checks below run under. It sources
-# project-commands.sh again, which only resets the lists the manifest extends later.
+# project-commands.sh again, which resets the manifest and environment for this run.
 # shellcheck source=gate-record.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gate-record.sh"
 

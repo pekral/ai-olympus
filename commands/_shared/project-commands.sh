@@ -11,7 +11,7 @@
 #
 # What a caller gets
 #   load_project_manifest   reads the default-branch manifest through
-#                           ai-agent-policy manifest, extends ALLOWED_EXECUTABLES with
+#                           ai-agent-policy manifest, checks the policy for
 #                           `validation.executables`, and exports the validated
 #                           `env`. Sets PROJECT_MANIFEST (one line of JSON) and
 #                           PROJECT_ENV. Returns 3 with PROJECT_REFUSAL set when
@@ -37,39 +37,11 @@
 #   2. A character allow-list refuses a command that carries any of them anyway,
 #      so an attempt is visible rather than merely harmless.
 #   3. An executable allow-list: the first token must name a project-local tool
-#      below, or a `vendor/bin/<name>` the default-branch manifest adds.
+#      in ai-agent-policy, or a `vendor/bin/<name>` the default-branch manifest adds.
 set -euo pipefail
 
 : "${PROG:=${0##*/}}"
 
-
-# Executables a command may name. Everything here is a project-local developer
-# tool. Anything that writes outside the project, talks to the network on its
-# own, or manipulates history is deliberately absent.
-ALLOWED_EXECUTABLES=(
-  vendor/bin/pest
-  vendor/bin/phpunit
-  vendor/bin/phpstan
-  vendor/bin/psalm
-  vendor/bin/pint
-  vendor/bin/phpcs
-  vendor/bin/php-cs-fixer
-  vendor/bin/rector
-  vendor/bin/phpcbf
-  composer
-  php
-  artisan
-  npm
-  npx
-  yarn
-  pnpm
-  make
-)
-
-# Characters that have meaning to a shell. No shell is ever invoked, so these
-# are already inert — the check refuses a command that carries them loudly
-# instead of running it with them as literal argument text.
-SHELL_METACHARACTERS=';|&$`(){}<>*?!#'
 
 PROJECT_MANIFEST='{}'
 PROJECT_ENV=()
@@ -85,79 +57,21 @@ safe_display() {
 # that into a refusal of the whole run: a list carrying one unacceptable command
 # is not partially trustworthy.
 validate_command() {
-  local command="$1" executable allowed found=0
-
-  [[ -n "$command" ]] || { echo 'empty command' >&2; return 1; }
-
-  case "$command" in
-  *$'\n'* | *$'\r'*) echo 'command contains a newline' >&2; return 1 ;;
-  esac
-
-  # A quote would only matter to a shell; the split is on whitespace, so a
-  # quoted argument would silently become two. Refuse rather than mis-split.
-  case "$command" in
-  *\'* | *\"* | *\\*) echo 'command contains a quote or backslash' >&2; return 1 ;;
-  esac
-
-  local index char
-  for ((index = 0; index < ${#SHELL_METACHARACTERS}; index++)); do
-    char="${SHELL_METACHARACTERS:index:1}"
-    case "$command" in
-    *"$char"*)
-      echo "command contains the shell metacharacter '$char'" >&2
-      return 1
-      ;;
-    esac
-  done
-
-  # No leading `-`: a first token that looks like an option means the command
-  # is malformed, and passing it on would let it be read as an option.
-  read -r executable _ <<<"$command"
-  case "$executable" in
-  -*) echo 'command starts with an option' >&2; return 1 ;;
-  esac
-
-  # Path traversal in the executable, in the one spelling that escapes the
-  # project: a relative segment climbing out of it.
-  case "$executable" in
-  */../* | ../* | /*) echo 'executable is an absolute path or climbs out of the project' >&2; return 1 ;;
-  esac
-
-  executable="${executable#./}"
-
-  for allowed in "${ALLOWED_EXECUTABLES[@]}"; do
-    if [[ "$executable" == "$allowed" ]]; then
-      found=1
-      break
-    fi
-  done
-
-  if [[ "$found" -ne 1 ]]; then
-    echo "executable is not allow-listed: $(safe_display "$executable")" >&2
-    return 1
-  fi
-
-  # Intentional word splitting: the command has been proven to carry no quote,
-  # no backslash, and no metacharacter, so whitespace is the only separator.
-  # shellcheck disable=SC2086
-  printf '%s\n' $command
-  return 0
+  printf '%s' "$PROJECT_MANIFEST" | "$HOME/.local/bin/ai-agent-policy" project-command -- "$1"
 }
 
 # Validate a command, then execute its argv directly and append the output to
 # the log. The only place a project command is executed.
 run_command() {
-  local command="$1" log="$2" token status=0
+  local command="$1" log="$2" token parsed status=0
   local -a argv=()
   shift 2
 
-  if ! validate_command "$command" >/dev/null 2>&1; then
-    return 126
-  fi
-
+  parsed="$(validate_command "$command" 2>/dev/null)" || return 126
+  [[ -n "$parsed" ]] || return 126
   while IFS= read -r token; do
     argv+=("$token")
-  done < <(validate_command "$command")
+  done <<<"$parsed"
 
   # `|| status=$?` rather than toggling `set -e`: a function that re-enables
   # errexit changes the caller's shell too, and the caller's own `set +e`
@@ -192,26 +106,12 @@ load_project_manifest() {
     fi
   fi
 
-  if ! printf '%s' "$project" | jq -e '(.validation // {}) | type == "object" and ((.executables // []) | type == "array")' >/dev/null 2>&1; then
-    PROJECT_REFUSAL='project manifest: validation.executables must be an array'
+  local env_lines
+  if ! env_lines="$(printf '%s' "$project" | "$reader" project-command 2>/dev/null)"; then
+    env_lines="$(printf '%s' "$project" | "$reader" project-command 2>&1 >/dev/null || true)"
+    PROJECT_REFUSAL="project manifest: $(safe_display "$env_lines")"
     return 3
   fi
-  while IFS= read -r entry; do
-    if [[ ! "$entry" =~ ^vendor/bin/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
-      PROJECT_REFUSAL="project manifest: a validation executable must be a vendor/bin/<name> path — $(safe_display "$entry")"
-      return 3
-    fi
-    ALLOWED_EXECUTABLES+=("$entry")
-  done < <(printf '%s' "$project" | jq -r '(.validation // {}).executables // [] | .[] | tostring')
-
-  local env_lines env_status=0 reason
-  env_lines="$("$reader" manifest --env 2>/dev/null)" || env_status=$?
-  if [[ "$env_status" -eq 4 ]]; then
-    reason="$("$reader" manifest --env 2>&1 >/dev/null || true)"
-    PROJECT_REFUSAL="project manifest: $(safe_display "${reason#*: }")"
-    return 3
-  fi
-  [[ "$env_status" -eq 0 ]] || return 0
 
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue

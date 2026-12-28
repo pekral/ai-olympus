@@ -54,8 +54,8 @@ test('the validation manifest is executed without a shell and against an allow-l
     expect($runner)->toContain('SECURITY — why the manifest is not a shell script');
     expect($runner)->toContain('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project-commands.sh"');
     expect($runner)->toContain('run_command "$command" "$log"');
-    expect($commands)->toContain('ALLOWED_EXECUTABLES=(');
-    expect($commands)->toContain('SHELL_METACHARACTERS=');
+    expect($commands)->toContain('ai-agent-policy" project-command -- "$1"');
+    expect($commands)->toContain('parsed="$(validate_command "$command" 2>/dev/null)" || return 126');
 
     // No shell: the command is split into argv and executed directly. Measured on the executable
     // half only — the self-test below legitimately carries `/bin/sh -c uname` as a payload it is
@@ -96,9 +96,9 @@ test('the validation runner extends its allow-list only from the default-branch 
 
     expect($runner)->toContain('load_project_manifest || refuse "$PROJECT_REFUSAL"');
     expect($commands)->toContain('reader="$HOME/.local/bin/ai-agent-policy"');
-    expect($commands)->toContain('"$reader" manifest --env');
+    expect($commands)->toContain('"$reader" project-command');
     expect(is_executable(TEST_AI_POLICY_BINARY))->toBeTrue();
-    expect($commands)->toContain('^vendor/bin/[A-Za-z0-9_][A-Za-z0-9._-]*$');
+    expect($commands)->toContain('"$PROJECT_MANIFEST" | "$HOME/.local/bin/ai-agent-policy" project-command');
 
     foreach ([
         'a manifest executable runs with the manifest env',

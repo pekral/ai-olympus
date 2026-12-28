@@ -3064,3 +3064,143 @@ fn trust_selection_stops_at_the_latest_published_authorized_report() {
     assert_eq!(bad.status.code(), Some(3));
     assert!(bad.stdout.is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn quiet_review_checks_both_snapshots_before_reporting_a_publish() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("quiet-review-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = Project(root);
+    dir.git(&["init", "-q"]);
+    let stub = dir.0.join("stub.rs");
+    fs::write(&stub,r#"fn main(){
+        let a=std::env::args().skip(1).collect::<Vec<_>>();
+        let key=match a[0].as_str(){
+            "--version"=>return,
+            "api"=>{assert_eq!(a[1],"repos/acme/widgets/git/ref/heads/cr-assets");eprintln!("HTTP 404");std::process::exit(1)},
+            "https://github.com/acme/widgets/pull/42"=>"pull",
+            "ACME-9"=>"jira",
+            _=>panic!()
+        };
+        print!("{}",std::fs::read_to_string(key).unwrap());
+    }"#).unwrap();
+    let gh = dir.0.join("gh");
+    assert!(
+        Command::new("rustc")
+            .arg(stub)
+            .arg("-o")
+            .arg(&gh)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for name in ["github", "jira"] {
+        let path = dir.0.join(format!("code-review-{name}/scripts"));
+        fs::create_dir_all(&path).unwrap();
+        fs::copy(&gh, path.join("load-issue.sh")).unwrap();
+    }
+    let bin = std::env::home_dir().unwrap().join(".local/bin/ai-team");
+    let path = std::env::join_paths(
+        std::iter::once(dir.0.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let state = ".codex/run/quiet-run/test.json";
+    let run = |mode: &str, code| {
+        let mut cmd = Command::new(&bin);
+        cmd.current_dir(&dir.0)
+            .env("PATH", &path)
+            .arg("quiet-run")
+            .arg(&dir.0)
+            .args([mode, "--state", state]);
+        if mode == "record" {
+            cmd.args([
+                "--pr",
+                "https://github.com/acme/widgets/pull/42",
+                "--linked",
+                "ACME-9",
+                "--linked",
+                "ACME-9",
+            ]);
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let before = r#"{"kind":"pr","repo":{"nameWithOwner":"acme/widgets"},"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviewCommentsComplete":true,"comments":[]}"#;
+    let pull = dir.0.join("pull");
+    let jira = dir.0.join("jira");
+    fs::write(&pull, before).unwrap();
+    fs::write(&jira, r#"{"comments":[]}"#).unwrap();
+    run("record", 0);
+    let file = dir.0.join(state);
+    let saved = fs::read_to_string(&file).unwrap();
+    assert_eq!(saved.matches("ACME-9").count(), 1);
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(run("verify", 0).contains("settled by: list the comments of the JIRA issue with acli"));
+    let moved = before.replace(&"a".repeat(40), &"b".repeat(40));
+    fs::write(&pull, &moved).unwrap();
+    assert!(run("verify", 3).starts_with("result: quiet-head-moved\nhead: moved "));
+    fs::write(&jira, r#"{"attachments":[{"id":"88"}]}"#).unwrap();
+    assert!(run("verify", 1).contains("new-attachment: ACME-9 (ID 88)"));
+    fs::write(&pull, moved.replace("[]", r#"[{"url":"added"}]"#)).unwrap();
+    fs::write(&jira, "invalid").unwrap();
+    assert!(run("verify", 4).is_empty());
+    assert!(run("record", 4).is_empty());
+    assert_eq!(fs::read_to_string(file).unwrap(), saved);
+}
+
+#[test]
+fn command_policy_checks_the_entire_snapshot_before_emitting_any_arguments() {
+    let policy = std::env::home_dir()
+        .unwrap()
+        .join(".local/bin/ai-agent-policy");
+    let run = |manifest: &str, cmd: Option<&str>, code: i32| {
+        let mut op = Command::new(&policy);
+        op.arg("project-command");
+        if let Some(text) = cmd {
+            op.args(["--", text]);
+        }
+        let mut child = op
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(manifest.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let valid = r#"{"validation":{"executables":["vendor/bin/custom"]},"env":{"CI":true}}"#;
+    assert_eq!(run(valid, None, 0), "CI=true\n");
+    assert_eq!(
+        run(valid, Some("vendor/bin/custom  --filter=foo"), 0),
+        "vendor/bin/custom\n--filter=foo\n"
+    );
+    for cmd in [
+        "--help",
+        "vendor/bin/custom | other",
+        "/usr/bin/make",
+        "make\nnext",
+        "make --foo='x y'",
+    ] {
+        assert!(run(valid, Some(cmd), 1).is_empty());
+    }
+    for bad in [
+        r#"{"validation":{"executables":["vendor/bin/one\nvendor/bin/two"]}}"#,
+        r#"{"env":{"CI":true,"PATH":"."}}"#,
+    ] {
+        assert!(run(bad, None, 3).is_empty());
+        assert!(run(bad, Some("make fmt"), 1).is_empty());
+    }
+}
