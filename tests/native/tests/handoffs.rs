@@ -1059,3 +1059,12 @@ mod people;
 
 #[path = "handoffs/readiness.rs"]
 mod readiness;
+
+#[path = "handoffs/installer.rs"]
+mod installer;
+
+#[path = "handoffs/global.rs"]
+mod global;
+
+#[path = "handoffs/editors.rs"]
+mod editors;
