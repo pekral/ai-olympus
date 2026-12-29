@@ -374,3 +374,54 @@ fn social_preview_raster_is_bound_to_the_source_svg() {
     assert_eq!(&png[16..20], 1280u32.to_be_bytes());
     assert_eq!(&png[20..24], 640u32.to_be_bytes());
 }
+
+#[test]
+fn marketplace_exposes_one_assembled_plugin_without_runtime_overrides() {
+    let load = |path| serde_json::from_str::<serde_json::Value>(&read(path)).unwrap();
+    let market = load(".claude-plugin/marketplace.json");
+    assert_eq!(market["name"], "ai-olympus");
+    assert_eq!(market["owner"]["name"], "Petr Král");
+    let entries = market["plugins"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["name"], "ai-olympus");
+    assert_eq!(entries[0]["source"], "./");
+    let plugin = load(".claude-plugin/plugin.json");
+    assert_eq!(plugin["name"], "ai-olympus");
+    assert_eq!(plugin["license"], "MIT");
+    assert_eq!(plugin["repository"], "https://github.com/pekral/ai-olympus");
+    for key in [
+        "skills",
+        "agents",
+        "commands",
+        "hooks",
+        "mcpServers",
+        "version",
+    ] {
+        assert!(plugin.get(key).is_none(), "{key}");
+    }
+    for name in ["hooks", ".mcp.json"] {
+        assert!(!project_root().join(name).try_exists().unwrap(), "{name}");
+    }
+}
+
+#[test]
+fn marketplace_installation_documents_composer_only_rules() {
+    let guide = read("docs/installation.md");
+    let section = guide
+        .split_once("\n## Installing without Composer (plugin marketplace)\n")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    for text in [
+        "cargo run --locked --manifest-path scripts/components/Cargo.toml",
+        "/plugin marketplace add .",
+        "/plugin install ai-olympus@ai-olympus",
+        "reads **neither `rules/` nor a `CLAUDE.md`**",
+        "used to ship a `/ai-olympus:install-rules` command",
+        "| Rules (`rules/**`) | ❌ Composer only |",
+    ] {
+        assert!(section.contains(text), "{text}");
+    }
+}
