@@ -46,6 +46,11 @@ fn restored_manifest_matches_the_installation_guide() {
     let mut documented = keys(&guide);
     documented.remove("coverage.ci-check");
     assert_eq!(documented, expected);
+    for key in ["recurrence.threshold", "recurrence.window-days"] {
+        assert!(guide.contains(&format!(
+            "| `{key}` | `ai-review-engine recurrence <skills>` |"
+        )));
+    }
     let readme = read("README.md");
     assert!(readme.contains("(docs/installation.md#project-manifest)"));
     assert!(readme.contains("(docs/installation.md#cli-switches)"));
