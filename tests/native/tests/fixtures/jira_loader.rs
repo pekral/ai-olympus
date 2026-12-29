@@ -25,6 +25,19 @@ fn main() {
     }
     assert!(env::var_os("JIRA_API_TOKEN").is_none());
     assert!(env::var_os("JIRA_API_EMAIL").is_none());
+    if cmd == "jira auth status" {
+        println!("Site: acme.atlassian.net\nEmail: agent@example.com");
+        return;
+    }
+    if cmd == "jira workitem comment delete --key ACME-1234 --id 10001" {
+        fs::copy("after", "view").unwrap();
+        fs::write("deleted", "10001").unwrap();
+        return;
+    }
+    if cmd.starts_with("jira workitem comment update --key ACME-1234 --id 10001 --body-adf ") {
+        fs::copy(args.last().unwrap(), "updated").unwrap();
+        return;
+    }
     let file = if cmd.starts_with("jira workitem view ACME-1234 ") {
         "view"
     } else if cmd.starts_with("jira workitem view ACME-2 ") {

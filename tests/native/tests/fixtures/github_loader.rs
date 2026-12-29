@@ -12,6 +12,20 @@ fn main() {
     )
     .unwrap();
     let case = env::var("CASE").unwrap();
+    if cmd == "api repos/acme/widgets/issues/445" {
+        if case == "no-item" {
+            exit(1)
+        }
+        println!("{}", env::var("ITEM").unwrap());
+        return;
+    }
+    if cmd == "api user --jq .login" {
+        if case == "no-actor" {
+            exit(1)
+        }
+        println!("{}", env::var("ACTOR").unwrap());
+        return;
+    }
     let data = if cmd.starts_with("issue view 445 --repo acme/widgets --json ") {
         if case == "missing" {
             exit(1)
