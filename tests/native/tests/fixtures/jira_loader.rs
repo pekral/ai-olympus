@@ -25,6 +25,19 @@ fn main() {
     }
     assert!(env::var_os("JIRA_API_TOKEN").is_none());
     assert!(env::var_os("JIRA_API_EMAIL").is_none());
+    if cmd.starts_with("jira workitem transition --key ACME-1234 --status ") {
+        assert_eq!(args[6], fs::read_to_string("target").unwrap());
+        assert_eq!(args[7], "--yes");
+        if env::var_os("FAIL_TRANSITION").is_some() {
+            exit(4);
+        }
+        fs::copy("after", "view").unwrap();
+        return;
+    }
+    if cmd.starts_with("jira workitem assign --key ACME-1234 ") {
+        assert_eq!(args[6], "@me");
+        return;
+    }
     if cmd == "jira auth status" {
         println!("Site: acme.atlassian.net\nEmail: agent@example.com");
         return;

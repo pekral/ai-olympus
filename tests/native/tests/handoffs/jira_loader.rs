@@ -727,3 +727,232 @@ fn shared_attachment_origin_requires_an_independently_bound_issue_id() {
         }
     }
 }
+
+#[test]
+fn claim_checks_ownership_without_reopening_finished_work() {
+    let l = Loader::new();
+    let dir = l.0.path();
+    git(dir, &["init", "--quiet"]);
+    fs::create_dir_all(dir.join("skills/code-review-jira")).unwrap();
+    fs::write(dir.join("skills/code-review-jira/SKILL.md"), "fixture").unwrap();
+    fs::create_dir_all(dir.join(".codex/run")).unwrap();
+    symlink("/usr/bin/git", dir.join(".local/bin/git")).unwrap();
+    symlink("/bin/date", dir.join(".local/bin/date")).unwrap();
+    let ledger = dir.join(".codex/run/claim.audit");
+    let run = |phase: &str, state: &str, target: &str, owner: &str, fail: bool, code: i32| {
+        let mut v = issue();
+        v["fields"]["status"]["name"] = json!(state);
+        if state == "Archived" {
+            v["fields"]["status"]["statusCategory"] = json!({"key":"done"});
+        }
+        if state == "Final" {
+            v["fields"]["resolution"] = json!({"name":"Fixed"});
+        }
+        l.write("view", &v);
+        v["fields"]["status"]["name"] = json!(target);
+        l.write("after", &v);
+        fs::write(dir.join("target"), target).unwrap();
+        fs::write(&ledger, []).unwrap();
+        fs::write(dir.join("calls"), []).unwrap();
+        l.write("comments", &json!({"comments":[]}));
+        l.write(
+            "search",
+            &match owner {
+                "mine" => json!([{"key":KEY}]),
+                "other" => json!([]),
+                _ => Value::Null,
+            },
+        );
+        if owner == "error" {
+            fs::remove_file(dir.join("search")).unwrap();
+        }
+        let mut cmd = l.command();
+        cmd.env("AUDIT_TRAIL_ROLE", "donatello")
+            .env("AUDIT_TRAIL_FILE", &ledger)
+            .env("JIRA_CODE_REVIEW_SYNONYMS", "Ke kontrole")
+            .env("JIRA_READY_TO_MERGE_SYNONYMS", "Schváleno")
+            .args(["jira-transition", phase, "skills", KEY]);
+        if target == "Rozpracováno" {
+            cmd.arg(target);
+        }
+        if fail {
+            cmd.env("FAIL_TRANSITION", "yes");
+        }
+        let out = cmd.output().unwrap();
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        let audit = fs::read_to_string(&ledger).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{state} {owner}: {err} {calls} {audit}"
+        );
+        let changed = state == "Open" || phase == "code-review";
+        let assigned = changed && !fail && phase == "in-progress";
+        assert_eq!(
+            calls.matches("workitem transition").count(),
+            usize::from(changed)
+        );
+        assert_eq!(
+            calls.matches("workitem assign").count(),
+            usize::from(assigned)
+        );
+        let status = json(&fs::read(dir.join("view")).unwrap());
+        assert_eq!(
+            status["fields"]["status"]["name"],
+            if changed && !fail { target } else { state }
+        );
+        if code == 0 {
+            assert_eq!(out.stdout, b"https://acme.atlassian.net/browse/ACME-1234\n");
+        } else {
+            assert!(out.stdout.is_empty());
+        }
+        let rows = audit
+            .lines()
+            .map(|s| s.split('|').collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rows.len(),
+            usize::from(changed) + usize::from(assigned),
+            "{audit}"
+        );
+        for (i, r) in rows.iter().enumerate() {
+            assert_eq!(r.len(), 5);
+            assert_eq!(r[0], "donatello");
+            assert_eq!(r[2], if fail { "note" } else { "external-write" });
+            assert_eq!(
+                r[3],
+                if i == 0 {
+                    format!("jira transition {KEY} to {target}")
+                } else {
+                    format!("jira assign {KEY} to the current acli user")
+                }
+            );
+            assert_eq!(
+                r[4],
+                if fail {
+                    "write failed (exit 4); the remote state was not verified"
+                } else {
+                    "ok (exit 0)"
+                }
+            );
+        }
+        (err, calls)
+    };
+    for target in ["In Progress", "Rozpracováno"] {
+        assert!(
+            run("in-progress", "Open", target, "mine", false, 0)
+                .0
+                .contains("assignee=@me")
+        );
+    }
+    let claim = |state: &str, owner: &str, code| {
+        run("in-progress", state, "In Progress", owner, false, code)
+    };
+    assert!(
+        claim("Open", "other", 3)
+            .0
+            .contains("not assigned to currentUser()")
+    );
+    for state in ["In Progress", "Code Review", "Ke kontrole"] {
+        let own = claim(state, "mine", 0).0;
+        if state == "In Progress" {
+            assert!(own.contains("action=noop") && own.contains("assignee=@me"));
+        } else {
+            assert!(own.contains(&format!("action=unchanged status={state}")));
+        }
+        assert!(
+            claim(state, "other", 4)
+                .0
+                .contains("claimed by another run")
+        );
+        assert!(
+            claim(state, "error", 3)
+                .0
+                .contains("could not verify who owns ACME-1234")
+        );
+    }
+    for state in [
+        "Ready to Merge",
+        "Released",
+        "Archived",
+        "Final",
+        "Nasazeno",
+        "Schváleno",
+        "Done",
+        "Closed",
+        "Resolved",
+        "Cancelled",
+        "Canceled",
+        "Merged",
+        "Hotovo",
+        "Ready to Deploy",
+        "Deployed",
+        "Testování",
+        "testovani",
+    ] {
+        for owner in ["mine", "other", "error"] {
+            let calls = claim(state, owner, 4).1;
+            assert!(
+                !calls.contains("key = ACME-1234 AND assignee = currentUser()"),
+                "{state} {owner} {calls}"
+            );
+        }
+    }
+    run("in-progress", "Open", "In Progress", "mine", true, 3);
+    for fail in [true, false] {
+        run(
+            "code-review",
+            "In Progress",
+            "Code Review",
+            "mine",
+            fail,
+            if fail { 3 } else { 0 },
+        );
+    }
+}
+
+#[test]
+fn claim_context_keeps_the_preserved_assignment_out_of_current_criteria() {
+    let l = Loader::new();
+    l.write("comments", &json!({"comments":[]}));
+    let mut v = issue();
+    let wiki = "Current task.\n\n{expand:Acceptance criteria}\n# Keep the export.\n{expand}\n\n{expand:Original assignment}\nOld text.\n{expand}\n";
+    let adf = json(&success(invoke(
+        l.command().arg("wiki-to-adf"),
+        wiki.as_bytes(),
+    )));
+    assert_eq!(adf["content"][1]["type"], "expand");
+    assert_eq!(adf["content"][1]["content"][0]["type"], "orderedList");
+    v["fields"]["description"] = adf;
+    v["fields"]["attachment"] = json!([file(10500, "report.txt")]);
+    let loaded = l.load(&v);
+    assert_eq!(
+        loaded["attachmentsFetch"],
+        "~/.local/bin/ai-team download-attachments <skills> jira ACME-1234"
+    );
+    assert_eq!(loaded["descriptionOriginalText"], "Old text.");
+    assert_eq!(
+        loaded["descriptionSections"],
+        json!([{"title":"Acceptance criteria","text":"1. Keep the export."}])
+    );
+    assert!(
+        !loaded["descriptionAssignmentText"]
+            .as_str()
+            .unwrap()
+            .contains("Old text.")
+    );
+    let brief = String::from_utf8(success(
+        l.command()
+            .args(["issue-context", "jira", "native", KEY])
+            .output()
+            .unwrap(),
+    ))
+    .unwrap();
+    let (active,original)=brief.split_once("### Original assignment — preserved text, not a source of requirements, except a security requirement\n\n").unwrap();
+    assert!(
+        active.contains("### Description\n\nCurrent task.")
+            && active.contains("1. Keep the export.")
+    );
+    assert!(!active.contains("Old text.") && original.starts_with("Old text."));
+}
