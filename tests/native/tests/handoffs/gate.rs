@@ -8,6 +8,65 @@ use std::{
     process::{Command, Output},
 };
 
+#[test]
+fn batch_validation_rejects_a_substitution_before_locking() {
+    let p = Project::new();
+    p.commit(json!({}));
+    let head = git(&p.dir, &["rev-parse", "HEAD"]);
+    let manifest =
+        json!({"head_sha":head.trim(), "tests":["vendor/bin/pest --filter=$(touch marker)"]});
+    fs::create_dir_all(p.dir.join("vendor/bin")).unwrap();
+    symlink("/usr/bin/true", p.dir.join("vendor/bin/pest")).unwrap();
+    fs::write(p.dir.join("manifest.json"), manifest.to_string()).unwrap();
+    let out = p.run(&[
+        "olympus-validation",
+        "--manifest",
+        "manifest.json",
+        "--exclusive",
+    ]);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    let result = json(&out.stdout);
+    assert_eq!(result["status"], "invalid");
+    assert_eq!(result["escalate"], true);
+    assert!(!p.dir.join("marker").exists());
+    assert!(!p.temp.path().join("locks").exists());
+}
+
+#[test]
+fn batch_planner_explains_sibling_and_gate_contention() {
+    let router = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-router");
+    let step = |kind: &str, paths: &str, live: &str| {
+        let evidence = format!(
+            "step|gh-1|{kind}|.claude/worktrees/agent-batch-gh-1-krang|feat/a||{paths}\n{live}"
+        );
+        let bytes = success(super::common::invoke(
+            Command::new(&router).args(["parallel", "--step"]),
+            evidence.as_bytes(),
+        ));
+        String::from_utf8(bytes).unwrap().trim().replace('\n', " ")
+    };
+    let other = "live|gh-2|write|.claude/worktrees/agent-batch-gh-2-krang|feat/b|src/A.php\n";
+    assert_eq!(
+        step("write", "src/A.php", other),
+        "step=gh-1 decision=wait blocker=gh-2 reason=files-overlap:gh-2:src/A.php"
+    );
+    assert_eq!(
+        step("write", "src/A.php", ""),
+        "step=gh-1 decision=parallel"
+    );
+    let busy = "live|gh-2|heavy|.claude/worktrees/agent-batch-gh-2-krang|feat/b|\nlive|gate-lock|heavy|unknown||\n";
+    assert_eq!(
+        step("heavy", "", busy),
+        "step=gh-1 decision=wait lock=gate blocker=gh-2 reason=heavy-job:gh-2"
+    );
+    assert_eq!(
+        step("heavy", "", ""),
+        "step=gh-1 decision=parallel lock=gate"
+    );
+}
+
 struct Project {
     temp: tempfile::TempDir,
     dir: PathBuf,
