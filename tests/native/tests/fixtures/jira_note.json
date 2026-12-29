@@ -1,0 +1,145 @@
+{
+    "version": 1,
+    "type": "doc",
+    "content": [
+        {
+            "type": "heading",
+            "attrs": {
+                "level": 2
+            },
+            "content": [
+                {
+                    "type": "text",
+                    "text": "What changed"
+                }
+            ]
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Problem:",
+                    "marks": [
+                        {
+                            "type": "strong"
+                        }
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": " Jira displayed "
+                },
+                {
+                    "type": "text",
+                    "text": "h2.",
+                    "marks": [
+                        {
+                            "type": "code"
+                        }
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": " as plain text."
+                }
+            ]
+        },
+        {
+            "type": "bulletList",
+            "content": [
+                {
+                    "type": "listItem",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "The "
+                                },
+                                {
+                                    "type": "text",
+                                    "text": "pull request",
+                                    "marks": [
+                                        {
+                                            "type": "link",
+                                            "attrs": {
+                                                "href": "https://github.com/pekral/ai-olympus/pull/117"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "type": "text",
+                                    "text": " fixes "
+                                },
+                                {
+                                    "type": "text",
+                                    "text": "formatting",
+                                    "marks": [
+                                        {
+                                            "type": "em"
+                                        }
+                                    ]
+                                },
+                                {
+                                    "type": "text",
+                                    "text": "."
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "orderedList",
+            "content": [
+                {
+                    "type": "listItem",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "Verify the comment."
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "blockquote",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "The comment must render."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "codeBlock",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "echo 'formatted';"
+                }
+            ],
+            "attrs": {
+                "language": "php"
+            }
+        },
+        {
+            "type": "rule"
+        }
+    ]
+}

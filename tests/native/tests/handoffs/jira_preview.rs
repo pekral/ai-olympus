@@ -35,7 +35,7 @@ impl Preview {
         let d = tempfile::tempdir().unwrap();
         let local = d.path().join(".local/bin");
         fs::create_dir_all(&local).unwrap();
-        for name in ["ai-review-engine", "ai-agent-policy"] {
+        for name in ["ai-review-engine", "ai-agent-policy", "ai-team"] {
             fs::copy(bin(name), local.join(name)).unwrap();
         }
         symlink("/usr/bin/git", local.join("git")).unwrap();
@@ -67,7 +67,10 @@ impl Preview {
             .env("CASE", mode)
             .env("AUDIT_TRAIL_ROLE", "april")
             .env("AUDIT_TRAIL_FILE", ledger)
-            .args(["jira-upsert", "--summary"]);
+            .arg("jira-upsert");
+        if mode != "ready" {
+            cmd.arg("--summary");
+        }
         if let Some(previous) = prior {
             fs::write(d.join("prior"), previous.to_string()).unwrap();
             cmd.args(["--comment-id", "17", "--previous-adf"])
@@ -75,7 +78,24 @@ impl Preview {
         } else {
             cmd.arg("--create");
         }
-        let out = invoke(cmd.args(["TEST-1", "-"]), source.as_bytes());
+        if mode == "ready" {
+            cmd.args([
+                "--merge-readiness",
+                "--criteria",
+                "present",
+                "--repository",
+                "acme/app",
+                "--pull-request",
+                "42",
+                "--",
+                "TEST-1",
+                "-",
+                "merge-readiness",
+            ]);
+        } else {
+            cmd.args(["TEST-1", "-"]);
+        }
+        let out = invoke(&mut cmd, source.as_bytes());
         let calls = fs::read_to_string(d.join("calls")).unwrap();
         assert!(
             !calls.contains("qa@example.test")
@@ -273,3 +293,6 @@ fn uncertain_writes_and_stored_captures_do_not_trigger_compensation() {
         }
     }
 }
+
+#[path = "jira_notes.rs"]
+mod notes;
