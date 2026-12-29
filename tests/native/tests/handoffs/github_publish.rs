@@ -645,14 +645,18 @@ fn github_rechecks_ownership_markers_and_operator_lines() {
 fn github_updates_only_the_requested_review_on_the_same_issue() {
     let p = Publisher::new();
     let dir = p.0.path();
+    // Invalid arguments can close stdin before the parent gets scheduled to write.
+    let body = dir.join("body.txt");
+    fs::write(&body, b"Merged text.\n").unwrap();
     let run = |rows: &[Value], args: &[&str], exit| {
-        let out = invoke(
-            p.prepare(rows, "bot")
-                .arg("github-comment")
-                .arg(root().join("skills"))
-                .args(args),
-            b"Merged text.\n",
-        );
+        let out = p
+            .prepare(rows, "bot")
+            .arg("github-comment")
+            .arg(root().join("skills"))
+            .args(args)
+            .stdin(fs::File::open(&body).unwrap())
+            .output()
+            .unwrap();
         let calls = fs::read_to_string(dir.join("calls")).unwrap();
         let patch = fs::read_to_string(dir.join("payload")).unwrap();
         assert_eq!(out.status.code(), Some(exit), "{out:?} {calls}");
