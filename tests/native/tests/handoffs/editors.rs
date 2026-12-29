@@ -165,3 +165,41 @@ fn codex_installs_only_the_canonical_agent_adapters_with_their_declared_tiers() 
         }
     }
 }
+
+#[test]
+fn broken_editor_sources_stop_before_generating_cursor_or_antigravity_files() {
+    let package = project();
+    let team = bin("ai-team");
+    success(
+        Command::new(&team)
+            .arg("olympus")
+            .arg(package.path())
+            .output()
+            .unwrap(),
+    );
+    for name in ["agents/krang.md", "rules/general/general.md"] {
+        let path = package.path().join(name);
+        let original = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        symlink(package.path().join("missing.md"), &path).unwrap();
+        let target = project();
+        let out = Command::new(&team)
+            .env_clear()
+            .current_dir(target.path())
+            .arg("deploy")
+            .arg(package.path())
+            .arg(target.path())
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            error.contains("Invalid package file") && error.contains(name),
+            "{error}"
+        );
+        assert!(!target.path().join(".cursor").exists());
+        assert!(!target.path().join(".agents/rules").exists());
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, original).unwrap();
+    }
+}
