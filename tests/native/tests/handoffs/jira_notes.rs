@@ -44,7 +44,12 @@ impl Preview {
         if !namespace.is_empty() {
             cmd.arg(namespace);
         }
-        let out = invoke(&mut cmd, text.as_bytes());
+        // Invalid namespaces exit before reading stdin. Preload the same input so
+        // an early rejection cannot race the parent's write to a pipe.
+        let input = d.join("note.stdin");
+        fs::write(&input, text).unwrap();
+        let out = cmd.stdin(fs::File::open(input).unwrap()).output().unwrap();
+
         let read = |name: &str| {
             fs::read(d.join(name))
                 .map(|bytes| json(&bytes))
@@ -213,13 +218,11 @@ fn notes_are_scoped_to_the_verified_author_and_namespace() {
         let bad = p.note(json!([]), "Keep the header row.", ns, false, "note");
         assert_eq!(bad.rc, 1);
         assert!(bad.calls.is_empty());
-        if ns == "Some Value" {
-            assert!(
-                bad.stderr.contains("MARKER_KEY must match"),
-                "{}",
-                bad.stderr
-            );
-        }
+        assert!(
+            bad.stderr.contains("MARKER_KEY must match"),
+            "{ns}: {}",
+            bad.stderr
+        );
     }
     for (case, ns, author) in [
         ("no-email", "", own.clone()),
