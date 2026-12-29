@@ -27,7 +27,7 @@ const TOOLS: &[(&str, &str)] = &[
     ),
     (
         "ai-review-engine",
-        "e76aba0e63a2a003ea3f36da91e3a0ea8ddbb86d",
+        "3468ab182b999eeff4cae77ca4f23ee5a8244d81",
     ),
 ];
 

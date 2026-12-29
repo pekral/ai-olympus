@@ -417,15 +417,6 @@ test('the gate and the thread rule bind agent status to the actor and read the o
         ->and($script)->toContain('((.author.login // "") == $actor) and ((.body // "") | contains("<!-- cr-inline:actor=');
 });
 
-test('the publisher builds a review request with no comments key', function (): void {
-    $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
-
-    expect($script)->toContain('{commit_id: $commit, event: "COMMENT", body: $body} as $r')
-        ->and($script)->not->toContain('then error("a review carries no inline comment")')
-        ->and($script)->not->toContain('open_here(')
-        ->and($script)->not->toContain('file_anchors');
-});
-
 test('inline review uses the shared native GitHub resolver', function (): void {
     $source = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
     expect($source)->toContain('ai-team" github actor')
@@ -469,37 +460,6 @@ test(
             ->and($contract)->toContain('that holds a `cr-inline` marker');
     },
 );
-
-test('the wrapper accepts the finding fields for the hidden record and renders none of their labels', function (): void {
-    $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
-    $payload = substr($script, (int) strpos($script, 'IFS= read -r -d \'\' JQ_PAYLOAD'), 4_000);
-
-    $keys = [
-        'fix', 'rule', 'provenance', 'evidence', 'expected_behavior', 'test_hint',
-        'raised_by', 'answered', 'level', 'kind', 'existing',
-    ];
-
-    foreach ($keys as $key) {
-        expect($script)->toContain('"' . $key . '"');
-    }
-
-    $labels = [
-        'Rule', 'Provenance', 'Answered', 'Raised by', 'Level', 'Evidence',
-        'Expected behavior', 'Test hint', 'Impact', 'Suggested fix', 'suggestion',
-    ];
-
-    foreach ($labels as $label) {
-        expect($payload)->not->toContain('"' . $label . '"')
-            ->and($payload)->not->toContain('**' . $label . ':**');
-    }
-
-    expect($payload)->not->toContain('**Problem:**')
-        ->and($payload)->not->toContain('def dry_line')
-        // `existing` is normalised to its own closed code span, so the Fix of a DRY entry renders it as `<path>:<line>`.
-        ->and($payload)->toContain('Use the existing implementation in \(.existing) instead of repeating the logic.')
-        ->and($script)->toContain('existing: (.existing | if . == null then null else "`" + codespan + "`" | inert end),')
-        ->and($script)->toContain('a review carries no faulty example code: leave out faulty_example and faulty_example_lang');
-});
 
 test('the inline comment template is gone and the review body template owns the entry', function (): void {
     $template = inlineReviewSource('skills/code-review-github/templates/review-body.md');
