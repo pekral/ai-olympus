@@ -686,7 +686,12 @@ fn jira_rechecks_explicit_update_targets() {
         );
         let calls = fs::read_to_string(dir.join("calls")).unwrap();
         assert_eq!(out.status.code(), Some(exit), "{id} {out:?} {calls}");
-        assert_eq!(calls.contains("comment update"), exit == 0);
+        assert_eq!(
+            calls.matches("comment update").count(),
+            usize::from(exit == 0)
+        );
+        assert!(!calls.contains("comment create") && !calls.contains("comment add"));
+        assert!(!calls.contains("comment delete"));
         assert_eq!(dir.join("updated").exists(), exit == 0);
         if exit == 0 {
             assert!(String::from_utf8_lossy(&out.stderr).contains("action=updated id=10001"));
