@@ -1053,3 +1053,9 @@ mod jira_shape;
 
 #[path = "handoffs/jira_preview.rs"]
 mod jira_preview;
+
+#[path = "handoffs/people.rs"]
+mod people;
+
+#[path = "handoffs/readiness.rs"]
+mod readiness;
