@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn redesign_routes_once_before_implementation_at_every_tier() {
+    let plan = |args: &[&str]| {
+        json(&success(
+            Command::new(bin("ai-team"))
+                .arg("route")
+                .args(args)
+                .output()
+                .unwrap(),
+        ))
+    };
+    for tier in ["FAST", "STANDARD", "CRITICAL"] {
+        let result = plan(&["--tier", tier, "--redesign"]);
+        let roles: Vec<_> = result["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| Some((s["role"].as_str()?, s["mode"].as_str()?)))
+            .collect();
+        assert_eq!(
+            &roles[..2],
+            &[
+                ("michelangelo", "redesign"),
+                ("donatello", "implementation")
+            ]
+        );
+        assert_eq!(
+            roles
+                .iter()
+                .filter(|(role, _)| *role == "michelangelo")
+                .count(),
+            1
+        );
+    }
+    assert!(
+        !plan(&[
+            "--tier",
+            "STANDARD",
+            "--escalated-from",
+            "FAST",
+            "--redesign"
+        ])
+        .to_string()
+        .contains("michelangelo")
+    );
+}
+
+#[test]
 fn the_installed_route_scenarios_cover_escalation_and_deterministic_stages() {
     let output = success(
         Command::new(bin("ai-team"))
