@@ -38,6 +38,21 @@ fn keys(text: &str) -> BTreeSet<&str> {
 }
 
 #[test]
+fn the_assignment_catalog_entry_and_walkthrough_guides_resolve() {
+    let guide = read("docs/rules.md");
+    assert!(guide.contains(
+        "[`compound-engineering/assignment.md`](../rules/compound-engineering/assignment.md)"
+    ));
+    for path in [
+        "rules/compound-engineering/assignment.md",
+        "skills/interactive-testing/references/affected-parts.md",
+        "skills/interactive-testing/references/restricted-paths.md",
+    ] {
+        assert!(project_root().join(path).is_file(), "{path}");
+    }
+}
+
+#[test]
 fn restored_manifest_matches_the_installation_guide() {
     let guide = read("docs/installation.md");
     let rules = read("rules/general/general.md");
