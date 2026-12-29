@@ -698,3 +698,32 @@ fn jira_rechecks_explicit_update_targets() {
         }
     }
 }
+
+#[test]
+fn shared_attachment_origin_requires_an_independently_bound_issue_id() {
+    let host = "jira-prod-eu-33-as-3.prod.atl-paas.net";
+    let view = json!({
+        "key": "TEST-1",
+        "id": "7",
+        "self": format!("https://{host}/rest/api/3/issue/7"),
+        "fields": {"attachment": [{
+            "id": "24",
+            "content": format!("https://{host}/rest/api/3/attachment/content/24")
+        }]}
+    })
+    .to_string();
+    for issue in [None, Some("8"), Some("7")] {
+        let out = invoke(
+            Command::new(bin("ai-agent-policy"))
+                .args(["jira-origin", "example.atlassian.net", "TEST-1"])
+                .args(issue),
+            view.as_bytes(),
+        );
+        if issue == Some("7") {
+            assert_eq!(success(out), format!("{host}\n").as_bytes());
+        } else {
+            assert!(!out.status.success());
+            assert!(out.stdout.is_empty());
+        }
+    }
+}

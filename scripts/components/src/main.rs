@@ -20,14 +20,14 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-quality-gate",
         "45c34e68d305ccbf9d99d14aa3e8cced48cec88c",
     ),
-    ("ai-team", "9a22623d3e421a871979d058559468cafa5ee02d"),
+    ("ai-team", "6d8fe833d714744c5aebbf67ec168109c1c35c7c"),
     (
         "ai-agent-policy",
-        "6820f0f9f1877363e14949019513ab99df0d4e60",
+        "b7fa679f12ac4f1ecfd9abe2749880c2aacd6a86",
     ),
     (
         "ai-review-engine",
-        "172d033558fe4462e5c3965334bb6fe771e36e67",
+        "e76aba0e63a2a003ea3f36da91e3a0ea8ddbb86d",
     ),
 ];
 
