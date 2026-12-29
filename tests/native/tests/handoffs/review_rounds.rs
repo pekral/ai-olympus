@@ -1,4 +1,55 @@
 use super::*;
+#[test]
+fn delegated_security_requires_exact_revision_evidence() {
+    let check = |input: &str, expected: i32| {
+        let out = invoke(
+            Command::new(bin("ai-review-engine")).arg("security-delivery"),
+            input.as_bytes(),
+        );
+        assert_eq!(out.status.code(), Some(expected), "{input} {out:?}");
+    };
+    for bad in ["", "not json", r#""0 Critical""#] {
+        check(bad, 3);
+    }
+    check(&json!({"summary":"0 Critical · 0 Moderate"}).to_string(), 0);
+    let summary = "0 Critical · security: owned by leonardo";
+    let a = "a1".repeat(20);
+    let b = "b2".repeat(20);
+    for (owner, sha) in [
+        (summary, &a),
+        ("0 Critical · security: owned by review", &b),
+    ] {
+        check(
+            &json!({"summary":owner,"head_sha":sha,"delivered_sha":sha}).to_string(),
+            0,
+        );
+    }
+    for value in [
+        json!(b),
+        json!(format!("{a}\n")),
+        json!("g1".repeat(20)),
+        json!("A1".repeat(20)),
+        json!(["a1"]),
+        Value::Null,
+        json!("a1".repeat(4)),
+    ] {
+        check(
+            &json!({"summary":summary,"head_sha":a,"delivered_sha":value}).to_string(),
+            3,
+        );
+    }
+    for record in [
+        json!({"summary":"","head_sha":a,"delivered_sha":a}),
+        json!({"summary":summary,"head_sha":a}),
+        json!({"summary":summary,"delivered_sha":a}),
+        json!({"summary":summary,"head_sha":"a1".repeat(4),"delivered_sha":"a1".repeat(4)}),
+        json!({"summary":summary,"head_date":"2026-05-28T12:00:00Z","delivered_date":"2026-05-28T14:00:00Z"}),
+        json!({"summary":"security: owned by leonardo","head_sha":"a".repeat(40),"delivered_sha":"b".repeat(40),"head_date":"2025-01-01","delivered_date":"2025-01-01"}),
+    ] {
+        check(&record.to_string(), 3);
+    }
+}
+
 const STATE: &str = ".codex/run/review.json";
 struct Review(tempfile::TempDir);
 impl Review {
