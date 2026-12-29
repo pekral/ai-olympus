@@ -75,6 +75,34 @@ fn installed_fix_round_keeps_worktree_isolation_and_handoff() {
 }
 
 #[test]
+fn installed_proposal_analysis_reaches_the_private_finding_rule() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (client, agents, commands) in [
+        (".claude", "agents", "command-support"),
+        (".codex", "agent-instructions", "commands"),
+    ] {
+        let read = |file: &str| fs::read_to_string(dir.join(client).join(file)).unwrap();
+        let reviewer = read(&format!("{agents}/leonardo.md"));
+        assert!(reviewer.contains("leonardo-analysis-modes.inc"));
+        let modes = read(&format!(
+            "{commands}/_shared/orchestration/leonardo-analysis-modes.inc"
+        ));
+        assert!(modes.contains("proposal-review.inc"));
+        assert!(modes.contains("do not file publicly"));
+        let rule = read(&format!(
+            "{commands}/_shared/orchestration/proposal-review.inc"
+        ))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+        assert!(rule.contains("is never filed on a public tracker"));
+        assert!(rule.contains("withholds every marked finding"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
