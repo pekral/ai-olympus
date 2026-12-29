@@ -415,6 +415,33 @@ fn legacy_agents_preserve_links_except_known_retired_targets() {
 }
 
 #[test]
+fn installed_review_agents_keep_their_distinct_write_permissions() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    assert!(!root().join("assets/agents/argos.png").try_exists().unwrap());
+    for path in [
+        ".claude/agents/leonardo.md",
+        ".claude/agents/donatello.md",
+        ".codex/agents/leonardo.toml",
+        ".codex/agent-instructions/leonardo.md",
+        ".cursor/agents/leonardo.md",
+    ] {
+        assert!(dir.join(path).is_file(), "{path}");
+    }
+    for target in [".claude/agents", ".codex/agent-instructions"] {
+        let agent =
+            |name: &str| fs::read_to_string(dir.join(target).join(format!("{name}.md"))).unwrap();
+        let implementer = agent("donatello");
+        let reviewer = agent("leonardo");
+        assert!(implementer.contains("~/.local/bin/ai-team jira-upsert"));
+        assert!(implementer.contains("gh issue edit --add-label \"ready for review\""));
+        assert!(reviewer.contains("gh pr edit --add-label \"ready to merge\""));
+        assert!(!reviewer.contains("gh issue edit --add-label \"ready to merge\""));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
