@@ -39,6 +39,12 @@ fn keys(text: &str) -> BTreeSet<&str> {
 
 #[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
+    assert!(
+        !project_root()
+            .join("assets/agents/metis.png")
+            .try_exists()
+            .unwrap()
+    );
     let output = std::process::Command::new("git")
         .current_dir(project_root())
         .args([
@@ -83,6 +89,10 @@ fn active_package_documents_reference_markdown_rules_outside_cursor() {
             continue;
         }
         let text = read(file);
+        assert!(
+            !text.contains("metis"),
+            "{file} references the retired analysis agent"
+        );
         for retired in [
             "a concrete input value, a request / event payload, a boundary value, an expected output, or an expected error message",
             "If the assignment contains test data or test scenarios, verify they are covered by existing or new tests. Flag missing test coverage as a finding.",

@@ -20,7 +20,7 @@ const TOOLS: &[(&str, &str)] = &[
         "ai-quality-gate",
         "45c34e68d305ccbf9d99d14aa3e8cced48cec88c",
     ),
-    ("ai-team", "790db4cc604a395fc3ffe46c8f8ed7086a3d40f0"),
+    ("ai-team", "7aa1edb817d9de3b496be140861e3c8ff69720bf"),
     (
         "ai-agent-policy",
         "b7fa679f12ac4f1ecfd9abe2749880c2aacd6a86",
