@@ -295,6 +295,26 @@ fn copies_the_complete_package_to_the_correct_editor_layouts() {
     );
     for base in [".claude/skills", ".agents/skills"] {
         let skills = dir.join(base);
+        let mut checked = 0;
+        for entry in fs::read_dir(root().join("skills")).unwrap() {
+            let entry = entry.unwrap();
+            let source = entry.path().join("SKILL.md");
+            if source.is_file() {
+                let target = skills.join(entry.file_name()).join("SKILL.md");
+                let packaged = fs::read_to_string(source).unwrap();
+                let installed = fs::read_to_string(&target).unwrap();
+                let footer = "\n\n## Output Humanization\n- Use [blader/humanizer](https://github.com/blader/humanizer) for all skill outputs to keep the text natural and human-friendly.\n";
+                assert!(installed.ends_with(footer), "{}", target.display());
+                assert!(
+                    installed == packaged
+                        || installed.strip_suffix(footer) == Some(packaged.trim_end()),
+                    "{}",
+                    target.display()
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 83);
         let review = fs::read_to_string(skills.join("code-review/SKILL.md")).unwrap();
         assert_eq!(review.matches("## Output Humanization").count(), 1);
         assert_eq!(
